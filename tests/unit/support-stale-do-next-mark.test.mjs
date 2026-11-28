@@ -39,3 +39,35 @@ test('a bed clean moved to the front and then done leaves no "do-next" mark on t
   // The screen reads the mark and offers "Undo: back to its place", which sends priority routine.
   assert.equal(queueMarks(await core.events()).get(taskId), undefined);
 });
+
+// The same mark must also end when the clean is finished on the bed board (bed.cleaned, with no
+// task.completed), not only by the cleaner's "done" (#129 fix crew, 28 Nov). The next clean of that
+// bed is routine and carries no mark. (Out of service and allocate start only from a clean bed, so
+// through commands those cannot end an open clean.)
+for (const [how, end] of [
+  ['finished on the bed board', (run, bedId) => run('ospeli_beds_finish_clean', { bedId }, 'ward-nurse')],
+]) {
+  test(`a "do-next" mark ends with its clean when ${how}`, async () => {
+    let t = Date.parse(END);
+    const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
+    await loadHospital(core, { end: END });
+    const run = (name, input, role) => runCommand(core, name, input, human(role));
+    const board = await run('ospeli_beds_board', {}, 'bed-manager');
+    const bed = board.beds.find((b) => b.state === 'occupied');
+    const taskId = `clean-${bed.id}`;
+
+    await run('ospeli_beds_mark_vacated', { bedId: bed.id }, 'ward-nurse');
+    await run('ospeli_tasks_set_priority', { taskId, priority: 'urgent' }, 'support-supervisor');
+    assert.equal(queueMarks(await core.events()).get(taskId), 'do-next', 'set up: the clean was moved to the front');
+    await end(run, bed.id);
+    assert.equal(queueMarks(await core.events()).get(taskId), undefined, `the mark ends when the clean is ${how}`);
+
+    const waiting = (await run('ospeli_beds_board', {}, 'bed-manager')).waiting.find((w) => !w.allocatedBed);
+    await run('ospeli_beds_allocate', { bedId: bed.id, encounter: waiting.encounter }, 'bed-manager');
+    await run('ospeli_beds_admit', { bedId: bed.id }, 'ward-nurse');
+    await run('ospeli_beds_mark_vacated', { bedId: bed.id }, 'ward-nurse');
+    const clean = (await run('ospeli_tasks_list', { locationId: bed.id }, 'support-supervisor')).tasks.find((x) => x.id === taskId);
+    assert.equal(clean.priority, 'routine', 'the next clean is routine: nobody moved it up');
+    assert.equal((await run('ospeli_support_overview', {}, 'support-supervisor')).marks[taskId], undefined);
+  });
+}
