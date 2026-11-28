@@ -12,6 +12,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TASK_RULES } from './logic.js';
+import { CHECK_TIMES } from '../stores/logic.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -686,7 +687,7 @@ function linenScreen(ctx, { places, names }) {
   };
   let data = null;
   let busy = false;
-  const props = proposalsCard(ctx, { match: (p) => p.command === 'ospeli_support_meals_record' || (data && linenProposal(p)), describe: (p) => describeLinen(p) });
+  const props = proposalsCard(ctx, { match: (p) => p.command === 'ospeli_support_meals_record' || (data && linenProposal(p)), describe: (p) => describeLinen(p), check: (p) => checkLinen(p) });
   const linenIds = () => new Set(data.items.items.map((i) => i.id));
   const itemName = (id) => data.items.items.find((i) => i.id === id)?.name || id;
   const may = (verb) => !!data.items.categories.find((c) => c.id === 'linen')?.roles[verb]?.includes(ctx.role);
@@ -696,6 +697,15 @@ function linenScreen(ctx, { places, names }) {
     if (shownOn(p, { linenIds: linenIds() }).includes('linen')) return true;
     if (p.input.requestId) return data.waiting.some((q) => q.id === p.input.requestId);
     return false;
+  }
+  // An agent's numbers get the question a person gets on this screen and on the ward count (#150).
+  function checkLinen(p) {
+    const i = p.input;
+    if (p.command === 'ospeli_support_meals_record') return i.delivered > i.ordered ? `delivered (${i.delivered}) is more than ordered (${i.ordered}). Is that right?` : null;
+    if (p.command !== 'ospeli_stock_count' || !data) return null;
+    const big = (i.lines || []).map((l) => ({ ...l, row: data.levels.levels.find((r) => r.placeId === i.placeId && r.itemId === l.itemId) }))
+      .filter((l) => l.row?.level && l.qty > l.row.level * CHECK_TIMES);
+    return big.length ? `${big.map((l) => `${l.qty} of ${itemName(l.itemId).toLowerCase()} (fill-to level ${l.row.level})`).join('; ')}: more than ${CHECK_TIMES} times the level. Is that right?` : null;
   }
   function describeLinen(p) {
     const i = p.input;
