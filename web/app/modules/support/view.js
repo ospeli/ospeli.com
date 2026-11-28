@@ -335,7 +335,7 @@ function boardScreen(ctx, { names }) {
           : h('p', { class: 'meta', 'data-test': 'read-only' }, `${roleById(ctx.role).name} can see the board. Jobs are done by ${roleNames(doers)}; put first in line by Support services supervisor or Patient flow coordinator.`),
         groups.size ? h('div', { class: 'sup-groups', 'data-test': 'board' }, [...groups].map(([area, items]) => h('section', { class: 'sup-group', 'data-area': area },
           h('h3', {}, names.get(area) || items[0].locationName, h('span', {}, ` ${items.length}`)), h('ul', {}, items.map((t) => row(t, now, info))))))
-          : h('p', { class: 'sup-empty', 'data-test': 'board-empty' }, 'No open jobs.')),
+          : h('p', { class: 'empty-state', 'data-test': 'board-empty' }, `All clear: no open job for ${ui.team === 'all' ? 'any team' : data.kinds.teams.find((x) => x.id === ui.team)?.name || 'this team'}. A new job shows here as soon as it is asked for.`)),
       kpiSection(ov));
   }
   return { el: box, load };

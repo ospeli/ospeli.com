@@ -413,7 +413,7 @@ function dischargeScreen(ctx) {
       mayRaise && !ui.ward ? h('p', { class: 'card notice', 'data-test': 'pick-ward' }, 'Pick your ward to ask for medicines.') : null,
       h('section', { class: 'section', 'aria-labelledby': 'ph-mine-h' },
         h('h2', { id: 'ph-mine-h' }, `${ui.ward ? data.wardName : 'All wards'}: requests (${open.filter((r) => !isClosed(r)).length} open)`),
-        open.length ? h('ol', { class: 'ph-rows', 'data-test': 'ward-requests' }, open.map(requestRow)) : h('p', { class: 'ph-empty' }, 'No open request.'),
+        open.length ? h('ol', { class: 'ph-rows', 'data-test': 'ward-requests' }, open.map(requestRow)) : h('p', { class: 'empty-state', 'data-test': 'ward-requests-empty' }, 'All clear: no medicine request is open. A new request shows here as soon as it is sent to the pharmacy.'),
         closed.length ? detailsBox(`Collected or cancelled in the last 24 hours (${closed.length})`, 'closed', `closed:${ui.ward || 'all'}`, h('ol', { class: 'ph-rows' }, closed.map(requestRow))) : null,
         h('p', { class: 'ph-hint', 'data-test': 'estimate-note' }, data.estimateNote)),
       waiting.length ? h('section', { class: 'section', 'aria-labelledby': 'ph-going-h', 'data-test': 'planned-discharges' },
@@ -484,7 +484,7 @@ function summaryScreen(ctx) {
         mayFront && !r.held ? h('div', { class: 'ph-row-act' }, h('button', { class: `btn ${r.front ? 'btn-ghost' : ''} btn-small ph-front-btn`, type: 'button', 'data-cmd': 'ospeli_pharmacy_request_step', 'data-step': r.front ? 'back' : 'front', 'data-test': r.front ? 'back' : 'front', disabled: offline() || locked(r.id),
           onclick: (e) => { e.currentTarget.disabled = true; lock(r.id); act('ospeli_pharmacy_request_step', { requestId: r.id, step: r.front ? 'back' : 'front', expectedState: r.state }, `${r.label}: ${r.front ? 'back in the usual order' : 'moved to the front'}`); } },
         r.front ? 'Back to the usual order' : 'Move to the front')) : null)))
-        : h('p', { class: 'ph-empty' }, 'Nothing open.'),
+        : h('p', { class: 'empty-state', 'data-test': 'oldest-empty' }, 'All clear: no medicine request is open on any ward.'),
       mayFront ? h('p', { class: 'ph-hint' }, 'A request moved to the front shows "Moved to the front by the manager" on the queue, so nobody thinks the order is broken.') : null);
   }
   function wardsCard() {

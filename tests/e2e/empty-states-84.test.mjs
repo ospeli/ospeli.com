@@ -64,3 +64,40 @@ test('patient feedback: an empty queue view says what is empty, not "Nothing her
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// Item 2, the other modules: a site whose modules have no history yet (Example General Hospital with
+// no module events). Each list below is empty there; each says what that means on the same dashed
+// card as the work-order list, at 15 px or more, with no sideways scroll.
+const EMPTY_LISTS = [
+  ['ward-nurse', '#/pharmacy', 'ward-requests-empty', 'All clear: no medicine request is open. A new request shows here as soon as it is sent to the pharmacy.'],
+  ['pharmacy-manager', '#/pharmacy', 'oldest-empty', 'All clear: no medicine request is open on any ward.'],
+  ['lab-scientist', '#/diagnostics', 'waiting-empty', 'All clear: no received specimen is waiting for its result.'],
+  ['support-supervisor', '#/support/board', 'board-empty', 'All clear: no open job for any team. A new job shows here as soon as it is asked for.'],
+  ['transport-coordinator', '#/transfers/board', 'open-empty', 'No journey is with a vehicle now. A journey shows here once a vehicle is given to it.'],
+  ['supply-manager', '#/stores/outs', 'outs-none', 'All clear: nothing is out of stock. A stock-out shows here when one is recorded.'],
+];
+for (const width of [360, 390, 1280]) {
+  test(`other modules: each empty list says what empty means, on the empty-state card (${width}px)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height: 800, clock: CLOCK, touch: width < 500 });
+    await page.evaluate(async () => {
+      const { loadSyntheticHospital, currentHour } = await import('./core/generator.js');
+      const core = window.ospeli.core; await core.reset();
+      await loadSyntheticHospital(core, { end: currentHour(Date.parse(core.now())), modules: false });
+    });
+    for (const [role, path, id, words] of EMPTY_LISTS) {
+      await setRole(page, role);
+      await page.evaluate((p) => { location.hash = p; }, path);
+      const empty = page.locator(`#main [data-test="${id}"]`);
+      await empty.waitFor();
+      assert.equal(await empty.textContent(), words, `${role} ${path}`);
+      const r = await empty.evaluate((e) => {
+        const b = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+        return { card: e.classList.contains('empty-state'), dashed: cs.borderTopStyle, right: b.right, px: parseFloat(cs.fontSize), seen: b.height > 0 && cs.visibility !== 'hidden' };
+      });
+      assert.ok(r.card && r.dashed === 'dashed' && r.seen && r.right <= width && r.px >= 15, `${id}: ${JSON.stringify(r)}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, id);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
