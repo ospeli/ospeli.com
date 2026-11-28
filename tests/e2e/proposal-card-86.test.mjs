@@ -97,7 +97,7 @@ test('#86: a change that fails says so inside the card, not in a message over it
   await page.route('**/api/v1/commands/**', (r) => r.abort());
   await page.locator(YES).first().tap();
   await page.waitForSelector('[data-test="proposal-msg"]');
-  assert.equal(await page.locator('[data-test="proposal-msg"]').textContent(), 'Not saved. This device is not connected. Try again when it is back on your site\'s network.');
+  assert.equal(await page.locator('[data-test="proposal-msg"]').textContent(), 'Not saved. This device is not connected to your site. Try again when it is.');
   assert.equal(await page.locator('[data-test="proposal-msg"]').getAttribute('role'), 'status');
   assert.ok(await page.locator('[data-test="proposal-msg"]').evaluate((el) => !!el.closest('[data-test="proposals"]')));
   assert.notEqual(await page.locator('#toast').textContent(), await page.locator('[data-test="proposal-msg"]').textContent(), 'not also over the page');
