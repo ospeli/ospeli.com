@@ -576,7 +576,7 @@ function outsScreen(ctx, shared) {
             h('div', { class: 'sto-acts' },
               h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': 'ospeli_stock_out_end', 'data-care': 'yes', onclick: () => act('ospeli_stock_out_end', { stockOutId: s.id, careAffected: true }, `Stock-out closed: ${s.itemName}, ${s.placeName}, care was affected`) }, 'Back in stock: care was affected'),
               h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': 'ospeli_stock_out_end', 'data-care': 'no', onclick: () => act('ospeli_stock_out_end', { stockOutId: s.id, careAffected: false }, `Stock-out closed: ${s.itemName}, ${s.placeName}, care not affected`) }, 'Back in stock: care not affected'))] : null)))
-          : h('p', { class: 'meta', 'data-test': 'outs-none' }, 'No stock-out is open.')),
+          : h('p', { class: 'empty-state', 'data-test': 'outs-none' }, `All clear: nothing is out of stock${ui.ward && !ui.all ? ` at ${ui.wardName}` : ''}. A stock-out shows here when one is recorded.`)),
       data.notDeclared.length ? h('section', { class: 'section', 'aria-labelledby': 'out-nd-h' }, h('h2', { id: 'out-nd-h' }, `Nothing usable, no stock-out declared (${data.notDeclared.length})`),
         h('p', { class: 'meta' }, 'A count of zero does not start a stock-out by itself. A person checks and declares it, with the cause.'),
         h('ul', { class: 'sto-plain', 'data-test': 'not-declared' }, data.notDeclared.map((x) => {

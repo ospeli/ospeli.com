@@ -309,7 +309,7 @@ export async function render(el, ctx) {
     return h('section', { class: 'section dx-sec', 'aria-labelledby': 'dx-wait-h', 'data-test': 'waiting-result' },
       h('h2', { id: 'dx-wait-h' }, `Received, result not released yet (${data.log.waitingTotal ?? list.length})`),
       h('p', { class: 'meta' }, data.log.releasedDefinition),
-      list.length || hasGhost('waiting') ? h('ul', { class: 'dx-list', 'data-block': 'waiting' }, withGhosts(list, 'waiting', true)) : h('p', { class: 'dx-empty' }, 'Nothing waiting.'));
+      list.length || hasGhost('waiting') ? h('ul', { class: 'dx-list', 'data-block': 'waiting' }, withGhosts(list, 'waiting', true)) : h('p', { class: 'empty-state', 'data-test': 'waiting-empty' }, 'All clear: no received specimen is waiting for its result.'));
   }
 
   // ---------------------------------------------------------------- the request tracker (ward)

@@ -275,7 +275,7 @@ function boardScreen(ctx) {
           v.currentJob ? h('span', { class: 'meta' }, ` · ${v.currentJob}`) : null,           v.checkFailing ? h('span', { class: 'chip trf-late', 'data-test': 'failed-check' }, `Failed check: ${v.lastCheck.failed.map((x) => x.name).join('; ')}`) : null)))
           : h('p', { class: 'card notice', 'data-test': 'no-vehicles' }, 'No vehicles are set up on this device. A hospital loaded before vehicles were added has none.')),
       h('section', { class: 'section', 'aria-labelledby': 'trf-o-h' }, h('h2', { id: 'trf-o-h' }, `With a vehicle (${shown(d.open).length})`),
-        shown(d.open).length ? h('ul', { class: 'trf-rows', 'data-test': 'open' }, shown(d.open).map(row)) : h('p', { class: 'meta' }, 'No journey is with a vehicle.')),
+        shown(d.open).length ? h('ul', { class: 'trf-rows', 'data-test': 'open' }, shown(d.open).map(row)) : h('p', { class: 'empty-state', 'data-test': 'open-empty' }, `No ${ui.filter === 'discharge' ? 'discharge ' : ''}journey is with a vehicle now. A journey shows here once a vehicle is given to it.`)),
       guideCard(ctx, d.guide, act),
       kpiSection(d),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, d.note));
