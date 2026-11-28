@@ -61,3 +61,30 @@ test('keyboard: holding Enter for two seconds returns to staff; a short press do
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// Still open after the hold (28 Nov): reloading the page (pull down to refresh on a phone, the
+// browser's reload button, F5) drew the staff screen again with the card gone. A card handed over
+// stays handed over across a reload until a member of staff holds the button.
+for (const width of [360, 390, 1280]) {
+  test(`${width} px: reloading the page does not drop the patient on the staff screen (#122)`, async () => {
+    const { context, page, errors, dlg } = await openCard(width);
+    await page.reload();
+    await page.waitForSelector('html[data-ready="true"]');
+    await page.waitForSelector('[data-test="hand-over"]');
+    await page.waitForFunction(() => document.querySelector('dialog[data-test="card"]')?.open, null, { timeout: 5000 }).catch(() => {});
+    const staffScreen = await page.evaluate(() => { const b = document.querySelector('[data-test="hand-over"]'); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + 5) === b; });
+    assert.deepEqual({ cardOpen: await isOpen(page), staffScreenReachable: staffScreen }, { cardOpen: true, staffScreenReachable: false }, 'after a reload the card is still open');
+    // The way back is unchanged: a full hold returns to staff, and a reload after that stays on the staff screen.
+    await dlg.locator('[data-test="card-exit"]').click();
+    const yes = dlg.locator('[data-test="card-exit-yes"]');
+    await yes.dispatchEvent('pointerdown');
+    await page.waitForTimeout(2300);
+    await page.waitForFunction(() => !document.querySelector('dialog[data-test="card"]').open);
+    await page.reload();
+    await page.waitForSelector('[data-test="hand-over"]');
+    await page.waitForTimeout(500);
+    assert.equal(await isOpen(page), false, 'once staff have the device back, a reload stays on the staff screen');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
