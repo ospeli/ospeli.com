@@ -89,7 +89,7 @@ for (const width of [360, 390, 1024, 1280]) {
         await page.waitForSelector('[data-test="request-form"]');
       }
       if (role === 'lab-reception') {
-        await page.locator('[data-test="hatch-row"] [data-test="reject"]').first().click();
+        await page.locator('[data-test="reception-row"] [data-test="reject"]').first().click();
         await page.waitForSelector('[data-test="reject-panel"]');
       }
       if (role === 'diagnostics-manager') {
@@ -163,9 +163,9 @@ test('front line: the laboratory reception officer on a 390 px touch phone, with
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '' });
   const t0 = Date.now();
   await openHome(page, 'lab-reception');
-  assert.equal(await page.evaluate(() => location.hash), '#/diagnostics', 'one tap from Now opens the hatch list');
+  assert.equal(await page.evaluate(() => location.hash), '#/diagnostics', 'one tap from Now opens the specimen reception list');
   // First screen: what is on its way, the first Received button and the no-collection count.
-  const first = page.locator('[data-test="hatch-row"]').first();
+  const first = page.locator('[data-test="reception-row"]').first();
   const btn = await first.locator('[data-test="receive"]').boundingBox();
   assert.ok(btn.y + btn.height <= 844, `the first Received button is on the first screen (bottom at ${Math.round(btn.y + btn.height)} px)`);
   assert.ok(btn.height >= 56, 'Received is 56 px or more');
@@ -193,7 +193,7 @@ test('front line: the laboratory reception officer on a 390 px touch phone, with
   await page.waitForFunction((id) => !document.querySelector(`[data-test="done-row"][data-request="${id}"]`), oldest);
 
   // Reject another: Reject, a reason, save (it never acts on one tap).
-  const other = page.locator('[data-test="hatch-row"]').first();
+  const other = page.locator('[data-test="reception-row"]').first();
   const otherId = await other.getAttribute('data-request');
   await other.locator('[data-test="reject"]').tap();
   assert.match(await page.locator('[data-test="reject-panel"]').textContent(), /by your lab's acceptance criteria/);
@@ -218,12 +218,12 @@ test('front line: the laboratory reception officer on a 390 px touch phone, with
 test('undo: a Received tapped by mistake goes back on the list', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/diagnostics' });
   await asRole(page, 'lab-reception');
-  const first = page.locator('[data-test="block"] [data-test="hatch-row"]').first();
+  const first = page.locator('[data-test="block"] [data-test="reception-row"]').first();
   const id = await first.getAttribute('data-request');
   await first.locator('[data-test="receive"]').tap();
   await page.locator(`[data-test="done-row"][data-request="${id}"] [data-test="undo"]`).tap();
   await waitSaved(page, /Undone: .* is back in the list/);
-  await page.waitForSelector(`[data-test="hatch-row"][data-request="${id}"] [data-test="receive"]`);
+  await page.waitForSelector(`[data-test="reception-row"][data-request="${id}"] [data-test="receive"]`);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -289,7 +289,7 @@ test('the guide switch: the manager switches it off; suggestions and the "Not ar
   assert.equal(await page.locator('[data-test="suggestion"]').count(), 0);
   await asRole(page, 'lab-reception');
   assert.equal(await page.locator('[data-test="not-arrived"]').count(), 0);
-  const listed = await page.locator('[data-test="block"] [data-test="hatch-row"]').count();
+  const listed = await page.locator('[data-test="block"] [data-test="reception-row"]').count();
   assert.equal(listed, (await cmd(page, 'ospeli_diagnostics_specimen_log', {}, 'lab-reception')).counts.onTheWay, 'every specimen on the way is still listed, in its block');
   assert.equal(await page.locator('[data-test="guide-switch"]').count(), 0, 'only the manager has the switch');
   await asRole(page, 'diagnostics-manager');
@@ -342,7 +342,7 @@ test('the unit clerk taps "Save: collected" twice on the same spot: one collecti
 test('the laboratory scientist undoes a "Result released" tapped by mistake', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/diagnostics' });
   await asRole(page, 'lab-scientist');
-  const row = page.locator('[data-test="waiting-result"] [data-test="hatch-row"]').first();
+  const row = page.locator('[data-test="waiting-result"] [data-test="reception-row"]').first();
   const id = await row.getAttribute('data-request');
   await row.locator('[data-test="release"]').tap();
   const done = page.locator(`[data-test="done-row"][data-request="${id}"][data-outcome="released"]`);
@@ -350,7 +350,7 @@ test('the laboratory scientist undoes a "Result released" tapped by mistake', as
   assert.equal(await done.locator('[data-test="release"]').count(), 0);
   await done.locator('[data-test="undo"]').tap();
   await waitSaved(page, /Undone: the result release/);
-  await page.waitForSelector(`[data-test="waiting-result"] [data-test="hatch-row"][data-request="${id}"]`);
+  await page.waitForSelector(`[data-test="waiting-result"] [data-test="reception-row"][data-request="${id}"]`);
   assert.equal(await page.evaluate(async (rid) => (await window.ospeli.core.events({ subject: rid })).at(-1).type, id), 'diagnostics.specimen-undone');
   assert.deepEqual(errors, []);
   await context.close();
@@ -381,9 +381,9 @@ test('words and order (#161): the urgent chip says who set it; the request form 
   await page.waitForSelector('[data-test="collect-panel"]');
   assert.equal(await page.locator('[data-test="saved"]').count(), 0, 'the old "Saved" card is gone once a new action starts');
   assert.deepEqual(await phoneProblems(page), []);
-  // At the hatch too.
+  // At specimen reception too.
   await asRole(page, 'lab-reception');
-  assert.equal(await page.locator('[data-test="hatch-row"] .chip.dx-urg.is-urgent').first().textContent(), 'Urgent (requester)');
+  assert.equal(await page.locator('[data-test="reception-row"] .chip.dx-urg.is-urgent').first().textContent(), 'Urgent (requester)');
   assert.ok(await noSideways(page) <= 0);
   // The manager: a save, then the guide switch; the old card does not stay (and is not scrolled to).
   await asRole(page, 'diagnostics-manager');
@@ -402,19 +402,19 @@ test('words and order (#161): the urgent chip says who set it; the request form 
   await context.close();
 });
 
-test('#161 "Entered late" is ward data quality: it shows at the hatch, not on the laboratory scientist\'s waiting list', async () => {
+test('#161 "Entered late" is ward data quality: it shows at specimen reception, not on the laboratory scientist\'s waiting list', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/diagnostics' });
-  // One request collected 30 minutes back (recorded late), then received at the hatch.
+  // One request collected 30 minutes back (recorded late), then received at specimen reception.
   const list = await cmd(page, 'ospeli_diagnostics_requests_list', { stage: 'requested', limit: 500 }, 'diagnostics-manager');
   const r = list.requests.find((x) => x.state === 'requested');
   await cmd(page, 'ospeli_diagnostics_specimen_collect', { requestId: r.id, minutesAgo: 30 }, 'ward-nurse');
   await asRole(page, 'lab-reception');
-  await page.waitForSelector(`[data-test="hatch-row"][data-request="${r.id}"] [data-test="entered-late"]`);
+  await page.waitForSelector(`[data-test="reception-row"][data-request="${r.id}"] [data-test="entered-late"]`);
   await cmd(page, 'ospeli_diagnostics_specimen_receive', { requestId: r.id, outcome: 'received' }, 'lab-reception');
   const after = (await cmd(page, 'ospeli_diagnostics_requests_list', { stage: 'received', limit: 500 }, 'diagnostics-manager')).requests.find((x) => x.id === r.id);
   assert.equal(after.enteredLate, true, 'the request is still marked entered late');
   await asRole(page, 'lab-scientist');
-  const row = page.locator(`[data-test="waiting-result"] [data-test="hatch-row"][data-request="${r.id}"]`);
+  const row = page.locator(`[data-test="waiting-result"] [data-test="reception-row"][data-request="${r.id}"]`);
   await row.waitFor();
   assert.equal(await row.locator('[data-test="entered-late"]').count(), 0, 'no "Entered late" on the scientist\'s row');
   assert.equal(await page.locator('[data-test="waiting-result"] [data-test="entered-late"]').count(), 0, 'none on the scientist\'s list');

@@ -1,6 +1,6 @@
 // Review finding: picks in imported diagnostics.* events are checked with LIST[value], which is
 // truthy for names every object inherits ("constructor", "toString"). Such a pick passes the
-// import, is shown as JavaScript source text, and one collected request with it stops the hatch
+// import, is shown as JavaScript source text, and one collected request with it stops the specimen reception
 // list, the tracker and the overview for everyone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

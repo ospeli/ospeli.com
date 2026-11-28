@@ -27007,7 +27007,7 @@
     },
     {
       "name": "ospeli_diagnostics_specimen_log",
-      "summary": "The lab reception's hatch list: specimens collected and on their way, in blocks by source area (one bag goes with one block), urgent first then oldest first inside each block (urgency as set by the requester; never re-ranked by test); those not arrived within the example time at the top (while the guide is on); the count of specimens received today with no collection time, so a gap in ward recording is seen where it happens; requests not marked collected; receipts and rejections that may still be undone; specimens received and waiting for a released result; received and rejected today by hour and by source. Read-only.",
+      "summary": "The specimen reception list: specimens collected and on their way, in blocks by source area (one bag goes with one block), urgent first then oldest first inside each block (urgency as set by the requester; never re-ranked by test); those not arrived within the example time at the top (while the guide is on); the count of specimens received today with no collection time, so a gap in ward recording is seen where it happens; requests not marked collected; receipts and rejections that may still be undone; specimens received and waiting for a released result; received and rejected today by hour and by source. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -27811,7 +27811,7 @@
     },
     {
       "name": "ospeli_diagnostics_specimen_receive",
-      "summary": "At the lab hatch: mark a specimen received at the lab (outcome \"received\", the time of the call), or rejected with a reason picked by the lab's own acceptance criteria (outcome \"rejected\"). A specimen may be received with no collection recorded; it is counted as \"received with no collection time\". A rejected request is final: a recollection is a new request. A specimen already received may still be rejected by laboratory bench staff (for example clotted or haemolysed (hemolyzed), found later). Receiving twice is refused as already saved. Ospeli records the reason a person picked; it never decides whether a sample is acceptable, and \"received\" is not an identity check. An agent's call becomes a proposal for a person.",
+      "summary": "At specimen reception: mark a specimen received at the lab (outcome \"received\", the time of the call), or rejected with a reason picked by the lab's own acceptance criteria (outcome \"rejected\"). A specimen may be received with no collection recorded; it is counted as \"received with no collection time\". A rejected request is final: a recollection is a new request. A specimen already received may still be rejected by laboratory bench staff (for example clotted or haemolysed (hemolyzed), found later). Receiving twice is refused as already saved. Ospeli records the reason a person picked; it never decides whether a sample is acceptable, and \"received\" is not an identity check. An agent's call becomes a proposal for a person.",
       "kind": "write",
       "roles": [
         "lab-reception",
