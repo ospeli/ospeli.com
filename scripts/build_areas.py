@@ -190,6 +190,7 @@ section.block { margin: 22px 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips a { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; text-decoration: none; font-weight: 700; font-size: 0.9rem; min-height: 36px; display: inline-flex; align-items: center; }
 .foot { color: var(--soft); font-size: 0.85rem; padding: 26px 0 48px; }
+.foot .privacy { display: block; margin-top: 8px; font-size: 15px; }
 .groups { display: grid; gap: 18px; padding-bottom: 20px; }
 .group h2 { margin: 18px 0 10px; }
 .areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -230,7 +231,7 @@ def page(title, desc, depth, body):
 <header><div class="wrap"><a href="{up}" aria-label="Ospeli home">{LOGO}</a><nav><a href="{up}areas/">All areas</a><a href="{up}demo/">Demos</a></nav></div></header>
 <main class="wrap">
 {body}
-<p class="foot">Ospeli is in development and launches in the first quarter of 2027. Demos use a fictional hospital and invented data. People decide; Ospeli suggests. Nothing here is clinical advice.</p>
+<p class="foot">Ospeli is in development and launches in the first quarter of 2027. Demos use a fictional hospital and invented data. People decide; Ospeli suggests. Nothing here is clinical advice.<span class="privacy">Privacy: this page loads nothing from other sites, not even fonts.</span></p>
 </main>
 </body>
 </html>
