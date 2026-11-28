@@ -1,7 +1,9 @@
 // Issue ospeli/ospeli#135: four small things on the agent surface. Synthetic hospital only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { site } from './review-helper.mjs';
 import { validate } from '../../web/app/core/schema.js';
 import { commandByName } from '../../web/app/core/commands.js';
@@ -72,4 +74,30 @@ test('#135.4: people meet one word, "agent", never "bot"', () => {
   const src = readFileSync(new URL('../../web/app/modules/proposals.js', import.meta.url), 'utf8');
   const strings = src.match(/(['`])(?:(?!\1)[^\\]|\\.)*\1/g) || [];
   assert.deepEqual(strings.filter((s) => /\bbots?\b/i.test(s)), []);
+});
+
+// The issue names Today (modules/home.js) too: check every screen a person meets, the command
+// descriptions an agent reads, and the agent guides, not only the suggestion card (28 Nov).
+test('#135.4: no screen, command description or agent guide says "bot"', () => {
+  const root = new URL('../../web/', import.meta.url);
+  const files = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) { if (e.name !== 'fonts') walk(p); }
+      else if (/\.(m?js|html|json)$/.test(e.name)) files.push(p);
+    }
+  };
+  walk(fileURLToPath(new URL('app/', root)));
+  const found = [];
+  for (const f of files) {
+    const src = readFileSync(f, 'utf8');
+    const strings = /\.html$/.test(f) ? [src.replace(/<script[\s\S]*?<\/script>/g, '')] : (src.match(/(['"`])(?:(?!\1)[^\\\n]|\\.)*\1/g) || []);
+    for (const s of strings) if (/\bbots?\b/i.test(s)) found.push(`${f}: ${s.slice(0, 80)}`);
+  }
+  for (const doc of ['agents.md', 'llms.txt']) {
+    const src = readFileSync(new URL(doc, root), 'utf8');
+    if (/\bbots?\b/i.test(src)) found.push(doc);
+  }
+  assert.deepEqual(found, []);
 });
