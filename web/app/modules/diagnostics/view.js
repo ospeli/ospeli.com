@@ -1,15 +1,15 @@
 // Diagnostics (area A5): the screens. Every read and write goes through ctx.run, the same commands
 // an agent would use, so the page works the same on a site's own server. One page address
 // (#/diagnostics); the role decides what shows first:
-//   laboratory reception officer (phone or shared tablet at the hatch): specimens on the way, one
+//   laboratory reception officer (phone or shared tablet at specimen reception): specimens on the way, one
 //     big "Received" button each, "Reject" on the other side with a picked reason; the count of
 //     specimens received today with no collection time under the queue
-//   laboratory scientist: the same hatch list, then specimens waiting for their result to be released
+//   laboratory scientist: the same specimen reception list, then specimens waiting for their result to be released
 //   unit clerk, ward nurse, emergency department nurse in charge: the request tracker for the ward
 //     they pick (a filter remembered on this device, not access control), a new request by picks,
 //     "Collected" with the time it was taken
 //   radiographer: equipment status first (imaging lists are slice 2)
-//   diagnostics manager and others: the measures, the guide, equipment status, the day at the hatch
+//   diagnostics manager and others: the measures, the guide, equipment status, the day at specimen reception
 // Operations only: no result value, no choice of test, no clinical priority.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
@@ -19,7 +19,7 @@ import { TEST_GROUPS, URGENCIES, URGENCY_LABEL, REJECT_REASONS, REJECT_HEADING, 
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
-const HATCH = ['lab-reception', 'lab-scientist'];
+const RECEPTION = ['lab-reception', 'lab-scientist'];
 const WARD = ['unit-clerk', 'ward-nurse', 'ae-nic'];
 const UNDO_SECONDS = 10;
 const STORE_KEY = 'ospeli-diagnostics-ward';
@@ -40,9 +40,9 @@ function laterBox(items) {
 export async function render(el, ctx) {
   await moduleStyle('diagnostics');
   const role = ctx.role;
-  const hatchRole = HATCH.includes(role);
+  const receptionRole = RECEPTION.includes(role);
   const wardRole = WARD.includes(role);
-  const manager = !hatchRole && !wardRole && role !== 'radiographer';
+  const manager = !receptionRole && !wardRole && role !== 'radiographer';
   const mayReceive = can(role, 'ospeli_diagnostics_specimen_receive');
   const mayResult = can(role, 'ospeli_diagnostics_result_record');
   const mayRequest = can(role, 'ospeli_diagnostics_request_record');
@@ -51,7 +51,7 @@ export async function render(el, ctx) {
   const mayUndo = can(role, 'ospeli_diagnostics_specimen_undo');
   const mayGuide = can(role, 'ospeli_diagnostics_guide_set');
 
-  const root = h('div', { class: 'mod-diagnostics dx', 'data-role': role, 'data-view': manager ? 'manager' : hatchRole ? 'hatch' : wardRole ? 'tracker' : 'equipment' });
+  const root = h('div', { class: 'mod-diagnostics dx', 'data-role': role, 'data-view': manager ? 'manager' : receptionRole ? 'reception' : wardRole ? 'tracker' : 'equipment' });
   el.append(root);
 
   // What this person opened or picked survives a redraw (after a save, or another tab's change).
@@ -162,7 +162,7 @@ export async function render(el, ctx) {
       ui.saved ? h('p', {}, h('b', {}, ui.saved)) : null, ui.msg ? h('p', { 'data-test': 'msg' }, ui.msg) : null);
   }
 
-  // ---------------------------------------------------------------- the hatch
+  // ---------------------------------------------------------------- specimen reception
   // A row keeps its place for a few seconds after Received or Reject, showing what was saved with
   // Undo on the right: the left side is then text, so a second tap there does nothing.
   // The row keeps its height, and Undo sits at its top right: where the finger was (Received, Reject's
@@ -182,12 +182,12 @@ export async function render(el, ctx) {
     if (g.height) li.style.minHeight = `${g.height}px`;
     return li;
   }
-  function hatchRow(r, { afterReceipt = false } = {}) {
+  function receptionRow(r, { afterReceipt = false } = {}) {
     const opened = ui.open === `reject:${r.id}`;
     const facts = [
       h('p', { class: 'dx-facts' }, h('b', {}, r.testGroupName), ` · ${r.sourceName}`),
       h('p', { class: 'dx-facts' }, urgencyChip(r), ' ', r.state === 'collected' ? `Collected ${fmtWait(r.minutesSinceCollection)} ago` : r.state === 'received' ? `Received ${r.clocks.received}, ${fmtWait(r.minutesInStep)} ago` : `Asked for ${fmtWait(r.minutesInStep)} ago, not marked collected`,
-        // Ward data quality: at the hatch and on the tracker, not on the scientist's list (#161).
+        // Ward data quality: at specimen reception and on the tracker, not on the scientist's list (#161).
         r.enteredLate && !afterReceipt ? h('span', { class: 'chip dx-late', 'data-test': 'entered-late' }, 'Entered late') : null,
         r.notArrived ? h('span', { class: 'chip dx-hot' }, 'Not arrived') : null),
     ];
@@ -203,7 +203,7 @@ export async function render(el, ctx) {
           onclick: () => receive(r) }, 'Received'),
         h('button', { class: 'btn btn-ghost dx-reject', type: 'button', 'data-test': 'reject', 'aria-expanded': String(opened), onclick: () => { ui.open = opened ? null : `reject:${r.id}`; ui.openPicks = {}; fresh(); draw(); } }, 'Reject'));
     }
-    return h('li', { class: `dx-row${r.notArrived ? ' is-late' : ''}${r.urgency === 'urgent' ? ' is-urgent' : ''}${opened ? ' is-open' : ''}`, 'data-request': r.id, 'data-test': 'hatch-row' },
+    return h('li', { class: `dx-row${r.notArrived ? ' is-late' : ''}${r.urgency === 'urgent' ? ' is-urgent' : ''}${opened ? ' is-open' : ''}`, 'data-request': r.id, 'data-test': 'reception-row' },
       h('div', { class: 'dx-row-main' }, code(r), facts), actions, opened ? rejectPanel(r) : null);
   }
   function rejectPanel(r) {
@@ -240,7 +240,7 @@ export async function render(el, ctx) {
     // A row saved here a moment ago stays out of the list even if a read started before the save
     // answers late (for half a minute; an undo puts it back at once).
     const now = Date.now();
-    const rows = items.filter((r) => !(ui.done.get(r.id) > now)).map((r) => hatchRow(r, { afterReceipt: after }));
+    const rows = items.filter((r) => !(ui.done.get(r.id) > now)).map((r) => receptionRow(r, { afterReceipt: after }));
     const mine = [...ui.ghosts.values()].filter((g) => g.placed === key).sort((a, b) => a.index - b.index);
     for (const g of mine) rows.splice(Math.min(g.index, rows.length), 0, ghostRow(g));
     return rows;
@@ -249,7 +249,7 @@ export async function render(el, ctx) {
   function placeGhosts() {
     for (const g of ui.ghosts.values()) {
       if (g.placed) continue;
-      const li = root.querySelector(`[data-test="hatch-row"][data-request="${g.r.id}"]`);
+      const li = root.querySelector(`[data-test="reception-row"][data-request="${g.r.id}"]`);
       const list = li?.parentElement;
       g.index = list ? [...list.children].indexOf(li) : 0;
       g.placed = list?.dataset.block || 'none';
@@ -267,12 +267,12 @@ export async function render(el, ctx) {
     return out;
   }
   const hasGhost = (key) => [...ui.ghosts.values()].some((g) => g.placed === key);
-  function hatch() {
+  function reception() {
     const log = data.log;
     const blocks = keepBlocks(log.onTheWay, '');
     const na = log.notArrived;
-    return h('section', { class: 'section dx-sec', 'aria-labelledby': 'dx-hatch-h', 'data-test': 'hatch' },
-      h('h2', { id: 'dx-hatch-h' }, `On the way (${log.counts.onTheWay})`),
+    return h('section', { class: 'section dx-sec', 'aria-labelledby': 'dx-reception-h', 'data-test': 'reception' },
+      h('h2', { id: 'dx-reception-h' }, `On the way (${log.counts.onTheWay})`),
       // On the first screen, so a gap in ward recording is seen where it happens (brief A5, screen 2).
       h('p', { class: 'dx-count', 'data-test': 'no-collection-count', 'data-n': String(log.counts.noCollectionToday) },
         h('b', {}, `Received with no collection time: ${log.counts.noCollectionToday} today`), ' (since 00:00 site time)'),
@@ -294,7 +294,7 @@ export async function render(el, ctx) {
     if (!list.length) return null;
     return h('details', { class: 'dx-more', 'data-test': 'not-collected', ...(ui.openNotCollected ? { open: true } : {}), ontoggle: (e) => { ui.openNotCollected = e.target.open; } },
       h('summary', {}, `Asked for, not marked collected (${n})`),
-      h('p', { class: 'meta' }, 'A bag can reach the hatch before the ward marks it collected. Receive it here; it is counted as received with no collection time.'),
+      h('p', { class: 'meta' }, 'A bag can reach specimen reception before the ward marks it collected. Receive it here; it is counted as received with no collection time.'),
       list.map((b) => h('div', { class: 'dx-block', 'data-source': b.sourceId }, h('h3', {}, `${b.sourceName} (${b.count})`),
         h('ul', { class: 'dx-list', 'data-block': `nc-${b.sourceId}` }, withGhosts(b.items, `nc-${b.sourceId}`)))));
   }
@@ -553,10 +553,10 @@ export async function render(el, ctx) {
           comp.byArea.length ? h('ul', { class: 'dx-rows' }, comp.byArea.slice(0, 8).map((a) => h('li', { 'data-source': a.sourceId }, h('b', {}, a.name), `: ${pct(a.value)} (${a.numerator} of ${a.denominator}); no collection time ${a.noCollection}`))) : null,
           h('details', { class: 'dx-def' }, h('summary', {}, 'How it is counted'), h('p', {}, comp.definition), h('p', {}, `Required steps: ${comp.requiredSteps.join('; ')}.`), h('p', {}, 'Source: local definition (KPI dictionary D-21).')))));
   }
-  function dayAtHatch() {
+  function dayAtReception() {
     const log = data.log;
     return h('section', { class: 'section dx-sec', 'aria-labelledby': 'dx-day-h', 'data-test': 'day' },
-      h('h2', { id: 'dx-day-h' }, 'Today at the lab hatch'),
+      h('h2', { id: 'dx-day-h' }, 'Today at specimen reception'),
       h('p', {}, `${log.counts.receivedToday} received and ${log.counts.rejectedToday} rejected today (since 00:00 site time). ${log.counts.onTheWay} on the way, ${log.counts.notArrived} not arrived. Received with no collection time: ${log.counts.noCollectionToday}.`),
       log.byHour?.length ? [h('p', { class: 'dx-sub' }, 'By hour'), h('ul', { class: 'dx-hours', 'data-test': 'by-hour' }, log.byHour.map((x) => h('li', {}, h('b', {}, `${String(x.hour).padStart(2, '0')}:00`), ` ${x.received} received${x.rejected ? `, ${x.rejected} rejected` : ''}`)))] : null,
       log.bySource?.length ? [h('p', { class: 'dx-sub' }, 'By source'), h('ul', { class: 'dx-rows', 'data-test': 'by-source' }, log.bySource.map((x) => h('li', {}, h('b', {}, x.sourceName), `: ${x.received} received${x.rejected ? `, ${x.rejected} rejected` : ''}`)))] : null);
@@ -575,15 +575,15 @@ export async function render(el, ctx) {
     if (!data) return;
     const focusKey = document.activeElement && root.contains(document.activeElement) ? document.activeElement.dataset?.value : null;
     placeGhosts();
-    if (hatchRole) {
-      setKids(root, head(), props.el, hatch(), role === 'lab-scientist' ? waitingResult() : null, equipment(), role === 'lab-scientist' ? guideCard() : null, footer());
+    if (receptionRole) {
+      setKids(root, head(), props.el, reception(), role === 'lab-scientist' ? waitingResult() : null, equipment(), role === 'lab-scientist' ? guideCard() : null, footer());
     } else if (wardRole) {
       setKids(root, head(), props.el, tracker(), equipment(), footer());
     } else if (role === 'radiographer') {
-      setKids(root, head(), props.el, equipment(), dayAtHatch(), footer());
+      setKids(root, head(), props.el, equipment(), dayAtReception(), footer());
     } else {
       const rights = mayGuide || can(role, 'ospeli_diagnostics_equipment_set') || mayCancel;
-      setKids(root, head(), props.el, summary(), guideCard(), equipment(), measures(), dayAtHatch(), rights ? null : readOnlyLine(), footer(true));
+      setKids(root, head(), props.el, summary(), guideCard(), equipment(), measures(), dayAtReception(), rights ? null : readOnlyLine(), footer(true));
     }
     if (ui.justSaved) {
       ui.justSaved = false;

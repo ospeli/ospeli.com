@@ -3,7 +3,7 @@
 // and on a site's own server.
 //
 // Slice 1, the laboratory path: a request is recorded and its specimen marked collected on the
-// ward; the lab marks it received at the hatch, or rejected with a picked reason; a scientist
+// ward; the lab marks it received at specimen reception, or rejected with a picked reason; a scientist
 // records the time the result was released (the time only, never a value). Analysers and scanners
 // are marked down and back, with the open work order shown read-only. Imaging lists and scan slots
 // are slice 2 (planned, not built yet).
@@ -42,14 +42,14 @@ const MANAGER = ['diagnostics-manager'];
 const NO_TARGET = 'No target set: track the trend. A target, if a site sets one, is an example setting, not a standard.';
 export const KPIS = [
   { id: 'lab-turnaround', name: 'Laboratory turnaround time', unit: 'minutes',
-    definition: 'Minutes between "Received at lab" and "Result released", for requests whose result was released in the period, shown for each test group with urgent and routine apart (urgency as set by the requester): the median, and the time 9 in 10 were released within (90th percentile, nearest rank), each with how many results. Received is the tap at the lab hatch; released is the time the lab released the result. There is no headline figure: one figure over every test group and urgency moves when the mix of tests changes, not when the service does. Where one is shown, it is labelled as all test groups and urgencies together, leaves out blood culture, and is not comparable between weeks. Blood culture is reported over days (a first report, then a final one): its row is the time of the first release recorded, never part of a figure across test groups.',
+    definition: 'Minutes between "Received at lab" and "Result released", for requests whose result was released in the period, shown for each test group with urgent and routine apart (urgency as set by the requester): the median, and the time 9 in 10 were released within (90th percentile, nearest rank), each with how many results. Received is the tap at specimen reception; released is the time the lab released the result. There is no headline figure: one figure over every test group and urgency moves when the mix of tests changes, not when the service does. Where one is shown, it is labelled as all test groups and urgencies together, leaves out blood culture, and is not comparable between weeks. Blood culture is reported over days (a first report, then a final one): its row is the time of the first release recorded, never part of a figure across test groups.',
     counts: 'Requests with a result released in the period that were received at the lab first.',
     outOf: 'None (a median and a percentile, each shown with n).',
     leavesOut: 'Rejected and cancelled requests (they never reach "Result released"); requests not released yet; releases undone. Blood culture from any figure across test groups. Data completeness and the count of requests received with no collection time are shown beside it.',
     source: 'local definition (start and end points as set out in Hawkins RC. Laboratory turnaround time. Clin Biochem Rev 2007;28(4):179-94, PMID 18392122; its suggested goal is not adopted)', target: null, targetText: NO_TARGET },
   { id: 'specimen-rejection-rate', name: 'Specimen rejection rate', unit: '%',
     definition: 'Specimens rejected, divided by specimens that reached the lab (received plus rejected) in the period, by reason and by source area. A specimen rejected after it was received (for example found by a scientist) counts as rejected, not received. A recollection is a new specimen and counts once on its own.',
-    counts: 'Specimens rejected in the period, at the hatch or after receipt.',
+    counts: 'Specimens rejected in the period, at specimen reception or after receipt.',
     outOf: 'Specimens that reached the lab in the period: received plus rejected.',
     leavesOut: `Specimens still on the way, cancelled requests. An area with fewer than ${MIN_AREA} specimens shows counts, not a percentage (small-number rule, an example setting).`,
     source: 'local definition (in line with the pre-analytical quality indicators of the IFCC working group: Plebani M et al. Clin Chem Lab Med 2015;53(6):943-8, PMID 25719322; Sciacovelli L et al. Clin Chem Lab Med 2017;55(10):1478-88, PMID 28688224; no threshold from them is quoted, and the lab sets its own)', target: null, targetText: NO_TARGET },
@@ -315,10 +315,10 @@ async function requestsList(core, input, wards) {
     note: NOT_FOR,
   };
 }
-// The order at the hatch: blocks by source area (one bag goes with one block), the block with the
+// The order at specimen reception: blocks by source area (one bag goes with one block), the block with the
 // most urgent and oldest specimen first; inside a block urgent first, then oldest first. Urgency is
 // the requester's pick; Ospeli never re-ranks by test or clinical content.
-function hatchBlocks(list, info, now, notArrived) {
+function receptionBlocks(list, info, now, notArrived) {
   const key = (r) => [r.urgency === 'urgent' ? 0 : 1, r.collectedAt || r.madeAt];
   const cmp = (a, b) => { const x = key(a); const y = key(b); return x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0) || (a.id < b.id ? -1 : 1); };
   const by = new Map();
@@ -339,7 +339,7 @@ async function specimenLog(core, input, wards) {
   const dayAgo = new Date(Date.parse(now) - DAY).toISOString();
   const onTheWay = all.filter((r) => r.state === 'collected');
   const lim = input.limit ?? 100;
-  const blocks = hatchBlocks(onTheWay.filter((r) => !notArrived.has(r.id)).slice(), info, now, notArrived);
+  const blocks = receptionBlocks(onTheWay.filter((r) => !notArrived.has(r.id)).slice(), info, now, notArrived);
   const reachedToday = all.filter((r) => { const at = reachedLab(r); return at && at >= today; });
   const recent = all.filter((r) => (r.state === 'received' || r.state === 'rejected') && Date.parse(now) - Date.parse(r.lastStepAt) < UNDO_MINUTES * MIN && !r.recollectedBy)
     .sort((a, b) => (a.lastStepAt < b.lastStepAt ? 1 : -1)).slice(0, 5);
@@ -366,7 +366,7 @@ async function specimenLog(core, input, wards) {
     onTheWay: blocks.map((b) => ({ ...b, items: b.items.slice(0, lim) })),
     total: onTheWay.length, truncated: blocks.some((b) => b.items.length > lim),
     ...(short ? {} : {
-      notCollected: hatchBlocks(notCollected, info, now, notArrived),
+      notCollected: receptionBlocks(notCollected, info, now, notArrived),
       recent: recent.map(out), waitingResult: cutWait.items.map(out), waitingTotal: cutWait.total,
       byHour: byHour.filter((x) => x.received || x.rejected), bySource: [...bySource.values()].sort((a, b) => (b.received + b.rejected) - (a.received + a.rejected) || (a.sourceId < b.sourceId ? -1 : 1)),
       picks: { rejectReasons: { ...REJECT_REASONS }, rejectHeading: REJECT_HEADING, undoReasons: { ...UNDO_REASONS }, undoMinutes: UNDO_MINUTES, urgencyLabel: URGENCY_LABEL, notArrivedMinutes: { ...NOT_ARRIVED_MINUTES } },
@@ -532,7 +532,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_diagnostics_specimen_log',
-    summary: 'The lab reception\'s hatch list: specimens collected and on their way, in blocks by source area (one bag goes with one block), urgent first then oldest first inside each block (urgency as set by the requester; never re-ranked by test); those not arrived within the example time at the top (while the guide is on); the count of specimens received today with no collection time, so a gap in ward recording is seen where it happens; requests not marked collected; receipts and rejections that may still be undone; specimens received and waiting for a released result; received and rejected today by hour and by source. Read-only.',
+    summary: 'The specimen reception list: specimens collected and on their way, in blocks by source area (one bag goes with one block), urgent first then oldest first inside each block (urgency as set by the requester; never re-ranked by test); those not arrived within the example time at the top (while the guide is on); the count of specimens received today with no collection time, so a gap in ward recording is seen where it happens; requests not marked collected; receipts and rejections that may still be undone; specimens received and waiting for a released result; received and rejected today by hour and by source. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       format: FORMAT('the counts, not arrived and on the way only', 'also not collected, recent, waiting for a result, by hour and by source, and the pick lists'),
@@ -619,7 +619,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_diagnostics_specimen_receive',
-    summary: `At the lab hatch: mark a specimen received at the lab (outcome "received", the time of the call), or rejected with a reason picked by the lab's own acceptance criteria (outcome "rejected"). A specimen may be received with no collection recorded; it is counted as "received with no collection time". A rejected request is final: a recollection is a new request. A specimen already received may still be rejected by laboratory bench staff (for example clotted or haemolysed (hemolyzed), found later). Receiving twice is refused as already saved. Ospeli records the reason a person picked; it never decides whether a sample is acceptable, and "received" is not an identity check. An agent's call becomes a proposal for a person.`,
+    summary: `At specimen reception: mark a specimen received at the lab (outcome "received", the time of the call), or rejected with a reason picked by the lab's own acceptance criteria (outcome "rejected"). A specimen may be received with no collection recorded; it is counted as "received with no collection time". A rejected request is final: a recollection is a new request. A specimen already received may still be rejected by laboratory bench staff (for example clotted or haemolysed (hemolyzed), found later). Receiving twice is refused as already saved. Ospeli records the reason a person picked; it never decides whether a sample is acceptable, and "received" is not an identity check. An agent's call becomes a proposal for a person.`,
     kind: 'write', roles: LAB, approval: true,
     input: { type: 'object', additionalProperties: false, required: ['requestId', 'outcome'], properties: {
       requestId: REQ, outcome: { type: 'string', enum: ['received', 'rejected'], description: 'received or rejected.' },

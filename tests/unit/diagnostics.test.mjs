@@ -115,14 +115,14 @@ test('the lab path: a unit clerk records a request for a patient on the ward and
   assert.equal(after[1].numerator, before[1].numerator);
 });
 
-test('rejection: at the hatch with a picked reason; final; a recollection is a new linked request; a scientist may reject after receipt, the reception officer may not', async () => {
+test('rejection: at specimen reception with a picked reason; final; a recollection is a new linked request; a scientist may reject after receipt, the reception officer may not', async () => {
   const { run, advance } = await site();
   const a = await newRequest(run);
   await assert.rejects(run('ospeli_diagnostics_specimen_receive', { requestId: a, outcome: 'rejected' }, 'lab-reception'), code('invalid-input'), 'a rejection needs a reason');
   await assert.rejects(run('ospeli_diagnostics_specimen_receive', { requestId: a, outcome: 'received', reason: 'clotted' }, 'lab-reception'), code('invalid-input'), 'a receipt takes no reason');
   await assert.rejects(run('ospeli_diagnostics_specimen_receive', { requestId: a, outcome: 'rejected', reason: 'looked bad' }, 'lab-reception'), code('invalid-input'), 'reasons are picked');
   const rj = await run('ospeli_diagnostics_specimen_receive', { requestId: a, outcome: 'rejected', reason: 'haemolysed' }, 'lab-reception');
-  assert.equal(rj.noCollectionTime, true, 'rejected at the hatch with no collection recorded');
+  assert.equal(rj.noCollectionTime, true, 'rejected at specimen reception with no collection recorded');
   await assert.rejects(run('ospeli_diagnostics_specimen_receive', { requestId: a, outcome: 'received' }, 'lab-reception'), (e) => e.code === 'conflict' && /final/.test(e.message), 'received after rejected is refused, with what to do');
   await assert.rejects(run('ospeli_diagnostics_specimen_receive', { requestId: a, outcome: 'rejected', reason: 'clotted' }, 'lab-reception'), (e) => e.code === 'conflict' && e.detail.already);
   await assert.rejects(run('ospeli_diagnostics_result_record', { requestId: a }, 'lab-scientist'), code('conflict'));

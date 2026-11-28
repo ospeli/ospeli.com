@@ -670,7 +670,7 @@
   "kpis": [
    {
     "name": "Laboratory turnaround time",
-    "definition": "Minutes between \"Received at lab\" and \"Result released\", for requests whose result was released in the period, shown for each test group with urgent and routine apart (urgency as set by the requester): the median, and the time 9 in 10 were released within (90th percentile, nearest rank), each with how many results. Received is the tap at the lab hatch; released is the time the lab released the result. There is no headline figure: one figure over every test group and urgency moves when the mix of tests changes, not when the service does. Where one is shown, it is labelled as all test groups and urgencies together, leaves out blood culture, and is not comparable between weeks. Blood culture is reported over days (a first report, then a final one): its row is the time of the first release recorded, never part of a figure across test groups.",
+    "definition": "Minutes between \"Received at lab\" and \"Result released\", for requests whose result was released in the period, shown for each test group with urgent and routine apart (urgency as set by the requester): the median, and the time 9 in 10 were released within (90th percentile, nearest rank), each with how many results. Received is the tap at specimen reception; released is the time the lab released the result. There is no headline figure: one figure over every test group and urgency moves when the mix of tests changes, not when the service does. Where one is shown, it is labelled as all test groups and urgencies together, leaves out blood culture, and is not comparable between weeks. Blood culture is reported over days (a first report, then a final one): its row is the time of the first release recorded, never part of a figure across test groups.",
     "kind": "time",
     "numerator": "Requests with a result released in the period that were received at the lab first.",
     "denominator": "None (a median and a percentile, each shown with n).",
@@ -696,7 +696,7 @@
     "name": "Specimen rejection rate",
     "definition": "Specimens rejected, divided by specimens that reached the lab (received plus rejected) in the period, by reason and by source area. A specimen rejected after it was received (for example found by a scientist) counts as rejected, not received. A recollection is a new specimen and counts once on its own.",
     "kind": "ratio",
-    "numerator": "Specimens rejected in the period, at the hatch or after receipt.",
+    "numerator": "Specimens rejected in the period, at specimen reception or after receipt.",
     "denominator": "Specimens that reached the lab in the period: received plus rejected.",
     "statistic": "Share (%), by reason and by source area",
     "exclusions": "Specimens still on the way, cancelled requests. An area with fewer than 10 specimens shows counts, not a percentage (small-number rule, an example setting).",

@@ -20,7 +20,7 @@ const LOG = [
   made('dx-00001', '08:00', 'ward-a1', 'chemistry'), coll('dx-00001', '08:10'), recv('dx-00001', '08:40'), rel('dx-00001', '09:40'), // 60 min
   made('dx-00002', '08:30', 'ward-a1', 'chemistry', 'urgent'), recv('dx-00002', '09:00'), rel('dx-00002', '09:30'), // 30 min, no collection time
   made('dx-00003', '09:00', 'ward-a2', 'blood-count'), coll('dx-00003', '09:10', 30), recv('dx-00003', '10:00'), rel('dx-00003', '10:20'), // 20 min; collection entered late
-  made('dx-00004', '09:30', 'ward-a2', 'blood-count'), coll('dx-00004', '09:40'), rej('dx-00004', '10:05', 'haemolysed'), // rejected at the hatch
+  made('dx-00004', '09:30', 'ward-a2', 'blood-count'), coll('dx-00004', '09:40'), rej('dx-00004', '10:05', 'haemolysed'), // rejected at specimen reception
   made('dx-00005', '09:40', 'ward-a2', 'blood-count'), coll('dx-00005', '09:50'), recv('dx-00005', '10:10'), rej('dx-00005', '10:40', 'clotted', 'lab-scientist'), // rejected after receipt
   made('dx-00006', '10:30', 'ward-a2', 'blood-count', 'routine', { recollectionOf: 'dx-00004' }), coll('dx-00006', '10:40'), recv('dx-00006', '11:00'), rel('dx-00006', '11:50'), // 50 min
   made('dx-00007', '10:00', 'ward-a3', 'urine'), recv('dx-00007', '11:10'), rel('dx-00007', '12:30'), // 80 min, no collection time
@@ -67,7 +67,7 @@ test('KPI laboratory turnaround time, by hand: received to released, median 50, 
 
 test('KPI specimen rejection rate, by hand: rejected out of received plus rejected, 2 of 8 = 25 %, not 2 of 6', () => {
   const r = deriveRequests(LOG);
-  // Reached the lab: 1, 2, 3, 6, 7, 10 received; 4 rejected at the hatch; 5 rejected after receipt (counted rejected only).
+  // Reached the lab: 1, 2, 3, 6, 7, 10 received; 4 rejected at specimen reception; 5 rejected after receipt (counted rejected only).
   // 9's receipt was undone: not reached. 8 cancelled. So 2 rejected of 8 = 25 %.
   assert.deepEqual(rejectionRate(r, DAYWIN), { value: 25, numerator: 2, denominator: 8, n: 8 });
   assert.deepEqual(rejectionRate(r, { ...DAYWIN, sourceId: 'ward-a2' }), { value: 50, numerator: 2, denominator: 4, n: 4 }, 'Ward A2: 3, 4, 5, 6');
