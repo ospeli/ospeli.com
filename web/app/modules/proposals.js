@@ -34,7 +34,10 @@ function liveCard(box, render) {
 }
 
 // describe(p) -> one line in plain words; match(p) -> whether this page shows it.
-export function proposalsCard(ctx, { describe: describeOwn, match = () => true }) {
+// check(p) -> the plain-words question a person gets on their own screen for the same numbers, or
+// null (#150). Worked out from the proposal's input when the card is drawn; nothing is stored, and
+// Accept still saves what was proposed.
+export function proposalsCard(ctx, { describe: describeOwn, match = () => true, check = () => null }) {
   // A card never shows a raw command name (#148): a page with no words of its own for a command
   // says what the command does, from its summary.
   const describe = (p) => {
@@ -88,14 +91,17 @@ export function proposalsCard(ctx, { describe: describeOwn, match = () => true }
       h('ul', { class: 'proposal-list' }, shown.map((p) => {
         // Accept stands alone. The reason belongs to Decline, so it sits with it under a visible label.
         const selId = `why-${p.id}`;
+        const checkWords = check(p);
+        const checkId = `check-${p.id}`;
         const sel = h('select', { id: selId, 'aria-label': `Reason to decline: ${describe(p)}` }, declineReasonsFor(p.command).map((r) => new Option(r, r)));
         return h('li', { class: 'proposal-item', 'data-proposal': p.id },
           h('div', {},
             h('b', {}, describe(p)),
-            h('div', { class: 'meta' }, `Agent ${p.agent} for ${roleById(p.role)?.name || p.role} · ${since(p.at, now)} ago`)),
+            h('div', { class: 'meta' }, `Agent ${p.agent} for ${roleById(p.role)?.name || p.role} · ${since(p.at, now)} ago`),
+            checkWords ? h('p', { class: 'proposal-check', id: checkId, 'data-test': 'proposal-check' }, `Check before you accept: ${checkWords}`) : null),
           p.canDecide ? h('div', { class: 'proposal-actions' },
             off ? h('span', { class: 'proposal-offline', 'data-test': 'proposal-offline' }, 'Not connected') : null,
-            h('button', { class: 'btn btn-small proposal-yes', type: 'button', disabled: off, 'data-cmd': 'ospeli_proposals_accept', 'aria-label': `Accept: ${describe(p)}`, onclick: () => decide(p, 'accept') }, 'Accept'),
+            h('button', { class: 'btn btn-small proposal-yes', type: 'button', disabled: off, 'data-cmd': 'ospeli_proposals_accept', 'aria-label': `Accept: ${describe(p)}`, 'aria-describedby': checkWords ? checkId : null, onclick: () => decide(p, 'accept') }, 'Accept'),
             h('div', { class: 'proposal-no' },
               h('label', { for: selId }, 'If no, why?'),
               sel,

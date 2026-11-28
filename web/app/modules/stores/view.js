@@ -12,7 +12,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor } from './screens.js';
-import { STEP_ROLES, STEP_NAMES, UNITS, percentText } from './logic.js';
+import { STEP_ROLES, STEP_NAMES, UNITS, percentText, CHECK_TIMES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 // Role names in full on this page ("COO" spelled out).
@@ -31,7 +31,6 @@ const daysText = (d) => { if (d == null) return ''; if (d >= 1) return `${Math.r
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 const when = (iso) => { const d = new Date(iso); return `${day(iso)}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-const CHECK_TIMES = 10; // a count over this many times the fill-to level is asked about once (example setting, not a standard)
 const ISSUED_RECENT_HOURS = 4; // an issue this recent may still be on its way to the ward (example setting, not a standard)
 const levelWord = (isStore) => (isStore ? 'reorder level' : 'fill-to level');
 // Issued is not arrived: the ward sees that the store issued it, never that it arrived.
