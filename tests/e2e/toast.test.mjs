@@ -3,6 +3,19 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, chooseDepartment } from './helpers.mjs';
+import { OFFLINE } from '../../web/app/core/site.js';
+
+// The longest messages the app shows (the offline line is the longest; the rest are the longest
+// fixed messages). Each fits in two lines, so it never reaches far below the top bar (issue #37).
+const LONGEST = [
+  `Not saved. ${OFFLINE}`,
+  'This device is not connected any more. Ask for a new code.',
+  'Could not copy here. Use Print or Download CSV instead.',
+  'Guide off. The queue, timers and records all work the same.',
+  'Marked as planned or required. It still counts as waiting.',
+  'Not saved. Fix the number marked beside its field.',
+  'Wards. Role set to Ward nurse; change it under Me',
+];
 
 const ROUTES = ['#/', '#/beds', '#/engineering', '#/process', '#/kpi', '#/agents', '#/data'];
 let env;
@@ -59,10 +72,10 @@ for (const width of [360, 390, 1280]) {
       await page.waitForFunction((was) => Number(document.documentElement.dataset.drawn) > was && document.documentElement.dataset.route !== '#/me', n);
       // The longest message the app shows, scrolled half way down the page.
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
-      await page.evaluate(async () => (await import('./app.js')).toast("Not saved. This device is not connected. Try again when it is back on your site's network."));
+      await page.evaluate(async (m) => (await import('./app.js')).toast(m), LONGEST[0]);
       await page.waitForTimeout(250);
-      // A long message may reach below the bar for its 3 seconds (it wraps to three lines on a
-      // phone); it never covers the top bar's own controls (the department chip, Search).
+      // A long message may reach a little below the bar for its 3 seconds (two lines on a phone);
+      // it never covers the top bar's own controls (the department chip, Search).
       const inBar = await covered(page, true);
       assert.deepEqual(inBar, [], `${route}: a long message covers a control in the top bar`);
       const fs = await page.$eval('#toast', (t) => parseFloat(getComputedStyle(t).fontSize));
@@ -71,6 +84,21 @@ for (const width of [360, 390, 1280]) {
       assert.deepEqual(errors, []);
       await context.close();
     }
+  });
+
+  test(`every long message fits in two lines at ${width}px (issue #37)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height: phone ? 800 : 860, path: '#/', clock: '2026-11-10T10:00:00Z', touch: phone });
+    for (const msg of LONGEST) {
+      await page.evaluate(async (m) => (await import('./app.js')).toast(m), msg);
+      await page.waitForTimeout(250);
+      const lines = await page.$eval('#toast', (t) => {
+        const s = getComputedStyle(t);
+        return Math.round((t.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)) / parseFloat(s.lineHeight));
+      });
+      assert.ok(lines <= 2, `"${msg}" takes ${lines} lines`);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
   });
 
   test(`"Tried in Proposed" does not cover the map controls at ${width}px (issue #37)`, async () => {

@@ -11,7 +11,8 @@ export const SITE_META = ['synthetic', 'generator', 'setup', 'agents', 'agent-pr
 const SITE_STORES = ['entities', 'events', 'audit'];
 const SYNC_STATE = 'site-sync';
 export const READ_ONLY = 'This device shows your site\'s information. Changes are saved on the site\'s own computer.';
-export const OFFLINE = 'This device is not connected. Try again when it is back on your site\'s network.';
+// Short enough that "Not saved. " plus this fits in two lines of the app's message on a phone (issue #37).
+export const OFFLINE = 'This device is not connected to your site. Try again when it is.';
 
 // The copy on this device. The core reads through it; the core cannot write the site's data
 // through it. Settings of this device alone (for example the ward it opens on) are kept here.
