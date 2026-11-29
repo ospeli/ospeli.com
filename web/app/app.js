@@ -169,7 +169,13 @@ function loadPage(mod, late) {
 }
 function notSaved(page, mod, ctx) {
   const again = h('button', { type: 'button', class: 'btn page-again', 'data-test': 'page-again',
-    onclick: (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Trying…'; route(ctx); } }, 'Try again');
+    onclick: (e) => {
+      e.currentTarget.disabled = true; e.currentTarget.textContent = 'Trying…';
+      // A browser may remember that a page's code failed to load and not ask for it again until the
+      // app is opened afresh, so with a connection "Try again" opens the app again on this page.
+      // With no connection it only asks again: opening afresh could lose an app not yet saved here.
+      if (navigator.onLine) location.reload(); else route(ctx);
+    } }, 'Try again');
   page.replaceChildren(h('div', { class: 'card notice page-not-saved', 'data-test': 'page-not-saved', role: 'status' },
     h('h2', {}, mod.name),
     h('p', {}, 'This page is not saved on this device yet. Connect once, then open it again.'),
