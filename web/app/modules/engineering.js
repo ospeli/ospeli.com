@@ -353,7 +353,9 @@ export async function render(el, ctx) {
       h('div', {},
         h('p', { class: 'eyebrow' }, 'Engineering'),
         h('h1', {}, 'Faults and work orders'),
-        doNext ? null : h('p', {}, 'Report a fault from the label on the asset, in three taps. The facilities and equipment teams work the queue from the same log.'))),
+        doNext ? null : h('p', {}, 'Report a fault from the label on the asset, in three taps. The facilities and equipment teams work the queue from the same log.')),
+      // Issue ospeli/ospeli#131: utility checks and outages are on the Facilities page, which links back here.
+      h('a', { class: 'btn btn-ghost', href: '#/facilities', 'data-test': 'to-facilities' }, 'Utility checks and outages: Facilities page')),
     props.el,
     queueFirst ? queue : reportSection,
     queueFirst ? reportSection : queue,
