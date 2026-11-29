@@ -250,7 +250,8 @@ const inPeriod = (iso, since, until) => iso != null && iso >= since && iso < unt
 // requests raised inside the example working day; those raised outside it are shown apart.
 export function dischargeTurnaround(all, { since, until, offsetMinutes = 0 }) {
   const sel = [...all.values()].filter((r) => r.kind === 'discharge' && r.stage !== 'cancelled' && inPeriod(r.readyAt, since, until));
-  const rows = sel.map((r) => ({ r, minutes: activeMinutes(r, r.raisedAt, r.readyAt), held: heldMinutes(r, Date.parse(r.raisedAt), Date.parse(r.readyAt)), inHours: inWorkDay(r.raisedAt, offsetMinutes) }));
+  const timed = sel.map((r) => ({ r, minutes: activeMinutes(r, r.raisedAt, r.readyAt), held: heldMinutes(r, Date.parse(r.raisedAt), Date.parse(r.readyAt)), inHours: inWorkDay(r.raisedAt, offsetMinutes) }));
+  const rows = timed.filter((x) => x.minutes >= 0); // a clock set back: left out and counted, as in stageTimes (#175)
   const main = rows.filter((x) => x.inHours);
   const outside = rows.filter((x) => !x.inHours);
   const heldRows = rows.filter((x) => x.held > 0);
@@ -263,7 +264,7 @@ export function dischargeTurnaround(all, { since, until, offsetMinutes = 0 }) {
     outsideWorkDay: { value: median(outside.map((x) => x.minutes)), n: outside.length },
     hold: { value: median(heldRows.map((x) => x.held)), n: heldRows.length },
     readyBeforePlanned: { numerator: before, denominator: rows.length },
-    byPlanned, byWard, all: rows.length,
+    byPlanned, byWard, all: rows.length, ...(timed.length > rows.length ? { clockBack: timed.length - rows.length } : {}),
   };
 }
 
@@ -290,8 +291,9 @@ export function stageTimes(all, { since, until }) {
 
 // KPI 3. Collection wait: ready → collected, median minutes, for requests collected in the period.
 export function collectionWait(all, { since, until }) {
-  const xs = [...all.values()].filter((r) => r.stage === 'collected' && inPeriod(r.collectedAt, since, until)).map((r) => (Date.parse(r.collectedAt) - Date.parse(r.readyAt)) / MIN);
-  return { value: median(xs), n: xs.length, numerator: null, denominator: null };
+  const timed = [...all.values()].filter((r) => r.stage === 'collected' && inPeriod(r.collectedAt, since, until)).map((r) => (Date.parse(r.collectedAt) - Date.parse(r.readyAt)) / MIN);
+  const xs = timed.filter((m) => m >= 0); // a clock set back: left out and counted, as in stageTimes (#175)
+  return { value: median(xs), n: xs.length, numerator: null, denominator: null, ...(timed.length > xs.length ? { clockBack: timed.length - xs.length } : {}) };
 }
 
 // ---- the guide: two fixed rules (not a model). They suggest; a person decides. ----

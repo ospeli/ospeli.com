@@ -30271,6 +30271,10 @@
                 "waitingNow": {
                   "type": "integer"
                 },
+                "clockBack": {
+                  "type": "integer",
+                  "description": "Discharge turnaround and collection wait: requests left out because the later step was recorded earlier (a device clock set back). Absent when none."
+                },
                 "numerator": {
                   "type": [
                     "number",

@@ -43,14 +43,14 @@ export const KPIS = [
   { id: 'discharge-turnaround', name: 'Discharge medicines turnaround', unit: 'min',
     definition: `For discharge requests that reached Ready in the period: the minutes from Raised to Ready on the clock, with time on hold taken out (each On hold to Resumed span), median. The headline is for requests raised inside an example working day (${fmtHM(WORK_DAY.from)} to ${fmtHM(WORK_DAY.to)} site time; example setting, not a standard); requests raised outside it are shown apart, with their own median, so an evening request for tomorrow does not stretch the figure. Shown beside it: the median time on hold of the requests that were held, the figure for each planned pick, and "ready before the planned time: n of N" (planned times: ${TIMES_TEXT}; example settings).`,
     counts: 'Discharge requests raised in the working day that reached Ready in the period.', outOf: 'None (a median, not a share).',
-    leavesOut: 'Cancelled requests; requests not ready yet; ward and other requests.', source: 'local definition', target: null, targetText: NO_TARGET },
+    leavesOut: 'Cancelled requests; requests not ready yet; ward and other requests; a request made Ready at a time before it was raised (a device clock set back), counted as clockBack.', source: 'local definition', target: null, targetText: NO_TARGET },
   { id: 'stage-times', name: 'Time by stage', unit: 'min',
     definition: 'For every kind of request: Raised to Started, Started to Checked and Checked to Ready, median minutes each with time on hold taken out, for steps recorded in the period. The figure shown is the stage with the longest median, so the main delay shows. Started to checked includes dispensing and the wait for the check, so it does not measure the check alone. Method: the time of each stage of a dispensing service, as in a process map (method only, no result is quoted: JMIR Human Factors 2022, PMID 36222805, doi:10.2196/37905).',
     counts: 'Each stage recorded in the period.', outOf: 'None (medians).', leavesOut: 'Cancelled requests; a step undone as tapped by mistake; a stage whose later step was recorded before the earlier one (a device clock set back), counted as clockBack on that stage.',
     source: 'local definition (method as in PMID 36222805)', target: null, targetText: NO_TARGET },
   { id: 'collection-wait', name: 'Collection wait', unit: 'min',
     definition: 'For requests collected in the period: the minutes from Ready to Collected, median. A ready request is never put on hold, so this time is counted here and only here.',
-    counts: 'Requests collected in the period.', outOf: 'None (a median, not a share).', leavesOut: 'Requests still waiting for collection (shown as a count).',
+    counts: 'Requests collected in the period.', outOf: 'None (a median, not a share).', leavesOut: 'Requests still waiting for collection (shown as a count); a collection recorded at a time before Ready (a device clock set back), counted as clockBack.',
     source: 'local definition', target: null, targetText: NO_TARGET },
 ];
 const PLANNED_LINES = [
@@ -296,10 +296,10 @@ async function overview(core, input, wards) {
       turnaround: t ? { value: t.value == null ? null : Math.round(t.value), n: t.n } : { value: null, n: 0 } };
   });
   const kpiValues = {
-    'discharge-turnaround': { value: turn.value, n: turn.n, extra: { outsideWorkDay: turn.outsideWorkDay, hold: turn.hold, readyBeforePlanned: turn.readyBeforePlanned, byPlanned: turn.byPlanned,
+    'discharge-turnaround': { value: turn.value, n: turn.n, extra: { ...(turn.clockBack ? { clockBack: turn.clockBack } : {}), outsideWorkDay: turn.outsideWorkDay, hold: turn.hold, readyBeforePlanned: turn.readyBeforePlanned, byPlanned: turn.byPlanned,
       byWard: turn.byWard.map((w) => ({ ...w, wardName: info.wardName(w.wardId) })) } },
     'stage-times': { value: stages.value, n: stages.n, extra: { longest: stages.longest, stages: stages.stages } },
-    'collection-wait': { value: coll.value, n: coll.n, extra: { waitingNow: counts.ready } },
+    'collection-wait': { value: coll.value, n: coll.n, extra: { waitingNow: counts.ready, ...(coll.clockBack ? { clockBack: coll.clockBack } : {}) } },
   };
   const kpis = KPIS.map((k) => {
     const v = kpiValues[k.id];
@@ -332,6 +332,7 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value', 'n']
   readyBeforePlanned: { type: 'object', description: 'Discharge turnaround only: ready by the planned time, n of N.' },
   byPlanned: { type: 'array' }, byWard: { type: 'array' }, stages: { type: 'array', description: 'Time by stage only: each stage\'s median and count, and clockBack: stages left out because the later step was recorded earlier (a device clock set back).' },
   longest: { type: ['string', 'null'] }, waitingNow: { type: 'integer' },
+  clockBack: { type: 'integer', description: 'Discharge turnaround and collection wait: requests left out because the later step was recorded earlier (a device clock set back). Absent when none.' },
   numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] },
   definition: { type: 'string' }, counts: { type: 'string' }, outOf: { type: 'string' }, leavesOut: { type: 'string' }, source: { type: 'string' } } };
 const REQUEST_OUT = { type: 'object', required: ['id', 'wardId', 'kind', 'priority', 'items', 'state', 'raisedAt'], properties: {
