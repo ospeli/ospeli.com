@@ -37,6 +37,12 @@ function laterBox(items) {
     h('ul', { class: 'later-list' }, list.map(({ text, attrs }) => h('li', attrs || {}, text))));
 }
 
+
+// A turnaround row: "9 in 10 within" needs 10 results or more (#207 item 2). Below that the
+// nearest-rank 90th percentile is the longest time, so it is called that; one result is just its time.
+const tatLine = (x) => x.n >= 10 ? `${mins(x.median)}; 9 in 10 within ${mins(x.p90)} (${x.n} results)`
+  : x.n > 1 ? `${mins(x.median)}; longest ${mins(x.p90)} (${x.n} results)` : `${mins(x.median)} (1 result)`;
+
 export async function render(el, ctx) {
   await moduleStyle('diagnostics');
   const role = ctx.role;
@@ -525,11 +531,11 @@ export async function render(el, ctx) {
       h('div', { class: 'dx-kpis' },
         h('div', { class: 'card dx-kpi', 'data-kpi': tat.id, 'data-n': String(tat.n) },
           h('p', { class: 'dx-kpi-name' }, `${tat.name}, by test group`),
-          h('p', { class: 'meta' }, 'From received at lab to result released. Urgent and routine apart (urgency as set by the requester). Middle time (median); "9 in 10 within" is the 90th percentile.'),
+          h('p', { class: 'meta' }, 'From received at lab to result released. Urgent and routine apart (urgency as set by the requester). Middle time (median); "9 in 10 within" is the 90th percentile; under 10 results, the longest is shown instead.'),
           tat.byGroup.length ? h('ul', { class: 'dx-tat', 'data-test': 'tat-by-group' }, tat.byGroup.map((g) => h('li', { 'data-group': g.testGroup },
             h('p', { class: 'dx-tat-name' }, g.name, g.note ? h('span', { class: 'meta' }, ` (${g.note})`) : null),
             ['urgent', 'routine'].map((u) => h('p', { 'data-urgency': u }, h('b', {}, `${u === 'urgent' ? 'Urgent' : 'Routine'}: `),
-              g[u].n ? `${mins(g[u].median)}; 9 in 10 within ${mins(g[u].p90)} (${g[u].n} ${g[u].n === 1 ? 'result' : 'results'})` : 'no results'))))) : h('p', { class: 'dx-empty' }, 'No result released in the period.'),
+              g[u].n ? tatLine(g[u]) : 'no results'))))) : h('p', { class: 'dx-empty' }, 'No result released in the period.'),
           tat.blended?.n ? h('p', { class: 'meta', 'data-test': 'tat-blended' }, `${tat.blended.label} Middle time ${mins(tat.blended.median)} (${tat.blended.n} results).`) : null,
           def(tat)),
         h('div', { class: 'card dx-kpi', 'data-kpi': rej.id, 'data-value': rej.value == null ? '' : String(rej.value), 'data-n': `${rej.numerator}/${rej.denominator}` },
