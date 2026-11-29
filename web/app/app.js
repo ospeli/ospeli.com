@@ -154,6 +154,28 @@ installDialogTapGuard(); // issue #147: a quick extra tap never falls through a 
 let newRelease = false;
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { newRelease = true; });
 
+// A page's own code is fetched the first time the page opens. Until the app has saved itself on
+// this device (the service worker, a few seconds after a first open), a page opened with no
+// connection cannot be fetched: the browser refuses it (a TypeError) or, on a poor connection,
+// never answers. Either way the page says so in plain words with "Try again", never an endless
+// "Loading…" (design audit, 28 Nov). A page whose code arrives late is drawn when it arrives.
+const PAGE_WAIT_MS = 8000;
+class PageNotSaved extends Error {}
+function loadPage(mod, late) {
+  let timer;
+  const loading = mod.load();
+  const gaveUp = new Promise((_, no) => { timer = setTimeout(() => { loading.then(late, () => {}); no(new PageNotSaved('no answer')); }, PAGE_WAIT_MS); });
+  return Promise.race([loading.catch((err) => { throw err instanceof TypeError ? new PageNotSaved(err.message) : err; }), gaveUp]).finally(() => clearTimeout(timer));
+}
+function notSaved(page, mod, ctx) {
+  const again = h('button', { type: 'button', class: 'btn page-again', 'data-test': 'page-again',
+    onclick: (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Trying…'; route(ctx); } }, 'Try again');
+  page.replaceChildren(h('div', { class: 'card notice page-not-saved', 'data-test': 'page-not-saved', role: 'status' },
+    h('h2', {}, mod.name),
+    h('p', {}, 'This page is not saved on this device yet. Connect once, then open it again.'),
+    h('p', { class: 'actions' }, again, ' ', h('a', { class: 'btn btn-ghost', href: '#/home' }, 'Go to Now'))));
+}
+
 async function route(ctx) {
   if (newRelease) { location.reload(); return; }
   const { id, rest } = parseRoute(location.hash);
@@ -174,7 +196,7 @@ async function route(ctx) {
   let pageCleanup = null;
   try {
     if (mod.load) {
-      const view = await mod.load();
+      const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
       pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to) });
     } else {
       renderSoon(page, mod);
@@ -183,8 +205,11 @@ async function route(ctx) {
     // A page left while it loaded (another page, or a role change, started meanwhile) is thrown
     // away below: what went wrong for it is not this page's error (issue #95).
     if (token !== routeToken) return;
-    console.error(err);
-    page.innerHTML = '<div class="card notice"><h2>Something went wrong</h2><p>This page could not load. Your data is safe. Try again, or go back to <a href="#/home">Now</a>.</p></div>';
+    if (err instanceof PageNotSaved) notSaved(page, mod, ctx);
+    else {
+      console.error(err);
+      page.innerHTML = '<div class="card notice"><h2>Something went wrong</h2><p>This page could not load. Your data is safe. Try again, or go back to <a href="#/home">Now</a>.</p></div>';
+    }
   }
   if (token !== routeToken) {
     if (typeof pageCleanup === 'function') { try { pageCleanup(); } catch { /* ignore */ } }

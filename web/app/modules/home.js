@@ -17,8 +17,24 @@ const card = (m) => h('a', { class: `card${m.load ? '' : ' is-soon'}`, href: `#/
   h('h3', {}, m.name, m.load ? null : h('span', { class: 'pill pill-soon' }, 'Planned')),
   h('p', { class: 'meta' }, m.summary));
 const pageName = (id) => CHIP_NAMES[id] || moduleById(id)?.name || id;
-// Key numbers are about beds and emergency flow: shown for the departments they describe (#166 item 1).
-const KEY_NUMBER_DEPARTMENTS = ['wards', 'emergency', 'whole-hospital'];
+// Key numbers are the bed board's and the work orders' numbers, counted over the whole hospital:
+// shown only for the departments they describe (#166 item 1), from `keyNumbers` in departments.js.
+// 'own': they are the department's own, under "Key numbers". A department id: they belong to that
+// department, and are shown under its name with words that say they are not this department's own
+// (crew night 7 item 1: the emergency department sees them under "Whole hospital").
+export function keyNumbersFor(dept) {
+  if (!dept?.keyNumbers) return null;
+  if (dept.keyNumbers === 'own') return { own: true, heading: 'Key numbers', words: null };
+  const of = departmentById(dept.keyNumbers);
+  return { own: false, heading: departmentShort(of),
+    words: `Numbers for the ${departmentShort(of).toLowerCase()} (beds and work orders), not the ${dept.name.toLowerCase()}'s own.` };
+}
+// Until a department's own module is built (Emergency: planned), Now has nothing of its own to
+// count but the walks, so "From your walks" comes first (crew night 7 item 1, #200 item 4).
+export const walksFirst = (dept) => !!dept?.module && !moduleById(dept.module)?.load;
+// The words over a card on "Needs you": the stage's tile words where it has them ("In the lab"),
+// else "At" and the stage ("At Scan"). Never a stage id or a state word (#198 point 6, "AT ASKED").
+export const stageWhere = (s) => (!s ? 'Elsewhere' : s.tile || `At ${s.name}`);
 const inPlace = (place, id) => place === '*' || (place === 'ward-*' ? /^ward-/.test(id || '') : !!place && id === place);
 const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
 const maxOf = (list, f) => list.reduce((m, x) => (f(x) > (m ? f(m) : -1) ? x : m), null);
@@ -406,7 +422,7 @@ function decisionsCard(dept, waiting, asOf) {
     h('h2', { id: 'dec-h' }, `Waiting for your decision (${waiting.total})`),
     h('p', { class: 'meta' }, 'An agent suggested these. Nothing changes until a person accepts or declines.'),
     h('ul', { class: 'decision-list' }, pages.map((x) => h('li', {},
-      stageAt(x.id) < Infinity ? h('span', { class: 'needs-where', 'data-test': 'needs-where' }, `At ${dept.stages[stageAt(x.id)].name}`) : null,
+      stageAt(x.id) < Infinity ? h('span', { class: 'needs-where', 'data-test': 'needs-where' }, stageWhere(dept.stages[stageAt(x.id)])) : null,
       h('a', { href: x.href }, `${moduleById(x.id).name}${x.screenName ? `, ${x.screenName}` : ''}: ${proposalWords(x.count)}`)))),
     h('p', { class: 'needs-asof', 'data-test': 'needs-asof', 'data-asof': asOf }, asOfWords(asOf)));
 }
@@ -428,13 +444,16 @@ export async function render(el, ctx) {
   // On a phone the role's shortcuts come first, so the day's first tap is on the first screen
   // (issue #10); wider screens keep Key numbers first.
   const phone = window.matchMedia('(max-width: 640px)').matches;
-  const showKeys = beds.length && (!dept || KEY_NUMBER_DEPARTMENTS.includes(dept.id));
-  const keyNumbers = showKeys ? h('section', { class: 'section', style: phone ? null : 'margin-top:0', 'aria-labelledby': 'kpi-h' },
-    h('h2', { id: 'kpi-h' }, 'Key numbers'),
+  const keys = dept ? keyNumbersFor(dept) : { own: true, heading: 'Key numbers', words: null };
+  // Numbers that are not the department's own never lead the page: they come after its pages.
+  const keysFirst = !phone && !!beds.length && !!keys?.own;
+  const keyNumbers = beds.length && keys ? h('section', { class: 'section', style: keysFirst ? 'margin-top:0' : null, 'aria-labelledby': 'kpi-h', 'data-test': 'now-keys' },
+    h('h2', { id: 'kpi-h' }, keys.heading),
+    keys.words ? h('p', { class: 'kpi-whose', 'data-test': 'kpi-whose' }, keys.words) : null,
     h('p', { class: 'meta' }, 'Last 7 days, calculated from the event log. Tap a number to see how it is defined.'),
     kpiTiles(kpiIds, await kpiContext(ctx.core))) : null;
   const shortcuts = [
-    h('h2', { class: 'section', style: phone || !keyNumbers ? 'margin-top:0' : null }, 'Your pages'),
+    h('h2', { class: 'section', style: !keysFirst ? 'margin-top:0' : null }, 'Your pages'),
     h('div', { class: 'grid', 'data-test': 'role-shortcuts' }, mine.map(card)),
   ];
 
@@ -455,7 +474,7 @@ export async function render(el, ctx) {
     setKids(needsBox, order.length
       ? h('ol', { class: 'needs-list', 'data-test': 'needs-list' }, order.map((it) => (it.decisions ? h('li', { class: 'needs-decisions' }, decisions)
         : h('li', {}, h('a', { class: 'card needs-card', href: it.href, 'data-stage': it.stage?.id || 'other', 'data-page': it.page },
-          h('span', { class: 'needs-where', 'data-test': 'needs-where' }, `${it.stage ? `At ${it.stage.name}` : 'Elsewhere'} · ${pageName(it.page)}`),
+          h('span', { class: 'needs-where', 'data-test': 'needs-where' }, `${stageWhere(it.stage)} · ${pageName(it.page)}`),
           h('span', { class: 'needs-chips' }, it.chips.map((t) => h('span', { class: 'chip-word' }, t))),
           h('span', { class: 'needs-asof', 'data-test': 'needs-asof', 'data-asof': it.asOf || '' }, asOfWords(it.asOf)))))))
       : h('p', { class: 'meta', 'data-test': 'needs-none' }, 'Nothing needs you right now. Proposals, work orders, equipment and journeys for your department show here.'));
@@ -495,10 +514,16 @@ export async function render(el, ctx) {
 
   const needs = dept ? h('section', { class: 'section needs', 'aria-labelledby': 'needs-h', 'data-test': 'now-needs' },
     h('h2', { id: 'needs-h' }, 'Needs you, in flow order'), needsBox) : needsBox;
-  const walks = walkLine ? h('section', { class: 'section', 'aria-labelledby': 'walks-h', 'data-test': 'now-walks' },
+  // A department with no module of its own yet (walksFirst) sees "From your walks" first, and with
+  // no walk yet, the one thing it can do now: walk a visit.
+  const first = walksFirst(dept);
+  const walks = walkLine || first ? h('section', { class: `section${first ? ' now-walks-first' : ''}`, 'aria-labelledby': 'walks-h', 'data-test': 'now-walks' },
     h('h2', { id: 'walks-h' }, 'From your walks'),
-    h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-line' }, walkLine.sentence),
-      h('a', { href: `#/process/${walkLine.id}`, class: 'now-walk-link', 'data-test': 'now-walk-map' }, 'See map'))) : null;
+    walkLine
+      ? h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-line' }, walkLine.sentence),
+        h('a', { href: `#/process/${walkLine.id}`, class: 'now-walk-link', 'data-test': 'now-walk-map' }, 'See map'))
+      : h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-none' }, 'No walk yet. Follow one patient\'s visit and tap as each step starts; the longest wait shows here.'),
+        h('a', { href: '#/process/walk', class: 'btn now-walk-start', 'data-test': 'now-walk-start' }, 'Walk a visit now'))) : null;
 
   // Element.append would print a null child as the word "null" (issue #7), so drop them.
   el.append(...[
@@ -507,10 +532,11 @@ export async function render(el, ctx) {
         h('p', { class: 'eyebrow' }, 'Now'),
         h('h1', {}, dept ? dept.name : 'Choose your department'),
         h('p', { 'data-test': 'now-role' }, `${role.name}. Your role is under Me; every page is under Journey.`))),
+    first ? walks : null,
     dept ? stripBox : null,
     needs,
-    walks,
-    ...(phone || !keyNumbers ? [...shortcuts, keyNumbers] : [keyNumbers, ...shortcuts]),
+    first ? null : walks,
+    ...(keysFirst ? [keyNumbers, ...shortcuts] : [...shortcuts, keyNumbers]),
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },
