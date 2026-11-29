@@ -56,6 +56,8 @@ export const CODE_KINDS = [
 // Every number has a definition and a source. No target is set: where a window or a level is
 // used, it is an example setting, not a standard.
 const NO_TARGET = 'No target set: track the trend.';
+// #146: a held clinic reads "Clinic finished" ("Held" read as delayed or stopped); the state id stays "held".
+export const CLINIC_STATE_NAMES = { ...Object.fromEntries(Object.entries(SESSION_STATES).map(([k, v]) => [k, v.name])), held: 'Clinic finished' };
 const RUNNING_NOW = 'Running now'; // #195: shown in place of "Planned" while the clinic is on and someone has arrived
 export const KPIS = [
   { id: 'missed-appointment-rate', name: 'Missed appointment rate', unit: '%',
@@ -67,8 +69,8 @@ export const KPIS = [
   { id: 'slot-utilisation', name: 'Slot utilisation', unit: '%',
     definition: 'Clinic slots used, divided by clinic slots released, for clinic sessions held in the period, after any reduction. A missed appointment counts as used: the slot could not be given to anyone else. Not the same as theatre session utilisation.',
     counts: 'Slots with a booking that kept its place (attended, missed, or arrived and left).',
-    outOf: 'Released slots of clinic sessions marked held, after reductions.',
-    leavesOut: 'Cancelled sessions, sessions not yet marked held, and sessions not released for booking.',
+    outOf: 'Released slots of clinic sessions marked "Clinic finished", after reductions.',
+    leavesOut: 'Cancelled sessions, sessions not yet marked "Clinic finished", and sessions not released for booking.',
     source: 'local definition (shared helper utilisation, core/slots.js)', target: null, targetText: NO_TARGET },
   { id: 'referral-to-first-appointment', name: 'Referral to first appointment', unit: 'days',
     definition: 'Days between "Referral accepted" and the first finished clinic visit of the same patient code, median, in all and by service, for codes whose first visit finished in the period. Shown with the number still waiting.',
@@ -84,8 +86,8 @@ export const KPIS = [
   { id: 'clinic-start-punctuality', name: 'Clinic start punctuality', unit: '%',
     definition: `Clinic sessions held in the period whose first patient was called no later than ${ON_TIME_MINUTES} minutes after the planned start (earlier counts as on time), divided by clinic sessions held in which anyone was called. The ${ON_TIME_MINUTES}-minute window is an example setting, not a standard.`,
     counts: `Sessions held whose first "Called in" came within ${ON_TIME_MINUTES} minutes of the planned start, or before it.`,
-    outOf: 'Clinic sessions marked held in the period with at least one patient called.',
-    leavesOut: 'Sessions held in which nobody was called, and sessions held whose patients were all closed as "Seen, no times" with no call time (each number is shown beside it), cancelled sessions and sessions not yet marked held. A session counted late on its first recorded call, where a patient seen with no times arrived before that call, may have started on time: their number is shown beside it.',
+    outOf: 'Clinic sessions marked "Clinic finished" in the period with at least one patient called.',
+    leavesOut: 'Sessions held in which nobody was called, and sessions held whose patients were all closed as "Seen, no times" with no call time (each number is shown beside it), cancelled sessions and sessions not yet marked "Clinic finished". A session counted late on its first recorded call, where a patient seen with no times arrived before that call, may have started on time: their number is shown beside it.',
     source: 'local definition (shared helper firstCalledVsStart, core/slots.js, also used for theatre sessions)', target: null, targetText: NO_TARGET },
 ];
 const PLANNED = [
@@ -146,8 +148,10 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
   waitMinutes: { type: ['integer', 'null'], description: 'Minutes from arrived to called, or to now while still waiting.' },
   pastBookedMinutes: { type: ['integer', 'null'], description: 'Minutes past the booked time now (0 before it); null once called. Not arrived (booked): from the booked time to now. Arrived: from the later of arrival and the booked time to now, as in the waiting time measure, so a patient who arrives late has waited 0 minutes past the booked time on arrival.' },
   arrivedAfterBookedMinutes: { type: ['integer', 'null'], description: 'Arrived, called or finished: minutes the patient arrived after the booked time (0 when early or on time); null before arrival. About the patient\'s arrival, not the clinic running late.' },
+  undone: { type: 'array', description: 'Each step a person undid as marked by mistake, oldest first: the step (arrived, called or no-show), its time and the undo\'s time at the site (HH:MM), the role that undid it, and the reason picked. The wrong step and the undo both stay in the log.',
+    items: { type: 'object', required: ['step', 'clock', 'byRole'], properties: { step: { type: 'string' }, stepClock: NULLABLE('string'), clock: NULLABLE('string'), byRole: NULLABLE('string'), reason: { type: 'string' } } } },
   noTimes: { type: 'boolean', description: 'true: closed as "Seen, no times": seen, but the call and finish were not tapped, so there is no call or finish time.' },
-  mayUndo: { type: 'boolean', description: 'true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet marked held.' },
+  mayUndo: { type: 'boolean', description: 'true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet finished (session state held).' },
   late: { type: 'boolean', description: 'pastBookedMinutes is 15 or more (an example setting, not a standard): not arrived 15 minutes past the booked time, or waiting 15 minutes past the later of arrival and the booked time.' },
   mayMarkMissed: { type: 'boolean', description: 'true: still booked after the booked time plus the grace, so "Missed appointment" may be recorded.' },
   clocks: { type: 'object', description: 'The site\'s own clock (HH:MM) for arrived, called and finished; null until then.' },
@@ -168,7 +172,7 @@ function clinicOut(st, s) {
   return { sessionId: s.id, service: s.service, serviceWord: SERVICES[s.service] || s.service, name: clinicName(st, s), placeId: s.placeId, date: s.date, start: s.start,
     // #195: a planned clinic between its start and end with anyone arrived reads what is happening, not the booking state.
     end: hhmmAt(s.endMs, st.offsetMinutes), state: s.state, reason: s.reason,
-    stateName: s.state === 'planned' && nowMs >= s.startMs && nowMs < s.endMs && day.attended > 0 ? RUNNING_NOW : SESSION_STATES[s.state].name,
+    stateName: s.state === 'planned' && nowMs >= s.startMs && nowMs < s.endMs && day.attended > 0 ? RUNNING_NOW : CLINIC_STATE_NAMES[s.state],
     runningNow: s.state !== 'cancelled' && nowMs >= s.startMs - 30 * MIN && nowMs <= s.endMs + 60 * MIN,
     counts: { toCome: day.toCome, waiting: day.waitingNow, withClinician: day.withClinician, finished: day.finished, missed: day.missed, empty: day.empty, longestWaitMinutes: day.longestWaitMinutes,
       longestPastBookedMinutes: past.length ? Math.max(...past) : null } };
@@ -180,6 +184,8 @@ function patientOut(st, { a }) {
     state: a.state, stateName: a.state === 'cancelled' ? LEFT_REASON : a.noTimes ? NO_TIMES_NAME : APPOINTMENT_STATES[a.state].name, noTimes: Boolean(a.noTimes),
     mayUndo: a.state === 'arrived' || a.state === 'called' || (a.state === 'no-show' && !a.rebookedBy), arrivedAt: a.arrivedAt, calledAt: a.calledAt, finishedAt: a.finishedAt,
     clocks: { arrived: siteClock(st, a.arrivedAt), called: siteClock(st, a.calledAt), finished: siteClock(st, a.finishedAt) },
+    // #146: each step a person undid, from the corrections the appointment already keeps (display only).
+    undone: (a.corrections || []).map((x) => ({ step: x.undo, stepClock: siteClock(st, x.stepAt), clock: siteClock(st, x.at), byRole: x.byRole ?? null, reason: x.reason })),
     waitMinutes: waitMinutes(a, st.now), pastBookedMinutes: past, arrivedAfterBookedMinutes: arrivedAfterBookedMinutes(dueMs(st.d, a), arrivedMs(a)), late: past != null && past >= LATE_MINUTES, mayMarkMissed: a.state === 'booked' && from != null && Date.parse(st.now) >= from, missedFrom: from == null ? null : new Date(from).toISOString(), rebook: Boolean(a.rebookOf) };
 }
 

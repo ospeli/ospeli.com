@@ -16,6 +16,7 @@ import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDa
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
+const UNDONE_STEP = { arrived: 'Arrived', called: 'Called in', 'no-show': 'Missed appointment' };
 const UNDO_WORDS = { arrived: (l) => `${l} back to not arrived yet`, called: (l) => `${l} back to waiting`, 'no-show': (l) => `${l} back to not arrived yet: tap Arrived when they are here` };
 const keepPx = (el, px) => { if (px) el.style.minHeight = `${px}px`; return el; };
 const LOCK_MS = 3e3; // after "Call in", the same place's "Finished" cannot be tapped this long
@@ -209,6 +210,13 @@ function queueScreen(ctx) {
     if (p.state === 'no-show') return h('span', { class: 'cl-st st-missed' }, 'Missed appointment');
     return h('span', { class: 'cl-st st-missed' }, p.stateName);
   }
+  // #146: who undid a step and when, from the corrections the appointment keeps ("Arrived 09:12, undone 09:14
+  // by Clinic receptionist"). Display only; a role, never a person.
+  function undoneLine(p) {
+    if (!p.undone?.length) return null;
+    const words = p.undone.map((x) => `${UNDONE_STEP[x.step] || x.step}${x.stepClock ? ` ${x.stepClock}` : ''}, undone${x.clock ? ` ${x.clock}` : ''}${x.byRole ? ` by ${roleById(x.byRole)?.name || x.byRole}` : ''}${x.reason && x.reason !== data.picks?.undoReasons?.[0] ? ` (${x.reason.toLowerCase()})` : ''}`);
+    return h('p', { class: 'cl-hint', 'data-test': 'undone-steps' }, `${words.join('; ')}.`);
+  }
   function row(p) {
     const off = offline();
     const extra = [];
@@ -229,7 +237,7 @@ function queueScreen(ctx) {
     }
     if (desk && p.state === 'no-show' && mayCorrect && p.mayUndo) {
       extra.push(detailsBox('Marked missed by mistake?', 'wrong-missed', `unmiss:${p.appointmentId}`,
-        h('p', { class: 'cl-hint' }, `${p.label} goes back to booked, so Arrived can be marked. Only today, before the clinic is marked held. Pick why:`),
+        h('p', { class: 'cl-hint' }, `${p.label} goes back to booked, so Arrived can be marked. Only today, before the clinic is finished. Pick why:`),
         h('div', { class: 'cl-reasons' }, data.picks.undoReasons.map((r) => undoBtn(p, 'no-show', r === data.picks.undoReasons[0] ? 'Undo: marked by mistake' : `Undo: ${r.toLowerCase()}`, r)))));
     }
     if (nurse && p.state === 'called' && mayCorrect && p.mayUndo) {
@@ -240,7 +248,7 @@ function queueScreen(ctx) {
     const li = h('li', { class: `cl-row st-${p.state}${done ? ' is-done' : ''}`, 'data-appointment': p.appointmentId, 'data-state': p.state, 'data-code': p.code },
       h('div', { class: 'cl-row-text' },
         h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTypeWord), p.rebook ? h('span', { class: 'chip' }, 'Rebooked') : null),
-        h('p', { class: 'cl-state' }, stateLine(p))),
+        h('p', { class: 'cl-state' }, stateLine(p)), undoneLine(p)),
       h('div', { class: 'cl-row-act' }, mainButton(p), extra));
     const px = ui.keepHeight.get(p.appointmentId);
     if (px) li.style.minHeight = `${px}px`;
@@ -255,7 +263,7 @@ function queueScreen(ctx) {
     const lookRow = (p) => h('li', { class: `cl-row st-${p.state}`, 'data-appointment': p.appointmentId, 'data-state': p.state },
       h('div', { class: 'cl-row-text' },
         h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTypeWord)),
-        h('p', { class: 'cl-state' }, stateLine(p))));
+        h('p', { class: 'cl-state' }, stateLine(p)), undoneLine(p)));
     const ahead = c.date > data.date;
     setKids(box,
       h('div', { class: 'card notice', 'data-test': 'look', role: 'status' },
@@ -561,7 +569,7 @@ function summaryScreen(ctx) {
     return box_;
   }
   // After the clinic's end: each appointment still booked, waiting or in is closed with the shared
-  // commands before the clinic is marked held, so nobody is left open on a list.
+  // commands before the clinic is finished (state held), so nobody is left open on a list.
   // A row closed during this visit stays where it was, greyed with what was recorded, so the next
   // patient's buttons never slide up under the finger (a close-out step has no undo).
   function closeOut(c) {
@@ -575,7 +583,7 @@ function summaryScreen(ctx) {
       onclick: (e) => { remember(e, a, label); e.currentTarget.disabled = true; act('ospeli_slots_step', { appointmentId: a.appointmentId, step: s, expectedState: a.state, ...(extra.reason ? { reason: extra.reason } : {}) }, `${a.label}: ${label.toLowerCase()}`); } }, label);
     // The hints read every row shown, closed here or not, so none vanishes and moves the list up.
     return h('section', { class: 'cl-close', 'data-test': 'close-out' },
-      h('p', {}, h('b', {}, c.open.length ? `Still open (${c.open.length}): close each one, then mark the clinic held.` : 'All closed: the clinic can be marked held.')),
+      h('p', {}, h('b', {}, c.open.length ? `Still open (${c.open.length}): close each one, then finish the clinic.` : 'All closed: the clinic can be finished.')),
       // Issue #155: the queue link opens today's queue, and Arrived is marked on the clinic's own day,
       // so a past day's close-out has no link and says what is true.
       rows.some((a) => a.state === 'booked') ? h('p', { class: 'cl-hint', 'data-test': 'seen-not-arrived' }, pastDay
@@ -624,7 +632,7 @@ function summaryScreen(ctx) {
         h('div', { class: 'cl-reasons' },
           c.empty && mayBook && open && !c.ended && !openPanels.has(`cancel:${c.sessionId}`) ? h('a', { class: 'btn btn-small', href: `#/clinics/referrals/${c.service}`, 'data-test': 'fill-empty' }, `Fill ${c.empty} empty from the waiting list`) : null,
           mayPlan && c.mayMarkHeld ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_session_change', 'data-test': 'mark-held',
-            onclick: () => act('ospeli_slots_session_change', { sessionId: c.sessionId, change: 'held', expectedState: c.state }, `${c.name}: held`) }, 'Mark the clinic as held') : null),
+            onclick: () => act('ospeli_slots_session_change', { sessionId: c.sessionId, change: 'held', expectedState: c.state }, `${c.name}: clinic finished`) }, 'Finish clinic') : null),
         mayPlan && open && !c.ended ? cancelFlow(c) : null,
       ]);
   }
@@ -722,7 +730,7 @@ function describeProposal(p, words = new Map()) {
     case 'ospeli_slots_move': return `Move appointment ${i.appointmentId} to ${i.slotTime || 'another slot'}`;
     case 'ospeli_slots_cancel': return `Cancel appointment ${i.appointmentId}: ${String(i.reason || '').toLowerCase()}`;
     case 'ospeli_slots_step': return `Mark appointment ${i.appointmentId}: ${i.step === 'no-show' ? 'missed appointment' : i.step === 'seen-no-times' ? 'seen, no times' : i.step}`;
-    case 'ospeli_slots_session_change': return `${i.change === 'cancelled' ? 'Cancel' : i.change === 'held' ? 'Mark held' : 'Change'} session ${i.sessionId}${i.reason ? `: ${i.reason.toLowerCase()}` : ''}`;
+    case 'ospeli_slots_session_change': return `${i.change === 'cancelled' ? 'Cancel' : i.change === 'held' ? 'Finish clinic' : 'Change'} session ${i.sessionId}${i.reason ? `: ${i.reason.toLowerCase()}` : ''}`;
     case 'ospeli_slots_session_plan': return `Plan a clinic on ${i.date}`;
     case 'ospeli_codes_open': return `Add a referral to the ${SERVICES[i.service] || 'clinic'} list`;
     case 'ospeli_codes_close': return `Close Patient ${String(i.code || '').replace(/^pc-0*/, 'P')}: ${String(i.reason || '').toLowerCase()}`;
