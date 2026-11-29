@@ -398,11 +398,18 @@ export function ruleRejectionReview(reqs, { now, nameOf = (x) => x }) {
     const k = `${r.sourceId}|${r.rejectReason}`;
     by.set(k, [...(by.get(k) || []), r]);
   }
+  // The denominator (#207 item 1): specimens from the same area that reached the lab in the same days.
+  const reached = new Map();
+  for (const r of reqs.values()) {
+    const a = reachedLab(r);
+    if (a && ms(a) <= t && t - ms(a) <= REVIEW_DAYS * DAY) reached.set(r.sourceId, (reached.get(r.sourceId) || 0) + 1);
+  }
   return [...by].filter(([, list]) => list.length >= REVIEW_COUNT).map(([k, list]) => {
     const [sourceId, reason] = k.split('|');
+    const of = reached.get(sourceId) || list.length;
     return { rule: 'rejection-review', id: `rejection-review:${sourceId}:${reason}`, sourceId, reason, count: list.length,
       text: `Suggest a short review with ${nameOf(sourceId)}: "${REJECT_REASONS[reason]}" ${list.length} times in ${REVIEW_DAYS} days.`,
-      why: `${list.length} specimens from ${nameOf(sourceId)} rejected as "${REJECT_REASONS[reason]}" in the last ${REVIEW_DAYS} days (example count ${REVIEW_COUNT}).`,
+      why: `${list.length} specimens from ${nameOf(sourceId)} rejected as "${REJECT_REASONS[reason]}" in the last ${REVIEW_DAYS} days, of ${of} specimens from ${nameOf(sourceId)} that reached the lab in those days (example count ${REVIEW_COUNT}; a busy area reaches it sooner).`,
       basis: BASIS['rejection-review'], action: null };
   }).sort((a, b) => b.count - a.count || (a.id < b.id ? -1 : 1));
 }
