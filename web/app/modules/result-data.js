@@ -23,7 +23,7 @@ export const waitBeforeOf = (s) => Math.max(0, (s?.waitSec || 0) - (s?.interrupt
 // list: the map's steps with times in seconds (core/walk.js stepsInSeconds).
 export function recordFromSteps(list, walk) {
   const timed = list.filter((s) => !(s.waitSec == null && s.workSec == null && !s.edited));
-  return { id: walk?.id || 'walk-1', startedAt: walk?.startedAt, finishedAt: walk?.finishedAt, ...(walk?.clockMoved ? { clockMoved: true } : {}),
+  return { id: walk?.id || 'walk-1', startedAt: walk?.startedAt, finishedAt: walk?.finishedAt, ...(walk?.clockMoved ? { clockMoved: true } : {}), ...(walk?.namesConfirmedAt ? { namesConfirmed: true } : {}),
     steps: timed.map((s) => ({ stepId: s.id, waitSec: s.wait, workSec: s.work,
       ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}),
       ...(s.interrupted ? { interrupted: true } : {}), ...(s.interruptedWaitSec ? { interruptedWaitSec: s.interruptedWaitSec } : {}), ...(s.interruptions ? { interruptions: s.interruptions } : {}),
@@ -99,10 +99,15 @@ export function stepSpans(list, records, usable = null) {
 export function walksLongest(list, records, rg, only = null) {
   const order = list.map((s) => s.id);
   const planned = new Set(list.filter((s) => s.plannedWait).map((s) => s.id));
+  // A step after the visit is on its own clock, never a wait before a visit step (core/walk.js
+  // walkRanges leaves it out too): left out whenever the walk also has visit steps (crew night 7).
+  const later = new Set(list.filter((s) => s.afterVisit).map((s) => s.id));
+  const isLater = (s) => !!(s.afterVisit || (s.stepId && later.has(s.stepId)));
   const nameOf = (id) => list.find((s) => s.id === id)?.name;
   const inSet = records.map((r, k) => rg.walks[k]?.usable !== false && !r.clockMoved && (!only || only.includes(k + 1)));
   const walks = records.map((r, k) => {
-    const open = r.steps.filter((s) => !(s.stepId && planned.has(s.stepId)) && (!s.stepId || order.includes(s.stepId)));
+    const apart = r.steps.some((s) => !isLater(s));
+    const open = r.steps.filter((s) => !(s.stepId && planned.has(s.stepId)) && (!s.stepId || order.includes(s.stepId)) && !(apart && isLater(s)));
     const max = Math.max(0, ...open.map(waitBeforeOf));
     const longest = inSet[k] && max >= MIN_LONGEST_WAIT_SEC ? open.filter((s) => waitBeforeOf(s) === max).map((s) => ({ key: s.stepId || `off:${s.name}`, name: s.stepId ? nameOf(s.stepId) : s.name,
       waitSec: max, before: true, ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(waitReasonText(s.waitReason) ? { reason: waitReasonText(s.waitReason) } : {}) })) : [];
@@ -195,13 +200,21 @@ export function diffWords(before, after) {
   const from = one.length ? ` (${one.join(', ')})` : '';
   const [bl, bh] = [shownMin(before.min), shownMin(before.max, before.maxAtLeast)];
   const [al, ah] = [shownMin(after.min), shownMin(after.max, after.maxAtLeast)];
+  // A side under a minute shows as "under 1 min" (#198 point 4): 60 s before and 30 s after is not
+  // "shorter by 1 min". There a gap end of under a minute in seconds is said as "under 1 min".
+  const fine = before.min < 60 || after.min < 60;
+  const said = (dir, lo, hi, loSec, hiSec) => {
+    const [a, b] = fine ? [loSec < 60 ? 0 : lo, hiSec < 60 ? 0 : hi] : [lo, hi];
+    return { dir, text: `${dir}${b ? ` by ${gapMinWords(a, b)}` : ', by under 1 min'}${partly}${from}` };
+  };
   if (before.n === 1 && after.n === 1) {
     const d = ah - bh;
     if (d === 0) return { dir: 'same', text: `the same in whole minutes${partly}${from}` };
-    return { dir: d < 0 ? 'shorter' : 'longer', text: `${d < 0 ? 'shorter' : 'longer'} by ${gapMinWords(Math.abs(d), Math.abs(d))}${partly}${from}` };
+    const sec = Math.abs(after.max - before.max);
+    return said(d < 0 ? 'shorter' : 'longer', Math.abs(d), Math.abs(d), sec, sec);
   }
-  if (ah < bl) return { dir: 'shorter', text: `shorter by ${gapMinWords(bl - ah, bh - al)}${partly}${from}` };
-  if (al > bh) return { dir: 'longer', text: `longer by ${gapMinWords(al - bh, ah - bl)}${partly}${from}` };
+  if (ah < bl) return said('shorter', bl - ah, bh - al, before.min - after.max, before.max - after.min);
+  if (al > bh) return said('longer', al - bh, ah - bl, after.min - before.max, after.max - before.min);
   return { dir: 'overlap', text: `ranges overlap: no clear difference${partly}` };
 }
 
@@ -467,6 +480,15 @@ export function sourceLine(list, records, department) {
       : `${of(roles, steps === 1 ? 'role' : 'roles')} came with the list step and ${roles === 1 ? 'was' : 'were'} not chosen on the walk.`;
   return `${lead}${out}`;
 }
+// Names checked at Finish (Builder, 28 Nov): on a walk where the person who walked said at "Check
+// the names" that the names match what they saw, the record says namesConfirmed (core/walk.js
+// recordFromWalk), or its steps say "confirmed" (a one-walk map's own steps). Said once: "Step names
+// were checked at the end of the walk." With two or more walks, the walks are named. Null when none.
+export function confirmedLine(list, records) {
+  const ns = records.map((r, w) => (r.namesConfirmed || r.steps.some((s) => s.nameFrom === 'confirmed' || s.roleFrom === 'confirmed') ? w + 1 : null)).filter(Boolean);
+  if (!ns.length) return null;
+  return `Step names were checked at the end of ${records.length === 1 ? 'the walk' : walkNos(ns)}.`;
+}
 // A department's id from its id or its name ("Imaging" -> "imaging"), for the list check above.
 const deptIdOf = (d) => (walkVocab(d) ? d : walkVocab(String(d || '').toLowerCase()) ? String(d).toLowerCase() : null);
 
@@ -492,7 +514,7 @@ export function csvCell(v) {
   if (/^[\s\u00a0\u3000\ufeff]*[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 }
-export const CSV_HEAD = ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stopped seconds (inside wait)', 'done again', 'status', 'walk usable', 'before or after the change', 'name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'];
+export const CSV_HEAD = ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again', 'status', 'walk usable', 'before or after the change', 'after the visit', 'name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'];
 // Whether a walk's times can be used (#191 point 3), as the Result tab says it: a walk whose clock
 // moved back is left out of every range, a walk stopped early out of the totals.
 export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stoppedEarly ? 'stopped early' : 'yes');
@@ -501,16 +523,19 @@ export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stop
 // afterWalk: the change a person marked (ospeli_maps_change_set); each row says before or after it.
 // name from, role from (#170 point 2): chosen, list or typed, as sourceOf says it; empty when not recorded.
 // deptId: the department's id, for the list the names are checked against (department is its name).
+// wait seconds (#198 point 1): the wait before the step, as the table says it; the time the step stood
+// still after an interruption is its own column, so a row's wait plus its stood-still time is the
+// waiting it adds to its walk. after the visit: the step was timed after the patient or item left.
 export function csvOf({ title, department, list, records, dateOf, afterWalk = null, deptId = null }) {
   const lines = [CSV_HEAD.map(csvCell).join(',')];
   records.forEach((r, w) => {
     const items = walkItems(list, r);
     const side = afterWalk ? (w + 1 <= afterWalk ? 'before' : 'after') : '';
     const row = (o, tail) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, ...tail].map(csvCell).join(','));
-    for (const x of items) row([x.p + 1, x.name, x.role, x.onList ? 'yes' : 'no', x.waitSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [...(({ name, role }) => [name || '', role || ''])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
+    for (const x of items) row([x.p + 1, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', ...(({ name, role }) => [name || '', role || ''])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
     for (const st of list) {
       if (items.some((x) => x.stepId === st.id)) continue;
-      row(['', st.name, st.role, 'yes', '', '', '', '', '', 'no', (r.didNotHappen || []).includes(st.id) ? 'did not happen' : 'not timed'], ['', '', '', '', st.typed ? 'yes' : 'no']);
+      row(['', st.name, st.role, 'yes', '', '', '', '', '', 'no', (r.didNotHappen || []).includes(st.id) ? 'did not happen' : 'not timed'], [st.afterVisit ? 'yes' : 'no', '', '', '', '', st.typed ? 'yes' : 'no']);
     }
   });
   return `${lines.join('\r\n')}\r\n`;

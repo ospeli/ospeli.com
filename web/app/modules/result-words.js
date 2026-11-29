@@ -53,6 +53,11 @@ export function shareOfShown(partSec, wholeSec) {
   return Math.round((100 * Math.round(Math.max(0, +partSec || 0) / 60)) / whole);
 }
 
+// A walk's own waiting in all, as the totals across the walks say it (audit, 28 Nov): a walk paused
+// during a wait reads "at least" its seen waiting, rounded down, so "Waiting 6 to at least 10 min"
+// and that walk's own line never give it two different minutes. notSeenSec: its wait not seen.
+export const walkWaitWords = (waitSec, notSeenSec = 0) => (notSeenSec > 0 ? atLeastWords(waitSec) : minWords(waitSec));
+
 // A seen time that was partly not seen (the walk was paused during it): the seen part is the least
 // it can have been. Never "at least under 1 min": a seen part under a minute says what was seen.
 export function atLeastWords(seenSec) {
@@ -104,7 +109,8 @@ export function rangeWords(r, { of = null, fine = false } = {}) {
   let partly = !!r.partly;
   const end = (sec, atLeast) => { if (atLeast && sec < 60) { partly = true; return minWords(sec); } return atLeast ? atLeastWords(sec) : minWords(sec); };
   if (r.n === 1) return `${r.maxAtLeast ? atLeastWords(r.max) : minWords(r.max)}${count}${partly ? ' · partly not seen' : ''}`;
-  const a = end(r.min, false); const b = end(r.max, r.maxAtLeast);
+  // A low end that a paused walk gave is the least that walk can have been: rounded down, as that walk's own line says it.
+  const a = r.minFloor && !fine ? minWordsOf(r.min, { floor: true }) : end(r.min, false); const b = end(r.max, r.maxAtLeast);
   let text;
   if (a === b && sameWithin(r.min, r.max) && !partly) text = `${a} (the same ${walksWords(r.n, of || r.n)})`;
   else if (a === b || minWords(r.min) === minWords(r.max)) {
@@ -187,7 +193,9 @@ export function longestTitle(rg, records = null) {
 export function totalSpan(rg, key) {
   const full = rg.walks.filter((w) => w.complete);
   const pick = { elapsed: (w) => [w.elapsedSec, false], wait: (w) => [w.waitSec, w.waitNotSeenSec > 0], work: (w) => [w.workSec, w.workNotSeenSec > 0] }[key];
-  return spanOf(full.map(pick));
+  const sp = spanOf(full.map(pick));
+  // The walk that gave the low end was paused during it: said rounded down (walkWaitWords).
+  return full.some((w) => pick(w)[1] && pick(w)[0] === sp.min) ? { ...sp, minFloor: true } : sp;
 }
 
 // The guide's titles on a walked map, in the same whole minutes as the result. The guide's rules

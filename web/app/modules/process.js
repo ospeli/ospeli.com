@@ -201,7 +201,7 @@ export async function render(el, ctx) {
     const nextNo = walked ? rg.count + 1 : 0;
     const againBtn = walked && !walkNow && m.today.steps.length ? h('div', { class: 'walk-again-box' },
       nextPatientBtn(m.id),
-      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim}` : ''} on the same steps. Saved on this phone only.`)) : null;
+      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim}` : ''} on the same steps. Saved on this device only.`)) : null;
 
     const seg = (id, label, on, onclick, extra = {}) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(on), 'data-test': id, onclick, ...extra }, label);
     // The walks' own records, for the Result tab's bars, table, CSV and the "at" in the headline.
@@ -292,7 +292,7 @@ export async function render(el, ctx) {
     let readBox = null;
     // The same caveats the guide's own notes repeat (#182 item 13): said once, here.
     const limits = 'People may work differently when someone is watching, and work that ran at the same time as another step is not recorded. Steps are timed, never people.';
-    const tableWords = 'The table shows each step walk by walk, in whole minutes: the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still is part of its wait.';
+    const tableWords = 'The table shows each step walk by walk, in whole minutes: the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still after an interruption is not in its wait: it is said on the step\'s row, and it is part of the waiting in all.';
     if (rangeView) {
       const tot = { elapsed: totalSpan(rg, 'elapsed'), wait: totalSpan(rg, 'wait'), work: totalSpan(rg, 'work') };
       // Each walk's longest wait by the wait before the step (#180 point 2), from the walks' records.
@@ -348,7 +348,8 @@ export async function render(el, ctx) {
           tableWords,
           ...night6Notes(),
           limits,
-          `${rangeBasisWords(RANGE_BASIS.range, rg)} ${RANGE_BASIS.compare}`,
+          // Said once (#198 point 1): the table's line above says the time a step stood still is not in its wait.
+          `${rangeBasisWords(RANGE_BASIS.range, rg)} ${RANGE_BASIS.compare.replace(/; time the step stood still after an interruption is not in it\./, '.')}`,
           stepFacts(m.today.steps),
         ]);
     }

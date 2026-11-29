@@ -3,8 +3,8 @@
 // patient, Print, Copy as text, Download CSV, Share). Built from ospeli_maps_get and the walks'
 // own records; every typed name goes on screen as text, never as HTML.
 import { h } from './ui.js';
-import { minWords, NO_LONG_WAIT, waitWords, atLeastWait } from './result-words.js';
-import { walkItems, longestPositions, resultTable, cellWords, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine } from './result-data.js';
+import { minWords, NO_LONG_WAIT, waitWords, atLeastWait, walkWaitWords } from './result-words.js';
+import { walkItems, longestPositions, resultTable, cellWords, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine } from './result-data.js';
 import { waitReasonText } from '../core/walk.js';
 
 export const PHONE_COLUMNS = 3;
@@ -63,7 +63,8 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     const pos = !usable ? [] : oneWalkTop ? items.filter((x) => x.onList && oneWalkTop.includes(x.stepId)).map((x) => x.p) : longestPositions(items, lo ? lo.walks[i].longest : info.longest);
     const sum = (k) => items.reduce((n, x) => n + x[k], 0);
     const elapsed = sum('waitSec') + sum('workSec') + sum('waitNotSeenSec') + sum('workNotSeenSec');
-    return { n: i + 1, rec: r, items, pos, usable, elapsed, wait: sum('waitSec'), work: sum('workSec'), notSeen: sum('waitNotSeenSec') + sum('workNotSeenSec'),
+    // waitWords: the walk's waiting in the words the totals use for it ("at least", rounded down, when paused during a wait).
+    return { n: i + 1, rec: r, items, pos, usable, elapsed, wait: sum('waitSec'), work: sum('workSec'), notSeen: sum('waitNotSeenSec') + sum('workNotSeenSec'), waitWords: walkWaitWords(sum('waitSec'), sum('waitNotSeenSec')),
       when: r.startedAt ? `${day(r.startedAt)}, ${clock(r.startedAt)}` : '', note: r.clockMoved ? ' (may be wrong)' : r.stoppedEarly ? ' (stopped early)' : '',
       longest: longestLine(items, pos, { usable }), again: againLines(list, [r]),
       after: later.length ? `After the visit: ${later.map((x) => `${x.name} started ${minWords(x.waitSec)} after the visit ended and took ${minWords(x.workSec)}`).join('; ')}. Not in the bar or the totals.` : '' };
@@ -83,6 +84,8 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
   return { walks, rows, extras: extrasOf(list, records), title: m.title, afterWalk, compare, mapId: m.id, deptId,
     // Where the step names and roles came from (#170 point 2), said once.
     namesFrom: records.length ? sourceLine(list, records, deptId) : null,
+    // Step names checked at Finish (Builder, 28 Nov), said once beside it.
+    namesChecked: records.length ? confirmedLine(list, records) : null,
     // Two or more walks: the steps done again, walk by walk, said under the bars.
     againAll: records.length > 1 ? againLines(list, records) : null };
 }
@@ -91,7 +94,8 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
 // step is its wait (striped) then its hands-on time (solid), in the order they happened, with a
 // thin gap between steps. The longest wait is outlined, and said in words under the bar.
 // Under each bar, each step's number on the list ("+" for a step not on it) at the start of its
-// segments; where two would touch, the later one is left out, never the longest wait's (#189 item 3).
+// segments; where two would touch, the number of the narrower step is left out, never the longest
+// wait's (#189 item 3, #198 point 3: a 50 s redo just before a 10-minute scan gives way to the scan).
 // Under the bars, a minutes scale from the start of the walk.
 export function barsCard(model, change = null, read = null) {
   const max = Math.max(1, ...model.walks.map((w) => w.elapsed));
@@ -106,7 +110,7 @@ export function barsCard(model, change = null, read = null) {
       const total = w.elapsed || 1;
       const width = Math.max(8, (100 * w.elapsed) / max);
       const bar = h('div', { class: 'rbar', role: 'img', style: `width:${width}%`, 'data-test': 'bar-walk', 'data-sec': String(w.elapsed),
-        'aria-label': `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ', after the change' : ', before the change') : ''}: ${minWords(w.wait)} waiting and ${minWords(w.work)} hands-on, over ${w.items.length} ${w.items.length === 1 ? 'step' : 'steps'}.${w.notSeen ? ` ${minWords(w.notSeen)} more was not seen.` : ''} ${w.longest}.${w.again ? ` ${w.again}` : ''} The numbers are the step numbers in the table.` });
+        'aria-label': `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ', after the change' : ', before the change') : ''}: ${w.waitWords} waiting and ${minWords(w.work)} hands-on, over ${w.items.length} ${w.items.length === 1 ? 'step' : 'steps'}.${w.notSeen ? ` ${minWords(w.notSeen)} more was not seen.` : ''} ${w.longest}.${w.again ? ` ${w.again}` : ''} The numbers are the step numbers in the table.` });
       const nums = h('div', { class: 'rnums', 'aria-hidden': 'true', style: `width:${width}%` });
       let at = 0;
       w.items.forEach((x, k) => {
@@ -116,11 +120,13 @@ export function barsCard(model, change = null, read = null) {
         // A step done again: its hands-on has its own pattern (AGAIN_STYLE) and data-again.
         const redo = x.marked || x.again;
         const parts = [[x.planned ? 'p' : 'w', x.waitBeforeSec, hot], ['n', x.waitNotSeenSec], ['k', x.workSec, false, redo], ['w', x.stoppedSec], ['n', x.workNotSeenSec]].filter((s) => s[1] > 0);
-        nums.append(h('span', { class: `rnum${hot ? ' is-longest' : ''}`, 'data-test': 'bar-num', ...(hot ? { 'data-longest': 'true' } : {}), style: `left:${(100 * at) / total}%` }, x.num));
+        // data-w: the step's own width in seconds, so where two numbers would touch the wider step keeps its number.
+        const wide = parts.reduce((n, p) => n + p[1], 0);
+        nums.append(h('span', { class: `rnum${hot ? ' is-longest' : ''}`, 'data-test': 'bar-num', 'data-w': String(wide), ...(hot ? { 'data-longest': 'true' } : {}), style: `left:${(100 * at) / total}%` }, x.num));
         // Only the first part of a step leaves the thin gap after the step before.
         parts.forEach(([cls, sec, isHot, isAgain], j) => bar.append(h('i', { class: `${cls}${isHot ? ' is-longest' : ''}${k && !j ? ' gap' : ''}`, style: `width:${(100 * sec) / total}%${isAgain ? `;${AGAIN_STYLE}` : ''}`,
           'data-step': x.stepId || `off:${x.name}`, ...(isHot ? { 'data-longest': 'true' } : {}), ...(isAgain ? { 'data-again': 'true' } : {}) })));
-        at += parts.reduce((n, p) => n + p[1], 0);
+        at += wide;
       });
       const row = h('div', { class: 'bar-row' },
         h('span', { class: 'bar-label' }, `Walk ${w.n} · ${w.when} · ${minWords(w.elapsed)}${w.note}`), bar, nums,
@@ -139,22 +145,22 @@ export function barsCard(model, change = null, read = null) {
     // "Mark a change" (or the mark already made, with "Remove the mark") at the foot of the bars it
     // splits (#189 night 5 item 3), in one row with "How to read this".
     change || read ? h('div', { class: 'rb-foot' }, change, read) : null);
-  // Leave out a number that would touch the one before it, keeping the longest wait's; again
-  // whenever the card's width changes (a turned phone, the print page).
+  // Leave out a number that would touch the one before it: the longest wait's is kept, then the wider
+  // step's (the earlier one when they are as wide); again whenever the card's width changes (a turned
+  // phone, the print page). On the scale, its first and last marks are kept.
   const thin = () => {
     for (const row of card.querySelectorAll('.rnums, .rscale')) {
       const marks = [...row.children]; marks.forEach((m) => { m.hidden = false; });
       const scaleRow = row.classList.contains('rscale');
-      const prio = (m) => (m.dataset.longest === 'true' ? 3 : scaleRow && (m === marks[0] || m === marks[marks.length - 1]) ? 2 : m === marks[0] ? 1 : 0);
+      const prio = scaleRow ? (m) => (m === marks[0] || m === marks[marks.length - 1] ? 2 : 0)
+        : (m) => (m.dataset.longest === 'true' ? Number.MAX_SAFE_INTEGER : Number(m.dataset.w) || 0);
+      // Placed in order of priority (the earlier one first when equal): a number shows unless it
+      // would touch one already shown, so every hidden number sits beside one that outranks it.
+      const boxes = new Map(marks.map((m) => [m, m.getBoundingClientRect()]));
       const kept = [];
-      for (const m of marks) {
-        const r = m.getBoundingClientRect();
-        while (kept.length && r.left < kept[kept.length - 1].r.right + 4) {
-          const last = kept[kept.length - 1];
-          if (prio(m) <= prio(last.m)) { m.hidden = true; break; }
-          last.m.hidden = true; kept.pop();
-        }
-        if (!m.hidden) kept.push({ m, r });
+      for (const m of marks.map((x, i) => [x, i]).sort((a, b) => prio(b[0]) - prio(a[0]) || a[1] - b[1]).map((x) => x[0])) {
+        const r = boxes.get(m);
+        if (kept.some((k) => r.left < k.right + 4 && k.left < r.right + 4)) m.hidden = true; else kept.push(r);
       }
     }
   };
@@ -228,9 +234,13 @@ export function compareCard(model, after = null) {
     after);
 }
 
-// Where the names and roles came from, once, above the table (and so on the print page).
+// Where the names and roles came from, and whether they were checked at Finish: once, above the
+// table (and so on the print page), in one line.
 function namesLine(model) {
-  return model.namesFrom ? h('p', { class: 'rt-from', 'data-test': 'names-from', style: 'margin:0 0 8px' }, model.namesFrom) : null;
+  if (!model.namesFrom && !model.namesChecked) return null;
+  return h('p', { class: 'rt-from', style: 'margin:0 0 8px' },
+    model.namesFrom ? h('span', { 'data-test': 'names-from' }, model.namesFrom) : null, model.namesFrom && model.namesChecked ? ' ' : null,
+    model.namesChecked ? h('span', { 'data-test': 'names-confirmed' }, model.namesChecked) : null);
 }
 // "Name this step": Edit map, opened at that step.
 function nameLink(model, r) {
@@ -322,11 +332,11 @@ export function actionsRow({ ctx, model, list, records, department, again, text 
 export function summaryOf({ model, headLines, headline, totals, read }) {
   return summaryText({
     head: headLines, headline, totals, count: model.walks.length,
-    walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${minWords(w.elapsed)} start to finish${w.note} · waiting ${minWords(w.wait)} · hands-on ${minWords(w.work)}${w.notSeen ? ` · ${minWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}`),
+    walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${minWords(w.elapsed)} start to finish${w.note} · waiting ${w.waitWords} · hands-on ${minWords(w.work)}${w.notSeen ? ` · ${minWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}`),
     columns: model.walks.map((w) => `walk ${w.n}`),
     rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${r.role}, not on the list)` : `${r.order}. ${r.name} (${r.role}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, cells: r.cells.map((c) => cellOfRow(r, c)) })),
     read,
-    notes: [model.againAll, model.namesFrom],
+    notes: [model.againAll, model.namesFrom, model.namesChecked],
     compare: compareLines(model),
   });
 }

@@ -1177,7 +1177,7 @@ html[data-site="connect"] .layout { display: block; }
   .rscale { height: 11pt; margin: 0 0 2px; }
   .rtick { font-size: 8pt; line-height: 11pt; }
   .rbar i.is-longest, .rsw.is-longest { outline: 2.5px solid #000; outline-offset: -2.5px; }
-  .bar-label, .bar-longest, .result-bars .legend .key { font-size: 9pt; }
+  .bar-label, .bar-longest, .bar-after, .result-bars .legend .key { font-size: 9pt; }
   .rtable caption { font-size: 8pt; padding-bottom: 2px; }
   .rtable th, .rtable td { font-size: 8.5pt; padding: 2px 3px; }
   .rtable .old3 { display: table-cell; }

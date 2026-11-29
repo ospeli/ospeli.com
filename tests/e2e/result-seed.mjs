@@ -81,3 +81,33 @@ export async function redoWalk(page) {
   await tick(5);
   return run(page, 'ospeli_walks_finish');
 }
+
+// Crew night 7. Walk 1: the imaging list, "Cannula or prep" interrupted (stood still 5 min), "Report signed"
+// after the visit, the names checked at Finish. Walk 2: the same steps, "Registered" done again
+// for 50 s just before a 10-minute scan, and the walk paused during the wait before "Recovery".
+export async function nightSeven(page) {
+  const tickOf = (p, s) => p.clock.fastForward(s * 1000);
+  const step = async (wait, work, input = {}) => { await tickOf(page, wait); await run(page, 'ospeli_walks_step_start', input); await tickOf(page, work); await run(page, 'ospeli_walks_step_done'); };
+  await run(page, 'ospeli_walks_start', { title: 'Outpatient CT', guidanceSeen: true, department: 'imaging' });
+  for (const [n, wait, work] of [[1, 60, 90], [2, 240, 120], [3, 90, 150], [4, 60, 180]]) await step(wait, work, { listStep: n });
+  await tickOf(page, 300); await run(page, 'ospeli_walks_step_start', { listStep: 5 }); await tickOf(page, 90);
+  await run(page, 'ospeli_walks_step_done', { interrupted: true }); await tickOf(page, 300);
+  await run(page, 'ospeli_walks_step_start', { resume: true }); await tickOf(page, 150); await run(page, 'ospeli_walks_step_done');
+  for (const [n, wait, work] of [[6, 540, 720], [7, 60, 300], [8, 30, 30]]) await step(wait, work, { listStep: n });
+  await step(1800, 300, { listStep: 9, picked: true });
+  await run(page, 'ospeli_walks_finish', { namesConfirmed: true });
+  await tickOf(page, 26 * 3600);
+  await run(page, 'ospeli_walks_start', { mapId: 'map-001', guidanceSeen: true });
+  for (const [wait, work] of [[30, 60], [120, 100], [60, 120], [45, 150], [200, 240]]) await step(wait, work);
+  // "Registered" again: 5 s after the prep, 50 s of work.
+  await tickOf(page, 5); await run(page, 'ospeli_walks_step_start'); await tickOf(page, 50); await run(page, 'ospeli_walks_step_done');
+  await run(page, 'ospeli_walks_step_name', { listStep: 2 });
+  // The scan: 10 s after the redo, then 10 min; then the walk paused for 2 min of the wait before "Recovery".
+  await step(10, 600);
+  await tickOf(page, 100); await run(page, 'ospeli_walks_pause'); await tickOf(page, 120); await run(page, 'ospeli_walks_resume'); await tickOf(page, 440);
+  await run(page, 'ospeli_walks_step_start'); await tickOf(page, 240); await run(page, 'ospeli_walks_step_done');
+  await step(40, 30);
+  await run(page, 'ospeli_walks_finish');
+  return 'map-001';
+}
+
