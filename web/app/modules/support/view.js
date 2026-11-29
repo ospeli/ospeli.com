@@ -12,7 +12,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TASK_RULES } from './logic.js';
-import { CHECK_TIMES } from '../stores/logic.js';
+import { CHECK_TIMES } from '../../core/kit.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);

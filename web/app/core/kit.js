@@ -77,6 +77,9 @@ export const isSynthetic = async (core) => (await core.getMeta('synthetic', fals
 export const MIN = 60e3;
 export const HOUR = 3600e3;
 export const DAY = 864e5;
+// A stock count over this many times an item's fill-to level is asked about once, wherever a count
+// is entered or proposed (ward count, linen, an agent's proposal; #150). Example setting, not a standard.
+export const CHECK_TIMES = 10;
 export const median = (xs) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);

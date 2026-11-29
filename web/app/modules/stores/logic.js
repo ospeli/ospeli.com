@@ -13,11 +13,8 @@
 
 import { stockCatalogue, deriveStock, balance, stockOutRate, fillRate, requestWait, USE_PERIOD_DAYS, MAX_QTY } from '../../core/stock.js';
 import { ALL_ROLES, median, DAY, HOUR } from '../../core/kit.js';
+export { CHECK_TIMES } from '../../core/kit.js'; // the count check's example setting lives in the core (shared with Linen and meals, #150)
 import { roleById } from '../../core/model.js';
-
-// A count over this many times the fill-to level is asked about once (example setting, not a
-// standard): on the ward count screen, on Linen and meals, and on an agent's proposed count (#150).
-export const CHECK_TIMES = 10;
 
 // ---- the module's stock configuration (the shared stock item reads it from the pack) ----
 // Who may do what with ward supplies. Every verb is listed; [] means nobody does it here.
