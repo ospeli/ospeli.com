@@ -11,7 +11,7 @@
 // - Nothing leaves the device: commands run against the local core only.
 
 import { validate } from './schema.js';
-import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint } from './kit.js';
+import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint, OMITTED, OMITTED_NOTE, omittedOut } from './kit.js';
 import { MODULE_PACKS, MODULE_COMMANDS } from './modules.js';
 import { taskCommands } from './task-commands.js';
 import { stockCommands } from './stock-commands.js';
@@ -741,19 +741,21 @@ COMMAND_LIST.push(
       locationId: { ...ID, description: 'The id of the ward, department or building the asset is in, for example ward-a1. Leave out for every place.' },
       format: FORMAT('id, name, kind and place only', 'the faults that can be reported for each asset too'), limit: LIMIT(50, 1000, 'assets') } },
     output: { type: 'object', required: ['locations', 'assets', 'total', 'truncated'], properties: {
-      total: TOTAL, truncated: TRUNCATED,
+      total: TOTAL, truncated: TRUNCATED, omitted: OMITTED, note: OMITTED_NOTE,
       locations: { type: 'array', items: { type: 'object', required: ['id', 'name', 'type'], properties: { id: ID, name: { type: 'string' }, type: { type: 'string' } } } },
       assets: { type: 'array', items: { type: 'object', required: ['id', 'name', 'kind', 'locationId'], properties: { id: ID, name: { type: 'string' }, kind: { type: 'string' }, locationId: ID, faults: { type: 'array', items: { type: 'string' } } } } } } },
     wardOf: (core, input) => input.locationId ?? null, // the gate keeps only ids that are wards, by type
     async run(core, input, { wards: allowed }) {
       const [assets, places] = await Promise.all([core.listEntities('asset'), placesById(core)]);
-      const cut = page(assets.filter((a) => (!input.locationId || a.parentId === input.locationId) && (!allowed || allowed.has(a.parentId))), input.limit, 50);
+      const here = assets.filter((a) => !input.locationId || a.parentId === input.locationId);
+      const cut = page(here.filter((a) => !allowed || allowed.has(a.parentId)), input.limit, 50);
       const keep = cut.items;
       const locIds = new Set(keep.map((a) => a.parentId));
       return {
         total: cut.total, truncated: cut.truncated,
         locations: [...places.values()].filter((p) => locIds.has(p.id)).map((p) => ({ id: p.id, name: currentWords(p.name), type: p.type })),
         assets: keep.map((a) => ({ id: a.id, name: currentWords(a.name), kind: a.kind, locationId: a.parentId, ...(input.format === 'short' ? {} : { faults: faultsFor(a.kind) }) })),
+        ...omittedOut(allowed, here.length - cut.total, here.length - cut.total === 1 ? 'asset' : 'assets'),
       };
     },
     example: { input: { locationId: 'ward-a1' } },
@@ -770,18 +772,21 @@ COMMAND_LIST.push(
       format: FORMAT('what, where, priority, team, due time and overdue', 'who reported it, assignment and outcome too'),
       limit: LIMIT(20, 500, 'work orders') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'workOrders', 'counts', 'total', 'truncated'], properties: {
-      asOf: TIME, synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED, workOrders: { type: 'array', items: WO_SCHEMA },
+      asOf: TIME, synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED, workOrders: { type: 'array', items: WO_SCHEMA }, omitted: OMITTED, note: OMITTED_NOTE,
       counts: { type: 'object', required: ['open', 'overdue', 'repeat'], properties: { open: { type: 'integer' }, overdue: { type: 'integer' }, repeat: { type: 'integer', description: 'Open work orders for a fault that came back on the same asset after it was closed as Fixed in the 30 days before the report.' } } } } },
     wardOf: async (core, input) => [input.locationId ?? null, input.assetId ? await wardOfAsset(core, input.assetId) : null],
     async run(core, input, { wards: allowed }) {
       const now = core.now();
       const [events, assetList, places] = await Promise.all([core.events(), core.listEntities('asset'), placesById(core)]);
       const assets = new Map(assetList.map((a) => [a.id, a]));
-      const all = [...deriveWorkOrders(events, now).values()]
-        .filter((w) => !allowed || allowed.has(assets.get(w.assetId)?.parentId))
+      const seen = (w) => !allowed || allowed.has(assets.get(w.assetId)?.parentId);
+      const matching = [...deriveWorkOrders(events, now).values()]
         .filter((w) => (!input.assetId || w.assetId === input.assetId) && (!input.locationId || assets.get(w.assetId)?.parentId === input.locationId));
+      const all = matching.filter(seen);
       const open = all.filter((w) => w.state !== 'completed');
       const state = input.state || 'open';
+      const inState = (w) => (state === 'all' ? true : state === 'open' ? w.state !== 'completed' && (!input.overdue || w.overdue) : w.state === 'completed');
+      const omitted = matching.filter((w) => !seen(w) && inState(w)).length;
       if (input.overdue && state !== 'open') throw new CommandError('invalid-input', 'overdue: true only works with open work orders. For example { "state": "open", "overdue": true }.', { example: { state: 'open', overdue: true } });
       if (input.locationId && !places.has(input.locationId)) {
         const can = [...places.values()].filter((pl) => !allowed || allowed.has(pl.id)).map((pl) => ({ id: pl.id, name: currentWords(pl.name) }));
@@ -797,6 +802,7 @@ COMMAND_LIST.push(
         workOrders: cut.items.map((w) => woOut(w, assets, places, now, input.format === 'short')),
         total: cut.total, truncated: cut.truncated,
         counts: { open: open.length, overdue: open.filter((w) => w.overdue).length, repeat: open.filter((w) => w.repeat > 0).length },
+        ...omittedOut(allowed, omitted, omitted === 1 ? 'work order' : 'work orders'),
       };
     },
     example: { input: { state: 'open' } },
@@ -879,21 +885,27 @@ COMMAND_LIST.push(
       position: { type: 'integer', minimum: 0, description: 'The place of this job in the line, from 1. 0 when the line is empty.' },
       total: { ...TOTAL, description: 'How many jobs are waiting for this team (open, not in progress).' },
       positionText: { type: 'string', description: 'For example "2 of 7".' },
-      inProgress: { type: 'array', items: WO_SCHEMA, description: 'Jobs this team has started and not closed, the one started first at the top. The role that started each is kept, never a person.' } } },
+      inProgress: { type: 'array', items: WO_SCHEMA, description: 'Jobs this team has started and not closed, the one started first at the top. The role that started each is kept, never a person.' },
+      omitted: { ...OMITTED, description: 'Agents only: how many jobs waiting for this team were left out of the line because they are outside the wards this agent may see. 0 when nothing was left out.' }, note: OMITTED_NOTE } },
     async run(core, input, { actor, wards: allowed }) {
       const now = core.now();
       const team = input.team || teamOfRole(actor.role) || 'estates';
       const [events, assetList, places] = await Promise.all([core.events(), core.listEntities('asset'), placesById(core)]);
       const assets = new Map(assetList.map((a) => [a.id, a]));
-      const all = [...deriveWorkOrders(events, now).values()].filter((w) => !allowed || allowed.has(assets.get(w.assetId)?.parentId));
+      const every = [...deriveWorkOrders(events, now).values()];
+      const all = every.filter((w) => !allowed || allowed.has(assets.get(w.assetId)?.parentId));
       const next = suggestNext(all, { team, skip: input.skip || 0, now });
       const w = next.workOrder;
+      const omitted = allowed ? suggestNext(every, { team, now }).total - next.total : 0;
+      // Not "No job is waiting for this team" as fact when jobs were left out (#117).
+      if (!w && omitted > 0) next.reason = 'No job is waiting for this team in the wards this agent may see.';
       return {
         asOf: now, synthetic: (await core.getMeta('synthetic', false)) === true, team, teamName: TEAMS[team], rule: SUGGEST_RULE,
         workOrder: w ? woOut(w, assets, places, now) : null, reason: next.reason,
         ...(w ? { priorityName: PRIORITIES[w.priority]?.name || w.priority, lateText: slaText(w, now) } : {}),
         position: next.position, total: next.total, positionText: `${next.position} of ${next.total}`,
         inProgress: all.filter((x) => x.state === 'started' && x.team === team).sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1)).map((x) => woOut(x, assets, places, now)),
+        ...omittedOut(allowed, omitted, omitted === 1 ? 'job waiting for this team is' : 'jobs waiting for this team are'),
       };
     },
     example: { input: { team: 'estates' } },

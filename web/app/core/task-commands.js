@@ -7,7 +7,7 @@
 
 import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS,
-  placeOrNull, wardOfPlace, isSynthetic, sameMoment,
+  placeOrNull, wardOfPlace, isSynthetic, sameMoment, OMITTED, OMITTED_NOTE, omittedOut,
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 import {
@@ -203,7 +203,7 @@ export function taskCommands(packs = []) {
         format: FORMAT('what, where, priority, state and wait', 'who asked (role only), times and labels too'),
         limit: LIMIT(30, 500, 'tasks') } },
       output: { type: 'object', required: ['asOf', 'synthetic', 'tasks', 'counts', 'total', 'truncated'], properties: {
-        asOf: TIME, synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED, tasks: { type: 'array', items: TASK },
+        asOf: TIME, synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED, tasks: { type: 'array', items: TASK }, omitted: OMITTED, note: OMITTED_NOTE,
         counts: { type: 'object', required: ['open', 'waiting', 'inProgress', 'urgent', 'byTeam'], description: 'Open tasks for the same filters, before the limit.', properties: {
           open: { type: 'integer' }, waiting: { type: 'integer' }, inProgress: { type: 'integer' }, urgent: { type: 'integer' },
           longestWaitMinutes: { type: ['integer', 'null'], description: 'The longest wait among tasks not yet started.' },
@@ -220,10 +220,13 @@ export function taskCommands(packs = []) {
         const since = sameMoment(input.since);
         const here = (t) => !input.locationId || t.locationId === input.locationId || wardOf(t.locationId, map) === input.locationId || t.toLocationId === input.locationId;
         // An agent sees the tasks of the wards it is allowed on, and no others.
-        const mine = tasks.all.filter((t) => (!allowed || allowed.has(wardOf(t.locationId, map)))
-          && here(t) && (!input.team || teamOf(t) === input.team) && (!input.kind || t.kind === input.kind) && (!since || t.requestedAt >= since));
+        const seen = (t) => !allowed || allowed.has(wardOf(t.locationId, map));
+        const matching = tasks.all.filter((t) => here(t) && (!input.team || teamOf(t) === input.team) && (!input.kind || t.kind === input.kind) && (!since || t.requestedAt >= since));
+        const mine = matching.filter(seen);
         const open = mine.filter((t) => t.state === 'requested' || t.state === 'started');
         const state = input.state || 'open';
+        const inState = (t) => (state === 'all' ? true : state === 'open' ? t.state === 'requested' || t.state === 'started' : t.state === state);
+        const omitted = matching.filter((t) => !seen(t) && inState(t)).length;
         const newest = (key) => (a, b) => ((a[key] || '') < (b[key] || '') ? 1 : -1);
         const pick = state === 'open' ? sortQueue(open)
           : state === 'completed' ? mine.filter((t) => t.state === 'completed').sort(newest('completedAt'))
@@ -238,6 +241,7 @@ export function taskCommands(packs = []) {
           tasks: cut.items.map((t) => out(t, map, now, input.format === 'short')), total: cut.total, truncated: cut.truncated,
           counts: { open: open.length, waiting: waiting.length, inProgress: open.length - waiting.length, urgent: open.filter((t) => t.priority === 'urgent').length,
             longestWaitMinutes: waiting.length ? Math.max(...waiting.map((t) => taskTimes(t, now).waitMinutes)) : null, byTeam },
+          ...omittedOut(allowed, omitted, omitted === 1 ? 'task' : 'tasks'),
         };
       },
       example: { input: { state: 'open' } },

@@ -3331,6 +3331,15 @@
             "type": "boolean",
             "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
           },
+          "omitted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Agents only: how many matching items were left out because they are outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). 0 when nothing was left out. A person sees them on screen."
+          },
+          "note": {
+            "type": "string",
+            "description": "Agents only, when omitted is above 0: the same in plain words."
+          },
           "locations": {
             "type": "array",
             "items": {
@@ -3644,6 +3653,15 @@
                 }
               }
             }
+          },
+          "omitted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Agents only: how many matching items were left out because they are outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). 0 when nothing was left out. A person sees them on screen."
+          },
+          "note": {
+            "type": "string",
+            "description": "Agents only, when omitted is above 0: the same in plain words."
           },
           "counts": {
             "type": "object",
@@ -4373,6 +4391,15 @@
               }
             },
             "description": "Jobs this team has started and not closed, the one started first at the top. The role that started each is kept, never a person."
+          },
+          "omitted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Agents only: how many jobs waiting for this team were left out of the line because they are outside the wards this agent may see. 0 when nothing was left out."
+          },
+          "note": {
+            "type": "string",
+            "description": "Agents only, when omitted is above 0: the same in plain words."
           }
         }
       },
@@ -15417,6 +15444,15 @@
                 }
               }
             }
+          },
+          "omitted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Agents only: how many matching items were left out because they are outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). 0 when nothing was left out. A person sees them on screen."
+          },
+          "note": {
+            "type": "string",
+            "description": "Agents only, when omitted is above 0: the same in plain words."
           },
           "counts": {
             "type": "object",

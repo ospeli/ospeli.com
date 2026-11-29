@@ -35,7 +35,14 @@ export const TOTAL = { type: 'integer', minimum: 0, description: 'How many there
 export const TRUNCATED = { type: 'boolean', description: 'True when the limit cut the list short. Narrow the filters or raise the limit.' };
 export const FORMAT = (short, detailed) => ({ type: 'string', enum: ['short', 'detailed'], description: `short: ${short}. detailed (default): ${detailed}.` });
 export const page = (list, limit, def) => ({ items: list.slice(0, limit ?? def), total: list.length, truncated: list.length > (limit ?? def) });
-export const idsHint = (list, n = 8) => list.slice(0, n).map((x) => x.id).join(', ') + (list.length > n ? ', …' : '');
+// Issue #117: an agent's read that was cut to its wards says how many were left out (never which),
+// as the short bed board does. Present on agents' answers only; a person's answer is unchanged.
+export const OMITTED = { type: 'integer', minimum: 0, description: 'Agents only: how many matching items were left out because they are outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). 0 when nothing was left out. A person sees them on screen.' };
+export const OMITTED_NOTE = { type: 'string', description: 'Agents only, when omitted is above 0: the same in plain words.' };
+export const omittedOut = (allowed, n, noun) => (!allowed ? {} : n > 0
+  ? { omitted: n, note: `${n} ${noun} left out: outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). A person sees them on screen.` }
+  : { omitted: 0 });
+export const idsHint =(list, n = 8) => list.slice(0, n).map((x) => x.id).join(', ') + (list.length > n ? ', …' : '');
 
 // What every write answers with: done for a person, proposed for an agent.
 export const WRITE_STATUS = { type: 'string', enum: ['done', 'proposed'] };
