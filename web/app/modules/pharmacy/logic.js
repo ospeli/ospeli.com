@@ -297,7 +297,7 @@ export function collectionWait(all, { since, until }) {
 // ---- the guide: two fixed rules (not a model). They suggest; a person decides. ----
 export const GUIDE_RULES = [
   { id: 'late-requests', name: 'Late discharge requests',
-    basis: `Example setting, not a standard: over the last ${LATE_WINDOW_DAYS} days, more than half of a ward's same-day discharge requests (at least ${LATE_MIN_REQUESTS}) were raised after ${LATE_HOUR}:00 site time. Advice for the ward only; the ward decides when to ask.` },
+    basis: `Example setting, not a standard: over the last ${LATE_WINDOW_DAYS} days, more than half of a ward's same-day discharge requests (at least ${LATE_MIN_REQUESTS}) were raised after ${LATE_HOUR}:00 site time. Advice for the ward only; the ward decides when to ask. The time in the suggestion ("after the morning round") is an example, not evidence: no study was looked up for when to ask, and a time-of-day rule meets the same objection as the project's decision record "Discharges before noon" (9 Nov 2026).` },
   { id: 'waiting-too-long', name: 'Discharge request waiting too long',
     basis: `Example setting, not a standard: a discharge request planned for today has had no step for more than ${STALL_MINUTES} minutes and is not on hold. It flags the request and its stage, never a person.` },
 ];

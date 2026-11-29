@@ -317,7 +317,7 @@ export function equipmentAvailability(x, { since, until, hoursPerDay = SCHEDULED
 // rejected) with every required step timed, out of requests finished in the period. Required steps:
 // request made, specimen collected, received or rejected, and result released for a released one.
 // A release timed before its receipt is not a full record (#176).
-export const REQUIRED_STEPS = ['request-made', 'specimen-collected', 'specimen-received or specimen-rejected', 'result-validated (released requests)'];
+export const REQUIRED_STEPS = ['request-made', 'specimen-collected', 'specimen-received or specimen-rejected', 'result-released (released requests)'];
 export function completeness(reqs, { since, until, sourceId = null } = {}) {
   let done = 0; let full = 0;
   for (const r of reqs.values()) {
