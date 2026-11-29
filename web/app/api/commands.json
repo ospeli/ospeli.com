@@ -7375,7 +7375,7 @@
     },
     {
       "name": "ospeli_walks_start",
-      "summary": "Start a walk: follow one patient visit or one item from start to finish and time each step as it happens. The clock starts now, and the walk begins in \"waiting\". One walk at a time on a device. People only: a walk is a person's own observation on site, so this command is for people, not for agents.",
+      "summary": "Start a walk: follow one patient visit or one item from start to finish and time each step as it happens. The walk begins in \"waiting\". Where the first tap is an arrival moment (a list step with moment: true), the visit's clock starts at that tap and the time before it is in no figure; otherwise the clock starts now. In the emergency department the title \"Arrival by ambulance\" picks that example step list. One walk at a time on a device. People only: a walk is a person's own observation on site, so this command is for people, not for agents.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -7530,10 +7530,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -7706,7 +7717,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -7825,6 +7844,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",
@@ -8074,10 +8101,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -8250,7 +8288,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -8369,6 +8415,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",
@@ -8616,10 +8670,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -8792,7 +8857,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -8912,6 +8985,14 @@
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
                     },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
+                    },
                     "times": {
                       "type": "integer",
                       "description": "How many times the step was timed on this walk (2 or more: done again)."
@@ -9029,7 +9110,7 @@
     },
     {
       "name": "ospeli_walks_step_start",
-      "summary": "A step starts now: someone begins doing something to or for the patient or item being followed. The wait before it ends at this moment. With resume: true the step that was just interrupted carries on as the same step: it is not saved twice, the time it stood still counts as waiting inside it, and the interruption is counted. People only: a walk is a person's own observation on site, so this command is for people, not for agents.",
+      "summary": "A step starts now: someone begins doing something to or for the patient or item being followed. The wait before it ends at this moment; a first step that is a moment starts the visit's clock and has no wait before it. A list step marked as a moment (walk.list or walk.repeat.list, moment: true) is recorded whole by this one call and nothing is left running. With resume: true the step that was just interrupted carries on as the same step: it is not saved twice, the time it stood still counts as waiting inside it, and the interruption is counted. People only: a walk is a person's own observation on site, so this command is for people, not for agents.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -9172,10 +9253,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -9348,7 +9440,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -9467,6 +9567,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",
@@ -9716,10 +9824,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -9892,7 +10011,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -10011,6 +10138,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",
@@ -10262,10 +10397,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -10438,7 +10584,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -10557,6 +10711,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",
@@ -10871,10 +11033,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -11047,7 +11220,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -11166,6 +11347,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",
@@ -11443,10 +11632,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -11619,7 +11819,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -11738,6 +11946,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",
@@ -11988,10 +12204,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -12164,7 +12391,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -12284,6 +12519,14 @@
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
                     },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
+                    },
                     "times": {
                       "type": "integer",
                       "description": "How many times the step was timed on this walk (2 or more: done again)."
@@ -12397,6 +12640,585 @@
       "example": {
         "input": {},
         "needs": "A walk in progress on this device: ospeli_walks_start starts one (ospeli_walks_get shows whether one is open). There must be a tap to undo: a step started or ended."
+      }
+    },
+    {
+      "name": "ospeli_walks_step_remove",
+      "summary": "Take out a step that was timed a second time by mistake: only a step marked as done again (again: true), by its number. Its two taps are dropped and the time it covered becomes part of the wait before the step after it. A step done again on purpose is kept by not calling this. People only: a walk is a person's own observation on site, so this command is for people, not for agents.",
+      "kind": "write",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "step"
+        ],
+        "properties": {
+          "walkId": {
+            "type": "string",
+            "pattern": "^walk-[0-9]{3,}$",
+            "maxLength": 16,
+            "description": "A walk id, e.g. walk-001. Leave out to mean the walk in progress on this device."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60,
+            "description": "The number (from 1) of the ended step to remove. It must be marked as done again."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "walk"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done"
+            ]
+          },
+          "walk": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "status",
+              "state",
+              "startedAt",
+              "since",
+              "steps",
+              "totals"
+            ],
+            "description": "A walk. Times are whole seconds between taps, recomputed from the stored tap times.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^walk-[0-9]{3,}$",
+                "maxLength": 16,
+                "description": "A walk id, e.g. walk-001. Leave out to mean the walk in progress on this device."
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "walking",
+                  "finished",
+                  "discarded"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "waiting",
+                  "step",
+                  "paused"
+                ],
+                "description": "waiting: no step is running, waiting time is adding up. step: a step is running, hands-on time is adding up. paused: the person walking has stepped out and nothing is being counted."
+              },
+              "under": {
+                "type": "string",
+                "enum": [
+                  "waiting",
+                  "step"
+                ],
+                "description": "What is under way behind a pause, and what carries on when the person is back."
+              },
+              "sinceNotSeenSec": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Seconds of the present wait or step that were not seen (paused), so far."
+              },
+              "sinceStoodSec": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Seconds the running step stood still between an interruption and carrying on (waiting inside the step; paused time is left out, as it is already in sinceNotSeenSec). The hands-on clock is now − presentSince − sinceNotSeenSec − sinceStoodSec."
+              },
+              "guidanceSeenAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
+              },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
+              "startedAt": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
+              },
+              "finishedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the present wait or step began; while paused, when the pause began."
+              },
+              "presentSince": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the present wait or step began, whether or not the walk is paused."
+              },
+              "mapId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The map this walk became, once finished."
+              },
+              "department": {
+                "type": "string",
+                "enum": [
+                  "imaging",
+                  "outpatients",
+                  "emergency",
+                  "pharmacy",
+                  "laboratory",
+                  "wards",
+                  "whole-hospital"
+                ],
+                "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
+              },
+              "canResume": {
+                "type": "boolean",
+                "description": "true when the step that ended last was interrupted: ospeli_walks_step_start with resume: true then carries the same step on."
+              },
+              "suggest": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "First walk in a department with a step list: the step offered, already chosen, as the name of the step that just ended (the next one in the department's usual order) and the role that usually does it. An example setting on the screen only: nothing is saved until a person says so. Null when there is none.",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "clockMoved": {
+                "type": "boolean",
+                "description": "true when the device clock moved back during the walk: its times cannot be trusted."
+              },
+              "repeat": {
+                "type": "object",
+                "description": "Present on a repeat walk (ospeli_walks_start with mapId): the saved step list it follows. A step takes its name and role from the list when it is marked done.",
+                "required": [
+                  "mapId",
+                  "walkNo",
+                  "aim",
+                  "list"
+                ],
+                "properties": {
+                  "mapId": {
+                    "type": "string",
+                    "pattern": "^map-[0-9]{3,}$",
+                    "maxLength": 16,
+                    "description": "A map id from ospeli_maps_list, e.g. map-001."
+                  },
+                  "walkNo": {
+                    "type": "integer",
+                    "description": "Which walk of this map this is."
+                  },
+                  "aim": {
+                    "type": "integer"
+                  },
+                  "list": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "n": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "timed",
+                            "running",
+                            "did-not-happen",
+                            "next",
+                            "later"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "next": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "description": "The list step that comes next, or null when the list is used up (a further step is then named like a first walk's)."
+                  },
+                  "now": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "description": "The list step that is running, if the running step is on the list."
+                  },
+                  "left": {
+                    "type": "array",
+                    "description": "List steps not timed and not marked \"did not happen\".",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "n",
+                    "name",
+                    "role",
+                    "waitSec",
+                    "workSec",
+                    "named"
+                  ],
+                  "properties": {
+                    "n": {
+                      "type": "integer"
+                    },
+                    "listStep": {
+                      "type": "integer",
+                      "description": "Repeat walk: the place on the saved list (from 1) this step was timed as. Absent for a step that is not on the list."
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "msg": {
+                      "type": "boolean"
+                    },
+                    "interrupted": {
+                      "type": "boolean"
+                    },
+                    "waitSec": {
+                      "type": "integer",
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
+                    },
+                    "workSec": {
+                      "type": "integer",
+                      "description": "Seconds from \"step starts\" to \"step done\", less any time not seen."
+                    },
+                    "named": {
+                      "type": "boolean"
+                    },
+                    "waitNotSeenSec": {
+                      "type": "integer",
+                      "description": "Seconds of the gap before this step that were not seen (paused). Not part of waitSec."
+                    },
+                    "workNotSeenSec": {
+                      "type": "integer",
+                      "description": "Seconds inside this step that were not seen (paused). Not part of workSec."
+                    },
+                    "interruptedWaitSec": {
+                      "type": "integer",
+                      "description": "Seconds the step stood still between \"Step interrupted\" and carrying on: waiting, inside the step. Part of waitSec, not of workSec."
+                    },
+                    "interruptions": {
+                      "type": "integer",
+                      "description": "How many times the work on this step stopped before it was finished."
+                    },
+                    "waitReason": {
+                      "type": "string",
+                      "enum": [
+                        "others-ahead",
+                        "staff-busy",
+                        "room-equipment",
+                        "information",
+                        "approval",
+                        "transport",
+                        "could-not-tell"
+                      ],
+                      "description": "What the wait before this step was waiting for, as the person walking saw it (ospeli_walks_reason). Absent when none was given. One person's observation on one walk, not a cause."
+                    },
+                    "stopReason": {
+                      "type": "string",
+                      "enum": [
+                        "others-ahead",
+                        "staff-busy",
+                        "room-equipment",
+                        "information",
+                        "approval",
+                        "transport",
+                        "could-not-tell"
+                      ],
+                      "description": "What stopped the work on this step the last time it was interrupted, as the person walking saw it. A step interrupted again loses the earlier answer. Absent when none was given."
+                    },
+                    "typed": {
+                      "type": "boolean",
+                      "description": "true when the step name was typed by the person, not chosen from the words offered."
+                    },
+                    "nameFrom": {
+                      "type": "string",
+                      "enum": [
+                        "chosen",
+                        "list",
+                        "typed",
+                        "confirmed"
+                      ],
+                      "description": "Where the step name came from. chosen: the person tapped that step. list: it was the step the list offered next and the person did not change it, so it is NOT confirmed by the observer. typed: the person's own words. confirmed: it came from the list and the person who walked said at Finish that the names match what they saw on this one walk. Absent: not recorded."
+                    },
+                    "roleFrom": {
+                      "type": "string",
+                      "enum": [
+                        "chosen",
+                        "list",
+                        "typed",
+                        "confirmed"
+                      ],
+                      "description": "Where the role came from, kept apart from the name. list: the role the example list gives that step; the person did not choose it, so do not use it to say who does what. chosen or typed: the person's own answer. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded."
+                    },
+                    "again": {
+                      "type": "boolean",
+                      "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
+                    },
+                    "afterVisit": {
+                      "type": "boolean",
+                      "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
+                    }
+                  }
+                }
+              },
+              "list": {
+                "type": "array",
+                "description": "First walk in a department with a step list: that list, in its usual order, with what has happened to each step on this walk. An example list a site can change, not a standard, and it never forces an order: ospeli_walks_step_start with listStep starts any of them. Absent on a repeat walk (see repeat.list) and where the department has no list.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "n",
+                    "name",
+                    "state"
+                  ],
+                  "properties": {
+                    "n": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The role the list gives this step: an example, kept as roleFrom \"list\" until a person chooses a role."
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "timed",
+                        "running",
+                        "next",
+                        "later"
+                      ],
+                      "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
+                    },
+                    "times": {
+                      "type": "integer",
+                      "description": "How many times the step was timed on this walk (2 or more: done again)."
+                    },
+                    "waitSec": {
+                      "type": "integer",
+                      "description": "The wait before the step, the first time it was timed."
+                    },
+                    "workSec": {
+                      "type": "integer",
+                      "description": "Hands-on seconds, every time it was timed, added up."
+                    },
+                    "afterVisit": {
+                      "type": "boolean",
+                      "description": "The step usually happens after the patient or item has left, so it is never offered as next."
+                    }
+                  }
+                }
+              },
+              "fromList": {
+                "type": "object",
+                "description": "How many ended steps carry a name, and a role, that came from the example list and that the person has not confirmed (see ospeli_walks_finish namesConfirmed).",
+                "properties": {
+                  "names": {
+                    "type": "integer"
+                  },
+                  "roles": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "askReason": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "A question the screen may put now, never one that must be answered: of \"wait\" when the wait that just ended was 120 seconds or more (a local definition) and has no reason yet; of \"stop\" when the step that ended last was interrupted and has no reason yet. Null otherwise. Answer with ospeli_walks_reason, or not at all.",
+                "properties": {
+                  "of": {
+                    "type": "string",
+                    "enum": [
+                      "wait",
+                      "stop"
+                    ]
+                  },
+                  "waitSec": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "totals": {
+                "type": "object",
+                "required": [
+                  "steps",
+                  "workSec",
+                  "waitSec",
+                  "elapsedSec"
+                ],
+                "properties": {
+                  "afterVisit": {
+                    "type": "object",
+                    "description": "Present when steps after the visit were timed: how many, and their waiting (from the end of the visit's last step) and hands-on seconds. They are counted in steps and in no other total; elapsedSec ends at the visit's last step once the walk is finished.",
+                    "properties": {
+                      "steps": {
+                        "type": "integer"
+                      },
+                      "waitSec": {
+                        "type": "integer"
+                      },
+                      "workSec": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "steps": {
+                    "type": "integer"
+                  },
+                  "workSec": {
+                    "type": "integer"
+                  },
+                  "waitSec": {
+                    "type": "integer"
+                  },
+                  "interruptions": {
+                    "type": "integer",
+                    "description": "Interruptions on the walk so far. Absent when there were none."
+                  },
+                  "notSeenSec": {
+                    "type": "integer",
+                    "description": "Seconds not seen (paused) inside the steps and waits so far: neither waiting nor hands-on."
+                  },
+                  "elapsedSec": {
+                    "type": "integer",
+                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                  }
+                }
+              }
+            }
+          },
+          "mapId": {
+            "type": "string",
+            "pattern": "^map-[0-9]{3,}$",
+            "maxLength": 16,
+            "description": "A map id from ospeli_maps_list, e.g. map-001."
+          },
+          "undone": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "step": 2
+        },
+        "needs": "A walk in progress on this device: ospeli_walks_start starts one (ospeli_walks_get shows whether one is open). The step must have ended and be marked as done again (a list step timed a second time)."
       }
     },
     {
@@ -12542,10 +13364,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -12718,7 +13551,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -12837,6 +13678,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",
@@ -13086,10 +13935,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -13262,7 +14122,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -13381,6 +14249,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",
@@ -13639,10 +14515,21 @@
                 ],
                 "description": "When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device."
               },
+              "ready": {
+                "type": "boolean",
+                "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
+              },
+              "clockFrom": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "description": "When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started."
+              },
               "startedAt": {
                 "type": "string",
                 "format": "date-time",
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "When the person tapped \"Start the walk\". Not the start of the visit's clock: see clockFrom."
               },
               "finishedAt": {
                 "type": [
@@ -13815,7 +14702,15 @@
                     },
                     "waitSec": {
                       "type": "integer",
-                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting."
+                      "description": "Seconds from the end of the step before (or the start of the walk) to this step starting. 0 for a first step that is a moment: the clock starts at its tap."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "The step is a moment (the patient arrived, the patient left, a result came back): one tap, no hands-on time. It still has the wait before it. Which list steps are moments is an example setting, not a standard."
+                    },
+                    "listN": {
+                      "type": "integer",
+                      "description": "First walk: the place (from 0) on the department's example list this step was started from. It keeps that place when it is given other words."
                     },
                     "workSec": {
                       "type": "integer",
@@ -13934,6 +14829,14 @@
                         "later"
                       ],
                       "description": "timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet."
+                    },
+                    "moment": {
+                      "type": "boolean",
+                      "description": "A moment: ospeli_walks_step_start with this listStep records it in one tap, with no step left running."
+                    },
+                    "savedAs": {
+                      "type": "string",
+                      "description": "The words the person gave this step on this walk, when they differ from the list's."
                     },
                     "times": {
                       "type": "integer",

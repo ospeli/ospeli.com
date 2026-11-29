@@ -103,9 +103,9 @@ test('the map, the result and the export carry the reason and whether a step nam
   const list = stepsInSeconds(map.today.steps);
   assert.deepEqual(list.map((s) => [s.name, s.waitReason || null, !!s.typed]), [['Checked in at reception', null, false], ['Left the clinic', 'information', true]]);
   const rec = recordFromSteps(list, map.walk);
-  assert.equal(walkItems(list, rec)[1].reason, 'reason recorded on the walk: information or paperwork');
+  assert.equal(walkItems(list, rec)[1].reason, 'reason recorded on the walk: a result, information or paperwork');
   const csv = csvOf({ title: map.title, department: '', list, records: [rec], dateOf: () => '2026-11-16' }).trim().split('\r\n');
   assert.deepEqual(CSV_HEAD.slice(-3), ['wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']);
   assert.match(csv[1], /"","","no"$/);
-  assert.match(csv[2], /"Information or paperwork","","yes"$/);
+  assert.match(csv[2], /"A result, information or paperwork","","yes"$/);
 });

@@ -954,6 +954,12 @@ html[data-site="connect"] .layout { display: block; }
 .walk.has-sheet .walk-state { font-size: 1.25rem; }
 .walk.has-sheet .walk-meta { display: none; }
 .walk-bar .walk-now { padding: 0; }
+/* 29 Nov 2026 (#199, #200): before the first tap of a walk that begins with an arrival the clock stands at 0:00; own steps in the list. */
+.walk-bar .walk-now.is-ready, .walk.has-list .walk-now.is-ready { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: baseline; column-gap: 10px; row-gap: 2px; }
+.walk-now.is-ready .walk-meta { grid-column: 1 / -1; text-align: center; }
+.walk-now.is-ready .walk-meta { font-size: 1rem; font-weight: 700; color: var(--navy); }
+div.walk-rowbtn.is-own { cursor: default; }
+
 @media (max-height: 720px) { .walk-bar .walk-timer { font-size: 3.5rem; line-height: 1; } .walk.has-sheet .walk-timer { font-size: 1.75rem; } }
 .walk-side .walk-finish:disabled { opacity: 1; color: #5B6B7A; border-color: var(--line); background: transparent; cursor: default; }
 .walk-bar .walk-confirm .form-actions { display: grid; gap: 6px; }

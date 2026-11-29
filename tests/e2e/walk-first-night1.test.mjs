@@ -228,7 +228,8 @@ test('390 px: after "Step interrupted" the main button carries the same step on 
       await page.tap('[data-test="walk-stopped"]'); await state(page, 'waiting');
       await page.waitForSelector('[data-test="walk-resume"]');
       // The default is the same step: the big button says so, and "No, new step" is beside it.
-      assert.equal(await page.textContent('[data-test="walk-resume"]'), 'Step 4 was interrupted. Same step again?');
+      // The step is said by its name, not its number (#198 point 2, 29 Nov 2026).
+      assert.equal(await page.textContent('[data-test="walk-resume"]'), '“Changed into gown” was interrupted. Same step again?');
       // The interrupted step is named on the button. It was named when it started (the tap-through sheet), so no
       // sheet asks for its name and nothing is offered: the record already holds it, marked as the list's.
       assert.equal(await page.textContent('[data-test="walk-main"]'), 'Changed into gown carries on');

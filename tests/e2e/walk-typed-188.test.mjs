@@ -46,8 +46,11 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.deepEqual(await pressed(page), []);
     assert.equal(await page.textContent('[data-test="walk-sheet-hint"]'), 'Name this step. The clock keeps running.');
     assert.deepEqual((await stored(page))[0].steps.map((s) => [s.name, s.role]).at(-1), [null, null]);
-    // The step row ends with the way to a step that is not among the words offered.
-    assert.equal(await page.locator('[data-test="walk-row-name"] button').last().textContent(), '+ Add your own');
+    // The step row starts with the way to a step that is not among the words offered, so it is on the
+    // screen without sliding the row (it was last until 29 Nov 2026; #200 item 3 moved it first).
+    assert.equal(await page.locator('[data-test="walk-row-name"] button').first().textContent(), '+ Add your own');
+    const own = await page.locator('[data-test="walk-own"]').boundingBox();
+    assert.ok(own.x >= 0 && own.x + own.width <= width, `"+ Add your own" is whole on the screen (${Math.round(own.x)} to ${Math.round(own.x + own.width)} of ${width})`);
     await page.locator('[data-test="walk-own"]').tap();
     await page.waitForSelector('#wk-name');
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'wk-name', 'the field is ready to type in');

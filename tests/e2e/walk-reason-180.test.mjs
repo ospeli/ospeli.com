@@ -40,7 +40,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.clock.fastForward(9 * 60 * 1000); await main(page); await state(page, 'step');
     await page.waitForSelector('[data-test="walk-reason"]');
     assert.equal(await page.locator('[data-test="walk-reason"]').getAttribute('aria-label'), 'What was the wait for? You can leave this.');
-    assert.deepEqual(await page.locator('[data-reason]').allTextContents(), ['Others ahead in line', 'Staff busy elsewhere', 'Room or equipment', 'Information or paperwork', 'An approval or answer', 'Transport or moving', 'Could not tell']);
+    assert.deepEqual(await page.locator('[data-reason]').allTextContents(), ['Others ahead in line', 'Staff busy elsewhere', 'Room or equipment', 'A result, information or paperwork', 'An approval or answer', 'Transport or moving', 'Could not tell']);
     let f = await fits(page);
     assert.ok(f.mainOn && f.onTop && f.rowAbove, `the main button is on the screen with the row above it (${JSON.stringify(f)})`);
     assert.equal(f.mainH, before.mainH, 'the main button keeps its size');

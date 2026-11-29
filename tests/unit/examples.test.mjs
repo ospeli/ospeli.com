@@ -213,6 +213,14 @@ async function prepare(core, c) {
       await runCommand(core, 'ospeli_walks_start', { mapId }, me);
       return {};
     }
+    // Only a step marked as done again can be removed (#199 point 4): time two steps and mark the second.
+    if (name === 'ospeli_walks_step_remove') {
+      const me = human(c.roles[0]);
+      await runCommand(core, 'ospeli_walks_start', {}, me);
+      for (const tap of ['step_start', 'step_done', 'step_start', 'step_done']) await runCommand(core, `ospeli_walks_${tap}`, {}, me);
+      await runCommand(core, 'ospeli_walks_step_name', { again: true }, me);
+      return {};
+    }
     assert.ok(before, `${name}: add the taps this example needs to the test`);
     await runCommand(core, 'ospeli_walks_start', {}, human(c.roles[0]));
     for (const tap of before) await runCommand(core, `ospeli_walks_${tap}`, {}, human(c.roles[0]));

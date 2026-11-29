@@ -131,7 +131,22 @@ test('360x640, done again: a list step timed a second time is its own step with 
   await startWalk(page);
   for (const n of [2, 3, 2]) {
     await page.clock.fastForward(30 * 1000);
-    await page.locator(row(n)).tap(); await state(page, 'step');
+    await page.locator(row(n)).tap();
+    // A row already timed asks first (#199 point 4, 29 Nov 2026): a slip of the thumb must not time it twice.
+    if (await rowState(page, n) === 'timed') {
+      await page.waitForSelector('[data-test="walk-again-ask"]');
+      assert.match(await page.textContent('[data-test="walk-again-ask"]'), /^Time “Registered” again\? It is already timed\. Both times are kept\./);
+      assert.equal((await stored(page))[0].current, null, 'nothing starts until the person says so');
+      // "No" leaves the walk as it was; the row is tapped again and the answer is yes.
+      await page.tap('[data-test="walk-again-no"]');
+      assert.equal(await page.locator('[data-test="walk-again-ask"]').count(), 0);
+      assert.equal((await stored(page))[0].steps.length, 2);
+      await page.locator(row(n)).tap();
+      const ask = await page.locator('[data-test="walk-again-ask"] button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+      assert.ok(ask.length === 2 && ask.every((h) => h >= 44), `both answers are 44 px high or more (${ask})`);
+      await page.tap('[data-test="walk-again-yes"]');
+    }
+    await state(page, 'step');
     await page.clock.fastForward(60 * 1000);
     await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
   }

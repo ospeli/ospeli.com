@@ -34,6 +34,19 @@ test('the walk departments are the app\'s departments, and every department word
     for (const t of v.titles) await x.tap('ospeli_walks_rename', { title: t });
     for (const [name, role] of [...v.steps, ...v.later]) { await x.step(5, 5); await x.tap('ospeli_walks_step_name', { name, role: role || v.roles[0] }); }
     for (const role of v.roles) await x.tap('ospeli_walks_step_name', { role });
+    // A department's other lists (#200: the emergency department's arrival by ambulance) keep the same rules.
+    for (const [key, l] of Object.entries(v.lists || {})) {
+      assert.ok(v.titles.includes(l.title), `${id}/${key}: its title is one of the department's examples`);
+      assert.ok(l.steps.length >= 6 && l.steps.length <= 9, `${id}/${key}: ${l.steps.length} steps`);
+      assert.ok(l.roles.length <= 6, `${id}/${key}: ${l.roles.length} roles`);
+      assert.equal(new Set(l.steps.map((s) => s[0])).size, l.steps.length, `${id}/${key}: a step name is used once`);
+      for (const [, role] of l.steps) if (role) assert.ok(l.roles.includes(role), `${id}/${key}: ${role} is one of its roles`);
+      const y = await setup();
+      const w = (await y.tap('ospeli_walks_start', { department: id, title: l.title })).walk;
+      assert.deepEqual(w.list.map((p) => p.name), l.steps.map((s) => s[0]), `${id}/${key}: the title picks the list`);
+      for (const [name, role] of l.steps) { await y.step(5, 5); await y.tap('ospeli_walks_step_name', { name, role: role || l.roles[0] }); }
+      for (const role of l.roles) await y.tap('ospeli_walks_step_name', { role });
+    }
   }
 });
 
