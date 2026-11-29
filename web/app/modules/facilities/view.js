@@ -385,7 +385,8 @@ export async function render(el, ctx) {
       h('h2', { id: 'fac-rd-h' }, 'Fuel and water, newest readings'),
       r.length ? h('ul', { class: 'fac-list' }, r.map((x) => h('li', { class: `fac-reading${x.below ? ' is-below' : ''}`, 'data-reading': `${x.checkKind}:${x.targetId}`, 'data-below': String(x.below) },
         h('p', { class: 'fac-what' }, h('b', {}, `${x.checkKind === 'fuel-level' ? 'Fuel' : 'Stored water'}: ${x.targetName}`), h('span', { class: `chip${x.below ? ' fac-hot' : ''}` }, `${x.levelPct}%`)),
-        h('p', { class: 'meta' }, `${x.atText}. Site level ${x.setPct}%${x.below ? ': below it' : ''}.`)))) : h('p', { class: 'fac-empty' }, 'No fuel or water reading recorded yet.'));
+        h('p', { class: 'meta' }, `${x.atText}. Site level ${x.setPct}%${x.below ? ': below it' : ''}.`)))) : h('p', { class: 'fac-empty' }, 'No fuel or water reading recorded yet.'),
+      data.ov.levels?.evidence ? h('p', { class: 'meta', 'data-test': 'levels-evidence' }, data.ov.levels.evidence) : null);
   }
 
   function wasteCard() {
@@ -415,6 +416,7 @@ export async function render(el, ctx) {
           h('p', { class: 'fac-kpi-value' }, pctText(gen.value)),
           h('p', { class: 'meta' }, `${gen.numerator} of ${gen.denominator} tests done by their due date${gen.failed ? `; ${gen.failed} of them failed` : ''}.`),
           gen.missed?.length ? h('p', { class: 'meta' }, `Missed: ${gen.missed.map((m) => `${m.targetName}, week to ${m.dueText}`).join('; ')}.`) : null,
+          gen.evidence ? h('p', { class: 'meta', 'data-test': 'evidence' }, gen.evidence) : null,
           def(gen)),
         h('div', { class: 'card fac-kpi', 'data-kpi': out.id, 'data-value': String(out.value) },
           h('p', { class: 'fac-kpi-name' }, `${out.name}, ${out.period.month}`),
@@ -431,6 +433,7 @@ export async function render(el, ctx) {
             ? `Counted from ${load.period.startsText}, the first check in this device's log. Once the log is ${LOAD_TEST_DAYS} days old: the last ${LOAD_TEST_DAYS} days, three 4-week periods for each generator.`
             : `The last ${LOAD_TEST_DAYS} days: three 4-week periods for each generator.`),
           load.missed?.length ? h('p', { class: 'meta' }, `Missed: ${load.missed.map((m) => `${m.targetName}, 4 weeks to ${m.dueText}`).join('; ')}.`) : null,
+          load.evidence ? h('p', { class: 'meta', 'data-test': 'evidence' }, load.evidence) : null,
           def(load)) : null,
         missedShare ? h('div', { class: 'card fac-kpi', 'data-kpi': missedShare.id, 'data-value': missedShare.value == null ? '' : String(Math.round(missedShare.value * 10) / 10), 'data-n': `${missedShare.numerator}/${missedShare.denominator}` },
           h('p', { class: 'fac-kpi-name' }, `${missedShare.name}, ${missedShare.period.month}`),

@@ -105,6 +105,9 @@
 .mod-transfers .trf-kpi p { margin: 0 0 4px; }
 .mod-transfers .trf-kpi-name { font-weight: 800; }
 .mod-transfers .trf-kpi-value { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
+.mod-transfers .trf-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 4px 0; }
+.mod-transfers .trf-figure { min-width: 0; }
+.mod-transfers .trf-figure-name { font-size: .9375rem; font-weight: 700; overflow-wrap: anywhere; }
 .mod-transfers .trf-breakdown { margin: 4px 0; padding-left: 18px; font-size: .9375rem; }
 
 /* forms: book a transfer, daily check */

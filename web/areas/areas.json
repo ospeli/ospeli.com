@@ -1555,7 +1555,7 @@
     "denominator": "Generator test periods settled in the period: done, or ended with no test.",
     "statistic": "Share (%), per period",
     "exclusions": "The current period while it is still open and no test has been recorded.",
-    "source": "Editable default (no published standard found)"
+    "source": "Editable default (no published standard found). Evidence: weak. No study of routine generator testing, or of how often standby power fails, was found; the nearest are a trade article and case reports of both the mains and the standby supply failing (O'Hara 1992, PMID 1597040). This counts tests carried out; it does not show that testing makes a site safer."
    },
    {
     "name": "Utility outage hours",
@@ -1969,11 +1969,11 @@
    },
    {
     "name": "On-time pickup",
-    "definition": "Booked journeys whose vehicle arrived at pickup no later than 15 minutes after the booked time, divided by booked journeys due in the period. Arrival at pickup is measured, not departure: departure also waits on the patient and the ward.",
+    "definition": "Booked journeys whose vehicle arrived at pickup no later than 15 minutes after the booked time, divided by booked journeys due in the period. Arrival at pickup is measured, not departure: departure also waits on the patient and the ward. Shown as two figures side by side, so a reason picked by the transport service cannot move the only figure: on time out of all booked journeys due (a journey delayed or cancelled for the requester's reason is counted, on time only if the vehicle arrived within the window), and on time leaving out requester-side reasons. The number left out is shown beside both.",
     "kind": "ratio",
     "numerator": "Booked journeys whose vehicle arrived at pickup within 15 minutes of the booked time, or before it (the window is an example setting, not a standard).",
     "denominator": "Booked journeys whose booked time is in the period. A journey delayed or cancelled for a transport reason (no vehicle, no escort, no crew, vehicle fault, other) counts as not on time; so does one whose vehicle had not arrived when its window closed.",
-    "statistic": "Share (%), per period",
+    "statistic": "Share (%), per period: two figures side by side (out of all booked journeys due, and leaving out requester-side reasons), with the number left out beside both",
     "exclusions": "Journeys delayed or cancelled for the requester's reason (patient, paperwork or destination not ready, no longer needed), and journeys whose window has not closed yet. Only a delay or cancellation recorded before the vehicle arrived at pickup (or, with no arrival, before the window closed) is read: one recorded later is about the rest of the journey.",
     "source": "Editable default (no published standard found)"
    },

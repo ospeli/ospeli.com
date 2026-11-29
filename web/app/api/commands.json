@@ -24614,6 +24614,10 @@
                 "targetText": {
                   "type": "string"
                 },
+                "evidence": {
+                  "type": "string",
+                  "description": "How strong the published evidence behind the measure is, in plain words. Generator tests: weak."
+                },
                 "failed": {
                   "type": "integer",
                   "description": "Generator test periods done with a failed test (counted as done)."
@@ -25734,6 +25738,25 @@
                 },
                 "source": {
                   "type": "string"
+                },
+                "leftOut": {
+                  "type": "integer",
+                  "description": "On-time pickup: booked journeys delayed or cancelled for the requester's reason."
+                },
+                "figures": {
+                  "type": "array",
+                  "description": "On-time pickup only: two figures side by side. all-due: on time out of all booked journeys due. leaving-out-requester: on time leaving out requester-side reasons (the same as value). Each carries leftOut, the number with a requester's reason.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "name",
+                      "value",
+                      "numerator",
+                      "denominator",
+                      "leftOut"
+                    ]
+                  }
                 }
               }
             }

@@ -474,3 +474,25 @@ test('a press on the driver\'s step button held across a redraw still takes the 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// ospeli/ospeli#152 transfers point 1: on-time pickup shows two figures side by side (out of all
+// booked journeys due; leaving out requester-side reasons), the number left out beside both, on a
+// phone and on a desk, with the same numbers the agent-readable board gives.
+for (const width of [360, 1280]) {
+  test(`#152 on-time pickup at ${width} px: two figures side by side, the number left out beside both`, async () => {
+    const { context, page, errors } = await openPage(env, { width, touch: width < 500, clock: CLOCK, path: '#/transfers' });
+    await asRole(page, 'transport-coordinator', 'board');
+    const k = (await board(page)).kpis.find((x) => x.id === 'on-time-pickup');
+    const tile = page.locator('[data-kpi="on-time-pickup"]');
+    await tile.locator('[data-test="on-time-figures"]').waitFor();
+    for (const f of k.figures) {
+      const fig = tile.locator(`[data-figure="${f.id}"]`);
+      assert.match(await fig.textContent(), new RegExp(`${f.name}.*${f.numerator} of ${f.denominator} on time; ${f.leftOut} with a requester's reason`, 's'));
+    }
+    const [a, b] = await tile.locator('[data-figure]').evaluateAll((l) => l.map((x) => x.getBoundingClientRect().top));
+    assert.equal(Math.round(a), Math.round(b), 'side by side');
+    assert.ok(await noSideways(page) <= 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
