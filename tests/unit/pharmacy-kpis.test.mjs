@@ -59,16 +59,18 @@ const LOG = [
   step('rx-00004', 'request-started', '20T16:15'),
 ];
 
-test('KPI 1, discharge medicines turnaround, by hand: median 70 of 3 in the working day; 810 outside it; hold 30; ready before the planned time 3 of 4', () => {
+test('KPI 1, discharge medicines turnaround, by hand: median 100 of 3 on the clock in the working day (working time 70); 810 outside it; hold 30; ready before the planned time 3 of 4', () => {
   const all = deriveRequests(LOG);
   const k = dischargeTurnaround(all, { since: SINCE, until: NOW, offsetMinutes: OFF });
-  // In the working day: A 60, B 70, D 170 → median 70. Outside: C 810. H was ready before the period.
-  assert.deepEqual([k.value, k.n], [70, 3]);
+  // On the clock, nothing taken out (#206 item 3): A 60, B 100, D 170 → median 100. Outside: C 810. H was ready before the period.
+  assert.deepEqual([k.value, k.n], [100, 3]);
+  // Working time, hold taken out: A 60, B 70, D 170 → median 70.
+  assert.deepEqual(k.working, { value: 70, n: 3 });
   assert.deepEqual(k.outsideWorkDay, { value: 810, n: 1 });
-  assert.deepEqual(k.hold, { value: 30, n: 1 }, 'only B was held, for 30 min');
+  assert.deepEqual(k.hold, { value: 30, n: 1, ward: { value: 30, n: 1 }, stockOrSupply: { value: null, n: 0 } }, 'only B was held, for 30 min, waiting for the ward');
   assert.deepEqual(k.readyBeforePlanned, { numerator: 3, denominator: 4 }, 'D was ready at 12:20 for this morning (by 12:00)');
-  assert.deepEqual(k.byPlanned.filter((b) => b.n).map((b) => [b.id, b.value, b.n]), [['this-morning', 170, 1], ['this-afternoon', 65, 2], ['tomorrow', 810, 1]]);
-  assert.deepEqual(k.byWard.map((w) => [w.wardId, w.value, w.n]), [['ward-a1', 65, 2], ['ward-a2', 490, 2]]);
+  assert.deepEqual(k.byPlanned.filter((b) => b.n).map((b) => [b.id, b.value, b.n]), [['this-morning', 170, 1], ['this-afternoon', 80, 2], ['tomorrow', 810, 1]]);
+  assert.deepEqual(k.byWard.map((w) => [w.wardId, w.value, w.n]), [['ward-a1', 80, 2], ['ward-a2', 490, 2]]);
   assert.equal(heldMinutes(all.get('rx-00006'), Date.parse(z('20T14:00')), Date.parse(z('20T15:40'))), 30);
 });
 
@@ -110,7 +112,7 @@ test('the same three measures through the overview command, on the example hospi
   await core.appendEvents(LOG, 'system', 'hand-written pharmacy log');
   const ov = await runCommand(core, 'ospeli_pharmacy_overview', { days: 1 }, { type: 'human', role: 'pharmacy-manager' });
   const k = Object.fromEntries(ov.kpis.map((x) => [x.id, x]));
-  assert.deepEqual([k['discharge-turnaround'].value, k['discharge-turnaround'].n], [70, 3]);
+  assert.deepEqual([k['discharge-turnaround'].value, k['discharge-turnaround'].n, k['discharge-turnaround'].working.value], [100, 3, 70]);
   assert.deepEqual([k['stage-times'].value, k['stage-times'].longest], [30, 'started-checked']);
   assert.deepEqual([k['collection-wait'].value, k['collection-wait'].n, k['collection-wait'].waitingNow], [30, 5, 1]);
   assert.equal(k['discharge-turnaround'].source, 'local definition');

@@ -177,11 +177,12 @@ export function nextRequestId(events) {
   return `rx-${String(n + 1).padStart(5, '0')}`;
 }
 
-// Minutes on hold between fromMs and toMs (a hold still open counts up to nowMs).
-export function heldMinutes(r, fromMs, toMs, nowMs = toMs) {
+// Minutes on hold between fromMs and toMs (a hold still open counts up to nowMs). With reasons,
+// only holds for those reasons.
+export function heldMinutes(r, fromMs, toMs, nowMs = toMs, reasons = null) {
   let ms = 0;
-  const spans = [...r.holds.map((x) => [Date.parse(x.from), Date.parse(x.to)]), ...(r.held ? [[Date.parse(r.holdSince), nowMs]] : [])];
-  for (const [a, b] of spans) ms += Math.max(0, Math.min(b, toMs) - Math.max(a, fromMs));
+  const spans = [...r.holds.map((x) => [Date.parse(x.from), Date.parse(x.to), x.reason]), ...(r.held ? [[Date.parse(r.holdSince), nowMs, r.holdReason]] : [])];
+  for (const [a, b, why] of spans) if (!reasons || reasons.includes(why)) ms += Math.max(0, Math.min(b, toMs) - Math.max(a, fromMs));
   return ms / MIN;
 }
 // Minutes from one time to another with time on hold taken out.
@@ -246,14 +247,23 @@ export function estimateFor(all, r, nowMs) {
 const inPeriod = (iso, since, until) => iso != null && iso >= since && iso < until;
 
 // KPI 1. Discharge medicines turnaround: discharge requests that reached Ready in the period
-// (cancelled left out): raised → ready in clock minutes, minus time on hold. The headline median is of
-// requests raised inside the example working day; those raised outside it are shown apart.
+// (cancelled left out): raised → ready in clock minutes, nothing taken out (what the ward and
+// patient waited; #206 item 3). The headline median is of requests raised inside the example working
+// day; those raised outside it are shown apart. Beside it, for the headline's requests: the working
+// time (hold taken out) and "of which on hold", split waiting for the ward and stock or supply.
+const WARD_SIDE = ['waiting-for-ward'];
+const STOCK_SIDE = ['not-in-stock', 'waiting-for-supply'];
 export function dischargeTurnaround(all, { since, until, offsetMinutes = 0 }) {
   const sel = [...all.values()].filter((r) => r.kind === 'discharge' && r.stage !== 'cancelled' && inPeriod(r.readyAt, since, until));
-  const rows = sel.map((r) => ({ r, minutes: activeMinutes(r, r.raisedAt, r.readyAt), held: heldMinutes(r, Date.parse(r.raisedAt), Date.parse(r.readyAt)), inHours: inWorkDay(r.raisedAt, offsetMinutes) }));
+  const rows = sel.map((r) => {
+    const a = Date.parse(r.raisedAt), b = Date.parse(r.readyAt);
+    return { r, minutes: (b - a) / MIN, working: activeMinutes(r, r.raisedAt, r.readyAt), held: heldMinutes(r, a, b),
+      ward: heldMinutes(r, a, b, b, WARD_SIDE), stock: heldMinutes(r, a, b, b, STOCK_SIDE), inHours: inWorkDay(r.raisedAt, offsetMinutes) };
+  });
   const main = rows.filter((x) => x.inHours);
   const outside = rows.filter((x) => !x.inHours);
-  const heldRows = rows.filter((x) => x.held > 0);
+  const heldRows = main.filter((x) => x.held > 0);
+  const part = (f) => { const xs = main.filter((x) => x[f] > 0); return { value: median(xs.map((x) => x[f])), n: xs.length }; };
   const byPlanned = Object.entries(PLANNED).map(([id, word]) => { const xs = rows.filter((x) => x.r.planned === id); return { id, name: word, value: median(xs.map((x) => x.minutes)), n: xs.length }; });
   const wards = [...new Set(rows.map((x) => x.r.wardId))].sort();
   const byWard = wards.map((w) => { const xs = rows.filter((x) => x.r.wardId === w); return { wardId: w, value: median(xs.map((x) => x.minutes)), n: xs.length }; });
@@ -261,7 +271,8 @@ export function dischargeTurnaround(all, { since, until, offsetMinutes = 0 }) {
   return {
     value: median(main.map((x) => x.minutes)), n: main.length, numerator: null, denominator: null,
     outsideWorkDay: { value: median(outside.map((x) => x.minutes)), n: outside.length },
-    hold: { value: median(heldRows.map((x) => x.held)), n: heldRows.length },
+    working: { value: median(main.map((x) => x.working)), n: main.length },
+    hold: { value: median(heldRows.map((x) => x.held)), n: heldRows.length, ward: part('ward'), stockOrSupply: part('stock') },
     readyBeforePlanned: { numerator: before, denominator: rows.length },
     byPlanned, byWard, all: rows.length,
   };
