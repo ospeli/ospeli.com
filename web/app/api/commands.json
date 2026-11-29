@@ -29279,7 +29279,7 @@
     },
     {
       "name": "ospeli_diagnostics_overview",
-      "summary": "The diagnostics manager's summary for the last days (default 7): laboratory turnaround time (received to result released, median and 90th percentile with n, by test group, urgent and routine apart), specimen rejection rate (rejected out of received plus rejected) by reason and by source area, equipment availability per analyser and scanner (downtime as its inverse), data completeness and the count of requests with a missing step beside them, each with its definition and source; equipment status; and the guide's suggestions with their basis (empty while the guide is off). Request to report and reporting backlog are planned (imaging, slice 2). Requests and steps, never a person. Read-only.",
+      "summary": "The diagnostics manager's summary for the last days (default 7): laboratory turnaround time (in the lab: received to result released, median and 90th percentile with n, by test group, urgent and routine apart; beside it request to collected and collected to received at lab, no target), specimen rejection rate (rejected out of received plus rejected) by reason, in two parts (sample quality, labelling or request) and by source area, equipment availability per analyser and scanner (downtime as its inverse), data completeness and the count of requests with a missing step beside them, each with its definition and source; equipment status; and the guide's suggestions with their basis (empty while the guide is off). Request to report and reporting backlog are planned (imaging, slice 2). Requests and steps, never a person. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -29453,6 +29453,18 @@
                 },
                 "byReason": {
                   "type": "array"
+                },
+                "byPart": {
+                  "type": "array",
+                  "description": "Rejection rate only: the rate in two parts over the same specimens, \"Sample quality\" and \"Labelling or request\", each with rejected, reached and value; with \"other\" they make the total."
+                },
+                "inLabName": {
+                  "type": "string",
+                  "description": "Turnaround only: the name of the in-lab figure."
+                },
+                "beforeLab": {
+                  "type": "object",
+                  "description": "Turnaround only: request to collected and collected to received at lab, urgent and routine apart, each median, p90 and n, for specimens received in the period; noCollection (left out, counted) and outOfOrder. No target."
                 },
                 "byArea": {
                   "type": "array",
