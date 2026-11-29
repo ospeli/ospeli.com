@@ -1,12 +1,13 @@
 // Ospeli app service worker: precache the shell so the app opens offline.
 // Strategy: serve from cache at once, refresh the cache from the network in the background.
 // Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
-const VERSION = 'ospeli-app-v149';
+const VERSION = 'ospeli-app-v150';
 const PRECACHE = [
   './',
   'index.html',
   'app.css',
   'app.js',
+  'boot.js',
   'manifest.webmanifest',
   'core/audit.js',
   'core/locked-file.js',

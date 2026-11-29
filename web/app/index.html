@@ -48,20 +48,7 @@
   <div id="dept-list" class="dept-list"></div>
   <p class="meta">These departments are an example setting, not a standard.</p>
 </dialog>
-<script>
-// If the app's code cannot be fetched (no connection and not saved on this device), or has not
-// started after 15 seconds, "Loading…" gives way to a plain line and a way to try again.
-window.ospeliLoadFailed = function (slow) {
-  var p = document.querySelector('#main .loading');
-  if (!p || document.documentElement.dataset.ready) return;
-  p.className = 'card load-failed'; p.setAttribute('role', 'alert'); p.setAttribute('data-test', 'load-failed');
-  p.textContent = slow ? 'Still loading. If nothing happens, check the connection and try again. ' : 'The app did not open. The first load needs a connection. Check it, then try again. ';
-  var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = 'Try again';
-  b.onclick = function () { location.reload(); };
-  p.appendChild(b);
-};
-setTimeout(function () { window.ospeliLoadFailed(true); }, 15000);
-</script>
-<script type="module" src="app.js" onerror="ospeliLoadFailed()"></script>
+<script src="boot.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
