@@ -350,14 +350,17 @@ export async function render(el, ctx) {
       const who = b.state === 'out-of-service' ? b.reason : b.encounter ? (b.state === 'allocated' ? `For ${encounterLabel(b.encounter)}` : encounterLabel(b.encounter)) : '';
       return h('button', {
         type: 'button', class: `bed st-${b.state}${match ? ' match' : ''}${picking && !match ? ' dim' : ''}`, 'data-bed': b.id, 'data-cmd': 'ospeli_beds_get',
-        // The spoken name is built from the words on the tile, with who is in the bed (issue #90).
-        'aria-label': `${info.name}, ${BED_STATES[b.state].short}${b.since ? `, for ${since(b.since, now)}` : ''}${who ? `, ${who}` : ''}${info.sideRoom ? ', Single room' : ''}${match ? ', available to allocate' : ''}`,
+        // The spoken name is built from the words on the tile, with who is in the bed (issue #90),
+        // in the order the tile shows them, so voice control can say what is seen (issue #143).
+        'aria-label': `${info.name}${b.since ? `, ${since(b.since, now)}` : ''}, ${BED_STATES[b.state].short}${who ? `, ${who}` : ''}${info.sideRoom ? ', Single room' : ''}${match ? ', available to allocate' : ''}`,
         onclick: () => openBed(b.id),
       },
-        h('span', { class: 'bed-row' }, h('b', { class: 'bed-no' }, info.name.replace('Bed ', '')), h('span', { class: 'bed-age' }, since(b.since, now))),
+        // A space between the parts (not drawn: the tile is a flex box) keeps the words apart when
+        // the tile's text is read as one string, as voice control and checkers do (issue #143).
+        h('span', { class: 'bed-row' }, h('b', { class: 'bed-no' }, info.name.replace('Bed ', '')), ' ', h('span', { class: 'bed-age' }, since(b.since, now))), ' ',
         h('span', { class: `chip st-${b.state}` }, BED_STATES[b.state].short),
-        who ? h('span', { class: 'bed-who' }, who) : null,
-        info.sideRoom ? h('span', { class: 'bed-tag' }, 'Single room') : null);
+        who ? [' ', h('span', { class: 'bed-who' }, who)] : null,
+        info.sideRoom ? [' ', h('span', { class: 'bed-tag' }, 'Single room')] : null);
     }) : [h('p', { class: 'meta' }, 'No beds in this ward match this filter.')]));
   }
 

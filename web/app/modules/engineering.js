@@ -161,7 +161,7 @@ export async function render(el, ctx) {
   // Lateness: the number in words, and a small bar that is the share of the most late job in view.
   // The bar is decoration for the eye; the words carry the meaning (issue #83).
   const lateness = (w, now, max, lead) => h('span', { class: 'wo-late' },
-    h('span', { class: 'late-n' }, lead ? `${lead} · ` : null, slaText(w, now)),
+    h('span', { class: 'late-n' }, lead ? `${lead} · ` : null, slaText(w, now)), ' ',
     w.state === 'completed' ? null : h('span', { class: 'late-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${lateBar(w, now, max)}%` })));
   // Tags only for what changes what the reader does: in progress, another team, a repeat fault.
   const tags = (w) => [
@@ -301,18 +301,20 @@ export async function render(el, ctx) {
     const leaves = (nodes) => nodes.flatMap((n) => { const out = []; const tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); for (let t; (t = tw.nextNode());) if (t.textContent.trim()) out.push(t.textContent.trim()); return out; });
     const row = (w, lead) => {
       // After the title and the place: how late it is (or how it ended), then the tags.
-      const rest = [lateness(w, now, max, done ? OUTCOMES[w.outcome] || 'Completed' : lead ? PRIORITIES[w.priority].name : null), tags(w).length ? h('span', { class: 'wo-tags' }, tags(w)) : null].filter(Boolean);
-      // The spoken name holds every piece of text on the row, in the row's own words (issue #90).
-      const said = [...new Set([PRIORITIES[w.priority].name, ...leaves(rest)])];
+      // A space between the parts (not drawn: the row is a grid) keeps the words apart when the
+      // row's text is read as one string, as voice control and checkers do (issue #143).
+      const spaced = (kids) => kids.flatMap((k, i) => (i ? [' ', k] : [k]));
+      const rest = [lateness(w, now, max, done ? OUTCOMES[w.outcome] || 'Completed' : lead ? PRIORITIES[w.priority].name : null), tags(w).length ? h('span', { class: 'wo-tags' }, spaced(tags(w))) : null].filter(Boolean);
+      // The spoken name holds every piece of text on the row, in the row's own words (issue #90),
+      // in the row's own order; the priority, when the row does not show it, comes last (issue #143).
+      const said = [...new Set([...leaves(rest), PRIORITIES[w.priority].name])];
       return h('li', {},
         h('button', {
           type: 'button', class: `wo pr-${w.priority}`, 'data-wo': w.id, 'data-cmd': 'ospeli_workorders_list',
           'aria-label': `${w.id.toUpperCase()}, ${w.title}, ${w.assetName} · ${w.locationName}, ${said.join(', ')}${w.repeat ? ', failed again after a fix' : ''}`,
           onclick: () => openWorkOrder(w),
         },
-          h('b', { class: 'wo-title' }, w.title),
-          h('span', { class: 'wo-where' }, `${w.assetName} · ${w.locationName}`),
-          ...rest));
+          ...spaced([h('b', { class: 'wo-title' }, w.title), h('span', { class: 'wo-where' }, `${w.assetName} · ${w.locationName}`), ...rest])));
     };
     // Completed work orders stay in the order they were closed, newest first.
     const groups = done ? (rows.length ? [{ id: 'done', name: null, items: rows }] : []) : sortWorkOrders(rows, ui.sort);
