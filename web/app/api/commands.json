@@ -30573,14 +30573,14 @@
     },
     {
       "name": "ospeli_pharmacy_request_check",
-      "summary": "Record that a pharmacist's check happened, at this time: Started to Checked. The check is done outside Ospeli; this records the time. It does not say the request is clinically right or safe, and it is not a second, independent check. Pharmacist only. undo: true takes back a Checked tapped by mistake (within 10 minutes, while it is the last step). An agent's call becomes a proposal for a person.",
+      "summary": "Record that a pharmacist's check happened, at this time: Started to Checked. The check is done outside Ospeli; this records the time. It does not say the request is clinically right or safe, and it is not a second, independent check. Pharmacist only. undo: true takes back a Checked tapped by mistake (within 10 minutes, while it is the last step). People only: an agent has no way to know that a check happened, so its call is refused.",
       "kind": "write",
       "roles": [
         "pharmacist"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
       "input": {
         "type": "object",
         "additionalProperties": false,

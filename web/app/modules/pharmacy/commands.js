@@ -490,8 +490,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_pharmacy_request_check',
-    summary: `Record that a pharmacist's check happened, at this time: Started to Checked. ${CHECK_NOTE} It does not say the request is clinically right or safe, and it is not a second, independent check. Pharmacist only. undo: true takes back a Checked tapped by mistake (within ${UNDO_MINUTES} minutes, while it is the last step). An agent's call becomes a proposal for a person.`,
-    kind: 'write', roles: CHECKERS, approval: true,
+    summary: `Record that a pharmacist's check happened, at this time: Started to Checked. ${CHECK_NOTE} It does not say the request is clinically right or safe, and it is not a second, independent check. Pharmacist only. undo: true takes back a Checked tapped by mistake (within ${UNDO_MINUTES} minutes, while it is the last step). People only: an agent has no way to know that a check happened, so its call is refused.`,
+    kind: 'write', roles: CHECKERS, approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: {
       requestId: REQUEST_ID, expectedState: STATE_IN,
       undo: { type: 'boolean', description: 'true: take back Checked tapped by mistake. Leave out to record the check.' } } },
