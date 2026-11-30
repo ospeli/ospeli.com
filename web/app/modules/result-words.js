@@ -50,7 +50,16 @@ export function stoodWords(sec) {
 export function shareOfShown(partSec, wholeSec) {
   const whole = Math.round(Math.max(0, +wholeSec || 0) / 60);
   if (!whole) return null;
-  return Math.round((100 * Math.round(Math.max(0, +partSec || 0) / 60)) / whole);
+  return shareShort(Math.round((100 * Math.round(Math.max(0, +partSec || 0) / 60)) / whole), partSec, wholeSec);
+}
+// Never "100%" while some of the whole is something else, and never "0%" while there was some
+// (audit, 30 Nov; the same rule as a fill rate short of all, #192): 99 and 1 are the nearest
+// whole percents that stay true.
+export function shareShort(pct, partSec, wholeSec) {
+  const part = Math.max(0, +partSec || 0); const whole = Math.max(0, +wholeSec || 0);
+  if (pct >= 100 && part < whole) return 99;
+  if (pct <= 0 && part > 0) return 1;
+  return pct;
 }
 
 // A walk's own waiting in all, as the totals across the walks say it (audit, 28 Nov): a walk paused

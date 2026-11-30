@@ -13,7 +13,7 @@ import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
 import { stepsInSeconds, longestWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
 import { renderWalk } from './walk.js';
-import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords, shareOfShown } from './result-words.js';
+import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords, shareOfShown, shareShort } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
@@ -254,7 +254,7 @@ export async function render(el, ctx) {
     // Waiting share (local definition): waiting time divided by start to finish, as a whole percent.
     // Worked out from the whole minutes shown beside it (#189 night 5 item 6): the wait shown, over start
     // to finish shown (less the time not seen shown, when the walk was paused).
-    const waitShare = (x) => (extra.notSeen ? (() => { const seen = Math.round((x.elapsed + extra.notSeen) / 60) - Math.round(extra.notSeen / 60); return seen > 0 ? Math.round((100 * Math.round(x.wait / 60)) / seen) : null; })()
+    const waitShare = (x) => (extra.notSeen ? (() => { const seen = Math.round((x.elapsed + extra.notSeen) / 60) - Math.round(extra.notSeen / 60); return seen > 0 ? shareShort(Math.round((100 * Math.round(x.wait / 60)) / seen), x.wait, x.elapsed) : null; })()
       : shareOfShown(x.wait, x.elapsed + extra.notSeen));
     // On a walked map: waiting a person marked planned or required (still waiting), and time not seen (paused).
     const extrasOf = (list) => ({ planned: list.reduce((n, x) => n + (x.plannedWait ? x.wait || 0 : 0), 0), notSeen: list.reduce((n, x) => n + (x.waitNotSeenSec || 0) + (x.workNotSeenSec || 0), 0) });
