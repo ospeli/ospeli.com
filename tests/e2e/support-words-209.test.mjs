@@ -69,3 +69,30 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 860]]) {
     await context.close();
   });
 }
+
+// Items 3 and 4: the transport and bed turnaround tiles show the wait and the doing apart, read
+// from events already stored, and transport shows its share over an example limit (or, under 10
+// jobs, the longest). Each says so in words; nothing new is stored.
+for (const [width, height] of [[360, 640], [390, 844], [1280, 860]]) {
+  test(`${width} px: transport and bed turnaround in two parts, and transport over an example limit (#209 items 3 and 4)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: width < 500, clock: CLOCK });
+    await asRole(page, 'support-supervisor', 'board');
+    const move = page.locator('[data-kpi="porter-request-to-done"]');
+    await move.waitFor();
+    const split = await move.locator('[data-test="split"]').textContent();
+    assert.match(split, /^Wait for transport \(asked for to On my way\): \d+ min\. The move \(On my way to delivered\): \d+ min\. Medians of \d+ jobs/);
+    const over = await move.locator('[data-test="over-limit"]').textContent();
+    assert.match(over, /^Over 30 min from asked for to delivered: \d+ of \d+ \(\d+%\)\. 30 min is an example limit, not a standard\.$/);
+    const bed = page.locator('[data-kpi="support-bed-turnaround"]');
+    assert.match(await bed.locator('[data-test="split"]').textContent(), /^Waiting for a cleaner \(vacated to Start clean\): \d+ min\. Cleaning \(Start clean to clean done\): \d+ min\. Medians of \d+ bed cleans/);
+    // The definitions say it plainly.
+    await move.locator('.sup-def summary').click();
+    assert.match(await move.locator('.sup-def').textContent(), /an example limit, not a standard/);
+    for (const el of [move.locator('[data-test="split"]'), move.locator('[data-test="over-limit"]')]) {
+      assert.ok(parseFloat(await el.evaluate((n) => getComputedStyle(n).fontSize)) >= 15);
+    }
+    assert.ok(await noSideways(page) <= 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

@@ -16,7 +16,7 @@ import { deriveTasks, taskTimes, BED_CLEAN } from '../../core/tasks.js';
 import { deriveBoard } from '../../core/beds.js';
 import {
   TEAMS, KINDS, TEAM_OF, TEAM_NAMES, RISK_CATEGORIES, RISK_NAME, AUDIT_ELEMENTS, ELEMENT_NAME, AUDIT_PLACE_TYPES, AUDIT_SET_NOTE, PASS_MARK,
-  BED_TURNAROUND_TARGET, GUIDE_RULES, deriveAudits, nextAuditId, guideOn, queueMarks, bedTurnaround, porterRequestToDone, auditScore,
+  BED_TURNAROUND_TARGET, TRANSPORT_LIMIT_MINUTES, SHARE_FROM, GUIDE_RULES, deriveAudits, nextAuditId, guideOn, queueMarks, bedTurnaround, porterRequestToDone, auditScore,
   ruleCleansFirst, ruleTeamBusy, ruleAuditFailedTwice,
   STOCK_CATEGORIES, STOCK_ITEMS, LINEN, deriveLinen, linenStockOuts, SHIFT_NOTE, localDate, addDays, MEALS, MEAL_NAME, MEAL_MAX, MEAL_BACK_DAYS, MEALS_NOTE,
   mealProblem, deriveMeals, mealWaste, ruleLinenTwoCounts, ruleMealsReturned, MEAL_USUAL_PCT, MEAL_DAYS,
@@ -35,16 +35,16 @@ export { STOCK_CATEGORIES, STOCK_ITEMS };
 // Every number has a definition and a source. Targets are example settings unless a cited source sets one.
 export const KPIS = [
   { id: 'support-bed-turnaround', name: 'Bed turnaround time', unit: 'minutes',
-    definition: 'Median minutes from a bed being vacated on the bed board to its clean being done and the bed ready.',
+    definition: 'Median minutes from a bed being vacated on the bed board to its clean being done and the bed ready. Shown in two parts as well, the same cleans, a median each: waiting for a cleaner (vacated to Start clean) and cleaning (Start clean to clean done). A clean handed back counts from its last Start clean. Ospeli makes no claim that this time by itself predicts patient flow.',
     counts: 'Bed cleans finished in the period.', outOf: 'None (a median).',
-    leavesOut: 'Beds still waiting for a clean or being cleaned; a bed used again or taken out of service before a clean was recorded (counted apart as leftOut).',
+    leavesOut: 'Beds still waiting for a clean or being cleaned; a bed used again or taken out of service before a clean was recorded (counted apart as leftOut). A clean done without Start clean is left out of the two parts (counted apart).',
     source: 'local definition (the same as the bed board\'s bed turnaround)',
     target: BED_TURNAROUND_TARGET, targetText: `${BED_TURNAROUND_TARGET} minutes or less (example setting, not a standard; set locally)` },
   { id: 'porter-request-to-done', name: 'Transport request to completion', unit: 'minutes',
-    definition: 'Median minutes from a transport job being asked for to it being delivered, for each kind of job, for urgent and normal jobs, and for all transport jobs. A job that was handed back keeps the time it was first asked for.',
+    definition: `Median minutes from a transport job being asked for to it being delivered, for each kind of job, for urgent and normal jobs, and for all transport jobs. A job that was handed back keeps the time it was first asked for. Shown in two parts as well, the same jobs, a median each: the wait for transport (asked for to On my way) and the move (On my way to delivered); a job handed back counts from its last On my way. With ${SHARE_FROM} jobs or more it also shows how many took longer than ${TRANSPORT_LIMIT_MINUTES} minutes from asked for to delivered (an example limit, not a standard), and what share of the jobs that is; the limit is set locally. With fewer than ${SHARE_FROM} jobs it shows the longest instead, because a share of a few jobs says little.`,
     counts: 'Transport jobs delivered in the period.', outOf: 'None (a median).',
-    leavesOut: 'Cancelled jobs and jobs still open.',
-    source: 'local definition', target: null, targetText: 'No target set: track the trend.' },
+    leavesOut: 'Cancelled jobs and jobs still open. A job delivered without On my way is left out of the two parts (counted apart).',
+    source: 'local definition. The share over a limit follows a study of in-hospital patient transport that reported it beside the completion time (Sun 2025, doi:10.1093/jamia/ocaf081); its limit is not copied.', target: null, targetText: 'No target set: track the trend.' },
   { id: 'cleanliness-audit-score', name: 'Cleaning audit by eye: items passed', unit: '%',
     definition: 'Items passed divided by items checked, for each type of area and for all audits. A check by eye shows what looks clean. It does not show that a surface is free of germs.',
     counts: 'Items marked pass.', outOf: 'Items marked pass or fail in the audits recorded in the period.',
@@ -173,6 +173,7 @@ async function overview(core, input, wards) {
     if (k.id === 'linen-stock-outs') base.uncounted = v.uncounted;
     return input.format === 'short' ? base : { ...base, breakdown: k.id === 'linen-stock-outs' ? v.breakdown.map((b) => ({ ...b, name: nameOf(map, b.id) })) : v.breakdown, ...linenMore,
       ...(v.byPriority ? { byPriority: v.byPriority } : {}), ...(v.leftOut ? { leftOut: v.leftOut } : {}),
+      ...(v.split ? { split: v.split } : {}), ...(v.overLimit ? { overLimit: v.overLimit } : {}),
       definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
   return {

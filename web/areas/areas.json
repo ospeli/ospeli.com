@@ -1678,26 +1678,26 @@
   "kpis": [
    {
     "name": "Bed turnaround time",
-    "definition": "Median minutes from a bed being vacated on the bed board to its clean being done and the bed ready.",
+    "definition": "Median minutes from a bed being vacated on the bed board to its clean being done and the bed ready. Shown in two parts as well, the same cleans, a median each: waiting for a cleaner (vacated to Start clean) and cleaning (Start clean to clean done). A clean handed back counts from its last Start clean. Ospeli makes no claim that this time by itself predicts patient flow.",
     "kind": "time",
     "numerator": "Bed cleans finished in the period.",
     "denominator": "None (a median).",
     "startEvent": "Bed vacated on the bed board",
     "endEvent": "Clean done and bed ready",
-    "statistic": "Median",
-    "exclusions": "Beds still waiting for a clean or being cleaned; a bed used again or taken out of service before a clean was recorded (counted apart as leftOut).",
+    "statistic": "Median; waiting for a cleaner and cleaning apart",
+    "exclusions": "Beds still waiting for a clean or being cleaned; a bed used again or taken out of service before a clean was recorded (counted apart as leftOut). A clean done without Start clean is left out of the two parts (counted apart).",
     "source": "Editable default (no published standard found)"
    },
    {
     "name": "Transport request to completion",
-    "definition": "Median minutes from a transport job being asked for to it being delivered, for each kind of job, for urgent and normal jobs, and for all transport jobs. A job that was handed back keeps the time it was first asked for.",
+    "definition": "Median minutes from a transport job being asked for to it being delivered, for each kind of job, for urgent and normal jobs, and for all transport jobs. A job that was handed back keeps the time it was first asked for. Shown in two parts as well, the same jobs, a median each: the wait for transport (asked for to On my way) and the move (On my way to delivered); a job handed back counts from its last On my way. With 10 jobs or more it also shows how many took longer than 30 minutes from asked for to delivered (an example limit, not a standard), and what share of the jobs that is; the limit is set locally. With fewer than 10 jobs it shows the longest instead, because a share of a few jobs says little.",
     "kind": "time",
     "numerator": "Transport jobs delivered in the period.",
     "denominator": "None (a median).",
     "startEvent": "Transport job asked for",
     "endEvent": "Job delivered",
-    "statistic": "Median, for each kind of job, for urgent and normal jobs, and for all",
-    "exclusions": "Cancelled jobs and jobs still open.",
+    "statistic": "Median, for each kind of job, for urgent and normal jobs, and for all; the wait and the move apart; the share over an example limit (the longest under 10 jobs)",
+    "exclusions": "Cancelled jobs and jobs still open. A job delivered without On my way is left out of the two parts (counted apart).",
     "source": "Editable default (no published standard found)"
    },
    {

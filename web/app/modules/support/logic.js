@@ -8,7 +8,7 @@
 
 import { deriveTasks, completionStats, BED_CLEAN } from '../../core/tasks.js';
 import { stockCatalogue, deriveStock, zeroIntervals, openRequestFor, usableOf, holdingOf, validDate } from '../../core/stock.js';
-import { ALL_ROLES } from '../../core/kit.js';
+import { ALL_ROLES, median } from '../../core/kit.js';
 
 // ---- kinds of task (configuration for the shared task object, core/tasks.js) ----
 // Bed cleans are not here: a vacated bed is a clean task by itself (core). These are the jobs a
@@ -137,11 +137,43 @@ export function guideOn(events) {
 // and counted in `leftOut`, so a reader can see how many there were.
 export function bedTurnaround(events, { since, until, beds }) {
   const { all } = deriveTasks(events, { beds });
-  const s = completionStats(all, { since, until, pick: (t) => t.kind === BED_CLEAN.id });
+  const pick = (t) => t.kind === BED_CLEAN.id;
+  const s = completionStats(all, { since, until, pick });
   const gone = all.filter((t) => t.kind === BED_CLEAN.id && t.state === 'cancelled' && inPeriod(t.cancelledAt, since, until));
   const count = (reason) => gone.filter((t) => t.cancelReason === reason).length;
   return { value: s.medianMinutes, numerator: null, denominator: s.n, n: s.n, breakdown: [],
+    split: splitOf(doneIn(all, { since, until, pick })),
     leftOut: { total: gone.length, usedAgain: count('Bed in use again'), outOfService: count('Bed taken out of service') } };
+}
+
+// The same done jobs completionStats counts (core/tasks.js): finished in [since, until).
+const doneIn = (all, { since, until, pick }) => all.filter((t) => t.state === 'completed' && t.completedAt < until && (since == null || t.completedAt >= since) && pick(t));
+// Minutes between two stored times; a device clock set back never gives a time below zero.
+const minsBetween = (a, b) => Math.max(0, Date.parse(b) - Date.parse(a)) / 60000;
+// Two parts of the same jobs (#209 items 3 and 4), read from events already stored: the wait (asked
+// for or vacated -> the last start: "On my way", "Start clean") and the doing (the last start -> done),
+// a median each. A job handed back counts from its last start. A job done with no start recorded
+// is left out of both parts and counted in noStart.
+function splitOf(done) {
+  const started = done.filter((t) => t.startedAt);
+  return {
+    wait: median(started.map((t) => minsBetween(t.requestedAt, t.startedAt))),
+    doing: median(started.map((t) => minsBetween(t.startedAt, t.completedAt))),
+    n: started.length, noStart: done.length - started.length,
+  };
+}
+
+// The share of transport jobs over a limit, asked for -> delivered (#209 item 3). A median hides the
+// long waits; a study of in-hospital patient transport reported the share over a limit beside the
+// completion time (Sun 2025, doi:10.1093/jamia/ocaf081). Its limit is not copied: ours is an example
+// setting, not a standard, set locally.
+export const TRANSPORT_LIMIT_MINUTES = 30;
+// With fewer jobs than this, the longest is shown, not a share (the rule of ospeli/ospeli#207 item 2).
+export const SHARE_FROM = 10;
+function overLimitOf(done, limitMinutes) {
+  const times = done.map((t) => minsBetween(t.requestedAt, t.completedAt));
+  const over = times.filter((m) => m > limitMinutes).length;
+  return { limitMinutes, n: times.length, over, share: times.length >= SHARE_FROM ? over / times.length : null, longest: times.length ? Math.max(...times) : null };
 }
 
 // Transport request to completion: asked for -> delivered, median minutes, for each kind and for all
@@ -150,8 +182,10 @@ export function porterRequestToDone(events, { since, until, tasks = null }) {
   const all = tasks ?? deriveTasks(events).all;
   const stat = (pick) => completionStats(all, { since, until, pick });
   const total = stat((t) => PORTERING_KINDS.includes(t.kind));
+  const done = doneIn(all, { since, until, pick: (t) => PORTERING_KINDS.includes(t.kind) });
   return {
     value: total.medianMinutes, numerator: null, denominator: total.n, n: total.n,
+    split: splitOf(done), overLimit: overLimitOf(done, TRANSPORT_LIMIT_MINUTES),
     breakdown: PORTERING_KINDS.map((id) => { const s = stat((t) => t.kind === id); return { id, name: KIND_NAME[id], value: s.medianMinutes, n: s.n }; }),
     // Urgent and normal apart: a job moved to the front counts as urgent, as it was when done.
     byPriority: [['urgent', 'Urgent'], ['routine', 'Normal']].map(([id, name]) => {
