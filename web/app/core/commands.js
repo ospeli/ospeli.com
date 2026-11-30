@@ -651,7 +651,8 @@ COMMAND_LIST.push(
       // The number kept with the proposal wins over a higher one the agent typed (19 Nov).
       if (p.seenSeq != null && commandByName(p.command).input.properties.seenSeq) args.seenSeq = Math.min(args.seenSeq ?? p.seenSeq, p.seenSeq);
       try {
-        const result = await runCommand(core, p.command, args, actor);
+        // proposedAt: a command's "minutes ago" counts back from when the agent proposed it (#157).
+        const result = await runCommand(core, p.command, args, actor, { proposedAt: p.at });
         const proposal = await core.decideProposal(p.id, actor, { status: 'accepted', events: result.events || [], command: p.command });
         return { status: 'accepted', proposal, result };
       } catch (err) {
@@ -2203,7 +2204,7 @@ async function runChecked(core, name, input, actor, opts = {}) {
     // forgets to repeat it still cannot save a personal detail (security sweep, 17 Nov).
     if (cmd.check) cmd.check(input);
     if (opts.dryRun) return { status: 'dry-run', command: name, would: cmd.kind === 'read' ? 'run as a read' : 'run now and change data' };
-    return cmd.run(core, input ?? {}, { actor: who, wards: null });
+    return cmd.run(core, input ?? {}, { actor: who, wards: null, ...(opts.proposedAt ? { proposedAt: opts.proposedAt } : {}) });
   }
 
   // Agents: off by default, per hospital and per ward; only agents on the site's list, in the

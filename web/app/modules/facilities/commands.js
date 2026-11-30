@@ -162,7 +162,11 @@ async function checkCheck(core, input, actor, events, info) {
 }
 
 // ---- outages ----
-async function checkOutageStart(core, input, events, info) {
+// The moment "minutes ago" counts back from: now, or, for an agent's proposal a person accepted,
+// the moment the agent proposed it (ospeli/ospeli#157), so a late yes does not move the record.
+const fromMs = (core, at) => Date.parse(at ?? core.now());
+
+async function checkOutageStart(core, input, events, info, from) {
   const i = info ?? await siteInfo(core);
   if (!i.places.has(input.placeId)) throw new CommandError('not-found', 'placeId must be a site, building or department, for example bld-main-a or dept-emergency.');
   const all = deriveOutages(events ?? await core.events());
@@ -171,7 +175,7 @@ async function checkOutageStart(core, input, events, info) {
   // An outage entered later may not reach back into one already recorded for the same utility
   // and place: the same hours would be counted twice (19 Nov).
   if (input.startedMinutesAgo) {
-    const at = Date.parse(core.now()) - input.startedMinutesAgo * MIN;
+    const at = fromMs(core, from) - input.startedMinutesAgo * MIN;
     const before = [...all.values()].filter((o) => o.utility === input.utility && o.placeId === input.placeId && o.endedAt && Date.parse(o.endedAt) > at).sort((a, b) => (a.endedAt < b.endedAt ? 1 : -1))[0];
     if (before) throw new CommandError('conflict', `${before.id} already records ${UTILITIES[input.utility].toLowerCase()} off at ${i.nameOf(input.placeId)} until ${before.endedAt}. This outage cannot start before that one ended: pick a later start.`, { existing: before.id, endedAt: before.endedAt });
   }
@@ -184,7 +188,7 @@ async function findOutage(core, outageId, events) {
 }
 
 // ---- the waste log ----
-async function checkWaste(core, input, events, info) {
+async function checkWaste(core, input, events, info, from) {
   const i = info ?? await siteInfo(core);
   if (!i.places.has(input.placeId)) throw new CommandError('not-found', 'placeId must be a site, building or department of this site, for example bld-main-a. ospeli_facilities_overview lists them under choices.wastePlaces.');
   if (input.outcome === 'collected') {
@@ -194,7 +198,7 @@ async function checkWaste(core, input, events, info) {
     if (input.containers != null) throw new CommandError('invalid-input', 'A missed collection takes reason, not containers: nothing was collected.');
     if (input.reason == null) throw new CommandError('invalid-input', `A missed collection needs reason: ${Object.entries(WASTE_REASONS).map(([k, v]) => `${k} (${v})`).join(', ')}.`);
   }
-  const at = Date.parse(core.now()) - (input.minutesAgo || 0) * MIN;
+  const at = fromMs(core, from) - (input.minutesAgo || 0) * MIN;
   const recent = deriveWaste(events ?? await core.events({ type: 'facilities.waste-recorded' })).filter((w) => w.placeId === input.placeId && w.stream === input.stream && w.outcome === input.outcome
     && (w.containers ?? null) === (input.containers ?? null) && (w.reason ?? null) === (input.reason ?? null) && Math.abs(at - Date.parse(w.at)) < DOUBLE_TAP).at(-1);
   if (recent) throw new CommandError('conflict', `Already saved: ${recent.id} with the same picks was saved a few minutes ago. No second record was saved.`, { existing: recent.id });
@@ -455,13 +459,13 @@ export const COMMANDS = [
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, outageId: OUTAGE_ID, startedAt: TIME, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: `${input.utility}:${input.placeId}`, word: 'outage' }),
     async precheck(core, input) { await checkOutageStart(core, input); },
-    async run(core, input, { actor }) {
+    async run(core, input, { actor, proposedAt }) {
       let outageId = null; let at = null;
       const info = await siteInfo(core);
       const recs = await core.appendChecked(async (events) => {
-        await checkOutageStart(core, input, events, info);
+        await checkOutageStart(core, input, events, info, proposedAt);
         outageId = nextOutageId(events);
-        at = new Date(Date.parse(core.now()) - (input.startedMinutesAgo || 0) * MIN).toISOString();
+        at = new Date(fromMs(core, proposedAt) - (input.startedMinutesAgo || 0) * MIN).toISOString();
         return [{ type: 'facilities.outage-started', subject: outageId, actorRole: actor.role, at, data: { utility: input.utility, placeId: input.placeId, cause: input.cause, ...(input.startedMinutesAgo ? { backdatedMinutes: input.startedMinutesAgo } : {}) } }];
       });
       await core.recordAs(actor, 'facilities.outage-started', outageId, { utility: input.utility, placeId: input.placeId, cause: input.cause });
@@ -480,11 +484,11 @@ export const COMMANDS = [
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, outageId: OUTAGE_ID, minutes: { type: 'integer' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.outageId, word: 'outage' }),
     async precheck(core, input) { await findOutage(core, input.outageId); },
-    async run(core, input, { actor }) {
+    async run(core, input, { actor, proposedAt }) {
       let minutes = 0;
       const recs = await core.appendChecked(async (events) => {
         const o = await findOutage(core, input.outageId, events);
-        const end = Math.max(Date.parse(o.startedAt), Date.parse(core.now()) - (input.endedMinutesAgo || 0) * MIN);
+        const end = Math.max(Date.parse(o.startedAt), fromMs(core, proposedAt) - (input.endedMinutesAgo || 0) * MIN);
         minutes = Math.round((end - Date.parse(o.startedAt)) / MIN);
         return [{ type: 'facilities.outage-ended', subject: o.id, actorRole: actor.role, at: new Date(end).toISOString(), data: { ...(input.cause ? { cause: input.cause } : {}), ...(input.endedMinutesAgo ? { backdatedMinutes: input.endedMinutesAgo } : {}) } }];
       });
@@ -507,13 +511,13 @@ export const COMMANDS = [
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, wasteId: WASTE_ID, at: TIME, words: { type: 'string' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: `${input.stream}:${input.placeId}`, word: 'waste collection' }),
     async precheck(core, input) { await checkWaste(core, input); },
-    async run(core, input, { actor }) {
+    async run(core, input, { actor, proposedAt }) {
       let wasteId = null; let at = null;
       const info = await siteInfo(core);
       const recs = await core.appendChecked(async (events) => {
-        await checkWaste(core, input, events, info);
+        await checkWaste(core, input, events, info, proposedAt);
         wasteId = nextWasteId(events);
-        at = new Date(Date.parse(core.now()) - (input.minutesAgo || 0) * MIN).toISOString();
+        at = new Date(fromMs(core, proposedAt) - (input.minutesAgo || 0) * MIN).toISOString();
         const data = { placeId: input.placeId, stream: input.stream, outcome: input.outcome,
           ...(input.outcome === 'collected' ? { containers: input.containers } : { reason: input.reason }), ...(input.minutesAgo ? { backdatedMinutes: input.minutesAgo } : {}) };
         return [{ type: 'facilities.waste-recorded', subject: wasteId, actorRole: actor.role, at, data }];
