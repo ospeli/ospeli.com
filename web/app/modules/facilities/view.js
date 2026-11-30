@@ -549,6 +549,8 @@ function nameMap(ov) {
   return m;
 }
 
+// The time an agent meant, counted from when it suggested it: that is the time saved on a yes (#157).
+const proposedAgo = (m) => (m ? `, ${agoText(m).replace(' ago', '')} before it was suggested` : '');
 function describeProposal(p, data) {
   const names = data?.names || new Map();
   const i = p.input || {};
@@ -558,9 +560,9 @@ function describeProposal(p, data) {
       const bits = [i.result && RESULTS[i.result], i.runMinutes && runText(i.runMinutes), i.levelPct != null && `${i.levelPct}%`, i.levelBand && GAS_BANDS[i.levelBand], i.load && LOAD_WORDS[i.load]].filter(Boolean).join(', ');
       return `Record a ${k ? k.name.toLowerCase() : 'check'}: ${names.get(i.assetId || i.placeId) || 'a place'}${bits ? `, ${bits}` : ''}`;
     }
-    case 'ospeli_facilities_outage_start': return `Record an outage: ${UTILITIES[i.utility] || 'a utility'}, ${names.get(i.placeId) || 'a place'}, ${CAUSES[i.cause] || ''}`;
-    case 'ospeli_facilities_outage_end': return `End outage ${String(i.outageId || '').toUpperCase()}${i.cause ? ` (cause: ${CAUSES[i.cause]})` : ''}`;
-    case 'ospeli_facilities_waste_record': return `Record waste: ${WASTE_STREAMS[i.stream] || 'a kind of waste'}, ${names.get(i.placeId) || 'a place'}, ${i.outcome === 'collected' ? `${containersText(i.containers)} collected` : `collection missed${WASTE_REASONS[i.reason] ? ` (${WASTE_REASONS[i.reason]})` : ''}`}`;
+    case 'ospeli_facilities_outage_start': return `Record an outage: ${UTILITIES[i.utility] || 'a utility'}, ${names.get(i.placeId) || 'a place'}, ${CAUSES[i.cause] || ''}${proposedAgo(i.startedMinutesAgo)}`;
+    case 'ospeli_facilities_outage_end': return `End outage ${String(i.outageId || '').toUpperCase()}${i.cause ? ` (cause: ${CAUSES[i.cause]})` : ''}${proposedAgo(i.endedMinutesAgo)}`;
+    case 'ospeli_facilities_waste_record': return `Record waste: ${WASTE_STREAMS[i.stream] || 'a kind of waste'}, ${names.get(i.placeId) || 'a place'}, ${i.outcome === 'collected' ? `${containersText(i.containers)} collected` : `collection missed${WASTE_REASONS[i.reason] ? ` (${WASTE_REASONS[i.reason]})` : ''}`}${proposedAgo(i.minutesAgo)}`;
     default: return p.command;
   }
 }

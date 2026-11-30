@@ -391,7 +391,13 @@ export const COMMANDS = [
       events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: `meals:${input.wardId}:${input.date || 'today'}:${input.meal}`, word: 'meal record' }),
     wardOf: (core, input) => wardOfPlace(core, input.wardId),
-    async precheck(core, input) { await checkMeal(core, input); },
+    // An agent's "today" is pinned to the day it proposes (ospeli/ospeli#157): the date goes into the
+    // stored input, so a yes the next morning saves the day the agent meant, the card shows the day,
+    // and the target id below names the real date. (Precheck runs only for an agent's call.)
+    async precheck(core, input) {
+      const { date } = await checkMeal(core, input);
+      if (input.date == null) input.date = date;
+    },
     async run(core, input, { actor }) {
       let res = null;
       const recs = await core.appendChecked(async (events) => {
