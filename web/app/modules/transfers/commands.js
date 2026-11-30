@@ -35,7 +35,7 @@ export const KPIS = [
     leavesOut: 'Booked journeys (measured by on-time pickup instead, so a journey booked a day ahead does not look like a long wait); cancelled journeys; journeys not departed yet.',
     source: 'local definition', target: null, targetText: 'No target set: track the trend.' },
   { id: 'on-time-pickup', name: 'On-time pickup', unit: '%',
-    definition: `Booked journeys whose vehicle arrived at pickup no later than ${ON_TIME_WINDOW} minutes after the booked time, divided by booked journeys due in the period. Arrival at pickup is measured, not departure: departure also waits on the patient and the ward.`,
+    definition: `Booked journeys whose vehicle arrived at pickup no later than ${ON_TIME_WINDOW} minutes after the booked time, divided by booked journeys due in the period. Arrival at pickup is measured, not departure: departure also waits on the patient and the ward. Shown as two figures side by side, so a reason picked by the transport service cannot move the only figure: on time out of all booked journeys due (a journey delayed or cancelled for the requester's reason is counted, on time only if the vehicle arrived within the window), and on time leaving out requester-side reasons. The number left out is shown beside both.`,
     counts: `Booked journeys whose vehicle arrived at pickup within ${ON_TIME_WINDOW} minutes of the booked time, or before it (the window is an example setting, not a standard).`,
     outOf: 'Booked journeys whose booked time is in the period. A journey delayed or cancelled for a transport reason (no vehicle, no escort, no crew, vehicle fault, other) counts as not on time; so does one whose vehicle had not arrived when its window closed.',
     leavesOut: 'Journeys delayed or cancelled for the requester\'s reason (patient, paperwork or destination not ready, no longer needed), and journeys whose window has not closed yet. Only a delay or cancellation recorded before the vehicle arrived at pickup (or, with no arrival, before the window closed) is read: one recorded later is about the rest of the journey.',
@@ -164,6 +164,7 @@ async function board(core, input, wards) {
     const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, p90: v.p90 ?? null, numerator: v.numerator, denominator: v.denominator, n: v.n, target: k.target, targetText: k.targetText };
     if (input.format === 'short') return base;
     return { ...base, breakdown: v.breakdown || [], ...(v.leftOut != null ? { leftOut: v.leftOut, pending: v.pending, transportSide: v.transportSide } : {}),
+      ...(v.allDue ? { figures: onTimeFigures(v) } : {}),
       ...(v.crewedHours != null ? { crewedHours: v.crewedHours } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
   const cutW = page(waiting, input.limit, 50);
@@ -181,6 +182,13 @@ async function board(core, input, wards) {
     note: `Measures journeys and vehicles, never a driver or a crew. ${NOT_FOR}`,
   };
 }
+// On-time pickup's two figures, side by side, each with the count left out beside it (ospeli/ospeli#152).
+const onTimeFigures = (v) => [
+  { id: 'all-due', name: 'On time out of all booked journeys due', value: v.allDue.value, numerator: v.allDue.numerator, denominator: v.allDue.denominator,
+    pending: v.allDue.pending, leftOut: v.leftOut, leftOutText: 'journeys with a requester\'s reason: counted in this figure' },
+  { id: 'leaving-out-requester', name: 'On time leaving out requester-side reasons', value: v.value, numerator: v.numerator, denominator: v.denominator,
+    pending: v.pending, leftOut: v.leftOut, leftOutText: 'journeys with a requester\'s reason: left out of this figure' },
+];
 const picks = () => ({
   types: TYPES.map((x) => ({ ...x })), outside: OUTSIDE.map((x) => ({ ...x })), mobility: MOBILITY.map((x) => ({ ...x })), escort: ESCORT.map((x) => ({ ...x })),
   equipment: EQUIPMENT.map((x) => ({ ...x })), delayReasons: REASONS.map((x) => ({ ...x })), cancelReasons: CANCEL_REASONS.map((x) => ({ ...x })),
@@ -330,7 +338,10 @@ const TRANSFER_OUT = { type: 'object', required: ['id', 'type', 'state', 'pickup
 const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value', 'n'], properties: {
   id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, value: { type: ['number', 'null'], description: 'null when nothing was counted in the period.' },
   p90: { type: ['number', 'null'] }, numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, n: { type: 'integer' },
-  target: { type: ['number', 'null'] }, targetText: { type: 'string' }, breakdown: { type: 'array' }, definition: { type: 'string' }, source: { type: 'string' } } };
+  target: { type: ['number', 'null'] }, targetText: { type: 'string' }, breakdown: { type: 'array' }, definition: { type: 'string' }, source: { type: 'string' },
+  leftOut: { type: 'integer', description: 'On-time pickup: booked journeys delayed or cancelled for the requester\'s reason.' },
+  figures: { type: 'array', description: 'On-time pickup only: two figures side by side. all-due: on time out of all booked journeys due. leaving-out-requester: on time leaving out requester-side reasons (the same as value). Each carries leftOut, the number with a requester\'s reason.',
+    items: { type: 'object', required: ['id', 'name', 'value', 'numerator', 'denominator', 'leftOut'] } } } };
 const SUGGESTION = { type: 'object', required: ['rule', 'id', 'text', 'why', 'basis'], properties: {
   rule: { type: 'string' }, id: { type: 'string' }, text: { type: 'string' }, why: { type: 'string' }, basis: { type: 'string' },
   action: { type: ['object', 'null'], description: 'The first command a person may run to follow it; null: advice only. actions lists them all. A fault report needs a priority the person picks.' },

@@ -35,13 +35,16 @@ const MANAGER = ['facilities-manager'];
 const DOUBLE_TAP = 10 * MIN; // the same check with the same picks within this time is a repeat, not a new check
 
 // Every number has a definition and a source. Targets are example settings unless a cited source sets one.
+// Said beside the measure, in plain words (ospeli/ospeli#152 point 3): only what the panel found.
+export const GEN_EVIDENCE = 'Evidence: weak. No study of routine generator testing, or of how often standby power fails, was found; the nearest are a trade article and case reports of both the mains and the standby supply failing (O\'Hara 1992, PMID 1597040). This counts tests carried out; it does not show that testing makes a site safer.';
+export const LEVELS_EVIDENCE = 'Evidence: weak. No study on stored water levels was found. The levels are an example setting, not a standard, and are not shown to make a site safer.';
 export const KPIS = [
   { id: 'generator-test-compliance', name: 'Generator tests carried out on time', unit: '%',
     definition: 'The core measure "planned checks done by due date" (KPI dictionary D-13) for check type generator-test: scheduled generator tests recorded (pass or fail) by their due date, divided by generator tests due in the period. Each generator is due once in each period of its schedule. A failed test counts as done for this measure (the test was carried out); failed tests are counted beside it, and the generator stays in Needs attention until a later test passes. A test recorded late counts for the period it was recorded in and does not fill the period it missed.',
     counts: 'Generator test periods with a test recorded inside them, settled in the period.', outOf: 'Generator test periods settled in the period: done, or ended with no test.',
     leavesOut: 'The current period while it is still open and no test has been recorded.',
     source: 'local definition (KPI dictionary D-13). The schedule is an example setting; a site that follows a national or insurer\'s standard for standby power sets its own from that standard.',
-    target: null, targetText: 'No target set here. Your site sets its own (example setting, not a standard).' },
+    evidence: GEN_EVIDENCE, target: null, targetText: 'No target set here. Your site sets its own (example setting, not a standard).' },
   { id: 'utility-outage-hours', name: 'Utility outage hours', unit: 'hours',
     definition: 'For each utility, the hours from outage started to outage ended that fall in the month, summed. An outage still open counts up to now and is marked still open. Planned shutdowns are summed apart and are not in the total.',
     counts: 'Unplanned outage hours in the month.', outOf: 'None (a total, not a share).',
@@ -52,7 +55,7 @@ export const KPIS = [
     counts: 'On-load periods with a generator test recorded on load inside them.', outOf: 'On-load periods settled in the period: done, or ended with no on-load test.',
     leavesOut: 'The current period while it is still open; off-load runs; tests with the load not recorded (all tests recorded before the load was asked).',
     source: 'local definition (KPI dictionary D-13). The 4-week interval is an example setting, not a standard: each site sets its own.',
-    target: null, targetText: 'No target set here. Your site sets its own (example setting, not a standard).' },
+    evidence: GEN_EVIDENCE, target: null, targetText: 'No target set here. Your site sets its own (example setting, not a standard).' },
   { id: 'waste-missed-share', name: 'Missed waste collections', unit: '%',
     definition: 'Waste collections recorded as missed, divided by waste collections recorded (collected or missed), this month, in all and for each stream. A later collection does not cancel the miss.',
     counts: 'Collections recorded as missed this month.', outOf: 'Collections recorded this month, collected or missed.',
@@ -303,7 +306,7 @@ async function overview(core, input, wards = null) {
   };
   const kpis = KPIS.map((k) => {
     const v = kpiValues[k.id];
-    const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, period: v.period, targetText: k.targetText };
+    const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, period: v.period, targetText: k.targetText, ...(k.evidence ? { evidence: k.evidence } : {}) };
     return input.format === 'short' ? base : { ...base, ...(v.failed != null ? { failed: v.failed, missed: v.missed } : {}), ...(v.breakdown ? { breakdown: v.breakdown, minutes: v.minutes, plannedHours: v.plannedHours, plannedMinutes: v.plannedMinutes } : {}),
       ...(v.byStream ? { byStream: v.byStream } : {}),
       definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
@@ -324,7 +327,7 @@ async function overview(core, input, wards = null) {
     // Missed waste collections come after the existing items (slice 2).
     attention: { overdue: rows.filter((r) => r.status === 'overdue'), problems, openOutages: open, wasteMissed: waiting },
     checks: rows, readings, kpis, readOnly: READ_ONLY.map((x) => ({ ...x })), planned: PLANNED.map((x) => ({ ...x })),
-    levels: { fuelPct: levels.fuelPct, waterPct: levels.waterPct, setAt: levels.setAt, text: `Fuel ${levels.fuelPct} %, stored water ${levels.waterPct} % (example setting, not a standard; set by this site)` },
+    levels: { fuelPct: levels.fuelPct, waterPct: levels.waterPct, setAt: levels.setAt, text: `Fuel ${levels.fuelPct} %, stored water ${levels.waterPct} % (example setting, not a standard; set by this site)`, evidence: LEVELS_EVIDENCE },
     schedule: { note: SCHEDULE_NOTE, items: SCHEDULE.map((s) => ({ ...s })) },
     choices: ch,
     waste: { month: month.name, recorded: share.denominator, missed: share.numerator, containers: cont.value, byStream: streamRows, missedWaiting: waiting,
@@ -338,6 +341,7 @@ async function overview(core, input, wards = null) {
 const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], properties: {
   id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, value: { type: ['number', 'null'], description: 'null when nothing was due in the period.' },
   numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, n: { type: 'integer' }, period: { type: 'object' }, targetText: { type: 'string' },
+  evidence: { type: 'string', description: 'How strong the published evidence behind the measure is, in plain words. Generator tests: weak.' },
   failed: { type: 'integer', description: 'Generator test periods done with a failed test (counted as done).' }, missed: { type: 'array', description: 'Periods that ended with no test.' },
   breakdown: { type: 'array', description: 'Outage time by utility, with planned shutdowns apart: minutes (whole) and hours (those minutes over 60). The lines add up to the total minutes.' }, plannedHours: { type: 'number' },
   minutes: { type: 'integer', description: 'Outage hours only: the total in whole minutes, the sum of the breakdown lines.' }, plannedMinutes: { type: 'integer' },

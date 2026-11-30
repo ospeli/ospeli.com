@@ -349,3 +349,14 @@ test('manager: the facilities manager on a 390 px touch phone opens on the modul
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// ospeli/ospeli#152 facilities point 3: the manager view says beside the generator measure and the
+// fuel and water levels that the evidence is weak.
+test('#152 the evidence is said to be weak beside the generator measure and the levels', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, touch: true, clock: CLOCK, path: '#/facilities' });
+  await asRole(page, 'facilities-manager');
+  assert.match(await page.locator('[data-kpi="generator-test-compliance"] [data-test="evidence"]').textContent(), /^Evidence: weak\. No study of routine generator testing/);
+  assert.match(await page.locator('[data-test="levels-evidence"]').textContent(), /^Evidence: weak\. No study on stored water levels was found/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

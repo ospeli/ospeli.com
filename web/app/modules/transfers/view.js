@@ -326,7 +326,11 @@ function kpiSection(d, ids = null) {
     h('h2', { id: 'trf-kpi-h' }, `Measures, last ${d.period.days} days`),
     h('p', { class: 'meta' }, 'Calculated from the event log on this device. They count journeys and vehicles, never a driver or a crew.'),
     h('div', { class: 'trf-kpis' }, list.map((k) => h('div', { class: 'card trf-kpi', 'data-kpi': k.id, 'data-n': k.n },
-      h('p', { class: 'trf-kpi-name' }, k.name), h('p', { class: 'trf-kpi-value' }, fmtKpi(k)), h('p', { class: 'meta' }, sub(k)),
+      h('p', { class: 'trf-kpi-name' }, k.name),
+      k.figures ? h('div', { class: 'trf-figures', 'data-test': 'on-time-figures' }, k.figures.map((f) => h('div', { class: 'trf-figure', 'data-figure': f.id },
+        h('p', { class: 'trf-figure-name' }, f.name), h('p', { class: 'trf-kpi-value' }, fmtKpi({ ...f, unit: k.unit })),
+        h('p', { class: 'meta' }, `${f.numerator ?? 0} of ${f.denominator ?? 0} on time; ${f.leftOut} with a requester's reason, ${f.id === 'all-due' ? 'counted here' : 'left out'}`))))
+        : [h('p', { class: 'trf-kpi-value' }, fmtKpi(k)), h('p', { class: 'meta' }, sub(k))],
       k.breakdown?.filter((b) => b.n).length ? h('ul', { class: 'trf-breakdown' }, k.breakdown.filter((b) => b.n).map((b) => h('li', {}, `${b.name}: ${fmtKpi({ ...b, unit: k.unit })} (${b.n})`))) : null,
       h('details', { class: 'trf-def' }, h('summary', {}, 'How it is counted'),
         h('p', {}, k.definition), h('p', {}, `Counts: ${k.counts}`), h('p', {}, `Out of: ${k.outOf}`), h('p', {}, `Leaves out: ${k.leavesOut}`), h('p', {}, `Source: ${k.source}`), h('p', {}, `Target: ${k.targetText}`))))));
