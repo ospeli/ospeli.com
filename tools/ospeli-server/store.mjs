@@ -84,6 +84,23 @@ export class SqliteAdapter {
   }
   async clear(store) { this._s(store); this.db.exec(`DELETE FROM ${store}`); this.data[store].clear(); }
   async count(store) { return this._s(store).size; }
+  // Empty the stores named in `sets`, fill them and put the `meta` records in one BEGIN ... COMMIT:
+  // all of it or none (ospeli/ospeli#174). The in-memory copy changes only after the commit.
+  async replaceAll(sets, meta = []) {
+    const stores = Object.keys(sets);
+    for (const s of stores) this._s(s);
+    const metaStmt = this.db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
+    this._tx(() => {
+      for (const s of stores) {
+        this.db.exec(`DELETE FROM ${s}`);
+        const stmt = this.db.prepare(`INSERT INTO ${s} (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`);
+        for (const r of sets[s]) stmt.run(r[KEYS[s]], JSON.stringify(r));
+      }
+      for (const r of meta) metaStmt.run(r.id, JSON.stringify(r));
+    });
+    for (const s of stores) this.data[s] = new Map(sets[s].map((r) => [r[KEYS[s]], clone(r)]));
+    for (const r of meta) this.data.meta.set(r.id, clone(r));
+  }
   // A complete copy of the data file, safe to take while the server runs.
   // The file is made first, empty, new and readable by this account only, and the copy is written
   // into it. Before 23 Nov SQLite made the file itself, readable by other accounts until the whole
