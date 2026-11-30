@@ -4,12 +4,32 @@ import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from '../core/kpi.j
 import { roleById } from '../core/model.js';
 
 const DAY = 864e5;
+// Example (synthetic) data is made once, up to the hour it was first opened (issue #3). When nothing
+// has been recorded for longer than this, its numbers are not current: they are worked out up to
+// the last event and the tiles say so.
+export const STALE_AFTER = 3 * DAY;
 
 // Gather what every KPI needs once: events, bed count, local time offset, window.
-export async function kpiContext(core, { days = 7, until = new Date().toISOString() } = {}) {
-  const [events, beds, sites] = await Promise.all([core.events(), core.listEntities('bed'), core.listEntities('site')]);
+export async function kpiContext(core, { days = 7, until } = {}) {
+  const [events, beds, sites, synthetic] = await Promise.all([core.events(), core.listEntities('bed'), core.listEntities('site'), core.getMeta('synthetic', null)]);
   const offset = sites.find((s) => s.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-  return { events, opts: { since: new Date(Date.parse(until) - days * DAY).toISOString(), until, bedCount: beds.length, utcOffsetMinutes: offset }, days };
+  let staleUntil = null;
+  if (until == null) {
+    const now = Date.now();
+    let last = 0;
+    for (const e of events) { const t = Date.parse(e.at); if (t <= now && t > last) last = t; }
+    if (synthetic === true && last && now - last > STALE_AFTER) staleUntil = new Date(last).toISOString();
+    until = staleUntil || new Date(now).toISOString();
+  }
+  return { events, opts: { since: new Date(Date.parse(until) - days * DAY).toISOString(), until, bedCount: beds.length, utcOffsetMinutes: offset }, days, staleUntil };
+}
+
+function staleNotice(kctx) {
+  if (!kctx.staleUntil) return null;
+  const when = new Date(kctx.staleUntil).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return h('p', { class: 'kpi-stale notice', role: 'note', 'data-test': 'kpi-stale' },
+    `Example data up to ${when}. Nothing has been recorded since, so these numbers are as of then, not current. `
+    + 'To see the example hospital as of now, make it again on the Data and audit page.');
 }
 
 function definitionDialog(kpi, res, kctx) {
@@ -49,7 +69,7 @@ export function kpiTiles(ids, kctx) {
       h('span', { class: 'sr-only' }, '. Show definition'));
     return [btn, dlg];
   });
-  return h('div', { class: 'kpis' }, tiles);
+  return h('div', { class: 'kpis' }, staleNotice(kctx), tiles);
 }
 
 export const ALL_KPI_IDS = KPIS.map((k) => k.id);
