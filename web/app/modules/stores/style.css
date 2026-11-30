@@ -11,6 +11,13 @@
 .mod-stores .sto-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
 .mod-stores .sto-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+/* On a phone the screens are one row that scrolls sideways (#113): three wrapped rows took 144 px at
+   360 px and pushed the storekeeper's first request, and its Issue bar, under a running walk's ribbon. */
+@media (max-width: 599px) {
+  .mod-stores .sto-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; margin-bottom: 10px; }
+  .mod-stores .sto-tabs::-webkit-scrollbar { display: none; }
+  .mod-stores .sto-tabs a { flex: none; white-space: nowrap; scroll-snap-align: start; }
+}
 
 /* fields, pick lists and the stepper */
 .mod-stores .field { display: grid; gap: 4px; min-width: 0; margin: 0 0 10px; }
@@ -136,3 +143,5 @@
 .mod-stores .btn.is-waiting { background: #E4E4E4; border-color: #B8B8B8; color: #4A5968; border-style: dashed; }
 .mod-stores .chip.sto-kind { background: var(--mango-tint); color: #5C3B00; }
 .mod-stores .chip.sto-own { background: var(--sand); color: #0B2F4E; font-weight: 600; white-space: nowrap; }
+/* Example data only, and issued counts as arrived (#113): plain, small enough to keep the main action on the first phone screen. */
+.mod-stores .sto-example { margin: 0 0 8px; font-size: 15px; line-height: 1.35; color: #5C3B00; background: var(--mango-tint); border-radius: 8px; padding: 6px 10px; }
