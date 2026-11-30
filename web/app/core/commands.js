@@ -572,6 +572,16 @@ async function pendingProposal(core, id) {
   return p;
 }
 const mayDecide = (p, role) => !!commandByName(p.command)?.roles.includes(role);
+// The command's role list is the union over every kind of job (#127): its own check, run as this
+// person, says whether this role may do this one. The refusal (it names who can) or null.
+async function roleCannot(core, p, role) {
+  const cmd = commandByName(p.command);
+  if (!cmd?.precheck) return null;
+  try { await cmd.precheck(core, p.input, { actor: { type: 'human', role }, wards: null }); } catch (err) {
+    if (err instanceof CommandError && err.code === 'forbidden' && err.detail?.peopleOnly !== true) return err;
+  }
+  return null;
+}
 // Could the agent no longer propose this because it is for people only? Either the whole command
 // (agents: false) or the step it asks for (the command's own check says so with detail.peopleOnly).
 // Any other answer from that check is left to the run itself, which tells the person in its own words.
@@ -606,7 +616,10 @@ COMMAND_LIST.push(
       const now = core.now();
       const live = new Set((await agentList(core)).filter((r) => Date.parse(r.until) > Date.parse(now)).map((r) => agentKey(r.name)));
       const cut = page(list, input.limit, 20);
-      return { proposals: cut.items.map(({ request, ...p }) => ({ ...p, canDecide: actor.type === 'human' && p.status === 'pending' && mayDecide(p, actor.role), agentOnList: live.has(agentKey(p.agent)) })), total: cut.total, truncated: cut.truncated };
+      const may = async (p) => actor.type === 'human' && p.status === 'pending' && mayDecide(p, actor.role) && !(await roleCannot(core, p, actor.role));
+      const proposals = [];
+      for (const { request, ...p } of cut.items) proposals.push({ ...p, canDecide: await may(p), agentOnList: live.has(agentKey(p.agent)) });
+      return { proposals, total: cut.total, truncated: cut.truncated };
     },
     example: { input: { status: 'pending' } },
   },
@@ -621,6 +634,9 @@ COMMAND_LIST.push(
     async run(core, input, { actor }) {
       const p = await pendingProposal(core, input.id);
       if (!mayDecide(p, actor.role)) throw new CommandError('forbidden', `${roleById(actor.role).name} cannot run ${p.command}.`);
+      // A role that may not do this job leaves the proposal waiting for one that may (#127).
+      const cannot = await roleCannot(core, p, actor.role);
+      if (cannot) throw new CommandError('forbidden', `${cannot.message} The proposal still waits for them; nothing was changed.`, cannot.detail);
       // Today's rule holds for a proposal queued under yesterday's: when the command, or the step
       // it asks for, has since become people only, the proposal is out of date and nothing runs.
       // Otherwise one tap on Accept would record an agent's audit, or its "close", as the person's own.
@@ -639,7 +655,12 @@ COMMAND_LIST.push(
         const proposal = await core.decideProposal(p.id, actor, { status: 'accepted', events: result.events || [], command: p.command });
         return { status: 'accepted', proposal, result };
       } catch (err) {
-        if (!(err instanceof CommandError)) throw err;
+        // Not an answer about the proposal (a storage write failed, or this person may not do it):
+        // the claim goes back, so it still waits to be decided (#127).
+        if (!(err instanceof CommandError) || (err.code === 'forbidden' && err.detail?.peopleOnly !== true)) {
+          await core.decideProposal(p.id, actor, { status: 'pending', reason: `Accept did not finish (${err instanceof CommandError ? err.code : err.name || 'error'}); nothing was changed and it waits again.`, command: p.command });
+          throw err;
+        }
         const proposal = await core.decideProposal(p.id, actor, { status: 'expired', reason: err.message, command: p.command });
         return { status: 'expired', proposal, message: err.message };
       }
