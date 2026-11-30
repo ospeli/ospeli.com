@@ -28,7 +28,7 @@ const opts = { since: '2026-11-01T00:00:00.000Z', until: '2026-11-05T20:00:00.00
 const val = (id, o = opts, events = E) => computeKpi(id, events, o).value;
 
 test('every KPI has a full definition', () => {
-  assert.equal(KPIS.length, 7);
+  assert.equal(KPIS.length, 8); // issue #32: patient-hours waiting for a bed added
   for (const k of KPIS) {
     for (const f of ['id', 'name', 'unit', 'numerator', 'denominator', 'exclusions', 'source', 'owner', 'targetText']) {
       assert.ok(k[f], `${k.id} is missing ${f}`);
@@ -48,12 +48,13 @@ test('average length of stay counts only discharges in the period', () => {
   assert.ok(Math.abs(val('alos', { ...opts, since: '2026-11-04T00:00:00.000Z' }) - (3 + 4 / 24)) < 1e-9);
 });
 
+// Issue #32: "discharges-before-noon" is now the diagnostic "discharge-timing"; the share before noon is its value.
 test('discharges before noon uses local time', () => {
-  assert.equal(val('discharges-before-noon'), 50);
+  assert.equal(val('discharge-timing'), 50);
   // At UTC-4 the 10:00Z discharge is 06:00 and the 15:00Z one is 11:00: both before noon.
-  assert.equal(val('discharges-before-noon', { ...opts, utcOffsetMinutes: -240 }), 100);
+  assert.equal(val('discharge-timing', { ...opts, utcOffsetMinutes: -240 }), 100);
   // At UTC+3 neither is before noon.
-  assert.equal(val('discharges-before-noon', { ...opts, utcOffsetMinutes: 180 }), 0);
+  assert.equal(val('discharge-timing', { ...opts, utcOffsetMinutes: 180 }), 0);
 });
 
 test('decision to bed is the median for emergency department admissions only', () => {
@@ -78,7 +79,7 @@ test('results do not depend on the order events were recorded in', () => {
 });
 
 test('empty logs give "No data", not zero or NaN', () => {
-  for (const id of ['alos', 'discharges-before-noon', 'decision-to-bed', 'bed-turnaround']) {
+  for (const id of ['alos', 'discharge-timing', 'decision-to-bed', 'bed-turnaround', 'patient-hours-waiting-bed']) {
     assert.equal(val(id, opts, []), null);
     assert.equal(formatKpi(kpiById(id), null), 'No data');
   }
@@ -92,7 +93,8 @@ test('formatting and targets', () => {
   assert.equal(formatKpi(kpiById('bed-turnaround'), 75), '75 min');
   assert.equal(formatKpi(kpiById('decision-to-bed'), 3.25), '3.3 h');
   assert.equal(meetsTarget(kpiById('occupancy'), 90), false);
-  assert.equal(meetsTarget(kpiById('discharges-before-noon'), 40), true);
+  // Issue #32 (behaviour change): discharge timing is a diagnostic with no target, so it is never on or off target.
+  assert.equal(meetsTarget(kpiById('discharge-timing'), 40), null);
   assert.equal(meetsTarget(kpiById('alos'), 4), null);
 });
 
@@ -103,7 +105,8 @@ test('on the synthetic hospital every KPI has a plausible value', () => {
   const v = Object.fromEntries(KPIS.map((k) => [k.id, computeKpi(k.id, g.events, o).value]));
   assert.ok(v.occupancy > 70 && v.occupancy <= 100, `occupancy ${v.occupancy}`);
   assert.ok(v.alos > 1 && v.alos < 15, `alos ${v.alos}`);
-  assert.ok(v['discharges-before-noon'] > 3 && v['discharges-before-noon'] < 40);
+  assert.ok(v['discharge-timing'] > 3 && v['discharge-timing'] < 40);
+  assert.ok(v['patient-hours-waiting-bed'] > 0, `patient-hours waiting ${v['patient-hours-waiting-bed']}`);
   assert.ok(v['decision-to-bed'] > 1 && v['decision-to-bed'] < 10);
   assert.ok(v['bed-turnaround'] > 30 && v['bed-turnaround'] < 180);
   assert.ok(v['open-work-orders'] >= 0 && v['overdue-work-orders'] <= v['open-work-orders']);

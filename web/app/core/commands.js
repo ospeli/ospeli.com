@@ -51,8 +51,10 @@ const KPI_READING = {
   display: { type: 'string', description: 'The exact text on the tile a person sees, for example 2.8 h or No data.' },
   onTarget: { type: ['boolean', 'null'], description: 'true or false against the KPI\'s target; null when it has no target or no data.' },
   targetText: { type: 'string', description: 'The target in words, as on the tile.' },
+  diagnostic: { type: 'boolean', description: 'true for a diagnostic (issue #32): shown to understand a pattern, never a target. Do not propose actions whose aim is to change it.' },
+  evidence: { type: ['string', 'null'], description: 'How strong the evidence is for using this number as a target, where it has been weighed (for example contested); null otherwise.' },
 };
-const kpiReading = (kpi, res) => { const value = res.value ?? null; return { name: kpi.name, value, unit: kpi.unit, display: formatKpi(kpi, value), onTarget: meetsTarget(kpi, value), targetText: kpi.targetText }; };
+const kpiReading = (kpi, res) => { const value = res.value ?? null; return { name: kpi.name, value, unit: kpi.unit, display: formatKpi(kpi, value), onTarget: meetsTarget(kpi, value), targetText: kpi.targetText, diagnostic: kpi.diagnostic === true, evidence: kpi.evidence ?? null }; };
 async function kpiWindow(core, days = 7) {
   const [events, beds, sites] = await Promise.all([core.events(), core.listEntities('bed'), core.listEntities('site')]);
   const until = core.now();
@@ -335,7 +337,7 @@ const COMMAND_LIST = [
     output: { type: 'object', required: ['kpis', 'total', 'truncated'], properties: { kpis: { type: 'array', items: { type: 'object', required: ['id', 'name'] } }, total: TOTAL, truncated: TRUNCATED } },
     async run(core, input) {
       const cut = page(KPIS, input.limit, 50);
-      const short = ({ id, name, unit, target }) => ({ id, name, ...(unit != null ? { unit } : {}), ...(target != null ? { target } : {}) });
+      const short = ({ id, name, unit, target, diagnostic }) => ({ id, name, ...(unit != null ? { unit } : {}), ...(target != null ? { target } : {}), ...(diagnostic ? { diagnostic } : {}) });
       return { kpis: cut.items.map((k) => (input.format === 'short' ? short(k) : { ...k })), total: cut.total, truncated: cut.truncated };
     },
     example: { input: {} },
@@ -345,11 +347,12 @@ const COMMAND_LIST = [
     summary: 'Calculate one KPI from the event log, with its definition beside the number. The number is for the whole hospital, so an agent must be allowed on every ward of the site to read it.',
     kind: 'read', roles: ALL_ROLES, approval: false, siteWide: true,
     input: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', enum: KPIS.map((k) => k.id), description: 'The KPI id, for example occupancy. ospeli_kpi_list gives every id with its name and definition.' }, days: { type: 'integer', minimum: 1, maximum: 90, description: 'How many days back to count, ending now. Whole days, 1 to 90. Default 7.' } } },
-    output: { type: 'object', required: ['id', 'name', 'value', 'unit', 'display', 'onTarget', 'targetText', 'definition', 'since', 'until', 'synthetic'], properties: { id: { type: 'string' }, ...KPI_READING, numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, p90: { type: ['number', 'null'], description: 'The 90th percentile, in the KPI\'s unit, for a time KPI shown as a median (decision-to-bed, bed-turnaround); null for the others.' }, since: TIME, until: TIME, synthetic: SYNTHETIC, definition: { type: 'object' } } },
+    output: { type: 'object', required: ['id', 'name', 'value', 'unit', 'display', 'onTarget', 'targetText', 'diagnostic', 'evidence', 'definition', 'since', 'until', 'synthetic'], properties: { id: { type: 'string' }, ...KPI_READING, numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, p90: { type: ['number', 'null'], description: 'The 90th percentile, in the KPI\'s unit, for a time KPI shown as a median (decision-to-bed, bed-turnaround), or of single waits for patient-hours-waiting-bed; null for the others.' }, waiting: { type: ['integer', 'null'], description: 'patient-hours-waiting-bed only: patients still waiting for a bed at the end of the period.' }, overThreshold: { type: ['integer', 'null'], description: 'patient-hours-waiting-bed only: patients who waited longer than the site\'s threshold; null while no threshold is set (there is no default).' }, byHour: { type: ['array', 'null'], items: { type: 'integer' }, description: 'discharge-timing only: discharges in each hour of the day, 0 to 23, local time.' }, since: TIME, until: TIME, synthetic: SYNTHETIC, definition: { type: 'object' } } },
     async run(core, input) {
       const k = await kpiWindow(core, input.days);
       const res = computeKpi(input.id, k.events, k.opts);
-      return { id: input.id, ...kpiReading(kpiById(input.id), res), numerator: res.numerator ?? null, denominator: res.denominator ?? null, p90: res.p90 ?? null, since: k.opts.since, until: k.opts.until,
+      return { id: input.id, ...kpiReading(kpiById(input.id), res), numerator: res.numerator ?? null, denominator: res.denominator ?? null, p90: res.p90 ?? null,
+        waiting: res.waiting ?? null, overThreshold: res.overThreshold ?? null, byHour: res.byHour ?? null, since: k.opts.since, until: k.opts.until,
         synthetic: (await core.getMeta('synthetic', false)) === true, definition: { ...kpiById(input.id) } };
     },
     example: { input: { id: 'occupancy' } },
@@ -363,7 +366,7 @@ const COMMAND_LIST = [
       format: { type: 'string', enum: ['short', 'detailed'], description: 'short (default): id, name, value, unit, tile text and target. detailed: each KPI\'s full definition too (numerator, denominator, exclusions, source).' } } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'since', 'until', 'days', 'kpis', 'total', 'note'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, since: TIME, until: TIME, days: { type: 'integer' },
-      kpis: { type: 'array', items: { type: 'object', required: ['id', 'name', 'value', 'unit', 'display', 'onTarget', 'targetText'], properties: { id: { type: 'string' }, ...KPI_READING, definition: { type: 'object', description: 'format detailed only.' } } } },
+      kpis: { type: 'array', items: { type: 'object', required: ['id', 'name', 'value', 'unit', 'display', 'onTarget', 'targetText', 'diagnostic', 'evidence'], properties: { id: { type: 'string' }, ...KPI_READING, definition: { type: 'object', description: 'format detailed only.' } } } },
       total: TOTAL, note: { type: 'string' } } },
     size: (out) => ({ returned: out.kpis.length, total: out.total }),
     async run(core, input) {

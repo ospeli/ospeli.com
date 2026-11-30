@@ -12,6 +12,7 @@ The public demo at https://ospeli.com/app/ holds **synthetic data only** (the fi
 5. **You act under your own name, for a role.** Reads, proposals and refused calls made through `window.ospeli.run` are designed to be recorded in the audit trail with actor type `agent`, your agent name and the role you act for. Name yourself honestly.
 6. **Patient data stays on site.** Ospeli is designed to run on the hospital's own devices or server; today the demo runs in the browser and its data stays on that device. Do not copy data out of it to a cloud service. Export today is one JSON file; FHIR and CSV export and sync between devices are planned, not built.
 7. **Measure flows, never people.** Report beds, queues and waits by role and place, never by named person. Process maps refuse a named person as a step or role.
+8. **Diagnostics are not targets.** A KPI read with `diagnostic: true` (today, discharge timing) is there to understand a pattern; its `evidence` field says how contested it is. Do not propose actions whose aim is to change a diagnostic KPI. Never propose a discharge or a discharge time for a patient.
 
 ## How to call Ospeli (in the browser)
 The app exposes one small object, `window.ospeli`:

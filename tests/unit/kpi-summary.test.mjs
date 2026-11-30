@@ -58,7 +58,12 @@ test('#105 journey: a COO\'s agent reads all seven tiles in one call, short by d
   assert.equal(out.total, KPIS.length);
   for (const k of out.kpis) {
     const one = await runCommand(core, 'ospeli_kpi_get', { id: k.id }, human('coo'));
-    assert.equal(k.value, one.value, `${k.id}: same number as ospeli_kpi_get`);
+    if (k.id === 'patient-hours-waiting-bed') {
+      // Issue #32: patients still waiting count up to "now", and this test's clock ticks a second per
+      // call, so the later read is larger by exactly the patients still waiting times the time between.
+      const between = (Date.parse(one.until) - Date.parse(out.until)) / 3600e3;
+      assert.ok(Math.abs(one.value - k.value - one.waiting * between) < 1e-6, `${k.id}: same number as ospeli_kpi_get, plus the time between the reads`);
+    } else assert.equal(k.value, one.value, `${k.id}: same number as ospeli_kpi_get`);
     assert.equal(k.display, formatKpi(kpiById(k.id), k.value));
     assert.equal(k.onTarget, meetsTarget(kpiById(k.id), k.value));
     assert.equal('definition' in k, false, 'short: no definition');

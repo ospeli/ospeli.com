@@ -28,12 +28,13 @@ export const KPIS = [
     owner: 'ops-manager', target: null, targetText: 'Set by specialty',
   },
   {
-    id: 'discharges-before-noon', name: 'Discharges before noon', unit: '%', decimals: 0, direction: 'higher',
-    numerator: 'Discharges in the period that happened before 12:00 local time.',
-    denominator: 'All discharges in the period.',
-    exclusions: 'Deaths and transfers are not yet separated in the synthetic data.',
-    source: 'Common patient-flow measure (share of discharges before midday).',
-    owner: 'ward-nurse', target: 33, targetText: '33% or higher (example target; set locally)',
+    // Issue #32: the headline for beds arriving late. Decision record 2026-11-09 (discharges before noon).
+    id: 'patient-hours-waiting-bed', name: 'Patient-hours waiting for a bed', unit: 'hours', decimals: 0, direction: 'lower',
+    numerator: 'Total hours from the decision to admit in the emergency department (ED) to the patient arriving in a ward bed, for patients admitted in the period, plus patients still waiting at the end of the period, counted up to then. The 90th percentile of single waits and the number still waiting are shown beside it, and the number waiting longer than a local threshold once a site sets one.',
+    denominator: 'None (a total). The number of patients counted is shown beside it.',
+    exclusions: 'Elective admissions (no decision to admit in the ED). A decision to admit recorded late makes the wait look shorter.',
+    source: 'Ospeli definition, after the decision-to-admit to departure (boarding) interval in agreed definitions of emergency department time intervals: Welch et al. 2011, Ann Emerg Med, PMID 21067846, doi:10.1016/j.annemergmed.2010.08.040. Waiting for a bed is associated with harm, though the evidence is mixed in strength: Boudi et al. 2020, PLoS One, PMID 32294111, doi:10.1371/journal.pone.0231253 (systematic review).',
+    owner: 'bed-manager', target: null, targetText: 'No default target; set locally',
   },
   {
     id: 'decision-to-bed', name: 'Decision to admit to ward bed (ED)', unit: 'hours', decimals: 1, direction: 'lower',
@@ -66,6 +67,17 @@ export const KPIS = [
     exclusions: 'Completed work orders.',
     source: 'No published standard; Ospeli definition. Fix targets are examples, set locally. A separate response target (time until someone attends) is not measured yet.',
     owner: 'estates-tech', target: 0, targetText: 'None late',
+  },
+  {
+    // Issue #32: was "Discharges before noon", a headline with an example target. Now a diagnostic: no
+    // target, not a tile, and flagged so an agent is told not to aim at it (agents.md rule 8).
+    id: 'discharge-timing', name: 'Discharge timing (diagnostic)', unit: '%', decimals: 0, direction: 'higher',
+    diagnostic: true, evidence: 'contested',
+    numerator: 'Discharges in each hour of the day, local time; the share before 12:00 is the figure given as the value.',
+    denominator: 'All discharges in the period.',
+    exclusions: 'Deaths, transfers out and self-discharges should be left out, but discharges do not record how the patient left yet, so for now they are counted. Off for a site without overnight beds.',
+    source: 'Local convention; one national patient-flow bundle (NHS England) includes early discharge; evidence for outcomes is mixed. See decision record (9 Nov 2026): Kausar et al. 2023, PMID 37845151, doi:10.1016/j.jcjq.2023.09.004; Rachoin et al. 2020, PMID 32835466, doi:10.37765/ajmc.2020.44074.',
+    owner: 'bed-manager', target: null, targetText: 'No target: a diagnostic, to understand the pattern of the day',
   },
 ];
 
@@ -109,14 +121,34 @@ const CALC = {
     }
     return { numerator: total, denominator: n, value: n ? total / n : null };
   },
-  'discharges-before-noon'(events, { since, until, utcOffsetMinutes = 0 }) {
+  'patient-hours-waiting-bed'(events, { since, until, waitThresholdHours = null }) {
+    const decided = new Map();
+    const waits = [];
+    for (const e of events) {
+      if (e.at >= until) break;
+      if (e.type === 'ae.decision-to-admit') decided.set(e.subject, ms(e.at));
+      else if (e.type === 'patient.admitted' && decided.has(e.subject)) {
+        if (inWindow(e, since, until)) waits.push((ms(e.at) - decided.get(e.subject)) / HOUR);
+        decided.delete(e.subject);
+      }
+    }
+    const waiting = decided.size;
+    for (const t of decided.values()) waits.push((ms(until) - t) / HOUR);
+    const total = waits.reduce((a, b) => a + b, 0);
+    return { numerator: null, denominator: waits.length, value: waits.length ? total : null, p90: percentile(waits, 0.9), waiting,
+      overThreshold: waitThresholdHours == null ? null : waits.filter((w) => w > waitThresholdHours).length };
+  },
+  'discharge-timing'(events, { since, until, bedCount, utcOffsetMinutes = 0 }) {
+    const byHour = Array(24).fill(0);
+    if (bedCount === 0) return { numerator: null, denominator: null, value: null, byHour };
     let am = 0; let n = 0;
     for (const e of events) {
       if (e.type !== 'patient.discharged' || !inWindow(e, since, until)) continue;
-      n++;
-      if (new Date(ms(e.at) + utcOffsetMinutes * MIN).getUTCHours() < 12) am++;
+      const hour = new Date(ms(e.at) + utcOffsetMinutes * MIN).getUTCHours();
+      n++; byHour[hour]++;
+      if (hour < 12) am++;
     }
-    return { numerator: am, denominator: n, value: n ? (100 * am) / n : null };
+    return { numerator: am, denominator: n, value: n ? (100 * am) / n : null, byHour };
   },
   'decision-to-bed'(events, { since, until }) {
     const decided = new Map();
