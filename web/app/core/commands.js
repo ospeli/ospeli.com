@@ -634,6 +634,8 @@ COMMAND_LIST.push(
       if (p.seenRevision && commandByName(p.command).input.properties.expectedRevision && !args.expectedRevision) args.expectedRevision = p.seenRevision;
       // The number kept with the proposal wins over a higher one the agent typed (19 Nov).
       if (p.seenSeq != null && commandByName(p.command).input.properties.seenSeq) args.seenSeq = Math.min(args.seenSeq ?? p.seenSeq, p.seenSeq);
+      // "Now" in a proposal is when it was proposed, never the yes (#173); the kept time wins.
+      if (commandByName(p.command).input.properties.proposedAt) args.proposedAt = p.at;
       try {
         const result = await runCommand(core, p.command, args, actor);
         const proposal = await core.decideProposal(p.id, actor, { status: 'accepted', events: result.events || [], command: p.command });

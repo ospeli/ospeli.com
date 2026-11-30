@@ -124,6 +124,24 @@ async function findRequest(core, requestId, events, who) {
   if (!r || (who?.actor?.type === 'agent' && !(who.wards && who.wards.has(r.wardId)))) throw new CommandError('not-found', 'No request with that id. ospeli_pharmacy_queue_list lists the open requests with their ids.');
   return r;
 }
+// #173: the state's name is not enough (one hold is not another). The newest event on the request
+// is kept with an agent's proposal (seenSeq) and sent back on accept; if the request has had any
+// step since, the yes is out of date and nothing is saved.
+const lastSeqOf = (events, id) => events.reduce((n, e) => (e.subject === id && e.seq > n ? e.seq : n), 0);
+const SEEN_SEQ = { type: 'integer', minimum: 0, description: 'Kept with an agent\'s proposal: the newest event on the request when it was proposed. If the request has had a step since, nothing is saved. A person on screen leaves it out.' };
+async function requestSnapshot(core, input) {
+  const events = await core.events();
+  const r = deriveRequests(events).get(input.requestId);
+  return r ? { seenState: stateOf(r), seenSeq: Math.min(input.seenSeq ?? Infinity, lastSeqOf(events, r.id)) } : {};
+}
+async function findSeen(core, input, events, who) {
+  const evs = events ?? await core.events();
+  const r = await findRequest(core, input.requestId, evs, who);
+  if (input.seenSeq != null && lastSeqOf(evs, r.id) > input.seenSeq) {
+    throw new CommandError('conflict', `Already changed: ${r.id} has had a step since this was proposed (it is now ${STATE_WORDS[stateOf(r)]}). Nothing was saved.`, { state: stateOf(r) });
+  }
+  return r;
+}
 function expect(r, input) {
   const st = stateOf(r);
   if (input.expectedState && input.expectedState !== st) {
@@ -475,15 +493,15 @@ export const COMMANDS = [
       requestId: REQUEST_ID,
       step: { type: 'string', enum: ['start', 'ready', 'hold', 'resume', 'front', 'back', 'undo'], description: 'start, ready, hold (send reason), resume, front or back (pharmacy manager), undo (people only).' },
       reason: { type: 'string', enum: Object.keys(HOLD_REASONS), description: `hold only: ${pickList(HOLD_REASONS)}.` },
-      expectedState: STATE_IN } },
+      expectedState: STATE_IN, seenSeq: SEEN_SEQ } },
     output: WRITE_OUT,
     target: (input) => ({ id: input.requestId, word: 'request' }),
     wardOf: wardOfRequest,
-    async snapshot(core, input) { const r = deriveRequests(await core.events()).get(input.requestId); return r ? { seenState: stateOf(r) } : {}; },
-    async precheck(core, input, { actor, wards }) { peopleOnlyUndo(input, actor); planStep(await findRequest(core, input.requestId, null, { actor, wards }), input, actor, core.now()); },
+    snapshot: requestSnapshot,
+    async precheck(core, input, { actor, wards }) { peopleOnlyUndo(input, actor); planStep(await findSeen(core, input, null, { actor, wards }), input, actor, core.now()); },
     async run(core, input, { actor }) {
       let r = null;
-      const recs = await core.appendChecked(async (events) => { r = await findRequest(core, input.requestId, events); return planStep(r, input, actor, core.now()); });
+      const recs = await core.appendChecked(async (events) => { r = await findSeen(core, input, events); return planStep(r, input, actor, core.now()); });
       await core.recordAs(actor, recs[0].type, input.requestId, { step: input.step, ...(input.reason ? { reason: input.reason } : {}) });
       const after = deriveRequests(await core.events()).get(input.requestId);
       return { status: 'done', requestId: input.requestId, state: stateOf(after), stateName: STATE_WORDS[stateOf(after)], events: recs.map((x) => x.seq) };
@@ -495,15 +513,15 @@ export const COMMANDS = [
     summary: `Record that a pharmacist's check happened, at this time: Started to Checked. ${CHECK_NOTE} It does not say the request is clinically right or safe, and it is not a second, independent check. Pharmacist only. undo: true takes back a Checked tapped by mistake (within ${UNDO_MINUTES} minutes, while it is the last step). People only: an agent has no way to know that a check happened, so its call is refused.`,
     kind: 'write', roles: CHECKERS, approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: {
-      requestId: REQUEST_ID, expectedState: STATE_IN,
+      requestId: REQUEST_ID, expectedState: STATE_IN, seenSeq: SEEN_SEQ,
       undo: { type: 'boolean', description: 'true: take back Checked tapped by mistake. Leave out to record the check.' } } },
     output: WRITE_OUT,
     target: (input) => ({ id: input.requestId, word: 'request' }),
     wardOf: wardOfRequest,
-    async snapshot(core, input) { const r = deriveRequests(await core.events()).get(input.requestId); return r ? { seenState: stateOf(r) } : {}; },
-    async precheck(core, input, { actor, wards }) { peopleOnlyUndo(input, actor); planCheck(await findRequest(core, input.requestId, null, { actor, wards }), input, actor, core.now()); },
+    snapshot: requestSnapshot,
+    async precheck(core, input, { actor, wards }) { peopleOnlyUndo(input, actor); planCheck(await findSeen(core, input, null, { actor, wards }), input, actor, core.now()); },
     async run(core, input, { actor }) {
-      const recs = await core.appendChecked(async (events) => planCheck(await findRequest(core, input.requestId, events), input, actor, core.now()));
+      const recs = await core.appendChecked(async (events) => planCheck(await findSeen(core, input, events), input, actor, core.now()));
       await core.recordAs(actor, recs[0].type, input.requestId, input.undo ? { step: 'checked', undo: true } : {});
       const after = deriveRequests(await core.events()).get(input.requestId);
       return { status: 'done', requestId: input.requestId, state: stateOf(after), stateName: STATE_WORDS[stateOf(after)], events: recs.map((x) => x.seq) };
@@ -514,15 +532,15 @@ export const COMMANDS = [
     name: 'ospeli_pharmacy_request_collect',
     summary: `Record that a ready request was collected (Ready to Collected): by the pharmacy, or by the ward when its staff collect. Refused before Ready. Send expectedState so a double tap saves nothing. undo: true takes back a Collected tapped by mistake (within ${UNDO_MINUTES} minutes, while it is the last step; people only). An agent's call becomes a proposal for a person.`,
     kind: 'write', roles: COLLECTORS, approval: true,
-    input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId: REQUEST_ID, expectedState: STATE_IN,
+    input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId: REQUEST_ID, expectedState: STATE_IN, seenSeq: SEEN_SEQ,
       undo: { type: 'boolean', description: 'true: take back Collected tapped by mistake. Leave out to record the collection.' } } },
     output: WRITE_OUT,
     target: (input) => ({ id: input.requestId, word: 'request' }),
     wardOf: wardOfRequest,
-    async snapshot(core, input) { const r = deriveRequests(await core.events()).get(input.requestId); return r ? { seenState: stateOf(r) } : {}; },
-    async precheck(core, input, { actor, wards }) { peopleOnlyUndo(input, actor); planCollect(await findRequest(core, input.requestId, null, { actor, wards }), input, actor, core.now()); },
+    snapshot: requestSnapshot,
+    async precheck(core, input, { actor, wards }) { peopleOnlyUndo(input, actor); planCollect(await findSeen(core, input, null, { actor, wards }), input, actor, core.now()); },
     async run(core, input, { actor }) {
-      const recs = await core.appendChecked(async (events) => planCollect(await findRequest(core, input.requestId, events), input, actor, core.now()));
+      const recs = await core.appendChecked(async (events) => planCollect(await findSeen(core, input, events), input, actor, core.now()));
       await core.recordAs(actor, recs[0].type, input.requestId, input.undo ? { step: 'collected', undo: true } : {});
       const after = deriveRequests(await core.events()).get(input.requestId);
       return { status: 'done', requestId: input.requestId, state: stateOf(after), stateName: STATE_WORDS[stateOf(after)], events: recs.map((x) => x.seq) };
@@ -534,16 +552,16 @@ export const COMMANDS = [
     summary: `Cancel a request that is not collected, with a reason: ${pickList(CANCEL_REASONS)}. The ward may cancel its own request (${WARD_CANCEL_REASONS.map((k) => CANCEL_REASONS[k].toLowerCase()).join(', ')}) without phoning; the pharmacy may use any reason. undo: true takes back a cancel tapped by mistake (within ${UNDO_MINUTES} minutes, while it is the last step; people only): the request returns to the stage it was at. Send expectedState so a double tap saves nothing. An agent's call becomes a proposal for a person.`,
     kind: 'write', roles: CANCELLERS, approval: true,
     input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: {
-      requestId: REQUEST_ID, expectedState: STATE_IN,
+      requestId: REQUEST_ID, expectedState: STATE_IN, seenSeq: SEEN_SEQ,
       reason: { type: 'string', enum: Object.keys(CANCEL_REASONS), description: `Needed to cancel: ${pickList(CANCEL_REASONS)}.` },
       undo: { type: 'boolean', description: 'true: take back a cancel tapped by mistake. Send no reason with it.' } } },
     output: WRITE_OUT,
     target: (input) => ({ id: input.requestId, word: 'request' }),
     wardOf: wardOfRequest,
-    async snapshot(core, input) { const r = deriveRequests(await core.events()).get(input.requestId); return r ? { seenState: stateOf(r) } : {}; },
-    async precheck(core, input, { actor, wards }) { peopleOnlyUndo(input, actor); planCancel(await findRequest(core, input.requestId, null, { actor, wards }), input, actor, core.now()); },
+    snapshot: requestSnapshot,
+    async precheck(core, input, { actor, wards }) { peopleOnlyUndo(input, actor); planCancel(await findSeen(core, input, null, { actor, wards }), input, actor, core.now()); },
     async run(core, input, { actor }) {
-      const recs = await core.appendChecked(async (events) => planCancel(await findRequest(core, input.requestId, events), input, actor, core.now()));
+      const recs = await core.appendChecked(async (events) => planCancel(await findSeen(core, input, events), input, actor, core.now()));
       await core.recordAs(actor, recs[0].type, input.requestId, input.undo ? { step: 'cancelled', undo: true } : { reason: input.reason });
       const after = deriveRequests(await core.events()).get(input.requestId);
       return { status: 'done', requestId: input.requestId, state: stateOf(after), stateName: STATE_WORDS[stateOf(after)], events: recs.map((x) => x.seq) };
