@@ -361,10 +361,13 @@ a.ghost { color: var(--ink); text-decoration: none; }
       var dim = (S.filter && !b.attrs[S.filter]) || (picking && !isMatch);
       var attrs = Object.keys(b.attrs).map(function (k) { return ATTR[k]; }).join(' · ') || 'Standard';
       var who = b.patient ? (b.state === 'allocated' ? 'For ' + b.patient : b.patient) : (b.reason || '');
-      grid.appendChild(el('button', { type: 'button', class: 'bed' + (isMatch ? ' match' : '') + (dim ? ' dim' : ''), 'data-bed': b.id, 'aria-label': 'Bed ' + b.no + ', ' + STATES[b.state] + ', for ' + dur(now() - b.since) + ', ' + attrs + (who ? ', ' + who : ''), onclick: function () { openBed(b.id); } }, [
-        el('span', { class: 'row1' }, [el('span', { class: 'no', text: b.no }), el('span', { class: 'age', text: dur(now() - b.since) })]),
-        chip(b.state),
+      grid.appendChild(el('button', { type: 'button', class: 'bed' + (isMatch ? ' match' : '') + (dim ? ' dim' : ''), 'data-bed': b.id, 'aria-label': 'Bed ' + b.no + ', ' + dur(now() - b.since) + ', ' + STATES[b.state] + ', ' + attrs + (who ? ', ' + who : ''), onclick: function () { openBed(b.id); } }, [
+        // Spaces between the parts (not drawn: the tile is a flex box) keep the words apart when the
+        // tile's text is read as one string, as voice control and checkers do (issue #143).
+        el('span', { class: 'row1' }, [el('span', { class: 'no', text: b.no }), ' ', el('span', { class: 'age', text: dur(now() - b.since) })]), ' ',
+        chip(b.state), ' ',
         el('span', { class: 'attrs', text: attrs }),
+        who ? ' ' : null,
         who ? el('span', { class: 'who', text: who }) : null
       ]));
     });
