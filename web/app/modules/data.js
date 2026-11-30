@@ -123,6 +123,63 @@ export function actionLabel(e, places = new Map()) {
 
 const NEEDS_HTTPS = 'The browser offers its encryption only when the page is opened over https or on this computer itself.';
 
+// The recovery sheet for a locked export (#93, hardening plan item 2): what a site needs to get
+// back into the copy, to print and keep apart from the file. Built from the file's name, when it
+// was made and its trail mark, each only in the shape Ospeli itself writes. The passphrase is not
+// an input: it is a line to write by hand, so the sheet cannot carry it to the page, the printer
+// queue or a saved PDF.
+const SHEET_FILE = /^ospeli-export-\d{4}-\d\d-\d\d\.ospeli-locked$/;
+const SHEET_MARK = /^\d{1,9} [0-9a-f]{4}(?:-[0-9a-f]{4}){4}$/;
+export function recoverySheet({ fileName, madeAt, mark } = {}) {
+  const at = typeof madeAt === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(madeAt) && !Number.isNaN(Date.parse(madeAt)) ? new Date(madeAt) : null;
+  const when = at ? at.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
+  const hasMark = typeof mark === 'string' && SHEET_MARK.test(mark);
+  return {
+    title: 'Recovery sheet for a locked Ospeli export',
+    facts: [
+      { label: 'File', value: typeof fileName === 'string' && SHEET_FILE.test(fileName) ? fileName : 'the locked export file' },
+      ...(when ? [{ label: 'Made', value: when }] : []),
+      { label: 'Checked', value: 'when it was made, the file opened with the passphrase that was typed' },
+      ...(hasMark ? [{ label: 'Trail mark when it was made', value: mark }] : []),
+    ],
+    write: [
+      { label: 'Passphrase', note: 'Write it here by hand. Ospeli does not print it or keep it.' },
+      { label: 'Where the file is kept', note: 'For example: the USB stick in the office safe.' },
+    ],
+    steps: [
+      'Open Ospeli on any device and go to Data.',
+      'Under Import, choose the file named above.',
+      'Type the passphrase when Ospeli asks for it.',
+      'Importing replaces the data on that device with this copy.',
+    ],
+    warnings: [
+      'Keep this sheet locked away, and not with the file. Anyone who has both can read the data.',
+      'If the passphrase is lost, nobody can open the file, and Ospeli cannot reset it.',
+      ...(hasMark ? ['The trail mark is the one on the Data page under "Keep a trail mark". On the device the copy came from, "Check this mark" says whether the audit trail up to this export is still the same.'] : []),
+    ],
+  };
+}
+// Print the sheet alone: a copy of it goes at the top of the page for the print, and comes away after.
+function printSheet(sheetEl) {
+  const done = () => { document.documentElement.classList.remove('print-recovery'); document.querySelectorAll('.print-sheet-root').forEach((x) => x.remove()); };
+  done();
+  const root = h('div', { class: 'print-sheet-root' });
+  root.append(sheetEl.cloneNode(true));
+  document.body.append(root);
+  document.documentElement.classList.add('print-recovery');
+  for (const ev of ['afterprint', 'hashchange', 'pagehide']) window.addEventListener(ev, done, { once: true });
+  window.print();
+}
+function sheetElement(s) {
+  return h('div', { class: 'recovery-sheet', 'data-test': 'recovery-sheet' },
+    h('h3', {}, s.title),
+    h('dl', {}, ...s.facts.flatMap((f) => [h('dt', {}, f.label), h('dd', {}, f.value)])),
+    ...s.write.map((w) => h('div', { class: 'rs-write' }, h('b', {}, w.label), h('span', { class: 'rs-line', 'aria-hidden': 'true' }), h('small', {}, w.note))),
+    h('h4', {}, 'To open the file'),
+    h('ol', {}, ...s.steps.map((x) => h('li', {}, x))),
+    ...s.warnings.map((x) => h('p', { class: 'rs-warn' }, x)));
+}
+
 function download(name, content, type = 'application/json') {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = h('a', { href: url, download: name });
@@ -297,6 +354,7 @@ export async function render(el, ctx) {
   const pass1 = h('input', { type: 'password', id: 'lock-pass-1', autocomplete: 'new-password', 'data-test': 'lock-pass-1' });
   const pass2 = h('input', { type: 'password', id: 'lock-pass-2', autocomplete: 'new-password', 'data-test': 'lock-pass-2' });
   const lockSave = h('button', { class: 'btn', type: 'submit', 'data-test': 'lock-save' }, 'Save locked export');
+  const sheetBox = h('div', { class: 'recovery-box', hidden: true, 'data-test': 'recovery-box' });
   const lockForm = h('form', { class: 'locked-form', hidden: true, 'data-test': 'lock-form', onsubmit: async (ev) => {
     ev.preventDefault();
     const problem = passphraseProblem(pass1.value);
@@ -304,6 +362,7 @@ export async function render(el, ctx) {
     if (pass1.value !== pass2.value) { lockStatus.textContent = 'The two do not match. Nothing was saved.'; return; }
     lockSave.disabled = true;
     lockStatus.textContent = 'Locking and checking the file…';
+    sheetBox.hidden = true; sheetBox.replaceChildren();
     try {
       // Record the export first, so the file carries its own audit entry (as a plain export does).
       const [entities, events] = await Promise.all([core.listEntities(), core.events()]);
@@ -315,6 +374,13 @@ export async function render(el, ctx) {
       lockForm.hidden = true; lockBtn.setAttribute('aria-expanded', 'false');
       ctx.toast('Locked export downloaded');
       await refresh();
+      // The way back in, offered at the moment the passphrase is set (the passphrase is not on it).
+      const sheet = sheetElement(recoverySheet({ fileName: `ospeli-export-${data.exportedAt.slice(0, 10)}.ospeli-locked`, madeAt: data.exportedAt, mark: trailMark(data.audit) }));
+      sheetBox.replaceChildren(
+        h('p', { class: 'meta' }, 'Print a recovery sheet now, write the passphrase on it by hand, and keep it locked away, apart from the file. This sheet is shown once: it is gone when you leave this page.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', 'data-test': 'recovery-print', onclick: () => printSheet(sheet) }, 'Print recovery sheet')),
+        sheet);
+      sheetBox.hidden = false;
     } catch (err) {
       lockStatus.textContent = err.code === 'check-failed' ? err.message : `The locked export could not be made. Nothing was saved. ${err.message}`;
     } finally { pass1.value = ''; pass2.value = ''; lockSave.disabled = false; }
@@ -379,7 +445,7 @@ export async function render(el, ctx) {
         h('h2', {}, 'Export'),
         h('p', {}, 'Download everything as one JSON file: the hospital model, the event log and the audit trail.'),
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
-        canLock() ? lockForm : null, lockStatus, lockNote,
+        canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
         lastExport),
       h('div', { class: 'card' },
         h('h2', {}, 'Import'),

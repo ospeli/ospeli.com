@@ -739,6 +739,28 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .locked-form label { font-weight: 700; }
 .locked-form input[type="password"] { font: inherit; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; width: 100%; min-width: 0; background: #fff; color: var(--navy); }
 .locked-form .actions { margin-top: 6px; }
+/* The recovery sheet for a locked export: on screen a plain card; printed alone on one page. */
+.recovery-box { display: grid; gap: 8px; margin: 12px 0 0; }
+.recovery-box[hidden] { display: none; }
+.recovery-sheet { border: 1.5px solid var(--line-strong); border-radius: 12px; padding: 14px; background: #fff; color: var(--navy); display: grid; gap: 10px; }
+.recovery-sheet h3, .recovery-sheet h4 { margin: 0; font-size: 1.05rem; }
+.recovery-sheet dl { margin: 0; display: grid; gap: 2px; }
+.recovery-sheet dt { font-weight: 800; }
+.recovery-sheet dd { margin: 0 0 6px; overflow-wrap: anywhere; }
+.recovery-sheet .rs-write { display: grid; gap: 4px; }
+.recovery-sheet .rs-line { display: block; height: 34px; border-bottom: 1.5px solid var(--navy); }
+.recovery-sheet .rs-write small, .recovery-sheet .rs-warn, .recovery-sheet li { font-size: 1rem; }
+.recovery-sheet ol { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
+.recovery-sheet .rs-warn { margin: 0; }
+.print-sheet-root { display: none; }
+@media print {
+  html.print-recovery body > *:not(.print-sheet-root) { display: none !important; }
+  html.print-recovery body { background: #fff; }
+  html.print-recovery .print-sheet-root { display: block; }
+  html.print-recovery .recovery-sheet { border: 0; border-radius: 0; padding: 0; font-size: 12pt; gap: 14pt; color: #000; }
+  html.print-recovery .recovery-sheet h3 { font-size: 16pt; }
+  html.print-recovery .recovery-sheet .rs-line { height: 30pt; border-bottom: 1pt solid #000; }
+}
 .last-export { margin: 10px 0 0; font-size: .9375rem; color: var(--ink-soft); }
 .last-export[data-old="true"] { color: var(--ink); font-weight: 700; border-left: 4px solid #EE9B00; padding-left: 8px; }
 .device-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: .9375rem; }
