@@ -68,3 +68,29 @@ for (const width of [360, 1280]) {
     await context.close();
   });
 }
+
+// Item 4: there is no clinical theme, so the board gives one count of the complaints and concerns
+// marked for clinical review, worked out from the stored events. A count only, no detail.
+for (const width of [360, 390, 1280]) {
+  test(`${width} px: the themes board counts the complaints and concerns marked for clinical review (#208 item 4)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height: width < 500 ? 844 : 900, touch: width < 500, clock: CLOCK, path: '#/feedback/themes' });
+    await setRole(page, 'quality-lead');
+    await page.waitForSelector('[data-test="totals"]');
+    const expected = await page.evaluate(async () => {
+      const events = await window.ospeli.core.events();
+      const now = Date.now();
+      const since = now - 30 * 864e5;
+      const received = new Map();
+      for (const e of events) if (e.type === 'feedback.logged') received.set(e.subject, Date.parse(e.data?.receivedAt || e.at));
+      const marked = new Set(events.filter((e) => e.type === 'feedback.clinical-review').map((e) => e.subject));
+      return [...marked].filter((id) => received.has(id) && received.get(id) >= since && received.get(id) < now).length;
+    });
+    const line = page.locator('[data-test="clinical-marked"]');
+    const words = (await line.textContent()).trim();
+    assert.equal(words, `Of the complaints and concerns, ${expected} marked for clinical review.`);
+    if (width < 500) assert.ok(parseFloat(await line.evaluate((n) => getComputedStyle(n).fontSize)) >= 15);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

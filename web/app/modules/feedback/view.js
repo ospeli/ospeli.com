@@ -647,6 +647,8 @@ async function themesScreen(box, ctx, { opt, base }) {
         h('div', { class: 'stat' }, h('b', {}, x.concerns), h('span', {}, 'Concerns')),
         h('div', { class: 'stat' }, h('b', {}, x.compliments), h('span', {}, 'Compliments')),
         h('div', { class: 'stat', 'data-n': 'cards' }, h('b', {}, x.cards), h('span', {}, `Feedback cards, ${x.cardsGood} good or very good`))),
+      // #208 item 4: there is no clinical theme, so one count, no detail.
+      h('p', { class: 'meta', 'data-test': 'clinical-marked' }, `Of the complaints and concerns, ${t.clinicalMarked} marked for clinical review.`),
       h('section', { class: 'section', 'aria-labelledby': 'fb-faces-h' }, h('h2', { id: 'fb-faces-h' }, 'Feedback cards'),
         // #208 item 3: how a rating is collected moves the answer, so the counts are not a survey result.
         h('p', { class: 'meta', 'data-test': 'cards-not-survey' }, 'Cards from people who were offered one and chose to answer, on a staff device. Not a survey: do not compare services or months on this alone.'),

@@ -495,7 +495,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_experience_themes_get',
-    summary: 'The themes board: counts of complaints, concerns, compliments and feedback cards by theme and by service for a month (or the last 30 days), with compliments beside complaints so the picture is balanced, the five-face card ratings, and the four KPIs with their definitions and sources. Counts only: no "higher than usual" flag in this version. Also the pick lists (services, channels, themes) a form needs. No typed text is returned. Read-only.',
+    summary: 'The themes board: counts of complaints, concerns, compliments and feedback cards by theme and by service for a month (or the last 30 days), with compliments beside complaints so the picture is balanced, how many complaints and concerns were marked for clinical review (a count, no detail), the five-face card ratings, and the four KPIs with their definitions and sources. Counts only: no "higher than usual" flag in this version. Also the pick lists (services, channels, themes) a form needs. No typed text is returned. Read-only.',
     kind: 'read', roles: THEMES_ROLES, approval: false,
     input: {
       type: 'object', additionalProperties: false,
@@ -506,12 +506,14 @@ export const COMMANDS = [
       },
     },
     output: {
-      type: 'object', required: ['asOf', 'synthetic', 'period', 'hasHistory', 'totals', 'byTheme', 'ratings', 'kpis', 'guide'],
+      type: 'object', required: ['asOf', 'synthetic', 'period', 'hasHistory', 'totals', 'clinicalMarked', 'byTheme', 'ratings', 'kpis', 'guide'],
       properties: {
         asOf: TIME, synthetic: SYNTHETIC, hasHistory: { type: 'boolean', description: 'false: no feedback is recorded on this device at all (an example hospital made before this module).' },
         period: { type: 'object', properties: { since: TIME, until: TIME, label: { type: 'string' }, month: { type: ['string', 'null'] } } },
         months: { type: 'array', items: { type: 'string' } }, records: { type: 'integer' },
-        totals: { type: 'object' }, byTheme: { type: 'array', items: { type: 'object' } }, themeNotGiven: { type: 'object', description: 'Cards where no theme was picked.' },
+        totals: { type: 'object' },
+        clinicalMarked: { type: 'integer', description: 'Of the complaints and concerns in the period, how many were marked as passed to clinical review, now or earlier. A count only: there is no clinical theme, and nothing about the care is kept.' },
+        byTheme: { type: 'array', items: { type: 'object' } }, themeNotGiven: { type: 'object', description: 'Cards where no theme was picked.' },
         byService: { type: 'array', items: { type: 'object' } }, ratings: { type: 'array', items: { type: 'integer' }, description: 'Card counts for faces 1 to 5.' },
         kpis: { type: 'array', items: { type: 'object', required: ['id', 'name', 'unit', 'definition', 'source'], properties: { id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, definition: { type: 'string' }, source: { type: 'string' }, value: { type: ['number', 'null'] }, numerator: { type: ['integer', 'null'] }, denominator: { type: 'integer' } } } },
         method: { type: 'string' }, guide: { type: 'object', properties: { on: { type: 'boolean' }, rules: { type: 'array' }, leftOut: { type: 'string' } } },
@@ -535,7 +537,7 @@ export const COMMANDS = [
       const on = await guideOn(core);
       const result = {
         asOf: now, synthetic: await isSynthetic(core), hasHistory: records.size > 0, period, months: board.months.length ? board.months : [monthOf(now, offsetMinutes)],
-        records: board.records, totals: board.totals,
+        records: board.records, totals: board.totals, clinicalMarked: board.clinicalMarked,
         byTheme: board.byTheme.map((t) => ({ ...t, themeName: THEMES[t.theme].name })), themeNotGiven: board.themeNotGiven, ratings: board.ratings, kpis,
         method: 'Counts by the date each record was received, in site local time. Counts only: a "higher than usual" flag needs a named method such as a c-chart and many months of history, and is not in this version.',
         guide: { on, rules: GUIDE_RULES, leftOut: GUIDE_LEFT_OUT }, notFor: NOT_FOR,
