@@ -111,3 +111,49 @@ export async function nightSeven(page) {
   return 'map-001';
 }
 
+
+// Crew night 15. A walk-in visit in the emergency department (fictional site): "Arrived" is one tap
+// 40 s after "Start the walk" (the clock starts there), four steps, then "Left department" one tap
+// after a 3 min 20 s wait. second: a second walk of the same list on the next day.
+export async function edWalks(page, { second = false } = {}) {
+  const tick = (s) => page.clock.fastForward(s * 1000);
+  const step = async (wait, work, input = {}) => { await tick(wait); await run(page, 'ospeli_walks_step_start', input); await tick(work); await run(page, 'ospeli_walks_step_done'); };
+  await run(page, 'ospeli_walks_start', { title: 'Walk-in visit', guidanceSeen: true, department: 'emergency' });
+  await tick(40); await run(page, 'ospeli_walks_step_start', { listStep: 1 });
+  for (const [n, wait, work] of [[2, 120, 60], [3, 300, 120], [4, 900, 300], [7, 240, 180]]) await step(wait, work, { listStep: n });
+  await tick(200); await run(page, 'ospeli_walks_step_start', { listStep: 8 });
+  await tick(5); await run(page, 'ospeli_walks_finish', { leftover: 'did-not-happen' });
+  if (second) {
+    await tick(26 * 3600);
+    await run(page, 'ospeli_walks_start', { mapId: 'map-001', guidanceSeen: true });
+    await tick(75); await run(page, 'ospeli_walks_step_start'); // Arrived: one tap
+    for (const [wait, work] of [[60, 60], [600, 100], [1200, 240], [120, 200]]) await step(wait, work);
+    await tick(90); await run(page, 'ospeli_walks_step_start'); // Left department: one tap
+    await tick(5); await run(page, 'ospeli_walks_finish');
+  }
+  return 'map-001';
+}
+
+// Crew night 15, Before and after: three imaging walks on the department's list with "Report signed"
+// after the visit. Walk 2 stopped after the scan (left out of the totals); a change marked after walk 2.
+export async function compareAfterVisit(page) {
+  const tick = (s) => page.clock.fastForward(s * 1000);
+  const step = async (wait, work, input = {}) => { await tick(wait); await run(page, 'ospeli_walks_step_start', input); await tick(work); await run(page, 'ospeli_walks_step_done'); };
+  const visit = [[60, 90], [240, 120], [90, 150], [60, 180], [300, 240], [600, 900], [60, 300], [30, 30]];
+  await run(page, 'ospeli_walks_start', { title: 'Outpatient CT', guidanceSeen: true, department: 'imaging' });
+  for (const [i, [wait, work]] of visit.entries()) await step(wait, work, { listStep: i + 1 });
+  await step(600, 120, { listStep: 9, picked: true });
+  await run(page, 'ospeli_walks_finish', { namesConfirmed: true });
+  await tick(26 * 3600);
+  await run(page, 'ospeli_walks_start', { mapId: 'map-001', guidanceSeen: true });
+  for (const [wait, work] of [[30, 60], [180, 100], [60, 120], [45, 150], [200, 240], [780, 840]]) await step(wait, work);
+  await run(page, 'ospeli_walks_finish');
+  await tick(26 * 3600);
+  await run(page, 'ospeli_walks_start', { mapId: 'map-001', guidanceSeen: true });
+  for (const [i, [wait, work]] of visit.entries()) await step(i === 5 ? 240 : wait, work, { listStep: i + 1 });
+  await step(900, 120, { listStep: 9 });
+  await run(page, 'ospeli_walks_finish');
+  const m = await run(page, 'ospeli_maps_get', { mapId: 'map-001' });
+  await run(page, 'ospeli_maps_change_set', { mapId: 'map-001', afterWalk: 2, expectedRevision: m.revision });
+  return 'map-001';
+}

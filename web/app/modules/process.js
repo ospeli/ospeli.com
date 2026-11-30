@@ -213,8 +213,13 @@ export async function render(el, ctx) {
     const againAny = !!(records && againLines(m.today.steps, records));
     const namesAny = !!(records && sourceLine(m.today.steps, records, m.walk?.department || null));
     const night6Notes = () => [
+      momentWords ? h('li', { 'data-test': 'read-moment' }, momentWords) : null,
       againAny ? h('li', { 'data-test': 'read-again' }, 'Done again: a step timed a second time on the same visit. Its hands-on time after the first time is part of the hands-on above. The walk does not say why; ask the people who did it.') : null,
       namesAny ? h('li', { 'data-test': 'read-names' }, '“From the list”: the step the department\'s example list offered next, kept without the person walking choosing it. The role comes with the list step in the same way. Check those names and roles in Edit map.') : null];
+    // Moments (Builder, 29 Nov): one tap, no hands-on time. Said once in "How to read this" (crew night 15).
+    const momentAny = !!(records && records.some((r) => r.steps.some((x) => x.moment))) || m.today.steps.some((x) => x.moment);
+    const clockAny = !!(records && records.some((r) => r.steps[0]?.moment && !(r.steps[0].waitSec > 0)));
+    const momentWords = momentAny ? `A moment, such as “Arrived” or “Left department”, is one tap: it has no hands-on time, only the wait before it.${clockAny ? ' Where a walk began with the patient arriving, the clock started at that tap, so that row has no wait.' : ''}` : null;
     const againEl = () => (againLine ? h('p', { class: 'wa-line', 'data-test': 'result-again' }, againLine) : null);
     spansOf = rangeView && records && records.length === rg.walks.length ? stepSpans(m.today.steps, records, rg.walks.map((w) => w.usable !== false)) : null;
     const dept = walked && m.walk.department ? departmentById(m.walk.department)?.name || null : null;
@@ -487,7 +492,7 @@ export async function render(el, ctx) {
         headLines: [m.title, `${multi ? `${rg.count} walks` : 'Measured on one walk'}${dept ? ` · ${dept}` : ''} · ${dates}`],
         headline: textOf('[data-test="walk-longest"]') || textOf('[data-test="walk-clock"]'),
         totals: [...panel.querySelectorAll('.walk-answer .wa-big, .walk-answer .wa-line')].map((p) => p.textContent.replace(/\s+/g, ' ').trim()),
-        read: 'Times are whole minutes from the taps on one phone. Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. Waiting is not always waste. No average is given.' });
+        read: `Times are whole minutes from the taps on one phone. Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. Waiting is not always waste. No average is given.${momentWords ? ` ${momentWords}` : ''}` });
       const synthetic = (await core.getMeta('synthetic', null)) === true;
       // After one walk the next thing to do is walk the next patient, so on a phone's first screen the
       // button comes before the bar (#179 item 4). With two or more walks the bars come first.

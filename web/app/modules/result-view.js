@@ -4,7 +4,7 @@
 // own records; every typed name goes on screen as text, never as HTML.
 import { h } from './ui.js';
 import { minWords, NO_LONG_WAIT, waitWords, atLeastWait, walkWaitWords } from './result-words.js';
-import { walkItems, longestPositions, resultTable, cellWords, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine } from './result-data.js';
+import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, rowCellWords, CLOCK_START } from './result-data.js';
 import { waitReasonText } from '../core/walk.js';
 
 export const PHONE_COLUMNS = 3;
@@ -90,6 +90,11 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     againAll: records.length > 1 ? againLines(list, records) : null };
 }
 
+// The moments on a walk's bar, in words for a screen reader: " Moments: Arrived (the clock started here), Left department."
+function momentWords(items) {
+  const ms = items.filter((x) => x.moment && !x.workSec);
+  return ms.length ? ` ${ms.length === 1 ? 'Moment' : 'Moments'}: ${ms.map((x) => `${x.name}${x.clockStart ? ` (${CLOCK_START.toLowerCase()})` : ''}`).join(', ')}.` : '';
+}
 // One bar per walk, on one shared scale (the longest walk is the full width). Inside a bar each
 // step is its wait (striped) then its hands-on time (solid), in the order they happened, with a
 // thin gap between steps. The longest wait is outlined, and said in words under the bar.
@@ -110,7 +115,7 @@ export function barsCard(model, change = null, read = null) {
       const total = w.elapsed || 1;
       const width = Math.max(8, (100 * w.elapsed) / max);
       const bar = h('div', { class: 'rbar', role: 'img', style: `width:${width}%`, 'data-test': 'bar-walk', 'data-sec': String(w.elapsed),
-        'aria-label': `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ', after the change' : ', before the change') : ''}: ${w.waitWords} waiting and ${minWords(w.work)} hands-on, over ${w.items.length} ${w.items.length === 1 ? 'step' : 'steps'}.${w.notSeen ? ` ${minWords(w.notSeen)} more was not seen.` : ''} ${w.longest}.${w.again ? ` ${w.again}` : ''} The numbers are the step numbers in the table.` });
+        'aria-label': `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ', after the change' : ', before the change') : ''}: ${w.waitWords} waiting and ${minWords(w.work)} hands-on, over ${w.items.length} ${w.items.length === 1 ? 'step' : 'steps'}.${momentWords(w.items)}${w.notSeen ? ` ${minWords(w.notSeen)} more was not seen.` : ''} ${w.longest}.${w.again ? ` ${w.again}` : ''} The numbers are the step numbers in the table.` });
       const nums = h('div', { class: 'rnums', 'aria-hidden': 'true', style: `width:${width}%` });
       let at = 0;
       w.items.forEach((x, k) => {
@@ -127,6 +132,12 @@ export function barsCard(model, change = null, read = null) {
         parts.forEach(([cls, sec, isHot, isAgain], j) => bar.append(h('i', { class: `${cls}${isHot ? ' is-longest' : ''}${k && !j ? ' gap' : ''}`, style: `width:${(100 * sec) / total}%${isAgain ? `;${AGAIN_STYLE}` : ''}`,
           'data-step': x.stepId || `off:${x.name}`, ...(isHot ? { 'data-longest': 'true' } : {}), ...(isAgain ? { 'data-again': 'true' } : {}) })));
         at += wide;
+        // A moment (crew night 15): one tap with no hands-on, so a mark of no width where it happened,
+        // named in its title and in the bar's words; never a hands-on part.
+        if (x.moment && !x.workSec) {
+          const edge = at <= 0 ? ' m-start' : at >= total ? ' m-end' : '';
+          bar.append(h('i', { class: `m${edge}`, 'data-test': 'bar-moment', 'data-moment': 'true', 'data-step': x.stepId || `off:${x.name}`, title: x.clockStart ? `${x.name}: ${CLOCK_START.toLowerCase()}` : `${x.name}: a moment` }));
+        }
       });
       const row = h('div', { class: 'bar-row' },
         h('span', { class: 'bar-label' }, `Walk ${w.n} · ${w.when} · ${minWords(w.elapsed)}${w.note}`), bar, nums,
@@ -141,6 +152,7 @@ export function barsCard(model, change = null, read = null) {
       key('w', 'Waiting'), any((x) => x.planned && x.waitSec) ? key('p', 'Planned or required wait') : null, key('k', 'Hands-on'),
       any((x) => (x.marked || x.again) && x.workSec) ? h('span', { class: 'key' }, h('span', { class: 'rsw', style: AGAIN_STYLE }), 'Done again') : null,
       any((x) => x.waitNotSeenSec || x.workNotSeenSec) ? key('n', 'Not seen') : null, key('w is-longest', 'Longest wait'),
+      any((x) => x.moment && !x.workSec) ? h('span', { class: 'key', 'data-test': 'key-moment' }, h('span', { class: 'rsw m' }), 'Moment, one tap') : null,
       h('span', { class: 'key' }, h('span', { class: 'rnum-key', 'aria-hidden': 'true' }, '1'), 'Step number, + not on the list')),
     // "Mark a change" (or the mark already made, with "Remove the mark") at the foot of the bars it
     // splits (#189 night 5 item 3), in one row with "How to read this".
@@ -290,9 +302,9 @@ export function extrasCard(model) {
 
 const localDate = (iso) => { const d = new Date(iso); const two = (n) => String(n).padStart(2, '0'); return Number.isNaN(+d) ? '' : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 
-// A step after the visit is not a wait before a step: its cell says how long after the visit it
-// started and what it took, never "wait" (Domain lead, 28 Nov). Done more than once: the usual words.
-const cellOfRow = (r, c) => (r.afterVisit && r.kind !== 'extra' && c.status === 'timed' && !(c.times > 1) ? `${minWords(c.waitSec)} after the visit · took ${minWords(c.workSec)}` : cellWords(c));
+// A step after the visit, a moment and the tap that started the clock: result-data.js rowCellWords,
+// the same words in the table, Copy as text and on paper.
+const cellOfRow = rowCellWords;
 // The actions row: "Walk the next patient" first, then Print, Copy as text, Download CSV, and
 // Share where the browser has it. text(): the plain-text summary, made when it is asked for.
 export function actionsRow({ ctx, model, list, records, department, again, text }) {
@@ -334,7 +346,7 @@ export function summaryOf({ model, headLines, headline, totals, read }) {
     head: headLines, headline, totals, count: model.walks.length,
     walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${minWords(w.elapsed)} start to finish${w.note} · waiting ${w.waitWords} · hands-on ${minWords(w.work)}${w.notSeen ? ` · ${minWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}`),
     columns: model.walks.map((w) => `walk ${w.n}`),
-    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${r.role}, not on the list)` : `${r.order}. ${r.name} (${r.role}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, cells: r.cells.map((c) => cellOfRow(r, c)) })),
+    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${r.role}, not on the list${r.moment ? ', a moment' : ''})` : `${r.order}. ${r.name} (${r.role}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, cells: r.cells.map((c) => cellOfRow(r, c)) })),
     read,
     notes: [model.againAll, model.namesFrom, model.namesChecked],
     compare: compareLines(model),
