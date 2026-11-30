@@ -670,7 +670,7 @@
   "kpis": [
    {
     "name": "Laboratory turnaround time",
-    "definition": "Minutes between \"Received at lab\" and \"Result released\", for requests whose result was released in the period, shown for each test group with urgent and routine apart (urgency as set by the requester): the median, and the time 9 in 10 were released within (90th percentile, nearest rank), each with how many results. Received is the tap at specimen reception; released is the time the lab released the result. There is no headline figure: one figure over every test group and urgency moves when the mix of tests changes, not when the service does. Where one is shown, it is labelled as all test groups and urgencies together, leaves out blood culture, and is not comparable between weeks. Blood culture is reported over days (a first report, then a final one): its row is the time of the first release recorded, never part of a figure across test groups.",
+    "definition": "Minutes between \"Received at lab\" and \"Result released\", for requests whose result was released in the period, shown for each test group with urgent and routine apart (urgency as set by the requester): the median, and the time 9 in 10 were released within (90th percentile, nearest rank), each with how many results. Received is the tap at specimen reception; released is the time the lab released the result. There is no headline figure: one figure over every test group and urgency moves when the mix of tests changes, not when the service does. Where one is shown, it is labelled as all test groups and urgencies together, leaves out blood culture, and is not comparable between weeks. Blood culture is reported over days (a first report, then a final one): its row is the time of the first release recorded, never part of a figure across test groups. Beside it, the two steps before the lab, from the times already recorded, for specimens received at the lab in the period, urgent and routine apart, with the same median and 9 in 10 within and no target: \"Request to collected\" (request made to specimen collected) and \"Collected to received at lab\". A clinician's clock starts at the request, the lab's at receipt; there is no single agreed definition (Pati HP, Singh G. Indian J Hematol Blood Transfus 2014;30(2):109-14, PMID 24839360, doi:10.1007/s12288-012-0214-3). Specimens received with no collection time are left out of both steps and counted; a collection timed before its request or after its receipt is left out and counted as out of order.",
     "kind": "time",
     "numerator": "Requests with a result released in the period that were received at the lab first.",
     "denominator": "None (a median and a percentile, each shown with n).",
@@ -694,7 +694,7 @@
    },
    {
     "name": "Specimen rejection rate",
-    "definition": "Specimens rejected, divided by specimens that reached the lab (received plus rejected) in the period, by reason and by source area. A specimen rejected after it was received (for example found by a scientist) counts as rejected, not received. A recollection is a new specimen and counts once on its own.",
+    "definition": "Specimens rejected, divided by specimens that reached the lab (received plus rejected) in the period, by reason and by source area, and in two parts over the same specimens: \"sample quality\" (the sample itself: wrong container, too little, clotted, haemolysed, leaked, too old, not sent as required) and \"labelling or request\" (unlabelled, label does not match, no request, duplicate). \"Other\" is in neither part; the two parts and \"Other\" make the total. Administrative events reported apart from sample faults, as in Arain 2026 (PMID 42882124, doi:10.3390/jcm15197663). A specimen rejected after it was received (for example found by a scientist) counts as rejected, not received. A recollection is a new specimen and counts once on its own.",
     "kind": "ratio",
     "numerator": "Specimens rejected in the period, at specimen reception or after receipt.",
     "denominator": "Specimens that reached the lab in the period: received plus rejected.",
@@ -819,14 +819,14 @@
   "kpis": [
    {
     "name": "Discharge medicines turnaround",
-    "definition": "For discharge requests that reached Ready in the period: the minutes from Raised to Ready on the clock, with time on hold taken out (each On hold to Resumed span), median. The headline is for requests raised inside an example working day (08:00 to 18:00 site time; example setting, not a standard); requests raised outside it are shown apart, with their own median, so an evening request for tomorrow does not stretch the figure. Shown beside it: the median time on hold of the requests that were held, the figure for each planned pick, and \"ready before the planned time: n of N\" (planned times: this morning 12:00, this afternoon 17:00, this evening 21:00, tomorrow 12:00 the next day; example settings).",
+    "definition": "For discharge requests that reached Ready in the period: the minutes from Raised to Ready on the clock, nothing taken out (what the ward and patient waited), median. The headline is for requests raised inside an example working day (08:00 to 18:00 site time; example setting, not a standard); requests raised outside it are shown apart, with their own median, so an evening request for tomorrow does not stretch the figure. Shown beside it, for the headline's requests: of which on hold (the median time on hold of the requests that were held, split into waiting for the ward and stock or supply: item not in stock or waiting for supply from another store), and as a second line the working time, Raised to Ready with time on hold taken out (each On hold to Resumed span). Also: the figure for each planned pick, and \"ready before the planned time: n of N\" (planned times: this morning 12:00, this afternoon 17:00, this evening 21:00, tomorrow 12:00 the next day; example settings). The ward's estimate uses working time plus that request's own time on hold.",
     "kind": "time",
     "numerator": "Discharge requests raised in the working day that reached Ready in the period.",
     "denominator": "None (a median, not a share).",
     "startEvent": "Raised",
     "endEvent": "Ready for collection",
     "statistic": "Median, time on hold taken out; requests raised outside the working day shown apart",
-    "exclusions": "Cancelled requests; requests not ready yet; ward and other requests.",
+    "exclusions": "Cancelled requests; requests not ready yet; ward and other requests; a request made Ready at a time before it was raised (a device clock set back), counted as clockBack.",
     "source": "Editable default (no published standard found)"
    },
    {

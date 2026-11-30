@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 import { KPIS as TRF } from '../../web/app/modules/transfers/commands.js';
@@ -63,7 +63,7 @@ test('#152 transfers 1: the agent-readable board gives both figures with the cou
   const END = '2026-11-06T18:00:00.000Z';
   let t = Date.parse(END);
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
-  await loadSyntheticHospital(core, { end: END });
+  await loadHospital(core, { end: END });
   const b = await runCommand(core, 'ospeli_transfers_board', {}, { type: 'human', role: 'transport-coordinator' });
   assert.deepEqual(validate(commandByName('ospeli_transfers_board').output, b), []);
   const k = b.kpis.find((x) => x.id === 'on-time-pickup');
@@ -96,7 +96,7 @@ test('#152 facilities 3: the overview carries the evidence beside the measures a
   const END = '2026-11-06T18:00:00.000Z';
   let t = Date.parse(END);
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
-  await loadSyntheticHospital(core, { end: END });
+  await loadHospital(core, { end: END });
   const o = await runCommand(core, 'ospeli_facilities_overview', {}, { type: 'human', role: 'facilities-manager' });
   assert.deepEqual(validate(commandByName('ospeli_facilities_overview').output, o), []);
   for (const id of GEN_IDS) assert.match(o.kpis.find((k) => k.id === id)?.evidence || '', /^Evidence: weak\./, id);
