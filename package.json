@@ -9,6 +9,6 @@
     "serve": "node scripts/serve.mjs"
   },
   "devDependencies": {
-    "axe-core": "^4.14.1"
+    "axe-core": "4.14.1"
   }
 }
