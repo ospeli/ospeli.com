@@ -74,9 +74,9 @@
     "definition": "Clinic slots used, divided by clinic slots released, for clinic sessions held in the period, after any reduction. A missed appointment counts as used: the slot could not be given to anyone else. Not the same as theatre session utilisation.",
     "kind": "ratio",
     "numerator": "Slots with a booking that kept its place (attended, missed, or arrived and left).",
-    "denominator": "Released slots of clinic sessions marked held, after reductions.",
+    "denominator": "Released slots of clinic sessions marked \"Clinic finished\", after reductions.",
     "statistic": "Share (%), per period",
-    "exclusions": "Cancelled sessions, sessions not yet marked held, and sessions not released for booking.",
+    "exclusions": "Cancelled sessions, sessions not yet marked \"Clinic finished\", and sessions not released for booking.",
     "source": "Editable default (no published standard found)"
    },
    {
@@ -108,9 +108,9 @@
     "definition": "Clinic sessions held in the period whose first patient was called no later than 15 minutes after the planned start (earlier counts as on time), divided by clinic sessions held in which anyone was called. The 15-minute window is an example setting, not a standard.",
     "kind": "ratio",
     "numerator": "Sessions held whose first \"Called in\" came within 15 minutes of the planned start, or before it.",
-    "denominator": "Clinic sessions marked held in the period with at least one patient called.",
+    "denominator": "Clinic sessions marked \"Clinic finished\" in the period with at least one patient called.",
     "statistic": "Share (%), per period",
-    "exclusions": "Sessions held in which nobody was called, and sessions held whose patients were all closed as \"Seen, no times\" with no call time (each number is shown beside it), cancelled sessions and sessions not yet marked held. A session counted late on its first recorded call, where a patient seen with no times arrived before that call, may have started on time: their number is shown beside it.",
+    "exclusions": "Sessions held in which nobody was called, and sessions held whose patients were all closed as \"Seen, no times\" with no call time (each number is shown beside it), cancelled sessions and sessions not yet marked \"Clinic finished\". A session counted late on its first recorded call, where a patient seen with no times arrived before that call, may have started on time: their number is shown beside it.",
     "source": "Editable default (no published standard found)"
    }
   ],

@@ -275,7 +275,7 @@ export function suggest(list) {
   if (blank.length) {
     out.push({ id: 'blank', kind: 'ask', title: `${blank.length} step${blank.length > 1 ? 's have' : ' has'} no times yet`,
       text: `Time ${blank.length > 1 ? 'them' : 'it'} on your next walk of the process, so the map shows where time really goes.`,
-      why: 'Steps with no waiting or hands-on time recorded.', basis: 'Local definition: a step with no time recorded.' });
+      why: 'Steps with no waiting or hands-on time recorded.', basis: 'How Ospeli works this out: a step with no time recorded.' });
   }
   out.push({ id: 'questions', kind: 'ask', title: 'Questions to ask on your next walk',
     text: 'Who decides each step is done? What tells the next person to start? Where does the patient or item sit while it waits? Which step would you remove first, and what would stop you?',

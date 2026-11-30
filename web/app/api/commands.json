@@ -27079,13 +27079,51 @@
                   ],
                   "description": "Arrived, called or finished: minutes the patient arrived after the booked time (0 when early or on time); null before arrival. About the patient's arrival, not the clinic running late."
                 },
+                "undone": {
+                  "type": "array",
+                  "description": "Each step a person undid as marked by mistake, oldest first: the step (arrived, called or no-show), its time and the undo's time at the site (HH:MM), the role that undid it, and the reason picked. The wrong step and the undo both stay in the log.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "step",
+                      "clock",
+                      "byRole"
+                    ],
+                    "properties": {
+                      "step": {
+                        "type": "string"
+                      },
+                      "stepClock": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "clock": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "byRole": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
                 "noTimes": {
                   "type": "boolean",
                   "description": "true: closed as \"Seen, no times\": seen, but the call and finish were not tapped, so there is no call or finish time."
                 },
                 "mayUndo": {
                   "type": "boolean",
-                  "description": "true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet marked held."
+                  "description": "true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet finished (session state held)."
                 },
                 "late": {
                   "type": "boolean",

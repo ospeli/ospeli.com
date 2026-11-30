@@ -131,6 +131,9 @@ test('the clinic receptionist\'s first five minutes on a 390 px touch screen: op
   const undone = await page.evaluate(async (s) => (await window.ospeli.core.events({ subject: s })).map((e) => [e.type, e.actorRole, e.data?.undo ?? null]), hereId);
   assert.deepEqual(undone.slice(-2), [['appointment.arrived', 'clinic-receptionist', null], ['appointment.step-undone', 'clinic-receptionist', 'arrived']]);
   assert.equal(await page.locator(`[data-appointment="${hereId}"] [data-step="arrived"]`).count(), 1, 'Arrived can be marked again');
+  // #146: the row says which step was undone, when, and by which role.
+  assert.match(await page.locator(`[data-appointment="${hereId}"] [data-test="undone-steps"]`).textContent(), /^Arrived \d\d:\d\d, undone \d\d:\d\d by Clinic receptionist\.$/);
+  assert.ok(await page.evaluate((s) => parseFloat(getComputedStyle(document.querySelector(`[data-appointment="${s}"] [data-test="undone-steps"]`)).fontSize) >= 15, hereId), 'the undone line is at least 15 px');
   assert.ok(await page.locator(`[data-appointment="${hereId}"] [data-step="arrived"]`).isDisabled(), 'but not in the first moments after the undo, so a second tap cannot redo it');
   assert.match(await page.locator(`[data-appointment="${hereId}"] [data-step="arrived"]`).textContent(), /^Arrived \(wait \d s\)$/);
   // An early arrival's long wait is shown with the booked time; the colour follows the time past it.
@@ -485,7 +488,7 @@ test('the booking clerk\'s mistakes can be put right, and a booked row stays in 
   await context.close();
 });
 
-test('after a clinic\'s end the manager closes each open appointment with the shared commands, and only then is "Mark the clinic as held" offered', async () => {
+test('after a clinic\'s end the manager closes each open appointment with the shared commands, and only then is "Finish clinic" offered', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '' });
   await openAs(page, 'outpatient-manager');
   await page.waitForSelector('[data-test="clinics"]');
@@ -529,8 +532,11 @@ test('after a clinic\'s end the manager closes each open appointment with the sh
     assert.equal(await writes(), n0 + 1, `the second tap after closing ${id} wrote nothing`);
   }
   assert.equal(await gm().locator('[data-test="closed-here"]').count(), closedHere, 'every row closed here is still shown, greyed');
+  assert.match(await gm().locator('[data-test="close-out"]').textContent(), /All closed: the clinic can be finished\./);
+  assert.equal(await gm().locator('[data-test="mark-held"]').textContent(), 'Finish clinic', '#146: the action says "Finish clinic"');
   await gm().locator('[data-test="mark-held"]').tap();
   await page.waitForSelector('[data-test="clinics"] > li[data-service="general-medicine"][data-state="held"]');
+  assert.equal(await gm().locator('.cl-sst').textContent(), 'Clinic finished', '#146: the state reads "Clinic finished"; the id stays held');
   assert.match(await gm().locator('[data-test="day-sum"]').textContent(), /^Used (\d+).*\+ empty (\d+) = (\d+) offered/);
   const [, u, e, o] = (await gm().locator('[data-test="day-sum"]').textContent()).match(/^Used (\d+).*\+ empty (\d+) = (\d+) offered/);
   assert.equal(+u + +e, +o, 'the figures add up');
