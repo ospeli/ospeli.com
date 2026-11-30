@@ -572,6 +572,24 @@ async function pendingProposal(core, id) {
   return p;
 }
 const mayDecide = (p, role) => !!commandByName(p.command)?.roles.includes(role);
+// Could the agent no longer propose this because it is for people only? Either the whole command
+// (agents: false) or the step it asks for (the command's own check says so with detail.peopleOnly).
+// Any other answer from that check is left to the run itself, which tells the person in its own words.
+async function nowPeopleOnly(core, p) {
+  const cmd = commandByName(p.command);
+  if (!cmd) return false;
+  if (cmd.agents === false) return true;
+  if (!cmd.precheck) return false;
+  try {
+    const listed = (await agentList(core)).find((r) => agentKey(r.name) === agentKey(p.agent));
+    const access = await agentAccess(core);
+    const wards = new Set((listed?.wards || []).filter((id) => access.wards?.[id] === true));
+    await cmd.precheck(core, p.input, { actor: { type: 'agent', role: p.role, agent: p.agent }, wards });
+  } catch (err) {
+    return err instanceof CommandError && err.code === 'forbidden' && err.detail?.peopleOnly === true;
+  }
+  return false;
+}
 
 // Agent proposals (issue #17, backlog A4): people see what agents asked for, and accept or decline.
 COMMAND_LIST.push(
@@ -603,6 +621,13 @@ COMMAND_LIST.push(
     async run(core, input, { actor }) {
       const p = await pendingProposal(core, input.id);
       if (!mayDecide(p, actor.role)) throw new CommandError('forbidden', `${roleById(actor.role).name} cannot run ${p.command}.`);
+      // Today's rule holds for a proposal queued under yesterday's: when the command, or the step
+      // it asks for, has since become people only, the proposal is out of date and nothing runs.
+      // Otherwise one tap on Accept would record an agent's audit, or its "close", as the person's own.
+      if (await nowPeopleOnly(core, p)) {
+        const message = 'This is now for people only, so an agent\'s proposal for it is out of date. Nothing was changed. If it should be done, do it yourself on screen.';
+        return { status: 'expired', proposal: await core.decideProposal(p.id, actor, { status: 'expired', reason: message, command: p.command }), message };
+      }
       await core.decideProposal(p.id, actor, { status: 'accepting', command: p.command });
       const args = { ...p.input };
       if (p.seenState && commandByName(p.command).input.properties.expectedState && !args.expectedState) args.expectedState = p.seenState;
