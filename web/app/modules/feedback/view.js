@@ -258,10 +258,24 @@ async function quickScreen(box, ctx, { opt }) {
       h('p', { class: 'fb-hint' }, 'Counts of what was recorded, not a score of the service or of anyone in it.'));
   }
   setKids(box, h('div', { class: 'fb-quick' }, form, h('div', { class: 'fb-side' }, handover, nums)), card.el);
+  // A reload while the card was out keeps the card (#122). The page is drawn off screen and put in
+  // place by the shell, so the card opens on the first frame it is on the page, before it is shown.
+  let frames = 0; // at most about ten seconds of frames, in case the page is never put in place
+  const reopen = () => { if (!handedOver.get()) return; if (card.el.isConnected) card.open(); else if (++frames < 600) requestAnimationFrame(reopen); };
+  reopen();
   await numbers();
   return { refresh: numbers, cleanup: () => card.close() };
 }
 const serviceNames = (opt) => new Map(opt.services.map((s) => [s.id, s.name]));
+
+// A reload (pull down to refresh, the reload button) drew the staff screen with the card gone (#122).
+// So "the card is handed over" is kept for this browser tab only, and only until the card closes
+// through its own way out. It is a screen setting, not a record: no feedback is kept in it.
+const HANDED_KEY = 'ospeli-feedback-card-out';
+const handedOver = {
+  get: () => { try { return sessionStorage.getItem(HANDED_KEY) === '1'; } catch { return false; } },
+  set: (on) => { try { if (on) sessionStorage.setItem(HANDED_KEY, '1'); else sessionStorage.removeItem(HANDED_KEY); } catch { /* blocked: a reload shows the staff screen, as NOT_A_LOCK says */ } },
+};
 
 // The hand-over feedback card: a full-screen dialog on a staff device. Not a security boundary.
 function feedbackCard(ctx, opt, serviceOf) {
@@ -385,12 +399,14 @@ function feedbackCard(ctx, opt, serviceOf) {
   }
   function open() {
     fresh(); draw();
-    if (!dlg.open) { dlg.showModal(); history.pushState({ fbCard: true }, ''); window.addEventListener('popstate', onBack); }
+    handedOver.set(true);
+    if (!dlg.open) { dlg.showModal(); if (!history.state?.fbCard) history.pushState({ fbCard: true }, ''); window.addEventListener('popstate', onBack); }
     dlg.querySelector('[data-face="1"]')?.focus();
   }
   function close() {
     clearTimeout(timer);
     window.removeEventListener('popstate', onBack);
+    handedOver.set(false);
     if (dlg.open) { leavingProperly = true; dlg.close(); }
     if (history.state?.fbCard) history.back(); // the entry the card added; the address does not change
     fresh();
