@@ -165,9 +165,20 @@ for (const dept of ['emergency', 'imaging']) {
     for (const h of ['#/stores', '#/engineering']) {
       await go(page, h);
       await page.waitForTimeout(300);
-      const wide = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, over: [...document.querySelectorAll('#main *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.table-wrap, .lanes')).map((e) => e.className).slice(0, 3) }));
+      // Since #113 (30 Nov) the Stores screens are one row of tabs that scrolls sideways on a phone, as a
+      // table or the lanes do. A tab further along that row is not a page that scrolls sideways, so the
+      // row is left out here and held to its own rule below: the row itself fits the screen, it can be
+      // scrolled, and the tab of the screen being shown is in sight (security and audit run, 30 Nov:
+      // the pipeline went red on this test after fix/113-3 was merged).
+      const wide = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, over: [...document.querySelectorAll('#main *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.table-wrap, .lanes, .sto-tabs')).map((e) => e.className).slice(0, 3) }));
       assert.ok(wide.sw <= 360, `${h}: page ${wide.sw} px wide (${wide.over})`);
       assert.deepEqual(wide.over, [], h);
+      const row = await page.evaluate(() => {
+        const t = document.querySelector('#main .sto-tabs'); if (!t) return null;
+        const r = t.getBoundingClientRect(); const cur = t.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+        return { fits: r.left >= -1 && r.right <= innerWidth + 1, scrolls: t.scrollWidth <= t.clientWidth || ['auto', 'scroll'].includes(getComputedStyle(t).overflowX), current: !cur || (cur.left >= r.left - 1 && cur.right <= r.right + 1) };
+      });
+      if (h === '#/stores') assert.deepEqual(row, { fits: true, scrolls: true, current: true }, 'the Stores tab row fits the screen, scrolls, and shows this screen\'s tab');
     }
     assert.deepEqual(errors, []);
     await context.close();
