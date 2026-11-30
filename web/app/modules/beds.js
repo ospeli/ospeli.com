@@ -14,7 +14,7 @@ const ACTION_BY_COMMAND = Object.fromEntries(Object.entries(ACTION_COMMANDS).map
 
 const canDo = (role, action) => commandByName(ACTION_COMMANDS[action])?.roles.includes(role);
 
-const BOARD_KPIS = ['occupancy', 'bed-turnaround', 'decision-to-bed', 'discharges-before-noon'];
+const BOARD_KPIS = ['occupancy', 'bed-turnaround', 'decision-to-bed', 'patient-hours-waiting-bed'];
 const FILTERS = [
   ['all', 'All beds', () => true],
   ['available', 'Available', (b) => b.state === 'available'],

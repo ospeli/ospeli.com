@@ -6,13 +6,26 @@ let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
-for (const width of [390, 1280]) {
+for (const width of [360, 390, 1280]) {
   test(`KPI tiles show their definition on tap at ${width}px`, async () => {
     const { context, page, errors } = await openPage(env, { width, clock: '2026-11-10T10:00:00Z' });
     const tiles = page.locator('button.kpi');
     assert.equal(await tiles.count(), 7);
-    // Ward nurse owns "discharges before noon", so it comes first.
-    assert.equal(await tiles.first().getAttribute('data-kpi'), 'discharges-before-noon');
+    // Issue #32 (behaviour change): "Discharges before noon" is no longer a headline tile. The ward
+    // nurse owned it and now owns no KPI, so the tiles keep the library's order. Patient-hours waiting
+    // for a bed takes its place; discharge timing is a diagnostic, kept in ospeli_kpi_list, not a tile.
+    assert.equal(await page.locator('button[data-kpi="discharges-before-noon"], button[data-kpi="discharge-timing"]').count(), 0);
+    const ph = page.locator('button[data-kpi="patient-hours-waiting-bed"]');
+    assert.equal(await ph.count(), 1);
+    assert.match(await ph.locator('.kpi-value').textContent(), /^\d+ h$/);
+    assert.doesNotMatch(await ph.locator('.kpi-target').textContent(), /Off target|On target/, 'no default target');
+    const phBox = await ph.boundingBox();
+    assert.ok(phBox.x >= 0 && phBox.x + phBox.width <= width && phBox.height >= 44, 'the tile fits and is a 44 px target');
+    await ph.click();
+    const phText = await page.locator('dialog[open]').textContent();
+    assert.match(phText, /90th percentile/);
+    assert.match(phText, /Still waiting at the end/);
+    await page.keyboard.press('Escape');
     await page.click('button[data-kpi="occupancy"]');
     const dlg = page.locator('dialog[open]');
     await dlg.waitFor();
@@ -28,6 +41,15 @@ for (const width of [390, 1280]) {
     await context.close();
   });
 }
+
+test('#32: the bed board shows patient-hours waiting, not discharges before noon', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, clock: '2026-11-10T10:00:00Z' });
+  await page.evaluate(() => { location.hash = '#/beds'; });
+  await page.waitForSelector('button.kpi[data-kpi="patient-hours-waiting-bed"]');
+  assert.equal(await page.locator('button.kpi[data-kpi="discharges-before-noon"], button.kpi[data-kpi="discharge-timing"]').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
 
 test('KPI values recompute from the event log', async () => {
   const { context, page } = await openPage(env, { clock: '2026-11-10T10:00:00Z' });

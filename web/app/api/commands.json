@@ -1775,11 +1775,12 @@
             "enum": [
               "occupancy",
               "alos",
-              "discharges-before-noon",
+              "patient-hours-waiting-bed",
               "decision-to-bed",
               "bed-turnaround",
               "open-work-orders",
-              "overdue-work-orders"
+              "overdue-work-orders",
+              "discharge-timing"
             ],
             "description": "The KPI id, for example occupancy. ospeli_kpi_list gives every id with its name and definition."
           },
@@ -1801,6 +1802,8 @@
           "display",
           "onTarget",
           "targetText",
+          "diagnostic",
+          "evidence",
           "definition",
           "since",
           "until",
@@ -1839,6 +1842,17 @@
             "type": "string",
             "description": "The target in words, as on the tile."
           },
+          "diagnostic": {
+            "type": "boolean",
+            "description": "true for a diagnostic (issue #32): shown to understand a pattern, never a target. Do not propose actions whose aim is to change it."
+          },
+          "evidence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How strong the evidence is for using this number as a target, where it has been weighed (for example contested); null otherwise."
+          },
           "numerator": {
             "type": [
               "number",
@@ -1856,7 +1870,31 @@
               "number",
               "null"
             ],
-            "description": "The 90th percentile, in the KPI's unit, for a time KPI shown as a median (decision-to-bed, bed-turnaround); null for the others."
+            "description": "The 90th percentile, in the KPI's unit, for a time KPI shown as a median (decision-to-bed, bed-turnaround), or of single waits for patient-hours-waiting-bed; null for the others."
+          },
+          "waiting": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "patient-hours-waiting-bed only: patients still waiting for a bed at the end of the period."
+          },
+          "overThreshold": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "patient-hours-waiting-bed only: patients who waited longer than the site's threshold; null while no threshold is set (there is no default)."
+          },
+          "byHour": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "description": "discharge-timing only: discharges in each hour of the day, 0 to 23, local time."
           },
           "since": {
             "type": "string",
@@ -1989,7 +2027,9 @@
                 "unit",
                 "display",
                 "onTarget",
-                "targetText"
+                "targetText",
+                "diagnostic",
+                "evidence"
               ],
               "properties": {
                 "id": {
@@ -2023,6 +2063,17 @@
                 "targetText": {
                   "type": "string",
                   "description": "The target in words, as on the tile."
+                },
+                "diagnostic": {
+                  "type": "boolean",
+                  "description": "true for a diagnostic (issue #32): shown to understand a pattern, never a target. Do not propose actions whose aim is to change it."
+                },
+                "evidence": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "How strong the evidence is for using this number as a target, where it has been weighed (for example contested); null otherwise."
                 },
                 "definition": {
                   "type": "object",

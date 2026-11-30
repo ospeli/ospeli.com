@@ -22,6 +22,7 @@ function definitionDialog(kpi, res, kctx) {
       res.denominator != null && res.numerator != null && kpi.unit === '%' ? h('span', { class: 'meta' }, ` (${res.numerator} of ${res.denominator})`) : null,
       res.denominator != null && res.numerator == null ? h('span', { class: 'meta' }, ` (from ${res.denominator})`) : null),
     res.p90 != null ? h('p', { class: 'kpi-dialog-p90', 'data-test': 'kpi-p90' }, `90th percentile: ${formatKpi(kpi, res.p90)}. Nine in ten were this or less.`) : null,
+    res.waiting != null ? h('p', { class: 'meta', 'data-test': 'kpi-waiting' }, `Still waiting at the end of the period: ${res.waiting}. Waiting longer than a local threshold: ${res.overThreshold ?? 'no threshold set'}.`) : null,
     h('dl', {},
       row('Counts', kpi.numerator),
       row('Out of', kpi.denominator),
@@ -36,8 +37,9 @@ function definitionDialog(kpi, res, kctx) {
   return dlg;
 }
 
+// A diagnostic (issue #32) is never a tile: it has no target and is read in ospeli_kpi_list.
 export function kpiTiles(ids, kctx) {
-  const tiles = ids.map(kpiById).filter(Boolean).map((kpi) => {
+  const tiles = ids.map(kpiById).filter((k) => k && !k.diagnostic).map((kpi) => {
     const res = computeKpi(kpi.id, kctx.events, kctx.opts);
     const ok = meetsTarget(kpi, res.value);
     const dlg = definitionDialog(kpi, res, kctx);
