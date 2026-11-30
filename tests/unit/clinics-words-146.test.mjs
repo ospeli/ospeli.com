@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 import { suggest } from '../../web/app/core/processmap.js';
@@ -47,7 +47,7 @@ function log() {
 async function site() {
   let t = Date.parse(NOW);
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
-  await loadSyntheticHospital(core, { end: NOW, modules: false });
+  await loadHospital(core, { end: NOW, modules: false });
   await core.appendEvents(log(), 'system', 'hand-built clinic history');
   return (name, input, role) => runCommand(core, name, input, { type: 'human', role });
 }
