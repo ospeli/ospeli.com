@@ -40,8 +40,9 @@ function laterBox(items) {
 
 // A turnaround row: "9 in 10 within" needs 10 results or more (#207 item 2). Below that the
 // nearest-rank 90th percentile is the longest time, so it is called that; one result is just its time.
-const tatLine = (x) => x.n >= 10 ? `${mins(x.median)}; 9 in 10 within ${mins(x.p90)} (${x.n} results)`
-  : x.n > 1 ? `${mins(x.median)}; longest ${mins(x.p90)} (${x.n} results)` : `${mins(x.median)} (1 result)`;
+// The steps before the lab use the same rule, counted in specimens (#206 item 1).
+const tatLine = (x, one = 'result') => x.n >= 10 ? `${mins(x.median)}; 9 in 10 within ${mins(x.p90)} (${x.n} ${one}s)`
+  : x.n > 1 ? `${mins(x.median)}; longest ${mins(x.p90)} (${x.n} ${one}s)` : `${mins(x.median)} (1 ${one})`;
 
 export async function render(el, ctx) {
   await moduleStyle('diagnostics');
@@ -531,17 +532,27 @@ export async function render(el, ctx) {
       h('div', { class: 'dx-kpis' },
         h('div', { class: 'card dx-kpi', 'data-kpi': tat.id, 'data-n': String(tat.n) },
           h('p', { class: 'dx-kpi-name' }, `${tat.name}, by test group`),
-          h('p', { class: 'meta' }, 'From received at lab to result released. Urgent and routine apart (urgency as set by the requester). Middle time (median); "9 in 10 within" is the 90th percentile; under 10 results, the longest is shown instead.'),
+          h('p', { class: 'meta' }, 'Urgent and routine apart (urgency as set by the requester). Middle time (median); "9 in 10 within" is the 90th percentile; under 10 results, the longest is shown instead. No target: track the trend.'),
+          h('p', { class: 'dx-sub', 'data-test': 'tat-in-lab' }, tat.inLabName),
           tat.byGroup.length ? h('ul', { class: 'dx-tat', 'data-test': 'tat-by-group' }, tat.byGroup.map((g) => h('li', { 'data-group': g.testGroup },
             h('p', { class: 'dx-tat-name' }, g.name, g.note ? h('span', { class: 'meta' }, ` (${g.note})`) : null),
             ['urgent', 'routine'].map((u) => h('p', { 'data-urgency': u }, h('b', {}, `${u === 'urgent' ? 'Urgent' : 'Routine'}: `),
               g[u].n ? tatLine(g[u]) : 'no results'))))) : h('p', { class: 'dx-empty' }, 'No result released in the period.'),
+          tat.beforeLab ? h('div', { 'data-test': 'tat-before-lab' },
+            h('p', { class: 'dx-sub' }, 'Before the lab'),
+            h('ul', { class: 'dx-tat' }, tat.beforeLab.legs.map((x) => h('li', { 'data-leg': x.id },
+              h('p', { class: 'dx-tat-name' }, x.name),
+              ['urgent', 'routine'].map((u) => h('p', { 'data-urgency': u }, h('b', {}, `${u === 'urgent' ? 'Urgent' : 'Routine'}: `), x[u].n ? tatLine(x[u], 'specimen') : 'no specimens'))))),
+            h('p', { class: 'meta', 'data-test': 'tat-before-left-out' }, `Specimens received at the lab in the period. Left out: ${tat.beforeLab.noCollection} received with no collection time${tat.beforeLab.outOfOrder ? `; ${tat.beforeLab.outOfOrder} with times out of order` : ''}.`)) : null,
           tat.blended?.n ? h('p', { class: 'meta', 'data-test': 'tat-blended' }, `${tat.blended.label} Middle time ${mins(tat.blended.median)} (${tat.blended.n} results).`) : null,
           def(tat)),
         h('div', { class: 'card dx-kpi', 'data-kpi': rej.id, 'data-value': rej.value == null ? '' : String(rej.value), 'data-n': `${rej.numerator}/${rej.denominator}` },
           h('p', { class: 'dx-kpi-name' }, rej.name),
           h('p', { class: 'dx-kpi-value' }, pct(rej.value)),
           h('p', { class: 'meta' }, `${rej.numerator} rejected of ${rej.denominator} specimens that reached the lab (received plus rejected).`),
+          rej.byPart?.length ? [h('p', { class: 'dx-sub' }, 'In two parts'), h('ul', { class: 'dx-rows', 'data-test': 'rej-by-part' }, rej.byPart.map((x) => h('li', { 'data-part': x.group },
+            h('b', {}, x.name), `: ${pct(x.value)} (${x.rejected} of ${x.reached})`))),
+            h('p', { class: 'meta' }, `The two parts and "Other" (${rej.other}) make the total.`)] : null,
           rej.byArea.length ? [h('p', { class: 'dx-sub' }, 'By area'), h('ul', { class: 'dx-rows', 'data-test': 'rej-by-area' }, rej.byArea.map((a) => h('li', { 'data-source': a.sourceId },
             h('b', {}, a.name), `: ${a.rejected} of ${a.reached}${a.value == null ? ' (too few for a percentage)' : `, ${pct(a.value)}`}`)))] : null,
           rej.byReason.length ? [h('p', { class: 'dx-sub' }, 'By reason'), h('ul', { class: 'dx-rows', 'data-test': 'rej-by-reason' }, rej.byReason.map((x) => h('li', { 'data-reason': x.reason }, `${x.name}: ${x.count}`)))] : null,

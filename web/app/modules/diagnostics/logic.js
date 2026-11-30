@@ -40,6 +40,14 @@ export const REJECT_REASONS = {
   duplicate: 'Duplicate',
   other: 'Other',
 };
+// Each reason's group, so the rate can be read in two parts (Expert panel, 29 Nov, #206 item 2): a fault
+// in the sample itself, or in its label or paperwork. "Other" is in neither and shown on its own.
+// Code config, not stored data: a rejection stores only its reason.
+export const REJECT_GROUPS = { quality: 'Sample quality', labelling: 'Labelling or request' };
+export const REJECT_GROUP = {
+  unlabelled: 'labelling', 'label-mismatch': 'labelling', 'wrong-container': 'quality', 'too-little': 'quality', clotted: 'quality',
+  haemolysed: 'quality', leaked: 'quality', 'too-old': 'quality', 'not-sent-as-required': 'quality', 'no-request': 'labelling', duplicate: 'labelling', other: null,
+};
 export const REJECT_HEADING = 'By your lab\'s acceptance criteria';
 export const CANCEL_REASONS = {
   'not-needed': 'No longer needed',
@@ -279,18 +287,43 @@ export function labTurnaround(reqs, { since, until, testGroup = null, urgency = 
   return { value: round(median(mins)), median: round(median(mins)), p90: round(percentile(mins, 0.9)), n: mins.length, numerator: null, denominator: null };
 }
 
+// Before the lab (Expert panel, 29 Nov, #206 item 1): the requester's clock starts at the request,
+// the lab's at receipt. From the times already stored: request made -> collected, and collected ->
+// received at lab, for specimens received at the lab in the period (the same specimens for both),
+// urgent and routine apart. A specimen rejected at reception was never received and is not in it.
+// No collection time: left out and counted. A collection timed before its request (backdated) or
+// after its receipt: left out of that step and counted as out of order, never a negative time.
+export function beforeLab(reqs, { since, until } = {}) {
+  const leg = () => ({ a: [], b: [] });
+  const by = { urgent: leg(), routine: leg() };
+  let noColl = 0; let outOfOrder = 0;
+  for (const r of reqs.values()) {
+    if (!r.receivedAt || !inPeriod(r.receivedAt, since, until) || !by[r.urgency]) continue;
+    if (!r.collectedAt) { noColl += 1; continue; }
+    const a = (ms(r.collectedAt) - ms(r.madeAt)) / MIN; const b = (ms(r.receivedAt) - ms(r.collectedAt)) / MIN;
+    if (a < 0 || b < 0) outOfOrder += 1;
+    if (a >= 0) by[r.urgency].a.push(a);
+    if (b >= 0) by[r.urgency].b.push(b);
+  }
+  const round = (x) => (x == null ? null : Math.round(x));
+  const fig = (xs) => ({ median: round(median(xs)), p90: round(percentile(xs, 0.9)), n: xs.length });
+  const out = (x) => ({ requestToCollected: fig(x.a), collectedToReceived: fig(x.b) });
+  return { urgent: out(by.urgent), routine: out(by.routine), noCollection: noColl, outOfOrder, target: null };
+}
+
 // KPI 2. Specimen rejection rate: rejected / (received + rejected), for specimens that reached the
 // lab in the period (by the time of the receipt, or of the rejection when never received). A
 // specimen rejected after receipt counts as rejected only, in the period of its receipt (#176), so
 // the rate and the missing-steps count beside it are over the same specimens.
-export function rejectionRate(reqs, { since, until, sourceId = null, reason = null } = {}) {
+// With group, only the reasons marked with that group are counted, over the same specimens (#206).
+export function rejectionRate(reqs, { since, until, sourceId = null, reason = null, group = null } = {}) {
   let rejected = 0; let reached = 0;
   for (const r of reqs.values()) {
     const at = reachedLab(r);
     if (!at || !inPeriod(at, since, until)) continue;
     if (sourceId && r.sourceId !== sourceId) continue;
     reached += 1;
-    if (r.state === 'rejected' && (!reason || r.rejectReason === reason)) rejected += 1;
+    if (r.state === 'rejected' && (!reason || r.rejectReason === reason) && (!group || REJECT_GROUP[r.rejectReason] === group)) rejected += 1;
   }
   return { value: reached ? (100 * rejected) / reached : null, numerator: rejected, denominator: reached, n: reached };
 }

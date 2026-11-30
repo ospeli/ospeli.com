@@ -24,7 +24,7 @@ import {
   TEST_GROUPS, URGENCIES, URGENCY_LABEL, REJECT_REASONS, REJECT_HEADING, CANCEL_REASONS, UNDO_REASONS, AGO_MINUTES, LATE_ENTRY_MINUTES, NOT_ARRIVED_MINUTES,
   REVIEW_COUNT, REVIEW_DAYS, MIN_AREA, UNDO_MINUTES, AGAIN_MINUTES, SCHEDULED_HOURS_PER_DAY, EXPECTED_HOURS, STAGES, RELEASED_DEFINITION, EQUIPMENT_KINDS, EQUIPMENT_STATES,
   REQUEST_ID, REQUIRED_STEPS, GUIDE_RULES, isEquipment, nextRequestId, codeParts, codeLabel, deriveRequests, isOpen, noCollection, enteredLate, minutesInStep,
-  minutesSinceCollection, deriveEquipment, groupsOff, guideOn, labTurnaround, rejectionRate, equipmentAvailability, completeness, missingSteps,
+  minutesSinceCollection, deriveEquipment, groupsOff, guideOn, labTurnaround, beforeLab, REJECT_GROUPS, REJECT_GROUP, rejectionRate, equipmentAvailability, completeness, missingSteps,
   ruleNotArrived, ruleEquipmentDown, ruleRejectionReview, localStartOfDay, clockText, localHour, whenText, OWN_ROW_GROUPS,
   isPick, reachedLab,
 } from './logic.js';
@@ -39,16 +39,17 @@ const LAB = ['lab-reception', 'lab-scientist'];
 const EQUIPMENT_ROLES = ['lab-scientist', 'radiographer', 'diagnostics-manager'];
 const MANAGER = ['diagnostics-manager'];
 
+const IN_LAB = 'In the lab: received to result released';
 const NO_TARGET = 'No target set: track the trend. A target, if a site sets one, is an example setting, not a standard.';
 export const KPIS = [
   { id: 'lab-turnaround', name: 'Laboratory turnaround time', unit: 'minutes',
-    definition: 'Minutes between "Received at lab" and "Result released", for requests whose result was released in the period, shown for each test group with urgent and routine apart (urgency as set by the requester): the median, and the time 9 in 10 were released within (90th percentile, nearest rank), each with how many results. Received is the tap at specimen reception; released is the time the lab released the result. There is no headline figure: one figure over every test group and urgency moves when the mix of tests changes, not when the service does. Where one is shown, it is labelled as all test groups and urgencies together, leaves out blood culture, and is not comparable between weeks. Blood culture is reported over days (a first report, then a final one): its row is the time of the first release recorded, never part of a figure across test groups.',
+    definition: 'Minutes between "Received at lab" and "Result released", for requests whose result was released in the period, shown for each test group with urgent and routine apart (urgency as set by the requester): the median, and the time 9 in 10 were released within (90th percentile, nearest rank), each with how many results. Received is the tap at specimen reception; released is the time the lab released the result. There is no headline figure: one figure over every test group and urgency moves when the mix of tests changes, not when the service does. Where one is shown, it is labelled as all test groups and urgencies together, leaves out blood culture, and is not comparable between weeks. Blood culture is reported over days (a first report, then a final one): its row is the time of the first release recorded, never part of a figure across test groups. Beside it, the two steps before the lab, from the times already recorded, for specimens received at the lab in the period, urgent and routine apart, with the same median and 9 in 10 within and no target: "Request to collected" (request made to specimen collected) and "Collected to received at lab". A clinician\'s clock starts at the request, the lab\'s at receipt; there is no single agreed definition (Pati HP, Singh G. Indian J Hematol Blood Transfus 2014;30(2):109-14, PMID 24839360, doi:10.1007/s12288-012-0214-3). Specimens received with no collection time are left out of both steps and counted; a collection timed before its request or after its receipt is left out and counted as out of order.',
     counts: 'Requests with a result released in the period that were received at the lab first.',
     outOf: 'None (a median and a percentile, each shown with n).',
     leavesOut: 'Rejected and cancelled requests (they never reach "Result released"); requests not released yet; releases undone. Blood culture from any figure across test groups. Data completeness and the count of requests received with no collection time are shown beside it.',
     source: 'local definition (start and end points as set out in Hawkins RC. Laboratory turnaround time. Clin Biochem Rev 2007;28(4):179-94, PMID 18392122; its suggested goal is not adopted)', target: null, targetText: NO_TARGET },
   { id: 'specimen-rejection-rate', name: 'Specimen rejection rate', unit: '%',
-    definition: 'Specimens rejected, divided by specimens that reached the lab (received plus rejected) in the period, by reason and by source area. A specimen rejected after it was received (for example found by a scientist) counts as rejected, not received. A recollection is a new specimen and counts once on its own.',
+    definition: 'Specimens rejected, divided by specimens that reached the lab (received plus rejected) in the period, by reason and by source area, and in two parts over the same specimens: "sample quality" (the sample itself: wrong container, too little, clotted, haemolysed, leaked, too old, not sent as required) and "labelling or request" (unlabelled, label does not match, no request, duplicate). "Other" is in neither part; the two parts and "Other" make the total. Administrative events reported apart from sample faults, as in Arain 2026 (PMID 42882124, doi:10.3390/jcm15197663). A specimen rejected after it was received (for example found by a scientist) counts as rejected, not received. A recollection is a new specimen and counts once on its own.',
     counts: 'Specimens rejected in the period, at specimen reception or after receipt.',
     outOf: 'Specimens that reached the lab in the period: received plus rejected.',
     leavesOut: `Specimens still on the way, cancelled requests. An area with fewer than ${MIN_AREA} specimens shows counts, not a percentage (small-number rule, an example setting).`,
@@ -369,7 +370,7 @@ async function specimenLog(core, input, wards) {
       notCollected: receptionBlocks(notCollected, info, now, notArrived),
       recent: recent.map(out), waitingResult: cutWait.items.map(out), waitingTotal: cutWait.total,
       byHour: byHour.filter((x) => x.received || x.rejected), bySource: [...bySource.values()].sort((a, b) => (b.received + b.rejected) - (a.received + a.rejected) || (a.sourceId < b.sourceId ? -1 : 1)),
-      picks: { rejectReasons: { ...REJECT_REASONS }, rejectHeading: REJECT_HEADING, undoReasons: { ...UNDO_REASONS }, undoMinutes: UNDO_MINUTES, urgencyLabel: URGENCY_LABEL, notArrivedMinutes: { ...NOT_ARRIVED_MINUTES } },
+      picks: { rejectReasons: { ...REJECT_REASONS }, rejectGroup: { ...REJECT_GROUP }, rejectGroups: { ...REJECT_GROUPS }, rejectHeading: REJECT_HEADING, undoReasons: { ...UNDO_REASONS }, undoMinutes: UNDO_MINUTES, urgencyLabel: URGENCY_LABEL, notArrivedMinutes: { ...NOT_ARRIVED_MINUTES } },
       releasedDefinition: RELEASED_DEFINITION,
     }),
     ...scopeFor(reqs, wards, info), guideOn: on, note: NOT_FOR,
@@ -424,6 +425,13 @@ async function overview(core, input, wards) {
   const tatRows = groups.map((g) => ({ testGroup: g, name: TEST_GROUPS[g], ownRow: OWN_ROW_GROUPS.includes(g), note: OWN_ROW_GROUPS.includes(g) ? 'first report, not final' : null, urgent: labTurnaround(seen, { ...period, testGroup: g, urgency: 'urgent' }), routine: labTurnaround(seen, { ...period, testGroup: g, urgency: 'routine' }) }))
     .filter((x) => x.urgent.n || x.routine.n);
   const rej = rejectionRate(seen, period);
+  // The rate in two parts from the same picks and the same specimens; "Other" stays on its own (#206).
+  const byPart = Object.entries(REJECT_GROUPS).map(([group, name]) => { const v = rejectionRate(seen, { ...period, group }); return { group, name, rejected: v.numerator, reached: v.denominator, value: v.value == null ? null : Math.round(v.value * 10) / 10 }; });
+  const pre = beforeLab(seen, period);
+  const leg = (id, name, key) => ({ id, name, urgent: pre.urgent[key], routine: pre.routine[key] });
+  const preLab = { legs: [leg('request-to-collected', 'Request to collected', 'requestToCollected'), leg('collected-to-received', 'Collected to received at lab', 'collectedToReceived')],
+    noCollection: pre.noCollection, outOfOrder: pre.outOfOrder,
+    label: 'Before the lab, for specimens received at the lab in the period. No target: track the trend.' };
   const byReason = Object.entries(REJECT_REASONS).map(([reason, name]) => ({ reason, name, count: rejectionRate(seen, { ...period, reason }).numerator })).filter((x) => x.count);
   const sourcesSeen = [...new Set([...seen.values()].map((r) => r.sourceId))];
   const byArea = sourcesSeen.map((s) => { const v = rejectionRate(seen, { ...period, sourceId: s }); return { sourceId: s, name: info.nameOf(s), rejected: v.numerator, reached: v.denominator, value: v.denominator >= MIN_AREA ? Math.round(v.value * 10) / 10 : null, tooFew: v.denominator < MIN_AREA }; })
@@ -437,9 +445,9 @@ async function overview(core, input, wards) {
     .sort((a, b) => (a.value ?? 101) - (b.value ?? 101) || (a.sourceId < b.sourceId ? -1 : 1));
   const values = {
     // No headline: urgent and routine by test group lead. The blend is returned apart, labelled.
-    'lab-turnaround': { value: null, median: null, p90: null, n: tat.n, numerator: null, denominator: null, byGroup: tatRows,
+    'lab-turnaround': { value: null, median: null, p90: null, n: tat.n, numerator: null, denominator: null, byGroup: tatRows, inLabName: IN_LAB, beforeLab: preLab,
       blended: { median: tat.median, p90: tat.p90, n: tat.n, label: 'All test groups except blood culture, urgent and routine together: not comparable between weeks (it moves when the mix of tests changes).' } },
-    'specimen-rejection-rate': { ...ar(rej), byReason, byArea, other: byReason.find((x) => x.reason === 'other')?.count || 0 },
+    'specimen-rejection-rate': { ...ar(rej), byReason, byPart, byArea, other: byReason.find((x) => x.reason === 'other')?.count || 0 },
     'equipment-availability': { value: avail.length ? Math.round((avail.reduce((n, x) => n + x.numerator, 0) / Math.max(1, avail.reduce((n, x) => n + x.denominator, 0))) * 1000) / 10 : null, numerator: null, denominator: null, n: avail.length, byAsset: avail },
   };
   const scope = scopeFor(reqs, wards, info);
@@ -448,7 +456,7 @@ async function overview(core, input, wards) {
     const base = { id: k.id, name: scope.scope ? `${k.name} (wards only)` : k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, period, targetText: k.targetText,
       ...(k.id === 'lab-turnaround' ? { median: v.median, p90: v.p90 } : {}) };
     if (short) return base;
-    const extra = k.id === 'lab-turnaround' ? { byGroup: v.byGroup, blended: v.blended } : k.id === 'specimen-rejection-rate' ? { byReason: v.byReason, byArea: v.byArea, other: v.other } : { byAsset: v.byAsset };
+    const extra = k.id === 'lab-turnaround' ? { byGroup: v.byGroup, inLabName: v.inLabName, beforeLab: v.beforeLab, blended: v.blended } : k.id === 'specimen-rejection-rate' ? { byReason: v.byReason, byPart: v.byPart, byArea: v.byArea, other: v.other } : { byAsset: v.byAsset };
     return { ...base, ...extra, completeness: ar(comp), missing: miss, definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
   const on = guideOn(events);
@@ -497,7 +505,9 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   numerator: NULLABLE('number'), denominator: NULLABLE('number'), n: { type: 'integer' }, median: NULLABLE('number'), p90: NULLABLE('number'), period: { type: 'object' }, targetText: { type: 'string' },
   byGroup: { type: 'array', description: 'Turnaround by test group, urgent and routine apart, each with median, p90 and n: the figures to read. Blood culture is its own row only (first report, not final).' },
   blended: { type: 'object', description: 'Turnaround only: one median over every test group except blood culture, urgent and routine together, with its label. Not comparable between weeks; never the headline.' },
-  byReason: { type: 'array' }, byArea: { type: 'array', description: `Rejections by source area; value is null where fewer than ${MIN_AREA} specimens reached the lab (counts only).` }, other: { type: 'integer', description: 'Rejections with the reason "Other": if it grows, the reason list needs changing.' },
+  byReason: { type: 'array' }, byPart: { type: 'array', description: 'Rejection rate only: the rate in two parts over the same specimens, "Sample quality" and "Labelling or request", each with rejected, reached and value; with "other" they make the total.' },
+  inLabName: { type: 'string', description: 'Turnaround only: the name of the in-lab figure.' },
+  beforeLab: { type: 'object', description: 'Turnaround only: request to collected and collected to received at lab, urgent and routine apart, each median, p90 and n, for specimens received in the period; noCollection (left out, counted) and outOfOrder. No target.' }, byArea: { type: 'array', description: `Rejections by source area; value is null where fewer than ${MIN_AREA} specimens reached the lab (counts only).` }, other: { type: 'integer', description: 'Rejections with the reason "Other": if it grows, the reason list needs changing.' },
   byAsset: { type: 'array', description: 'Availability per analyser and scanner: hours in service, scheduled hours, hours down and hours partly down.' },
   completeness: { type: 'object', description: 'Data completeness (D-21) for the same period.' }, missing: { type: 'object', description: 'Requests that reached the lab with no collection time, and collections entered late.' },
   definition: { type: 'string' }, counts: { type: 'string' }, outOf: { type: 'string' }, leavesOut: { type: 'string' }, source: { type: 'string' } } };
@@ -750,7 +760,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_diagnostics_overview',
-    summary: `The diagnostics manager's summary for the last days (default 7): laboratory turnaround time (received to result released, median and 90th percentile with n, by test group, urgent and routine apart), specimen rejection rate (rejected out of received plus rejected) by reason and by source area, equipment availability per analyser and scanner (downtime as its inverse), data completeness and the count of requests with a missing step beside them, each with its definition and source; equipment status; and the guide's suggestions with their basis (empty while the guide is off). Request to report and reporting backlog are planned (imaging, slice 2). Requests and steps, never a person. Read-only.`,
+    summary: `The diagnostics manager's summary for the last days (default 7): laboratory turnaround time (in the lab: received to result released, median and 90th percentile with n, by test group, urgent and routine apart; beside it request to collected and collected to received at lab, no target), specimen rejection rate (rejected out of received plus rejected) by reason, in two parts (sample quality, labelling or request) and by source area, equipment availability per analyser and scanner (downtime as its inverse), data completeness and the count of requests with a missing step beside them, each with its definition and source; equipment status; and the guide's suggestions with their basis (empty while the guide is off). Request to report and reporting backlog are planned (imaging, slice 2). Requests and steps, never a person. Read-only.`,
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       days: { type: 'integer', minimum: 1, maximum: 30, description: 'The period: the last this many days. Default 7.' },
