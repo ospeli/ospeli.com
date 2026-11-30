@@ -128,7 +128,7 @@ export async function edWalks(page, { second = false } = {}) {
     await run(page, 'ospeli_walks_start', { mapId: 'map-001', guidanceSeen: true });
     await tick(75); await run(page, 'ospeli_walks_step_start'); // Arrived: one tap
     for (const [wait, work] of [[60, 60], [600, 100], [1200, 240], [120, 200]]) await step(wait, work);
-    await tick(90); await run(page, 'ospeli_walks_step_start'); // Left department: one tap
+    await tick(90); await run(page, 'ospeli_walks_step_start', { listStep: 6 }); // Left department: one tap, by its place on the list (#211 item 2)
     await tick(5); await run(page, 'ospeli_walks_finish');
   }
   return 'map-001';

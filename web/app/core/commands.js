@@ -28,7 +28,7 @@ import {
   EXAMPLES as MAP_EXAMPLES, VERSIONS as MAP_VERSIONS, MAX_STEPS, MAX_MINUTES, newMap, analyse, suggest, applyChange, personalDetailIn, personNameIn, possibleNameIn, nameQuestion, NAME_ADVICE,
 } from './processmap.js';
 import {
-  MAX_WALK_STEPS, WALK_STEP_CHIPS, WALK_ROLE_CHIPS, newWalk, walkState, sinceAt, stepStart, stepDone, isDoubleTap, clockMoved, nameLast, undoLast, walkSteps, walkTotals, stoodSoFar,
+  MAX_WALK_STEPS, WALK_STEP_CHIPS, WALK_ROLE_CHIPS, newWalk, walkState, walkReady, walkAllDone, sinceAt, stepStart, stepDone, isDoubleTap, clockMoved, nameLast, undoLast, walkSteps, walkTotals, stoodSoFar,
   walkUnder, pausedSec, pauseWalk, resumeWalk, waitShareOf, WALK_BEFORE, PLANNED_WAIT_RULE,
   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
@@ -1435,6 +1435,7 @@ const WALK_VIEW = {
     sinceStoodSec: { type: 'integer', minimum: 0, description: 'Seconds the running step stood still between an interruption and carrying on (waiting inside the step; paused time is left out, as it is already in sinceNotSeenSec). The hands-on clock is now − presentSince − sinceNotSeenSec − sinceStoodSec.' },
     guidanceSeenAt: { type: ['string', 'null'], description: 'When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device.' },
     ready: { type: 'boolean', description: 'true before the first tap when the step offered first is an arrival moment: the visit\'s clock will start at that tap, so nothing is being counted yet (local definition).' },
+    allDone: { type: 'boolean', description: 'true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit\'s end and totals.elapsedSec no longer grows (local definition).' },
     clockFrom: { ...TIME, description: 'When the visit\'s clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started.' },
     startedAt: { ...TIME, description: 'When the person tapped "Start the walk". Not the start of the visit\'s clock: see clockFrom.' }, finishedAt: { type: ['string', 'null'] }, since: { ...TIME, description: 'When the present wait or step began; while paused, when the pause began.' },
     presentSince: { ...TIME, description: 'When the present wait or step began, whether or not the walk is paused.' },
@@ -1445,7 +1446,7 @@ const WALK_VIEW = {
     clockMoved: { type: 'boolean', description: 'true when the device clock moved back during the walk: its times cannot be trusted.' },
     repeat: { type: 'object', description: 'Present on a repeat walk (ospeli_walks_start with mapId): the saved step list it follows. A step takes its name and role from the list when it is marked done.', required: ['mapId', 'walkNo', 'aim', 'list'], properties: {
       mapId: MAP_ID, walkNo: { type: 'integer', description: 'Which walk of this map this is.' }, aim: { type: 'integer' },
-      list: { type: 'array', items: { type: 'object', properties: { n: { type: 'integer' }, name: { type: 'string' }, role: { type: 'string' }, state: { type: 'string', enum: ['timed', 'running', 'did-not-happen', 'next', 'later'] } } } },
+      list: { type: 'array', items: { type: 'object', properties: { n: { type: 'integer' }, name: { type: 'string' }, role: { type: 'string' }, moment: { type: 'boolean', description: 'A moment: recorded in one tap by ospeli_walks_step_start with this listStep.' }, afterVisit: { type: 'boolean', description: 'The step happens after the patient or item has left, so it is never offered as next.' }, state: { type: 'string', enum: ['timed', 'running', 'did-not-happen', 'next', 'later'] } } } },
       next: { type: ['object', 'null'], description: 'The list step that comes next, or null when the list is used up (a further step is then named like a first walk\'s).' },
       now: { type: ['object', 'null'], description: 'The list step that is running, if the running step is on the list.' },
       left: { type: 'array', description: 'List steps not timed and not marked "did not happen".', items: { type: 'object' } } } },
@@ -1472,7 +1473,7 @@ const WALK_VIEW = {
     fromList: { type: 'object', description: 'How many ended steps carry a name, and a role, that came from the example list and that the person has not confirmed (see ospeli_walks_finish namesConfirmed).', properties: { names: { type: 'integer' }, roles: { type: 'integer' } } },
     askReason: { type: ['object', 'null'], description: `A question the screen may put now, never one that must be answered: of "wait" when the wait that just ended was ${WAIT_REASON_MIN_SEC} seconds or more (a local definition) and has no reason yet; of "stop" when the step that ended last was interrupted and has no reason yet. Null otherwise. Answer with ospeli_walks_reason, or not at all.`, properties: { of: { type: 'string', enum: ['wait', 'stop'] }, waitSec: { type: 'integer' } } },
     totals: { type: 'object', required: ['steps', 'workSec', 'waitSec', 'elapsedSec'], properties: { afterVisit: { type: 'object', description: 'Present when steps after the visit were timed: how many, and their waiting (from the end of the visit\'s last step) and hands-on seconds. They are counted in steps and in no other total; elapsedSec ends at the visit\'s last step once the walk is finished.', properties: { steps: { type: 'integer' }, waitSec: { type: 'integer' }, workSec: { type: 'integer' } } }, steps: { type: 'integer' }, workSec: { type: 'integer' }, waitSec: { type: 'integer' }, interruptions: { type: 'integer', description: 'Interruptions on the walk so far. Absent when there were none.' },
-      notSeenSec: { type: 'integer', description: 'Seconds not seen (paused) inside the steps and waits so far: neither waiting nor hands-on.' }, elapsedSec: { type: 'integer', description: 'The whole walk, start to finish, with any time not seen inside it.' } } },
+      notSeenSec: { type: 'integer', description: 'Seconds not seen (paused) inside the steps and waits so far: neither waiting nor hands-on.' }, elapsedSec: { type: 'integer', description: 'The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true.' } } },
   },
 };
 const WALK_WRITE_OUTPUT = { type: 'object', required: ['status', 'walk'], properties: { status: { type: 'string', enum: ['done'] }, walk: WALK_VIEW, mapId: MAP_ID, undone: { type: 'string' } } };
@@ -1498,11 +1499,11 @@ function walkView(w, now) {
     const next = nextPlanIndex(w); const item = (i) => (i == null ? null : { n: i + 1, name: w.plan[i].name, role: w.plan[i].role, ...(w.plan[i].moment ? { moment: true } : {}) });
     const timed = new Set(w.steps.map((x) => x.planIndex).filter((i) => i != null)); const skipped = new Set(w.skipped || []);
     repeat = { mapId: w.repeatOf, walkNo: w.walkNo, aim: WALKS_AIM, next: item(next), now: item(w.current?.planIndex ?? null), left: planLeft(w).map((p) => ({ n: p.n, name: p.name, role: p.role })),
-      list: w.plan.map((p, i) => ({ n: i + 1, name: p.name, role: p.role, ...(p.moment ? { moment: true } : {}), state: w.current?.planIndex === i ? 'running' : timed.has(i) ? 'timed' : skipped.has(i) ? 'did-not-happen' : i === next ? 'next' : 'later' })) };
+      list: w.plan.map((p, i) => ({ n: i + 1, name: p.name, role: p.role, ...(p.moment ? { moment: true } : {}), ...(p.afterVisit ? { afterVisit: true } : {}), state: w.current?.planIndex === i ? 'running' : timed.has(i) ? 'timed' : skipped.has(i) ? 'did-not-happen' : i === next ? 'next' : 'later' })) };
   }
   // The present wait or step began at the last tap that was not a pause; paused time inside it is told apart.
   const presentFrom = w.current ? w.current.startAt : (w.steps.length ? w.steps[w.steps.length - 1].endAt : w.startedAt);
-  return { id: w.id, title: w.title, status: w.status, state: walkState(w), under: walkUnder(w), ready: w.status === 'walking' && !w.steps.length && !w.current && firstIsMoment(w), clockFrom: visitStartAt(w), startedAt: w.startedAt, finishedAt: w.finishedAt, since: sinceAt(w), presentSince: presentFrom,
+  return { id: w.id, title: w.title, status: w.status, state: walkState(w), under: walkUnder(w), ready: walkReady(w), allDone: walkAllDone(w) && !openPauseOf(w), clockFrom: visitStartAt(w), startedAt: w.startedAt, finishedAt: w.finishedAt, since: sinceAt(w), presentSince: presentFrom,
     sinceNotSeenSec: w.status === 'walking' ? pausedSec(w, presentFrom, now, now) : 0,
     sinceStoodSec: w.status === 'walking' ? stoodSoFar(w) : 0, guidanceSeenAt: w.guidanceSeenAt ?? null,
     mapId: w.mapId, clockMoved: clockMoved(w), ...(w.department ? { department: w.department } : {}), canResume: w.status === 'walking' && !openPauseOf(w) && canResume(w),
@@ -1515,8 +1516,6 @@ function walkView(w, now) {
     steps, totals: walkTotals(w, now) };
 }
 const openPauseOf = (w) => walkState(w) === 'paused';
-// Is the step offered first on this walk's list a moment (the patient arrived)?
-const firstIsMoment = (w) => !!(w.plan ? w.plan[nextPlanIndex(w) ?? -1]?.moment : walkList(w)?.[nextListIndex(w) ?? -1]?.moment);
 const PAUSED_FIRST = 'The walk is paused. Say you are back first (ospeli_walks_resume).';
 const WALK_PEOPLE_ONLY = 'People only: a walk is a person\'s own observation on site, so this command is for people, not for agents.';
 // One shape for every tap on the walk in progress: find it, change it, save, audit (ids only).
@@ -1653,12 +1652,14 @@ COMMAND_LIST.push(
     name: 'ospeli_walks_step_start', audit: 'walk.step-started',
     summary: 'A step starts now: someone begins doing something to or for the patient or item being followed. The wait before it ends at this moment; a first step that is a moment starts the visit\'s clock and has no wait before it. A list step marked as a moment (walk.list or walk.repeat.list, moment: true) is recorded whole by this one call and nothing is left running. With resume: true the step that was just interrupted carries on as the same step: it is not saved twice, the time it stood still counts as waiting inside it, and the interruption is counted.',
     props: { resume: { type: 'boolean', description: 'true: the step that ended last was interrupted (walk.canResume) and this is the same step carrying on. Leave out for a new step.' },
-      listStep: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'The step that starts is this one of the list (its place, from 1): walk.list on a first walk in a department with a step list, walk.repeat.list on a repeat walk. Any step can start at any time; the list never forces an order. It takes the list\'s name (and, on a first walk, the list\'s role, kept as roleFrom "list"). A list step already timed on this walk starts as done again. Leave out for a step that is not on the list, named afterwards.' },
+      listStep: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'The step that starts is this one of the list (its place, from 1): walk.list on a first walk in a department with a step list, walk.repeat.list on a repeat walk. Any step can start at any time; the list never forces an order. It takes the list\'s name (and, on a first walk, the list\'s role, kept as roleFrom "list"). A list step already timed on this walk starts as done again. Leave out for a step that is not on the list, named afterwards. One difference on a repeat walk: with listStep left out and offList not sent, the step that starts is the one the saved list offers next (walk.repeat.next), unless that is a moment: a moment is recorded only with its listStep, except on the walk\'s first tap, which is the arrival.' },
+      offList: { type: 'boolean', description: 'true: the step that starts is not on the list, whatever the list offers next. It is named afterwards (ospeli_walks_step_name). Not with listStep or resume.' },
       picked: { type: 'boolean', description: 'With listStep on a first walk: true when the person chose that step themselves (nameFrom "chosen"); false or left out when it was the step offered next (nameFrom "list").' } },
     example: { resume: false },
     mutate: (w, input, now) => {
       if (walkState(w) === 'paused') throw new CommandError('conflict', PAUSED_FIRST, { state: 'paused' });
       if (w.current) throw new CommandError('conflict', 'A step is already running. Mark it done first.', { state: 'step' });
+      if (input.offList === true && input.resume === true) throw new CommandError('conflict', 'Send resume or offList, not both.');
       if (input.resume === true) {
         if (!canResume(w)) throw new CommandError('conflict', 'The last step was not interrupted, so there is nothing to carry on. Leave out resume to start a new step.', { state: 'waiting' });
         stepResume(w, now);
@@ -1670,8 +1671,9 @@ COMMAND_LIST.push(
         if (!n) throw new CommandError('conflict', 'This walk has no step list. Leave out listStep and name the step afterwards (ospeli_walks_step_name).');
         if (input.listStep > n) throw new CommandError('conflict', `The list has ${n} steps.`);
       }
-      stepStart(w, now, input.listStep != null ? { listStep: input.listStep, picked: input.picked === true } : {});
-      return { audit: input.listStep != null ? { listStep: input.listStep, ...(input.picked ? { picked: true } : {}) } : {} };
+      if (input.offList === true && input.listStep != null) throw new CommandError('conflict', 'Send listStep or offList, not both.');
+      stepStart(w, now, input.listStep != null ? { listStep: input.listStep, picked: input.picked === true } : input.offList === true ? { offList: true } : {});
+      return { audit: input.listStep != null ? { listStep: input.listStep, ...(input.picked ? { picked: true } : {}) } : input.offList === true ? { offList: true } : {} };
     },
   }),
   walkWrite({

@@ -158,14 +158,14 @@ test('a visit that differs from the list: "Did not happen" with Undo, "Change" t
   // The next step timed was really reception again: Change, then pick it from the list.
   await page.clock.fastForward(300000); await page.tap('[data-test="walk-main"]'); await state(page, 'step');
   await page.clock.fastForward(60000); await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
-  assert.match(await text(page, '[data-test="walk-saved"]'), /Step 2 saved as Seen by a doctor/);
+  assert.match(await text(page, '[data-test="walk-saved"]'), /Step 3 saved as Seen by a doctor/) /* the list's own number (#181 point 3) */;
   await page.tap('[data-test="walk-change"]');
   await page.waitForSelector('[data-test="walk-pick"]');
   const pick = await page.evaluate(() => [...document.querySelectorAll('[data-test="walk-pick"] button')].map((b) => [b.textContent, Math.round(b.getBoundingClientRect().height)]));
   assert.deepEqual(pick.map((p) => p[0]), ['1. Checked in at reception', '2. Seen by a nurse', '3. Seen by a doctor', 'Not on the list', 'Back']);
   assert.ok(pick.every((p) => p[1] >= 44), `targets ${pick.map((p) => p[1])}`);
   await page.locator('[data-test="walk-pick-step"]').first().tap();
-  await page.waitForFunction(() => /Step 2 saved as Checked in at reception/.test(document.querySelector('[data-test="walk-saved"]')?.textContent || ''));
+  await page.waitForFunction(() => /Step 1 saved as Checked in at reception/.test(document.querySelector('[data-test="walk-saved"]')?.textContent || ''));
   assert.match(await text(page, '[data-test="walk-next"]'), /Next: step 3 of 3.*Seen by a doctor/, 'a step done again does not use up the next list step');
   // Then a step that is not on the list: it is named with the usual chips.
   await page.clock.fastForward(30000); await page.tap('[data-test="walk-main"]'); await state(page, 'step');

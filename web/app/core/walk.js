@@ -118,6 +118,9 @@ export function assignLast(walk, { listIndex = null, offList = false }) {
   if (!last) throw new Error('No step has ended yet.');
   // The name is no longer the one that was typed (#190 point 3).
   delete last.typed; delete last.nameFrom; delete last.roleFrom; delete last.atStart; delete last.afterVisit; delete last.listN;
+  // The marks of the list step it was taken for go too (#211 item 2): a moment is one only as that list step.
+  delete last.wasSkipped;
+  if (!(listIndex != null && walk.plan[listIndex]?.moment && last.startAt === last.endAt)) delete last.moment;
   if (offList) { last.planIndex = null; last.name = null; last.role = null; last.msg = false; return walk; }
   const p = walk.plan[listIndex];
   if (!p) throw new Error(`The list has ${walk.plan.length} steps.`);
@@ -190,6 +193,20 @@ export function visitEndAt(walk) {
 const laterName = (walk, name) => !walk.plan && !!name && !!vocabOf(walk)?.later.some((x) => x[0] === name);
 // When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise "Start the walk" (#199).
 export const visitStartAt = (walk) => (walk.steps[0]?.moment ? walk.steps[0].startAt : walk.startedAt);
+// Before the first tap of a walk whose list begins with an arrival moment: the visit's clock has not
+// started, so nothing is being counted (#199).
+export const walkReady = (walk) => walk.status === 'walking' && !walk.steps.length && !walk.current
+  && !!(walk.plan ? walk.plan[nextPlanIndex(walk) ?? -1]?.moment : walkList(walk)?.[nextListIndex(walk) ?? -1]?.moment);
+// The visit is over and only Finish is left: the step that ended last was a moment (the patient
+// left), nothing runs or waits to carry on, and the list offers nothing more (on a first walk, every
+// step of the visit on the list was timed). The clock then stands at the visit's end (#199 point 2).
+export function walkAllDone(walk) {
+  const last = walk.steps[walk.steps.length - 1];
+  if (walk.status !== 'walking' || walk.current || !last?.moment || last.interrupted) return false;
+  if (walk.plan) return nextPlanIndex(walk) == null;
+  const list = walkList(walk);
+  return !!list && nextListIndex(walk) == null && list.every((p, i) => p.later || timedBefore(walk, i));
+}
 // 'paused' while the person has stepped out, 'step' while a step is running, otherwise 'waiting'.
 export const walkState = (walk) => (openPause(walk) ? 'paused' : walk.current ? 'step' : 'waiting');
 // What is under way behind a pause: 'step' or 'waiting'.
@@ -293,7 +310,13 @@ export function reasonTarget(walk, of) {
 }
 export function waitBeforeSec(walk, step) {
   const i = walk.steps.indexOf(step); const n = i < 0 ? walk.steps.length : i;
-  const from = n === 0 ? (step.moment ? step.startAt : walk.startedAt) : walk.steps[n - 1].endAt;
+  // The same start as the recorded wait (walkSteps): where the walk keeps its after-the-visit steps
+  // apart, a step waits from the end of the visit's last step before it (#213 point 3).
+  const all = i < 0 ? [...walk.steps, step] : walk.steps;
+  const apart = all.some((s) => !s.afterVisit) && all.some((s) => s.afterVisit);
+  let visitEnd = walk.startedAt;
+  if (apart) for (let k = 0; k < n; k++) if (!all[k].afterVisit) visitEnd = all[k].endAt;
+  const from = n === 0 ? (step.moment ? step.startAt : walk.startedAt) : apart ? visitEnd : walk.steps[n - 1].endAt;
   return Math.max(0, secs(walk, from, step.startAt) - Math.min(secs(walk, from, step.startAt), pausedWhole(walk, from, step.startAt)));
 }
 // Keep, change or (reason null) take away a reason. Never asked for: a walk works the same without one.
@@ -375,13 +398,18 @@ function timedBefore(walk, i) {
 // a first walk the department's example list). Any step can start at any time: the list never
 // forces an order. picked: the person tapped that step's row; otherwise it was the step offered
 // next. A list step that was timed before on this walk starts as "done again".
-export function stepStart(walk, at, { listStep = null, picked = false } = {}) {
+// offList: the step is not on the list (named afterwards), whatever the list offers next.
+// With no listStep and no offList, a repeat walk starts the step its list offers next. Where that is
+// a moment, nothing is recorded for it without listStep: the step that starts is one that is not on
+// the list (#211 item 2). The one exception is the first tap of a walk whose list begins with an
+// arrival moment: nothing can be timed before the visit's clock starts, so that tap is the arrival.
+export function stepStart(walk, at, { listStep = null, picked = false, offList = false } = {}) {
   if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
   if (walk.current) throw new Error('A step is already running.');
   if (walk.steps.length >= MAX_WALK_STEPS) throw new Error(`A walk holds at most ${MAX_WALK_STEPS} steps.`);
   if (isDoubleStart(walk, at)) throw new Error('That tap came less than a second after the step before ended.');
   // Repeat walk: the step offered next is a moment on the saved list, so this one tap is the whole step.
-  if (listStep == null && walk.plan) { const n = nextPlanIndex(walk); if (n != null && walk.plan[n].moment) listStep = n + 1; }
+  if (listStep == null && !offList && walk.plan) { const n = nextPlanIndex(walk); if (n != null && walk.plan[n].moment) { if (walk.steps.length) offList = true; else listStep = n + 1; } }
   if (listStep != null) {
     const i = listStep - 1; const again = timedBefore(walk, i);
     if (walk.plan) {
@@ -403,7 +431,7 @@ export function stepStart(walk, at, { listStep = null, picked = false } = {}) {
     walk.last = 'start';
     return walk;
   }
-  const next = nextPlanIndex(walk);
+  const next = offList ? null : nextPlanIndex(walk);
   walk.current = { startAt: at, ...(next != null ? { planIndex: next } : {}) };
   walk.last = 'start';
   return walk;
@@ -498,7 +526,8 @@ export function nameLast(walk, { name, role, msg, typed, nameFrom = null, roleFr
   if (msg != null) last.msg = !!msg;
   if (nextStarted) {
     if (walk.current) throw new Error('The next step is already running.');
-    stepStart(walk, last.endAt);
+    const n = walk.plan ? nextPlanIndex(walk) : null;
+    stepStart(walk, last.endAt, n != null ? { listStep: n + 1 } : {});
   }
   return walk;
 }
@@ -535,6 +564,9 @@ export function undoLast(walk) {
   if (last.interrupted && last.stopReason && (last.stopOf || 0) === (last.gaps || []).length) dropStopReason(last);
   // "Typed" goes with the name: a name dropped here was the typed one (#190 point 3).
   if (!kept.name) delete last.typed;
+  // So do "after the visit" and "done again" on a step that is not a list step: both were read from
+  // the name (or said about it), and a step with no name is an ordinary step of the visit (#211 item 1).
+  if (!kept.name && last.planIndex == null) { delete last.afterVisit; delete last.again; }
   walk.current = { startAt: last.startAt, ...(last.planIndex != null ? { planIndex: last.planIndex } : {}), ...(last.gaps?.length ? { gaps: last.gaps } : {}), ...kept, ...(kept.name ? sourced(last) : {}), ...carried(last) };
   return 'step-done';
 }
@@ -581,7 +613,8 @@ export function walkTotals(walk, now = null) {
   const workSec = steps.reduce((n, s) => n + s.workSec, 0); const waitSec = steps.reduce((n, s) => n + s.waitSec, 0);
   const notSeenSec = steps.reduce((n, s) => n + (s.waitNotSeenSec || 0) + (s.workNotSeenSec || 0), 0);
   const from = visitStartAt(walk);
-  const end = walk.finishedAt || now || visitEndAt(walk) || walk.startedAt;
+  // Getting ready is in no figure, and after the patient left the clock stands at the visit's end (#213 point 2).
+  const end = walkReady(walk) ? from : walk.finishedAt || (walkAllDone(walk) ? null : now) || visitEndAt(walk) || walk.startedAt;
   const interruptions = steps.reduce((n, s) => n + (s.interruptions || 0), 0);
   return { steps: all.length, workSec, waitSec, notSeenSec, elapsedSec: secs(walk, from, end), ...(interruptions ? { interruptions } : {}),
     ...(later.length ? { afterVisit: { steps: later.length, waitSec: later.reduce((n, s) => n + s.waitSec, 0), workSec: later.reduce((n, s) => n + s.workSec, 0) } } : {}) };

@@ -84,7 +84,8 @@ export function ribbonModel(w) {
   else if (resume) act = { cmd: 'ospeli_walks_step_start', input: { resume: true }, label: `${name || 'Step'} carries on`, said: 'The same step carries on. Hands-on.', note: `${name || `Step ${n}`} carries on. ${UNDO}` };
   else {
     const unnamedBefore = !!last && !last.named ? last.n : null;
-    const input = nextRow ? { listStep: nextRow.n } : {};
+    // A repeat walk names its list step too: the core records a moment only by its place on the list (#211 item 2).
+    const input = nextRow ? { listStep: nextRow.n } : rp?.next ? { listStep: rp.next.n } : {};
     const before = unnamedBefore ? `Step ${unnamedBefore} has no name yet: name it on the map.` : UNDO;
     // A moment (the patient arrived, left; a result came back) is one tap with no hands-on time:
     // the tap says what was saved, as the walk screen does ("Arrived saved.").

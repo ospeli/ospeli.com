@@ -31,7 +31,7 @@ async function edMap({ second = true } = {}) {
     await x.tap('ospeli_walks_start', { mapId, guidanceSeen: true });
     x.tick(75); await x.tap('ospeli_walks_step_start'); // Arrived: one tap
     for (const [w, k] of [[60, 60], [600, 100], [1200, 240]]) { x.tick(w); await x.tap('ospeli_walks_step_start'); x.tick(k); await x.tap('ospeli_walks_step_done'); }
-    x.tick(90); await x.tap('ospeli_walks_step_start'); // Left department: one tap
+    x.tick(90); await x.tap('ospeli_walks_step_start', { listStep: 5 }); // Left department: one tap, by its place on the list (#211 item 2)
     x.tick(5); await x.tap('ospeli_walks_finish');
   }
   const m = await x.tap('ospeli_maps_get', { mapId });

@@ -932,6 +932,12 @@ html[data-site="connect"] .layout { display: block; }
 .walk-rowbtn.is-running .wl-role, .walk-rowbtn.is-running .wl-state { color: #fff; }
 .walk-rowbtn.is-timed .wl-n { background: var(--navy); color: #fff; border-color: var(--navy); }
 .walk-rowbtn.is-other { border-style: dashed; }
+/* While a step is timed, only its own row stands out: the row offered next is as quiet as the rest. */
+.walk-rowbtn.is-next:disabled { border-color: var(--line); border-left-width: 2px; background: transparent; }
+/* Repeat walk: a list step marked "did not happen" is quiet and says so in words; it can still be started. */
+.walk-rowbtn.is-did-not-happen { border-style: dotted; background: transparent; }
+.walk-rowbtn.is-did-not-happen .wl-what b { font-weight: 600; }
+.walk .nowrap { white-space: nowrap; }
 .btn.walk-other { min-height: 44px; width: 100%; justify-content: center; background: var(--surface); border-style: dashed; font-size: 1rem; }
 .walk-from { color: var(--ink); font-size: .9375rem; }
 .walk-flash.is-short { flex-wrap: nowrap; padding-block: 2px; }

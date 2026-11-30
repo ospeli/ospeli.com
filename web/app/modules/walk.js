@@ -256,7 +256,8 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { ui.sheet = 'saved'; draw(); } }, 'Back')));
     }
     return h('p', { class: 'walk-saved', 'data-test': 'walk-saved' },
-      h('span', {}, `Step ${last.n} saved as `, h('b', {}, last.name), ` · ${fmtSeconds(last.workSec)}`),
+      // The number is the step's place on the saved list, the same number the list and "Next" use (#181 point 3).
+      h('span', {}, `Step ${last.listStep || last.n} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : fmtSeconds(last.workSec))),
       h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-change', onclick: () => { ui.sheet = 'pick'; draw(); } }, 'Change'));
   }
   // Repeat walk: the list step that comes next (or is running), above the timer.
@@ -274,36 +275,47 @@ export async function renderWalk(box, ctx, againOf = null) {
   const min = (sec) => (sec < 60 ? 'under 1 min' : `${Math.round(sec / 60)} min`);
   function listBox(w, { starts, done }) {
     const step = w.state === 'step';
+    // A repeat walk has the same rows, over its own saved list (#201 item 1): each row says what this
+    // walk's taps gave for that list step.
+    const rp = w.repeat || null;
+    const rows = !rp ? w.list : rp.list.map((p) => {
+      const at = w.steps.filter((s) => s.listStep === p.n);
+      return { ...p, ...(at.length ? { times: at.length, waitSec: Math.max(0, at[0].waitSec - (at[0].interruptedWaitSec || 0)), workSec: at.reduce((n, s) => n + s.workSec, 0) } : {}) };
+    });
+    const own = rp ? w.steps.filter((x) => x.listStep == null) : w.steps.filter((x) => x.listN == null && !w.list.some((p) => p.name === x.name));
     // The row of the step the walk began with: it has no wait before it, and says so.
-    const firstRow = (p) => !!w.steps[0]?.moment && w.steps[0].listN === p.n - 1;
+    const firstRow = (p) => !!w.steps[0]?.moment && (rp ? w.steps[0].listStep === p.n : w.steps[0].listN === p.n - 1);
+    // On a repeat walk a row gives its times as the saved line beside it does: with seconds under 5 min,
+    // so one step never reads "2 min 30 s" in one place and "3 min" in another (Domain lead, 30 Nov 2026).
+    const dur = (sec) => (rp && sec < 300 ? fmtSeconds(sec) : min(sec));
     const row = (p) => {
       const running = p.state === 'running';
-      const word = running ? 'Timing now' : p.state === 'next' && !step ? 'Next' : '';
+      const word = running ? 'Timing now' : p.state === 'next' && !step ? 'Next' : p.state === 'did-not-happen' ? 'Did not happen' : '';
       // A timed row says what the taps gave, to check against what was just seen: the wait before it, then its hands-on time.
       // A step after the visit is on its own clock: how long after the visit's last step it started.
-      const timed = p.state !== 'timed' ? null : p.afterVisit ? `started ${min(p.waitSec)} after the visit · took ${min(p.workSec)}`
-        : p.moment ? `${firstRow(p) ? 'the clock started here' : `waited ${min(p.waitSec)}`}${p.times > 1 ? ` · tapped ${p.times} times` : ''}`
-        : `${firstRow(p) ? 'the clock started here' : `waited ${min(p.waitSec)}`} · ${min(p.workSec)} ${p.role === 'Patient' ? 'patient step' : 'hands-on'}${p.times > 1 ? ` · done ${p.times} times` : ''}`;
+      const timed = p.state !== 'timed' ? null : p.afterVisit ? `started ${dur(p.waitSec)} after the visit · took ${dur(p.workSec)}`
+        : p.moment ? `${firstRow(p) ? 'the clock started here' : `waited ${dur(p.waitSec)}`}${p.times > 1 ? ` · tapped ${p.times} times` : ''}`
+        : `${firstRow(p) ? 'the clock started here' : `waited ${dur(p.waitSec)}`} · ${dur(p.workSec)} ${p.role === 'Patient' ? 'patient step' : 'hands-on'}${p.times > 1 ? ` · done ${p.times} times` : ''}`;
       return h('li', {}, h('button', { type: 'button', class: `walk-rowbtn is-${p.state}`, 'data-test': 'walk-list-row', 'data-n': String(p.n), 'data-state': p.state, 'data-cmd': running ? 'ospeli_walks_step_done' : 'ospeli_walks_step_start',
         disabled: step && !running ? true : null, ...(running ? { 'aria-current': 'step' } : {}),
         // A step already timed asks first: a slip of the thumb must not time it twice (#199 point 4).
-        onclick: () => { if (running) return done(); if (p.state === 'timed') { ui.askAgain = { n: p.n, name: p.savedAs || p.name }; ui.confirm = false; draw(); box.querySelector('[data-test="walk-again-no"]')?.focus({ preventScroll: true }); return null; } return starts({ fresh: true, list: { listStep: p.n, picked: true } }); } },
+        onclick: () => { if (running) return done(); if (p.state === 'timed') { ui.askAgain = { n: p.n, name: p.savedAs || p.name }; ui.confirm = false; draw(); box.querySelector('[data-test="walk-again-no"]')?.focus({ preventScroll: true }); return null; } return starts({ fresh: true, list: rp ? { listStep: p.n } : { listStep: p.n, picked: true } }); } },
         h('span', { class: 'wl-n', 'aria-hidden': 'true' }, p.state === 'timed' ? '✓' : String(p.n)),
         h('span', { class: 'wl-what' }, h('b', {}, p.savedAs || p.name), p.role || timed ? h('span', { class: 'wl-role' }, [p.role, timed].filter(Boolean).join(' · ')) : null),
         word ? h('span', { class: 'wl-state' }, word) : null));
     };
     return h('section', { class: 'walk-list', 'data-test': 'walk-list', 'aria-labelledby': 'wk-list-h' },
-      h('h2', { id: 'wk-list-h' }, 'Example steps. Yours may differ.'),
+      h('h2', { id: 'wk-list-h' }, rp ? 'Your saved steps' : 'Example steps. Yours may differ.'),
       h('p', { class: 'walk-list-hint', 'data-test': 'walk-list-hint' }, step ? 'Tap it again when it ends.' : 'Tap a step when it starts. Any order.'),
-      h('ol', { class: 'walk-rows' }, w.list.filter((p) => !p.afterVisit).map(row),
+      h('ol', { class: 'walk-rows' }, rows.filter((p) => !p.afterVisit).map(row),
         // Steps that happen once the patient or item has left: under their own heading, never offered as next.
         // Steps this walk timed that are not on the list: shown, so nothing tapped seems lost (#200 item 3).
-        w.steps.filter((x) => x.listN == null && !w.list.some((p) => p.name === x.name)).map((x) => h('li', {}, h('div', { class: 'walk-rowbtn is-timed is-own', 'data-test': 'walk-list-own' },
-          h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '✓'), h('span', { class: 'wl-what' }, h('b', {}, x.named || !/^Step \d+$/.test(x.name) ? x.name : `Step ${x.n}, no name yet`), h('span', { class: 'wl-role' }, `Your own step · ${min(x.workSec)}`))))),
-        w.list.some((p) => p.afterVisit) ? h('li', { class: 'walk-after-head', 'data-test': 'walk-after-head' }, h('b', {}, 'After the visit'), ' Not counted in the visit’s totals.') : null,
-        w.list.filter((p) => p.afterVisit).map(row),
+        own.map((x) => h('li', {}, h('div', { class: 'walk-rowbtn is-timed is-own', 'data-test': 'walk-list-own' },
+          h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '✓'), h('span', { class: 'wl-what' }, h('b', {}, x.named || !/^Step \d+$/.test(x.name) ? x.name : `Step ${x.n}, no name yet`), h('span', { class: 'wl-role' }, `Your own step · ${dur(x.workSec)}`))))),
+        rows.some((p) => p.afterVisit) ? h('li', { class: 'walk-after-head', 'data-test': 'walk-after-head' }, h('b', {}, 'After the visit'), ' Not counted in the visit’s totals.') : null,
+        rows.filter((p) => p.afterVisit).map(row),
         h('li', {}, h('button', { type: 'button', class: 'walk-rowbtn is-other', 'data-test': 'walk-list-other', 'data-cmd': 'ospeli_walks_step_start', disabled: step ? true : null,
-          onclick: () => starts({ fresh: true, list: {} }) }, h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '+'), h('span', { class: 'wl-what' }, h('b', {}, 'Another step'), h('span', { class: 'wl-role' }, 'Not on this list. Name it after.')),
+          onclick: () => starts({ fresh: true, list: rp ? { offList: true } : {} }) }, h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '+'), h('span', { class: 'wl-what' }, h('b', {}, 'Another step'), h('span', { class: 'wl-role' }, 'Not on this list. Name it after.')),
           // A step that is not on the list is running: its row says so, and no list row reads as next.
           step && !w.running?.name ? h('span', { class: 'wl-state', 'data-test': 'walk-other-now' }, 'Timing now') : null)))); 
   }
@@ -493,7 +505,8 @@ export async function renderWalk(box, ctx, againOf = null) {
     const starts = async ({ fresh = false, list = null } = {}) => {
       const p = pending();
       // Which step starts: the row that was tapped, or the step offered next (kept as "from the list").
-      const which = list || (nextRow ? { listStep: nextRow.n } : {});
+      // A repeat walk names the list step too: a moment is recorded only by its place on the list (#211 item 2).
+      const which = list || (nextRow ? { listStep: nextRow.n } : rp?.next ? { listStep: rp.next.n } : {});
       // Carrying on: what was chosen names the interrupted step, so it is saved before the step runs again.
       // Words refused for the name (they look like a person's name) stop the tap: the question shows in
       // the sheet and the step carries on only once it is answered, never unnamed without a word (#177 item 7).
@@ -561,7 +574,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('p', { id: 'wk-again-h' }, h('b', {}, `Time “${ui.askAgain.name}” again?`), ' It is already timed. Both times are kept.'),
       h('div', { class: 'form-actions' },
         h('button', { type: 'button', class: 'btn', 'data-test': 'walk-again-no', onclick: () => { ui.askAgain = null; draw(); } }, 'No, keep one time'),
-        h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-again-yes', 'data-cmd': 'ospeli_walks_step_start', onclick: () => { const n = ui.askAgain.n; ui.askAgain = null; return starts({ fresh: true, list: { listStep: n, picked: true } }); } }, 'Yes, time again')));
+        h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-again-yes', 'data-cmd': 'ospeli_walks_step_start', onclick: () => { const n = ui.askAgain.n; ui.askAgain = null; return starts({ fresh: true, list: rp ? { listStep: n } : { listStep: n, picked: true } }); } }, 'Yes, time again')));
     if (step) ui.askAgain = null;
     const confirmBox = () => h('div', { class: 'walk-confirm', role: 'alertdialog', 'aria-labelledby': 'wk-fin-h', 'data-test': 'walk-confirm' },
             // A repeat walk with list steps left: not seen is not the same as did not happen, so the person says which.
@@ -587,7 +600,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       top(sub),
       rp ? nextLine(w) : null,
       // The step list is the page (the tap-through sheet); what the two states mean comes under it.
-      listed ? listBox(w, { starts, done: doneNow }) : null,
+      listed || rp ? listBox(w, { starts, done: doneNow }) : null,
       w.clockMoved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ' Its times may be wrong. You can finish it, but walk it again to get times you can use.') : null,
       // One honest line when the phone has not agreed to keep the app's data, until the first step is saved.
       ui.kept === false && !w.steps.length ? h('p', { class: 'walk-keep', 'data-test': 'walk-keep' }, 'This phone may clear saved walks. Finish, then print or save the map today.') : null,

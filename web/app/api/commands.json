@@ -7534,6 +7534,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -7646,6 +7650,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -7946,7 +7958,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -8105,6 +8117,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -8217,6 +8233,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -8517,7 +8541,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -8674,6 +8698,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -8786,6 +8814,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -9086,7 +9122,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -9167,7 +9203,11 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 60,
-            "description": "The step that starts is this one of the list (its place, from 1): walk.list on a first walk in a department with a step list, walk.repeat.list on a repeat walk. Any step can start at any time; the list never forces an order. It takes the list's name (and, on a first walk, the list's role, kept as roleFrom \"list\"). A list step already timed on this walk starts as done again. Leave out for a step that is not on the list, named afterwards."
+            "description": "The step that starts is this one of the list (its place, from 1): walk.list on a first walk in a department with a step list, walk.repeat.list on a repeat walk. Any step can start at any time; the list never forces an order. It takes the list's name (and, on a first walk, the list's role, kept as roleFrom \"list\"). A list step already timed on this walk starts as done again. Leave out for a step that is not on the list, named afterwards. One difference on a repeat walk: with listStep left out and offList not sent, the step that starts is the one the saved list offers next (walk.repeat.next), unless that is a moment: a moment is recorded only with its listStep, except on the walk's first tap, which is the arrival."
+          },
+          "offList": {
+            "type": "boolean",
+            "description": "true: the step that starts is not on the list, whatever the list offers next. It is named afterwards (ospeli_walks_step_name). Not with listStep or resume."
           },
           "picked": {
             "type": "boolean",
@@ -9257,6 +9297,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -9369,6 +9413,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -9669,7 +9721,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -9828,6 +9880,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -9940,6 +9996,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -10240,7 +10304,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -10401,6 +10465,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -10513,6 +10581,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -10813,7 +10889,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -11037,6 +11113,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -11149,6 +11229,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -11449,7 +11537,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -11636,6 +11724,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -11748,6 +11840,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -12048,7 +12148,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -12208,6 +12308,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -12320,6 +12424,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -12620,7 +12732,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -12785,6 +12897,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -12897,6 +13013,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -13197,7 +13321,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -13368,6 +13492,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -13480,6 +13608,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -13780,7 +13916,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -13939,6 +14075,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -14051,6 +14191,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -14351,7 +14499,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
@@ -14519,6 +14667,10 @@
                 "type": "boolean",
                 "description": "true before the first tap when the step offered first is an arrival moment: the visit's clock will start at that tap, so nothing is being counted yet (local definition)."
               },
+              "allDone": {
+                "type": "boolean",
+                "description": "true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit's end and totals.elapsedSec no longer grows (local definition)."
+              },
               "clockFrom": {
                 "type": "string",
                 "format": "date-time",
@@ -14631,6 +14783,14 @@
                         },
                         "role": {
                           "type": "string"
+                        },
+                        "moment": {
+                          "type": "boolean",
+                          "description": "A moment: recorded in one tap by ospeli_walks_step_start with this listStep."
+                        },
+                        "afterVisit": {
+                          "type": "boolean",
+                          "description": "The step happens after the patient or item has left, so it is never offered as next."
                         },
                         "state": {
                           "type": "string",
@@ -14931,7 +15091,7 @@
                   },
                   "elapsedSec": {
                     "type": "integer",
-                    "description": "The whole walk, start to finish, with any time not seen inside it."
+                    "description": "The whole walk, start to finish, with any time not seen inside it. 0 while the walk is ready (before an arrival moment); it stands still once walk.allDone is true."
                   }
                 }
               }
