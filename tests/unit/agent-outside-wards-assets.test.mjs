@@ -124,3 +124,36 @@ test('#26 on the site server: a Ward A1 key cannot propose an urgent fault on a 
   assert.equal((await site.core.proposals()).length, 0);
   assert.ok((await site.core.auditLog()).some((e) => e.action === 'agent.refused' && e.detail?.reason === 'outside-wards'));
 });
+
+// #126 (Fixer, 26 Nov): an agent allowed on some wards got "agents-off / outside-wards" for an
+// asset or work order that exists outside its wards, and "not-found" for an id that does not
+// exist, so it could tell which ids exist. Both answers are now the same refusal.
+test('#126: a one-ward agent cannot tell an asset or work order outside its wards from one that does not exist', async () => {
+  const { core } = await setup();
+  const made = await runCommand(core, 'ospeli_workorders_report_fault', { assetId: 'asset-lift-a', fault: faultsFor('lift')[0], priority: 'urgent' }, { type: 'human', role: 'estates-tech' });
+  const answer = async (name, input) => {
+    try { await runCommand(core, name, input, bot); return 'ran'; } catch (e) { return `${e.code}: ${e.message}`; }
+  };
+  const fault = faultsFor('lift')[0];
+  assert.equal(await answer('ospeli_workorders_report_fault', { assetId: 'asset-no-such-thing', fault, priority: 'urgent' }),
+    await answer('ospeli_workorders_report_fault', { assetId: 'asset-lift-a', fault, priority: 'urgent' }));
+  assert.equal(await answer('ospeli_workorders_list', { assetId: 'asset-no-such-thing' }), await answer('ospeli_workorders_list', { assetId: 'asset-lift-a' }));
+  assert.equal(await answer('ospeli_workorders_complete', { workOrderId: 'wo-99999', outcome: 'fixed' }),
+    await answer('ospeli_workorders_complete', { workOrderId: made.workOrderId, outcome: 'fixed' }));
+  assert.equal((await core.proposals()).length, 0, 'nothing was queued');
+});
+
+// #126 (audit, 21 Nov): on a site with no ward (a polyclinic), the "every ward" check for site-wide
+// records (patient codes, sessions, appointments) was an empty list and passed for any agent.
+test('#126: on a site with no wards, an agent given no place cannot read every patient code', async () => {
+  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(END) });
+  await loadHospital(core, { end: END });
+  await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: {} }, coo);
+  await runCommand(core, 'ospeli_agents_add', { name: 'desk-bot', role: 'booking-clerk', wards: [], days: 30 }, coo);
+  const orig = core.listEntities.bind(core); // stand in for a site without wards
+  core.listEntities = async (t) => (t === 'ward' ? [] : (await orig(t)).filter((e) => e.type !== 'ward'));
+  let out = null; let err = null;
+  try { out = await runCommand(core, 'ospeli_codes_list', { state: 'all' }, { type: 'agent', role: 'booking-clerk', agent: 'desk-bot' }); } catch (e) { err = e; }
+  assert.ok(err, `the agent was given no place and read ${out?.codes?.length} codes`);
+  assert.equal(err.code, 'agents-off');
+});

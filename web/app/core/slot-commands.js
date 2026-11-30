@@ -12,7 +12,7 @@
 // The same step sent again (a double tap, a resend after a lost answer) answers done and writes nothing.
 
 import {
-  CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS, isSynthetic, MIN,
+  CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS, isSynthetic, MIN, everyWardOrOutside,
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 import {
@@ -463,7 +463,7 @@ export function slotCommands(packs = []) {
     state: { type: 'string', enum: [...new Set([...Object.keys(SESSION_STATES), ...Object.keys(APPOINTMENT_STATES)])], description: 'The state the session or appointment is left in.' },
     events: { ...EVENT_SEQS, description: 'Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice.' }, proposal: PROPOSAL_OUT } };
   // Sessions are site-wide: an agent may propose only if it is allowed on every ward of the site.
-  const everyWard = async (core) => (await core.listEntities('ward')).map((w) => w.id);
+  const everyWard = everyWardOrOutside;
   function write({ verb, summary, roles, required, properties, target, people = false, example }) {
     return {
       name: `ospeli_slots_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}),

@@ -13,7 +13,7 @@
 // The same step sent again (a double tap, a resend after a lost answer) answers done and writes nothing.
 
 import {
-  CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS, isSynthetic, MIN,
+  CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS, isSynthetic, MIN, everyWardOrOutside,
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 import { deriveSlots, SLOT_EVENT_TYPES } from './slots.js';
@@ -199,7 +199,7 @@ export function codeCommands(packs = []) {
     stage: { type: ['string', 'null'], description: 'The stage the code is left at.' }, dueBy: NULLABLE('string'), otherCode: CODE,
     events: { ...EVENT_SEQS, description: 'Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice.' }, proposal: PROPOSAL_OUT } };
   // Codes are site-wide: an agent may read or propose only if it is allowed on every ward of the site.
-  const everyWard = async (core) => (await core.listEntities('ward')).map((w) => w.id);
+  const everyWard = everyWardOrOutside;
   function write({ verb, summary, roles, required, properties, target, people = false, example }) {
     return {
       name: `ospeli_codes_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}),

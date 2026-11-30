@@ -13,7 +13,7 @@
 // matched as one person. Nothing here calls a model. Every event records the role, never a person.
 
 import {
-  CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, EVENT_SEQS, isSynthetic, MIN, HOUR, DAY,
+  CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, EVENT_SEQS, isSynthetic, MIN, HOUR, DAY, everyWardOrOutside,
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import {
@@ -315,7 +315,7 @@ async function daySummary(core, input) {
   };
 }
 
-const everyWard = async (core) => (await core.listEntities('ward')).map((w) => w.id); // appointments are site-wide, as in the slot object
+const everyWard = everyWardOrOutside; // appointments are site-wide, as in the slot object
 const ev = (type, subject, actor, core, data) => ({ type, subject, actorRole: actor.role, at: core.now(), data });
 
 export const COMMANDS = [

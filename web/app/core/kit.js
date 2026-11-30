@@ -20,6 +20,12 @@ export class CommandError extends Error {
 }
 
 export const ALL_ROLES = ROLES.map((r) => r.id);
+// What a wardOf answers for a target outside any ward, or for an id that is not there: the agent
+// gate in runCommand refuses it unless the agent is allowed on every ward of the site (#26, #126).
+export const OUTSIDE_WARDS = Symbol('outside-wards');
+// The wards of the site, for records that are site-wide (codes, sessions, appointments). A site
+// with no ward answers OUTSIDE_WARDS, never an empty list that would pass the gate for any agent (#126).
+export const everyWardOrOutside = async (core) => { const ids = (await core.listEntities('ward')).map((w) => w.id); return ids.length ? ids : [OUTSIDE_WARDS]; };
 export const ID = { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 };
 // True when x has an id's shape (the ID schema above). Readers of module events use it so a
 // sentence in an id field (an edited import, #138) is never kept as a place, asset or vehicle.

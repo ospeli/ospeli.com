@@ -145,7 +145,12 @@ test('issue #72: a proposal for a bed, patient or work order that cannot take it
 
 test('issue #72: a work order that does not exist, or is closed, is refused before it is queued', async () => {
   const { core } = await setup();
-  await runCommand(core, 'ospeli_agents_add', { name: 'fix-bot', role: 'estates-tech', days: 30 }, human('coo'));
+  // An agent allowed on every ward of the site, so not-found is its answer. One with fewer wards
+  // gets the same refusal for an id that is not there as for one outside its wards, so it cannot
+  // tell which ids exist (#126, tests/unit/agent-outside-wards-assets.test.mjs).
+  const wards = (await core.listEntities('ward')).map((w) => w.id);
+  await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, human('coo'));
+  await runCommand(core, 'ospeli_agents_add', { name: 'fix-bot', role: 'estates-tech', wards, days: 30 }, human('coo'));
   const F = agent('estates-tech', 'fix-bot');
   await assert.rejects(runCommand(core, 'ospeli_workorders_complete', { workOrderId: 'wo-99999', outcome: 'fixed' }, F), code('not-found'));
   await assert.rejects(runCommand(core, 'ospeli_workorders_complete', { workOrderId: 'wo-99999', outcome: 'fixed' }, F, { dryRun: true }), code('not-found'));
