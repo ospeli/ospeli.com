@@ -30438,7 +30438,7 @@
                     "number",
                     "null"
                   ],
-                  "description": "Median minutes; null when nothing is in the period."
+                  "description": "Median minutes; null when nothing is in the period. Discharge turnaround: Raised to Ready on the clock, nothing taken out."
                 },
                 "n": {
                   "type": "integer",
@@ -30454,9 +30454,13 @@
                   "type": "object",
                   "description": "Discharge turnaround only: requests raised outside the example working day, with their own median."
                 },
+                "working": {
+                  "type": "object",
+                  "description": "Discharge turnaround only: working time, Raised to Ready with time on hold taken out, median and how many (the second line; the headline value takes nothing out)."
+                },
                 "hold": {
                   "type": "object",
-                  "description": "Discharge turnaround only: the median time on hold of the requests that were held, and how many."
+                  "description": "Discharge turnaround only: of which on hold, for the headline's requests. value and n: the median time on hold of the requests that were held, and how many. ward: the same for time waiting for the ward; stockOrSupply: for item not in stock or waiting for supply from another store. Each { value, n }."
                 },
                 "readyBeforePlanned": {
                   "type": "object",

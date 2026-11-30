@@ -499,8 +499,9 @@ function summaryScreen(ctx) {
     const sub = (k) => {
       if (k.id === 'discharge-turnaround') {
         return [
-          h('p', { class: 'ph-hint' }, `Median of ${plural(k.n, 'request', 'requests')} raised ${data.settings.workDay}. Raised outside those hours: ${minText(k.outsideWorkDay.value)} (${k.outsideWorkDay.n}).`),
-          h('p', { class: 'ph-hint', 'data-test': 'hold-median' }, `Time on hold, taken out: median ${minText(k.hold.value)} for the ${plural(k.hold.n, 'request', 'requests')} held.`),
+          h('p', { class: 'ph-hint' }, `Raised to Ready on the clock, nothing taken out: what the ward and patient waited. Median of ${plural(k.n, 'request', 'requests')} raised ${data.settings.workDay}. Raised outside those hours: ${minText(k.outsideWorkDay.value)} (${k.outsideWorkDay.n}).`),
+          h('p', { class: 'ph-hint', 'data-test': 'hold-median' }, `Of which on hold: median ${minText(k.hold.value)} for the ${plural(k.hold.n, 'request', 'requests')} held. Waiting for the ward ${minText(k.hold.ward.value)} (${k.hold.ward.n}); stock or supply ${minText(k.hold.stockOrSupply.value)} (${k.hold.stockOrSupply.n}).`),
+          h('p', { class: 'ph-hint', 'data-test': 'working-time' }, `Working time, hold taken out: ${minText(k.working.value)}.`),
           h('p', { class: 'ph-hint', 'data-test': 'ready-before' }, `Ready before the planned time: ${k.readyBeforePlanned.numerator} of ${k.readyBeforePlanned.denominator}.`),
           h('ul', { class: 'ph-breakdown' }, k.byPlanned.filter((b) => b.n).map((b) => h('li', {}, `Home ${b.name.toLowerCase()}: ${minText(b.value)} (${b.n})`))),
         ];

@@ -41,7 +41,7 @@ const TIMES_TEXT = Object.entries(PLANNED_BY).map(([k, m]) => `${PLANNED[k].toLo
 const NO_TARGET = 'No target set. Your site sets its own if it wants one (example setting, not a standard).';
 export const KPIS = [
   { id: 'discharge-turnaround', name: 'Discharge medicines turnaround', unit: 'min',
-    definition: `For discharge requests that reached Ready in the period: the minutes from Raised to Ready on the clock, with time on hold taken out (each On hold to Resumed span), median. The headline is for requests raised inside an example working day (${fmtHM(WORK_DAY.from)} to ${fmtHM(WORK_DAY.to)} site time; example setting, not a standard); requests raised outside it are shown apart, with their own median, so an evening request for tomorrow does not stretch the figure. Shown beside it: the median time on hold of the requests that were held, the figure for each planned pick, and "ready before the planned time: n of N" (planned times: ${TIMES_TEXT}; example settings).`,
+    definition: `For discharge requests that reached Ready in the period: the minutes from Raised to Ready on the clock, nothing taken out (what the ward and patient waited), median. The headline is for requests raised inside an example working day (${fmtHM(WORK_DAY.from)} to ${fmtHM(WORK_DAY.to)} site time; example setting, not a standard); requests raised outside it are shown apart, with their own median, so an evening request for tomorrow does not stretch the figure. Shown beside it, for the headline's requests: of which on hold (the median time on hold of the requests that were held, split into waiting for the ward and stock or supply: item not in stock or waiting for supply from another store), and as a second line the working time, Raised to Ready with time on hold taken out (each On hold to Resumed span). Also: the figure for each planned pick, and "ready before the planned time: n of N" (planned times: ${TIMES_TEXT}; example settings). The ward's estimate uses working time plus that request's own time on hold.`,
     counts: 'Discharge requests raised in the working day that reached Ready in the period.', outOf: 'None (a median, not a share).',
     leavesOut: 'Cancelled requests; requests not ready yet; ward and other requests.', source: 'local definition', target: null, targetText: NO_TARGET },
   { id: 'stage-times', name: 'Time by stage', unit: 'min',
@@ -296,7 +296,7 @@ async function overview(core, input, wards) {
       turnaround: t ? { value: t.value == null ? null : Math.round(t.value), n: t.n } : { value: null, n: 0 } };
   });
   const kpiValues = {
-    'discharge-turnaround': { value: turn.value, n: turn.n, extra: { outsideWorkDay: turn.outsideWorkDay, hold: turn.hold, readyBeforePlanned: turn.readyBeforePlanned, byPlanned: turn.byPlanned,
+    'discharge-turnaround': { value: turn.value, n: turn.n, extra: { outsideWorkDay: turn.outsideWorkDay, working: turn.working, hold: turn.hold, readyBeforePlanned: turn.readyBeforePlanned, byPlanned: turn.byPlanned,
       byWard: turn.byWard.map((w) => ({ ...w, wardName: info.wardName(w.wardId) })) } },
     'stage-times': { value: stages.value, n: stages.n, extra: { longest: stages.longest, stages: stages.stages } },
     'collection-wait': { value: coll.value, n: coll.n, extra: { waitingNow: counts.ready } },
@@ -325,10 +325,11 @@ async function overview(core, input, wards) {
 }
 
 const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value', 'n'], properties: {
-  id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, value: { type: ['number', 'null'], description: 'Median minutes; null when nothing is in the period.' },
+  id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, value: { type: ['number', 'null'], description: 'Median minutes; null when nothing is in the period. Discharge turnaround: Raised to Ready on the clock, nothing taken out.' },
   n: { type: 'integer', description: 'How many requests (or stages, for time by stage) the figure reads.' }, period: { type: 'object' }, targetText: { type: 'string' },
   outsideWorkDay: { type: 'object', description: 'Discharge turnaround only: requests raised outside the example working day, with their own median.' },
-  hold: { type: 'object', description: 'Discharge turnaround only: the median time on hold of the requests that were held, and how many.' },
+  working: { type: 'object', description: 'Discharge turnaround only: working time, Raised to Ready with time on hold taken out, median and how many (the second line; the headline value takes nothing out).' },
+  hold: { type: 'object', description: 'Discharge turnaround only: of which on hold, for the headline\'s requests. value and n: the median time on hold of the requests that were held, and how many. ward: the same for time waiting for the ward; stockOrSupply: for item not in stock or waiting for supply from another store. Each { value, n }.' },
   readyBeforePlanned: { type: 'object', description: 'Discharge turnaround only: ready by the planned time, n of N.' },
   byPlanned: { type: 'array' }, byWard: { type: 'array' }, stages: { type: 'array', description: 'Time by stage only: each stage\'s median and count, and clockBack: stages left out because the later step was recorded earlier (a device clock set back).' },
   longest: { type: ['string', 'null'] }, waitingNow: { type: 'integer' },
