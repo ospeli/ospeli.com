@@ -427,7 +427,8 @@ test('agents: a write waits as a proposal and changes nothing until a person acc
   const p2 = await runCommand(core, UPD, { recordId: id, step: 'acknowledge', channel: 'email' }, agent('patient-liaison'));
   assert.equal(p2.status, 'proposed');
   await assert.rejects(runCommand(core, UPD, { recordId: id, step: 'set-owner', ownerRole: 'ward-nurse' }, agent('patient-liaison')), (e) => e instanceof CommandError);
-  await assert.rejects(runCommand(core, UPD, { recordId: id, step: 'close', outcome: 'resolved' }, agent('patient-liaison')), code('conflict', /no reply recorded yet/), 'checked before it is queued');
+  await assert.rejects(runCommand(core, UPD, { recordId: id, step: 'reply', channel: 'email' }, agent('patient-liaison')), code('conflict'), 'checked before it is queued: a reply before an acknowledgement');
+  await assert.rejects(runCommand(core, UPD, { recordId: id, step: 'close', outcome: 'resolved' }, agent('patient-liaison')), code('forbidden', /People only/), 'closing is people only (#208 item 5)');
   await run(core, 'ospeli_proposals_decline', { id: p2.proposal.id, reason: 'Not needed' }, 'patient-liaison');
   assert.equal((await run(core, GET, { recordId: id }, 'patient-liaison')).record.stage, 'received');
   // Reads: the agent sees ward A1 and departments, never another ward's records.

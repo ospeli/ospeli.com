@@ -45,8 +45,8 @@ export const KPIS = [
     counts: 'Transport jobs delivered in the period.', outOf: 'None (a median).',
     leavesOut: 'Cancelled jobs and jobs still open.',
     source: 'local definition', target: null, targetText: 'No target set: track the trend.' },
-  { id: 'cleanliness-audit-score', name: 'Cleanliness audit score', unit: '%',
-    definition: 'Items passed divided by items checked, for each type of area and for all audits.',
+  { id: 'cleanliness-audit-score', name: 'Cleaning audit by eye: items passed', unit: '%',
+    definition: 'Items passed divided by items checked, for each type of area and for all audits. A check by eye shows what looks clean. It does not show that a surface is free of germs.',
     counts: 'Items marked pass.', outOf: 'Items marked pass or fail in the audits recorded in the period.',
     leavesOut: 'Items not checked in an audit.',
     source: 'Your site\'s cleanliness standard (set locally). The list of items and the types of area here are an example set, not a standard.',
@@ -314,8 +314,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_support_audit_record',
-    summary: 'Record a cleaning audit of a ward or department: its risk category and each element checked, pass or fail (pick lists only, nothing typed). The score is elements passed / elements audited; failed elements are listed as needing action. The checklist is an example set, set locally, not a standard: ospeli_support_audits_list returns it. An agent\'s call becomes a proposal for a person.',
-    kind: 'write', roles: ['support-supervisor'], approval: true,
+    summary: 'Record a cleaning audit of a ward or department: its risk category and each element checked, pass or fail (pick lists only, nothing typed). The score is elements passed / elements audited; failed elements are listed as needing action. The checklist is an example set, set locally, not a standard: ospeli_support_audits_list returns it. A check by eye shows what looks clean, not that a surface is free of germs. People only: an audit is something a person looked at, so an agent\'s call is refused and nothing is queued.',
+    kind: 'write', roles: ['support-supervisor'], approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['locationId', 'riskCategory'], properties: {
       locationId: { ...ID, description: 'The ward or department audited, for example ward-a1.' }, riskCategory: RISK,
       passed: { type: 'array', items: ELEMENT, maxItems: AUDIT_ELEMENTS.length, description: 'Element ids that passed. Leave an element out of both lists if it was not checked.' },

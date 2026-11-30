@@ -162,7 +162,7 @@ test('attack: an audit takes picks only; made-up places are not echoed; wrong sh
   for (const e of await core.events()) if (e.type.startsWith('support.')) for (const key of Object.keys(e.data || {})) assert.ok(!pattern.test(key), key);
 });
 
-test('agents: a read is limited to the agent\'s wards; an audit becomes a proposal and changes nothing until a person accepts; the guide switch is people only', async () => {
+test('agents: a read is limited to the agent\'s wards; an audit and the guide switch are people only (#209 item 5)', async () => {
   const { core, run } = await site();
   await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-b2': true } }, 'coo');
   await run('ospeli_agents_add', { name: 'support-bot', role: 'support-supervisor', wards: ['ward-a1'], days: 30 }, 'coo');
@@ -173,23 +173,21 @@ test('agents: a read is limited to the agent\'s wards; an audit becomes a propos
   assert.ok(!ov.guide.suggestions.some((s) => s.id.includes('ward-b2')), 'no suggestion about a ward it may not see');
   await assert.rejects(run('ospeli_support_audits_list', { locationId: 'ward-b2' }, bot), code('forbidden'));
 
+  // An audit is something a person looked at (#209 item 5, Expert panel 29 Nov): people only. An
+  // agent's audit is refused, in its own ward and in a department alike, and nothing is queued.
   const n = await core.eventCount();
-  const p = await run('ospeli_support_audit_record', { locationId: 'ward-a1', riskCategory: 'high', passed: ['floor'], failed: ['bins'] }, bot);
-  assert.equal(p.status, 'proposed');
+  const proposalsBefore = (await run('ospeli_proposals_list', {}, 'coo')).total;
+  await assert.rejects(run('ospeli_support_audit_record', { locationId: 'ward-a1', riskCategory: 'high', passed: ['floor'], failed: ['bins'] }, bot), code('forbidden'), 'people only');
+  await assert.rejects(run('ospeli_support_audit_record', { locationId: 'dept-imaging', riskCategory: 'moderate', passed: ['floor'] }, bot), code('forbidden'), 'people only, outside a ward too');
   assert.equal(await core.eventCount(), n, 'nothing changed');
-  await assert.rejects(run('ospeli_support_audit_record', { locationId: 'ward-a1', riskCategory: 'high', passed: ['floor'] }, bot), code('conflict'), 'one open proposal per area');
-  // A department sits in no ward, so the ward switches do not cover it (the same as the core's task
-  // requests): the agent can still only propose, and a person decides.
-  assert.equal((await run('ospeli_support_audit_record', { locationId: 'dept-imaging', riskCategory: 'moderate', passed: ['floor'] }, bot)).status, 'proposed');
-  assert.equal(await core.eventCount(), n, 'still nothing changed');
+  assert.equal((await run('ospeli_proposals_list', {}, 'coo')).total, proposalsBefore, 'nothing queued');
   await assert.rejects(run('ospeli_support_guide_set', { on: false }, bot), code('forbidden'), 'people only');
-  await assert.rejects(run('ospeli_proposals_accept', { id: p.proposal.id }, 'porter'), code('forbidden'), 'a role that cannot record audits cannot accept one');
-  const acc = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'support-supervisor');
-  assert.equal(acc.status, 'accepted');
+  // A person still records the audit, and it is theirs in the audit trail.
+  await run('ospeli_support_audit_record', { locationId: 'ward-a1', riskCategory: 'high', passed: ['floor'], failed: ['bins'] }, 'support-supervisor');
   const ev = (await core.events({ type: 'support.audit-recorded' })).at(-1);
   assert.deepEqual([ev.subject, ev.data.failed], ['ward-a1', ['bins']]);
   const entry = (await core.auditLog()).filter((a) => a.action === 'support.audit-recorded').at(-1);
-  assert.deepEqual([entry.actorType, entry.actorRole], ['human', 'support-supervisor'], 'recorded as done by the person who accepted');
+  assert.deepEqual([entry.actorType, entry.actorRole], ['human', 'support-supervisor'], 'recorded as done by the person');
 });
 
 test('guide rule 1 on the real board: patients wait on a ward with no free bed; the supervisor moves the cleans to the front, and the suggestion goes', async () => {

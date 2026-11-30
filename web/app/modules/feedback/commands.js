@@ -35,6 +35,9 @@ const GUIDE_ROLES = ['patient-liaison', 'quality-lead'];
 // Passing a record to clinical review after it was logged (and taking it back) is for the leads:
 // it changes how the reply is timed, so it is not left to the owner.
 const OWNER_STEPS = ['acknowledge', 'reply'];
+// #208 item 5: an agent cannot know that a record went to clinical review, came back, or is finished,
+// so these steps are people only. The rest of the command still lets an agent propose.
+const PEOPLE_ONLY_STEPS = ['clinical-review', 'clinical-return', 'close'];
 const STEPS = {
   acknowledge: 'Acknowledged', reply: 'Reply sent', 'set-owner': 'Owner changed', close: 'Closed',
   'clinical-review': 'Passed to clinical review', 'clinical-return': 'Returned from clinical review', share: 'Shared with the service',
@@ -46,7 +49,7 @@ const LATEST_DAYS_BACK = 60;   // a received date further back than this is refu
 const DOUBLE_TAP_SECONDS = 10; // the same staff record from the same role within this time is one record (not cards: see verifyLog)
 const MAX_ACTIONS = 20;
 
-const NOT_FOR = 'Ospeli holds no names or contact details and sends nothing. It does not score or rank staff, and it does not judge clinical care: a record about clinical care is marked as passed to clinical review.';
+const NOT_FOR = 'Ospeli holds no names or contact details and sends nothing. It does not score or rank staff, and it does not judge clinical care: a record about clinical care is marked as passed to clinical review, and Ospeli tells no one: the site passes it on its own way.';
 // The note is checked before it is kept (kit.checkTypedText): a name with a title, a phone, record
 // or ID number, an email address or a date of birth is refused. Text that may be an untitled name is
 // asked about once. The refusal is short and says what to take out, in the words a desk uses.
@@ -257,7 +260,7 @@ const optionList = (o, pick = (v) => v) => Object.entries(o).map(([k, v]) => ({ 
 export const COMMANDS = [
   {
     name: 'ospeli_experience_complaint_log',
-    summary: 'Log one piece of feedback in under a minute: a complaint, a concern, a compliment, or a feedback card a patient or visitor left on the hand-over screen. Picks only (type, channel, service, theme), plus an optional short note that is checked for personal details. A complaint or concern starts its due dates (example settings, set locally). Tick clinical for anything about clinical care: it is then marked as passed to clinical review and nothing about the care is recorded. Ospeli keeps no names or contact details and sends nothing.',
+    summary: 'Log one piece of feedback in under a minute: a complaint, a concern, a compliment, or a feedback card a patient or visitor left on the hand-over screen. Picks only (type, channel, service, theme), plus an optional short note that is checked for personal details. A complaint or concern starts its due dates (example settings, set locally). Tick clinical for anything about clinical care: it is then marked as passed to clinical review and nothing about the care is recorded. Ospeli tells no one: the site passes it to clinical review its own way. Ospeli keeps no names or contact details and sends nothing.',
     kind: 'write', roles: LOG_ROLES, approval: true,
     input: {
       type: 'object', additionalProperties: false, required: ['kind', 'channel', 'serviceId'],
@@ -268,7 +271,7 @@ export const COMMANDS = [
         theme: enumOf(THEMES, 'What it was about: a service or a process, never a person. Optional on a card only.'),
         rating: { type: 'integer', minimum: 1, maximum: 5, description: 'Cards only: 1 very poor, 2 poor, 3 OK, 4 good, 5 very good.' },
         note: NOTE, notAName: NOT_A_NAME,
-        clinical: { type: 'boolean', description: 'true when it is about clinical care. It is marked as passed to clinical review; Ospeli records only that.' },
+        clinical: { type: 'boolean', description: 'true when it is about clinical care. It is marked as passed to clinical review; Ospeli records only that mark and tells no one: the site passes it to clinical review its own way.' },
         resolvedNow: { type: 'boolean', description: 'Concerns only: sorted out on the spot. The record is closed as resolved at once.' },
         receivedAt: { ...TIME, description: 'When it reached the site, if earlier than now (a letter that arrived yesterday). Not in the future, not more than 60 days back. The due dates count from it.' },
       },
@@ -413,7 +416,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_experience_record_update',
-    summary: 'Move a complaint or concern on, one step: acknowledge (with the channel used), reply (the site sent the full reply, by which channel; Ospeli sends nothing), set-owner (a role, never a person), close (with the outcome; before a reply only as withdrawn), clinical-review (mark it as passed to clinical review; nothing about the care is recorded; the acknowledgement stays timed, the reply is not called overdue while it waits), clinical-return (it came back from clinical review). For a compliment or card: share (shared with the service). The owner role may acknowledge and reply on its own records; the patient relations lead and the quality lead may take every step.',
+    summary: 'Move a complaint or concern on, one step: acknowledge (with the channel used), reply (the site sent the full reply, by which channel; Ospeli sends nothing), set-owner (a role, never a person), close (with the outcome; before a reply only as withdrawn), clinical-review (mark it as passed to clinical review; Ospeli tells no one, the site passes it on its own way; nothing about the care is recorded; the acknowledgement stays timed, the reply is not called overdue while it waits), clinical-return (it came back from clinical review). clinical-review, clinical-return and close are people only: an agent\'s call for them is refused. For a compliment or card: share (shared with the service). The owner role may acknowledge and reply on its own records; the patient relations lead and the quality lead may take every step.',
     kind: 'write', roles: UPDATE_ROLES, approval: true,
     input: {
       type: 'object', additionalProperties: false, required: ['recordId', 'step'],
@@ -429,7 +432,12 @@ export const COMMANDS = [
     target: (input) => ({ id: input.recordId, word: 'record' }),
     wardOf: recordWardOf,
     snapshot: recordSnapshot,
-    async precheck(core, input, { actor } = {}) { verifyStep((await load(core)).records, input, actor?.role); },
+    async precheck(core, input, { actor } = {}) {
+      if (actor?.type === 'agent' && PEOPLE_ONLY_STEPS.includes(input.step)) {
+        throw new CommandError('forbidden', `People only: an agent cannot record ${input.step}. An agent cannot know that a record went to clinical review, came back, or is finished; a person does this step on screen.`);
+      }
+      verifyStep((await load(core)).records, input, actor?.role);
+    },
     async run(core, input, { actor }) {
       let stage = null;
       const offsetMinutes = await siteOffset(core);

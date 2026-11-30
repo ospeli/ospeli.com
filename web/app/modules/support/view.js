@@ -97,6 +97,10 @@ function jobFacts(t, now, info = {}) {
     demand?.patientsWaiting ? h('p', { class: 'sup-fact', 'data-test': 'bed-demand' }, `${demand.patientsWaiting} ${demand.patientsWaiting === 1 ? 'patient is' : 'patients are'} waiting for a bed on this ward`) : null,
   ];
 }
+// #209 item 2: Ospeli holds no patient, so a patient move names a place. The bed may hold someone else
+// by the time the porter comes, so the job card says to check. Words only; nothing is stored.
+const moveCheck = (t) => (t.kind === 'patient-move' ? h('p', { class: 'sup-hint sup-move-check', 'data-test': 'move-check' },
+  'Ospeli does not know who the patient is. Check with the ward or department who is going and what they need for the move.') : null);
 const demandMap = (ov) => new Map((ov?.bedDemand || []).map((d) => [d.wardId, d]));
 
 // Run one task command for a person, safely: a second tap while the first runs does nothing, and
@@ -169,6 +173,7 @@ function jobsScreen(ctx) {
           h('button', { class: 'linkish', type: 'button', 'data-cmd': 'ospeli_tasks_release', 'data-test': 'undo',
             onclick: () => act('ospeli_tasks_release', current, { reason: 'Started by mistake' }, 'Undone', release) }, 'Undo')) : null,
         jobFacts(current, now, info),
+        moveCheck(current),
         h('p', { class: 'sup-hint' }, `Tap ${current.doneLabel} when it is done.`),
         h('button', { class: 'btn btn-big sup-main sup-done', type: 'button', 'data-task': current.id, 'data-test': 'main-action', 'data-cmd': 'ospeli_tasks_complete',
           disabled: locked, 'aria-disabled': String(locked),
@@ -179,6 +184,7 @@ function jobsScreen(ctx) {
       card = h('section', { class: `sup-card${markChip(next, ov.marks) ? ' is-urgent' : ''}`, 'data-test': 'next-job', 'data-task': next.id, 'data-mode': 'next', 'aria-labelledby': 'sup-next-h' },
         h('p', { class: 'sup-label', id: 'sup-next-h' }, 'Next job'),
         jobFacts(next, now, info),
+        moveCheck(next),
         mayDo(next) ? [
           h('p', { class: 'sup-hint' }, `Tap ${next.startLabel} to take this job.`),
           h('button', { class: 'btn btn-big sup-main', type: 'button', 'data-task': next.id, 'data-test': 'main-action', 'data-cmd': 'ospeli_tasks_start',
@@ -600,6 +606,8 @@ function auditScreen(ctx, { places, names }) {
     const { areas, audits } = data.audits;
     setKids(history, h('h2', { id: 'aud-hist-h' }, 'Results by area'),
       h('p', { class: 'meta' }, `Score = items passed / items checked. Pass mark ${data.audits.checklist.passMarkText}.`),
+      // #209 item 1: the audit is a check by eye, and an item left unchecked is out of the score, so each audit says how many were checked.
+      h('p', { class: 'meta', 'data-test': 'aud-by-eye' }, 'A check by eye shows what looks clean. It does not show that a surface is free of germs.'),
       areas.length ? h('ul', { class: 'sup-areas', 'data-test': 'aud-areas' }, areas.map((a) => {
         const here = audits.filter((x) => x.locationId === a.locationId);
         return h('li', { 'data-area': a.locationId },
@@ -609,7 +617,7 @@ function auditScreen(ctx, { places, names }) {
             a.failedTwice ? h('span', { class: 'chip sup-below' }, 'Under the pass mark twice') : null,
             h('span', { class: 'meta' }, `${a.riskName} · ${a.audits} audits · last ${day(a.last.at)}`)),
           h('ul', { class: 'sup-audit-list' }, here.slice(0, 5).map((x) => h('li', {},
-            h('b', {}, `${day(x.at)}: ${Math.round(x.score)}%`), ` (${x.passed} of ${x.audited})`,
+            h('b', {}, `${day(x.at)}: ${Math.round(x.score)}%`), h('span', { 'data-test': 'aud-checked' }, ` (${x.passed} passed; ${x.audited} of ${data.audits.checklist.elements.length} items checked)`),
             x.failed.length ? h('span', { class: 'meta' }, ` Needs action: ${x.failed.map((f) => f.name).join('; ')}`) : null)))));
       })) : h('p', { class: 'sup-empty', 'data-test': 'aud-empty' }, 'No cleaning audit has been recorded on this device yet.'));
   }

@@ -21487,7 +21487,7 @@
     },
     {
       "name": "ospeli_experience_complaint_log",
-      "summary": "Log one piece of feedback in under a minute: a complaint, a concern, a compliment, or a feedback card a patient or visitor left on the hand-over screen. Picks only (type, channel, service, theme), plus an optional short note that is checked for personal details. A complaint or concern starts its due dates (example settings, set locally). Tick clinical for anything about clinical care: it is then marked as passed to clinical review and nothing about the care is recorded. Ospeli keeps no names or contact details and sends nothing.",
+      "summary": "Log one piece of feedback in under a minute: a complaint, a concern, a compliment, or a feedback card a patient or visitor left on the hand-over screen. Picks only (type, channel, service, theme), plus an optional short note that is checked for personal details. A complaint or concern starts its due dates (example settings, set locally). Tick clinical for anything about clinical care: it is then marked as passed to clinical review and nothing about the care is recorded. Ospeli tells no one: the site passes it to clinical review its own way. Ospeli keeps no names or contact details and sends nothing.",
       "kind": "write",
       "roles": [
         "receptionist",
@@ -21566,7 +21566,7 @@
           },
           "clinical": {
             "type": "boolean",
-            "description": "true when it is about clinical care. It is marked as passed to clinical review; Ospeli records only that."
+            "description": "true when it is about clinical care. It is marked as passed to clinical review; Ospeli records only that mark and tells no one: the site passes it to clinical review its own way."
           },
           "resolvedNow": {
             "type": "boolean",
@@ -22374,7 +22374,7 @@
     },
     {
       "name": "ospeli_experience_record_update",
-      "summary": "Move a complaint or concern on, one step: acknowledge (with the channel used), reply (the site sent the full reply, by which channel; Ospeli sends nothing), set-owner (a role, never a person), close (with the outcome; before a reply only as withdrawn), clinical-review (mark it as passed to clinical review; nothing about the care is recorded; the acknowledgement stays timed, the reply is not called overdue while it waits), clinical-return (it came back from clinical review). For a compliment or card: share (shared with the service). The owner role may acknowledge and reply on its own records; the patient relations lead and the quality lead may take every step.",
+      "summary": "Move a complaint or concern on, one step: acknowledge (with the channel used), reply (the site sent the full reply, by which channel; Ospeli sends nothing), set-owner (a role, never a person), close (with the outcome; before a reply only as withdrawn), clinical-review (mark it as passed to clinical review; Ospeli tells no one, the site passes it on its own way; nothing about the care is recorded; the acknowledgement stays timed, the reply is not called overdue while it waits), clinical-return (it came back from clinical review). clinical-review, clinical-return and close are people only: an agent's call for them is refused. For a compliment or card: share (shared with the service). The owner role may acknowledge and reply on its own records; the patient relations lead and the quality lead may take every step.",
       "kind": "write",
       "roles": [
         "patient-liaison",
@@ -23436,14 +23436,14 @@
     },
     {
       "name": "ospeli_support_audit_record",
-      "summary": "Record a cleaning audit of a ward or department: its risk category and each element checked, pass or fail (pick lists only, nothing typed). The score is elements passed / elements audited; failed elements are listed as needing action. The checklist is an example set, set locally, not a standard: ospeli_support_audits_list returns it. An agent's call becomes a proposal for a person.",
+      "summary": "Record a cleaning audit of a ward or department: its risk category and each element checked, pass or fail (pick lists only, nothing typed). The score is elements passed / elements audited; failed elements are listed as needing action. The checklist is an example set, set locally, not a standard: ospeli_support_audits_list returns it. A check by eye shows what looks clean, not that a surface is free of germs. People only: an audit is something a person looked at, so an agent's call is refused and nothing is queued.",
       "kind": "write",
       "roles": [
         "support-supervisor"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
       "input": {
         "type": "object",
         "additionalProperties": false,

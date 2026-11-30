@@ -1701,8 +1701,8 @@
     "source": "Editable default (no published standard found)"
    },
    {
-    "name": "Cleanliness audit score",
-    "definition": "Items passed divided by items checked, for each type of area and for all audits.",
+    "name": "Cleaning audit by eye: items passed",
+    "definition": "Items passed divided by items checked, for each type of area and for all audits. A check by eye shows what looks clean. It does not show that a surface is free of germs.",
     "kind": "ratio",
     "numerator": "Items marked pass.",
     "denominator": "Items marked pass or fail in the audits recorded in the period.",

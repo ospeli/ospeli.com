@@ -179,7 +179,7 @@ async function quickScreen(box, ctx, { opt }) {
   const clinical = h('input', { type: 'checkbox', id: 'fb-clinical', 'data-test': 'fb-clinical' });
   const resolved = h('input', { type: 'checkbox', id: 'fb-resolved', 'data-test': 'fb-resolved' });
   const when = h('input', { type: 'date', id: 'fb-when', 'data-test': 'fb-when' });
-  const clinicalRow = h('label', { class: 'fb-check', for: 'fb-clinical' }, clinical, h('span', {}, 'It is about clinical care. It is passed to clinical review; write nothing about the care here.'));
+  const clinicalRow = h('label', { class: 'fb-check', for: 'fb-clinical' }, clinical, h('span', {}, 'It is about clinical care. Tick this to mark it. Ospeli tells no one: pass it to clinical review the way your site does. Write nothing about the care here.'));
   const resolvedRow = h('label', { class: 'fb-check', for: 'fb-resolved' }, resolved, h('span', {}, 'Sorted out on the spot (closes it now)'));
   const saveBtn = h('button', { class: 'btn fb-save', type: 'submit', 'data-cmd': C.log }, 'Save');
   const status = h('div', { class: 'fb-status', role: 'status', 'data-test': 'log-status' });
@@ -564,7 +564,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       controls.push(step('close', replied ? 'Close' : 'Close as withdrawn', { id: 'fb-outcome', items: replied ? opt.outcomes : opt.outcomes.filter((o) => o.id === 'withdrawn'), prompt: 'Choose the outcome', missing: 'Choose the outcome', key: 'outcome', field: replied ? 'Outcome' : 'Withdrawn before a reply' }, replied));
     }
     if (next.has('set-owner')) controls.push(step('set-owner', 'Change owner', { id: 'fb-owner', items: opt.ownerRoles.filter((x) => x.id !== r.ownerRole), prompt: 'Choose a role', missing: 'Choose the new owner role', key: 'ownerRole', field: 'Owner role' }));
-    if (next.has('clinical-review')) controls.push(plain('clinical-review', 'Pass to clinical review', `Pass ${ref(r.id)} to clinical review? Ospeli records only that it was passed. The acknowledgement stays timed; the reply is not called overdue while it waits.`));
+    if (next.has('clinical-review')) controls.push(plain('clinical-review', 'Mark as passed to clinical review', `Mark ${ref(r.id)} as passed to clinical review? Ospeli tells no one: pass it the way your site does. Ospeli records only the mark. The acknowledgement stays timed; the reply is not called overdue while it waits.`));
     if (next.has('clinical-return')) controls.push(plain('clinical-return', 'Back from clinical review', `Record that ${ref(r.id)} is back from clinical review? Its reply is timed again against its original due date.`));
     if (next.has('share')) controls.push(plain('share', 'Mark as shared with the service'));
 
@@ -648,6 +648,8 @@ async function themesScreen(box, ctx, { opt, base }) {
         h('div', { class: 'stat' }, h('b', {}, x.compliments), h('span', {}, 'Compliments')),
         h('div', { class: 'stat', 'data-n': 'cards' }, h('b', {}, x.cards), h('span', {}, `Feedback cards, ${x.cardsGood} good or very good`))),
       h('section', { class: 'section', 'aria-labelledby': 'fb-faces-h' }, h('h2', { id: 'fb-faces-h' }, 'Feedback cards'),
+        // #208 item 3: how a rating is collected moves the answer, so the counts are not a survey result.
+        h('p', { class: 'meta', 'data-test': 'cards-not-survey' }, 'Cards from people who were offered one and chose to answer, on a staff device. Not a survey: do not compare services or months on this alone.'),
         h('ul', { class: 'fb-faces-bars', 'data-test': 'ratings' }, opt.faces.map((f, i) => h('li', {}, faceSvg(f.rating), h('span', { class: 'fb-fname' }, f.name),
           h('span', { class: 'fb-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.round((100 * t.ratings[i]) / maxR)}%` })), h('b', {}, t.ratings[i]))))),
       h('section', { class: 'section', 'aria-labelledby': 'fb-th-h' }, h('h2', { id: 'fb-th-h' }, 'By theme'),
