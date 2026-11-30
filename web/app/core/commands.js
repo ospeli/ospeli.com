@@ -11,7 +11,7 @@
 // - Nothing leaves the device: commands run against the local core only.
 
 import { validate } from './schema.js';
-import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint } from './kit.js';
+import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint, OUTSIDE_WARDS } from './kit.js';
 import { MODULE_PACKS, MODULE_COMMANDS } from './modules.js';
 import { taskCommands } from './task-commands.js';
 import { stockCommands } from './stock-commands.js';
@@ -716,10 +716,11 @@ async function placesById(core) {
 }
 // What a wardOf answers for a real target that sits in no ward (a department, plant, a lift, a
 // vehicle). The agent gate refuses it unless the agent is allowed on every ward of the site (#26).
-export const OUTSIDE_WARDS = Symbol('outside-wards');
+// An id that is not there gets the same answer, so a refusal never tells an agent which ids exist (#126).
+export { OUTSIDE_WARDS };
 async function wardOfAsset(core, assetId) {
   const a = await core.getEntity(assetId);
-  if (!a || a.type !== 'asset') return null;
+  if (!a || a.type !== 'asset') return OUTSIDE_WARDS;
   const place = await core.getEntity(a.parentId);
   return place?.type === 'ward' ? place.id : OUTSIDE_WARDS;
 }
@@ -732,7 +733,7 @@ function alreadyOpen(events, input, now) {
 }
 async function wardOfWorkOrder(core, input) {
   const rep = (await core.events({ type: 'asset.fault-reported' })).find((e) => e.data?.workOrder === input.workOrderId);
-  return rep ? wardOfAsset(core, rep.subject) : null;
+  return rep ? wardOfAsset(core, rep.subject) : OUTSIDE_WARDS;
 }
 
 function woOut(w, assets, places, now, short = false) {
