@@ -360,9 +360,11 @@ export class Core {
       const i = list.findIndex((p) => p.id === id);
       if (i < 0) throw Object.assign(new Error(`No proposal ${id}.`), { code: 'not-found' });
       const from = list[i].status;
-      if (!(from === 'pending' || (from === 'accepting' && status !== 'accepting'))) throw Object.assign(new Error(`Proposal ${id} is already ${list[i].status}.`), { code: 'conflict' });
+      // A claim whose accept did not finish goes back to 'pending' (#127); nothing else does.
+      if (!(from === 'pending' ? status !== 'pending' : from === 'accepting' && status !== 'accepting')) throw Object.assign(new Error(`Proposal ${id} is already ${list[i].status}.`), { code: 'conflict' });
+      const { decidedAt: _a, decidedByRole: _r, reason: _w, events: _e, result: _x, ...asked } = list[i];
       // `command`: the command's current name, when the proposal was queued under an older one.
-      const decided = { ...list[i], ...(command ? { command } : {}), status, decidedAt: this.now(), decidedByRole: actor.role, reason, events, result };
+      const decided = status === 'pending' ? { ...asked, status } : { ...list[i], ...(command ? { command } : {}), status, decidedAt: this.now(), decidedByRole: actor.role, reason, events, result };
       const next = [...list]; next[i] = decided;
       await this.setMeta('agent-proposals', next);
       if (status !== 'accepting') await this._audit(actor, `agent.proposal-${status}`, id, { command: decided.command, agent: decided.agent, reason, events });
