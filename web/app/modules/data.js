@@ -3,6 +3,7 @@ import { h, fmtTime } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
 import { loadSyntheticHospital, currentHour, HOSPITAL_NAME } from '../core/generator.js';
 import { commandByName } from '../core/commands.js';
+import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js';
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
@@ -56,6 +57,44 @@ function whereWords(command, input, places) {
   return out.join(', ');
 }
 
+// The site server's entries about connected devices and agent keys, in words (docs/SECURITY.md
+// rows D1, K1, K3). An entry can come from an imported file, so nothing typed is trusted: a device
+// label is shown only in the shape the server accepts and when it does not look like a person's
+// name, an address only when it is one, and every reason comes from the fixed lists here.
+const DEVICE_SHAPE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{1,30}$/;
+const ADDRESS_SHAPE = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{2,39})$/i;
+const AGENT_SHAPE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/;
+const DEVICE_TURNED_AWAY = {
+  'device-unknown': 'a device pass this site never gave out, or a made-up one',
+  'device-removed': 'a device that was removed',
+  'device-idle': 'a device not used for too long',
+};
+const DEVICE_WHY = {
+  'role-cannot': 'the device\u2019s role cannot do it', 'people-only': 'it is done at the site\u2019s own computer', 'personal-detail': 'the text looked like it held a personal detail',
+  'invalid-input': 'what was sent did not fit', 'not-found': 'it named something that is not here', conflict: 'it did not fit how things stood', forbidden: 'not allowed', 'unknown-command': 'no such command',
+};
+function deviceLabel(e) {
+  const d = e.detail && typeof e.detail === 'object' ? e.detail : {};
+  const name = typeof d.device === 'string' && DEVICE_SHAPE.test(d.device) && !deviceLabelNamesPerson(d.device) && !personalDetailIn(d.device) ? d.device : null;
+  const called = name ? `: ${name}` : '';
+  const more = Number.isInteger(d.repeats?.count) && d.repeats.count > 0 ? ` (and ${d.repeats.count} more like it just before)` : '';
+  switch (e.action) {
+    case 'devices.code-issued': return `Connection code made for a device${called}${roleById(d.role) ? ` (${roleById(d.role).name})` : ''}`;
+    case 'devices.connected': return `Device connected${called}`;
+    case 'devices.removed': return `Device removed${called}`;
+    case 'devices.code-cancelled': return `Connection code cancelled after ${Number.isInteger(d.wrongTries) ? d.wrongTries : 'too many'} wrong tries${called}${typeof d.from === 'string' && ADDRESS_SHAPE.test(d.from) ? `. Last try from ${d.from}` : ''}`;
+    case 'agents.key-issued': return `New key made for an agent${typeof d.agent === 'string' && AGENT_SHAPE.test(d.agent) && !deviceLabelNamesPerson(d.agent) && !personalDetailIn(d.agent) ? `: ${d.agent}` : ''}`;
+    case 'device.refused': {
+      if (DEVICE_TURNED_AWAY[d.reason]) return `Turned away: ${DEVICE_TURNED_AWAY[d.reason]}${called}${more}`;
+      const what = typeof d.command === 'string' && commandByName(d.command) ? commandWords(d.command) : 'a call';
+      if (d.reason === 'other-site') return `Refused from a device: ${what}. It came from a page on another site${more}`;
+      const why = DEVICE_WHY[d.reason] || DEVICE_WHY[d.code];
+      return `Refused from a device: ${what}${why ? `. Why: ${why}` : ''}${more}`;
+    }
+    default: return null;
+  }
+}
+
 // Audit actions whose detail a person needs to read in the table. The raw action id stays on the
 // cell as data-action and title.
 export function actionLabel(e, places = new Map()) {
@@ -75,6 +114,8 @@ export function actionLabel(e, places = new Map()) {
     const where = whereWords(d.command, d.input, places);
     return `Proposed: ${commandWords(d.command)}${where ? ` (${where})` : ''}`;
   }
+  const dev = deviceLabel(e);
+  if (dev) return dev;
   if (e.action !== 'agents.access-cleared' || !e.detail?.was) return e.action;
   const w = e.detail.was; const n = (c, word) => `${c} ${word}${c === 1 ? '' : 's'}`;
   return `Agents switched off by ${e.detail.by} (was ${w.dial === 'advise' ? 'Advise' : 'Off'}, ${n(w.wards, 'ward')}, ${n(w.agents, 'agent')})`;
