@@ -221,7 +221,7 @@ function planCancel(r, input, actor, now) {
 }
 // An undo is for people only: an agent never proposes taking a step back.
 const peopleOnlyUndo = (input, actor) => {
-  if ((input.undo === true || input.step === 'undo') && actor?.type === 'agent') throw new CommandError('forbidden', 'Undo is for people only: a person takes back their own mistaken tap on screen.');
+  if ((input.undo === true || input.step === 'undo') && actor?.type === 'agent') throw new CommandError('forbidden', 'Undo is for people only: a person takes back their own mistaken tap on screen.', { peopleOnly: true });
 };
 
 // A new request: the ward exists, the bed is on that ward, the picks fit the kind, one open

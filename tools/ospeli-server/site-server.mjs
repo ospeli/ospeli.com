@@ -368,8 +368,11 @@ export async function startServer({
 
   // ---- answers ----
   const fixFor = (err, cmd, who) => {
-    switch (err.reason || err.code) {
+    // A refusal from the command's own check (reason "target") is told by its code: an id that
+    // does not exist, a record that moved on. It used to fall to the last line whatever it was.
+    switch (err.reason === 'target' ? err.code : err.reason || err.code) {
       case 'people-only': return 'Ask a person at the site to do it at the server console. Nothing was changed.';
+      case 'people-only-step': return 'This step is for a person to take on screen. Nothing was changed and nothing was queued.';
       case 'dial-off': return 'Ask a person at the site to switch agent access on at the server console (they type: start agents). Nothing was changed.';
       case 'not-listed': case 'ended': return 'Ask a person at the site to add this agent again at the server console (they type: setup agent).';
       case 'site-wide': return 'This key is for some units only, and this command gives numbers for the whole site. Ask a person at the site to give the key every unit, or read your own units (GET /api/v1/whoami lists them).';

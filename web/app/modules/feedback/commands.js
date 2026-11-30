@@ -139,7 +139,7 @@ const notFound = () => new CommandError('not-found', 'No feedback record with th
 async function verifyLog(core, input, actor, events) {
   const kind = input.kind;
   const card = kind === 'card';
-  if (card && actor?.type === 'agent') throw new CommandError('forbidden', 'A feedback card is left by a patient or visitor on screen, not by an agent. An agent may propose a complaint, concern or compliment.');
+  if (card && actor?.type === 'agent') throw new CommandError('forbidden', 'A feedback card is left by a patient or visitor on screen, not by an agent. An agent may propose a complaint, concern or compliment.', { peopleOnly: true });
   if (card !== (input.channel === 'card')) throw new CommandError('invalid-input', card ? 'A feedback card has channel "card".' : `channel "card" is only for the feedback card. For a ${kind} use one of: ${STAFF_CHANNELS.join(', ')}.`, { channels: card ? ['card'] : STAFF_CHANNELS });
   if (card && input.rating == null) throw new CommandError('invalid-input', 'A feedback card needs a rating from 1 (very poor) to 5 (very good).');
   if (!card && input.rating != null) throw new CommandError('invalid-input', 'Only a feedback card has a rating. Leave out rating.');
@@ -434,7 +434,7 @@ export const COMMANDS = [
     snapshot: recordSnapshot,
     async precheck(core, input, { actor } = {}) {
       if (actor?.type === 'agent' && PEOPLE_ONLY_STEPS.includes(input.step)) {
-        throw new CommandError('forbidden', `People only: an agent cannot record ${input.step}. An agent cannot know that a record went to clinical review, came back, or is finished; a person does this step on screen.`);
+        throw new CommandError('forbidden', `People only: an agent cannot record ${input.step}. An agent cannot know that a record went to clinical review, came back, or is finished; a person does this step on screen.`, { peopleOnly: true });
       }
       verifyStep((await load(core)).records, input, actor?.role);
     },

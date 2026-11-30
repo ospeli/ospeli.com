@@ -2038,6 +2038,7 @@ const REFUSAL_WINDOW_MS = 60_000;
 // what it typed (the name it claimed, a ward id), so the trail never stores that message.
 const REFUSAL_WHY = {
   'people-only': 'This command is for people only.',
+  'people-only-step': 'This step is for people only.',
   'dial-off': 'Agent access is off for this hospital.',
   'not-listed': 'The agent is not on this site\'s list.',
   ended: 'The agent passed its end date.',
@@ -2230,7 +2231,9 @@ async function runChecked(core, name, input, actor, opts = {}) {
     try {
       if (cmd.precheck) await cmd.precheck(core, input, { actor: who, wards: allowedWards });
     } catch (err) {
-      if (err instanceof CommandError) { err.refusal = true; err.reason = 'target'; }
+      // A step only people may take (a module's precheck says so with detail.peopleOnly) is recorded
+      // as that, in fixed words; any other refusal here is about the record and its state.
+      if (err instanceof CommandError) { err.refusal = true; err.reason = err.code === 'forbidden' && err.detail?.peopleOnly === true ? 'people-only-step' : 'target'; }
       throw err;
     }
     const mine = (await core.proposals()).filter((p) => p.status === 'pending' && agentKey(p.agent) === agentKey(who.agent));
