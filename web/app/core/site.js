@@ -31,6 +31,7 @@ export class MirrorAdapter {
   async add() { throw new Error(READ_ONLY); }
   async addMany() { throw new Error(READ_ONLY); }
   async clear() { throw new Error(READ_ONLY); }
+  async replaceAll() { throw new Error(READ_ONLY); }
 
   // ---- only the sync below writes the copy ----
   async syncState() { return (await this.inner.get('meta', SYNC_STATE))?.value || null; }

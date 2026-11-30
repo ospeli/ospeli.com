@@ -2,7 +2,10 @@
 // Every adapter has the same small async API over named stores of JSON records:
 //   get(store, key), getAll(store), put(store, record), putMany(store, records),
 //   add(store, record), addMany(store, records), last(store),
-//   clear(store), count(store), close().
+//   clear(store), count(store), close(), replaceAll(sets, meta).
+// replaceAll empties the stores named in `sets` ({ store: records }), fills them with those
+// records and puts the `meta` records, as one write: all of it is stored or none of it
+// (import and reset, ospeli/ospeli#174).
 // add/addMany refuse a key that already exists (error name 'ConstraintError'); addMany
 // is all or nothing. The logs use them so two tabs can never overwrite each other's entries.
 // Records are keyed by `id` (entities) or `seq` (event and audit logs).
@@ -94,6 +97,18 @@ export class MemoryAdapter {
   }
   async clear(store) { this._s(store).clear(); }
   async count(store) { return this._s(store).size; }
+  // Built on a staging copy through the same putMany (so a write the storage refuses refuses the
+  // whole replace), then swapped in at once. Nothing of the live data changes until the swap.
+  async replaceAll(sets, meta = []) {
+    const staged = { ...this.data, meta: new Map() };
+    for (const s of Object.keys(sets)) { this._s(s); staged[s] = new Map(); }
+    // This adapter in every way but where its records go.
+    const stage = new Proxy(this, { get: (t, k, r) => (k === 'data' ? staged : Reflect.get(t, k, r)) });
+    for (const [s, records] of Object.entries(sets)) await stage.putMany(s, records);
+    if (meta.length) await stage.putMany('meta', meta);
+    for (const s of Object.keys(sets)) this.data[s] = staged[s];
+    for (const [k, v] of staged.meta) this.data.meta.set(k, v);
+  }
   async close() {}
 }
 
@@ -229,6 +244,29 @@ export class IDBAdapter {
     await this._write(store, (os) => { os.clear(); }, () => []);
   }
   async count(store) { return req(this._tx(store, 'readonly').count()); }
+  // One transaction over the replaced stores and meta: a failure anywhere aborts it and the old
+  // data stays. The kept answers of the replaced stores are dropped; their marks are renewed.
+  replaceAll(sets, meta = []) {
+    return new Promise((resolve, reject) => {
+      const stores = Object.keys(sets);
+      const tx = this.db.transaction([...new Set([...stores, 'meta'])], 'readwrite');
+      let failed = null;
+      try {
+        for (const s of stores) {
+          const os = tx.objectStore(s);
+          os.clear();
+          for (const r of sets[s]) os.put(r);
+          if (KEPT_STORES.includes(s)) tx.objectStore('meta').put({ id: revId(s), value: newRev() });
+        }
+        for (const r of meta) tx.objectStore('meta').put(r);
+      } catch (err) {
+        failed = err;
+        try { tx.abort(); } catch { /* already finished */ }
+      }
+      tx.oncomplete = () => { for (const s of stores) this._kept.delete(s); resolve(); };
+      tx.onabort = () => { for (const s of stores) this._kept.delete(s); reject(failed || tx.error || new Error('transaction aborted')); };
+    });
+  }
   async close() { this._kept.clear(); this.db.close(); }
 }
 

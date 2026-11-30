@@ -104,11 +104,31 @@ export class Core {
   _listenToOtherTabs() {
     if (this.db.kind !== 'indexeddb' || typeof BroadcastChannel !== 'function') return;
     this.channel = new BroadcastChannel('ospeli');
-    this.channel.onmessage = async () => {
+    this.channel.onmessage = async (msg) => {
       this.db.dropKept?.(); // another tab wrote: read from storage again (the read check would see it too)
+      // Another tab is replacing the data (import or reset): hold this tab's writes until it says
+      // it has finished, so none is built on the history being replaced (ospeli/ospeli#174).
+      if (msg?.data?.kind === 'replacing') { this._hold(); return; }
+      this._release?.();
       await this._serial(() => this._loadTails());
       this._emitLocal('events', { from: 'another tab' });
     };
+  }
+  _hold() {
+    if (this._release) return;
+    let done;
+    const held = new Promise((resolve) => { done = resolve; });
+    const timer = setTimeout(() => this._release?.(), 30000); // the other tab was closed part-way
+    this._release = () => { clearTimeout(timer); this._release = null; done(); };
+    this._serial(() => held);
+  }
+  _post(kind) { try { this.channel?.postMessage({ kind }); } catch { /* another tab will catch up on reload */ } }
+  // Replace the three stores and put the meta records in one storage write, telling other tabs
+  // before it starts and after it ends (whether it worked or not). Then read the tails again.
+  async _replace(sets, meta) {
+    this._post('replacing');
+    try { await this.db.replaceAll(sets, meta); } catch (err) { this._post('replace-failed'); throw err; }
+    await this._loadTails();
   }
 
   async _loadTails() {
@@ -152,7 +172,7 @@ export class Core {
   _emitLocal(kind, detail) { for (const fn of this.listeners) { try { fn({ kind, detail }); } catch { /* a view error must not break the core */ } } }
   _emit(kind, detail) {
     this._emitLocal(kind, detail);
-    try { this.channel?.postMessage({ kind }); } catch { /* another tab will catch up on reload */ }
+    this._post(kind);
   }
 
   async _audit(actor, action, target, detail, at = this.now()) {
@@ -455,15 +475,13 @@ export class Core {
       const errs = await this.validateImport(data);
       if (errs.length) throw new Error(`import refused: ${errs.join('; ')}`);
       const was = await this._agentAccessInUse();
-      for (const s of ['entities', 'events', 'audit']) await this.db.clear(s);
-      await this.db.putMany('entities', data.entities);
-      await this.db.putMany('events', data.events);
-      await this.db.putMany('audit', data.audit);
-      await this._loadTails();
-      await this.setMeta('synthetic', true);
-      // The replaced data's seed and end time do not describe the new data (issue #178).
-      await this.db.put('meta', { id: 'generator', value: null });
-      await this.db.put('meta', { id: 'history-replaced', value: { at: this.now(), by: 'import' } });
+      // All or nothing (ospeli/ospeli#174): the old data stays if any part of this write fails.
+      await this._replace({ entities: data.entities, events: data.events, audit: data.audit }, [
+        { id: 'synthetic', value: true },
+        // The replaced data's seed and end time do not describe the new data (issue #178).
+        { id: 'generator', value: null },
+        { id: 'history-replaced', value: { at: this.now(), by: 'import' } },
+      ]);
       await this._clearAgentAccess(actorRole, 'import', was);
       await this._audit(actorRole, 'data.imported', null, {
         entities: data.entities.length, events: data.events.length, exportedAt: data.exportedAt ?? null,
@@ -500,15 +518,14 @@ export class Core {
       checkActor(actorRole);
       const was = await this._agentAccessInUse();
       const hadHistory = (await this.db.getAll('audit')).length > 0;
-      for (const s of ['entities', 'events', 'audit']) await this.db.clear(s);
       // Nothing is loaded now, so nothing is claimed about it (issue #5 badge, issue #7). Walks go too:
       // their timings must not stay on the phone after a reset, pointing at maps that are gone.
-      for (const id of ['synthetic', 'generator', 'process-maps', 'process-walks']) await this.db.put('meta', { id, value: null });
-      this.lastEvent = null;
-      this.lastAudit = null;
+      const meta = ['synthetic', 'generator', 'process-maps', 'process-walks'].map((id) => ({ id, value: null }));
       // An earlier trail was wiped: say so from now on (issue #79). A first setup that never
       // wrote an entry has no history to replace.
-      if (hadHistory) await this.db.put('meta', { id: 'history-replaced', value: { at: this.now(), by: 'reset' } });
+      if (hadHistory) meta.push({ id: 'history-replaced', value: { at: this.now(), by: 'reset' } });
+      // One write, all or nothing, like import (ospeli/ospeli#174).
+      await this._replace({ entities: [], events: [], audit: [] }, meta);
       await this._clearAgentAccess(actorRole, 'reset', was);
       this._emit('reset', null);
     });
