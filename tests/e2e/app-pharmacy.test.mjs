@@ -485,3 +485,40 @@ test('an agent\'s step proposal names the ward and the kind of request on the ca
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// #175: a tap on a second request while the first is still saving was dropped with no word. Now the
+// person is told it was not saved, and the second request's button can be tapped again once the
+// first has saved. The first save is held open in the test (the core's write waits) so the second
+// tap lands while it runs.
+for (const width of [360, 390, 1280]) {
+  test(`#175 at ${width} px: a tap on a second request while the first is saving says it was not saved, and it can be tapped again`, async () => {
+    const touch = width < 500;
+    const { context, page, errors } = await openPage(env, { width, touch, clock: CLOCK, path: '#/pharmacy' });
+    await asRole(page, 'pharmacy-technician', 'queue');
+    const rows = page.locator('[data-test="queue"] li[data-state="raised"]');
+    const [a, b] = [await rows.nth(0).getAttribute('data-request'), await rows.nth(1).getAttribute('data-request')];
+    const press = async (id) => { const l = page.locator(`[data-test="queue"] li[data-request="${id}"] [data-step="start"]`).first(); await l.scrollIntoViewIfNeeded(); await (touch ? l.tap() : l.click()); };
+    await page.evaluate(() => {
+      const core = window.ospeli.core; const real = core.appendChecked.bind(core);
+      window.__hold = new Promise((r) => { window.__release = r; });
+      core.appendChecked = async (...x) => { await window.__hold; core.appendChecked = real; return real(...x); };
+    });
+    await press(a);
+    await press(b);
+    const said = await page.locator('#toast').textContent();
+    assert.match(said, /not saved/i, `the second tap says it was not saved (toast: "${said}")`);
+    assert.match(said, /still saving/i, 'and why');
+    await page.evaluate(() => window.__release());
+    await page.waitForFunction((x) => document.querySelector(`[data-request="${x}"]`)?.dataset.state === 'started', a);
+    const mid = await cmd(page, 'ospeli_pharmacy_queue_list', { limit: 300 }, 'coo');
+    assert.equal(mid.requests.find((r) => r.id === b).state, 'raised', 'the second tap saved nothing');
+    // The second request's Start is not left waiting: one more tap saves it.
+    assert.equal(await page.locator(`[data-test="queue"] li[data-request="${b}"] [data-step="start"]`).first().isDisabled(), false, 'the second Start can be tapped again');
+    await press(b);
+    await page.waitForFunction((x) => document.querySelector(`[data-request="${x}"]`)?.dataset.state === 'started', b);
+    assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
+    if (touch) assert.deepEqual(await phoneProblems(page), []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

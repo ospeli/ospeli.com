@@ -45,11 +45,12 @@ export async function render(el, ctx) {
   return () => { off(); clearInterval(tick); watch.disconnect(); view.stop?.(); };
 }
 
-// One command for a person, safely: a second tap while the first runs does nothing.
+// One command for a person, safely: a second tap while the first runs saves nothing, and says so
+// (#175), so the person knows to tap again. onBusy: undo what the tap set up (its button's wait).
 function runner(ctx, reload) {
   let busy = false;
-  return async function act(cmd, input, words, { onDone = null, onError = null } = {}) {
-    if (busy) return null;
+  return async function act(cmd, input, words, { onDone = null, onError = null, onBusy = null } = {}) {
+    if (busy) { if (onBusy) onBusy(); ctx.toast('Not saved: the last tap is still saving. Tap again in a moment.'); return null; }
     busy = true;
     try {
       const out = await ctx.run(cmd, input);
@@ -153,7 +154,7 @@ function queueScreen(ctx) {
         hold(e, r, section);
         e.currentTarget.disabled = true;
         ui.lockUntil.set(r.id, Date.now() + LOCK_MS);
-        act(cmd, { requestId: r.id, expectedState: r.state, ...input }, done, { onDone: closed(r) });
+        act(cmd, { requestId: r.id, expectedState: r.state, ...input }, done, { onDone: closed(r), onBusy: () => ui.lockUntil.delete(r.id) });
       } }, label); // the label never counts down: a countdown invites a tap
     return h('div', { class: `ph-act ${cls}-at` }, b, hint ? h('p', { class: 'ph-hint', 'data-test': 'check-note' }, hint) : null);
   }
