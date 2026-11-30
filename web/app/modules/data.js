@@ -4,7 +4,7 @@ import { roleById, currentWords } from '../core/model.js';
 import { loadSyntheticHospital, currentHour, HOSPITAL_NAME } from '../core/generator.js';
 import { commandByName } from '../core/commands.js';
 import { KPIS } from '../core/kpi.js';
-import { SELF_CHECK_CASES } from '../core/audit.js';
+import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
 
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
@@ -91,12 +91,35 @@ function download(name, content, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// What a checked trail mark says (issue #73). Each line says what was compared and no more.
+const nEntries = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
+const MARK_WORDS = {
+  unreadable: () => 'That is not a trail mark. A mark is an entry number and five groups of four characters, for example 12 a1b2-c3d4-e5f6-a7b8-c9d0.',
+  broken: (r) => `The trail fails its own check at entry ${r.at}, so the mark was not compared.`,
+  removed: (r) => `Not the same. The mark was taken at entry ${r.seq}, and the trail on this device now has ${nEntries(r.entries)}: entries were removed, or the history was replaced by a reset or an import.`,
+  changed: (r) => `Not the same. Entry ${r.seq} is not the entry this mark was taken from: the trail was changed at or before entry ${r.seq}, the history was replaced by a reset or an import, or the mark was copied wrongly (check each character).`,
+  same: (r) => `The same. Entries 1 to ${r.seq} are the ones that were there when this mark was taken. ${r.since ? `${nEntries(r.since)} added since.` : 'Nothing added since.'} This says nothing about the event log.`,
+};
+
 export async function render(el, ctx) {
   const { core } = ctx;
   const status = h('p', { class: 'meta', 'data-test': 'import-status', role: 'status' });
   const chain = h('span', { class: 'pill', 'data-test': 'audit-status' }, 'Checking…');
   const chainNote = h('p', { class: 'audit-note', 'data-test': 'audit-note', role: 'status' });
   const tbody = h('tbody');
+  // A trail mark (issue #73): shown here to be written down off this device, and checked here
+  // later. Nothing is stored or sent; what is typed is read as a mark or not at all.
+  const markNow = h('p', { class: 'trail-mark-now', 'data-test': 'trail-mark' });
+  const markTyped = h('input', { type: 'text', id: 'trail-mark-typed', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: '60', 'data-test': 'trail-mark-typed' });
+  const markResult = h('p', { class: 'audit-note', role: 'status', 'data-test': 'trail-mark-result' });
+  const markForm = h('form', { class: 'trail-mark-form', onsubmit: async (e) => {
+    e.preventDefault();
+    const res = await checkTrailMark(await core.auditLog(), markTyped.value);
+    markResult.dataset.result = res.result;
+    markResult.textContent = MARK_WORDS[res.result](res);
+  } },
+  h('label', { for: 'trail-mark-typed' }, 'A mark you kept'), markTyped,
+  h('button', { class: 'btn btn-ghost', type: 'submit', 'data-test': 'trail-mark-check' }, 'Check this mark'));
   const actorFilter = h('select', { id: 'audit-actor', 'data-test': 'audit-actor' },
     [['all', 'Everyone'], ['human', 'People'], ['agent', 'Agents'], ['system', 'System']].map(([v, t]) => new Option(t, v)));
   actorFilter.addEventListener('change', () => refresh());
@@ -126,6 +149,8 @@ export async function render(el, ctx) {
       chain.textContent = `Self-check passed: ${n}`;
       chainNote.textContent = NO_COPY;
     }
+    const mark = res.ok ? trailMark(log) : null;
+    markNow.textContent = mark ? `The mark for now: ${mark}` : res.ok ? 'No entries yet, so there is no mark to keep.' : 'The trail fails its own check, so there is no mark to keep.';
     const exported = log.filter((e) => e.action === 'data.exported').at(-1);
     if (!exported) {
       lastExport.textContent = 'This data has not been exported yet. An export is the only backup.';
@@ -333,13 +358,17 @@ export async function render(el, ctx) {
     h('section', { class: 'section', 'aria-labelledby': 'audit-h' },
       h('div', { class: 'page-head' },
         h('div', {}, h('h2', { id: 'audit-h' }, 'Audit trail'),
-          h('p', {}, 'Role changes, data actions and agent activity are recorded here by role, never by person, and agent activity is marked as an agent\u2019s. Bed and work-order changes are kept in the event log. Each entry carries a check code from the one before, which catches accidental damage. It does not yet show whether history was rewritten or shortened on purpose.')),
+          h('p', {}, 'Role changes, data actions and agent activity are recorded here by role, never by person, and agent activity is marked as an agent\u2019s. Bed and work-order changes are kept in the event log. Each entry carries a check code from the one before, which catches accidental damage. It does not yet show whether history was rewritten or shortened on purpose, unless you kept a trail mark (below).')),
         h('div', { class: 'audit-check' }, chain, chainNote)),
       h('details', { class: 'audit-what', 'data-test': 'audit-what' },
         h('summary', {}, 'What does this check?'),
         h('p', {}, 'The self-check re-works every check code on this device. There is no secret key and no copy kept anywhere else yet, so this is what it catches:'),
         h('ul', {}, SELF_CHECK_CASES.map((c) => h('li', {}, `${c.change}: `, h('b', {}, c.caught ? 'Caught' : 'Not caught')))),
-        h('p', {}, 'A checkpoint kept off the device, so that a rewritten history shows up, is in development.')),
+        h('p', {}, 'A trail mark that you keep off the device (below) shows a rewritten or shortened history. A checkpoint that Ospeli itself keeps off the device is in development.')),
+      h('details', { class: 'audit-what', 'data-test': 'trail-mark-box' },
+        h('summary', {}, 'Keep a trail mark'),
+        h('p', {}, 'Write the mark down somewhere off this device, on paper or in a message to yourself, with the date. Type it here later and Ospeli says whether the entries up to that number are still the same ones. It works only if you keep the mark: Ospeli stores and sends it nowhere. A reset or an import starts a new trail, so an older mark will then read as not the same.'),
+        markNow, markForm, markResult),
       h('div', { class: 'audit-filter' }, h('label', { for: 'audit-actor' }, 'Show'), actorFilter),
       h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Audit trail, scroll sideways' },
         h('table', {},

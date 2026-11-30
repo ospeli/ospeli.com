@@ -80,3 +80,30 @@ export const SELF_CHECK_CASES = [
   { id: 'empty', change: 'Trail emptied', caught: false,
     apply: async () => [] },
 ];
+
+// A trail mark (issue #73; docs/SECURITY.md row A2): the newest entry's number and the first 80
+// bits of its check code, short enough to write on paper. A person keeps it OFF this device.
+// Typed back later, it shows whether entries 1 to N are still the ones that were there: removed
+// newest entries and a history rewritten and re-coded both show, which the self-check alone
+// cannot. It is not a secret and proves nothing unless a person kept it somewhere else. The site
+// server's console prints the same mark for the same trail (`audit`, `backup`).
+const MARK_HEX = 20;
+const MARK_TYPED = /^\s*(?:audit\s+check\s+)?(\d{1,9})[\s,:]+([0-9a-f]{4}(?:[\s-]?[0-9a-f]{4}){4})\s*$/i;
+export const trailMark = (entries) => {
+  const last = entries.length ? entries[entries.length - 1] : null;
+  return last && typeof last.hash === 'string' && last.hash.length >= MARK_HEX ? `${last.seq} ${last.hash.slice(0, MARK_HEX).match(/.{4}/g).join('-')}` : null;
+};
+// result: 'unreadable' (not a mark's shape), 'broken' (the self-check fails, so nothing more is
+// said), 'removed' (the trail is shorter than the mark), 'changed' (entry N is not the entry the
+// mark was taken from) or 'same' (with how many entries were added since).
+export async function checkTrailMark(entries, typed) {
+  const m = MARK_TYPED.exec(typeof typed === 'string' ? typed.slice(0, 80) : '');
+  if (!m || Number(m[1]) < 1) return { result: 'unreadable' };
+  const seq = Number(m[1]); const hex = m[2].replace(/[\s-]/g, '').toLowerCase();
+  const chain = await verifyChain(entries);
+  if (!chain.ok) return { result: 'broken', at: chain.at };
+  if (entries.length < seq) return { result: 'removed', seq, entries: entries.length };
+  const entry = entries[seq - 1];
+  if (entry.seq !== seq || entry.hash.slice(0, MARK_HEX) !== hex) return { result: 'changed', seq };
+  return { result: 'same', seq, since: entries.length - seq };
+}
