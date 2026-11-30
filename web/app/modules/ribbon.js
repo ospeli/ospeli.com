@@ -8,12 +8,39 @@
 // ospeli_walks_step_done, ospeli_walks_resume), so the double-tap guard
 // and every rule of the walk apply exactly as on the walk screen. It is drawn again when the walk
 // changes (core.onChange) and on every change of page; the only timer is the 1 s clock.
+// It follows the walk's clock rule as the walk screen does (#213 point 1): "Ready" at 0:00 before an
+// arrival moment, a moment is one tap with no hands-on time, and once the patient has left the clock
+// stands still and the button opens the walk at "Finish walk" (it never finishes the walk itself).
 // Text people typed (the walk's title, step names) is only ever set as text, never as HTML.
 import { h } from './ui.js';
 import { fmtClock } from '../core/walk.js';
 
 const WALK_HREF = '#/process/walk';
 const isUnnamedTitle = (t) => /^Walk \d+$/.test(t || '');
+
+// The walk's clock rule (#199; ospeli/ospeli#213 point 1), read from the walk view as the walk screen
+// reads it (modules/walk.js paint and now), so the ribbon and the walk screen say the same thing:
+//   ready:   the view's own `ready` (before an arrival moment nothing is timed; not while paused);
+//   next:    the list step offered next (repeat walk: repeat.next; first walk: the list row marked "next"),
+//            whose `moment` flag makes the next tap one tap with no hands-on time;
+//   allDone: the visit's last list step was a moment (the patient left): the clock stands at arrival
+//            to leaving and the one thing left to do is finish. The walk view has no field for this
+//            yet, so this is the walk screen's own test, word for word (allDone in modules/walk.js).
+export function walkPhase(w) {
+  const rp = w.repeat || null;
+  const paused = w.state === 'paused';
+  const step = w.state === 'step';
+  const resume = !step && !paused && !!w.canResume;
+  const last = w.steps[w.steps.length - 1] || null;
+  const nextRow = !rp && w.list ? w.list.find((p) => p.state === 'next') || null : null;
+  const next = !step && !resume ? (rp?.next || nextRow) : null;
+  const allDone = !paused && !step && !resume && !!last?.moment && !next
+    && (rp ? true : !!w.list && w.list.filter((p) => !p.afterVisit).every((p) => p.state === 'timed'));
+  return { ready: !!w.ready && !paused, allDone, next, moment: !!next?.moment };
+}
+
+// A moment's button says what happened, as the walk screen's main button does ("Patient arrived").
+const momentWords = (p) => (p.role === 'Patient' ? `Patient ${p.name.charAt(0).toLowerCase()}${p.name.slice(1)}` : p.name);
 
 // What the band says and offers for one walk. Pure: the walk view from ospeli_walks_get in, words out.
 export function ribbonModel(w) {
@@ -22,42 +49,62 @@ export function ribbonModel(w) {
   const done = w.steps.length;
   const last = w.steps[done - 1] || null;
   const resume = under === 'waiting' && !!w.canResume;
+  const ph = walkPhase(w);
   // The step this moment belongs to: the one running, the interrupted one carrying on, or the next.
   const item = rp ? (under === 'step' ? rp.now : resume ? null : rp.next) : null;
   // A first walk with a step list (#182 item 3): as on the walk screen's main button, the wait offers
   // the list step marked "next" by name and the tap starts that step; a step running has its name.
   const nextRow = !rp && w.list && under !== 'step' && !resume ? w.list.find((p) => p.state === 'next') || null : null;
-  const n = item ? item.n : resume ? last.n : done + 1;
+  const n = ph.allDone ? done : item ? item.n : resume ? last.n : done + 1;
   const name = item ? item.name : resume && last.named ? last.name : under === 'step' ? w.running?.name || null : nextRow ? nextRow.name : null;
   const of = rp && item ? rp.list.length : null;
   const title = isUnnamedTitle(w.title) && rp ? `Walk ${rp.walkNo}` : w.title;
+  // Which step, in words: after the patient left there is no next step, only the steps saved.
+  const stepWords = ph.allDone ? `${done} ${done === 1 ? 'step' : 'steps'} saved` : `Step ${n}${of ? ` of ${of}` : ''}`;
   const words = w.state === 'paused' ? 'Paused'
-    : under === 'step' ? `Hands-on: ${name || `step ${n}`}`
-      : resume ? `Step ${n} interrupted` : name && !nextRow ? `Waiting before ${name}` : 'Waiting';
+    : ph.allDone ? 'Done'
+      : ph.ready ? 'Ready'
+        : under === 'step' ? `Hands-on: ${name || `step ${n}`}`
+          : resume ? `Step ${n} interrupted` : name && !nextRow ? `Waiting before ${name}` : 'Waiting';
   // Segments: steps done, the present wait or step, then the list steps still to come (repeat walk only).
+  // Ready: nothing is under way yet; after the patient left, every segment is a step done.
   const later = rp ? rp.list.filter((p) => (p.state === 'next' || p.state === 'later') && !(item && p.n === item.n)).length : 0;
-  const segs = [...Array(done).fill('done'), w.state === 'paused' ? 'paused' : under === 'step' ? 'step' : 'wait', ...Array(later).fill('later')];
+  const present = ph.allDone ? [] : [w.state === 'paused' ? 'paused' : ph.ready ? 'ready' : under === 'step' ? 'step' : 'wait'];
+  const segs = [...Array(done).fill('done'), ...present, ...Array(later).fill('later')];
   // The next tap. A step done on a first walk (or off the list) still needs its name: the tap is
   // stamped here, then the walk opens with its naming sheet, as on the walk screen.
   // `note`: the short message after the tap, in plain words (#182 item 12); `said`: what a screen reader hears.
   const UNDO = 'Wrong tap? Open Walk to undo it.';
   let act;
   if (w.state === 'paused') act = { cmd: 'ospeli_walks_resume', input: {}, label: 'I am back', said: 'You are back.', note: 'You are back. The walk is timing again.' };
+  // After the patient left: the button opens the walk screen at its Finish button. The walk is never
+  // finished from another page: the walk screen's own question (and "Check the names") comes first.
+  else if (ph.allDone) act = { open: true, label: 'Finish walk', name: 'Finish walk: opens the walk to check and finish' };
   else if (under === 'step') act = { cmd: 'ospeli_walks_step_done', input: {}, label: `${name || 'Step'} done`, said: `${name || `Step ${n}`} done. Waiting.`, note: `${name || `Step ${n}`} done. ${UNDO}`, thenOpen: !(rp && rp.now) && !w.running?.name };
   else if (resume) act = { cmd: 'ospeli_walks_step_start', input: { resume: true }, label: `${name || 'Step'} carries on`, said: 'The same step carries on. Hands-on.', note: `${name || `Step ${n}`} carries on. ${UNDO}` };
   else {
     const unnamedBefore = !!last && !last.named ? last.n : null;
-    act = { cmd: 'ospeli_walks_step_start', input: nextRow ? { listStep: nextRow.n } : {}, label: `${name || 'Step'} starts`, said: `${name || `Step ${n}`} started. Hands-on.`, unnamedBefore,
-      note: `${name || `Step ${n}`} started. ${unnamedBefore ? `Step ${unnamedBefore} has no name yet: name it on the map.` : UNDO}` };
+    const input = nextRow ? { listStep: nextRow.n } : {};
+    const before = unnamedBefore ? `Step ${unnamedBefore} has no name yet: name it on the map.` : UNDO;
+    // A moment (the patient arrived, left; a result came back) is one tap with no hands-on time:
+    // the tap says what was saved, as the walk screen does ("Arrived saved.").
+    if (ph.moment) act = { cmd: 'ospeli_walks_step_start', input, label: momentWords(ph.next), said: `${ph.next.name} saved.`, unnamedBefore, note: `${ph.next.name} saved. ${before}` };
+    else act = { cmd: 'ospeli_walks_step_start', input, label: `${name || 'Step'} starts`, said: `${name || `Step ${n}`} started. Hands-on.`, unnamedBefore, note: `${name || `Step ${n}`} started. ${before}` };
   }
-  return { title, n, of, words, segs, act, state: w.state };
+  return { title, n, of, stepWords, words, segs, act, state: w.state, phase: ph.allDone ? 'done' : ph.ready ? 'ready' : w.state };
 }
 
 // The clock: the present wait or step without the time not seen; while paused, the pause itself.
-// The same reading as the walk screen (modules/walk.js), from the times the command gave.
+// The same reading as the walk screen (modules/walk.js shown and now), from the times the command gave:
+// 0:00 while Ready (nothing is timed before the arrival moment), and after the patient left the clock
+// stands at arrival to leaving (presentSince is the leaving tap; clockFrom the arrival tap).
 export function shownSec(w, nowMs) {
   const since = (iso) => Math.max(0, (nowMs - Date.parse(iso)) / 1000);
-  return w.state === 'paused' ? since(w.since) : Math.max(0, since(w.presentSince || w.since) - (w.sinceNotSeenSec || 0) - (w.sinceStoodSec || 0));
+  if (w.state === 'paused') return since(w.since);
+  const ph = walkPhase(w);
+  if (ph.ready) return 0;
+  if (ph.allDone) return Math.max(0, (Date.parse(w.presentSince) - Date.parse(w.clockFrom || w.startedAt)) / 1000);
+  return Math.max(0, since(w.presentSince || w.since) - (w.sinceNotSeenSec || 0) - (w.sinceStoodSec || 0));
 }
 
 export function installRibbon(ctx, { toast }) {
@@ -100,14 +147,17 @@ export function installRibbon(ctx, { toast }) {
     if (!running) { clearInterval(timer); timer = null; model = null; lastWords = null; room(); return; }
     model = ribbonModel(walk);
     band.dataset.state = model.state;
+    band.dataset.phase = model.phase;
     segs.replaceChildren(...model.segs.map((s) => h('span', { class: `wr-seg is-${s}` })));
     title.textContent = model.title;
-    step.textContent = ` · step ${model.n}${model.of ? ` of ${model.of}` : ''}`;
-    num.textContent = `Step ${model.n}${model.of ? ` of ${model.of}` : ''}`;
+    step.textContent = ` · ${model.stepWords.charAt(0).toLowerCase()}${model.stepWords.slice(1)}`;
+    num.textContent = model.stepWords;
     words.textContent = model.words;
-    open.setAttribute('aria-label', `Open the walk: ${model.title}, step ${model.n}${model.of ? ` of ${model.of}` : ''}, ${model.words}`);
+    open.setAttribute('aria-label', `Open the walk: ${model.title}, ${model.stepWords.charAt(0).toLowerCase()}${model.stepWords.slice(1)}, ${model.words}`);
     act.textContent = model.act.label;
-    act.dataset.cmd = model.act.cmd;
+    // The button's name is what it does: "Finish walk" opens the walk at its Finish button.
+    if (model.act.name) act.setAttribute('aria-label', model.act.name); else act.removeAttribute('aria-label');
+    if (model.act.cmd) act.dataset.cmd = model.act.cmd; else delete act.dataset.cmd;
     act.disabled = busy;
     showClock();
     if (!timer) timer = setInterval(showClock, 1000);
@@ -130,6 +180,8 @@ export function installRibbon(ctx, { toast }) {
   act.addEventListener('click', async () => {
     if (busy || !model) return;
     const a = model.act;
+    // Nothing is saved from here: the walk screen opens at its Finish button.
+    if (a.open) { location.hash = WALK_HREF; return; }
     busy = true; act.disabled = true;
     try {
       const out = await ctx.run(a.cmd, a.input);
