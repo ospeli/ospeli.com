@@ -223,7 +223,8 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-later',
           // "The next step has already started" still counts when the name is left for later.
           onclick: async () => { if (ui.next && data.walk.state === 'waiting') await tap('ospeli_walks_step_name', { nextStarted: true }); resetSheet(); draw(); } }, 'Name it later'),
-        h('button', { type: 'button', class: 'btn', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-save', onclick: saveName }, 'Save step')));
+        // Asked for the role only: a tap on a role saves, so there is no second dark button beside the main one (Adoption lead, 1 Dec 2026).
+        ui.roleOnly && !ui.more ? null : h('button', { type: 'button', class: 'btn', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-save', onclick: saveName }, 'Save step')));
   }
 
   // "Waiting for what?" (#180 point 1): after a wait of two minutes or more, and after "Step
@@ -440,7 +441,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         ui.startError.ask ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => start({ notAName: true }) }, 'Not a name. Start the walk') : null) : null,
       h('ul', { class: 'walk-before-list' }, (data.before || []).map((line, i) => h('li', { class: i === 0 ? 'first' : null }, line))),
       h('button', { type: 'button', class: 'btn walk-before-ok', 'data-test': 'walk-before-ok', 'data-cmd': 'ospeli_walks_start', onclick: () => start() }, 'Done. Start the walk'),
-      h('p', { class: 'meta walk-before-foot' }, 'The clock starts when you tap. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
+      h('p', { class: 'meta walk-before-foot' }, !again && data.ready ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
   }
 
   // The top of the walk: the way out that leaves the walk running, and what is being walked.
@@ -479,7 +480,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     const rp = w.repeat || null;
     // A walk nobody named is called "Walk 1": on a repeat walk that would read as a walk number, so it is left out.
     const walkOf = rp ? `Walk ${rp.walkNo}${rp.walkNo <= rp.aim ? ` of ${rp.aim}` : ''}` : '';
-    const sub = rp ? (/^Walk \d+$/.test(w.title) ? `${walkOf} · same step list` : `${w.title} · ${walkOf.toLowerCase()}`) : (/^Walk \d+$/.test(w.title) ? 'One visit, step by step' : `${w.title} · step by step`);
+    const sub = rp ? (/^Walk \d+$/.test(w.title) ? `${walkOf} · same step list` : `${w.title} · ${walkOf.toLowerCase()}`) : (/^Walk \d+$/.test(w.title) ? (data.thing && data.thing !== 'patient' ? `One ${data.thing}, step by step` : 'One visit, step by step') : `${w.title} · step by step`);
     const undoBtn = (onclick) => h('button', { type: 'button', class: 'btn btn-ghost walk-undo', 'data-test': 'walk-undo', 'data-cmd': 'ospeli_walks_undo', onclick }, 'Undo last tap');
     if (paused) {
       // The person has stepped out: one state word, one button, nothing counted.

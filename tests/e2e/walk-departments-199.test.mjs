@@ -78,6 +78,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
         assert.equal(await text(page, '[data-test="walk-sheet-hint"]'), 'Tap the role that did “Test or scan done”.');
         assert.equal(await page.locator('[data-test="walk-row-name"]').count(), 0, 'the step has its name: only the role is asked');
         assert.deepEqual(await page.locator('[data-chip][aria-pressed="true"]').allTextContents(), [], 'no role is offered already chosen');
+        assert.equal(await page.locator('[data-test="walk-save"]').count(), 0, 'a role tap saves: no second dark button beside the main one');
+        assert.equal(await page.locator('[data-test="walk-later"]').count(), 1, 'the role can still be left for later');
         await shot(page, `outpatients-role-${width}`);
         await tap('[data-chip="role"]:text-is("Laboratory")');
         await page.waitForSelector('[data-test="walk-sheet"]', { state: 'detached' });
@@ -124,6 +126,8 @@ for (const [department, ready, first, second, thing] of [
   test(`360x640, ${department}: the first tap is "${first}", one tap starts the clock, and a wait is asked about in the ${thing}'s name`, async () => {
     const { context, page, errors } = await begin(department);
     const easy = easyAt(page);
+    // The before-you-walk screen no longer says the clock starts with its own button.
+    assert.match(await text(page, '.walk-before-foot'), /^The clock starts with your first tap on the next screen\./);
     await page.tap('[data-test="walk-before-ok"]');
     await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
     await page.clock.fastForward(70 * 1000);
@@ -132,6 +136,8 @@ for (const [department, ready, first, second, thing] of [
     assert.equal(await text(page, '[data-test="walk-ready-line"]'), ready);
     assert.equal(await text(page, main), first);
     assert.doesNotMatch(await text(page, '[data-test="walk-bar"]'), /patient/i);
+    assert.doesNotMatch(await text(page, '[data-test="walk"]'), /One visit/, 'the walk says what it follows');
+    assert.match(await text(page, '[data-test="walk"]'), new RegExp(`One ${thing}, step by step`));
     await easy('ready'); await shot(page, `${department}-ready-360`);
     await page.tap(main);
     await drawnAs(page, `${second} starts`);
