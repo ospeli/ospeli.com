@@ -490,15 +490,15 @@ details.acc > summary::-webkit-details-marker { display: none; }
           <span class="meta">Updated 14:32</span>
         </div>
         <div class="ops">
-          <div class="op"><span class="op-k">Beds</span><span class="op-n">6</span><span class="op-l">available now · 4 waiting</span></div>
+          <div class="op"><span class="op-k">Process maps</span><span class="op-n">4</span><span class="op-l">walked this month</span></div>
           <div class="op"><span class="op-k">Engineering</span><span class="op-n">5</span><span class="op-l">open work orders · 0 overdue</span></div>
           <div class="op"><span class="op-k">Emergency dept</span><span class="op-n">3h 10m</span><span class="op-l">median arrival to decision</span></div>
-          <div class="op"><span class="op-k">Process maps</span><span class="op-n">4</span><span class="op-l">walked this month</span></div>
+          <div class="op"><span class="op-k">Beds</span><span class="op-n">6</span><span class="op-l">available now · 4 waiting</span></div>
         </div>
         <div class="queue">
           <span class="q-title">Needs a decision</span>
-          <div class="q-row"><span class="key">Beds</span><span class="needs">4 patients waiting, 6 beds available</span><span class="match">Allocate</span></div>
           <div class="q-row"><span class="key">Engineering</span><span class="needs">Repeat fault: suction unit, third time this month</span><span class="match">Assign</span></div>
+          <div class="q-row"><span class="key">Beds</span><span class="needs">4 patients waiting, 6 beds available</span><span class="match">Allocate</span></div>
         </div>
       </div>
     </div>
@@ -609,8 +609,8 @@ details.acc > summary::-webkit-details-marker { display: none; }
       </div>
       <ol class="steps">
         <li><h3>Capture</h3><p class="short">One tap on a shared tablet or phone. Works offline.</p><p class="long">Staff record what happens with one tap on a shared tablet or phone: a bed freed, a fault reported, a patient triaged. It works offline; sync between devices is in development. Timestamps are a by-product, not extra work.</p></li>
-        <li><h3>Model</h3><p class="short">Wards, beds, roles and definitions, set up once.</p><p class="long">Departments, wards, beds, assets, roles and metric definitions are configured once per hospital, without code. Every report uses the same definitions every day.</p></li>
-        <li><h3>Playbooks</h3><p class="short">Routines turn the day's events into reports.</p><p class="long">Ready-made routines turn the day's events into the outputs operations teams already produce: flow reports, redesign options, structure reviews.</p></li>
+        <li><h3>Model</h3><p class="short">Wards, beds, roles and definitions, set up once.</p><p class="long">Departments, wards, beds, assets, roles and metric definitions are designed to be configured once per hospital, without code. Every report uses the same definitions every day.</p></li>
+        <li><h3>Playbooks</h3><p class="short">Planned: routines turn the day into reports.</p><p class="long">Planned: ready-made routines that turn the day's events into the outputs operations teams already produce: flow reports, redesign options, structure reviews.</p></li>
         <li><h3>Decide</h3><p class="short">Ospeli suggests; a person decides.</p><p class="long">Ospeli suggests; a person decides. The preview logs the role that acted, and whether it was a person or an agent. Named sign-in is planned.</p></li>
       </ol>
     </div>
@@ -620,8 +620,8 @@ details.acc > summary::-webkit-details-marker { display: none; }
     <div class="wrap">
       <div class="head">
         <span class="eyebrow">Playbooks</span>
-        <h2 id="pb-h">The work your operations team does every week, built in.</h2>
-        <p>Each playbook has a fixed input, a fixed analysis and a ready-to-use output. No starting from a blank chat.</p>
+        <h2 id="pb-h">Planned: the work your operations team does every week.</h2>
+        <p>Each playbook is designed with a fixed input, a fixed analysis and a ready-to-use output. No starting from a blank chat.</p>
       </div>
       <p class="swipe-hint" aria-hidden="true">Swipe to see more</p>
       <div class="playbooks swipe" tabindex="0" aria-label="playbooks, scroll sideways">
@@ -640,12 +640,12 @@ details.acc > summary::-webkit-details-marker { display: none; }
       <div class="head">
         <span class="eyebrow">Why not a general AI chat?</span>
         <h2 id="why-h">A chat assistant starts every conversation empty.</h2>
-        <p>Most of the effort in using general AI for hospital operations goes into explaining the hospital. Ospeli already knows it.</p>
+        <p>Using general AI for hospital operations often starts with explaining the hospital. Ospeli is designed to hold it once set up.</p>
       </div>
       <details class="acc compare-wrap" open><summary class="acc-sum">See the side-by-side</summary>
       <div class="compare">
         <div class="col generic"><h3>General AI chat</h3><ul><li>Knows only what someone pastes in</li><li>Needs the wards, roles and definitions explained each time</li><li>Gives a different answer to the same question on different days</li><li>Sends whatever you paste to an outside service</li></ul></div>
-        <div class="col ours"><h3>Ospeli</h3><ul><li><b>Holds today's data,</b> captured on the ward as work happens</li><li><b>Knows your hospital:</b> wards, beds, roles and metric definitions</li><li><b>Runs the same playbook the same way,</b> so results compare week to week</li><li><b>Designed to run on your own server;</b> no patient data leaves the hospital</li></ul></div>
+        <div class="col ours"><h3>Ospeli</h3><ul><li><b>Holds today's data,</b> captured on the ward as work happens</li><li><b>Knows your hospital:</b> wards, beds, roles and metric definitions</li><li><b>Designed to run the same playbook the same way,</b> so results compare week to week</li><li><b>Designed to run on your own server;</b> no patient data leaves the hospital</li></ul></div>
       </div>
       </details>
     </div>
