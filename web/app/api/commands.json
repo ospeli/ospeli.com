@@ -24856,6 +24856,10 @@
                   "type": "string",
                   "description": "How strong the published evidence behind the measure is, in plain words. Generator tests: weak."
                 },
+                "passed": {
+                  "type": "integer",
+                  "description": "Generator measures only: test periods done with a passed test, its own figure beside the share done (passed + failed = numerator). The share counts tests carried out; this says how many passed."
+                },
                 "failed": {
                   "type": "integer",
                   "description": "Generator test periods done with a failed test (counted as done)."

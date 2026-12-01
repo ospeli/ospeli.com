@@ -360,3 +360,16 @@ test('#152 the evidence is said to be weak beside the generator measure and the 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// ospeli/ospeli#152 facilities point 2: the generator test tile shows "passed" as its own figure,
+// so a failed test counted as done does not read as "the generators work".
+test('#152 the generator test tile shows the tests that passed as their own figure', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, touch: true, clock: CLOCK, path: '#/facilities' });
+  await asRole(page, 'facilities-manager');
+  const k = (await overview(page)).kpis.find((x) => x.id === 'generator-test-compliance');
+  const tile = page.locator('[data-kpi="generator-test-compliance"]');
+  assert.equal(await tile.locator('.fac-kpi-name').textContent(), `Generator tests carried out on time, last ${k.period.days} days`);
+  assert.equal(await tile.locator('[data-test="passed"]').textContent(), `Passed: ${k.passed} of ${k.numerator} tests carried out${k.failed ? ` (${k.failed} failed)` : ''}.`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

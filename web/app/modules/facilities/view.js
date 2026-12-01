@@ -414,7 +414,8 @@ export async function render(el, ctx) {
         h('div', { class: 'card fac-kpi', 'data-kpi': gen.id, 'data-value': gen.value == null ? '' : String(Math.round(gen.value * 10) / 10), 'data-n': `${gen.numerator}/${gen.denominator}` },
           h('p', { class: 'fac-kpi-name' }, `${gen.name}, last ${gen.period.days} days`),
           h('p', { class: 'fac-kpi-value' }, pctText(gen.value)),
-          h('p', { class: 'meta' }, `${gen.numerator} of ${gen.denominator} tests done by their due date${gen.failed ? `; ${gen.failed} of them failed` : ''}.`),
+          h('p', { class: 'meta' }, `${gen.numerator} of ${gen.denominator} tests done by their due date.`),
+          gen.passed != null ? h('p', { class: 'fac-kpi-passed', 'data-test': 'passed' }, `Passed: ${gen.passed} of ${gen.numerator} tests carried out${gen.failed ? ` (${gen.failed} failed)` : ''}.`) : null,
           gen.missed?.length ? h('p', { class: 'meta' }, `Missed: ${gen.missed.map((m) => `${m.targetName}, week to ${m.dueText}`).join('; ')}.`) : null,
           gen.evidence ? h('p', { class: 'meta', 'data-test': 'evidence' }, gen.evidence) : null,
           def(gen)),
@@ -428,7 +429,8 @@ export async function render(el, ctx) {
         load ? h('div', { class: 'card fac-kpi', 'data-kpi': load.id, 'data-value': load.value == null ? '' : String(Math.round(load.value * 10) / 10), 'data-n': `${load.numerator}/${load.denominator}` },
           h('p', { class: 'fac-kpi-name' }, `${load.name}, since ${load.period.startsText}`),
           h('p', { class: 'fac-kpi-value' }, pctText(load.value)),
-          h('p', { class: 'meta' }, `${load.numerator} of ${load.denominator} on-load periods done by their due date${load.failed ? `; ${load.failed} of them failed` : ''}.`),
+          h('p', { class: 'meta' }, `${load.numerator} of ${load.denominator} on-load periods done by their due date.`),
+          load.passed != null ? h('p', { class: 'fac-kpi-passed', 'data-test': 'passed' }, `Passed: ${load.passed} of ${load.numerator} on-load tests carried out${load.failed ? ` (${load.failed} failed)` : ''}.`) : null,
           h('p', { class: 'meta', 'data-test': 'load-window' }, load.period.days < LOAD_TEST_DAYS
             ? `Counted from ${load.period.startsText}, the first check in this device's log. Once the log is ${LOAD_TEST_DAYS} days old: the last ${LOAD_TEST_DAYS} days, three 4-week periods for each generator.`
             : `The last ${LOAD_TEST_DAYS} days: three 4-week periods for each generator.`),
