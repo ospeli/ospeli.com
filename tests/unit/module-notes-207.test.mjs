@@ -6,7 +6,8 @@
 // 5: the pharmacy notes map a request to FHIR Task (Ospeli holds no medicine, so not
 //    MedicationRequest) and name MedicationDispense.whenPrepared and whenHandedOver.
 // 7: pharmacy rule 1 keeps its time as an example and points to the discharges-before-noon decision.
-// Both notes are marked for a person to check before publishing. Synthetic data only.
+// Both notes are marked for a person to check before publishing, so they live in docs/modules/, not
+// under web/ (security run, 30 Nov: under web/ they went out with the site). Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -14,8 +15,8 @@ import { REQUIRED_STEPS, STAGES } from '../../web/app/modules/diagnostics/logic.
 import { GUIDE_RULES, ruleLateRequests } from '../../web/app/modules/pharmacy/logic.js';
 
 const notes = (m) => {
-  const f = new URL(`../../web/app/modules/${m}/README.md`, import.meta.url);
-  assert.ok(existsSync(f), `web/app/modules/${m}/README.md exists`);
+  const f = new URL(`../../docs/modules/${m}.md`, import.meta.url);
+  assert.ok(existsSync(f), `docs/modules/${m}.md exists`);
   return readFileSync(f, 'utf8');
 };
 const CHECK = /to be checked by a person before publishing/i;

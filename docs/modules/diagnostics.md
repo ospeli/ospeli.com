@@ -1,6 +1,6 @@
 # Diagnostics module notes
 
-**To be checked by a person before publishing.** Written from the Expert panel list of 29 Nov 2026 (ospeli/ospeli#207 items 3 and 4). The FHIR pages were not opened when this was written; a person checks each line against the FHIR specification before it is published.
+**To be checked by a person before publishing.** Written from the Expert panel list of 29 Nov 2026 (ospeli/ospeli#207 items 3 and 4). The FHIR pages were not opened when this was written; a person checks each line against the FHIR specification before it is published. These notes stay outside `web/` until a person has checked them, so they do not go out with the site (ospeli/ospeli#207, security run of 30 Nov).
 
 ## Who the manual taps are for
 
