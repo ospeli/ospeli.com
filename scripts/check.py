@@ -306,6 +306,8 @@ RECORD_WORDS = [(re.compile(r"tamper[- ]?(?:evident|evidence|proof)", re.I), "ta
 record_files = [f for f in ROOT.rglob("*") if f.is_file() and f.suffix in (".html", ".js", ".mjs", ".md", ".txt", ".json", ".css")]
 record_files += [f for f in (ROOT.parent / "tools").rglob("*") if f.is_file() and f.suffix in (".mjs", ".js", ".md", ".json")]
 record_files += [ROOT.parent / "README.md"]
+# Module notes that wait for a person to check them live in docs/modules/, not under web/ (#207); same words rule.
+record_files += sorted((ROOT.parent / "docs" / "modules").glob("*.md"))
 for f in record_files:
     if not f.exists():
         continue
@@ -448,6 +450,8 @@ def old_word_hits(text):
 vocab_files = [f for f in ROOT.rglob("*") if f.is_file() and f.suffix in (".html", ".js", ".mjs", ".md", ".txt", ".json", ".webmanifest")]
 vocab_files += [f for f in (ROOT.parent / "tools").rglob("*") if f.is_file() and f.suffix in (".mjs", ".js", ".md", ".json")]
 vocab_files += [ROOT.parent / "README.md"]
+# Module notes that wait for a person to check them live in docs/modules/, not under web/ (#207); same words rule.
+vocab_files += sorted((ROOT.parent / "docs" / "modules").glob("*.md"))
 old_word_count = 0
 for f in vocab_files:
     if not f.exists():
