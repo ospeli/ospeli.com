@@ -30073,7 +30073,7 @@
                 },
                 "estimate": {
                   "type": "object",
-                  "description": "Ward reads only: when it may be ready, from recent requests. Not a promise."
+                  "description": "Ward reads only: when it may be ready, from recent requests. Not a promise. outsideWorkDay: true (and readyBy, readyByText null) when that time would fall outside the example working day."
                 },
                 "section": {
                   "type": "string",
@@ -30109,7 +30109,7 @@
     },
     {
       "name": "ospeli_pharmacy_ward_requests",
-      "summary": "One ward's requests for the ward's phone: those still open and those closed in the last 24 hours, each with its stage, clock times and, while not ready, an estimate of when it may be ready (Estimate from recent requests, not a promise: the median time to Ready of the last 20 requests of the same kind on this ward, time on hold left out. Fewer than 5: no estimate (example setting, not a standard)). With wardId it also lists the ward's beds with a patient (for the discharge form). Without wardId: the list of wards, and every planned discharge on the bed board with whether its medicines are asked for and where they are (for the patient flow coordinator). Read-only.",
+      "summary": "One ward's requests for the ward's phone: those still open and those closed in the last 24 hours, each with its stage, clock times and, while not ready, an estimate of when it may be ready (Estimate from recent requests, not a promise: the median time to Ready of the last 20 requests of the same kind on this ward, time on hold left out, urgent and routine requests together. Fewer than 5: no estimate. An estimate that would fall outside the example working day (08:00 to 18:00) shows no clock time (example settings, not standards)). With wardId it also lists the ward's beds with a patient (for the discharge form). Without wardId: the list of wards, and every planned discharge on the bed board with whether its medicines are asked for and where they are (for the patient flow coordinator). Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -30316,7 +30316,7 @@
                 },
                 "estimate": {
                   "type": "object",
-                  "description": "Ward reads only: when it may be ready, from recent requests. Not a promise."
+                  "description": "Ward reads only: when it may be ready, from recent requests. Not a promise. outsideWorkDay: true (and readyBy, readyByText null) when that time would fall outside the example working day."
                 }
               }
             }

@@ -352,6 +352,7 @@ function dischargeScreen(ctx) {
     const e = r.estimate;
     if (!e || e.minutes == null) return h('p', { class: 'ph-hint', 'data-test': 'estimate' }, 'No estimate yet: too few recent requests of this kind on this ward.');
     if (e.late) return h('p', { class: 'ph-hint', 'data-test': 'estimate' }, 'Taking longer than most recent requests. Estimate from recent requests, not a promise.');
+    if (e.outsideWorkDay) return h('p', { class: 'ph-hint', 'data-test': 'estimate' }, 'No clock time: that would be after the pharmacy\'s working day (example setting). Estimate from recent requests, not a promise.');
     return h('p', { class: 'ph-estimate', 'data-test': 'estimate' }, `May be ready about ${e.readyByText}. Estimate from recent requests, not a promise.`);
   }
   const hold = (e, r) => { ui.stay.add(r.id); keepTallest(ui.px, r.id, e.currentTarget.closest('li')); };
@@ -494,7 +495,7 @@ function summaryScreen(ctx) {
       h('ul', { class: 'ph-ward-list', 'data-test': 'by-ward' }, data.byWard.map((w) => h('li', { class: 'card', 'data-ward': w.wardId },
         h('p', {}, h('b', {}, w.wardName)),
         h('p', { class: 'ph-line' }, `Open ${w.open}: to start ${w.counts.raised}, started ${w.counts.started}, checked ${w.counts.checked}, ready ${w.counts.ready}, on hold ${w.counts['on-hold']}`),
-        h('p', { class: 'ph-line' }, `${w.oldestMinutes != null ? `Oldest waiting ${fmtWait(w.oldestMinutes)} · ` : ''}Discharge turnaround ${minText(w.turnaround.value)} (${w.turnaround.n})`)))));
+        h('p', { class: 'ph-line' }, `${w.oldestMinutes != null ? `Oldest waiting ${fmtWait(w.oldestMinutes)} · ` : ''}Discharge turnaround, all hours ${minText(w.turnaround.value)} (${w.turnaround.n})`)))));
   }
   function kpiSection() {
     const sub = (k) => {

@@ -19,7 +19,7 @@ import { deriveBoard } from '../../core/beds.js';
 import {
   KINDS, PRIORITIES, PLANNED, HOLD_REASONS, CANCEL_REASONS, STATE_WORDS, MAX_ITEMS, UNDO_MINUTES, DOUBLE_TAP_MINUTES, WORK_DAY, ESTIMATE_LAST, ESTIMATE_MIN,
   STALL_MINUTES, LATE_HOUR, REQUEST_ID_PATTERN, GUIDE_RULES, PLANNED_BY, RECHECK_REASONS, WARD_CANCEL_REASONS,
-  deriveRequests, stateOf, isOpen, nextRequestId, sortQueue, orderReason, nextStep, undoable, estimateFor, plannedByMs, dischargeToday, heldMinutes,
+  deriveRequests, stateOf, isOpen, nextRequestId, sortQueue, orderReason, nextStep, undoable, estimateFor, inWorkDay, plannedByMs, dischargeToday, heldMinutes,
   dischargeTurnaround, stageTimes, collectionWait, guideOn, ruleLateRequests, ruleWaitingTooLong, whenText, clockText, localDayStart,
 } from './logic.js';
 
@@ -41,7 +41,7 @@ const TIMES_TEXT = Object.entries(PLANNED_BY).map(([k, m]) => `${PLANNED[k].toLo
 const NO_TARGET = 'No target set. Your site sets its own if it wants one (example setting, not a standard).';
 export const KPIS = [
   { id: 'discharge-turnaround', name: 'Discharge medicines turnaround', unit: 'min',
-    definition: `For discharge requests that reached Ready in the period: the minutes from Raised to Ready on the clock, nothing taken out (what the ward and patient waited), median. The headline is for requests raised inside an example working day (${fmtHM(WORK_DAY.from)} to ${fmtHM(WORK_DAY.to)} site time; example setting, not a standard); requests raised outside it are shown apart, with their own median, so an evening request for tomorrow does not stretch the figure. Shown beside it, for the headline's requests: of which on hold (the median time on hold of the requests that were held, split into waiting for the ward and stock or supply: item not in stock or waiting for supply from another store), and as a second line the working time, Raised to Ready with time on hold taken out (each On hold to Resumed span). Also: the figure for each planned pick, and "ready before the planned time: n of N" (planned times: ${TIMES_TEXT}; example settings). The ward's estimate uses working time plus that request's own time on hold.`,
+    definition: `For discharge requests that reached Ready in the period: the minutes from Raised to Ready on the clock, nothing taken out (what the ward and patient waited), median. The headline is for requests raised inside an example working day (${fmtHM(WORK_DAY.from)} to ${fmtHM(WORK_DAY.to)} site time; example setting, not a standard); requests raised outside it are shown apart, with their own median, so an evening request for tomorrow does not stretch the figure. Shown beside it, for the headline's requests: of which on hold (the median time on hold of the requests that were held, split into waiting for the ward and stock or supply: item not in stock or waiting for supply from another store), and as a second line the working time, Raised to Ready with time on hold taken out (each On hold to Resumed span). Also, counting requests raised at all hours (not only the working day): the figure by ward, the figure for each planned pick, and "ready before the planned time: n of N" (planned times: ${TIMES_TEXT}; example settings). The ward's estimate uses working time plus that request's own time on hold.`,
     counts: 'Discharge requests raised in the working day that reached Ready in the period.', outOf: 'None (a median, not a share).',
     leavesOut: 'Cancelled requests; requests not ready yet; ward and other requests; a request made Ready at a time before it was raised (a device clock set back), counted as clockBack.', source: 'local definition', target: null, targetText: NO_TARGET },
   { id: 'stage-times', name: 'Time by stage', unit: 'min',
@@ -59,7 +59,7 @@ const PLANNED_LINES = [
 export const NOT_FOR = 'Operations only. Ospeli records when a request moved through a step. It does not hold what was prescribed, choose medicines, doses or substitutes, or check a prescription. "Checked" means a pharmacist recorded that the check happened at that time. It never ranks pharmacy staff.';
 export const CHECK_NOTE = 'The check is done outside Ospeli; this records the time.';
 const ORDER_NOTE = 'Working order: moved to the front by the manager, then urgent (the ward\'s call), then discharge today (earliest planned time first), then oldest.';
-const ESTIMATE_NOTE = `Estimate from recent requests, not a promise: the median time to Ready of the last ${ESTIMATE_LAST} requests of the same kind on this ward, time on hold left out. Fewer than ${ESTIMATE_MIN}: no estimate (example setting, not a standard).`;
+const ESTIMATE_NOTE = `Estimate from recent requests, not a promise: the median time to Ready of the last ${ESTIMATE_LAST} requests of the same kind on this ward, time on hold left out, urgent and routine requests together. Fewer than ${ESTIMATE_MIN}: no estimate. An estimate that would fall outside the example working day (${fmtHM(WORK_DAY.from)} to ${fmtHM(WORK_DAY.to)}) shows no clock time (example settings, not standards).`;
 
 // ---- the site ----
 const GONE = 'a place no longer on this site';
@@ -95,6 +95,8 @@ function requestOut(r, info, nowMs, all = null, format = 'detailed') {
   };
   if (format === 'short') return base;
   const est = all ? estimateFor(all, r, nowMs) : null;
+  // #161: no clock time when the estimate would fall outside the example working day (the pharmacy may be closed).
+  const closed = !!(est && est.atMs && !est.late && !inWorkDay(new Date(est.atMs).toISOString(), off));
   return {
     ...base, raisedByRole: r.raisedByRole, startedAt: r.startedAt, checkedAt: r.checkedAt, readyAt: r.readyAt, collectedAt: r.collectedAt, cancelledAt: r.cancelledAt,
     cancelReason: r.cancelReason, cancelReasonName: r.cancelReason ? CANCEL_REASONS[r.cancelReason] : null,
@@ -103,8 +105,8 @@ function requestOut(r, info, nowMs, all = null, format = 'detailed') {
     plannedBy: plannedByMs(r, info.offsetMinutes) != null ? new Date(plannedByMs(r, info.offsetMinutes)).toISOString() : null,
     dischargeToday: dischargeToday(r, nowMs, info.offsetMinutes), orderReason: orderReason(r, nowMs, info.offsetMinutes),
     lastStep: { step: r.lastStep.step, at: r.lastStep.at, byRole: r.lastStep.role }, undo: undoable(r, nowMs), undone: r.undone,
-    ...(est ? { estimate: { minutes: est.minutes == null ? null : Math.round(est.minutes), n: est.n, readyBy: est.atMs ? new Date(est.atMs).toISOString() : null,
-      readyByText: est.atMs ? clockText(est.atMs, off) : null, late: est.late } } : {}),
+    ...(est ? { estimate: { minutes: est.minutes == null ? null : Math.round(est.minutes), n: est.n, readyBy: est.atMs && !closed ? new Date(est.atMs).toISOString() : null,
+      readyByText: est.atMs && !closed ? clockText(est.atMs, off) : null, late: est.late, ...(closed ? { outsideWorkDay: true } : {}) } } : {}),
   };
 }
 const synth = (core) => isSynthetic(core);
@@ -341,7 +343,7 @@ const REQUEST_OUT = { type: 'object', required: ['id', 'wardId', 'kind', 'priori
   kind: { type: 'string', enum: Object.keys(KINDS) }, priority: { type: 'string', enum: Object.keys(PRIORITIES) }, planned: { type: ['string', 'null'] }, items: { type: 'integer' },
   state: { type: 'string', enum: Object.keys(STATE_WORDS) }, nextStep: { type: ['string', 'null'], description: 'start, check (a pharmacist), ready, collect, or null (on hold, or closed).' },
   raisedAt: TIME, waitMinutes: { type: 'integer' }, clocks: { type: 'object', description: 'Each step as clock time (site time) and how long ago.' },
-  estimate: { type: 'object', description: 'Ward reads only: when it may be ready, from recent requests. Not a promise.' } } };
+  estimate: { type: 'object', description: 'Ward reads only: when it may be ready, from recent requests. Not a promise. outsideWorkDay: true (and readyBy, readyByText null) when that time would fall outside the example working day.' } } };
 const WRITE_OUT = { type: 'object', required: ['status'], properties: {
   status: WRITE_STATUS, requestId: REQUEST_ID, state: { type: 'string' }, stateName: { type: 'string' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } };
 
