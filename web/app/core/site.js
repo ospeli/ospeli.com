@@ -141,15 +141,22 @@ export class SiteLink {
     const unsureBefore = this.unsure;
     for (let round = 0; round < 2; round += 1) {
       const st = await this.mirror.syncState();
-      const q = st ? `?epoch=${encodeURIComponent(st.epoch)}&rev=${st.rev}&events=${st.events}&audit=${st.audit}` : '';
+      // After a lost answer the sync also asks whether that change was carried out (#192 point 3).
+      const ask = unsureBefore ? [`unsure=${encodeURIComponent(unsureBefore.key)}`] : [];
+      const parts = [...(st ? [`epoch=${encodeURIComponent(st.epoch)}`, `rev=${st.rev}`, `events=${st.events}`, `audit=${st.audit}`] : []), ...ask];
+      const q = parts.length ? `?${parts.join('&')}` : '';
       const r = await this._call(`/sync${q}`);
       if (r.status === 401) { await this.mirror.wipe({ all: true }); this._set(false, 'needs-code'); return false; }
       if (!r.ok) { this._set(false); return false; }
       const changed = await this.mirror.apply(r.body, this.clock().toISOString());
       if (changed === 'again') continue;
       this.lastAt = this.clock().toISOString();
-      if (unsureBefore && this.unsure === unsureBefore) this.unsure = null;
+      const settled = unsureBefore && this.unsure === unsureBefore;
+      if (settled) this.unsure = null;
       this._set(true);
+      // The server remembers that change: it was saved, and the page can say so in place of
+      // "Not saved ... Try again", so the person does not make it a second time (#192 point 3).
+      if (settled && r.body.unsure === 'saved') this._set(true, 'saved-after-all');
       if (changed && this.core) await this.core.reloaded(changed);
       return true;
     }

@@ -427,7 +427,8 @@ function cellOf(at, rec, stepId) {
 // (#180 point 2): "wait 5 min · 4 min · stood still 3 min, interrupted 1 time".
 // A step done more than once on a walk says each time on its own, so no wait reads longer than
 // the walk's longest wait: "1st: wait 13 min · 15 min; 2nd: wait 5 min · 6 min".
-const ORDINAL = ['1st', '2nd', '3rd'];
+// 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st, 22nd, 23rd (#192 point 4: not "21th").
+const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 // longest: this time is its walk's longest wait, said with its seconds under 5 minutes as the headline says it.
 function onceWords(c) {
   if (c.clockStart) return CLOCK_START;
@@ -441,7 +442,7 @@ export function cellWords(c) {
   if (c.status === 'did-not-happen') return 'did not happen';
   if (c.status === 'not-timed') return 'not timed';
   if (c.status === 'not-on-walk') return '–';
-  if (c.times > 1 && c.each) return c.each.map((x, i) => `${ORDINAL[i] || `${i + 1}th`}: ${onceWords(x)}`).join('; ');
+  if (c.times > 1 && c.each) return c.each.map((x, i) => `${ordinal(i + 1)}: ${onceWords(x)}`).join('; ');
   return onceWords(c);
 }
 // A row's cell as the table, Copy as text and print say it. A step after the visit is not a wait
