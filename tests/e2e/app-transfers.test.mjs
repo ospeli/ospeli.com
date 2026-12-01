@@ -449,6 +449,43 @@ test('giving a journey to a vehicle with no crew yet asks once on a 390 px phone
   await context.close();
 });
 
+// ospeli/ospeli#132 point 1 (until a person decides whether a failed check should block): giving a
+// journey to a crewed vehicle that failed its daily check asks one plain question first, naming the
+// failed items. The coordinator still decides; nothing is saved until they do. A vehicle that passed
+// is still given in one tap.
+test('giving a journey to a crewed vehicle that failed its daily check asks once on a 390 px phone; nothing is saved until the coordinator says so', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/transfers' });
+  await asRole(page, 'transport-coordinator', 'board');
+  const all = ['tyres', 'lights', 'brakes', 'fuel', 'body', 'lift', 'fixings', 'kit', 'clean'];
+  const b0 = await board(page);
+  const veh = b0.vehicles.find((v) => v.state !== 'off-road');
+  if (!veh.crewed) assert.equal((await run(page, 'ospeli_transfers_vehicle_crew', { vehicleId: veh.id, crewed: true }, 'transport-coordinator')).status, 'done');
+  assert.equal((await run(page, 'ospeli_transfers_vehicle_check', { vehicleId: veh.id, passed: all.filter((x) => x !== 'brakes'), failed: ['brakes'] }, 'driver')).status, 'done');
+  await page.waitForFunction((id) => [...document.querySelectorAll('[data-test="assign-vehicle"] option')].some((o) => o.value === id && /, crewed, FAILED CHECK$/.test(o.textContent)), veh.id);
+  const first = page.locator('[data-test="queue"] > li').first();
+  const tid = await first.getAttribute('data-transfer');
+  const assigned = () => page.evaluate(async (t) => (await window.ospeli.core.events({ subject: t })).filter((e) => e.type === 'transfers.assigned').length, tid);
+  await first.locator('[data-test="assign-vehicle"]').selectOption(veh.id);
+  await first.locator('[data-test="assign"]').tap();
+  const ask = first.locator('[data-test="assign-check-failed"]');
+  await ask.waitFor();
+  assert.match(await ask.textContent(), new RegExp(`${veh.name} failed its daily check: Brakes`));
+  assert.equal(await first.locator('[data-test="assign-no-crew"]').count(), 0, 'a crewed vehicle is not asked about crew');
+  assert.equal(await assigned(), 0, 'nothing saved on the first tap');
+  assert.deepEqual(await phoneProblems(page), [], 'the question: phone rules');
+  assert.ok(await noSideways(page) <= 0, 'the question: no sideways scroll');
+  await first.locator('[data-test="assign-check-failed-no"]').tap();
+  await page.waitForFunction((t) => !document.querySelector(`[data-transfer="${t}"] [data-test="assign-check-failed"]`), tid);
+  assert.equal(await assigned(), 0, 'choose another: nothing saved');
+  await first.locator('[data-test="assign"]').tap();
+  await first.locator('[data-test="assign-check-failed-yes"]').tap();
+  await page.waitForFunction((t) => document.querySelector(`[data-test="open"] [data-transfer="${t}"]`), tid);
+  const ev = await page.evaluate(async (t) => (await window.ospeli.core.events({ subject: t })).at(-1), tid);
+  assert.deepEqual([ev.type, ev.actorRole, ev.data.vehicle], ['transfers.assigned', 'transport-coordinator', veh.id]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 // ospeli/ospeli#132 point 9: a press on the driver's button that is still held when the screen is
 // drawn again (a change from another device, or the countdown after a step) still counts as a tap.
 test('a press on the driver\'s step button held across a redraw still takes the step', async () => {

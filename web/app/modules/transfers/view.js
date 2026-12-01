@@ -220,18 +220,23 @@ function boardScreen(ctx) {
     sel.value = ui.pickedVehicle.get(t.id) || '';
     const status = h('p', { class: 'trf-status', role: 'status' }, ui.status.get(t.id) || '');
     const give = (v) => act('ospeli_transfers_assign', { transferId: t.id, vehicleId: v.id, expectedState: t.state }, `${t.id} given to ${v.name}`, { onDone: () => { ui.pickedVehicle.delete(t.id); ui.ask.delete(t.id); } });
-    // A vehicle with no crew this shift: one plain check before it is given, and the person decides (ospeli/ospeli#132).
-    const asked = data.vehicles.find((x) => x.id === ui.ask.get(t.id) && x.id === sel.value && !x.crewed) || null;
-    const ask = asked ? h('div', { class: 'trf-ask', 'data-test': 'assign-no-crew' }, h('p', {}, h('b', {}, `${asked.name} has no crew yet this shift.`), ' No crew phone will see the job until a crew picks the vehicle.'),
-      h('div', { class: 'actions' }, h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': 'ospeli_transfers_assign', 'data-test': 'assign-no-crew-yes', onclick: () => give(asked) }, `Give to ${asked.name} anyway`),
-        h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'assign-no-crew-no', onclick: () => { ui.ask.delete(t.id); draw(); } }, 'Choose another'))) : null;
+    // A vehicle with no crew this shift, or one that failed its daily check: one plain check before it
+    // is given, and the person decides (ospeli/ospeli#132 points 4 and 1; a failed check is flagged, not blocked).
+    const needsAsk = (x) => !x.crewed || (x.checkFailing && x.state !== 'off-road');
+    const asked = data.vehicles.find((x) => x.id === ui.ask.get(t.id) && x.id === sel.value && needsAsk(x)) || null;
+    const askId = asked && (!asked.crewed ? 'assign-no-crew' : 'assign-check-failed');
+    const ask = asked ? h('div', { class: 'trf-ask', 'data-test': askId },
+      !asked.crewed ? h('p', {}, h('b', {}, `${asked.name} has no crew yet this shift.`), ' No crew phone will see the job until a crew picks the vehicle.') : null,
+      asked.checkFailing ? h('p', { 'data-test': 'assign-ask-check' }, h('b', {}, `${asked.name} failed its daily check: ${asked.lastCheck.failed.map((x) => x.name).join('; ')}.`), ' Do not send it until it is fixed.') : null,
+      h('div', { class: 'actions' }, h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': 'ospeli_transfers_assign', 'data-test': `${askId}-yes`, onclick: () => give(asked) }, `Give to ${asked.name} anyway`),
+        h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': `${askId}-no`, onclick: () => { ui.ask.delete(t.id); draw(); } }, 'Choose another'))) : null;
     sel.addEventListener('change', () => { ui.pickedVehicle.set(t.id, sel.value); ui.status.delete(t.id); if (ui.ask.has(t.id)) { ui.ask.delete(t.id); draw(); } });
     return h('div', { class: 'trf-assign' }, sel,
       asked ? null : h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': 'ospeli_transfers_assign', 'data-test': 'assign',
         onclick: () => {
           if (!sel.value) { ui.status.set(t.id, 'Choose a vehicle first.'); status.textContent = 'Choose a vehicle first.'; return; }
           const v = data.vehicles.find((x) => x.id === sel.value);
-          if (!v.crewed) { ui.ask.set(t.id, v.id); draw(); box.querySelector(`[data-transfer="${t.id}"] [data-test="assign-no-crew-yes"]`)?.focus(); return; }
+          if (needsAsk(v)) { ui.ask.set(t.id, v.id); draw(); box.querySelector(`[data-transfer="${t.id}"] .trf-ask [data-cmd]`)?.focus(); return; }
           give(v);
         } }, t.vehicleId ? 'Move' : 'Give to vehicle'), ask, status);
   }
