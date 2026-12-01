@@ -347,16 +347,38 @@ function boardScreen(ctx, { names }) {
   return { el: box, load };
 }
 
+// Two parts of the same jobs (#209 items 3 and 4): the wait, then the doing, a median each.
+const mins = (v) => fmtKpi({ value: v, unit: 'minutes' });
+const SPLIT_WORDS = {
+  'support-bed-turnaround': ['Waiting for a cleaner (vacated to Start clean)', 'Cleaning (Start clean to clean done)', 'bed clean', 'Start clean'],
+  'porter-request-to-done': ['Wait for transport (asked for to On my way)', 'The move (On my way to delivered)', 'job', 'On my way'],
+};
+function splitLine(k) {
+  const w = SPLIT_WORDS[k.id];
+  if (!w || !k.split) return null;
+  const { wait, doing, n, noStart } = k.split;
+  return h('p', { class: 'meta', 'data-test': 'split' }, n
+    ? `${w[0]}: ${mins(wait)}. ${w[1]}: ${mins(doing)}. Medians of ${n} ${w[2]}${n === 1 ? '' : 's'}${noStart ? `; ${noStart} done without ${w[3]} left out` : ''}.`
+    : `${w[0]} and ${w[1].replace(/^The /, 'the ')}: none yet.`);
+}
+// Transport over an example limit (#209 item 3); under SHARE_FROM jobs, the longest (#207 item 2).
+function overLimitLine(o) {
+  if (!o || !o.n) return null;
+  return h('p', { class: 'meta', 'data-test': 'over-limit' }, o.share != null
+    ? `Over ${o.limitMinutes} min from asked for to delivered: ${o.over} of ${o.n} (${Math.round(o.share * 100)}%). ${o.limitMinutes} min is an example limit, not a standard.`
+    : `Longest from asked for to delivered: ${mins(o.longest)}. Fewer than 10 jobs, so no share over the example limit is shown.`);
+}
+
 function kpiSection(ov) {
   const extra = (k) => {
     if (k.leftOut) {
-      return h('p', { class: 'meta', 'data-test': 'left-out' }, k.leftOut.total
+      return [h('p', { class: 'meta', 'data-test': 'left-out' }, k.leftOut.total
         ? `Left out of the median: ${k.leftOut.total} ${k.leftOut.total === 1 ? 'bed' : 'beds'} used again (${k.leftOut.usedAgain}) or taken out of service (${k.leftOut.outOfService}) before a clean was recorded.`
-        : 'No bed was used again or taken out of service before a clean was recorded.');
+        : 'No bed was used again or taken out of service before a clean was recorded.'), splitLine(k)];
     }
     if (k.byPriority) {
       return [h('p', { class: 'meta', 'data-test': 'by-priority' }, k.byPriority.map((b) => `${b.name}: ${fmtKpi({ ...b, unit: k.unit })} (${b.n})`).join(' · ')),
-        h('p', { class: 'meta' }, 'A job that was handed back keeps the time it was first asked for.')];
+        h('p', { class: 'meta' }, 'A job that was handed back keeps the time it was first asked for.'), splitLine(k), overLimitLine(k.overLimit)];
     }
     return null;
   };
