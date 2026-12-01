@@ -83,21 +83,44 @@ for (const width of [390, 1280]) {
   });
 }
 
-test('#148: Now counts only what the role can decide and has a screen for (storekeeper: the linen count only)', async () => {
+// Since ospeli/ospeli#127 a proposal counts as "yours to decide" only when the command's own check
+// lets this role do this job. Linen is counted on the ward (cleaner, ward nurse, support supervisor),
+// not by the store, so the Stores assistant is no longer told a linen count waits for them: before,
+// their Accept was refused and the proposal was lost. The ward nurse is told, with one link.
+test('#148: Now counts only what the role can decide and has a screen for (stores assistant: nothing; ward nurse: the screens a nurse has)', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, path: '#/home', clock: CLOCK, touch: true });
   await fourProposals(page);
+  const mine = (role) => page.evaluate(async (r) => { const { runCommand } = await import('./core/commands.js'); return (await runCommand(window.ospeli.core, 'ospeli_proposals_list', { status: 'pending', limit: 50 }, { type: 'human', role: r })).proposals.filter((p) => p.canDecide).map((p) => p.command).sort(); }, role);
   await setRole(page, 'storekeeper');
   await waitUntil(page, async () => (await window.ospeli.core.getMeta('role')) === 'storekeeper');
   await page.evaluate(() => { location.hash = '#/home'; });
   // Navigation v2: the h1 on Now is the department; the role's name is in the line under it.
   await page.waitForFunction(() => /Stores assistant/i.test(document.querySelector('main [data-test="now-role"]')?.textContent || ''));
+  assert.deepEqual(await mine('storekeeper'), [], 'no proposal is the Stores assistant\'s to decide');
+  await page.waitForSelector('main [data-test="needs-you"], main [data-test="needs"]', { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator('[data-test="decisions-waiting"]').count(), 0, 'Now does not say a decision waits for the Stores assistant');
+  // On the linen screen the Stores assistant gets no Accept for the ward's count.
+  await page.evaluate(() => { location.hash = '#/support/linen'; });
+  await page.waitForSelector('main .mod-support[data-screen="linen"]');
+  await page.waitForTimeout(1500);
+  const offered = await page.locator('main [data-test="proposals"] .proposal-item').evaluateAll((li) => li.filter((x) => /^Linen count: /.test(x.querySelector('b')?.innerText || '') && x.querySelector('[data-cmd="ospeli_proposals_accept"]')).length);
+  assert.equal(offered, 0, 'no Accept on the linen count for a role that does not count linen');
+  assert.equal((await page.evaluate(async () => (await window.ospeli.core.proposals()).filter((p) => p.status === 'pending').length)), 4, 'all four still wait');
+  // The ward nurse counts linen: Now says so, the link opens the screen, and Accept is there.
+  await setRole(page, 'ward-nurse');
+  await waitUntil(page, async () => (await window.ospeli.core.getMeta('role')) === 'ward-nurse');
+  await page.evaluate(() => { location.hash = '#/home'; });
   const card = page.locator('[data-test="decisions-waiting"]');
   await card.waitFor();
-  assert.equal((await card.locator('h2').innerText()).trim(), 'Waiting for your decision (1)');
-  assert.deepEqual(await nowLinks(page), [['#/support/linen', 'Cleaning and transport, Linen and meals: 1 proposal']]);
+  const nurse = await mine('ward-nurse');
+  assert.ok(nurse.includes('ospeli_stock_count'), JSON.stringify(nurse));
+  assert.equal((await card.locator('h2').innerText()).trim(), `Waiting for your decision (${nurse.length})`);
+  const links = await nowLinks(page);
+  assert.ok(links.some(([href]) => href === '#/support/linen'), JSON.stringify(links));
   await page.evaluate(() => { location.hash = '#/support/linen'; });
   await page.waitForSelector('main .mod-support[data-screen="linen"] [data-test="proposals"] [data-cmd="ospeli_proposals_accept"]');
-  assert.match(await page.locator('main [data-test="proposals"] .proposal-item b').first().innerText(), /^Linen count: /);
+  assert.ok((await page.locator('main [data-test="proposals"] .proposal-item b').allInnerTexts()).some((t) => /^Linen count: /.test(t)));
   assert.deepEqual(errors, []);
   await context.close();
 });

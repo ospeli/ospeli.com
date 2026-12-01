@@ -10,10 +10,11 @@ import { startApp, openPage } from './helpers.mjs';
 import { walkIt, WALK1, ME } from './result-seed.mjs';
 
 let env;
-before(async () => { env = await startApp(); await mkdir(SHOTS, { recursive: true }); });
+before(async () => { env = await startApp(); if (SHOTS) await mkdir(SHOTS, { recursive: true }); });
 after(async () => { await env.close(); });
 
-const SHOTS = '/home/claude/wt-212-shots';
+// Screenshots for a person to read are taken only when OSPELI_SHOTS names a folder.
+const SHOTS = process.env.OSPELI_SHOTS || null;
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 const run = (page, name, input = {}) => page.evaluate(async ([n, i, me]) => {
   const { runCommand } = await import('./core/commands.js');
@@ -84,7 +85,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.deepEqual(look.targets, [], 'targets 44 px');
     if (width === 360) {
       await page.locator('[data-test="result-table"]').scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `${SHOTS}/result-360.png`, fullPage: true });
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/result-360.png`, fullPage: true });
     }
 
     // Now: "From your walks" says the Result's headline, word for word.
@@ -98,7 +99,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.deepEqual(nowLook.targets, [], 'targets 44 px');
     if (width === 360) {
       await page.locator('[data-test="now-walks"]').scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `${SHOTS}/now-360.png`, fullPage: true });
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/now-360.png`, fullPage: true });
     }
     assert.deepEqual(errors, []);
     await context.close();
