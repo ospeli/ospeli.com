@@ -31,6 +31,12 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.locator('.dock [data-dock="walk"]').tap();
     await page.locator('[data-test="walk-before-ok"]').tap();
     await page.waitForSelector('[data-test="walk"]');
+    // Outpatients begins with a one-tap moment since 1 Dec 2026 (ospeli/ospeli#199 point 1): the clock starts when the patient arrives.
+    await page.clock.fastForward(40 * 1000);
+    assert.equal(await page.textContent('[data-test="walk-ready-line"]'), 'Tap when the patient arrives.');
+    assert.equal(await page.textContent('[data-test="walk-timer"]'), '0:00', 'nothing is counted before the first tap');
+    assert.equal(await page.textContent('[data-test="walk-main"]'), 'Patient arrived');
+    await main(page); await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
     // A wait of under two minutes: no question.
     await page.clock.fastForward(90 * 1000); await main(page); await state(page, 'step');
     assert.equal(await page.locator('[data-test="walk-reason"]').count(), 0);
@@ -39,7 +45,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // Nine minutes: the question shows once the next step starts (the tap that ends the wait), beside the line that says what was saved.
     await page.clock.fastForward(9 * 60 * 1000); await main(page); await state(page, 'step');
     await page.waitForSelector('[data-test="walk-reason"]');
-    assert.equal(await page.locator('[data-test="walk-reason"]').getAttribute('aria-label'), 'What was the wait for? You can leave this.');
+    assert.equal(await page.locator('[data-test="walk-reason"]').getAttribute('aria-label'), 'What did the patient seem to be waiting for? You can leave this.');
     assert.deepEqual(await page.locator('[data-reason]').allTextContents(), ['Others ahead in line', 'Staff busy elsewhere', 'Room or equipment', 'A result, information or paperwork', 'An approval or answer', 'Transport or moving', 'Could not tell']);
     let f = await fits(page);
     assert.ok(f.mainOn && f.onTop && f.rowAbove, `the main button is on the screen with the row above it (${JSON.stringify(f)})`);
@@ -49,8 +55,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // With the step list on the page (27 Nov) the saved line gives way when the next step starts, so the bar stays short
     // (Adoption lead); what was saved for the step before is still on the screen's record: its row is timed, with its times.
     assert.equal(await page.locator('[data-test="walk-flash"]').count(), 0);
-    assert.match(await page.locator('[data-test="walk-list-row"][data-n="1"]').textContent(), /waited .* · .* (hands-on|patient step)/, 'what was saved for the step before is still said, on its row');
-    assert.equal(await page.locator('[data-test="walk-list-row"][data-n="1"]').getAttribute('data-state'), 'timed');
+    assert.match(await page.locator('[data-test="walk-list-row"][data-n="2"]').textContent(), /waited .* · .* (hands-on|patient step)/, 'what was saved for the step before is still said, on its row');
+    assert.equal(await page.locator('[data-test="walk-list-row"][data-n="2"]').getAttribute('data-state'), 'timed');
     assert.equal((await stored(page))[0].current.waitReason, undefined, 'nothing is kept until a person taps');
     // One tap keeps it; one line says so, with a way back.
     await page.locator('[data-reason="room-equipment"]').tap();
@@ -77,10 +83,10 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.clock.fastForward(3 * 60 * 1000); await main(page); await state(page, 'step');
     assert.equal(await page.locator('[data-test="walk-reason"]').count(), 0, 'carrying on is not a new wait');
     await page.clock.fastForward(60 * 1000); await main(page); await state(page, 'waiting');
-    const st = (await stored(page))[0].steps[1];
+    const st = (await stored(page))[0].steps[2];
     assert.deepEqual([st.waitReason, st.stopReason], ['room-equipment', undefined]);
     // Left alone again: the row goes with the next tap on the main button and nothing is kept.
-    // Step 3 is a step not on the list ("+ Another step"), so it ends with no name.
+    // The step after it is a step not on the list ("+ Another step"), so it ends with no name.
     assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0);
     await page.clock.fastForward(4 * 60 * 1000); await page.locator('[data-test="walk-other"]').tap(); await state(page, 'step');
     await page.waitForSelector('[data-test="walk-reason"]');
@@ -97,7 +103,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.clock.fastForward(20 * 1000); await main(page); await state(page, 'step');
     await page.clock.fastForward(10 * 1000); await main(page); await state(page, 'waiting');
     assert.equal(await page.locator('[data-test="walk-reason"], [data-test="walk-reason-line"]').count(), 0);
-    assert.deepEqual([(await stored(page))[0].steps[2].waitReason, (await stored(page))[0].steps[2].stopReason], [undefined, undefined]);
+    assert.deepEqual([(await stored(page))[0].steps[3].waitReason, (await stored(page))[0].steps[3].stopReason], [undefined, undefined]);
     // Finish: the first line of the result names the longest wait and the reason recorded on the walk.
     await page.locator('[data-test="walk-finish"]').tap();
     await page.locator('[data-test="walk-finish-yes"], [data-test="walk-check-later"]').first().tap();

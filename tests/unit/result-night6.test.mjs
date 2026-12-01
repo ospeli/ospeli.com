@@ -33,7 +33,8 @@ test('item 1: a step done again has its own line, with how many times and the ha
 test('item 1: no step done again, no line', async () => {
   const x = await setup();
   await x.tap('ospeli_walks_start', { guidanceSeen: true, department: 'outpatients' });
-  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 1 }); x.tick(120); await x.tap('ospeli_walks_step_done'); x.tick(5);
+  // List step 2: step 1, "Arrived", is a one-tap moment in outpatients since 1 Dec 2026 (#199 point 1).
+  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 2 }); x.tick(120); await x.tap('ospeli_walks_step_done'); x.tick(5);
   const { mapId } = await x.tap('ospeli_walks_finish');
   const m = await x.tap('ospeli_maps_get', { mapId });
   const list = stepsInSeconds(m.today.steps);

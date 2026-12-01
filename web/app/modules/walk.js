@@ -87,7 +87,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     } finally { ui.busy = false; }
   }
   const showUndo = () => { ui.undoUntil = Date.now() + UNDO_MS; clearTimeout(undoTimer); undoTimer = setTimeout(() => { if (!stopped) draw(); }, UNDO_MS + 50); };
-  const resetSheet = () => { box.querySelectorAll('#wk-name, #wk-role').forEach((i) => { i.value = ''; }); ui.sheet = false; ui.more = false; ui.name = ''; ui.role = ''; ui.picked = { name: false, role: false }; ui.from = { name: null, role: null }; ui.typed = false; ui.again = null; ui.askAgain = null; ui.msg = false; ui.next = false; ui.question = null; ui.error = ''; };
+  const resetSheet = () => { box.querySelectorAll('#wk-name, #wk-role').forEach((i) => { i.value = ''; }); ui.sheet = false; ui.roleOnly = false; ui.more = false; ui.name = ''; ui.role = ''; ui.picked = { name: false, role: false }; ui.from = { name: null, role: null }; ui.typed = false; ui.again = null; ui.askAgain = null; ui.msg = false; ui.next = false; ui.question = null; ui.error = ''; };
   // Open the naming sheet for the step that just ended. In a department with a step list the
   // usual next step and its usual role are offered already chosen (an example setting): one tap
   // on another chip changes either, and nothing is saved until the person's next tap.
@@ -95,6 +95,12 @@ export async function renderWalk(box, ctx, againOf = null) {
     resetSheet(); ui.sheet = true; ui.flash = null;
     // With the list on the page, a step that ends unnamed was started as "not on the list": nothing is offered for it.
     if (w.suggest && !w.list) { ui.name = w.suggest.name; ui.role = w.suggest.role || ''; ui.from = { name: 'list', role: w.suggest.role ? 'list' : null }; }
+    // A list step with no usual role ("Test or scan done") was named by the tap that started it: the sheet
+    // asks for its role only, and one tap on a role saves it. The role is never assumed (#170).
+    const st = w.steps[w.steps.length - 1];
+    if (w.list && st && st.listStep == null && st.nameFrom && st.name && !/^Step \d+$/.test(st.name) && (!st.role || st.role === 'Not set')) {
+      ui.roleOnly = true; ui.name = st.name; ui.picked.name = true; ui.from.name = st.nameFrom;
+    }
   }
   // Where the words in the sheet came from (#170): sent with them, so the record can tell a name the
   // person chose from one that was only offered.
@@ -190,10 +196,10 @@ export async function renderWalk(box, ctx, againOf = null) {
     return h('section', { class: `walk-sheet${ui.more ? ' is-more' : ''}`, 'data-test': 'walk-sheet', 'aria-labelledby': 'wk-sheet-h' },
       h('div', { class: 'walk-sheet-head' },
         h('h2', { id: 'wk-sheet-h' }, `Step ${last.n}: ${fmtSeconds(last.workSec)}`),
-        h('p', { class: 'walk-sheet-hint', 'data-test': 'walk-sheet-hint' }, offered ? 'Next on the list. Tap another if not.' : w.canResume ? 'Name the step that was interrupted.' : 'Name this step. The clock keeps running.')),
+        h('p', { class: 'walk-sheet-hint', 'data-test': 'walk-sheet-hint' }, ui.roleOnly ? `Tap the role that did “${ui.name}”.` : offered ? 'Next on the list. Tap another if not.' : w.canResume ? 'Name the step that was interrupted.' : 'Name this step. The clock keeps running.')),
       // The reason a save was refused sits at the top of the sheet, where it is seen without sliding the sheet.
       ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : null,
-      row('name', 'Step', 'What happened?', data.stepChips),
+      ui.roleOnly && !ui.more ? null : row('name', 'Step', 'What happened?', data.stepChips),
       row('role', 'Role', 'Which role did it? A role, never a name', data.roleChips),
       ui.more ? h('div', { class: 'walk-more-box', 'data-test': 'walk-more-box' },
         h('div', { class: 'field' },
@@ -224,9 +230,11 @@ export async function renderWalk(box, ctx, againOf = null) {
   // interrupted", the reasons above the buttons, wrapped so every one is seen. One tap keeps one; no tap keeps nothing and
   // the walk goes on the same. The words say what was missing, never who (an example setting).
   function reasonRow(w) {
-    const of = w.askReason.of; const label = of === 'stop' ? 'What stopped it?' : 'What was the wait for?';
+    // A reason for a wait is the impression of the person walking, and the question says so (#205 item 1).
+    // The whole question is the group's name; the words in sight are short, so the answers stay on the screen of a small phone (Adoption lead, 1 Dec 2026).
+    const of = w.askReason.of; const label = of === 'stop' ? 'What stopped it?' : `What did ${data.thing ? `the ${data.thing}` : 'it'} seem to be waiting for?`;
     return h('div', { class: 'walk-chips walk-reason', role: 'group', 'aria-label': `${label} You can leave this.`, 'data-test': 'walk-reason', 'data-of': of },
-      h('span', { class: 'walk-row-word walk-reason-word', 'aria-hidden': 'true' }, label),
+      h('span', { class: 'walk-row-word walk-reason-word', 'aria-hidden': 'true' }, of === 'stop' ? label : 'Seemed to wait for:'),
       (data.waitReasons || []).map((r) => h('button', { type: 'button', class: 'chip-btn walk-chip walk-reason-chip', 'data-reason': r.id, 'data-cmd': 'ospeli_walks_reason',
         onclick: async () => { const out = await tap('ospeli_walks_reason', { of, reason: r.id }); if (out) { ui.given = { of, n: of === 'stop' ? w.steps.length : w.steps.length + 1, text: r.text }; say(`Saved: ${r.text}.`); } draw(); } }, r.text)));
   }
@@ -455,7 +463,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('span', { class: 'walk-state', 'data-test': 'walk-state' }, 'Ready'),
       // The clock is on the screen and stands at 0:00 until the first tap.
       h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, '0:00'),
-      h('span', { class: 'walk-meta', 'data-test': 'walk-ready-line' }, /patient/.test(data.follows || '') ? 'Tap when the patient arrives.' : 'Tap the first step when it starts.'))
+      h('span', { class: 'walk-meta', 'data-test': 'walk-ready-line' }, data.ready || (/patient/.test(data.follows || '') ? 'Tap when the patient arrives.' : 'Tap the first step when it starts.')))
     : h('div', { class: 'walk-now', 'aria-live': 'off' },
     h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
     h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, fmtClock(shown(w))),
@@ -498,7 +506,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     const stepName = step ? (rp?.now?.name || w.running?.name) : resume ? (last.named ? last.name : (ui.sheet === true && ui.name) || null) : rp?.next?.name || nextRow?.name;
     // A moment (the patient arrived, left; a result came back) is one tap: the button says what happened.
     const nextItem = !step && !resume ? (rp?.next || nextRow) : null;
-    const momentText = nextItem?.moment ? (nextItem.role === 'Patient' ? `Patient ${nextItem.name.charAt(0).toLowerCase()}${nextItem.name.slice(1)}` : nextItem.name) : null;
+    const momentText = nextItem?.moment ? data.momentWords?.[nextItem.name] || (nextItem.role === 'Patient' ? `Patient ${nextItem.name.charAt(0).toLowerCase()}${nextItem.name.slice(1)}` : nextItem.name) : null;
     // The visit's last list step was a moment (the patient left): the one thing left to do is finish (#199 point 2).
     const allDone = !step && !resume && !!last?.moment && !nextItem && (rp ? true : !!w.list && w.list.filter((p) => !p.afterVisit).every((p) => p.state === 'timed'));
     const mainText = allDone ? 'Finish walk' : step ? `${stepName || 'Step'} done` : resume ? `${stepName || 'Step'} carries on` : momentText || `${stepName || 'Step'} starts`;
@@ -668,7 +676,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         listed && !step && !ui.confirm && !showSheet && !w.askReason ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true, list: {} }) }, '+ Another step, not on the list') : null,
         now(step ? 'Hands-on' : 'Waiting', w, allDone),
         resume ? h('p', { class: 'walk-resume', 'data-test': 'walk-resume' }, `${last.named ? `“${last.name}”` : `Step ${last.n}`} was interrupted. Same step again?`) : null,
-        allDone && !ui.confirm ? h('p', { class: 'walk-resume', 'data-test': 'walk-all-done' }, !rp && (w.fromList?.names || w.fromList?.roles) ? 'The patient has left. Finish, then check the names.' : 'The patient has left. Finish to see the map.') : null,
+        allDone && !ui.confirm ? h('p', { class: 'walk-resume', 'data-test': 'walk-all-done' }, `${!data.thing || data.thing === 'patient' ? 'The patient has left.' : 'That was the last step.'} ${!rp && (w.fromList?.names || w.fromList?.roles) ? 'Finish, then check the names.' : 'Finish to see the map.'}`) : null,
         side(pauseBtn, undo, third || (finishInBar && !ui.confirm ? finishBtn : null)),
         main)));
   }

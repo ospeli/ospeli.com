@@ -319,17 +319,22 @@ test('390 px: "No, new step" after an interruption starts a new step, and a name
   await page.fill('#wk-title', 'Follow-up visit');
   await page.tap('[data-test="walk-before-ok"]');
   await page.waitForSelector('[data-test="walk"]');
+  // Outpatients begins with a one-tap moment since 1 Dec 2026 (ospeli/ospeli#199 point 1): "Patient arrived" starts the
+  // clock and is step 1 of the walk, so the steps below are one later than they were.
+  assert.equal(await page.textContent('[data-test="walk-main"]'), 'Patient arrived');
+  await page.tap('[data-test="walk-main"]');
+  await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-main"]'); await state(page, 'step');
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-stopped"]'); await state(page, 'waiting');
-  // The interrupted step was named as it started (the list's first step, kept as the list's); no sheet offers a name.
+  // The interrupted step was named as it started (the list's first timed step, kept as the list's); no sheet offers a name.
   assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0);
-  { const st = (await stored(page))[0].steps[0]; assert.deepEqual([st.name, st.role, st.nameFrom], ['Checked in at reception', 'Reception', 'list']); }
+  { const st = (await stored(page))[0].steps[1]; assert.deepEqual([st.name, st.role, st.nameFrom], ['Checked in at reception', 'Reception', 'list']); }
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-new-step"]'); await state(page, 'step');
   let w = (await stored(page))[0];
-  assert.deepEqual([w.steps.length, w.steps[0].interrupted, w.steps[0].name, !!w.current, w.current.gaps], [1, true, 'Checked in at reception', true, undefined]);
+  assert.deepEqual([w.steps.length, w.steps[1].interrupted, w.steps[1].name, !!w.current, w.current.gaps], [2, true, 'Checked in at reception', true, undefined]);
   assert.equal(w.current.name, 'Seen by a nurse', 'the new step is the one the list offers next');
   // A typed name that names a person: the tap that starts the next step is still stamped, and the sheet says why.
   // Typing belongs to a step that is not on the list, so the new step ends and such a step is timed first.
@@ -346,7 +351,7 @@ test('390 px: "No, new step" after an interruption starts a new step, and a name
   await page.waitForSelector('[data-test="walk-error"]');
   await mainOnScreen(page, 'a refused name, the next step running');
   w = (await stored(page))[0];
-  assert.deepEqual([w.steps.length, w.steps[2].name, !!w.current], [3, null, true], 'the step started; the refused words were not saved');
+  assert.deepEqual([w.steps.length, w.steps[3].name, !!w.current], [4, null, true], 'the step started; the refused words were not saved');
   assert.equal(await page.inputValue('#wk-name'), 'Seen by Dr Sarah Jones', 'what was typed is still there to change');
   assert.deepEqual(errors.filter((e) => !/invalid-input|400/.test(e)), []);
   await context.close();

@@ -764,30 +764,42 @@ export const WALK_ROLE_CHIPS = ['Reception', 'Nurse', 'Doctor', 'Pharmacy', 'Lab
 //     (an example: it comes with the step and is kept as "from the list", not confirmed by the
 //     person, until they choose a role themselves; null where no role is usual);
 //   later: a step that happens after the patient or item has left, so it is never offered as "next";
-//   titles: examples for "What are you walking?".
+//   titles: examples for "What are you walking?";
+//   moments (#199 point 1; emergency since 29 Nov 2026, outpatients, pharmacy and laboratory since
+//     1 Dec 2026, imaging next; the Domain lead's list): the step that
+//     starts the clock is one tap (the patient arrived, the prescription was handed in, the sample
+//     was taken), and so is leaving and a hand-off that has no length of its own. A moment the
+//     staff do not do carries no role. "Handed over" in the pharmacy stays a timed step: talking the
+//     medicines through at the counter takes time. Sample to result is "taken to released", not a
+//     turnaround time: sites start that clock at different points;
+//   thing: what the walk follows, in one word, for the question about a wait;
+//   ready: the line shown before the first tap; taps: the main button's words for a moment.
 // The ids are the app's department ids (modules/departments.js); a unit test keeps the two in step.
 export const WALK_VOCAB = {
-  imaging: { follows: 'one patient visit',
+  // Imaging's "Arrived" and "Left" are still timed steps: they become moments next (ospeli/ospeli#199 point 1).
+  imaging: { follows: 'one patient visit', thing: 'patient',
     steps: [['Arrived', 'Patient'], ['Registered', 'Reception'], ['Safety questions', 'Imaging staff'], ['Changed into gown', 'Patient'], ['Cannula or prep', 'Radiology nurse'], ['Scan', 'Imaging staff'], ['Recovery', 'Radiology nurse'], ['Left', 'Patient']],
     later: [['Report signed', 'Radiologist']],
     roles: ['Reception', 'Imaging staff', 'Radiology nurse', 'Transport assistant', 'Radiologist', 'Patient'],
     titles: ['Outpatient CT', 'Outpatient MRI', 'Walk-in X-ray', 'Inpatient ultrasound'] },
   outpatients: { follows: 'one patient visit',
-    steps: [['Checked in at reception', 'Reception'], ['Seen by a nurse', 'Nurse'], ['Seen by a doctor', 'Doctor'], ['Test or scan done', null], ['Medicines collected', 'Pharmacy'], ['Next visit booked', 'Reception']],
+    steps: [['Arrived', null, 'moment'], ['Checked in at reception', 'Reception'], ['Seen by a nurse', 'Nurse'], ['Seen by a doctor', 'Doctor'], ['Test or scan done', null], ['Medicines collected', 'Pharmacy'], ['Next visit booked', 'Reception'], ['Left', null, 'moment']],
+    thing: 'patient', ready: 'Tap when the patient arrives.', taps: { Arrived: 'Patient arrived', Left: 'Patient left' },
     later: [], roles: WALK_ROLE_CHIPS, titles: ['Morning clinic visit', 'Follow-up visit'] },
   // Emergency department (#200; Domain lead 29 Nov 2026): a walk-in list and, under lists, one for an
   // arrival by ambulance, chosen by the walk's title when it starts. Step and role names only.
-  emergency: { follows: 'one patient visit',
+  emergency: { follows: 'one patient visit', thing: 'patient', ready: 'Tap when the patient arrives.',
     steps: [['Arrived', 'Patient', 'moment'], ['Booked in', 'Reception'], ['Triage', 'Nurse'], ['Seen by a clinician', 'Doctor'], ['Test or scan', 'Imaging staff'], ['Results looked at', 'Doctor'], ['Treatment and advice', 'Nurse'], ['Left department', 'Patient', 'moment']],
     // Six roles to a list, so the row of role words stays short; any other role is typed once and is then offered first.
     later: [], roles: ['Reception', 'Nurse', 'Nurse practitioner', 'Doctor', 'Imaging staff', 'Patient'], titles: ['Walk-in visit', 'Arrival by ambulance'],
     lists: { ambulance: { title: 'Arrival by ambulance', roles: ['Reception', 'Nurse', 'Doctor', 'Ambulance crew', 'Laboratory', 'Patient'],
       steps: [['Arrived by ambulance', 'Patient', 'moment'], ['Handover from ambulance crew', 'Nurse'], ['Booked in', 'Reception'], ['Assessed by a nurse', 'Nurse'], ['Seen by a clinician', 'Doctor'], ['Tests taken', 'Nurse'], ['Results back', null, 'moment'], ['Decision made', 'Doctor'], ['Left department', 'Patient', 'moment']] } } },
   pharmacy: { follows: 'one prescription',
-    steps: [['Handed in', 'Patient'], ['Entered', 'Counter staff'], ['Picked', 'Pharmacy assistant'], ['Labelled', 'Pharmacy technician'], ['Final check', 'Pharmacist'], ['Handed over', 'Counter staff']],
+    thing: 'prescription', ready: 'Tap when the prescription is handed in.', taps: { 'Handed in': 'Prescription handed in' },
+    steps: [['Handed in', null, 'moment'], ['Entered', 'Counter staff'], ['Picked', 'Pharmacy assistant'], ['Labelled', 'Pharmacy technician'], ['Final check', 'Pharmacist'], ['Handed over', 'Counter staff']],
     later: [], roles: ['Counter staff', 'Pharmacy assistant', 'Pharmacy technician', 'Pharmacist', 'Patient'], titles: ['Outpatient prescription', 'Medicines to take home'] },
-  laboratory: { follows: 'one sample',
-    steps: [['Sample taken', 'Sample taker'], ['Labelled', 'Sample taker'], ['Sent', 'Transport assistant'], ['Received in lab', 'Lab reception'], ['Booked in', 'Lab reception'], ['Prepared', 'Lab assistant'], ['Analysed', 'Lab scientist'], ['Result checked', 'Lab scientist'], ['Result released', 'Lab scientist']],
+  laboratory: { follows: 'one sample', thing: 'sample', ready: 'Tap when the sample is taken.',
+    steps: [['Sample taken', 'Sample taker', 'moment'], ['Labelled', 'Sample taker'], ['Sent', 'Transport assistant'], ['Received in lab', 'Lab reception', 'moment'], ['Booked in', 'Lab reception'], ['Prepared', 'Lab assistant'], ['Analysed', 'Lab scientist'], ['Result checked', 'Lab scientist'], ['Result released', 'Lab scientist', 'moment']],
     later: [], roles: ['Sample taker', 'Transport assistant', 'Lab reception', 'Lab assistant', 'Lab scientist'], titles: ['Routine sample from a clinic', 'Urgent sample'] },
 };
 // Departments a walk can be started from. Wards and the whole hospital have no one visit order,
@@ -839,7 +851,8 @@ export function walkChips(walk, department) {
   const own = uniq(mine.map((s) => s.name)).filter((n) => !names.includes(n) && !v.later.some((x) => x[0] === n));
   return { stepChips: uniq([...own, ...names.slice(at), ...names.slice(0, at), ...v.later.map((x) => x[0])]),
     roleChips: uniq([...mine.map((s) => s.role).filter((r) => !v.roles.includes(r)), ...v.roles]),
-    usualRoles: Object.fromEntries([...v.steps, ...v.later].filter((x) => x[1])), titles: v.titles, follows: v.follows };
+    usualRoles: Object.fromEntries([...v.steps, ...v.later].filter((x) => x[1])), titles: v.titles, follows: v.follows,
+    ...(v.thing ? { thing: v.thing } : {}), ...(v.ready ? { ready: v.ready } : {}), ...(v.taps ? { momentWords: v.taps } : {}) };
 }
 
 // ---- repeat walks: one record per walk, and the ranges across walks (issue #124 item 1) ----

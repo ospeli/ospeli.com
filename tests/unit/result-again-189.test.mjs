@@ -9,10 +9,11 @@ import { recordFromSteps, walkItems, extrasOf, csvOf } from '../../web/app/modul
 test('a list step timed twice on a first walk: the second time is "done again", with its own total, never merged', async () => {
   const x = await setup();
   await x.tap('ospeli_walks_start', { guidanceSeen: true, department: 'outpatients' });
-  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 1 }); x.tick(120); await x.tap('ospeli_walks_step_done');
-  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 2 }); x.tick(300); await x.tap('ospeli_walks_step_done');
-  // Sent back to the desk: the first list step again, 4 min.
-  x.tick(180); await x.tap('ospeli_walks_step_start', { listStep: 1, picked: true }); x.tick(240); await x.tap('ospeli_walks_step_done');
+  // List steps 2 and 3: step 1, "Arrived", is a one-tap moment since 1 Dec 2026 (#199 point 1). The walk is joined at the desk.
+  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 2 }); x.tick(120); await x.tap('ospeli_walks_step_done');
+  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 3 }); x.tick(300); await x.tap('ospeli_walks_step_done');
+  // Sent back to the desk: the desk step again, 4 min.
+  x.tick(180); await x.tap('ospeli_walks_step_start', { listStep: 2, picked: true }); x.tick(240); await x.tap('ospeli_walks_step_done');
   x.tick(5);
   const { mapId } = await x.tap('ospeli_walks_finish');
   const m = await x.tap('ospeli_maps_get', { mapId });
@@ -32,7 +33,7 @@ test('a list step timed twice on a first walk: the second time is "done again", 
 test('no step done again: no total and no words', async () => {
   const x = await setup();
   await x.tap('ospeli_walks_start', { guidanceSeen: true, department: 'outpatients' });
-  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 1 }); x.tick(120); await x.tap('ospeli_walks_step_done'); x.tick(5);
+  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 2 }); x.tick(120); await x.tap('ospeli_walks_step_done'); x.tick(5);
   const { mapId } = await x.tap('ospeli_walks_finish');
   const m = await x.tap('ospeli_maps_get', { mapId });
   const list = stepsInSeconds(m.today.steps);

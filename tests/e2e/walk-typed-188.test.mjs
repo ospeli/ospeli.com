@@ -27,6 +27,11 @@ async function toStep(page, n) {
   await page.locator('.dock [data-dock="walk"]').tap();
   await page.locator('[data-test="walk-before-ok"]').tap();
   await page.waitForSelector('[data-test="walk"]');
+  // Outpatients begins with a one-tap moment since 1 Dec 2026 (ospeli/ospeli#199 point 1): "Patient arrived" starts the clock
+  // and is step 1 of the walk, so the steps below are one later than they were.
+  assert.equal(await page.textContent('[data-test="walk-main"]'), 'Patient arrived');
+  await page.locator('[data-test="walk-main"]').tap();
+  await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
   for (let i = 0; i < n - 1; i += 1) {
     await page.clock.fastForward(60000);
     await page.locator('[data-test="walk-main"]').tap(); await state(page, 'step');
@@ -78,10 +83,10 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.waitForSelector('[data-test="walk-flash"]');
     const last = (await stored(page))[0].steps.at(-1);
     assert.deepEqual([last.name, last.role, last.typed], ['Left the clinic', 'Reception', true]);
-    assert.equal(await page.textContent('[data-test="walk-flash"]'), 'Step 2 saved as Left the clinic · ReceptionChange');
-    assert.equal((await stored(page))[0].steps[0].typed, undefined, 'a step chosen from the words offered is not marked as typed');
-    // Step 1 came from the list by the main button: its name and role say so, and the typed step's do not.
-    const first = (await stored(page))[0].steps[0];
+    assert.equal(await page.textContent('[data-test="walk-flash"]'), 'Step 3 saved as Left the clinic · ReceptionChange');
+    assert.equal((await stored(page))[0].steps[1].typed, undefined, 'a step chosen from the words offered is not marked as typed');
+    // The desk step came from the list by the main button: its name and role say so, and the typed step's do not.
+    const first = (await stored(page))[0].steps[1];
     assert.deepEqual([first.name, first.role, first.nameFrom, first.roleFrom], ['Checked in at reception', 'Reception', 'list', 'list']);
     assert.deepEqual([last.nameFrom, last.roleFrom], ['typed', 'chosen'], 'the typed words and the tapped role are the person\'s own');
     assert.deepEqual(errors, []);
@@ -98,7 +103,7 @@ test('typed words and the main button: the step is saved with the typed name and
   await page.locator('[data-test="walk-main"]').tap(); await state(page, 'step');
   const st = (await stored(page))[0].steps.at(-1);
   assert.deepEqual([st.name, st.role, st.typed], ['Sent to another desk', null, true]);
-  assert.match(await page.textContent('[data-test="walk-flash"]'), /^Step 2 saved as Sent to another deskChange$/);
+  assert.match(await page.textContent('[data-test="walk-flash"]'), /^Step 3 saved as Sent to another deskChange$/);
   // A step chip tapped after typing is the later answer: it takes the place of the typed words, and says so on screen.
   await page.clock.fastForward(30000);
   await page.locator('[data-test="walk-main"]').tap(); await state(page, 'waiting');

@@ -7363,6 +7363,18 @@
             "type": "string",
             "description": "What a walk in this department follows, e.g. \"one patient visit\" or \"one sample\"."
           },
+          "thing": {
+            "type": "string",
+            "description": "What a walk in this department follows, in one word (\"patient\", \"prescription\", \"sample\"), for the question about a wait. Absent where there is no department list."
+          },
+          "ready": {
+            "type": "string",
+            "description": "The line shown before the first tap of a walk whose list begins with a moment, e.g. \"Tap when the sample is taken.\". The clock starts at that tap (ospeli/ospeli#199)."
+          },
+          "momentWords": {
+            "type": "object",
+            "description": "The main button's words for a one-tap moment, by step name, where the bare step name would not say enough, e.g. { \"Handed in\": \"Prescription handed in\" }. Words only: the step keeps its name."
+          },
           "usualRoles": {
             "type": "object",
             "description": "Department step list only: the role that usually does each step, by step name. An example setting: it is offered already chosen and changed with one tap."

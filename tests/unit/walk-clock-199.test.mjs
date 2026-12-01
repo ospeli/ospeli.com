@@ -177,11 +177,12 @@ test('#200 items 1 and 2: the emergency department has a walk-in list and one fo
 });
 
 test('#199 point 1, the other case: a walk whose first tap is not an arrival moment still counts from "Start the walk"', async () => {
-  // Outpatients has no arrival moment on its list yet, and the queue before the desk is a real wait.
+  // A person who joins an outpatient visit at the desk, after the patient arrived: the queue they stood in is a real wait.
+  // (Outpatients has its own arrival moment since 1 Dec 2026; the walk is ready for it, and this person does not use it.)
   const x = await setup();
   const started = await x.tap('ospeli_walks_start', { department: 'outpatients', guidanceSeen: true });
-  assert.equal(started.walk.ready, false);
-  x.tick(300); await x.tap('ospeli_walks_step_start', { listStep: 1 }); x.tick(60);
+  assert.equal(started.walk.ready, true);
+  x.tick(300); await x.tap('ospeli_walks_step_start', { listStep: 2, picked: true }); x.tick(60);
   const w = (await x.tap('ospeli_walks_step_done')).walk;
   assert.deepEqual([w.steps[0].name, w.steps[0].waitSec, w.steps[0].workSec], ['Checked in at reception', 300, 60]);
   assert.equal(w.clockFrom, w.startedAt);
