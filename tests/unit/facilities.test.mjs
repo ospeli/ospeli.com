@@ -19,12 +19,17 @@ const human = (role) => ({ type: 'human', role });
 const agent = (role, name = 'fac-bot') => ({ type: 'agent', role, agent: name });
 const code = (c) => (err) => err instanceof CommandError && err.code === c;
 
-async function site() {
+// late: seconds the clock stands past the hospital's end when the test starts (module history used
+// to move it; #155 point 14), so a test can show it does not depend on where the clock stands.
+async function site({ late = 0 } = {}) {
   let t = Date.parse(END);
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
   await loadHospital(core, { end: END });
+  t += late * 1000;
   const run = (name, input, who) => runCommand(core, name, input, typeof who === 'string' ? human(who) : who);
-  return { core, run, advance: (m) => { t += m * MIN; } };
+  // nextMinute: move the clock on to the next whole minute, so readings taken within the next half
+  // minute round elapsed times (an open outage's minutes) to the same whole minute.
+  return { core, run, advance: (m) => { t += m * MIN; }, now: () => t, nextMinute: () => (t = Math.ceil(t / MIN) * MIN) };
 }
 const out = (name, value) => assert.deepEqual(validate(commandByName(name).output, value), [], `${name}: answer matches its schema`);
 const ev = (type, subject, at, data, actorRole = 'estates-tech') => ({ type, subject, at, data, actorRole });
@@ -135,7 +140,10 @@ test('agents: a check or an outage becomes a proposal and changes nothing until 
 });
 
 test('levels and the guide switch: the low-fuel suggestion clears when the level is set lower and when the guide is off; everything else is the same', async () => {
-  const { run } = await site();
+  // 20 s late: the clock that the larger waste seed left behind, where this test used to fail on the
+  // open outage's minutes (50 on, 51 off) rather than on anything the guide switch changes.
+  const { run, now, nextMinute } = await site({ late: 20 });
+  const minute = nextMinute();
   const on = await run('ospeli_facilities_overview', {}, 'facilities-manager');
   assert.ok(on.guide.suggestions.some((s) => s.rule === 'low-level' && /Standby generator 1/.test(s.text)));
   await assert.rejects(run('ospeli_facilities_levels_set', { fuelPct: 30 }, 'estates-tech'), code('forbidden'));
@@ -150,6 +158,7 @@ test('levels and the guide switch: the low-fuel suggestion clears when the level
   await assert.rejects(run('ospeli_facilities_guide_set', { on: false }, 'facilities-manager'), code('conflict'));
   const off = await run('ospeli_facilities_overview', {}, 'facilities-manager');
   assert.deepEqual([off.guide.on, off.guide.suggestions], [false, []]);
+  assert.ok(now() - minute < 30e3, 'both overviews were read in the same rounded minute, so an open outage\'s minutes cannot differ by the clock alone');
   const same = (x) => JSON.stringify([x.attention, x.checks, x.kpis.map((k) => k.value)]);
   assert.equal(same(off), same(on), 'with the guide off the checks, outages and measures are the same');
   await run('ospeli_facilities_check_record', { checkKind: 'fuel-level', assetId: 'asset-generator-1', levelPct: 80 }, 'facilities-assistant');
