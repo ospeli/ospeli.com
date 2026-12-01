@@ -79,6 +79,7 @@
 .mod-facilities .fac-kpi p { margin: 0 0 4px; }
 .mod-facilities .fac-kpi-name { font-weight: 800; }
 .mod-facilities .fac-kpi-value { font-size: 1.8rem; font-weight: 800; line-height: 1.15; }
+.mod-facilities .fac-kpi-passed { font-weight: 800; }
 .mod-facilities .fac-hours { margin: 4px 0; padding-left: 18px; }
 .mod-facilities .fac-planned { margin: 10px 0 0; padding-left: 18px; }
 .mod-facilities .fac-faults, .mod-facilities .fac-levels { margin: 14px 0; max-width: 720px; display: grid; gap: 6px; }

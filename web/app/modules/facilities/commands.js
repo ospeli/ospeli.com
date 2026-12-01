@@ -40,7 +40,7 @@ export const GEN_EVIDENCE = 'Evidence: weak. No study of routine generator testi
 export const LEVELS_EVIDENCE = 'Evidence: weak. No study on stored water levels was found. The levels are an example setting, not a standard, and are not shown to make a site safer.';
 export const KPIS = [
   { id: 'generator-test-compliance', name: 'Generator tests carried out on time', unit: '%',
-    definition: 'The core measure "planned checks done by due date" (KPI dictionary D-13) for check type generator-test: scheduled generator tests recorded (pass or fail) by their due date, divided by generator tests due in the period. Each generator is due once in each period of its schedule. A failed test counts as done for this measure (the test was carried out); failed tests are counted beside it, and the generator stays in Needs attention until a later test passes. A test recorded late counts for the period it was recorded in and does not fill the period it missed.',
+    definition: 'The core measure "planned checks done by due date" (KPI dictionary D-13) for check type generator-test: scheduled generator tests recorded (pass or fail) by their due date, divided by generator tests due in the period. Each generator is due once in each period of its schedule. A failed test counts as done for this measure (the test was carried out), so this share does not say the generators work: the tests that passed are shown beside it as their own figure, failed tests are counted too, and the generator stays in Needs attention until a later test passes. A test recorded late counts for the period it was recorded in and does not fill the period it missed.',
     counts: 'Generator test periods with a test recorded inside them, settled in the period.', outOf: 'Generator test periods settled in the period: done, or ended with no test.',
     leavesOut: 'The current period while it is still open and no test has been recorded.',
     source: 'local definition (KPI dictionary D-13). The schedule is an example setting; a site that follows a national or insurer\'s standard for standby power sets its own from that standard.',
@@ -51,7 +51,7 @@ export const KPIS = [
     leavesOut: 'Planned shutdowns (shown apart).', source: 'local definition', target: null, targetText: 'No target set: track the trend.' },
   // Slice 2 (20 Nov): appended after the first two, which keep their places.
   { id: 'generator-load-test-compliance', name: 'Generator on-load tests done by due date', unit: '%',
-    definition: `The same shared measure as generator tests carried out on time ("planned checks done by due date", KPI dictionary D-13), for the on-load row of the schedule: on-load periods (every 4 weeks for each generator) with a generator test recorded on load inside them, divided by on-load periods settled in the last ${LOAD_TEST_DAYS} days (three periods for each generator). A failed on-load test counts as done; failures are counted beside it. The window starts at the first check in this device's log when that is less than ${LOAD_TEST_DAYS} days ago, so weeks from before the log began are not counted as missed and a new log covers fewer periods.`,
+    definition: `The same shared measure as generator tests carried out on time ("planned checks done by due date", KPI dictionary D-13), for the on-load row of the schedule: on-load periods (every 4 weeks for each generator) with a generator test recorded on load inside them, divided by on-load periods settled in the last ${LOAD_TEST_DAYS} days (three periods for each generator). A failed on-load test counts as done; the on-load tests that passed are shown beside it as their own figure, and failures are counted too. The window starts at the first check in this device's log when that is less than ${LOAD_TEST_DAYS} days ago, so weeks from before the log began are not counted as missed and a new log covers fewer periods.`,
     counts: 'On-load periods with a generator test recorded on load inside them.', outOf: 'On-load periods settled in the period: done, or ended with no on-load test.',
     leavesOut: 'The current period while it is still open; off-load runs; tests with the load not recorded (all tests recorded before the load was asked).',
     source: 'local definition (KPI dictionary D-13). The 4-week interval is an example setting, not a standard: each site sets its own.',
@@ -288,7 +288,7 @@ async function overview(core, input, wards = null) {
     return { id, name, containers: b.containers, collections: b.collections, missed: a.missed, recorded: a.recorded };
   });
   const kpiValues = {
-    'generator-test-compliance': { value: gen.value, numerator: gen.numerator, denominator: gen.denominator, n: gen.n, failed: gen.failed,
+    'generator-test-compliance': { value: gen.value, numerator: gen.numerator, denominator: gen.denominator, n: gen.n, passed: gen.numerator - gen.failed, failed: gen.failed,
       missed: gen.missed.map((m) => ({ ...m, targetName: info.nameOf(m.targetId), dueText: dueDayText(Date.parse(m.due), off) })), period: { since, until: now, days } },
     // Each utility is rounded to whole minutes once and the total is their sum, so the lines under the
     // total always add up to it (ospeli/ospeli#140); hours are those minutes over 60, the total to one decimal.
@@ -296,7 +296,7 @@ async function overview(core, input, wards = null) {
       plannedHours: Math.round(byMin.reduce((n, r) => n + r.plannedMinutes, 0) / 6) / 10, plannedMinutes: byMin.reduce((n, r) => n + r.plannedMinutes, 0),
       breakdown: byMin.map((r) => ({ id: r.id, name: r.name, hours: r.minutes / 60, minutes: r.minutes, plannedHours: r.plannedMinutes / 60, plannedMinutes: r.plannedMinutes, outages: r.outages, open: r.open })),
       period: { since: new Date(month.start).toISOString(), until: now, month: month.name } },
-    'generator-load-test-compliance': { value: loadKpi.value, numerator: loadKpi.numerator, denominator: loadKpi.denominator, n: loadKpi.n, failed: loadKpi.failed,
+    'generator-load-test-compliance': { value: loadKpi.value, numerator: loadKpi.numerator, denominator: loadKpi.denominator, n: loadKpi.n, passed: loadKpi.numerator - loadKpi.failed, failed: loadKpi.failed,
       missed: loadKpi.missed.map((m) => ({ ...m, targetName: info.nameOf(m.targetId), dueText: dueDayText(Date.parse(m.due), off) })),
       period: { since: loadSince, until: now, days: Math.round((t - Date.parse(loadSince)) / DAY), startsText: dayText(Date.parse(loadSince), off) } },
     'waste-missed-share': { value: share.value, numerator: share.numerator, denominator: share.denominator, n: share.n,
@@ -307,7 +307,7 @@ async function overview(core, input, wards = null) {
   const kpis = KPIS.map((k) => {
     const v = kpiValues[k.id];
     const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, period: v.period, targetText: k.targetText, ...(k.evidence ? { evidence: k.evidence } : {}) };
-    return input.format === 'short' ? base : { ...base, ...(v.failed != null ? { failed: v.failed, missed: v.missed } : {}), ...(v.breakdown ? { breakdown: v.breakdown, minutes: v.minutes, plannedHours: v.plannedHours, plannedMinutes: v.plannedMinutes } : {}),
+    return input.format === 'short' ? base : { ...base, ...(v.failed != null ? { passed: v.passed, failed: v.failed, missed: v.missed } : {}), ...(v.breakdown ? { breakdown: v.breakdown, minutes: v.minutes, plannedHours: v.plannedHours, plannedMinutes: v.plannedMinutes } : {}),
       ...(v.byStream ? { byStream: v.byStream } : {}),
       definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
@@ -342,6 +342,7 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, value: { type: ['number', 'null'], description: 'null when nothing was due in the period.' },
   numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, n: { type: 'integer' }, period: { type: 'object' }, targetText: { type: 'string' },
   evidence: { type: 'string', description: 'How strong the published evidence behind the measure is, in plain words. Generator tests: weak.' },
+  passed: { type: 'integer', description: 'Generator measures only: test periods done with a passed test, its own figure beside the share done (passed + failed = numerator). The share counts tests carried out; this says how many passed.' },
   failed: { type: 'integer', description: 'Generator test periods done with a failed test (counted as done).' }, missed: { type: 'array', description: 'Periods that ended with no test.' },
   breakdown: { type: 'array', description: 'Outage time by utility, with planned shutdowns apart: minutes (whole) and hours (those minutes over 60). The lines add up to the total minutes.' }, plannedHours: { type: 'number' },
   minutes: { type: 'integer', description: 'Outage hours only: the total in whole minutes, the sum of the breakdown lines.' }, plannedMinutes: { type: 'integer' },
