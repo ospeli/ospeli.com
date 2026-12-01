@@ -453,6 +453,8 @@ test('at 1280 px no text in the module is under 13 px, and the KPI tiles say wha
     && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(n).fontSize) < 13).map((n) => n.textContent.trim().slice(0, 30)));
   assert.deepEqual(tiny, []);
   assert.match(await page.locator('[data-kpi="feedback-response-time"] .fb-kpi-value').textContent(), /calendar days$/);
+  // #210 item 5: the tile itself says the figure counts every day while due dates count working days.
+  assert.equal(await page.locator('[data-kpi="feedback-response-time"] [data-test="day-note"]').textContent(), 'Due dates count working days; this figure counts every day.');
   assert.deepEqual(errors, []);
   await context.close();
 });
