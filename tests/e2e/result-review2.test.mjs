@@ -30,6 +30,32 @@ async function marked(page) {
 const foot = () => { const r = document.querySelector('#walk-ribbon'); const d = document.querySelector('#dock').getBoundingClientRect().top;
   return Math.min(d, r && !r.hidden ? r.getBoundingClientRect().top : Infinity); };
 
+// The page hides the extra line from a ResizeObserver, so for a moment after the answer is drawn (or
+// after the fonts or the dock change its size) the line is still shown though it will not fit
+// (issue #133, 30 Nov). Read the answer only once the page has decided: after the fonts are in, from
+// a ResizeObserver of the test's own, made after the page's, so its call comes in the same rendering
+// step as the page's and after it. Read again at the next rendering step until two readings agree
+// (15 s at most, so a page that never draws fails with a reason instead of hanging).
+const settledLook = (page) => page.evaluate((f) => Promise.race([new Promise((no, out) => setTimeout(() => out(new Error('the answer did not settle in 15 s')), 15000)), (async () => {
+  await document.fonts.ready;
+  const step = () => new Promise((done) => {
+    const answer = document.querySelector('[data-test="walk-answer"]');
+    const ro = new ResizeObserver(() => {
+      ro.disconnect();
+      const same = document.querySelector('[data-test="walk-before-same"]');
+      done({ shown: !!same && same.checkVisibility(), text: same?.textContent, bottom: answer.getBoundingClientRect().bottom, foot: new Function(`return (${f})()`)() });
+    });
+    ro.observe(answer);
+  });
+  let last = await step();
+  for (let i = 0; i < 100; i++) {
+    const now = await step();
+    if (JSON.stringify(now) === JSON.stringify(last)) return now;
+    last = now;
+  }
+  throw new Error(`the answer did not settle in 100 rendering steps: ${JSON.stringify(last)}`);
+})()]), foot.toString());
+
 for (const [width, height] of [[360, 640], [360, 740], [390, 844]]) {
   test(`${width}x${height}: each headline line names its own side's longest wait; the extra line only while the answer fits the first screen`, async () => {
     const { context, page, errors } = await open({ width, height });
@@ -37,10 +63,7 @@ for (const [width, height] of [[360, 640], [360, 740], [390, 844]]) {
     await page.evaluate(() => window.scrollTo(0, 0));
     assert.equal(flat(await page.textContent('[data-test="walk-longest"]')), 'Longest wait after the change: 4 min before “Cannula or prep”, on 1 walk');
     assert.equal(flat(await page.textContent('[data-test="walk-before-change"]')), 'Before the change, the longest wait was 10 to 13 min before “Scan” (2 walks).');
-    const look = await page.evaluate((f) => {
-      const same = document.querySelector('[data-test="walk-before-same"]');
-      return { shown: !!same && same.checkVisibility(), text: same?.textContent, bottom: document.querySelector('[data-test="walk-answer"]').getBoundingClientRect().bottom, foot: new Function(`return (${f})()`)() };
-    }, foot.toString());
+    const look = await settledLook(page);
     assert.equal(look.text, '“Cannula or prep” before the change: 4 to 5 min (2 walks).');
     if (look.shown) assert.ok(look.bottom <= look.foot, `the extra line is shown only while the answer ends above the dock (${look.bottom}, ${look.foot})`);
     if (height >= 740) assert.equal(look.shown, true, 'room for it at this height');
