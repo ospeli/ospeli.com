@@ -22712,7 +22712,7 @@
     },
     {
       "name": "ospeli_experience_themes_get",
-      "summary": "The themes board: counts of complaints, concerns, compliments and feedback cards by theme and by service for a month (or the last 30 days), with compliments beside complaints so the picture is balanced, the five-face card ratings, and the four KPIs with their definitions and sources. Counts only: no \"higher than usual\" flag in this version. Also the pick lists (services, channels, themes) a form needs. No typed text is returned. Read-only.",
+      "summary": "The themes board: counts of complaints, concerns, compliments and feedback cards by theme and by service for a month (or the last 30 days), with compliments beside complaints so the picture is balanced, how many complaints and concerns were marked for clinical review (a count, no detail), the five-face card ratings, and the four KPIs with their definitions and sources. Counts only: no \"higher than usual\" flag in this version. Also the pick lists (services, channels, themes) a form needs. No typed text is returned. Read-only.",
       "kind": "read",
       "roles": [
         "patient-liaison",
@@ -22759,6 +22759,7 @@
           "period",
           "hasHistory",
           "totals",
+          "clinicalMarked",
           "byTheme",
           "ratings",
           "kpis",
@@ -22813,6 +22814,10 @@
           },
           "totals": {
             "type": "object"
+          },
+          "clinicalMarked": {
+            "type": "integer",
+            "description": "Of the complaints and concerns in the period, how many were marked as passed to clinical review, now or earlier. A count only: there is no clinical theme, and nothing about the care is kept."
           },
           "byTheme": {
             "type": "array",

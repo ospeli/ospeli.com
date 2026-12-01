@@ -313,8 +313,11 @@ export function themesBoard(records, { since, until, offsetMinutes = 0 } = {}) {
     if (r.kind === 'card' && r.rating >= 1 && r.rating <= 5) ratings[r.rating - 1] += 1;
   }
   const months = [...new Set(records.map((r) => monthOf(r.receivedAt, offsetMinutes)))].sort().reverse();
+  // #208 item 4: there is no clinical theme, so one count says how many complaints and concerns were
+  // marked as passed to clinical review (now or earlier). A count only: not by theme or service.
+  const clinicalMarked = list.filter((r) => isTimed(r) && r.clinicalPeriods.length > 0).length;
   return {
-    records: list.length, totals, ratings, months,
+    records: list.length, totals, ratings, months, clinicalMarked,
     byTheme: [...byTheme.entries()].map(([theme, c]) => ({ theme, ...c })),
     themeNotGiven: unsaid,
     byService: [...byService.entries()].map(([serviceId, c]) => ({ serviceId, ...c })).sort((a, b) => (b.complaints + b.concerns) - (a.complaints + a.concerns) || (b.cards - a.cards)),
