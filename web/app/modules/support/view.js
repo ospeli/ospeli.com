@@ -726,7 +726,16 @@ function linenScreen(ctx, { places, names }) {
     return p.command;
   }
 
-  const load = async () => {
+  // After a meal save only the meals and the overview are read again: a meal changes no linen, and
+  // each stock read replays the stock log, slow on a large log (#145). Every other load reads all.
+  const load = async ({ mealsOnly = false } = {}) => {
+    if (mealsOnly && data) {
+      const [meals, ov] = await Promise.all([ctx.run('ospeli_support_meals_list', { days: 7, limit: 500 }), ctx.run('ospeli_support_overview', { days: 7 })]);
+      Object.assign(data, { meals, ov });
+      draw();
+      await props.load();
+      return;
+    }
     const [items, levels, waiting, issued, outs, meals, ov] = await Promise.all([
       ctx.run('ospeli_stock_items', { category: 'linen', limit: 500 }),
       ctx.run('ospeli_stock_levels', { category: 'linen', format: 'short', limit: 500 }),
@@ -768,7 +777,7 @@ function linenScreen(ctx, { places, names }) {
     if (kind === 'ask' || kind === 'cancel') ui.askResult = null;
     if (kind === 'meal') ui.meal.result = null;
     if (kind) draw();
-    try { await fn(); } finally { busy = false; ui.saving = null; if (kind) draw(); await load(); }
+    try { await fn(); } finally { busy = false; ui.saving = null; if (kind) draw(); await load({ mealsOnly: kind === 'meal' }); }
   }
   // A count records what is on the shelf and asks for nothing: what is under level is then shown
   // with one button to ask for it, so a wrong count never sends a wrong top-up by itself.
