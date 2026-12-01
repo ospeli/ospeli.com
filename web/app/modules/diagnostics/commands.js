@@ -94,6 +94,17 @@ const OWN = ['diagnostics.request-made', 'diagnostics.specimen-collected', 'diag
   'diagnostics.result-validated', 'diagnostics.request-cancelled', 'diagnostics.equipment-down', 'diagnostics.equipment-up', 'diagnostics.guide-set'];
 const WO_TYPES = ['asset.fault-reported', 'workorder.assigned', 'workorder.started', 'workorder.completed'];
 const own = (core) => core.events({ type: OWN });
+// #173: what an agent saw when it proposed. The newest step on the request is kept with the
+// proposal (seenSeq, the proposal field a stock count already uses) and core sends it back on
+// accept; if the request has had any step since, the yes is out of date and nothing is saved.
+const lastSeqOf = (events, id) => events.reduce((n, e) => (e.subject === id && e.seq > n ? e.seq : n), 0);
+const SEEN_SEQ = { type: 'integer', minimum: 0, description: 'Kept with an agent\'s proposal: the newest step on the request when it was proposed. If the request has had a step since, nothing is saved. A person on screen leaves it out.' };
+const requestSnapshot = async (core, input) => ({ seenSeq: Math.min(input.seenSeq ?? Infinity, lastSeqOf(await own(core), input.requestId)) });
+function checkSeen(events, input, r, offsetMinutes) {
+  if (input.seenSeq != null && lastSeqOf(events, r.id) > input.seenSeq) {
+    throw new CommandError('conflict', `${r.id} has changed since this was proposed. ${stateWord(r, offsetMinutes)} Nothing was saved. Look at it again.`, { state: r.state });
+  }
+}
 const backupText = (kind, b) => (EQUIPMENT_KINDS[kind] && isPick(EQUIPMENT_KINDS[kind].backups, b) ? EQUIPMENT_KINDS[kind].backups[b] : 'No backup route');
 // What an agent may be told about: a request from a ward it may see. A department cannot be given
 // to an agent yet, so an agent is never told about a department's requests.
@@ -181,15 +192,19 @@ async function checkRequest(core, input, actor, events, info) {
 }
 async function checkCollect(core, input, actor, events, info) {
   const i = info ?? await siteInfo(core);
-  const r = findReq(deriveRequests(events ?? await own(core)), input.requestId);
+  const evs = events ?? await own(core);
+  const r = findReq(deriveRequests(evs), input.requestId);
   agentOnDepartment(actor, i, r.sourceId);
+  checkSeen(evs, input, r, i.offsetMinutes);
   if (r.state !== 'requested') throw new CommandError('conflict', `${r.id} cannot be marked collected now. ${stateWord(r, i.offsetMinutes)}`, { state: r.state, already: r.state === 'collected' });
   return r;
 }
 async function checkReceive(core, input, actor, events, info) {
   const i = info ?? await siteInfo(core);
-  const r = findReq(deriveRequests(events ?? await own(core)), input.requestId);
+  const evs = events ?? await own(core);
+  const r = findReq(deriveRequests(evs), input.requestId);
   agentOnDepartment(actor, i, r.sourceId);
+  checkSeen(evs, input, r, i.offsetMinutes);
   if (input.outcome === 'received') {
     if (input.reason != null) throw new CommandError('invalid-input', 'A receipt takes no reason. reason is for outcome "rejected".');
     if (r.state === 'received') throw new CommandError('conflict', `Already saved: ${stateWord(r, i.offsetMinutes)}`, { state: r.state, already: true });
@@ -224,8 +239,10 @@ async function checkCollectUndo(core, input, events, info) {
 }
 async function checkResult(core, input, actor, events, info) {
   const i = info ?? await siteInfo(core);
-  const r = findReq(deriveRequests(events ?? await own(core)), input.requestId);
+  const evs = events ?? await own(core);
+  const r = findReq(deriveRequests(evs), input.requestId);
   agentOnDepartment(actor, i, r.sourceId);
+  checkSeen(evs, input, r, i.offsetMinutes);
   if (r.state === 'released') throw new CommandError('conflict', `Already saved: ${stateWord(r, i.offsetMinutes)}`, { state: r.state, already: true });
   if (r.state !== 'received') throw new CommandError('conflict', `A result is released only for a specimen received at the lab. ${stateWord(r, i.offsetMinutes)}`, { state: r.state });
   // A device clock set back since the receipt would save a release before it, and a negative turnaround (#176).
@@ -234,8 +251,10 @@ async function checkResult(core, input, actor, events, info) {
 }
 async function checkCancel(core, input, actor, events, info) {
   const i = info ?? await siteInfo(core);
-  const r = findReq(deriveRequests(events ?? await own(core)), input.requestId);
+  const evs = events ?? await own(core);
+  const r = findReq(deriveRequests(evs), input.requestId);
   agentOnDepartment(actor, i, r.sourceId);
+  checkSeen(evs, input, r, i.offsetMinutes);
   if (r.state === 'cancelled') throw new CommandError('conflict', `Already saved: ${stateWord(r, i.offsetMinutes)}`, { state: r.state, already: true });
   if (r.state !== 'requested' && r.state !== 'collected') throw new CommandError('conflict', `${r.id} cannot be cancelled now. ${stateWord(r, i.offsetMinutes)}`, { state: r.state });
   return r;
@@ -590,15 +609,17 @@ export const COMMANDS = [
     summary: `Mark a request's specimen collected: the time it was taken, now or a few minutes back (minutesAgo: ${AGO_MINUTES.join(', ')}; never in the future). Recorded more than ${LATE_ENTRY_MINUTES} minutes after it was taken, it shows "entered late". The "not arrived" timer starts here, never at the request. One collection per request (slice 1 has one specimen per request). An agent's call becomes a proposal for a person.`,
     kind: 'write', roles: COLLECTORS, approval: true,
     input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: {
-      requestId: REQ, minutesAgo: { type: 'integer', enum: AGO_MINUTES, description: 'How many minutes ago it was taken. Leave out for now.' } } },
+      requestId: REQ, minutesAgo: { type: 'integer', enum: AGO_MINUTES, description: 'How many minutes ago it was taken. Leave out for now. For an agent\'s proposal a person accepts, it counts back from when the agent proposed it.' }, seenSeq: SEEN_SEQ } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, requestId: { type: 'string' }, collectedAt: TIME, clock: { type: 'string', description: 'The time it was taken, on the site clock, HH:MM.' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.requestId, word: 'request' }),
     wardOf: reqWard,
+    snapshot: requestSnapshot,
     async precheck(core, input, { actor }) { await checkCollect(core, input, actor); },
-    async run(core, input, { actor }) {
+    async run(core, input, { actor, proposedAt }) {
       const info = await siteInfo(core);
       const back = input.minutesAgo || 0;
-      const at = new Date(Date.parse(core.now()) - back * MIN).toISOString();
+      // "Now" in an agent's proposal is when it was proposed, never the moment of the yes (#173, as #157).
+      const at = new Date(Date.parse(proposedAt ?? core.now()) - back * MIN).toISOString();
       const recs = await core.appendChecked(async (events) => {
         await checkCollect(core, input, actor, events, info);
         return [ev('diagnostics.specimen-collected', input.requestId, actor, at, back ? { backdatedMinutes: back } : null)];
@@ -633,10 +654,11 @@ export const COMMANDS = [
     kind: 'write', roles: LAB, approval: true,
     input: { type: 'object', additionalProperties: false, required: ['requestId', 'outcome'], properties: {
       requestId: REQ, outcome: { type: 'string', enum: ['received', 'rejected'], description: 'received or rejected.' },
-      reason: { type: 'string', enum: Object.keys(REJECT_REASONS), description: `rejected only: ${Object.entries(REJECT_REASONS).map(([k, v]) => `${k} (${v})`).join(', ')}.` } } },
+      reason: { type: 'string', enum: Object.keys(REJECT_REASONS), description: `rejected only: ${Object.entries(REJECT_REASONS).map(([k, v]) => `${k} (${v})`).join(', ')}.` }, seenSeq: SEEN_SEQ } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, requestId: { type: 'string' }, outcome: { type: 'string' }, at: TIME, clock: { type: 'string', description: 'The time on the site clock, HH:MM.' }, noCollectionTime: { type: 'boolean' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.requestId, word: 'request' }),
     wardOf: reqWard,
+    snapshot: requestSnapshot,
     async precheck(core, input, { actor }) { await checkReceive(core, input, actor); },
     async run(core, input, { actor }) {
       const info = await siteInfo(core);
@@ -676,10 +698,11 @@ export const COMMANDS = [
     name: 'ospeli_diagnostics_result_record',
     summary: 'Record that the lab released the result of a specimen received at the lab: the time only, never a value, a range or a flag. This ends the laboratory turnaround time. Whether a site calls this step validated or authorised, it is the time the lab released the result. An agent\'s call becomes a proposal for a person.',
     kind: 'write', roles: ['lab-scientist'], approval: true,
-    input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId: REQ } },
+    input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId: REQ, seenSeq: SEEN_SEQ } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, requestId: { type: 'string' }, releasedAt: TIME, clock: { type: 'string' }, turnaroundMinutes: { type: 'integer' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.requestId, word: 'request' }),
     wardOf: reqWard,
+    snapshot: requestSnapshot,
     async precheck(core, input, { actor }) { await checkResult(core, input, actor); },
     async run(core, input, { actor }) {
       const info = await siteInfo(core);
@@ -699,10 +722,11 @@ export const COMMANDS = [
     summary: `Cancel a request that is not yet at the lab (not collected, or collected and on the way), with a picked reason: ${Object.entries(CANCEL_REASONS).map(([k, v]) => `${k} (${v})`).join(', ')}. A cancelled request is left out of every measure. An agent's call becomes a proposal for a person.`,
     kind: 'write', roles: [...REQUESTERS, 'diagnostics-manager'], approval: true,
     input: { type: 'object', additionalProperties: false, required: ['requestId', 'reason'], properties: {
-      requestId: REQ, reason: { type: 'string', enum: Object.keys(CANCEL_REASONS), description: `Why it is cancelled: ${Object.entries(CANCEL_REASONS).map(([k, v]) => `${k} (${v})`).join(', ')}.` } } },
+      requestId: REQ, reason: { type: 'string', enum: Object.keys(CANCEL_REASONS), description: `Why it is cancelled: ${Object.entries(CANCEL_REASONS).map(([k, v]) => `${k} (${v})`).join(', ')}.` }, seenSeq: SEEN_SEQ } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, requestId: { type: 'string' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.requestId, word: 'request' }),
     wardOf: reqWard,
+    snapshot: requestSnapshot,
     async precheck(core, input, { actor }) { await checkCancel(core, input, actor); },
     async run(core, input, { actor }) {
       const info = await siteInfo(core);
