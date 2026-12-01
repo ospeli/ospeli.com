@@ -5,6 +5,7 @@
 //   #/transfers/request  Book a transfer (ward nurse, ED nurse in charge): picks only, nothing typed
 //   #/transfers/fleet    Fleet status (fleet supervisor): daily checks, out of service and back, availability
 // The role decides which screens it has and which opens first. Measures journeys and vehicles, never people.
+import { exampleDataNotice } from '../kpi-tiles.js';
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
@@ -35,7 +36,7 @@ export async function render(el, ctx) {
     screens.map((s) => h('a', { href: `#/transfers/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, TITLES[s]))) : null;
   const view = { jobs: jobsScreen, board: boardScreen, request: requestScreen, fleet: fleetScreen }[screen](ctx);
   // The shell moves the page's children into <main>, so the module's class goes on its own wrapper.
-  el.append(h('div', { class: 'mod-transfers trf', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el));
+  el.append(h('div', { class: 'mod-transfers trf', 'data-screen': screen, 'data-role': ctx.role }, head, await exampleDataNotice(ctx.core), tabs, view.el));
   await view.load();
   const off = redrawOnChange(ctx, () => view.load());
   const tick = setInterval(() => view.load(), 60e3); // keep the waits fresh

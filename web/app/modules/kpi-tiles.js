@@ -32,6 +32,21 @@ function staleNotice(kctx) {
     + 'To see the example hospital as of now, make it again on the Data and audit page.');
 }
 
+// The same check for a screen whose figures still count to now (Transfers, Facilities; issue #3):
+// on stale example data its waits and missed checks keep growing, so it says the data stopped.
+export async function exampleDataNotice(core) {
+  const [events, synthetic] = await Promise.all([core.events(), core.getMeta('synthetic', null)]);
+  if (synthetic !== true) return null;
+  const now = Date.now();
+  let last = 0;
+  for (const e of events) { const t = Date.parse(e.at); if (t <= now && t > last) last = t; }
+  if (!last || now - last <= STALE_AFTER) return null;
+  const when = new Date(last).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return h('p', { class: 'kpi-stale notice', role: 'note', 'data-test': 'example-stale' },
+    `Example data up to ${when}. Nothing has been recorded since, so the waits, late journeys and missed checks here have kept counting and are not real. `
+    + 'To see the example hospital as of now, make it again on the Data and audit page.');
+}
+
 function definitionDialog(kpi, res, kctx) {
   const pointInTime = ['occupancy', 'open-work-orders', 'overdue-work-orders'].includes(kpi.id);
   const row = (label, text) => h('div', { class: 'def-row' }, h('dt', {}, label), h('dd', {}, text));

@@ -7,6 +7,7 @@
 //     open outages), the guide, this week's checks, outage hours, measures, the faults card, levels
 // Building and plant faults are Engineering's work orders: this page shows the next one only and
 // links there. Not a building management or control system: it switches nothing.
+import { exampleDataNotice } from '../kpi-tiles.js';
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
@@ -67,6 +68,9 @@ export async function render(el, ctx) {
   const logs = mayCheck.length > 0 || mayOutage;
 
   const root = h('div', { class: 'mod-facilities fac', 'data-role': role, 'data-view': manager ? 'manager' : 'front-line' });
+  // Issue #3: on stale example data the missed checks keep counting; say the data stopped.
+  const stale = await exampleDataNotice(ctx.core);
+  if (stale) el.append(stale);
   el.append(root);
 
   // What this person opened or picked survives a redraw (after a save, or another tab's change).
