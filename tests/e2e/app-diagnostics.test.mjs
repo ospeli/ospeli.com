@@ -447,3 +447,50 @@ test('an agent\'s "received at lab" proposal names the patient code, test group 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('#161 guide switch at 1280 with a mouse: a double-click switches the guide off once, not off and on again', async () => {
+  const { context, page, errors } = await openPage(env, { width: 1280, clock: CLOCK, path: '#/diagnostics' });
+  await asRole(page, 'diagnostics-manager');
+  const sets = () => page.evaluate(async () => (await window.ospeli.core.events({ type: 'diagnostics.guide-set' })).length);
+  const n0 = await sets();
+  const sw = page.locator('[data-test="guide-switch"]');
+  assert.equal(await sw.getAttribute('aria-pressed'), 'true');
+  await sw.dblclick();
+  await page.waitForTimeout(400);
+  await page.locator('[data-test="guide-switch"]').click({ force: true, timeout: 2000 }).catch(() => {}); // a third click, 0.4 s later
+  await page.waitForTimeout(1000);
+  assert.equal(await sets(), n0 + 1, 'one switch written');
+  assert.equal(await page.locator('[data-test="guide"]').getAttribute('data-on'), 'false', 'the guide is off');
+  // After the short wait, the switch works again.
+  await page.waitForTimeout(2500);
+  await page.locator('[data-test="guide-switch"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-test="guide"]')?.dataset.on === 'true');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('#161 the pinned "Collected" row keeps the open panel\'s height only for about ten seconds, then shrinks to its text and stays pinned', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '' });
+  await openHome(page, 'unit-clerk');
+  await page.selectOption('[data-test="ward"]', 'ward-a2');
+  await page.waitForSelector('[data-test="new-request"]');
+  await cmd(page, 'ospeli_diagnostics_request_record', { sourceId: 'ward-a2', testGroup: 'urine', urgency: 'routine', again: true }, 'unit-clerk');
+  await page.waitForSelector('[data-test="request-row"][data-state="requested"] [data-test="collect"]');
+  await page.waitForTimeout(500); // the list read after the request settles before the first tap
+  const row = page.locator('[data-test="request-row"][data-state="requested"]').first();
+  const id = await row.getAttribute('data-request');
+  await row.locator('[data-test="collect"]').tap();
+  await page.waitForSelector('[data-test="collect-ago"] [data-value="0"]');
+  await page.locator('[data-test="collect-ago"] [data-value="0"]').first().tap();
+  await tap(page, '[data-test="collect-save"]');
+  const pinned = page.locator(`[data-test="pinned-row"][data-request="${id}"]`);
+  await pinned.waitFor();
+  const tall = (await pinned.boundingBox()).height;
+  await page.clock.fastForward(3e3);
+  assert.equal(Math.round((await pinned.boundingBox()).height), Math.round(tall), 'still the panel\'s height a few seconds on');
+  await page.clock.fastForward(8e3);
+  await page.waitForFunction(([rid, h]) => { const li = document.querySelector(`[data-test="pinned-row"][data-request="${rid}"]`); return li && li.getBoundingClientRect().height < h - 100; }, [id, tall], { timeout: 3000 });
+  assert.match(await pinned.textContent(), /Collected \d\d:\d\d/, 'still pinned in its place, saying what was saved');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

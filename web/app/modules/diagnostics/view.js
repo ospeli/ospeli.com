@@ -22,6 +22,8 @@ const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
 const RECEPTION = ['lab-reception', 'lab-scientist'];
 const WARD = ['unit-clerk', 'ward-nurse', 'ae-nic'];
 const UNDO_SECONDS = 10;
+const PIN_HOLD_MS = 10e3; // a pinned "Collected" row keeps the panel's height this long (#161)
+const GUIDE_LOCK_MS = 3e3; // the guide switch waits this long after a change (#161)
 const STORE_KEY = 'ospeli-diagnostics-ward';
 const remembered = { get() { try { return localStorage.getItem(STORE_KEY) || null; } catch { return null; } }, set(v) { try { if (v) localStorage.setItem(STORE_KEY, v); else localStorage.removeItem(STORE_KEY); } catch { /* still works for this visit */ } } };
 const pct = (x) => (x == null ? 'None yet' : `${Math.round(x * 10) / 10}%`);
@@ -398,12 +400,14 @@ export async function render(el, ctx) {
         times ? h('p', { class: 'meta' }, `${times}.`) : null),
       actions, panel);
   }
-  // A row just marked collected keeps its place and its height for this visit, greyed, with Undo at
-  // its top right: the list does not re-sort under the finger, so a second tap lands on plain text.
+  // A row just marked collected keeps its place for this visit, greyed, with Undo at its top right:
+  // the list does not re-sort under the finger, so a second tap lands on plain text. It keeps the
+  // open panel's height for PIN_HOLD_MS only, then shrinks to its text (#161).
   function pin(id, clock) {
     const li = root.querySelector(`[data-test="request-row"][data-request="${id}"]`);
     const list = li?.parentElement;
-    ui.pinned.set(id, { clock, index: list ? [...list.children].indexOf(li) : 0, height: li ? Math.round(li.getBoundingClientRect().height) : 0 });
+    ui.pinned.set(id, { clock, index: list ? [...list.children].indexOf(li) : 0, height: li ? Math.round(li.getBoundingClientRect().height) : 0, until: Date.now() + PIN_HOLD_MS });
+    setTimeout(draw, PIN_HOLD_MS + 50);
   }
   function withPinned(list) {
     const rows = list.filter((r) => !ui.pinned.has(r.id)).map(trackerRow);
@@ -421,7 +425,7 @@ export async function render(el, ctx) {
           onclick: () => act('ospeli_diagnostics_collect_undo', { requestId: r.id, reason: 'wrong-request' }, 'Undone', () => { ui.pinned.delete(r.id); ui.saved = `Undone: ${r.code} is not collected.`; }) }, 'Undo') : null),
       // Until the list is read again the row still says "Not collected": show what was saved.
       h('p', { class: 'dx-done-what' }, h('b', {}, r.state === 'collected' ? `Collected ${r.clocks.collected}` : r.state === 'requested' ? `Collected ${pn.clock || ''}` : r.stage), ` · ${r.testGroupName}`));
-    if (pn.height) li.style.minHeight = `${pn.height}px`;
+    if (pn.height && Date.now() < pn.until) li.style.minHeight = `${pn.height}px`;
     return li;
   }
   function tracker() {
@@ -506,12 +510,20 @@ export async function render(el, ctx) {
       h('div', { class: 'dx-stat' }, h('b', {}, String(c.onTheWay)), h('span', {}, 'Specimens on the way')),
       null);
   }
+  let guideTimer = null;
+  function guideLocked() {
+    const left = (ui.guideUntil || 0) - Date.now();
+    if (left > 0) { clearTimeout(guideTimer); guideTimer = setTimeout(draw, left + 20); }
+    return left > 0;
+  }
   function guideCard() {
     const g = data.ov.guide;
     return h('section', { class: 'card dx-guide', 'data-test': 'guide', 'data-on': String(g.on), 'aria-labelledby': 'dx-guide-h' },
       h('div', { class: 'dx-guide-head' }, h('h2', { id: 'dx-guide-h' }, 'Guide'),
-        mayGuide ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-pressed': String(g.on), 'data-cmd': 'ospeli_diagnostics_guide_set', 'data-test': 'guide-switch',
-          onclick: () => act('ospeli_diagnostics_guide_set', { on: !g.on }, `Guide ${g.on ? 'off' : 'on'}`) }, g.on ? 'Guide on: switch off' : 'Guide off: switch on') : null),
+        // A double-click, or a second tap on the same spot, never switches it straight back (#161):
+        // the switch waits GUIDE_LOCK_MS after each change, as the pharmacy manager's switch does.
+        mayGuide ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-pressed': String(g.on), 'data-cmd': 'ospeli_diagnostics_guide_set', 'data-test': 'guide-switch', disabled: guideLocked(),
+          onclick: (e) => { if (guideLocked()) return; e.currentTarget.disabled = true; ui.guideUntil = Date.now() + GUIDE_LOCK_MS; act('ospeli_diagnostics_guide_set', { on: !g.on }, `Guide ${g.on ? 'off' : 'on'}`); } }, g.on ? 'Guide on: switch off' : 'Guide off: switch on') : null),
       g.on ? [
         h('p', { class: 'meta' }, 'Fixed rules, not AI. They suggest; you decide. Nothing changes until a person acts.'),
         g.suggestions.length ? h('ul', { class: 'dx-sugg' }, g.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-test': 'suggestion', ...(s.sourceId ? { 'data-source': s.sourceId } : {}) },
