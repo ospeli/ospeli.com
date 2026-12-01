@@ -313,8 +313,11 @@ export async function needsYou(run, dept) {
 // (the map screen's longest-wait rule). Two or more walks (#191 point 1): the map's own walks, read
 // with longestWalks as the Result tab reads them, so a longest wait that moved is said to have moved.
 // A walk whose phone clock changed (#191 point 2) names no longest wait and never says "no wait".
+// A change marked with walks on both sides (ospeli/ospeli#212): the Result tab's own headline
+// (changeHeadline), so the two screens never differ and before and after walks are never mixed.
+// core: to read the walks' records; without them, the line says only where the change is.
 const CLOCK_MOVED = 'the phone\'s clock changed during this walk, so its times may be wrong and no longest wait is named';
-export async function latestWalk(run) {
+export async function latestWalk(run, core = null) {
   try {
     const list = await run('ospeli_maps_list', { limit: 200 });
     const m = list.maps.filter((x) => x.walk).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0];
@@ -323,6 +326,16 @@ export async function latestWalk(run) {
     const rg = map.range;
     const title = map.title || m.title;
     if (rg && rg.count > 1) {
+      const mark = Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? Math.min(map.changeAfterWalk, rg.count) : 0;
+      if (mark && mark < rg.count) {
+        // Loaded only here: Now's first load does not carry the Result page for a line most maps never need.
+        const [{ changeHeadline }, { recordsOf }] = await Promise.all([import('./result-data.js'), import('./result-view.js')]);
+        const records = core ? await recordsOf(core, map) : null;
+        const split = records && records.length === rg.walks.length ? changeHeadline({ list: map.today.steps, records, rg, afterWalk: mark }) : null;
+        const text = split ? (split.none ? split.text : `${split.lead}${split.text}.`)
+          : `A change was marked after walk ${mark}. ${records ? 'No walk on one side of it can be compared yet.' : 'The map shows before and after.'}`;
+        return { id: m.id, title, text, sentence: `${title}, ${rg.count} walks. ${text}` };
+      }
       const lw = longestWalks(rg);
       const left = rg.walks.filter((w) => w.clockMoved).map((w) => w.n);
       const leftWords = left.length ? ` The phone's clock changed on walk ${left.join(' and ')}: left out.` : '';
@@ -508,7 +521,7 @@ export async function render(el, ctx) {
     readAgain.disabled = false;
     stale.replaceChildren(...(words ? [h('span', {}, words), cut ? null : readAgain].filter(Boolean) : []));
   };
-  const [, walkLine] = await Promise.all([drawStrip(), latestWalk(ctx.run), drawNeeds()]);
+  const [, walkLine] = await Promise.all([drawStrip(), latestWalk(ctx.run, ctx.core), drawNeeds()]);
   const off = ctx.core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') drawNeeds(); });
   const tick = setInterval(showAge, 60000);
 

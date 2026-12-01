@@ -267,7 +267,7 @@ test('diffWords: one walk a side gives whole minutes; more gives the gap between
   assert.deepEqual(diffWords(span(620, 700), one(600)), { dir: 'overlap', text: 'ranges overlap: no clear difference' });
   // A side with nothing timed, and a time partly not seen.
   assert.deepEqual(diffWords({ n: 0 }, one(300)), { dir: 'none', text: 'not timed on both sides' });
-  assert.deepEqual(diffWords({ ...one(780), maxAtLeast: true }, one(300)), { dir: 'shorter', text: 'shorter by 8 min · partly not seen (1 walk before, 1 walk after)' });
+  assert.deepEqual(diffWords({ ...one(780), maxAtLeast: true }, one(300)), { dir: 'shorter', text: 'shorter by at least 8 min · partly not seen (1 walk before, 1 walk after)' });
   for (const d of [diffWords(span(600, 780), span(120, 240)), diffWords(one(780), one(300))]) assert.doesNotMatch(d.text, /average|mean|better|worse|improv|worked/i);
 });
 

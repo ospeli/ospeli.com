@@ -210,8 +210,12 @@ function gapMinWords(lo, hi) {
 // worked out from the whole minutes the two cells show (review fix 2), so the sum a reader checks
 // gives the same answer: range ends, smallest gap to largest gap; ranges that overlap or touch in
 // whole minutes: no clear difference. A side of one walk says so (review fix 4).
-// Returns { dir: shorter | longer | same | overlap | none, text }.
-export function diffWords(before, after) {
+// A side whose high end is a floor (the walk was paused during it: "at least", or "partly not seen")
+// may really be longer (ospeli/ospeli#212). It is never called the shorter side: "cannot tell";
+// when it is already the longer side, the difference is said "at least".
+// what: the time the row is about ("the wait", "the hands-on time").
+// Returns { dir: shorter | longer | same | overlap | unclear | none, text }.
+export function diffWords(before, after, what = 'the wait') {
   if (!before?.n || !after?.n) return { dir: 'none', text: 'not timed on both sides' };
   const partly = [before, after].some((x) => x.maxAtLeast || x.partly) ? ' · partly not seen' : '';
   const one = [before.n === 1 ? '1 walk before' : null, after.n === 1 ? '1 walk after' : null].filter(Boolean);
@@ -221,18 +225,23 @@ export function diffWords(before, after) {
   // A side under a minute shows as "under 1 min" (#198 point 4): 60 s before and 30 s after is not
   // "shorter by 1 min". There a gap end of under a minute in seconds is said as "under 1 min".
   const fine = before.min < 60 || after.min < 60;
-  const said = (dir, lo, hi, loSec, hiSec) => {
+  const floorB = !!(before.maxAtLeast || before.partly); const floorA = !!(after.maxAtLeast || after.partly);
+  const unclear = { dir: 'unclear', text: `cannot tell: part of ${what} was not seen${from}` };
+  // atLeast: the longer side is a floor, so only the smallest gap holds, and only as "at least".
+  const said = (dir, lo, hi, loSec, hiSec, atLeast = false) => {
     const [a, b] = fine ? [loSec < 60 ? 0 : lo, hiSec < 60 ? 0 : hi] : [lo, hi];
+    if (atLeast) return a ? { dir, text: `${dir} by at least ${minWords(a * 60)}${partly}${from}` } : unclear;
     return { dir, text: `${dir}${b ? ` by ${gapMinWords(a, b)}` : ', by under 1 min'}${partly}${from}` };
   };
   if (before.n === 1 && after.n === 1) {
     const d = ah - bh;
-    if (d === 0) return { dir: 'same', text: `the same in whole minutes${partly}${from}` };
+    if (d === 0) return floorA || floorB ? unclear : { dir: 'same', text: `the same in whole minutes${partly}${from}` };
+    if (d < 0 ? floorA : floorB) return unclear;
     const sec = Math.abs(after.max - before.max);
-    return said(d < 0 ? 'shorter' : 'longer', Math.abs(d), Math.abs(d), sec, sec);
+    return said(d < 0 ? 'shorter' : 'longer', Math.abs(d), Math.abs(d), sec, sec, d < 0 ? floorB : floorA);
   }
-  if (ah < bl) return said('shorter', bl - ah, bh - al, before.min - after.max, before.max - after.min);
-  if (al > bh) return said('longer', al - bh, ah - bl, after.min - before.max, after.max - before.min);
+  if (ah < bl) return floorA ? unclear : said('shorter', bl - ah, bh - al, before.min - after.max, before.max - after.min, floorB);
+  if (al > bh) return floorB ? unclear : said('longer', al - bh, ah - bl, after.min - before.max, after.max - before.min, floorA);
   return { dir: 'overlap', text: `ranges overlap: no clear difference${partly}` };
 }
 
@@ -364,7 +373,7 @@ export function compareModel({ list, records, rg, afterWalk }) {
     .map(([label, pick]) => {
       const b = tot(bk, pick); const a = tot(ak, pick);
       return { label, before: b, after: a, beforeText: totText(b, bk), afterText: totText(a, ak), ...(baseOf(bk) ? { beforeBase: full(bk).length } : {}), ...(baseOf(ak) ? { afterBase: full(ak).length } : {}),
-        diff: b.n && a.n ? diffWords(b, a) : { dir: 'none', text: `not compared: no walk walked to the end ${b.n ? 'after' : a.n ? 'before' : 'on either side of'} the change` } };
+        diff: b.n && a.n ? diffWords(b, a, label === 'Hands-on in all' ? 'the hands-on time' : label === 'Waiting in all' ? 'the waiting' : 'the time') : { dir: 'none', text: `not compared: no walk walked to the end ${b.n ? 'after' : a.n ? 'before' : 'on either side of'} the change` } };
     });
   return { both: true, afterWalk, line: changeLine(afterWalk, records.length), before: { walks: bk.map((k) => k + 1) }, after: { walks: ak.map((k) => k + 1) },
     heads: [`Before (${countWalks(bk.length)})`, `After (${countWalks(ak.length)})`, 'Difference in the wait'],
