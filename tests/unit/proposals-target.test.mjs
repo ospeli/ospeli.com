@@ -24,6 +24,15 @@ test('a fault report for an asset that does not exist is refused before it is qu
   const core = await setup();
   const F = { type: 'agent', role: 'estates-tech', agent: 'fix-bot' };
   const input = { assetId: 'asset-that-is-not-here', fault: 'Blocked sink', priority: 'routine' };
+  // An agent without every ward gets the answer it gets for a place outside its wards, so it
+  // cannot tell which ids exist (ospeli/ospeli#126). Nothing is queued for it either.
+  await assert.rejects(runCommand(core, 'ospeli_workorders_report_fault', input, F, { dryRun: true }), refused('agents-off'), 'a dry run says it would be queued');
+  await assert.rejects(runCommand(core, 'ospeli_workorders_report_fault', input, F), refused('agents-off'));
+  assert.equal((await core.proposals()).length, 0, 'nothing waits for a person');
+  // An agent allowed on every ward is told the id is not there, before anything is queued.
+  const wards = (await core.listEntities('ward')).map((w) => w.id);
+  await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, human('coo'));
+  await runCommand(core, 'ospeli_agents_add', { name: 'fix-bot', role: 'estates-tech', wards, days: 30 }, human('coo'));
   await assert.rejects(runCommand(core, 'ospeli_workorders_report_fault', input, F, { dryRun: true }), refused('not-found'), 'a dry run says it would be queued');
   await assert.rejects(runCommand(core, 'ospeli_workorders_report_fault', input, F), refused('not-found'));
   assert.equal((await core.proposals()).length, 0, 'nothing waits for a person');
