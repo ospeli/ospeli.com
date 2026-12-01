@@ -238,11 +238,11 @@ test('waste: an agent\'s record becomes a proposal and changes nothing until a p
   const last = (await core.events({ type: 'facilities.waste-recorded' })).at(-1);
   assert.deepEqual([last.data.placeId, last.data.stream, last.data.containers, last.actorRole], ['bld-main-b', 'infectious', 2, 'facilities-manager']);
   assert.equal((await run('ospeli_facilities_overview', {}, 'facilities-manager')).kpis[4].value, before + 2);
-  // An agent's load pick is a proposal too.
+  // An agent's generator test, load pick and all, is refused: a person looked at it (#214).
   await run('ospeli_agents_add', { name: 'tech-bot', role: 'estates-tech', wards: ['ward-a1'], days: 30 }, 'coo');
-  const q = await run('ospeli_facilities_check_record', GEN('asset-generator-1', { load: 'on-load' }), agent('estates-tech', 'tech-bot'));
-  assert.equal(q.status, 'proposed');
-  assert.equal(q.proposal.input.load, 'on-load');
+  const queued = (await core.proposals()).length;
+  await assert.rejects(run('ospeli_facilities_check_record', GEN('asset-generator-1', { load: 'on-load' }), agent('estates-tech', 'tech-bot')), (e) => e.code === 'forbidden' && /People only/.test(e.message));
+  assert.equal((await core.proposals()).length, queued, 'nothing queued');
 });
 
 test('the log list takes kind waste; all includes it; limit, total, truncated and the short form work', async () => {

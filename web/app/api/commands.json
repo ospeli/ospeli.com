@@ -25142,7 +25142,7 @@
     },
     {
       "name": "ospeli_facilities_check_record",
-      "summary": "Record a utility check, by picks only (nothing typed): a generator test (generator, pass or fail, run time, and the load it ran on: on-load or off-load; only an on-load test fills the every-4-weeks on-load row of the schedule), a fuel level (generator, per cent to the nearest 10), a stored water level (place, per cent) or a medical gas check (place, pass or fail, supply level band). A generator test or a medical gas check is recorded by the facilities technician or manager; a reading may also be taken by the facilities assistant. A failed generator test does not open a work order: report it with ospeli_workorders_report_fault (fault \"Generator test fault\"). A gas check records what was seen after the site's own procedure; it never says a supply is safe. An agent's call becomes a proposal for a person.",
+      "summary": "Record a utility check, by picks only (nothing typed): a generator test (generator, pass or fail, run time, and the load it ran on: on-load or off-load; only an on-load test fills the every-4-weeks on-load row of the schedule), a fuel level (generator, per cent to the nearest 10), a stored water level (place, per cent) or a medical gas check (place, pass or fail, supply level band). A generator test or a medical gas check is recorded by the facilities technician or manager; a reading may also be taken by the facilities assistant. A failed generator test does not open a work order: report it with ospeli_workorders_report_fault (fault \"Generator test fault\"). A gas check records what was seen after the site's own procedure; it never says a supply is safe. People only: every check here (generator test, fuel level, stored water level, medical gas check) is something a person looked at, at the plant, so an agent's call is refused and nothing is queued.",
       "kind": "write",
       "roles": [
         "estates-tech",
@@ -25150,8 +25150,8 @@
         "facilities-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -26826,15 +26826,15 @@
     },
     {
       "name": "ospeli_transfers_vehicle_check",
-      "summary": "Record a vehicle's daily check: every item on the example check list marked pass or fail (picks only). A failed item shows as a guide suggestion to take the vehicle out of service and to report a fault; nothing else happens by itself. The list is an example set, set locally, not a standard. An agent's call becomes a proposal for a person.",
+      "summary": "Record a vehicle's daily check: every item on the example check list marked pass or fail (picks only). A failed item shows as a guide suggestion to take the vehicle out of service and to report a fault; nothing else happens by itself. The list is an example set, set locally, not a standard. People only: a daily check is something a person looked at, at the vehicle, so an agent's call is refused and nothing is queued.",
       "kind": "write",
       "roles": [
         "fleet-supervisor",
         "driver"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
       "input": {
         "type": "object",
         "additionalProperties": false,

@@ -121,22 +121,27 @@ test('outages: one open per utility and place, end is refused twice, cause corre
   assert.ok(power(h1) >= power(h0) + 1, 'the hour shows in power outage hours');
 });
 
-test('agents: a check or an outage becomes a proposal and changes nothing until a person accepts; levels and the guide are people only', async () => {
+test('agents: an outage becomes a proposal and changes nothing until a person accepts; a check (#214), levels and the guide are people only', async () => {
   const { core, run } = await site();
   await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true } }, 'coo');
   await run('ospeli_agents_add', { name: 'fac-bot', role: 'estates-tech', wards: ['ward-a1'], days: 30 }, 'coo');
   const bot = agent('estates-tech');
   const n = await core.eventCount();
-  const p = await run('ospeli_facilities_check_record', { checkKind: 'fuel-level', assetId: 'asset-generator-2', levelPct: 50 }, bot);
+  const pending = async () => (await core.proposals()).filter((x) => x.status === 'pending').length;
+  const q0 = await pending();
+  // A check is something a person looked at (#214): refused, nothing queued.
+  await assert.rejects(run('ospeli_facilities_check_record', { checkKind: 'fuel-level', assetId: 'asset-generator-2', levelPct: 50 }, bot), (e) => code('forbidden')(e) && /People only/.test(e.message));
+  assert.equal(await pending(), q0, 'nothing queued');
+  const p = await run('ospeli_facilities_outage_start', { utility: 'water', placeId: 'bld-main-a', cause: 'not-known' }, bot);
   assert.equal(p.status, 'proposed');
   assert.equal(await core.eventCount(), n, 'nothing changed');
-  await assert.rejects(run('ospeli_facilities_check_record', { checkKind: 'fuel-level', assetId: 'asset-made-up', levelPct: 50 }, bot), (e) => e instanceof CommandError, 'a proposal is checked before it queues');
+  await assert.rejects(run('ospeli_facilities_outage_start', { utility: 'power', placeId: 'place-made-up', cause: 'not-known' }, bot), (e) => e instanceof CommandError, 'a proposal is checked before it queues');
   await assert.rejects(run('ospeli_facilities_levels_set', { fuelPct: 30 }, bot), code('forbidden'));
   await assert.rejects(run('ospeli_facilities_guide_set', { on: false }, bot), code('forbidden'));
   const acc = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'facilities-manager');
   assert.equal(acc.status, 'accepted');
-  const last = (await core.events({ type: 'facilities.check-recorded' })).at(-1);
-  assert.deepEqual([last.data.assetId, last.data.levelPct], ['asset-generator-2', 50]);
+  const last = (await core.events({ type: 'facilities.outage-started' })).at(-1);
+  assert.deepEqual([last.data.utility, last.data.placeId], ['water', 'bld-main-a']);
 });
 
 test('levels and the guide switch: the low-fuel suggestion clears when the level is set lower and when the guide is off; everything else is the same', async () => {
