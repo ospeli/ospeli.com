@@ -32,7 +32,7 @@ test('#152 transfers 1: on-time pickup gives both figures, hand-checked: 3 of 7 
     booked('trf-00001', '10:00'), ...go('trf-00001', [at('09:00'), at('10:10'), at('10:30')]), // on time
     booked('trf-00002', '11:00'), ...go('trf-00002', [at('10:00'), at('10:40'), at('10:55')]), // on time
     booked('trf-00003', '12:00'), ...go('trf-00003', [at('11:00'), at('12:20'), at('12:25')]), // late
-    booked('trf-00004', '13:00'), e('transfers.delayed', 'trf-00004', at('12:30'), { reason: 'no-vehicle' }, 'transport-coordinator'), ...go('trf-00004', [at('12:40'), at('12:50')]), // transport: not on time in both
+    booked('trf-00004', '13:00'), e('transfers.delayed', 'trf-00004', at('12:30'), { reason: 'no-vehicle' }, 'transport-coordinator'), ...go('trf-00004', [at('12:40'), at('13:20')]), // transport, arrived 20 min after: not on time in both (#215: arrival alone decides)
     booked('trf-00005', '14:00'), e('transfers.delayed', 'trf-00005', at('13:30'), { reason: 'patient-not-ready' }, 'transport-coordinator'), // requester, never arrived: late in the first figure
     booked('trf-00006', '19:55'), // window open: pending in both
     booked('trf-00008', '15:00'), e('transfers.cancelled', 'trf-00008', at('14:00'), { reason: 'not-needed' }, 'ward-nurse'), // requester, cancelled: not on time in the first figure

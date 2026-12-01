@@ -294,14 +294,14 @@ test('KPI on-time pickup, hand-checked: arrival at pickup against the booked tim
     b('trf-00001', '10:00'), ...go('trf-00001', [at('09:00'), at('10:10'), at('10:30')]), // arrived 10 min after: on time (departed 30 min after: not what is measured)
     b('trf-00002', '11:00'), ...go('trf-00002', [at('10:00'), at('10:40'), at('10:55')]), // arrived early: on time
     b('trf-00003', '12:00'), ...go('trf-00003', [at('11:00'), at('12:20'), at('12:25')]), // arrived 20 min after: late
-    b('trf-00004', '13:00'), e('transfers.delayed', 'trf-00004', at('12:30'), { reason: 'no-vehicle' }, 'transport-coordinator'), ...go('trf-00004', [at('12:40'), at('12:50'), at('13:05')]), // transport delay: not on time
+    b('trf-00004', '13:00'), e('transfers.delayed', 'trf-00004', at('12:30'), { reason: 'no-vehicle' }, 'transport-coordinator'), ...go('trf-00004', [at('12:40'), at('13:20'), at('13:25')]), // transport delay, arrived 20 min after: not on time (an early arrival after a transport delay is on time: #215)
     b('trf-00005', '14:00'), e('transfers.delayed', 'trf-00005', at('13:30'), { reason: 'patient-not-ready' }, 'transport-coordinator'), // requester's side: left out
     b('trf-00006', '19:55'), // not arrived, window open at 20:00: pending
     b('trf-00007', '21:00'), // due after the period
     b('trf-00008', '15:00'), e('transfers.cancelled', 'trf-00008', at('14:00'), { reason: 'not-needed' }, 'ward-nurse'), // requester: left out
   ];
   const o = onTimePickup(deriveTransfers(ev), PERIOD);
-  assert.deepEqual([o.value, o.numerator, o.denominator, o.leftOut, o.pending, o.transportSide], [50, 2, 4, 2, 1, 1]);
+  assert.deepEqual([o.value, o.numerator, o.denominator, o.leftOut, o.pending, o.transportSide, o.transportOnTime], [50, 2, 4, 2, 1, 1, 0]);
   // Once the window has closed with no arrival, the open one is late: 2 of 5.
   const later = onTimePickup(deriveTransfers(ev), { since: PERIOD.since, until: at('20:15') });
   assert.deepEqual([later.numerator, later.denominator], [2, 5]);
