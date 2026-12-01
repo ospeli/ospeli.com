@@ -288,7 +288,8 @@ function signed(x) { if (x == null) return '–'; var v = Math.round(x * 1000) /
 
 // ---------- KPI library: operational measures from other Ospeli modules (fictional values) ----------
 var LIB = {
-  dbn: { name: 'Discharges before noon', unit: '%', up: true, source: 'Bed board', def: 'Share of discharges where the patient leaves the ward before 12:00. Local definition.' },
+  pwhb: { name: 'Patient-hours waiting for a bed', unit: 'h per week', up: false, source: 'Bed board', def: 'Hours from the decision to admit in the emergency department to arriving in a ward bed, added up over patients admitted, plus those still waiting, counted up to the end of the week. No default target; each project sets its own.' },
+  dbn: { name: 'Discharge timing (diagnostic, no target)', unit: '% before noon', up: true, source: 'Bed board', def: 'Share of discharges where the patient leaves the ward before 12:00. A diagnostic to understand the pattern of the day, never a promised benefit: the evidence that moving discharges earlier helps patients is mixed.', diagnostic: true },
   edwait: { name: 'Emergency department arrival to first assessment', unit: 'min', up: false, source: 'Emergency department flow', def: 'Median minutes from booking in to first assessment. Local definition.' },
   eqdown: { name: 'Equipment downtime', unit: 'h per month', up: false, source: 'Facilities', def: 'Hours per month that tracked equipment is out of service. Local definition.' },
   findpump: { name: 'Time to find an infusion pump', unit: 'min', up: false, source: 'Facilities spot checks', def: 'Minutes from a ward asking to a pump being found, from spot checks. Local definition.' },
@@ -299,12 +300,12 @@ var LIB = {
   bedclean: { name: 'Bed clean turnaround', unit: 'min', up: false, source: 'Support tasks', def: 'Median minutes from bed clean requested to bed ready. Local definition.' }
 };
 // What each measure reads today in the example hospital (what "pull latest" fetches), and its baseline over the last 12 weeks.
-var LATEST = { dbn: 19, edwait: 44, eqdown: 96, findpump: 9, recov: 24, checkin: 15, sterile: 8, dispense: 92, bedclean: 74 };
+var LATEST = { pwhb: 402, dbn: 19, edwait: 44, eqdown: 96, findpump: 9, recov: 24, checkin: 15, sterile: 8, dispense: 92, bedclean: 74 };
 
 var STAGES = [['idea', 'Idea'], ['case', 'Business case'], ['approved', 'Approved'], ['delivery', 'In delivery'], ['closed', 'Closed']];
 var STAGE_NAME = {}; STAGES.forEach(function (s) { STAGE_NAME[s[0]] = s[1]; });
 var DEFAULT_RULES = { redOver: 10, lateDays: 28, staleDays: 14, decisionDays: 30 };
-var STORE = 'ospeli.projects.v1';
+var STORE = 'ospeli.projects.v2'; // v2 (issue #32): the discharge lounge promises patient-hours waiting for a bed, not a discharge-timing target
 
 function ms(id, name, base, done, plan, slips, golive) { return { id: id, name: name, base: base, plan: plan == null ? base : plan, done: done == null ? null : done, slips: slips || 0, golive: !!golive }; }
 function seed() {
@@ -312,7 +313,7 @@ function seed() {
     { id: 'p1', name: 'Discharge lounge refit', stage: 'delivery', owner: 'Facilities project lead', sponsor: 'Operations lead', budget: 480, spend: 352, submitted: -205, decision: { d: -175, by: 'Executive team', what: 'approved' }, goLive: null, lastUpdate: -6,
       milestones: [ms('p1m1', 'Design signed off', -100, -98), ms('p1m2', 'Works start on site', -60, -60), ms('p1m3', 'Lounge fit-out complete', 14), ms('p1m4', 'Lounge opens (go-live)', 35, null, null, 0, true)],
       risks: [{ id: 'p1r1', kind: 'risk', level: 'medium', text: 'Furniture delivery could arrive after fit-out', open: true }],
-      benefits: [{ kpi: 'dbn', baseline: 18, target: 30, current: null, measured: null }],
+      benefits: [{ kpi: 'pwhb', baseline: 410, target: 330, current: null, measured: null }], watch: ['dbn'],
       updates: [{ d: -6, done: 'Flooring finished; electrics first fix done.', next: 'Ceiling and lighting.', help: 'None this week.' }] },
     { id: 'p2', name: 'Emergency department waiting area expansion', stage: 'delivery', owner: 'Capital project lead', sponsor: 'Operations lead', budget: 1250, spend: 1310, submitted: -330, decision: { d: -292, by: 'Executive team', what: 'approved' }, goLive: null, lastUpdate: -8,
       milestones: [ms('p2m1', 'Enabling works complete', -80, -82), ms('p2m2', 'Phase 1 handover: new seating area', 0), ms('p2m3', 'Phase 2 build complete', 21, null, 49, 2), ms('p2m4', 'Full area opens (go-live)', 59, null, 87, 2, true)],
@@ -480,10 +481,12 @@ function suggest() {
   out.sort(function (a, b) { return (b.roles.indexOf(role) >= 0) - (a.roles.indexOf(role) >= 0); });
   return out.slice(0, 4);
 }
+// A diagnostic (discharge timing) can be watched beside a project but never promised as a benefit (issue #32).
+function promisable(id) { return !LIB[id].diagnostic; }
 function matchKpi(typed) {
   var words = String(typed || '').toLowerCase().split(/[^a-z]+/).filter(function (w) { return w.length >= 3; });
   var best = null, score = 0;
-  Object.keys(LIB).forEach(function (id) { var n = LIB[id].name.toLowerCase(), s = 0; words.forEach(function (w) { if (n.indexOf(w) >= 0) s++; }); if (s > score) { score = s; best = id; } });
+  Object.keys(LIB).filter(promisable).forEach(function (id) { var n = LIB[id].name.toLowerCase(), s = 0; words.forEach(function (w) { if (n.indexOf(w) >= 0) s++; }); if (s > score) { score = s; best = id; } });
   return best;
 }
 function confirmProposal() {
@@ -745,6 +748,8 @@ function execView() {
   if (!any) box.appendChild(el('div', { class: 'empty', text: 'No project is past go-live yet.' }));
   var upcoming = state.projects.filter(function (p) { return !live(p) && p.benefits.length && (p.stage === 'delivery' || p.stage === 'approved'); });
   if (upcoming.length) box.appendChild(el('p', { class: 'fine', text: 'Tracked from go-live: ' + upcoming.map(function (p) { var g = p.milestones.filter(function (m) { return m.golive; })[0]; return p.name + (g ? ' (planned ' + dshort(g.plan) + ')' : ''); }).join('; ') + '. Baselines were captured when each case started.' }));
+  var watched = state.projects.filter(function (p) { return (p.watch || []).length; });
+  if (watched.length) box.appendChild(el('p', { class: 'fine', id: 'watched', text: 'Watched beside a project, with no target: ' + watched.map(function (p) { return p.watch.map(function (id) { return LIB[id].name + ' for ' + p.name + ' (' + LATEST[id] + ' ' + LIB[id].unit + ' today)'; }).join('; '); }).join('; ') + '.' }));
   return box;
 }
 function decide(p, what) {
@@ -785,7 +790,7 @@ function caseView() {
   d.benefits.forEach(function (b, i) {
     var sel = el('select', { id: 'b-kpi-' + i });
     sel.appendChild(el('option', { value: '', text: 'Typed by hand (no data)' }));
-    Object.keys(LIB).forEach(function (id) { sel.appendChild(el('option', { value: id, text: LIB[id].name })); });
+    Object.keys(LIB).filter(promisable).forEach(function (id) { sel.appendChild(el('option', { value: id, text: LIB[id].name })); });
     sel.value = b.kpi || '';
     sel.addEventListener('change', function () { b.kpi = this.value; if (b.kpi) b.baseline = LATEST[b.kpi]; render(); });
     var base = el('input', { type: 'number', id: 'b-base-' + i, value: String(b.baseline), step: 'any', inputmode: 'decimal' });

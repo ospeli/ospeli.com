@@ -316,7 +316,8 @@ var LINKS = {
 var DEFS = {
   free: ['Beds free at ' + SNAP, 'Beds that are empty, cleaned and marked ready for a patient at the ' + SNAP + ' snapshot, from bed status events.', 'Patient flow coordinator'],
   waiting: ['Waiting for a bed at ' + SNAP, 'People with a decision to admit who had not yet left the emergency department for a ward bed at the ' + SNAP + ' snapshot.', 'Patient flow coordinator'],
-  noon: ['Discharges before noon', 'Discharges with a “left ward” time before 12:00 ÷ all discharges that day. Today so far shows discharges done against discharges planned on the bed board.', 'Patient flow coordinator'],
+  pwh: ['Patient-hours waiting for a bed', 'Hours from the decision to admit in the emergency department to arriving in a ward bed, added up over everyone admitted that day, plus the people still waiting at the end of the day, counted up to then. A total, not a target: no default target, set locally. A measure of flow, not of any person.', 'Patient flow coordinator'],
+  noon: ['Discharge timing (diagnostic, no target)', 'Discharges with a “left ward” time before 12:00, out of all discharges that day. A diagnostic to understand the pattern of the day, with no target: the evidence that moving discharges earlier helps patients is mixed. Deaths, transfers out and self-discharges are still counted. Today so far shows discharges done against discharges planned on the bed board.', 'Patient flow coordinator'],
   disch: ['Discharges', 'People who left a ward bed to go home or onward that day (“left ward” events).', 'Patient flow coordinator'],
   attend: ['Emergency department arrivals', 'People booked in at the emergency department that day.', 'Emergency department manager'],
   'ed-triage': ['Arrival to triage (median)', 'The middle value of minutes from booking in to triage starting, for everyone who arrived that day.', 'Emergency department manager'],
@@ -380,6 +381,8 @@ function makeDay(seed, d) {
   bh['dis-meds'] = day.disch * f * 0.6 * (110 + 30 * n()) / 60;
   bh['dis-transport'] = Math.round(6 + 3 * n()) * f * (140 + 40 * n()) / 60;
   day.bn = bh;
+  // Patient-hours waiting for a bed: everyone admitted, plus the people still waiting, counted up to the end of the day (half a median wait each, example data).
+  day.pwh = Math.round(bh['ed-bed'] + day.waiting * day.ed['ed-bed'] / 2 / 60);
   day.cleanHours = Math.round(day.disch * f * (0.9 + 0.3 * n()));
   day.actionsOverdueHist = clamp(Math.round(3 + 0.2 * x + 2 * n()), 0, 9);
   day.readyOnTime = r() < 0.72;
@@ -470,9 +473,9 @@ function bottlenecks(day) {
   return { rows: rows, total: total };
 }
 var SERIES = [
+  { key: 'pwh', title: 'Patient-hours waiting for a bed', unit: ' h', worse: 'up', get: function (d) { return d.pwh; } },
   { key: 'waiting', title: 'Waiting for a bed at ' + SNAP, unit: '', worse: 'up', get: function (d) { return d.waiting; } },
   { key: 'free', title: 'Beds free at ' + SNAP, unit: '', worse: 'down', get: function (d) { return d.free; } },
-  { key: 'noon', title: 'Discharges before noon (%)', unit: '%', worse: 'down', get: function (d) { return Math.round(100 * d.noon / d.disch); } },
   { key: 'ed-bed', title: 'Decision to admit to leaving (median min)', unit: ' min', worse: 'up', get: function (d) { return d.ed['ed-bed']; } },
   { key: 'woOver', title: 'Overdue work orders', unit: '', worse: 'up', get: function (d) { return d.woOver; } },
   { key: 'below', title: 'Shifts below planned cover', unit: '', worse: 'up', get: function (d) { return staffSummary(d).shifts; } }
@@ -488,10 +491,10 @@ function med14(fn) { return median(hist().map(fn)); }
 function decisions() {
   var day = cur(), out = [], st = staffSummary(day), acts = actionsNow().filter(function (a) { return a.overdue; });
   function score(v, m, worse) { var spread = Math.max(1, Math.abs(m) * 0.2); return (worse === 'up' ? v - m : m - v) / spread; }
-  var mw = med14(function (d) { return d.waiting; }), mf = med14(function (d) { return d.free; });
-  out.push({ id: 'beds', area: 'beds', score: score(day.waiting, mw, 'up') + score(day.free, mf, 'down') * 0.5,
-    title: 'Agree how to free beds early today', text: 'Decide whether to open escalation beds or ask wards for an early-discharge push, and who leads it.',
-    why: plural(day.waiting, 'person', 'people') + ' waiting for a bed at ' + SNAP + ' (14-day median ' + mw + '); ' + plural(day.free, 'bed') + ' free (median ' + mf + ').' });
+  var mw = med14(function (d) { return d.waiting; }), mf = med14(function (d) { return d.free; }), mp = med14(function (d) { return d.pwh; });
+  out.push({ id: 'beds', area: 'beds', score: score(day.pwh, mp, 'up') + score(day.waiting, mw, 'up') * 0.5 + score(day.free, mf, 'down') * 0.5,
+    title: 'Agree how to cut the wait for a bed today', text: 'Decide whether to open escalation beds or chase what is holding people who are ready to leave (letters, medicines, transport), and who leads it.',
+    why: day.pwh + ' patient-hours waiting for a bed (14-day median ' + mp + '); ' + plural(day.waiting, 'person', 'people') + ' waiting for a bed at ' + SNAP + ' (14-day median ' + mw + '); ' + plural(day.free, 'bed') + ' free (median ' + mf + ').' });
   var mb = med14(function (d) { return d.ed['ed-bed']; });
   out.push({ id: 'ed', area: 'ed', score: score(day.ed['ed-bed'], mb, 'up') * 0.8,
     title: 'Agree a plan for people waiting in the emergency department for a ward', text: 'Decide who chases the longest waits for a bed and when the next bed meeting is.',
@@ -623,9 +626,10 @@ function areaGrid(day, compact) {
   }
   var m = function (fn) { return med14(fn); };
   grid.appendChild(area('beds', 'Beds', [
+    ['Patient-hours waiting for a bed' + (day.partial ? ' so far' : ''), num('pwh', day.pwh + ' h'), compact ? null : vs(day.pwh, m(function (d) { return d.pwh; }), ' h')],
     ['Free at ' + SNAP, num('free', String(day.free)), compact ? null : vs(day.free, m(function (d) { return d.free; }))],
     ['Waiting for a bed', num('waiting', String(day.waiting)), compact ? null : vs(day.waiting, m(function (d) { return d.waiting; }))],
-    day.partial ? ['Discharges done / planned', num('noon', Math.min(day.noon, Math.round(day.disch * 0.12)) + ' / ' + day.disch)] : ['Discharges before noon', num('noon', day.noon + ' of ' + day.disch + ' (' + Math.round(100 * day.noon / day.disch) + '%)')]
+    day.partial ? ['Discharges done / planned', num('noon', Math.min(day.noon, Math.round(day.disch * 0.12)) + ' / ' + day.disch)] : ['Discharge timing (diagnostic)', num('noon', day.noon + ' of ' + day.disch + ' before noon')]
   ]));
   var edMax = Math.max.apply(null, STEPS.slice(0, 4).map(function (s) { return day.ed[s.id]; }));
   var edBars = el('div', { class: 'steps', 'aria-label': 'Median wait at each emergency department step' });
@@ -823,7 +827,7 @@ function summaryText() {
   var L = ['Daily flow report · Example General Hospital (fictional example data)', heading(), ''];
   L.push('Needs a decision today:');
   decisions().forEach(function (d, i) { L.push((i + 1) + '. ' + d.title + (d.status ? ' [' + (d.status === 'decided' ? 'decided' : 'not today') + ']' : '') + ' — ' + d.why); });
-  L.push('', 'Beds: ' + day.free + ' free at ' + SNAP + '; ' + day.waiting + ' waiting for a bed; ' + (day.partial ? 'discharges planned today ' + day.disch : 'discharges before noon ' + day.noon + ' of ' + day.disch) + '.');
+  L.push('', 'Beds: ' + day.pwh + ' patient-hours waiting for a bed; ' + day.free + ' free at ' + SNAP + '; ' + day.waiting + ' waiting for a bed; ' + (day.partial ? 'discharges planned today ' + day.disch : 'discharge timing (diagnostic, no target): ' + day.noon + ' of ' + day.disch + ' before noon') + '.');
   L.push('Emergency department: ' + day.attend + ' arrivals; median waits: triage ' + fmtMin(day.ed['ed-triage']) + ', first seen ' + fmtMin(day.ed['ed-seen']) + ', decision ' + fmtMin(day.ed['ed-decision']) + ', decision to admit to leaving ' + fmtMin(day.ed['ed-bed']) + '.');
   L.push('Equipment: ' + day.woOpen + ' open work orders, ' + day.woOver + ' overdue (oldest ' + plural(day.woOld, 'day') + ').');
   L.push('Stores: ' + day.outs.length + ' of ' + TRACERS.length + ' critical items out' + (day.outs.length ? ' (' + day.outs.join(', ') + ')' : '') + '.');
@@ -846,8 +850,9 @@ function renderReport() {
   function sec(title, kids) { r.appendChild(el('section', {}, [el('h2', { text: title })].concat(kids))); }
   sec('Needs a decision today', [el('ol', {}, decisions().map(function (d) { return el('li', {}, [el('b', { text: d.title + '. ' }), d.why + (d.status ? ' (' + (d.status === 'decided' ? 'decided' : 'not today') + ')' : '')]); }))]);
   var rows = [
+    ['Beds', 'Patient-hours waiting for a bed', day.pwh + ' h', 'pwh'],
     ['Beds', 'Free at ' + SNAP, day.free, 'free'], ['Beds', 'Waiting for a bed at ' + SNAP, day.waiting, 'waiting'],
-    ['Beds', day.partial ? 'Discharges planned today' : 'Discharges before noon', day.partial ? day.disch : day.noon + ' of ' + day.disch, 'noon'],
+    ['Beds', day.partial ? 'Discharges planned today' : 'Discharge timing (diagnostic, no target)', day.partial ? day.disch : day.noon + ' of ' + day.disch + ' before noon', 'noon'],
     ['Emergency department', 'Arrivals', day.attend, 'attend']
   ].concat(STEPS.slice(0, 4).map(function (s) { return ['Emergency department', DEFS[s.id][0], fmtMin(day.ed[s.id]), s.id]; })).concat([
     ['Equipment', 'Open work orders', day.woOpen, 'woOpen'], ['Equipment', 'Overdue work orders', day.woOver, 'woOver'],
@@ -909,7 +914,7 @@ document.getElementById('guide-on').addEventListener('change', function (e) { st
 // Read-only view for software agents (no writes): window.ospeliDailyReportDemo
 window.ospeliDailyReportDemo = Object.freeze({
   describe: function () { return 'Read-only daily flow report demo for a fictional hospital. get() returns the chosen day\'s figures; kpis() the report KPIs with definitions; suggestions() the guide\'s huddle proposals; decisions() the top 3 needing a decision; bottlenecks() where time was lost. Example data generated in the browser from seed ' + state.seed + '; nothing is sent anywhere.'; },
-  get: function () { var d = cur(); return clone({ day: state.day, label: heading(), seed: state.seed, role: state.role, beds: { freeAt0730: d.free, waitingAt0730: d.waiting, discharges: d.disch, dischargesBeforeNoon: d.partial ? null : d.noon }, emergencyDepartment: { arrivals: d.attend, medianMinutes: d.ed }, equipment: { open: d.woOpen, overdue: d.woOver, oldestOverdueDays: d.woOld }, stores: { tracerStockOuts: d.outs }, support: { waiting: d.supWait, oldestWaitingMin: d.supOld, waitedOver30: d.sup30 }, staffing: staffSummary(d), actions: actionsNow(), huddle: state.huddle, log: state.log }); },
+  get: function () { var d = cur(); return clone({ day: state.day, label: heading(), seed: state.seed, role: state.role, beds: { patientHoursWaitingForBed: d.pwh, freeAt0730: d.free, waitingAt0730: d.waiting, discharges: d.disch, dischargesBeforeNoon: d.partial ? null : d.noon }, emergencyDepartment: { arrivals: d.attend, medianMinutes: d.ed }, equipment: { open: d.woOpen, overdue: d.woOver, oldestOverdueDays: d.woOld }, stores: { tracerStockOuts: d.outs }, support: { waiting: d.supWait, oldestWaitingMin: d.supOld, waitedOver30: d.sup30 }, staffing: staffSummary(d), actions: actionsNow(), huddle: state.huddle, log: state.log }); },
   kpis: function () { var k = kpis(); return clone({ reportOnTime: Object.assign(k.reportOnTime, { definition: DEFS.k_ontime[1] }), dataCompleteness: Object.assign(k.dataCompleteness, { definition: DEFS.k_complete[1] }), actionsClosedOnTime: Object.assign(k.actionsClosedOnTime, { definition: DEFS.k_actions[1] }), numbersDefined: Object.assign(k.numbersDefined, { definition: DEFS.k_defined[1] }), source: 'local definition' }); },
   suggestions: function () { return state.guide ? suggest().map(function (s) { return { id: s.id, title: s.title, text: s.text, why: s.why, proposes: s.huddle }; }) : []; },
   decisions: function () { return clone(decisions().map(function (d) { return { id: d.id, title: d.title, reason: d.why, status: d.status, link: LINKS[d.area].href }; })); },
