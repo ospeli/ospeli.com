@@ -303,7 +303,7 @@ export const LEVEL_MIN_HISTORY_DAYS = 14; // no suggestion from less history tha
 export const FAR_MORE = 2; // "far more" means at least twice the fill-to level (example setting)
 export const GUIDE_RULES = [
   { id: 'level-check', name: 'Use runs ahead of the fill-to level',
-    basis: `Example setting, not a standard: a fixed rule. When an area's use of an item over the last ${USE_PERIOD_DAYS} days (what counts found gone) averages more in a week than its fill-to level, a new level of one week's use plus a quarter is suggested. It assumes the area is topped up about once a week and needs ${LEVEL_MIN_HISTORY_DAYS} days of history; both are set locally. A person sets the level.` },
+    basis: `Example setting, not a standard: a fixed rule. When an area's use of an item over the last ${USE_PERIOD_DAYS} days (what counts found gone) averages more in a week than its fill-to level, a new level of one week's use plus a quarter is suggested. It assumes the area is topped up about once a week and needs ${LEVEL_MIN_HISTORY_DAYS} days of history; both are set locally. It does not allow for uneven use or late deliveries. A person sets the level.` },
   { id: 'order-waiting', name: 'An order has waited at one step longer than usual',
     basis: `Example setting, not a standard: the usual longest waits set here are ${USUAL_DAYS.requested} days for approval, ${USUAL_DAYS.approved} days to be ordered, ${USUAL_DAYS.ordered} days for delivery and ${USUAL_DAYS.delivered} day to be received into stock. A person sends the reminder; at most one a day for one order at one step.` },
   { id: 'transfer', name: 'One area holds far more than another that is short',
