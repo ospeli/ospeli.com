@@ -138,6 +138,7 @@ function kpiTile(k) {
   const of = k.unit === '%' ? `${k.numerator} of ${k.denominator}` : `median of ${plural(k.denominator, 'complaint')}`;
   return h('div', { class: 'stat fb-kpi', 'data-kpi': k.id },
     h('b', { class: 'fb-kpi-value' }, val), h('span', { class: 'fb-kpi-name' }, k.name), h('span', { class: 'fb-kpi-of' }, k.denominator ? of : 'None in this period'),
+    k.dayNote ? h('span', { class: 'fb-kpi-of', 'data-test': 'day-note' }, k.dayNote) : null,
     k.leftOutText ? h('span', { class: 'fb-kpi-of', 'data-test': 'left-out' }, k.leftOutText) : null,
     h('details', { class: 'fb-def', 'data-keep': `def-${k.id}` }, h('summary', {}, 'How it is counted'),
       h('p', {}, k.definition), h('p', {}, h('b', {}, 'Leaves out: '), k.leavesOut), h('p', {}, h('b', {}, 'Source: '), k.source), h('p', {}, k.targetText)));

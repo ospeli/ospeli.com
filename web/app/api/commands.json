@@ -22795,6 +22795,10 @@
                 "unit": {
                   "type": "string"
                 },
+                "dayNote": {
+                  "type": "string",
+                  "description": "On a day-count KPI: due dates count working days, the figure counts every day."
+                },
                 "definition": {
                   "type": "string"
                 },

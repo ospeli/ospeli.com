@@ -513,7 +513,7 @@ export const COMMANDS = [
         months: { type: 'array', items: { type: 'string' } }, records: { type: 'integer' },
         totals: { type: 'object' }, byTheme: { type: 'array', items: { type: 'object' } }, themeNotGiven: { type: 'object', description: 'Cards where no theme was picked.' },
         byService: { type: 'array', items: { type: 'object' } }, ratings: { type: 'array', items: { type: 'integer' }, description: 'Card counts for faces 1 to 5.' },
-        kpis: { type: 'array', items: { type: 'object', required: ['id', 'name', 'unit', 'definition', 'source'], properties: { id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, definition: { type: 'string' }, source: { type: 'string' }, value: { type: ['number', 'null'] }, numerator: { type: ['integer', 'null'] }, denominator: { type: 'integer' } } } },
+        kpis: { type: 'array', items: { type: 'object', required: ['id', 'name', 'unit', 'definition', 'source'], properties: { id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, dayNote: { type: 'string', description: 'On a day-count KPI: due dates count working days, the figure counts every day.' }, definition: { type: 'string' }, source: { type: 'string' }, value: { type: ['number', 'null'] }, numerator: { type: ['integer', 'null'] }, denominator: { type: 'integer' } } } },
         method: { type: 'string' }, guide: { type: 'object', properties: { on: { type: 'boolean' }, rules: { type: 'array' }, leftOut: { type: 'string' } } },
         options: { type: 'object', description: 'Pick lists: services, kinds, channels, staffChannels, themes (with the card words), faces, ownerRoles, outcomes, actionKinds, dueInDays, replyChannels, settings.' },
         notFor: { type: 'string' },

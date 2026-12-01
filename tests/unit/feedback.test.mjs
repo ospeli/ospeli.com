@@ -632,3 +632,27 @@ test('the template reply is a fixed text from the picks: it names no person and 
   const c3 = L.deriveRecords(KPI_LOG, { offsetMinutes: 0 }).get('fb-00003');
   assert.match(L.replyTemplate(c3, { serviceName: 'Outpatients' }), /passed to clinical review/);
 });
+
+// #210 item 5: the day-count tiles say that due dates count working days and the figure counts every day.
+test('#210 the response time and acknowledgement time tiles say due dates count working days and the figure counts every day', async () => {
+  const { core } = await site();
+  const t = await run(core, TH, {}, 'quality-lead');
+  const note = (id) => t.kpis.find((k) => k.id === id).dayNote;
+  assert.equal(note('feedback-response-time'), 'Due dates count working days; this figure counts every day.');
+  assert.equal(note('feedback-ack-time'), 'Due dates count working days; this figure counts every day.');
+  assert.equal(note('feedback-responses-on-time'), undefined, 'a percentage of due dates met needs no such line');
+});
+
+// #210 item 6: a "Withdrawn by the person" close takes a complaint out of responses on time, so its
+// timeline line says which role recorded it, and when, so a pattern before due dates can be seen.
+test('#210 a withdrawn close shows on the timeline with the role that recorded it', async () => {
+  const { core } = await site();
+  const a = await run(core, LOG, complaint(), 'ward-nurse');
+  await run(core, UPD, { recordId: a.recordId, step: 'close', outcome: 'withdrawn' }, 'quality-lead');
+  const g = await run(core, GET, { recordId: a.recordId }, 'patient-liaison');
+  const line = g.timeline.find((x) => x.step === 'closed');
+  assert.equal(line.detail, 'Withdrawn by the person');
+  assert.equal(line.role, 'quality-lead');
+  assert.equal(line.roleName, L.roleLabel('quality-lead'));
+  assert.ok(line.at);
+});

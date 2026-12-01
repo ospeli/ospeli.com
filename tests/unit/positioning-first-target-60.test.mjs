@@ -21,6 +21,7 @@ test('#60: public pages do not name small or single-doctor clinics as the first 
 test('#60: the roadmap names group practices and polyclinics as the first target, with the approved December line', () => {
   const t = text(web('overview.html'));
   assert.match(t, /Group practices and polyclinics first, on a small site server/);
-  assert.match(t, /already in the app, for group practices and polyclinics\./);
+  // #210 item 2: the first use says what a polyclinic is, since the word means different things by country.
+  assert.match(t, /already in the app, for group practices and polyclinics \(several services under one roof\)\./);
   assert.match(t, /First pilots, starting with group practices and polyclinics\./);
 });

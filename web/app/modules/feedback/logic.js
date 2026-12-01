@@ -205,16 +205,18 @@ export function sortQueue(list, now) {
 export const replyDecidedAt = (r) => (r.repliedAt && r.repliedAt <= r.replyDueAt ? r.repliedAt : r.replyDueAt);
 const CLINICAL_RULE = 'A complaint is left out if it was with clinical review at its deciding moment: when the reply was sent, if that was by the reply due date; otherwise at the reply due date. A complaint passed to clinical review after its due date counts as late.';
 const NOT_COMPLAINTS = 'Concerns, compliments and cards are left out.';
+// Half a line on the tile itself (#210): the due dates and the figure count days differently.
+const DAY_NOTE = 'Due dates count working days; this figure counts every day.';
 export const KPIS = [
   {
-    id: 'feedback-ack-time', name: 'Acknowledgement time', unit: 'calendar days', decimals: 1,
+    id: 'feedback-ack-time', name: 'Acknowledgement time', unit: 'calendar days', decimals: 1, dayNote: DAY_NOTE,
     definition: 'Median calendar days from a complaint being received to the site acknowledging it, for complaints acknowledged in the period. Complaints with clinical review count as usual.',
     counts: 'Calendar days from received to acknowledged, for each complaint acknowledged in the period.', outOf: 'Complaints acknowledged in the period.',
     leavesOut: NOT_COMPLAINTS, source: 'local definition', target: null,
     targetText: `No target. The acknowledgement due date (${SETTINGS.ackWorkingDays} working days) is an example setting, not a standard.`,
   },
   {
-    id: 'feedback-response-time', name: 'Response time', unit: 'calendar days', decimals: 1,
+    id: 'feedback-response-time', name: 'Response time', unit: 'calendar days', decimals: 1, dayNote: DAY_NOTE,
     definition: 'Median calendar days from a complaint being received to the full reply being sent, for complaints replied to in the period.',
     counts: 'Calendar days from received to replied, for each complaint replied to in the period.', outOf: 'Complaints replied to in the period.',
     leavesOut: `${CLINICAL_RULE} ${NOT_COMPLAINTS}`, source: 'local definition', target: null,
