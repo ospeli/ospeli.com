@@ -7,7 +7,7 @@
 
 import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS,
-  placeOrNull, wardOfPlace, isSynthetic, sameMoment,
+  placeOrNull, wardOfPlace, isSynthetic, sameMoment, OUTSIDE_WARDS,
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 import {
@@ -113,7 +113,10 @@ export function taskCommands(packs = []) {
         const bed = bedOfCleanId(input.taskId);
         if (bed) return wardOfPlace(core, bed);
         const t = (await load(core)).open.get(input.taskId);
-        return t ? wardOfPlace(core, t.locationId) : null;
+        if (!t) return null;
+        // A job in a department or other place outside a ward follows the #126 rule: only an agent
+        // allowed on every ward may act on it (ospeli/ospeli#95, the to-do in agent-wards-task-destination).
+        return (await wardOfPlace(core, t.locationId)) ?? OUTSIDE_WARDS;
       },
       async snapshot(core, input) { return { seenState: input.expectedState ?? (await load(core)).open.get(input.taskId)?.state ?? null }; },
       async precheck(core, input, { actor } = {}) { const { t } = openTask(await load(core), input, actor?.role, verb); if (guard) guard(t, input); },
