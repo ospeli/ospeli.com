@@ -435,6 +435,16 @@ test('#161 the ward\'s second form is called "Other medicines request"', async (
   await context.close();
 });
 
+test('#161 the manager\'s by-ward discharge turnaround says it counts all hours (the headline counts the working day only)', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/pharmacy' });
+  await asRole(page, 'pharmacy-manager', 'summary');
+  const rows = page.locator('[data-test="by-ward"] li');
+  assert.ok(await rows.count() > 0, 'the by-ward list has rows');
+  for (const t of await rows.allTextContents()) assert.match(t, /Discharge turnaround, all hours /);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('#161 the item count is chips 1 to 6 with "More" for 7 to the cap: one tap for a usual count', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/pharmacy' });
   await asRole(page, 'ward-nurse', 'discharge');
