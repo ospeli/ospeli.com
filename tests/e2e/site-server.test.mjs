@@ -242,3 +242,30 @@ for (const width of [390, 1280]) {
     await context.close();
   });
 }
+
+// ospeli/ospeli#192 point 3, the shell line: a change reaches the server but its answer is lost on
+// the way back. The next sync finds the server made it, and the page says "Saved after all." so the
+// person does not make it a second time.
+test('a change whose answer was lost and then found saved says "Saved after all." (issue #192)', async () => {
+  await runCommand(site.core, 'ospeli_workorders_report_fault', { assetId: 'asset-a1-light-1', fault: 'Light fitting out', priority: 'urgent' }, { type: 'human', role: 'ward-nurse', via: 'console' });
+  const code = await codeFor('lost answer phone', 3);
+  const { context, page, errors } = await phone();
+  await page.goto(`${site.url}/app/`);
+  await page.waitForSelector('html[data-ready="connect"]');
+  await page.fill('[data-test="connect-code"]', code);
+  await page.locator('[data-test="connect-btn"]').tap();
+  await page.waitForSelector('html[data-ready="true"]');
+  await page.waitForSelector('[data-cmd="ospeli_workorders_start"]');
+  // The change goes through to the server; the answer never reaches the page.
+  let lost = 0;
+  await page.route('**/api/v1/commands/ospeli_workorders_start', async (route) => { lost += 1; await route.fetch(); await route.abort('failed'); });
+  const before = await site.core.eventCount();
+  await page.locator('[data-cmd="ospeli_workorders_start"]').first().tap();
+  await page.waitForFunction(() => document.querySelector('#toast').textContent === 'Saved after all.', null, { timeout: 15000 });
+  assert.equal(lost, 1);
+  assert.equal(await site.core.eventCount(), before + 1, 'the change was made once');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.site), 'connected');
+  assert.equal(await page.locator('[data-test="site-status"]').isHidden(), true, 'the connected bar is unchanged');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

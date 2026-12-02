@@ -357,6 +357,8 @@ async function bootOnSite() {
     siteStorage = connected ? `Connected. Changes are saved · ${who.device.label}` : `Not connected · ${who.device.label}`;
     const line = $('#storage-status');
     if (line) line.textContent = siteStorage;
+    // A change whose answer was lost was found saved at the server (#192 point 3): say so, so it is not made twice.
+    if (reason === 'saved-after-all') toast('Saved after all.');
   };
   link.onState(showLink);
   showLink();
