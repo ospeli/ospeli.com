@@ -741,3 +741,44 @@ test('#195: Clinic day reads "Running now" between the start and the end once an
   const c = (await run('ospeli_clinics_day_summary', { date: '2026-11-06' }, 'outpatient-manager')).clinics.find((x) => x.sessionId === 'ses-00005');
   assert.equal(c.stateName, 'Planned', 'nobody arrived yet');
 });
+
+// #185 item 9: short-notice cancellations as their own count on Clinic day, worked out from what each
+// appointment already keeps (cancel time, who cancelled), on the clinic's own date at the site's clock.
+test('#185: bookings cancelled on the clinic\'s own day before arrival are their own count, split by the site and by the patient', async () => {
+  const E = handLog();
+  // S6 general medicine, Fri 6 Nov 09:00, four 20-minute slots, nobody arrived:
+  //   09:00 cancelled by the patient Fri 07:30 at the site          -> counted (patient)
+  //   09:20 cancelled by the site Fri 00:30 at the site              -> counted (site)
+  //   09:40 cancelled by the site Fri 08:00, "Booked in error"       -> left out (nobody was coming)
+  //   10:00 cancelled by the patient Thu 23:50 at the site (Fri 03:50 UTC) -> left out: the day before, at the site
+  E.push(ev('session.planned', 'ses-00006', '2026-10-20T12:00:00.000Z', { sessionType: 'clinic', service: 'general-medicine', placeId: 'dept-outpatients', date: '2026-11-06', start: '09:00',
+    minutes: 80, slotMinutes: 20, slotTypes: ['new', 'follow-up'], runByRole: 'clinic-nurse', released: true }, 'outpatient-manager'));
+  const ids = ['09:00', '09:20', '09:40', '10:00'].map((t, i) => {
+    const id = `apt-x${i}`; const c = `pc-0002${i}`;
+    E.push(ev('code.opened', c, '2026-10-28T12:00:00.000Z', { kind: 'outpatient-referral', service: 'general-medicine', source: 'referral', placeId: 'dept-outpatients' }),
+      ev('code.stage', c, '2026-10-28T12:00:00.000Z', { stage: 'referral.accepted' }),
+      ev('appointment.booked', id, '2026-10-31T12:00:00.000Z', { sessionId: 'ses-00006', sessionType: 'clinic', slotTime: t, code: c, slotType: 'new', bookedFrom: 'referral' }));
+    return id;
+  });
+  E.push(ev('appointment.cancelled', ids[0], at('2026-11-06', '07:30'), { by: 'patient', reason: 'Patient asked to cancel' }),
+    ev('appointment.cancelled', ids[1], at('2026-11-06', '00:30'), { by: 'site', reason: 'Session cancelled or reduced' }),
+    ev('appointment.cancelled', ids[2], at('2026-11-06', '08:00'), { by: 'site', reason: 'Booked in error' }),
+    ev('appointment.cancelled', ids[3], at('2026-11-05', '23:50'), { by: 'patient', reason: 'Patient asked to cancel' }));
+  E.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
+  const logic = await import('../../web/app/modules/clinics/logic.js');
+  assert.equal(typeof logic.cancelledOnTheDay, 'function', 'a pure helper in the clinics module');
+  const d = derive(E);
+  assert.deepEqual(logic.cancelledOnTheDay(d, d.sessions.get('ses-00006')), { total: 2, bySite: 1, byPatient: 1 });
+  // Tuesday's patient cancel was on 1 Nov, before the day: not short notice.
+  assert.deepEqual(logic.cancelledOnTheDay(d, d.sessions.get('ses-00002')), { total: 0, bySite: 0, byPatient: 0 });
+  const { run } = await site(E);
+  const s = await run('ospeli_clinics_day_summary', { date: '2026-11-06' }, 'outpatient-manager');
+  out('ospeli_clinics_day_summary', s);
+  const c = s.clinics.find((x) => x.sessionId === 'ses-00006');
+  assert.deepEqual(c.cancelledOnTheDay, { total: 2, bySite: 1, byPatient: 1 });
+  assert.equal(c.cancelled, 4, 'every booking cancelled before arrival is still in the cancelled count');
+  assert.equal(s.counts.cancelledOnTheDay, 2, 'the day\'s total across its clinics');
+  const short = await run('ospeli_clinics_day_summary', { date: '2026-11-06', format: 'short' }, 'outpatient-manager');
+  assert.deepEqual(short.clinics.find((x) => x.sessionId === 'ses-00006').cancelledOnTheDay, { total: 2, bySite: 1, byPatient: 1 });
+  assert.match(JSON.stringify(commandByName('ospeli_clinics_day_summary').output), /cancelledOnTheDay/, 'the schema says what the count is');
+});

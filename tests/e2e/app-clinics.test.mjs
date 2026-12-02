@@ -699,3 +699,32 @@ test('#193: a late arrival is said as "arrived N min after the booked time" and 
     await context.close();
   }
 });
+
+// Issue #185 item 9: short-notice cancellations (on the day) as their own count on each clinic of Clinic day,
+// saying it counts cancellations by the site and by the patient, with the split.
+test('#185: Clinic day shows bookings cancelled on the day as their own count, by the site and by the patient (360, 390 and 1280 px)', async () => {
+  for (const width of [360, 390, 1280]) {
+    const { context, page, errors } = await openPage(env, { width, touch: width < 500, clock: CLOCK, path: '#/clinics' });
+    await asRole(page, 'outpatient-manager', 'summary');
+    const s0 = await run(page, 'ospeli_clinics_day_summary', {}, 'outpatient-manager');
+    const c0 = s0.clinics.find((c) => c.state !== 'cancelled' && c.open.some((a) => a.state === 'booked'));
+    assert.ok(c0, 'a clinic today with a booking still to come');
+    const a = c0.open.find((x) => x.state === 'booked');
+    const done = await run(page, 'ospeli_slots_cancel', { appointmentId: a.appointmentId, by: 'patient', reason: 'Patient asked to cancel', expectedState: 'booked' }, 'booking-clerk');
+    assert.ok(!done.error, JSON.stringify(done));
+    const c1 = (await run(page, 'ospeli_clinics_day_summary', {}, 'outpatient-manager')).clinics.find((c) => c.sessionId === c0.sessionId);
+    assert.deepEqual(c1.cancelledOnTheDay, { ...c0.cancelledOnTheDay, total: c0.cancelledOnTheDay.total + 1, byPatient: c0.cancelledOnTheDay.byPatient + 1 }, 'one more, by the patient');
+    await asRole(page, 'outpatient-manager', 'referrals');
+    await asRole(page, 'outpatient-manager', 'summary');
+    const el = page.locator(`[data-session="${c0.sessionId}"] [data-test="cancelled-on-day"]`);
+    const line = (await el.textContent()).replace(/\s+/g, ' ');
+    const o = c1.cancelledOnTheDay;
+    assert.ok(line.startsWith(`Cancelled on the day: ${o.total} (by the site ${o.bySite}, by the patient ${o.byPatient}).`), line);
+    assert.match(line, /by the site or by the patient, before the patient arrived/);
+    const px = await el.evaluate((x) => parseFloat(getComputedStyle(x).fontSize));
+    assert.ok(px >= 15, `text ${px} px`);
+    assert.equal(await noSideways(page), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

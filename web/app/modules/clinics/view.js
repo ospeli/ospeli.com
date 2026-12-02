@@ -616,15 +616,21 @@ function summaryScreen(ctx) {
       c.corrections ? `${c.corrections} ${c.corrections === 1 ? 'step' : 'steps'} undone as marked by mistake.` : null].filter(Boolean);
     const open = c.state === 'planned' || c.state === 'reduced';
     const usedOf = [c.missed ? `missed ${c.missed}` : null, c.leftBeforeSeen ? `left before being seen ${c.leftBeforeSeen}` : null].filter(Boolean);
+    // #185: short-notice cancellations, their own count: on the clinic's own day, before arrival, by the site and by the patient.
+    const od = c.cancelledOnTheDay || { total: 0, bySite: 0, byPatient: 0 };
+    const onDay = h('p', { class: 'cl-hint', 'data-test': 'cancelled-on-day' }, h('b', {}, `Cancelled on the day: ${od.total}`),
+      od.total ? ` (by the site ${od.bySite}, by the patient ${od.byPatient})` : '',
+      '. Bookings cancelled on the clinic\'s own date, by the site or by the patient, before the patient arrived; bookings made in error are left out.');
     return h('li', { class: `card cl-day st-${c.state}`, 'data-session': c.sessionId, 'data-service': c.service, 'data-state': c.state },
       h('div', { class: 'cl-day-head' }, h('h3', {}, c.name), h('span', { class: `chip cl-sst st-${c.state}` }, c.stateName)),
       h('p', { class: 'cl-hint' }, `${c.start} to ${c.end}${c.reason ? ` · ${c.state === 'cancelled' ? 'Cancelled' : 'Reduced'}: ${c.reason}` : ''}`),
-      c.state === 'cancelled' ? null : [
+      c.state === 'cancelled' ? (od.total ? onDay : null) : [
         // The figures add up: used + empty = offered.
         h('dl', { class: 'cl-figs', 'data-test': 'day-figures' },
           [['Used', c.used], ['Empty', c.empty], ['Offered', c.capacity]].map(([k, v]) => h('div', { 'data-fig': k.toLowerCase() }, h('dt', {}, k), h('dd', {}, String(v ?? 0))))),
         h('p', { class: 'cl-sum', 'data-test': 'day-sum' }, `Used ${c.used}${usedOf.length ? ` (of which ${usedOf.join(', ')})` : ''} + empty ${c.empty} = ${c.capacity} offered${c.templateSlots !== c.capacity ? ` (${c.templateSlots} in the template, reduced)` : ' (as in the template)'}.`),
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
+        onDay,
         h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${fmtWait(c.counts.longestWaitMinutes)}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
         h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, endWords ? ` ${endWords}` : ''),
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
