@@ -492,10 +492,19 @@ export async function startServer({
       const earlier = deviceAnswers.get(tag);
       if (earlier) return { answer: earlier.answer, replayed: true };
       const answer = await carryOut();
-      deviceAnswers.set(tag, { at: now, answer });
+      deviceAnswers.set(tag, { at: now, answer, key: sha(`${d.id}|${idem}`) });
       while (deviceAnswers.size > DEVICE_REPLAY_MAX) deviceAnswers.delete(deviceAnswers.keys().next().value);
       return { answer, replayed: false };
     });
+  };
+  // Was this device's change with this key carried out? Asked by the sync after a lost answer
+  // (#192 point 3), so the app can say "Saved after all". Only this device's own keys: another
+  // device's key, or one this server forgot (ten minutes, a restart), is "unknown", never "saved".
+  const keyAnswered = (d, idem) => {
+    const key = sha(`${d.id}|${idem}`);
+    const now = Date.parse(core.now());
+    for (const v of deviceAnswers.values()) if (v.key === key && now - v.at <= DEVICE_REPLAY_MS) return true;
+    return false;
   };
 
   // Calls from a connected device: a person in the device's role, via "app".
@@ -542,7 +551,11 @@ export async function startServer({
       }
       if (path === '/api/v1/sync') {
         if (req.method !== 'GET') return fail(res, 'invalid-input', 'sync takes GET.', 'Send a GET request.');
-        return send(res, 200, await syncAnswer(new URL(req.url, 'http://site').searchParams));
+        const query = new URL(req.url, 'http://site').searchParams;
+        const unsure = query.get('unsure');
+        if (unsure !== null && !IDEMPOTENCY_KEY.test(unsure)) throw badBody('unsure must be 8 to 128 letters, digits, dots, dashes, underscores or colons.');
+        const answer = await syncAnswer(query);
+        return send(res, 200, unsure === null ? answer : { ...answer, unsure: keyAnswered(d, unsure) ? 'saved' : 'unknown' });
       }
       if (req.method !== 'POST') return fail(res, 'invalid-input', 'Commands take POST.', 'Send POST with a JSON body like { "input": { } }.');
       if (!sameOrigin(req)) {
