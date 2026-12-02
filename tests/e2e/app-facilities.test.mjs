@@ -220,22 +220,27 @@ test('guide suggestions and an agent\'s proposal wait for a person; the guide ca
   await asRole(page, 'facilities-manager');
   assert.ok(await page.locator('[data-test="suggestion"]').count() >= 1);
   assert.equal(await page.locator('[data-test="suggestion"] button').count(), 0, 'a suggestion has no button that changes anything');
-  // An agent proposes a reading: nothing changes until the manager accepts.
+  // An agent cannot record a reading: a person looked at the gauge (#214). Refused, no card.
   await cmd(page, 'ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true } }, 'coo');
   await cmd(page, 'ospeli_agents_add', { name: 'fac-bot', role: 'estates-tech', wards: ['ward-a1'], days: 30 }, 'coo');
-  const n = await page.evaluate(() => window.ospeli.core.eventCount());
-  const p = await page.evaluate(async () => {
+  const asBot = (name, input) => page.evaluate(async ([name, input]) => {
     const { runCommand } = await import('/app/core/commands.js');
-    return runCommand(window.ospeli.core, 'ospeli_facilities_check_record', { checkKind: 'fuel-level', assetId: 'asset-generator-1', levelPct: 90 }, { type: 'agent', role: 'estates-tech', agent: 'fac-bot' });
-  });
+    try { return await runCommand(window.ospeli.core, name, input, { type: 'agent', role: 'estates-tech', agent: 'fac-bot' }); } catch (e) { return { refused: e.code, message: e.message }; }
+  }, [name, input]);
+  const n = await page.evaluate(() => window.ospeli.core.eventCount());
+  const r = await asBot('ospeli_facilities_check_record', { checkKind: 'fuel-level', assetId: 'asset-generator-1', levelPct: 90 });
+  assert.equal(r.refused, 'forbidden');
+  assert.match(r.message, /People only/);
+  // An agent proposes an outage: nothing changes until the manager accepts.
+  const p = await asBot('ospeli_facilities_outage_start', { utility: 'water', placeId: 'bld-main-a', cause: 'not-known' });
   assert.equal(p.status, 'proposed');
   await page.waitForSelector('[data-test="proposals"] [data-proposal]');
-  assert.match(await page.locator('[data-test="proposals"]').textContent(), /Record a fuel level: Standby generator 1, 90%/);
+  assert.equal(await page.locator('[data-test="proposals"] [data-proposal]').count(), 1, 'only the outage waits; the reading was never queued');
+  assert.match(await page.locator('[data-test="proposals"]').textContent(), /Record an outage: Water/);
   assert.equal(await page.evaluate(() => window.ospeli.core.eventCount()), n, 'nothing changed');
-  assert.ok((await overview(page)).guide.suggestions.some((s) => s.rule === 'low-level'));
   await page.locator('[data-test="proposals"] [data-cmd="ospeli_proposals_accept"]').click();
   await page.waitForFunction(() => !document.querySelector('[data-test="proposals"] [data-proposal]'));
-  assert.ok(!(await overview(page)).guide.suggestions.some((s) => s.rule === 'low-level'), 'the accepted reading clears the low-fuel suggestion');
+  assert.ok((await overview(page)).attention.openOutages.some((o) => o.utility === 'water' && o.placeId === 'bld-main-a'), 'the accepted outage is open');
   // The switch.
   const before = await overview(page);
   await page.click('[data-test="guide-switch"]');

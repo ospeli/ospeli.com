@@ -524,8 +524,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_transfers_vehicle_check',
-    summary: 'Record a vehicle\'s daily check: every item on the example check list marked pass or fail (picks only). A failed item shows as a guide suggestion to take the vehicle out of service and to report a fault; nothing else happens by itself. The list is an example set, set locally, not a standard. An agent\'s call becomes a proposal for a person.',
-    kind: 'write', roles: ['fleet-supervisor', 'driver'], approval: true,
+    summary: 'Record a vehicle\'s daily check: every item on the example check list marked pass or fail (picks only). A failed item shows as a guide suggestion to take the vehicle out of service and to report a fault; nothing else happens by itself. The list is an example set, set locally, not a standard. People only: a daily check is something a person looked at, at the vehicle, so an agent\'s call is refused and nothing is queued.',
+    kind: 'write', roles: ['fleet-supervisor', 'driver'], approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['vehicleId'], properties: { vehicleId: VEHICLE,
       passed: { type: 'array', maxItems: CHECK_ITEMS.length, items: { type: 'string', enum: CHECK_ITEMS.map((x) => x.id) }, description: `Items that passed. Every item is in passed or failed: ${CHECK_ITEMS.map((x) => x.id).join(', ')}.` },
       failed: { type: 'array', maxItems: CHECK_ITEMS.length, items: { type: 'string', enum: CHECK_ITEMS.map((x) => x.id) }, description: 'Items that failed.' } } },
