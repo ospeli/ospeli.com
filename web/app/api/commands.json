@@ -26720,9 +26720,17 @@
                   "type": "integer",
                   "description": "On-time pickup: booked journeys delayed or cancelled for the requester's reason."
                 },
+                "transportSide": {
+                  "type": "integer",
+                  "description": "On-time pickup: booked journeys due with a transport reason (delayed or cancelled before the vehicle arrived)."
+                },
+                "transportOnTime": {
+                  "type": "integer",
+                  "description": "On-time pickup: booked journeys delayed for a transport reason whose vehicle still arrived on time; counted as on time, shown beside the figure."
+                },
                 "figures": {
                   "type": "array",
-                  "description": "On-time pickup only: two figures side by side. all-due: on time out of all booked journeys due. leaving-out-requester: on time leaving out requester-side reasons (the same as value). Each carries leftOut, the number with a requester's reason.",
+                  "description": "On-time pickup only: two figures side by side. all-due: on time out of all booked journeys due. leaving-out-requester: on time leaving out requester-side reasons (the same as value). Each carries leftOut, the number with a requester's reason, and transportOnTime, the number delayed for a transport reason that still arrived on time.",
                   "items": {
                     "type": "object",
                     "required": [

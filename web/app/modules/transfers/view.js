@@ -335,7 +335,8 @@ function kpiSection(d, ids = null) {
       h('p', { class: 'trf-kpi-name' }, k.name),
       k.figures ? h('div', { class: 'trf-figures', 'data-test': 'on-time-figures' }, k.figures.map((f) => h('div', { class: 'trf-figure', 'data-figure': f.id },
         h('p', { class: 'trf-figure-name' }, f.name), h('p', { class: 'trf-kpi-value' }, fmtKpi({ ...f, unit: k.unit })),
-        h('p', { class: 'meta' }, `${f.numerator ?? 0} of ${f.denominator ?? 0} on time; ${f.leftOut} with a requester's reason, ${f.id === 'all-due' ? 'counted here' : 'left out'}`))))
+        h('p', { class: 'meta' }, `${f.numerator ?? 0} of ${f.denominator ?? 0} on time; ${f.leftOut} with a requester's reason, ${f.id === 'all-due' ? 'counted here' : 'left out'}`),
+        f.transportOnTime ? h('p', { class: 'meta', 'data-test': 'transport-on-time' }, `${f.transportOnTime} delayed for a transport reason, arrived on time`) : null)))
         : [h('p', { class: 'trf-kpi-value' }, fmtKpi(k)), h('p', { class: 'meta' }, sub(k))],
       k.breakdown?.filter((b) => b.n).length ? h('ul', { class: 'trf-breakdown' }, k.breakdown.filter((b) => b.n).map((b) => h('li', {}, `${b.name}: ${fmtKpi({ ...b, unit: k.unit })} (${b.n})`))) : null,
       h('details', { class: 'trf-def' }, h('summary', {}, 'How it is counted'),

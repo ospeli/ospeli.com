@@ -533,3 +533,30 @@ for (const width of [360, 1280]) {
     await context.close();
   });
 }
+
+// ospeli/ospeli#215: on time is decided from the arrival time alone. On the example data at
+// Tue 1 Dec 09:40 UTC, a journey marked delayed "No vehicle free" whose vehicle then arrived 16 min
+// before the booked time is on time, and the count of such journeys is shown beside both figures,
+// with the same numbers the agent-readable board gives.
+for (const width of [360, 390, 1280]) {
+  test(`#215 on-time pickup at ${width} px: a journey delayed for a transport reason that arrived on time is counted on time and shown beside both figures`, async () => {
+    const { context, page, errors } = await openPage(env, { width, touch: width < 500, clock: '2026-12-01T09:40:00Z', path: '#/transfers' });
+    await asRole(page, 'transport-coordinator', 'board');
+    const k = (await board(page)).kpis.find((x) => x.id === 'on-time-pickup');
+    assert.ok(k.transportOnTime >= 1, `the example data has a journey delayed for a transport reason that arrived on time: ${k.transportOnTime}`);
+    const tile = page.locator('[data-kpi="on-time-pickup"]');
+    await tile.locator('[data-test="on-time-figures"]').waitFor();
+    for (const f of k.figures) {
+      assert.equal(f.transportOnTime, k.transportOnTime);
+      const fig = tile.locator(`[data-figure="${f.id}"]`);
+      assert.match(await fig.textContent(), new RegExp(`${f.numerator} of ${f.denominator} on time`));
+      const line = fig.locator('[data-test="transport-on-time"]');
+      assert.equal((await line.textContent()).trim(), `${k.transportOnTime} delayed for a transport reason, arrived on time`);
+      assert.ok(await line.isVisible());
+      assert.ok(parseFloat(await line.evaluate((el) => getComputedStyle(el).fontSize)) >= 15, 'text at least 15 px');
+    }
+    assert.ok(await noSideways(page) <= 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

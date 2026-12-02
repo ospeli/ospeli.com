@@ -299,13 +299,15 @@ export function transferWait(transfers, { since, until }) {
 // 2. On-time pickup: booked journeys whose vehicle arrived at pickup no later than the window after
 // their booked time / booked journeys due (booked time) in the period. Arrival is the transport
 // service's part; departure also waits on the patient and the ward. Left out: a journey delayed or
-// cancelled for a requester's reason, and one not yet arrived whose window has not closed. Counted
-// as not on time: delayed or cancelled for a transport reason, arrived late, or not arrived when
-// its window closed. allDue is the same count with nothing left out for a reason (ospeli/ospeli#152):
-// a journey with a requester's reason is on time there only if its vehicle arrived within the window,
+// cancelled for a requester's reason, and one not yet arrived whose window has not closed. On time
+// is decided from the arrival time alone (ospeli/ospeli#215): a journey delayed for a transport
+// reason whose vehicle still arrived within the window is on time, and is counted beside the figure
+// (transportOnTime). Counted as not on time: arrived late, not arrived when its window closed, or
+// delayed or cancelled for a transport reason with no arrival. allDue is the same count with
+// nothing left out for a reason (ospeli/ospeli#152): a journey with a requester's reason is on time there only if its vehicle arrived within the window,
 // so the service being measured cannot move that figure by picking a reason.
 export function onTimePickup(transfers, { since, until, windowMinutes = ON_TIME_WINDOW }) {
-  let on = 0; let due = 0; let leftOut = 0; let pending = 0; let transportSide = 0;
+  let on = 0; let due = 0; let leftOut = 0; let pending = 0; let transportSide = 0; let transportOnTime = 0;
   let allOn = 0; let allDue = 0; let allPending = 0;
   for (const t of transfers.values()) {
     if (t.needed !== 'booked' || !inPeriod(t.bookedFor, since, until)) continue;
@@ -322,13 +324,15 @@ export function onTimePickup(transfers, { since, until, windowMinutes = ON_TIME_
       if (arrived && Date.parse(arrived) <= closes) { allDue += 1; allOn += 1; } else if (arrived || Date.parse(until) >= closes) allDue += 1; else allPending += 1;
       continue;
     }
-    if (reasons.some((r) => REASON[r]?.side === 'transport')) { due += 1; transportSide += 1; continue; }
-    if (arrived && Date.parse(arrived) <= closes) { due += 1; on += 1; continue; }
+    const transport = reasons.some((r) => REASON[r]?.side === 'transport');
+    if (transport) transportSide += 1;
+    if (arrived && Date.parse(arrived) <= closes) { due += 1; on += 1; if (transport) transportOnTime += 1; continue; }
+    if (transport) { due += 1; continue; }
     if (arrived || Date.parse(until) >= closes) { due += 1; continue; }
     pending += 1;
   }
   allOn += on; allDue += due; allPending += pending;
-  return { value: due ? (100 * on) / due : null, numerator: on, denominator: due, n: due, leftOut, pending, transportSide,
+  return { value: due ? (100 * on) / due : null, numerator: on, denominator: due, n: due, leftOut, pending, transportSide, transportOnTime,
     allDue: { value: allDue ? (100 * allOn) / allDue : null, numerator: allOn, denominator: allDue, pending: allPending, requesterReason: leftOut } };
 }
 
