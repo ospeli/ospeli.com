@@ -421,7 +421,7 @@ test('two visitors leave the same card 3 seconds apart: both arrive; a double ta
 test('the liaison officer passes a complaint to clinical review (with a yes) and back; it keeps its place and its acknowledgement date', async () => {
   const { context, page, errors } = await open(390, 'patient-liaison', { path: '#/feedback/queue' });
   await page.waitForSelector('[data-test="queue-list"] [data-record]');
-  // A record whose reply is not yet due, so clinical review pauses its reply.
+  // A record whose reply is not yet due. The mark does not stop its reply clock (#221).
   const id = await page.locator('[data-test="queue-list"] .fb-row:not(.is-clinical):not(.is-over)').first().getAttribute('data-record');
   await page.locator(`[data-record="${id}"]`).tap();
   await page.waitForSelector('[data-test="record"]');
@@ -429,11 +429,12 @@ test('the liaison officer passes a complaint to clinical review (with a yes) and
   assert.equal(await page.evaluate((r) => window.ospeli.core.events({ subject: r, type: 'feedback.clinical-review' }).then((x) => x.length), id), 0, 'nothing until yes');
   await page.locator('[data-test="confirm-yes"]').tap();
   await page.waitForSelector('[data-test="record"][data-clinical="true"]');
-  assert.match(await page.locator('[data-test="clinical-note"]').textContent(), /acknowledgement is timed as usual; the reply is not called overdue here/);
-  assert.match(await page.locator('[data-test="due"]').textContent(), /Acknowledge by .*Reply by .* · waiting on clinical review \(not called overdue here\)/);
+  assert.match(await page.locator('[data-test="clinical-note"]').textContent(), /Both due dates stay as they were: the reply clock does not stop for clinical review\./);
+  assert.match(await page.locator('[data-test="due"]').textContent(), /Acknowledge by .*Reply by .* · not yet · with clinical review/);
   await page.locator('.fb-tabs a[data-tab="queue"]').tap();
   await page.waitForSelector(`[data-record="${id}"]`);
-  assert.match(await page.locator(`[data-record="${id}"] .fb-row-due`).textContent(), /Waiting on clinical review · reply due/);
+  assert.match(await page.locator(`[data-record="${id}"] .fb-row-due`).textContent(), /^With clinical review · reply due/);
+  assert.match(await page.locator(`[data-record="${id}"] [data-test="clinical-days"]`).textContent(), /^Marked today · received (today|\d+ days? ago)$/);
   // Back from clinical review, by the same roles.
   await page.locator(`[data-record="${id}"]`).tap();
   await page.waitForSelector('[data-test="record"][data-clinical="true"]');

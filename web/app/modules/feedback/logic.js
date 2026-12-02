@@ -153,15 +153,13 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
 export const isTimed = (r) => !!KINDS[r.kind]?.timed;
 export const isOpen = (r) => isTimed(r) && r.stage !== 'closed';
 
-// The reply waits on clinical review only if the record went there before its reply was due. A reply
-// already late when the record was passed stays late, on screen as in the KPIs.
-export const replyPaused = (r) => r.clinical && !!r.clinicalAt && r.clinicalAt <= r.replyDueAt;
 // Was the record with clinical review at this moment?
 export const withClinicalAt = (r, iso) => r.clinicalPeriods.some((p) => p.from <= iso && (!p.to || p.to > iso));
 
 // Where a record stands against its due dates at `now`. Clinical review does not take a complaint
-// out of the complaints process: the acknowledgement is timed as usual. Only the reply waits: while
-// the record is with clinical review its reply is not called overdue here and the guide does not chase it.
+// out of the complaints process, and the reply clock never stops for it (ospeli/ospeli#221, decision
+// record 2 Dec): a record marked for clinical review and past its reply due date is late, and the
+// guide chases it like any other.
 export function timing(r, now, settings = SETTINGS) {
   if (!isTimed(r)) return { timed: false, overdue: false, ackOverdue: false, replyOverdue: false, dueSoon: false, daysToReplyDue: null, ackLate: false, replyLate: false };
   const ackLate = r.acknowledgedAt ? r.acknowledgedAt > r.ackDueAt : now > r.ackDueAt;
@@ -170,11 +168,11 @@ export function timing(r, now, settings = SETTINGS) {
   const toDue = days(now, r.replyDueAt);
   const waitingReply = open && !r.repliedAt && r.outcome !== 'withdrawn';
   const ackOverdue = open && !r.acknowledgedAt && now > r.ackDueAt;
-  const replyOverdue = waitingReply && !replyPaused(r) && now > r.replyDueAt;
+  const replyOverdue = waitingReply && now > r.replyDueAt;
   const overdue = ackOverdue || replyOverdue;
   return {
     timed: true, overdue, ackOverdue, replyOverdue, ackLate, replyLate,
-    dueSoon: waitingReply && !replyPaused(r) && !overdue && toDue <= settings.remindDaysBefore,
+    dueSoon: waitingReply && !overdue && toDue <= settings.remindDaysBefore,
     daysToReplyDue: waitingReply ? round1(toDue) : null,
   };
 }
@@ -198,12 +196,13 @@ export function sortQueue(list, now) {
 // For a median, numerator is null and denominator is how many complaints the median is of.
 // leftOut counts what the definition leaves out, by reason, so the screen can say it beside the number.
 //
-// Clinical review and the reply measures: a complaint is left out of response time and responses on
-// time only if it was with clinical review at its deciding moment: when the reply was sent, if that
-// was by the reply due date; otherwise at the reply due date. So a complaint passed to clinical review
-// after its due date had passed still counts as late, and nothing changes in a past period.
+// Clinical review and the reply measures (ospeli/ospeli#221, decision record 2 Dec): every complaint
+// counts in both reply measures, marked for clinical review or not. A second figure beside each leaves
+// out the complaints that were with clinical review at their deciding moment (when the reply was sent,
+// if that was by the reply due date; otherwise at the reply due date), and says how many, so the mark's
+// effect is in sight but never replaces the headline. Nothing changes in a past period.
 export const replyDecidedAt = (r) => (r.repliedAt && r.repliedAt <= r.replyDueAt ? r.repliedAt : r.replyDueAt);
-const CLINICAL_RULE = 'A complaint is left out if it was with clinical review at its deciding moment: when the reply was sent, if that was by the reply due date; otherwise at the reply due date. A complaint passed to clinical review after its due date counts as late.';
+const CLINICAL_RULE = 'Complaints marked as passed to clinical review count like every other complaint: the reply clock does not stop for clinical review. A second figure beside it leaves out the complaints that were with clinical review at their deciding moment (when the reply was sent, if that was by the reply due date; otherwise at the reply due date) and says how many; never quote one figure without the other.';
 const NOT_COMPLAINTS = 'Concerns, compliments and cards are left out.';
 // Half a line on the tile itself (#210): the due dates and the figure count days differently.
 const DAY_NOTE = 'Due dates count working days; this figure counts every day.';
@@ -217,16 +216,16 @@ export const KPIS = [
   },
   {
     id: 'feedback-response-time', name: 'Response time', unit: 'calendar days', decimals: 1, dayNote: DAY_NOTE,
-    definition: 'Median calendar days from a complaint being received to the full reply being sent, for complaints replied to in the period.',
+    definition: `Median calendar days from a complaint being received to the full reply being sent, for complaints replied to in the period. ${CLINICAL_RULE}`,
     counts: 'Calendar days from received to replied, for each complaint replied to in the period.', outOf: 'Complaints replied to in the period.',
-    leavesOut: `${CLINICAL_RULE} ${NOT_COMPLAINTS}`, source: 'local definition', target: null,
+    leavesOut: NOT_COMPLAINTS, source: 'local definition', target: null,
     targetText: `No target. The reply due date (${SETTINGS.replyWorkingDays} working days) is an example setting, not a standard.`,
   },
   {
     id: 'feedback-responses-on-time', name: 'Responses on time', unit: '%', decimals: 0,
-    definition: 'Complaints replied to by their reply due date, out of complaints whose reply fell due in the period (up to now).',
+    definition: `Complaints replied to by their reply due date, out of complaints whose reply fell due in the period (up to now). ${CLINICAL_RULE}`,
     counts: 'Complaints replied to on or before the reply due date.', outOf: 'Complaints whose reply due date is in the period and has passed.',
-    leavesOut: `${CLINICAL_RULE} Complaints withdrawn before a reply are left out. ${NOT_COMPLAINTS}`, source: 'local definition', target: null,
+    leavesOut: `Complaints withdrawn before a reply. ${NOT_COMPLAINTS}`, source: 'local definition', target: null,
     targetText: `No target. The due date (${SETTINGS.replyWorkingDays} working days) is an example setting, not a standard.`,
   },
   {
@@ -249,18 +248,22 @@ export function kpiAckTime(events, { since, until, offsetMinutes } = {}) {
 }
 export function kpiResponseTime(events, { since, until, offsetMinutes } = {}) {
   const replied = complaints(events, { offsetMinutes }).filter((r) => inPeriod(r.repliedAt, since, until));
-  const xs = replied.filter((r) => !atClinical(r)).map((r) => days(r.receivedAt, r.repliedAt));
-  return { value: round1(median(xs)), numerator: null, denominator: xs.length, leftOut: { clinical: replied.length - xs.length } };
+  const took = (list) => list.map((r) => days(r.receivedAt, r.repliedAt));
+  const rest = replied.filter((r) => !atClinical(r));
+  return { value: round1(median(took(replied))), numerator: null, denominator: replied.length, leftOut: {},
+    withoutClinical: { marked: replied.length - rest.length, value: round1(median(took(rest))), numerator: null, denominator: rest.length } };
 }
 const upTo = (until, now) => (until && now ? (until < now ? until : now) : until || now);
 export function kpiResponsesOnTime(events, { since, until, now, offsetMinutes } = {}) {
   const end = upTo(until, now);
   const fell = complaints(events, { offsetMinutes }).filter((r) => inPeriod(r.replyDueAt, since, end));
   const withdrawn = fell.filter((r) => r.outcome === 'withdrawn' && !r.repliedAt);
-  const clinical = fell.filter((r) => !withdrawn.includes(r) && atClinical(r));
-  const due = fell.filter((r) => !withdrawn.includes(r) && !clinical.includes(r));
-  const ok = due.filter((r) => r.repliedAt && r.repliedAt <= r.replyDueAt).length;
-  return { value: due.length ? Math.round((100 * ok) / due.length) : null, numerator: ok, denominator: due.length, leftOut: { clinical: clinical.length, withdrawn: withdrawn.length } };
+  const due = fell.filter((r) => !withdrawn.includes(r));
+  const onTime = (list) => list.filter((r) => r.repliedAt && r.repliedAt <= r.replyDueAt).length;
+  const share = (list) => (list.length ? Math.round((100 * onTime(list)) / list.length) : null);
+  const rest = due.filter((r) => !atClinical(r));
+  return { value: share(due), numerator: onTime(due), denominator: due.length, leftOut: { withdrawn: withdrawn.length },
+    withoutClinical: { marked: due.length - rest.length, value: share(rest), numerator: onTime(rest), denominator: rest.length } };
 }
 export function kpiActionsClosed(events, { since, until, now, offsetMinutes } = {}) {
   const end = upTo(until, now);
@@ -275,6 +278,14 @@ export function leftOutText(leftOut = {}) {
   if (leftOut.withdrawn) parts.push(`${leftOut.withdrawn} withdrawn before a reply`);
   const n = (leftOut.clinical || 0) + (leftOut.withdrawn || 0);
   return n ? `${n} left out: ${parts.join('; ')}` : null;
+}
+// The second figure beside a reply measure (ospeli/ospeli#221): the same measure without the
+// complaints marked for clinical review, and how many. null when none was marked.
+export function withoutClinicalText(k) {
+  const w = k.withoutClinical;
+  if (!w || !w.marked) return null;
+  const v = w.value == null ? 'none left' : k.unit === '%' ? `${w.value}% (${w.numerator} of ${w.denominator})` : `${w.value} ${k.unit} (median of ${w.denominator})`;
+  return `Without the ${w.marked} marked for clinical review: ${v}`;
 }
 export const KPI_FUNCTIONS = {
   'feedback-ack-time': kpiAckTime, 'feedback-response-time': kpiResponseTime,
@@ -330,7 +341,7 @@ export function themesBoard(records, { since, until, offsetMinutes = 0 } = {}) {
 export const GUIDE_RULES = [
   {
     id: 'reply-due-soon',
-    words: `A complaint or concern is within ${SETTINGS.remindDaysBefore} days of its reply due date, or past it, and no reply is recorded: shown to the owner role and the patient relations lead. Not while it waits on clinical review (passed before its reply was due).`,
+    words: `A complaint or concern is within ${SETTINGS.remindDaysBefore} days of its reply due date, or past it, and no reply is recorded: shown to the owner role and the patient relations lead. A complaint or concern marked for clinical review is chased the same way: the reply clock does not stop for it.`,
     basis: `Fixed rule. The ${SETTINGS.remindDaysBefore} days and the due dates are example settings, not a standard.`,
   },
   {
@@ -344,7 +355,7 @@ export const GUIDE_LEFT_OUT = 'Not in this version: a "theme higher than usual" 
 export function guideReplyDue(records, now, settings = SETTINGS) {
   const out = [];
   for (const r of records) {
-    if (!isOpen(r) || replyPaused(r) || r.repliedAt || r.outcome === 'withdrawn') continue;
+    if (!isOpen(r) || r.repliedAt || r.outcome === 'withdrawn') continue;
     const left = days(now, r.replyDueAt);
     if (left > settings.remindDaysBefore) continue;
     const d = Math.abs(Math.round(left));

@@ -244,7 +244,7 @@ test('a compliment or card is shared, not timed; made-up and badly formed ids ar
   await assert.rejects(run(core, UPD, { recordId: k.recordId, step: 'share' }, 'receptionist'), code('forbidden'));
 });
 
-test('clinical review does not take a complaint out of the process: acknowledgement stays timed, the reply is not called overdue, it keeps its place', async () => {
+test('clinical review does not take a complaint out of the process: both due dates stay timed and the reply clock does not stop (#221)', async () => {
   const { core, c } = await site();
   const a = await run(core, LOG, complaint({ clinical: true, serviceId: 'ward-a3' }), 'receptionist'); // a receptionist may tick it at logging
   const b = await run(core, LOG, complaint({ theme: 'communication', serviceId: 'ward-a3' }), 'patient-liaison');
@@ -255,25 +255,25 @@ test('clinical review does not take a complaint out of the process: acknowledgem
   assert.equal(ra.clinical, true);
   assert.equal(ra.overdue, true, 'acknowledgement is overdue even while with clinical review');
   assert.ok(ra.clinicalSince);
-  // Acknowledged; thirty days on, B's reply is overdue, A's reply is not called overdue and keeps its place by due date.
+  // Acknowledged; thirty days on, both replies are overdue: the mark does not stop A's reply clock (#221).
   await run(core, UPD, { recordId: a.recordId, step: 'acknowledge', channel: 'letter' }, 'patient-liaison');
   await run(core, UPD, { recordId: b.recordId, step: 'acknowledge', channel: 'letter' }, 'patient-liaison');
   c.add(25 * 864e5);
   q = await run(core, Q, { view: 'open', serviceId: 'ward-a3', limit: 500 }, 'patient-liaison');
   ra = q.records.find((r) => r.id === a.recordId); const rb = q.records.find((r) => r.id === b.recordId);
-  assert.equal(ra.overdue, false);
+  assert.equal(ra.overdue, true, 'marked for clinical review and past its reply due date: overdue (#221)');
   assert.equal(rb.overdue, true);
   assert.ok(ra.daysToReplyDue < 0, 'its reply due date is still shown');
   const notOver = q.records.filter((r) => !r.overdue);
   assert.deepEqual(notOver.map((r) => r.daysToReplyDue ?? Infinity), [...notOver.map((r) => r.daysToReplyDue ?? Infinity)].sort((x, y) => x - y), 'by due date, clinical or not');
-  assert.ok(!q.suggestions.some((s) => s.recordId === a.recordId), 'the guide does not chase it');
+  assert.ok(q.suggestions.some((s) => s.recordId === a.recordId), 'the guide chases it like any other (#221)');
   assert.ok(q.suggestions.some((s) => s.recordId === b.recordId));
   const g = await run(core, GET, { recordId: a.recordId }, 'patient-liaison');
   assert.equal(g.due.clinical, true);
-  assert.match(g.due.note, /acknowledgement is timed as usual/);
+  assert.match(g.due.note, /the reply clock does not stop for clinical review/);
 });
 
-test('a reply already late when the record is passed to clinical review stays late in the queue and on the record', async () => {
+test('a record passed to clinical review before or after its reply was due is late in the queue and on the record once past due (#221)', async () => {
   const { core, c } = await site();
   const late = await run(core, LOG, complaint({ serviceId: 'ward-b2', theme: 'access' }), 'patient-liaison');
   const early = await run(core, LOG, complaint({ serviceId: 'ward-b2', theme: 'food' }), 'patient-liaison');
@@ -286,13 +286,13 @@ test('a reply already late when the record is passed to clinical review stays la
   const q = await run(core, Q, { serviceId: 'ward-b2', limit: 500 }, 'patient-liaison');
   assert.equal(q.counts.overdue, before, 'the overdue count does not drop when a late record is passed');
   const rl = q.records.find((r) => r.id === late.recordId); const re = q.records.find((r) => r.id === early.recordId);
-  assert.deepEqual([rl.clinical, rl.replyPaused, rl.overdue], [true, false, true]);
-  assert.deepEqual([re.clinical, re.replyPaused, re.overdue], [true, true, false]);
+  assert.deepEqual([rl.clinical, rl.overdue], [true, true]);
+  assert.deepEqual([re.clinical, re.overdue], [true, true], 'passed before its reply was due, and still late once past it (#221)');
   assert.ok(q.suggestions.some((s) => s.recordId === late.recordId), 'still chased: it was already late');
-  assert.ok(!q.suggestions.some((s) => s.recordId === early.recordId));
+  assert.ok(q.suggestions.some((s) => s.recordId === early.recordId), 'chased too: the reply clock does not stop (#221)');
   const g = await run(core, GET, { recordId: late.recordId }, 'patient-liaison');
-  assert.deepEqual([g.due.replyLate, g.due.replyPaused], [true, false]);
-  assert.match(g.due.note, /already late when it was passed, so it is still shown as late/);
+  assert.equal(g.due.replyLate, true);
+  assert.match(g.due.note, /the reply clock does not stop for clinical review/);
 });
 
 test('after logging, only the liaison officer or the quality lead pass a record to clinical review, and they can take it back', async () => {
@@ -376,7 +376,7 @@ test('guide rule 1 flags replies due within 3 days to the owner role and the lia
   assert.ok(liaison.suggestions.length >= 2);
   for (const s of liaison.suggestions) {
     const r = liaison.records.find((x) => x.id === s.recordId);
-    assert.ok(r && !r.clinical && r.stage !== 'replied' && r.daysToReplyDue <= 3, s.id);
+    assert.ok(r && r.stage !== 'replied' && r.daysToReplyDue <= 3, s.id); // marked for clinical review or not (#221)
     assert.equal(s.rule, 'reply-due-soon');
     assert.match(s.why, /example settings, not a standard/);
   }
@@ -450,15 +450,15 @@ test('the reads that return typed notes are marked freeText; the themes board re
 });
 
 // ---- KPIs, hand-checked. Site local time = UTC here (offset 0). Due dates: 2 and 10 working days.
-// Clinical review rule: a complaint is left out of response time and responses on time only if it
-// was with clinical review at its deciding moment (when the reply was sent, if by the due date;
-// otherwise at the reply due date). Acknowledgement time counts every complaint.
+// Clinical review rule (#221, decision record 2 Dec): every complaint counts in every measure. Beside
+// the two reply measures, a second figure leaves out the complaints that were with clinical review at
+// their deciding moment (when the reply was sent, if by the due date; otherwise at the reply due date).
 //  A fb-00001: received Mon 2 Nov 10:00, acknowledged Tue 3 Nov 10:00 (1.0 day), replied Tue 10 Nov 10:00 (8.0 days).
 //    Reply due Mon 16 Nov 10:00: on time. Action due 17 Nov, closed 15 Nov: on time.
 //  B fb-00002: received Wed 4 Nov 09:00, acknowledged Sat 7 Nov 09:00 (3.0 days), replied Fri 20 Nov 09:00
 //    (16.0 days; due Wed 18 Nov: late). Action due 25 Nov, not closed: late.
 //  C fb-00003: received Mon 9 Nov 12:00, with clinical review from 12:05 and never back, acknowledged 18:00 (0.25 days).
-//    No reply; reply due Mon 23 Nov 12:00, with clinical review then: left out of on time.
+//    No reply; reply due Mon 23 Nov 12:00: late. With clinical review then: out of the second figure only.
 //  D fb-00004: received Fri 13 Nov 08:00, acknowledged Mon 16 Nov 08:00 (3.0 days), no reply; due Fri 27 Nov 08:00 (passed: late).
 //  E fb-00005: a concern: left out of KPIs 1 to 3.
 //  F fb-00006: received Tue 3 Nov, withdrawn 5 Nov with no reply: left out of on time (withdrawn).
@@ -467,11 +467,12 @@ test('the reads that return typed notes are marked freeText; the themes board re
 //  H fb-00008: received Tue 3 Nov 08:00, acknowledged Wed 4 Nov 08:00 (1.0 day), with clinical review 5 to 8 Nov and back,
 //    replied Thu 12 Nov 08:00 (9.0 days; due Tue 17 Nov 08:00: on time). Not with clinical review at its reply: it counts.
 //  I fb-00009: received Thu 5 Nov 10:00, acknowledged 16:00 (0.25 days), with clinical review from Fri 6 Nov,
-//    replied Thu 12 Nov 10:00 (by its due date, 19 Nov) while with clinical review: left out of both reply measures.
+//    replied Thu 12 Nov 10:00 (7.0 days; by its due date, 19 Nov) while with clinical review: out of the second figures only.
 // Period 1 to 30 Nov, now 30 Nov 12:00.
 //  Acknowledgement time: 1, 3, 0.25, 3, 1, 0.25 -> sorted 0.25, 0.25, 1, 1, 3, 3 -> median 1.0 day (6 complaints).
-//  Response time: A 8, B 16, H 9 (I left out) -> median 9.0 days (3 complaints, 1 left out).
-//  Responses on time: A, B, D, G, H fell due and count; on time A and H = 2 of 5 = 40%. Left out: C and I (clinical), F (withdrawn).
+//  Response time: A 8, B 16, H 9, I 7 -> median 8.5 days (4 complaints). Without I (1 marked): 9.0 days (3).
+//  Responses on time: A, B, C, D, G, H, I fell due; on time A, H and I = 3 of 7 = 43%. Left out: F (withdrawn).
+//    Without C and I (2 marked): A and H of A, B, D, G, H = 2 of 5 = 40%.
 //  Actions closed on time: A's on time, B's late = 1 of 2 = 50%.
 const E = (type, subject, at, data = null, actorRole = 'patient-liaison') => ({ type, subject, at, data, actorRole });
 const logged = (id, kind, at, extra = {}) => E(L.EVENT.logged, id, at, { kind, channel: 'letter', serviceId: 'dept-outpatients', theme: 'waiting', rating: null, note: null, ownerRole: 'patient-liaison', receivedAt: at, ...extra });
@@ -519,40 +520,38 @@ test('KPIs from a hand-built event log match the numbers worked out by hand, wit
   assert.equal(recs.get('fb-00009').replyDueAt, '2026-11-19T10:00:00.000Z');
   assert.deepEqual(recs.get('fb-00008').clinicalPeriods, [{ from: '2026-11-05T09:00:00.000Z', to: '2026-11-08T09:00:00.000Z' }]);
   assert.deepEqual(L.kpiAckTime(KPI_LOG, PERIOD), { value: 1, numerator: null, denominator: 6, leftOut: {} });
-  assert.deepEqual(L.kpiResponseTime(KPI_LOG, PERIOD), { value: 9, numerator: null, denominator: 3, leftOut: { clinical: 1 } });
-  assert.deepEqual(L.kpiResponsesOnTime(KPI_LOG, PERIOD), { value: 40, numerator: 2, denominator: 5, leftOut: { clinical: 2, withdrawn: 1 } });
+  assert.deepEqual(L.kpiResponseTime(KPI_LOG, PERIOD), { value: 8.5, numerator: null, denominator: 4, leftOut: {}, withoutClinical: { marked: 1, value: 9, numerator: null, denominator: 3 } });
+  assert.deepEqual(L.kpiResponsesOnTime(KPI_LOG, PERIOD), { value: 43, numerator: 3, denominator: 7, leftOut: { withdrawn: 1 }, withoutClinical: { marked: 2, value: 40, numerator: 2, denominator: 5 } });
   assert.deepEqual(L.kpiActionsClosed(KPI_LOG, PERIOD), { value: 50, numerator: 1, denominator: 2, leftOut: {} });
   assert.equal(L.leftOutText({ clinical: 2, withdrawn: 1 }), '3 left out: 2 with clinical review; 1 withdrawn before a reply');
   assert.equal(L.leftOutText({ clinical: 0 }), null);
   // No change to a past period: G was passed to clinical review after its due date. Measured on
   // 17 Nov (before it was passed) and on 30 Nov (after), G counts as late both times.
   const early = L.kpiResponsesOnTime(KPI_LOG, { ...PERIOD, until: '2026-11-17T00:00:00.000Z' });
-  assert.deepEqual(early, { value: 50, numerator: 1, denominator: 2, leftOut: { clinical: 0, withdrawn: 0 } }, 'up to 17 Nov: A on time, G late');
+  assert.deepEqual(early, { value: 50, numerator: 1, denominator: 2, leftOut: { withdrawn: 0 }, withoutClinical: { marked: 0, value: 50, numerator: 1, denominator: 2 } }, 'up to 17 Nov: A on time, G late');
   const later = L.kpiResponsesOnTime(KPI_LOG.filter((e) => !(e.subject === 'fb-00007' && e.type === L.EVENT.clinical)), PERIOD);
-  assert.deepEqual([later.numerator, later.denominator], [2, 5], 'passing G after its due date changed nothing');
+  assert.deepEqual([later.numerator, later.denominator, later.withoutClinical.marked], [3, 7, 2], 'passing G after its due date changed nothing');
   // A period with nothing in it gives no number, not zero.
   assert.deepEqual(L.kpiAckTime(KPI_LOG, { ...PERIOD, since: '2026-10-01T00:00:00.000Z', until: '2026-11-01T00:00:00.000Z' }).value, null);
   // Timing at the end of the period.
   assert.equal(L.timing(recs.get('fb-00004'), PERIOD.now).overdue, true);
-  assert.equal(L.timing(recs.get('fb-00003'), PERIOD.now).overdue, false, 'C: acknowledged, and its reply is not called overdue while with clinical review');
-  // G was passed to clinical review after its reply was already late: it stays late on screen too.
-  assert.equal(L.replyPaused(recs.get('fb-00007')), false);
-  assert.equal(L.replyPaused(recs.get('fb-00003')), true, 'C went to clinical review before its reply was due');
+  assert.equal(L.timing(recs.get('fb-00003'), PERIOD.now).overdue, true, 'C: marked for clinical review before its reply was due, and overdue once past it (#221)');
+  assert.equal('replyPaused' in L, false, 'there is no pause (#221)');
   assert.deepEqual([L.timing(recs.get('fb-00007'), PERIOD.now).ackOverdue, L.timing(recs.get('fb-00007'), PERIOD.now).replyOverdue], [true, true], 'G: acknowledgement and reply both still overdue');
   const g = L.guideReplyDue([...recs.values()], '2026-11-25T08:00:00.000Z');
   // G (due 16 Nov 09:00, passed to clinical review after that) and E (a concern, due 16 Nov 11:00) are both
-  // 9 days late, G a little more; D is 2 days from its due date. A, B, H and I are replied, C waits on
-  // clinical review (passed before its due date), F is closed.
-  assert.deepEqual(g.map((x) => x.recordId), ['fb-00007', 'fb-00005', 'fb-00004']);
-  assert.deepEqual(g.map((x) => x.title), ['FB-00007: reply 9 days late', 'FB-00005: reply 9 days late', 'FB-00004: reply due in 2 days']);
+  // 9 days late, G a little more; C (with clinical review, due 23 Nov 12:00) is 2 days late and chased
+  // like any other (#221); D is 2 days from its due date. A, B, H and I are replied, F is closed.
+  assert.deepEqual(g.map((x) => x.recordId), ['fb-00007', 'fb-00005', 'fb-00003', 'fb-00004']);
+  assert.deepEqual(g.map((x) => x.title), ['FB-00007: reply 9 days late', 'FB-00005: reply 9 days late', 'FB-00003: reply 2 days late', 'FB-00004: reply due in 2 days']);
   for (const k of L.KPIS) {
     assert.equal(k.source, 'local definition');
     assert.ok(k.leavesOut && k.definition && k.targetText);
     assert.equal(k.target, null, 'no target without a source');
   }
   assert.equal(L.KPIS[0].unit, 'calendar days');
-  assert.match(L.KPIS[1].leavesOut, /deciding moment/);
-  assert.match(L.KPIS[2].leavesOut, /passed to clinical review after its due date counts as late/);
+  assert.match(L.KPIS[1].definition, /deciding moment/);
+  assert.match(L.KPIS[2].definition, /the reply clock does not stop for clinical review/);
 });
 
 test('the same KPIs through the commands: people do the steps on screen, the themes board gives the hand-checked numbers', async () => {
@@ -584,14 +583,15 @@ test('the same KPIs through the commands: people do the steps on screen, the the
   const t = await run(core, TH, { month: '2026-11' }, 'quality-lead');
   const by = Object.fromEntries(t.kpis.map((k) => [k.id, [k.value, k.numerator, k.denominator]]));
   // Acknowledgement counts every complaint: A 1.0, B 3.0, C2 0.25, D 3.0 -> median 2.0. Response: A 8.0, B 16.0 -> 12.0.
-  // On time (local time does not move any due date across the period edges): A of A, B, D = 33%; C2 was
-  // with clinical review at its due date (23 Nov), so it is left out and said so.
+  // On time (local time does not move any due date across the period edges): A of A, B, C2, D = 25%. C2 was
+  // with clinical review at its due date (23 Nov): it counts (#221), and the figure without it is beside.
   // Actions: A's (due 17 Nov) on time; B's (due 27 Nov) not closed = 1 of 2.
   assert.deepEqual(by, {
     'feedback-ack-time': [2, null, 4], 'feedback-response-time': [12, null, 2],
-    'feedback-responses-on-time': [33, 1, 3], 'feedback-actions-closed': [50, 1, 2],
+    'feedback-responses-on-time': [25, 1, 4], 'feedback-actions-closed': [50, 1, 2],
   });
-  assert.equal(t.kpis.find((k) => k.id === 'feedback-responses-on-time').leftOutText, '2 left out: 1 with clinical review; 1 withdrawn before a reply');
+  assert.equal(t.kpis.find((k) => k.id === 'feedback-responses-on-time').leftOutText, '1 left out: 1 withdrawn before a reply');
+  assert.equal(t.kpis.find((k) => k.id === 'feedback-responses-on-time').withoutClinicalText, 'Without the 1 marked for clinical review: 33% (1 of 3)');
   // The board counts: 5 complaints (A, B, C, D, F), 1 concern, 1 compliment, 2 cards (1 good, 1 poor).
   assert.deepEqual([t.totals.complaints, t.totals.concerns, t.totals.compliments, t.totals.cards, t.totals.cardsGood, t.totals.cardsPoor], [5, 1, 1, 2, 1, 1]);
   assert.deepEqual(t.ratings, [1, 0, 0, 0, 1]);
@@ -605,7 +605,7 @@ test('the same KPIs through the commands: people do the steps on screen, the the
   const evs = await core.events();
   const since = '2026-11-01T04:00:00.000Z'; const until = '2026-12-01T04:00:00.000Z';
   assert.deepEqual(L.kpiAckTime(evs, { since, until, offsetMinutes: -240 }).value, 2);
-  assert.deepEqual(L.kpiResponsesOnTime(evs, { since, until, now: core.now(), offsetMinutes: -240 }), { value: 33, numerator: 1, denominator: 3, leftOut: { clinical: 1, withdrawn: 1 } });
+  assert.deepEqual(L.kpiResponsesOnTime(evs, { since, until, now: core.now(), offsetMinutes: -240 }), { value: 25, numerator: 1, denominator: 4, leftOut: { withdrawn: 1 }, withoutClinical: { marked: 1, value: 33, numerator: 1, denominator: 3 } });
 });
 
 test('a device with an older example hospital (no feedback history) gives honest empty answers', async () => {

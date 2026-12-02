@@ -3965,24 +3965,24 @@
    },
    {
     "name": "Response time",
-    "definition": "Median calendar days from a complaint being received to the full reply being sent, for complaints replied to in the period.",
+    "definition": "Median calendar days from a complaint being received to the full reply being sent, for complaints replied to in the period. Complaints marked as passed to clinical review count like every other complaint: the reply clock does not stop for clinical review. A second figure beside it leaves out the complaints that were with clinical review at their deciding moment (when the reply was sent, if that was by the reply due date; otherwise at the reply due date) and says how many; never quote one figure without the other.",
     "kind": "time",
     "numerator": "Calendar days from received to replied, for each complaint replied to in the period.",
     "denominator": "Complaints replied to in the period.",
     "startEvent": "Complaint received",
     "endEvent": "Full reply sent",
     "statistic": "Median, in calendar days",
-    "exclusions": "A complaint is left out if it was with clinical review at its deciding moment: when the reply was sent, if that was by the reply due date; otherwise at the reply due date. A complaint passed to clinical review after its due date counts as late. Concerns, compliments and cards are left out.",
+    "exclusions": "Concerns, compliments and cards are left out.",
     "source": "Editable default (no published standard found)"
    },
    {
     "name": "Responses on time",
-    "definition": "Complaints replied to by their reply due date, out of complaints whose reply fell due in the period (up to now).",
+    "definition": "Complaints replied to by their reply due date, out of complaints whose reply fell due in the period (up to now). Complaints marked as passed to clinical review count like every other complaint: the reply clock does not stop for clinical review. A second figure beside it leaves out the complaints that were with clinical review at their deciding moment (when the reply was sent, if that was by the reply due date; otherwise at the reply due date) and says how many; never quote one figure without the other.",
     "kind": "ratio",
     "numerator": "Complaints replied to on or before the reply due date.",
     "denominator": "Complaints whose reply due date is in the period and has passed.",
     "statistic": "Share (%), per period",
-    "exclusions": "A complaint is left out if it was with clinical review at its deciding moment: when the reply was sent, if that was by the reply due date; otherwise at the reply due date. A complaint passed to clinical review after its due date counts as late. Complaints withdrawn before a reply are left out. Concerns, compliments and cards are left out.",
+    "exclusions": "Complaints withdrawn before a reply. Concerns, compliments and cards are left out.",
     "source": "Editable default (no published standard found)"
    },
    {

@@ -140,6 +140,7 @@ function kpiTile(k) {
     h('b', { class: 'fb-kpi-value' }, val), h('span', { class: 'fb-kpi-name' }, k.name), h('span', { class: 'fb-kpi-of' }, k.denominator ? of : 'None in this period'),
     k.dayNote ? h('span', { class: 'fb-kpi-of', 'data-test': 'day-note' }, k.dayNote) : null,
     k.leftOutText ? h('span', { class: 'fb-kpi-of', 'data-test': 'left-out' }, k.leftOutText) : null,
+    k.withoutClinicalText ? h('span', { class: 'fb-kpi-of', 'data-test': 'without-clinical' }, k.withoutClinicalText) : null,
     h('details', { class: 'fb-def', 'data-keep': `def-${k.id}` }, h('summary', {}, 'How it is counted'),
       h('p', {}, k.definition), h('p', {}, h('b', {}, 'Leaves out: '), k.leavesOut), h('p', {}, h('b', {}, 'Source: '), k.source), h('p', {}, k.targetText)));
 }
@@ -421,13 +422,16 @@ function feedbackCard(ctx, opt, serviceOf) {
 const QUEUE_EMPTY = {
   open: 'All clear: no complaint or concern is open.',
   overdue: 'Nothing is overdue: every open complaint and concern is within its due date.',
-  clinical: 'Nothing is waiting on clinical review.',
+  clinical: 'No open complaint or concern is marked as passed to clinical review.',
   closed: 'No complaint or concern has been closed yet.',
   compliments: 'No compliment or feedback card is recorded yet.',
 };
 const VIEWS = [['mine', 'Mine'], ['open', 'All open'], ['overdue', 'Overdue'], ['clinical', 'Clinical review'], ['closed', 'Closed'], ['compliments', 'Compliments and cards']];
 function dueText(r) {
-  if (r.replyPaused && r.stage !== 'closed' && !r.repliedAt) return `${r.overdue ? 'Not acknowledged in time · ' : ''}Waiting on clinical review · reply due ${day(r.replyDueAt)}`;
+  // Marked for clinical review: the reply clock does not stop (ospeli/ospeli#221), so a late one says so.
+  if (r.clinical && r.stage !== 'closed' && !r.repliedAt && r.daysToReplyDue != null) {
+    return r.daysToReplyDue < 0 ? `Late · with clinical review · reply was due ${day(r.replyDueAt)}` : `With clinical review · reply due ${day(r.replyDueAt)}`;
+  }
   if (r.kind === 'compliment' || r.kind === 'card') return r.sharedAt ? 'Shared with the service' : 'Recorded';
   if (r.stage === 'closed') return `Closed ${day(r.closedAt || r.receivedAt)}`;
   if (r.stage === 'replied') return `Replied ${day(r.repliedAt)}`;
@@ -436,13 +440,15 @@ function dueText(r) {
   if (r.overdue && r.stage === 'received' && r.daysToReplyDue >= 0) return `Not acknowledged in time · reply due in ${plural(d, 'day')}`;
   return r.daysToReplyDue < 0 ? `Reply ${d === 0 ? 'less than a day' : plural(d, 'day')} late` : `Reply due in ${d === 0 ? 'less than a day' : plural(d, 'day')}`;
 }
+const daysAgo = (n) => (n === 0 ? 'today' : `${plural(n, 'day')} ago`);
 function recordRow(r) {
   const cls = r.overdue ? 'fb-row is-over' : r.dueSoon ? 'fb-row is-soon' : r.clinical ? 'fb-row is-clinical' : 'fb-row';
   return h('li', {}, h('a', { class: cls, href: `#/feedback/record/${r.id}`, 'data-record': r.id, 'data-cmd': C.get },
     h('span', { class: 'fb-row-top' }, h('b', {}, `${ref(r.id)} · ${r.kindName}`), h('span', { class: `chip fb-st-${r.stage}` }, r.stageName)),
     h('span', { class: 'fb-row-what' }, `${r.serviceName}${r.themeName ? ` · ${r.themeName.replace(/ \(.*\)$/, '')}` : ''}`),
     h('span', { class: 'fb-row-owner' }, r.ownerText ? `Owner: ${r.ownerText}` : `Received ${day(r.receivedAt)}`),
-    h('span', { class: 'fb-row-due' }, dueText(r))));
+    h('span', { class: 'fb-row-due' }, dueText(r)),
+    r.clinicalDays != null ? h('span', { class: 'fb-row-owner', 'data-test': 'clinical-days' }, `Marked ${daysAgo(r.clinicalDays)} · received ${daysAgo(r.receivedDays)}`) : null));
 }
 
 async function queueScreen(box, ctx, { opt }) {
@@ -474,12 +480,13 @@ async function queueScreen(box, ctx, { opt }) {
     }, id === 'mine' ? `For ${mineWho} (${q.counts.mine})` : label)));
     const c = q.counts;
     setKids(counts, 'Whole site: ', h('b', { 'data-test': 'count-open' }, c.open), ' open · ', h('b', { 'data-test': 'count-overdue' }, c.overdue), ' overdue · ',
-      h('b', {}, c.dueSoon), ' due soon · ', h('b', {}, c.clinicalReview), ' at clinical review');
+      h('b', {}, c.dueSoon), ' due soon · ', h('b', {}, c.clinicalReview), ' at clinical review',
+      c.clinicalOldestDays != null ? h('span', { 'data-test': 'clinical-oldest' }, ` (longest marked ${daysAgo(c.clinicalOldestDays)})`) : null);
     setKids(list, q.records.length
       ? h('ul', { class: 'fb-rows' }, q.records.map(recordRow))
       : h('p', { class: 'fb-none empty-state', 'data-test': 'queue-empty' }, ui.view === 'mine' ? `All clear: nothing open is owned by ${mineWho} now.` : QUEUE_EMPTY[ui.view]),
     q.truncated ? h('p', { class: 'meta' }, `Showing ${q.records.length} of ${q.total}.`) : null,
-    h('p', { class: 'meta fb-settings' }, `Due dates: ${q.settings} A record with clinical review keeps its acknowledgement due date; its reply is not called overdue here while it waits.`));
+    h('p', { class: 'meta fb-settings' }, `Due dates: ${q.settings} A record marked for clinical review keeps both due dates: the reply clock does not stop for clinical review.`));
     const mayGuide = can(role, C.guide);
     const sw = mayGuide ? h('button', {
       type: 'button', class: 'chip-btn guide-switch', 'data-test': 'guide-switch', 'data-cmd': C.guide, 'aria-pressed': String(q.guideOn),
@@ -565,13 +572,13 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       controls.push(step('close', replied ? 'Close' : 'Close as withdrawn', { id: 'fb-outcome', items: replied ? opt.outcomes : opt.outcomes.filter((o) => o.id === 'withdrawn'), prompt: 'Choose the outcome', missing: 'Choose the outcome', key: 'outcome', field: replied ? 'Outcome' : 'Withdrawn before a reply' }, replied));
     }
     if (next.has('set-owner')) controls.push(step('set-owner', 'Change owner', { id: 'fb-owner', items: opt.ownerRoles.filter((x) => x.id !== r.ownerRole), prompt: 'Choose a role', missing: 'Choose the new owner role', key: 'ownerRole', field: 'Owner role' }));
-    if (next.has('clinical-review')) controls.push(plain('clinical-review', 'Mark as passed to clinical review', `Mark ${ref(r.id)} as passed to clinical review? Ospeli tells no one: pass it the way your site does. Ospeli records only the mark. The acknowledgement stays timed; the reply is not called overdue while it waits.`));
-    if (next.has('clinical-return')) controls.push(plain('clinical-return', 'Back from clinical review', `Record that ${ref(r.id)} is back from clinical review? Its reply is timed again against its original due date.`));
+    if (next.has('clinical-review')) controls.push(plain('clinical-review', 'Mark as passed to clinical review', `Mark ${ref(r.id)} as passed to clinical review? Ospeli tells no one: pass it the way your site does. Ospeli records only the mark. Both due dates stay as they were: the reply clock does not stop for clinical review.`));
+    if (next.has('clinical-return')) controls.push(plain('clinical-return', 'Back from clinical review', `Record that ${ref(r.id)} is back from clinical review? No date changes: the reply was timed all along.`));
     if (next.has('share')) controls.push(plain('share', 'Mark as shared with the service'));
 
     const due = d.due;
-    const dueRow = (label, at, late, doneAt, waiting) => h('li', { class: late && !waiting ? 'is-late' : '' }, h('b', {}, `${label} by ${day(at)}`), ' · ',
-      doneAt ? (late ? 'done late' : 'done on time') : waiting ? 'waiting on clinical review (not called overdue here)' : late ? 'late' : 'not yet');
+    const dueRow = (label, at, late, doneAt, waiting) => h('li', { class: late ? 'is-late' : '' }, h('b', {}, `${label} by ${day(at)}`), ' · ',
+      doneAt ? (late ? 'done late' : 'done on time') : late ? (waiting ? 'late · with clinical review' : 'late') : waiting ? 'not yet · with clinical review' : 'not yet');
     const actions = d.actions.map((a) => h('li', { class: `fb-action${a.closedAt ? ' is-done' : a.late ? ' is-late' : ''}`, 'data-action': a.id },
       h('b', {}, a.whatName), h('span', {}, ` · ${a.ownerName} · due ${day(a.dueAt)} · ${a.closedAt ? `closed ${day(a.closedAt)}${a.late ? ' (late)' : ''}` : a.late ? 'late' : 'open'}`),
       a.note ? h('span', { class: 'fb-typed' }, a.note) : null,
@@ -601,7 +608,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       h('p', {}, h('a', { class: 'fb-back', href: '#/feedback/queue' }, '‹ Complaints queue')),
       h('section', { class: 'card' },
         h('h2', {}, `${ref(r.id)} · ${r.kindName}`, ' ', h('span', { class: `chip fb-st-${r.stage}`, 'data-test': 'stage' }, r.stageName)),
-        r.clinical ? h('p', { class: 'fb-clinical-note', 'data-test': 'clinical-note' }, `With clinical review since ${day(r.clinicalSince)}. Ospeli records only that it was passed; nothing about the care is kept here. The acknowledgement is timed as usual; ${r.replyPaused ? 'the reply is not called overdue here while it waits, and the guide does not chase it.' : 'the reply was already late when it was passed, so it is still shown as late.'}`) : null,
+        r.clinical ? h('p', { class: 'fb-clinical-note', 'data-test': 'clinical-note' }, `Marked as passed to clinical review ${daysAgo(r.clinicalDays)} (${day(r.clinicalSince)}); received ${daysAgo(r.receivedDays)}. Ospeli records only the mark; nothing about the care is kept here. Both due dates stay as they were: the reply clock does not stop for clinical review.`) : null,
         h('dl', { class: 'fb-facts' },
           row('Owner', r.ownerText), row('About', r.themeName), row('Came in by', r.channelName), row('Rating', r.ratingName),
           row('Received', fmtTime(r.receivedAt)), row('Outcome', r.outcome ? opt.outcomes.find((o) => o.id === r.outcome)?.name : null)),
@@ -614,7 +621,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       timed ? h('section', { class: 'card', 'aria-labelledby': 'fb-act-h', 'data-test': 'actions' }, h('h3', { id: 'fb-act-h' }, 'Agreed actions'),
         actions.length ? h('ul', { class: 'fb-actions' }, actions) : h('p', { class: 'meta' }, 'No action agreed yet.'), agree) : null,
       timed ? h('section', { class: 'card', 'aria-labelledby': 'fb-due-h' }, h('h3', { id: 'fb-due-h' }, 'Due dates'),
-        h('ul', { class: 'fb-due', 'data-test': 'due' }, dueRow('Acknowledge', due.ackDueAt, due.ackLate, r.acknowledgedAt, false), dueRow('Reply', due.replyDueAt, due.replyLate, r.repliedAt, r.replyPaused)),
+        h('ul', { class: 'fb-due', 'data-test': 'due' }, dueRow('Acknowledge', due.ackDueAt, due.ackLate, r.acknowledgedAt, false), dueRow('Reply', due.replyDueAt, due.replyLate, r.repliedAt, r.clinical)),
         h('p', { class: 'meta' }, due.note)) : null,
       h('section', { class: 'card', 'aria-labelledby': 'fb-tl-h' }, h('h3', { id: 'fb-tl-h' }, 'Timeline'),
         h('ol', { class: 'fb-timeline', 'data-test': 'timeline' }, d.timeline.map((x) => h('li', { 'data-step': x.step },
