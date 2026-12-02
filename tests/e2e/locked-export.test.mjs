@@ -40,7 +40,15 @@ test('a locked export: weak or mismatched passphrases save nothing; the file is 
   await status(page, '[data-test="lock-status"]', /Saved and checked/);
   const bytes = await readFile(file);
   assert.equal(bytes.subarray(0, 16).toString('latin1'), 'OSPELI-LOCKED-1\n');
-  for (const word of ['ospeli-export', 'ward-a1', 'bed.', 'entities', pass]) assert.ok(!bytes.includes(Buffer.from(word)), `"${word}" is readable in the locked file`);
+  // Words a plain export holds, each 7 bytes or more: the file is random-looking bytes, so a short
+  // word such as "bed." (4 bytes) turns up in it by chance about once in 550 runs on an 8 MB file,
+  // while a 7-byte word turns up about once in 10^10 (ospeli/ospeli#213).
+  const words = ['ospeli-export', 'ward-a1', 'bed-manager', 'entities', 'synthetic'];
+  for (const word of [...words, pass]) assert.ok(Buffer.byteLength(word) >= 7, `"${word}" is long enough not to turn up by chance`);
+  // Each word is in a plain export of the same data, so this check would catch a file left unlocked.
+  const inPlain = await page.evaluate(async (ws) => { const s = JSON.stringify(await window.ospeli.core.exportData()); return ws.filter((w) => !s.includes(w)); }, words);
+  assert.deepEqual(inPlain, [], 'every word checked is in a plain export');
+  for (const word of [...words, pass]) assert.ok(!bytes.includes(Buffer.from(word)), `"${word}" is readable in the locked file`);
   // The passphrase is not left in the page, in the trail or in the browser's storage.
   assert.equal(await page.inputValue('[data-test="lock-pass-1"]'), '');
   assert.equal(await page.inputValue('[data-test="lock-pass-2"]'), '');
