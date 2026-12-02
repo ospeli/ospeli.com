@@ -692,7 +692,8 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .next-where { font-size: 1.05rem; }
 .next-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .next-facts .chip { font-size: 1rem; padding: 2px 10px; }
-.next-facts .wo-late { flex: 1 1 200px; }
+/* On the card the lateness keeps its words on one line, with a shorter bar (ospeli/ospeli#165). */
+.next-facts .wo-late { flex: 1 1 auto; grid-template-columns: max-content 48px; justify-content: start; }
 .next-why { font-weight: 700; }
 .btn.btn-big { width: 100%; min-height: 56px; font-size: 1.15rem; font-weight: 800; justify-content: center; }
 .next-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }

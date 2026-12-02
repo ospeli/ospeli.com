@@ -215,9 +215,11 @@ export async function render(el, ctx) {
     } else {
       setKids(card,
         body('Suggested next job', h('span', { class: 'next-tag', 'data-test': 'you-decide' }, 'You decide')),
-        h('p', { class: 'next-why', 'data-test': 'next-why' }, n.reason),
+        // Start job before the reason, so it stays clear of the dock on a small phone (ospeli/ospeli#165);
+        // the reason, Pick another and the rule follow it in the same card.
         h('button', { class: 'btn btn-big', type: 'button', 'data-cmd': 'ospeli_workorders_start', 'data-k': 'main',
           onclick: () => act('ospeli_workorders_start', w, {}, () => { ui.mine = w.id; ui.view = 'auto'; ui.skip = 0; ui.closing = false; }) }, 'Start job'),
+        h('p', { class: 'next-why', 'data-test': 'next-why' }, n.reason),
         h('p', { class: 'next-more' },
           n.total > 1 ? h('button', { class: 'linkish', type: 'button', 'data-cmd': 'ospeli_workorders_next', 'data-k': 'pick', 'data-test': 'pick-another',
             onclick: async () => { ui.skip = n.position % n.total; await load(); focusCard('pick'); } }, 'Pick another') : null,
@@ -343,8 +345,8 @@ export async function render(el, ctx) {
   // data-role lets a test (and a browser agent) see which role this queue was drawn for.
   const queue = h('section', { class: 'section wo-queue', 'aria-labelledby': 'queue-h', 'data-test': 'wo-queue', 'data-role': ctx.role },
     h('h2', { id: 'queue-h' }, 'Work-order queue'),
-    counts,
-    doNext ? card : rules,
+    // The technician's card comes before the counts, so Start job stays clear of the dock (#165).
+    doNext ? [card, counts] : [counts, rules],
     h('div', { class: 'wo-controls' }, sortRow, filterRow),
     list,
     doNext ? rules : null);

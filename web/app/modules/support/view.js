@@ -185,10 +185,11 @@ function jobsScreen(ctx) {
         h('p', { class: 'sup-label', id: 'sup-next-h' }, 'Next job'),
         jobFacts(next, now, info),
         moveCheck(next),
+        // The button before its hint, so it stays clear of the dock on a small phone (ospeli/ospeli#165).
         mayDo(next) ? [
-          h('p', { class: 'sup-hint' }, `Tap ${next.startLabel} to take this job.`),
           h('button', { class: 'btn btn-big sup-main', type: 'button', 'data-task': next.id, 'data-test': 'main-action', 'data-cmd': 'ospeli_tasks_start',
             onclick: (e) => { e.currentTarget.disabled = true; take(next); } }, next.startLabel),
+          h('p', { class: 'sup-hint' }, `Tap ${next.startLabel} to take this job.`),
         ] : h('p', { class: 'meta' }, `Done by: ${roleNames(data.kinds.get(next.kind)?.doRoles || [])}`),
         h('p', { class: 'sup-pos' }, `First of ${waiting.length} ${waiting.length === 1 ? 'job' : 'jobs'}.`));
     } else {
@@ -213,10 +214,12 @@ function jobsScreen(ctx) {
     if (since < UNDO_MS) timer = setTimeout(() => tick(card), 1000);
     const after = waiting.filter((t) => t !== next);
     const others = started.filter((t) => t !== current);
+    // The job card first and the team's counts under it, so the job's button stays clear of the
+    // dock on a small phone (ospeli/ospeli#165).
     setKids(box,
+      card,
       h('p', { class: 'sup-counts', 'data-test': 'queue-counts' }, h('b', {}, c.waiting), ' waiting · ', h('b', {}, c.inProgress), ' in progress',
         c.longestWaitMinutes ? [' · longest wait ', h('b', {}, fmtWait(c.longestWaitMinutes))] : null),
-      card,
       after.length ? h('section', { class: 'sup-list', 'aria-labelledby': 'sup-after-h' }, h('h2', { id: 'sup-after-h' }, `Next in line (${after.length})`),
         current ? h('p', { class: 'meta' }, 'Finish or hand back your job to take another.') : null,
         h('ul', {}, after.map((t) => row(t, insteadOf(t))))) : null,

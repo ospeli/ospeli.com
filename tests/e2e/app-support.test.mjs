@@ -12,6 +12,13 @@ import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
 
+// The top of the dock where it floats over the foot of a phone screen (the raised Walk button
+// included); "on the first screen" means at or above it (ospeli/ospeli#165).
+const dockTop = (page) => page.evaluate(() => {
+  const dock = document.querySelector('#dock');
+  if (!dock || getComputedStyle(dock).position !== 'fixed') return innerHeight;
+  return Math.min(innerHeight, ...[dock, ...dock.querySelectorAll('*')].map((x) => x.getBoundingClientRect()).filter((b) => b.height).map((b) => b.top));
+});
 let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
@@ -106,7 +113,8 @@ test('a transport assistant opens the app on a 390 px touch screen and takes the
   assert.match(await card.textContent(), /Next job.*Specimen or item run.*Specimen.*Urgent.*to Laboratory.*Tap On my way to take this job.*First of \d+ jobs/s, 'the urgent job is first');
   const main = page.locator('[data-test="main-action"]');
   const box = await main.boundingBox();
-  assert.ok(box.y + box.height <= 844, `the job's button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
+  const dock = await dockTop(page);
+  assert.ok(box.y + box.height <= dock, `the job's button is on the first screen, above the dock (bottom at ${Math.round(box.y + box.height)} px, dock at ${Math.round(dock)} px)`);
   assert.ok(box.height >= 56, `one big button (${box.height} px)`);
   assert.equal(await main.textContent(), 'On my way');
   assert.deepEqual(await phoneProblems(page), [], 'jobs screen: phone rules');

@@ -125,7 +125,7 @@ function jobsScreen(ctx) {
     const mayCrew = can(ctx.role, 'ospeli_transfers_vehicle_crew');
     return h('section', { class: 'trf-card', 'data-test': 'pick-vehicle', 'aria-labelledby': 'trf-pick-h' },
       h('h2', { id: 'trf-pick-h', class: 'trf-label' }, 'Which vehicle are you on?'),
-      h('p', { class: 'trf-hint' }, `${b.shift.name}, until ${b.shift.endText.replace(/^today /, '')}. Tap your vehicle once; this phone keeps it until the shift ends.`),
+      h('p', { class: 'trf-hint' }, `${b.shift.name}, until ${b.shift.endText.replace(/^today /, '')}. Tap your vehicle once; this phone keeps it all shift.`),
       h('div', { class: 'trf-vpick' }, b.vehicles.map((v) => {
         const off = v.state === 'off-road';
         const n = v.assignedJobs.length + (v.currentJob ? 1 : 0);
@@ -148,31 +148,37 @@ function jobsScreen(ctx) {
     const [next, ...after] = jobs.jobs;
     const since = Date.now() - lastStepAt;
     const locked = since < LOCK_MS;
+    // On a phone the dock floats over the foot of the screen (ospeli/ospeli#165), so the first screen
+    // holds only what the next tap needs: the vehicle, any warning, and the job with its one button.
+    // The daily check reminder, the jobs after this one and "End of shift" come below it.
     const bar = h('div', { class: 'trf-vbar', 'data-test': 'my-vehicle', 'data-vehicle': v.id },
-      h('p', {}, h('b', {}, v.name), ` · ${b.shift.name.toLowerCase()} until ${b.shift.endText.replace(/^today /, '')}`),
+      h('p', {}, h('b', {}, v.name), ` · ${b.shift.name.toLowerCase()} until ${b.shift.endText.replace(/^today /, '')}`));
+    const endShift = h('div', { class: 'trf-endshift' },
       detailsBox('End of shift', 'release', 'release', h('p', { class: 'meta' }, `Release ${v.name} when your shift ends, so the board shows it has no crew.`),
         h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_transfers_vehicle_crew', 'data-test': 'release-vehicle', onclick: () => release(v) }, `Release ${v.name}`)));
     const warn = [
       v.state === 'off-road' ? h('p', { class: 'card notice trf-alert', 'data-test': 'off-road' }, `${v.name} is out of service (${v.offRoad.reasonName.toLowerCase()}). Do not use it. The coordinator will move its jobs.`) : null,
       v.checkFailing && v.state !== 'off-road' ? h('p', { class: 'card notice trf-alert', 'data-test': 'failed-check' }, `${v.name} failed its daily check: ${v.lastCheck.failed.map((x) => x.name).join('; ')}. Tell the coordinator before you drive it.`) : null,
-      !v.lastCheck?.today ? h('p', { class: 'trf-checkdue', 'data-test': 'check-due' }, h('a', { href: '#/transfers/fleet' }, 'Daily check not done today: do it now')) : null,
     ];
+    const checkDue = !v.lastCheck?.today ? h('p', { class: 'trf-checkdue', 'data-test': 'check-due' }, h('a', { href: '#/transfers/fleet' }, 'Daily check not done today: do it now')) : null;
     let card;
     if (next) {
       const s = next.nextStep;
       const underWay = next.state !== 'assigned';
       card = h('section', { class: `trf-card${underWay ? ' is-under-way' : ''}`, 'data-test': 'next-job', 'data-transfer': next.id, 'data-state': next.state, 'aria-labelledby': 'trf-next-h' },
         h('p', { class: 'trf-label', id: 'trf-next-h' }, underWay ? 'Job under way' : 'Next job'),
-        facts(next, { big: true }),
-        h('p', { class: 'trf-bay' }, next.bayMove ? 'A move to the vehicle bay is already booked with Cleaning and transport' : 'No move to the vehicle bay booked yet'),
+        // What and where first, then the one button, then the steps and what the journey needs.
+        facts(next, { big: true }).slice(0, 3),
         next.vehicleOffRoad ? null : [
-          h('ol', { class: 'trf-steps', 'data-test': 'steps' }, next.steps.map((x) => h('li', { class: x.at ? 'is-done' : x.id === s?.id ? 'is-next' : null, 'data-step': x.id },
-            h('span', {}, x.label), h('span', { class: 'trf-steptime' }, x.at ? x.clock.replace(/^today /, '') : x.id === s?.id ? 'next' : '')))),
           s ? h('button', { class: `btn btn-big trf-main ${STEP_CLASS[s.id]}`, type: 'button', 'data-test': 'main-action', 'data-cmd': 'ospeli_transfers_step', 'data-step': s.id, 'data-transfer': next.id,
             disabled: locked, 'aria-disabled': String(locked), onpointerdown: () => { pressedAt = Date.now(); },
             onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_transfers_step', { transferId: next.id, step: s.id, expectedState: next.state }, `${s.label}: ${next.id}`, { onDone: () => { lastStepAt = Date.now(); } }); } },
           stepText(s, since)) : null,
+          h('ol', { class: 'trf-steps', 'data-test': 'steps' }, next.steps.map((x) => h('li', { class: x.at ? 'is-done' : x.id === s?.id ? 'is-next' : null, 'data-step': x.id },
+            h('span', {}, x.label), h('span', { class: 'trf-steptime' }, x.at ? x.clock.replace(/^today /, '') : x.id === s?.id ? 'next' : '')))),
         ],
+        facts(next, { big: true }).slice(3),
+        h('p', { class: 'trf-bay' }, next.bayMove ? 'A move to the vehicle bay is already booked with Cleaning and transport' : 'No move to the vehicle bay booked yet'),
         h('p', { class: 'trf-pos' }, `${ORDINAL[0]} of ${jobs.total} ${jobs.total === 1 ? 'job' : 'jobs'} for ${v.name}.`));
       if (locked) timer = setTimeout(draw, 1000);
     } else {
@@ -181,9 +187,10 @@ function jobsScreen(ctx) {
         h('p', { class: 'trf-empty', 'data-test': 'jobs-empty' }, `No job for ${v.name} right now.`),
         h('p', { class: 'meta' }, `New jobs show here by themselves when the coordinator gives one to ${v.name}.${jobs.handedOverThisShift ? ` Handed over this shift: ${jobs.handedOverThisShift}.` : ''}`));
     }
-    setKids(box, bar, warn, card,
+    setKids(box, bar, warn, card, checkDue,
       after.length ? h('section', { class: 'trf-list', 'aria-labelledby': 'trf-after-h' }, h('h2', { id: 'trf-after-h' }, `Next in line (${after.length})`),
-        h('ul', {}, after.map((t) => h('li', { class: 'trf-row', 'data-transfer': t.id }, h('div', { class: 'trf-row-text' }, facts(t)))))) : null);
+        h('ul', {}, after.map((t) => h('li', { class: 'trf-row', 'data-transfer': t.id }, h('div', { class: 'trf-row-text' }, facts(t)))))) : null,
+      endShift);
   }
   const stepText = (s, since) => (since < LOCK_MS ? `${s.label} (wait ${Math.ceil((LOCK_MS - since) / 1000)} s)` : s.label);
   // A press on the step button holds the redraw until the finger lifts, then the screen is drawn

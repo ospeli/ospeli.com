@@ -242,9 +242,10 @@ async function quickScreen(box, ctx, { opt }) {
   const card = feedbackCard(ctx, opt, () => cardSvc.value);
   const handover = h('section', { class: 'card fb-handover', 'aria-labelledby': 'fb-ho-h', 'data-test': 'handover' },
     h('h2', { id: 'fb-ho-h' }, 'Feedback card for a patient or visitor'),
-    h('p', { class: 'fb-hint' }, 'Five faces, one pick and an optional short note. No name is asked for. Under a minute.'),
     h('div', { class: 'fb-field' }, h('label', { for: 'fb-card-service' }, 'Card for which service'), cardSvc),
+    // The button before the hint, so it stays clear of the dock on a small phone (ospeli/ospeli#165).
     h('button', { class: 'btn fb-big', type: 'button', 'data-test': 'hand-over', onclick: () => card.open() }, 'Hand over for a feedback card'),
+    h('p', { class: 'fb-hint' }, 'Five faces, one pick and an optional short note. No name is asked for. Under a minute.'),
     h('p', { class: 'fb-hint' }, NOT_A_LOCK));
   const nums = h('section', { class: 'card fb-numbers', 'aria-labelledby': 'fb-num-h', 'data-test': 'svc-numbers' });
   async function numbers() {

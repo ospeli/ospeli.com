@@ -51,8 +51,9 @@
 .mod-transfers .btn.trf-main.s-arrive { background: #fff; border: 3px solid var(--navy); color: var(--navy); }
 .mod-transfers .btn.trf-main.s-hand { background: var(--mango); border-color: var(--mango); color: var(--navy); border-radius: 999px; }
 .mod-transfers .btn.trf-main:disabled { background: #E4E4E4; border-color: #B8B8B8; color: #4A5968; border-style: dashed; cursor: default; }
-.mod-transfers .trf-vpick { display: grid; gap: 10px; }
-.mod-transfers .btn.trf-vbtn { min-height: 72px; width: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; text-align: left; padding: 10px 16px; }
+/* The vehicle pick: three vehicles fit above the dock on a 360 by 640 phone (ospeli/ospeli#165). */
+.mod-transfers .trf-vpick { display: grid; gap: 8px; }
+.mod-transfers .btn.trf-vbtn { min-height: 60px; width: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; text-align: left; padding: 6px 16px; line-height: 1.25; }
 .mod-transfers .trf-vname { font-size: 1.25rem; font-weight: 800; }
 .mod-transfers .trf-vsub { font-size: .9375rem; font-weight: 600; }
 .mod-transfers .btn.trf-vbtn.is-off { background: #F2F2F2; color: #4A5968; border-style: dashed; }

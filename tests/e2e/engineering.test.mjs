@@ -4,6 +4,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
 
+// The top of the dock where it floats over the foot of a phone screen (the raised Walk button
+// included); "on the first screen" means at or above it (ospeli/ospeli#165).
+const dockTop = (page) => page.evaluate(() => {
+  const dock = document.querySelector('#dock');
+  if (!dock || getComputedStyle(dock).position !== 'fixed') return innerHeight;
+  return Math.min(innerHeight, ...[dock, ...dock.querySelectorAll('*')].map((x) => x.getBoundingClientRect()).filter((b) => b.height).map((b) => b.top));
+});
 let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
@@ -323,7 +330,8 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'nothing was scrolled');
   const start = card.locator('[data-cmd="ospeli_workorders_start"]');
   const box = await start.boundingBox();
-  assert.ok(box.y + box.height <= 780, `Start job ends at ${Math.round(box.y + box.height)} px, inside the first 780 px`);
+  const dock = await dockTop(page);
+  assert.ok(box.y + box.height <= dock, `Start job ends at ${Math.round(box.y + box.height)} px, above the dock (${Math.round(dock)} px)`);
   assert.ok(box.height >= 44 && box.width >= 200, `a big button: ${Math.round(box.width)} x ${Math.round(box.height)}`);
   assert.equal(await start.textContent(), 'Start job');
   assert.equal(await card.getAttribute('data-job'), want.id);

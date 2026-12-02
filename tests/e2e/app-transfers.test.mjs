@@ -36,6 +36,13 @@ async function openFromNow(page, role) {
   await cards.nth(at).tap();
 }
 
+// The top of the dock where it floats over the foot of a phone screen (the raised Walk button
+// included); "on the first screen" means at or above it (ospeli/ospeli#165).
+const dockTop = (page) => page.evaluate(() => {
+  const dock = document.querySelector('#dock');
+  if (!dock || getComputedStyle(dock).position !== 'fixed') return innerHeight;
+  return Math.min(innerHeight, ...[dock, ...dock.querySelectorAll('*')].map((x) => x.getBoundingClientRect()).filter((b) => b.height).map((b) => b.top));
+});
 const CLOCK = '2026-11-10T14:00:00Z'; // 10:00 at the example site: the day shift
 // Playwright's waitForFunction does not wait for an async check, so a check that reads the store polls from here.
 async function until(check, what) {
@@ -121,7 +128,8 @@ test('the driver\'s first five minutes on a 390 px touch screen: picks a vehicle
   assert.match(await card.textContent(), /Next job.*Discharge.*As soon as possible.*From .*To Home.*Arrived at pickup/s);
   const main = page.locator('[data-test="main-action"]');
   const box = await main.boundingBox();
-  assert.ok(box.y + box.height <= 844, `the job's button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
+  const dock = await dockTop(page);
+  assert.ok(box.y + box.height <= dock, `the job's button is on the first screen, above the dock (bottom at ${Math.round(box.y + box.height)} px, dock at ${Math.round(dock)} px)`);
   assert.ok(box.height >= 56, `one big button (${box.height} px)`);
   assert.deepEqual(await phoneProblems(page), [], 'my jobs: phone rules');
   assert.equal(await page.locator('[data-kpi], [data-test="guide"]').count(), 0, 'no measures or guide on the driver\'s screen');
