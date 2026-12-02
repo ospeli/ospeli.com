@@ -367,6 +367,18 @@
   ],
   "kpis": [
    {
+    "name": "Patient-hours waiting for a bed",
+    "definition": "decision to admit in the emergency department → arrival in a ward bed, hours added up over patients, counting those still waiting up to the end of the period",
+    "kind": "time",
+    "numerator": "Total hours from the decision to admit in the emergency department (ED) to the patient arriving in a ward bed, for patients admitted in the period, plus patients still waiting at the end of the period, counted up to then. The 90th percentile of single waits and the number still waiting are shown beside it, and the number waiting longer than a local threshold once a site sets one.",
+    "denominator": "None (a total). The number of patients counted is shown beside it.",
+    "startEvent": "Decision to admit (emergency department)",
+    "endEvent": "Arrived in a ward bed",
+    "statistic": "Total hours per period, with the 90th percentile of single waits and the number still waiting beside it; no default target, set locally",
+    "exclusions": "Elective admissions (no decision to admit in the ED). A decision to admit recorded late makes the wait look shorter.",
+    "source": "Ospeli definition, after the decision-to-admit to departure (boarding) interval in agreed definitions of emergency department time intervals: Welch et al. 2011, Ann Emerg Med, PMID 21067846, doi:10.1016/j.annemergmed.2010.08.040. Waiting for a bed is associated with harm, though the evidence is mixed in strength: Boudi et al. 2020, PLoS One, PMID 32294111, doi:10.1371/journal.pone.0231253 (systematic review)."
+   },
+   {
     "name": "Bed occupancy",
     "definition": "occupied bed-days / available bed-days",
     "kind": "ratio",
@@ -387,14 +399,14 @@
     "source": "Editable default (no published standard found)"
    },
    {
-    "name": "Discharges before noon (diagnostic, no target)",
-    "definition": "discharges before 12:00 / all discharges; shown to understand the pattern of the day, never as a target",
+    "name": "Discharge timing (diagnostic)",
+    "definition": "discharges in each hour of the day, with the share before 12:00; shown to understand the pattern of the day, never as a target",
     "kind": "ratio",
-    "numerator": "Discharges before 12:00",
-    "denominator": "All discharges",
-    "statistic": "Share (%), per period; a diagnostic to understand the pattern of the day, never a target",
-    "exclusions": "None by default; a site adds its own",
-    "source": "Editable default (no published standard found)"
+    "numerator": "Discharges in each hour of the day, local time; the share before 12:00 is the figure given as the value.",
+    "denominator": "All discharges in the period.",
+    "statistic": "Share before 12:00 (%) and the count in each hour, per period; a diagnostic with no target",
+    "exclusions": "Deaths, transfers out and self-discharges should be left out, but discharges do not record how the patient left yet, so for now they are counted. Off for a site without overnight beds.",
+    "source": "Local convention; one national patient-flow bundle (NHS England) includes early discharge; evidence for outcomes is mixed. See decision record (9 Nov 2026): Kausar et al. 2023, PMID 37845151, doi:10.1016/j.jcjq.2023.09.004; Rachoin et al. 2020, PMID 32835466, doi:10.37765/ajmc.2020.44074."
    },
    {
     "name": "Discharge delay",

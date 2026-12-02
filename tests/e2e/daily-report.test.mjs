@@ -107,7 +107,13 @@ test('the guide proposes a huddle item a person can edit, and has an off switch'
 test('numbers show their definition, and the day switch is deterministic', async () => {
   const { context, page, errors } = await open(390);
   await page.click('[data-role=ops]');
+  // Issue #32: the first beds number is patient-hours waiting for a bed, with no default target.
   await page.locator('[data-area=beds] .n').first().click();
+  assert.ok(await page.locator('#def').isVisible());
+  assert.match(await page.locator('#def-d').innerText(), /decision to admit.*no default target/s);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#def').isHidden());
+  await page.locator('[data-area=beds] .n[aria-label*="Beds free at"]').click();
   assert.ok(await page.locator('#def').isVisible());
   assert.match(await page.locator('#def-d').innerText(), /empty, cleaned/);
   await page.keyboard.press('Escape');
