@@ -1870,7 +1870,7 @@
               "number",
               "null"
             ],
-            "description": "The 90th percentile, in the KPI's unit, for a time KPI shown as a median (decision-to-bed, bed-turnaround), or of single waits for patient-hours-waiting-bed; null for the others."
+            "description": "The 90th percentile, in the KPI's unit, for a time KPI shown as a median (decision-to-bed, bed-turnaround), or, for patient-hours-waiting-bed, of whole waits that ended in the period (patients still waiting are left out); null for the others."
           },
           "waiting": {
             "type": [
@@ -1878,6 +1878,13 @@
               "null"
             ],
             "description": "patient-hours-waiting-bed only: patients still waiting for a bed at the end of the period."
+          },
+          "leftWithoutBed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "patient-hours-waiting-bed only: patients whose wait ended in the period because they left the emergency department without a ward bed."
           },
           "overThreshold": {
             "type": [
