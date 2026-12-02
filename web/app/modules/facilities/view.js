@@ -393,6 +393,13 @@ export async function render(el, ctx) {
       data.ov.levels?.evidence ? h('p', { class: 'meta', 'data-test': 'levels-evidence' }, data.ov.levels.evidence) : null);
   }
 
+  // The last full month beside the month so far (ospeli/ospeli#216 point 3): on the 1st the month so
+  // far is hours old, so the month before is one line under it, counted the same way.
+  const lastMonthHead = (lm) => `Last month (${lm.month}${lm.from ? `, from ${lm.from}, when this device's log begins` : ''})`;
+  const lastWasteLine = (lm) => (lm ? h('p', { class: 'meta', 'data-test': 'waste-last-month' }, `${lastMonthHead(lm)}: ${lm.waste.recorded
+    ? `${lm.waste.containers} containers collected; ${lm.waste.missed} of ${lm.waste.recorded} collections recorded were missed.` : 'no waste collection recorded.'}`) : null);
+  const lastOutageLine = (lm) => (lm ? h('p', { class: 'meta', 'data-test': 'outage-last-month' }, `${lastMonthHead(lm)}: ${lm.outageMinutes || !lm.plannedMinutes ? (lm.outageMinutes ? hoursText(lm.outageMinutes) : 'no outage recorded') : 'no unplanned outage'}${lm.plannedMinutes ? ` (planned shutdown ${hoursText(lm.plannedMinutes)}, not in the total)` : ''}.`) : null);
+
   function wasteCard() {
     const w = data.ov.waste;
     const rows = w.byStream.filter((x) => x.recorded);
@@ -403,6 +410,7 @@ export async function render(el, ctx) {
         h('ul', { class: 'fac-hours', 'data-test': 'waste-streams' }, rows.map((x) => h('li', { 'data-stream': x.id },
           `${x.name}: ${totalContainersText(x.containers)}${x.missed ? `; ${x.missed} of ${x.recorded} missed` : ''}`))),
       ] : h('p', { class: 'fac-empty', 'data-test': 'waste-empty' }, 'No waste collection recorded this month.'),
+      lastWasteLine(data.ov.lastMonth),
       h('a', { class: 'btn btn-ghost fac-link', href: '#/facilities/waste', 'data-test': 'open-waste' }, 'Open the waste log'),
       h('p', { class: 'meta' }, 'Containers are counted, not weighed: sizes differ, so do not compare one kind of waste with another. A "20 or more" pick counts as 20.'));
   }
@@ -429,6 +437,7 @@ export async function render(el, ctx) {
           h('ul', { class: 'fac-hours', 'data-test': 'hours' }, out.breakdown.filter((b) => b.outages).map((b) => h('li', { 'data-utility': b.id },
             `${b.name}: ${hoursText(b.minutes)}${b.plannedMinutes ? ` (planned shutdown ${hoursText(b.plannedMinutes)}, not in the total)` : ''}${b.open ? ', still open' : ''}`))),
           out.breakdown.some((b) => b.outages) ? null : h('p', { class: 'meta' }, 'No outage this month.'),
+          lastOutageLine(data.ov.lastMonth),
           def(out)),
         load ? h('div', { class: 'card fac-kpi', 'data-kpi': load.id, 'data-value': load.value == null ? '' : String(Math.round(load.value * 10) / 10), 'data-n': `${load.numerator}/${load.denominator}` },
           h('p', { class: 'fac-kpi-name' }, `${load.name}, since ${load.period.startsText}`),

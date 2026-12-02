@@ -25663,6 +25663,61 @@
             "type": "object",
             "description": "The waste log this month: containers collected and collections missed of recorded, by stream; the missed collections still waiting; the pick lists. Not a consignment or tracking record."
           },
+          "lastMonth": {
+            "type": "object",
+            "required": [
+              "month",
+              "since",
+              "until",
+              "outageMinutes",
+              "plannedMinutes",
+              "waste"
+            ],
+            "description": "The last full month, counted the same way as this month's figures, so the month before can be read beside the month so far (on the 1st the month so far is only hours old): unplanned outage minutes (planned shutdowns apart) and the waste log (containers collected; collections missed of recorded). from: the day this device's log begins, when that is inside the month.",
+            "properties": {
+              "month": {
+                "type": "string"
+              },
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40
+              },
+              "outageMinutes": {
+                "type": "integer"
+              },
+              "plannedMinutes": {
+                "type": "integer"
+              },
+              "waste": {
+                "type": "object",
+                "required": [
+                  "containers",
+                  "missed",
+                  "recorded"
+                ],
+                "properties": {
+                  "containers": {
+                    "type": "integer"
+                  },
+                  "missed": {
+                    "type": "integer"
+                  },
+                  "recorded": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "from": {
+                "type": "string"
+              }
+            }
+          },
           "loadNote": {
             "type": "string"
           },

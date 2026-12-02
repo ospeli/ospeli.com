@@ -1498,7 +1498,7 @@
    },
    {
     "role": "Facilities manager",
-    "does": "Sets planned work, tracks statutory checks, reviews outages and repeat building faults."
+    "does": "Sets planned work, tracks required checks (set by a regulator, insurer or owner), reviews outages and repeat building faults."
    },
    {
     "role": "Operations manager",
@@ -1533,7 +1533,7 @@
    "Generator test run and result: proves backup power works.",
    "Utility outage start and end: power, water, gas or air.",
    "Medical gas check and alarm: early warning of supply problems.",
-   "Statutory inspection done with certificate: evidence for inspections.",
+   "Required inspection done with certificate: evidence for inspections.",
    "Waste collection by stream: shows segregation and missed pickups."
   ],
   "kpis": [
@@ -1599,7 +1599,7 @@
   ],
   "playbooks": [
    "Utilities resilience check: walk plant, test backups, output a gap list.",
-   "Statutory compliance sweep: list every inspection, output what is overdue."
+   "Required checks sweep: list every required inspection, output what is overdue."
   ],
   "methods": [],
   "standards": [

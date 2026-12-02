@@ -287,6 +287,20 @@ async function overview(core, input, wards = null) {
   const cont = wasteContainers(waste, { since: monthSince, until: now });
   const waiting = wasteMissedWaiting(waste, { now }).map((w) => ({ ...wasteOut(w, info), atText: whenText(Date.parse(w.at), off),
     text: `Recorded missed ${whenText(Date.parse(w.at), off)} (${WASTE_REASONS[w.reason]}). In this list until a collection of ${WASTE_STREAMS[w.stream].toLowerCase()} waste there is recorded.` }));
+  // The last full month beside the month so far (ospeli/ospeli#216 point 3): on the 1st the month
+  // so far is a few hours old, so the month before is shown too, counted the same way.
+  const prev = monthBounds(month.start - 1, off);
+  const facEvents = events.filter((e) => e.type.startsWith('facilities.'));
+  const firstAt = facEvents.length ? Date.parse(facEvents[0].at) : t;
+  const prevSince = new Date(prev.start).toISOString(); const prevUntil = new Date(prev.end).toISOString();
+  const prevHours = outageHours(outages, { since: prevSince, until: prevUntil });
+  const prevShare = wasteMissedShare(waste, { since: prevSince, until: prevUntil });
+  const prevCont = wasteContainers(waste, { since: prevSince, until: prevUntil });
+  const lastMonth = { month: prev.name, since: prevSince, until: prevUntil,
+    outageMinutes: prevHours.byUtility.reduce((n, r) => n + Math.round(r.hours * 60), 0),
+    plannedMinutes: prevHours.byUtility.reduce((n, r) => n + Math.round(r.plannedHours * 60), 0),
+    waste: { containers: prevCont.value, missed: prevShare.numerator, recorded: prevShare.denominator },
+    ...(firstAt > prev.start ? { from: dayText(firstAt, off) } : {}) };
   const streamRows = Object.entries(WASTE_STREAMS).map(([id, name]) => {
     const a = share.byStream.find((x) => x.id === id); const b = cont.byStream.find((x) => x.id === id);
     return { id, name, containers: b.containers, collections: b.collections, missed: a.missed, recorded: a.recorded };
@@ -334,6 +348,7 @@ async function overview(core, input, wards = null) {
     levels: { fuelPct: levels.fuelPct, waterPct: levels.waterPct, setAt: levels.setAt, text: `Fuel ${levels.fuelPct} %, stored water ${levels.waterPct} % (example setting, not a standard; set by this site)`, evidence: LEVELS_EVIDENCE },
     schedule: { note: SCHEDULE_NOTE, items: SCHEDULE.map((s) => ({ ...s })) },
     choices: ch,
+    lastMonth,
     waste: { month: month.name, recorded: share.denominator, missed: share.numerator, containers: cont.value, byStream: streamRows, missedWaiting: waiting,
       streams: { ...WASTE_STREAMS }, containerPicks: [...WASTE_CONTAINERS], reasons: { ...WASTE_REASONS }, note: WASTE_NOT_FOR },
     loadNote: LOAD_NOT_FOR,
@@ -375,6 +390,10 @@ export const COMMANDS = [
       levels: { type: 'object', required: ['fuelPct', 'waterPct'] }, schedule: { type: 'object' },
       choices: { type: 'object', description: 'Pick lists: the generators for each asset check, the places for each place check, and the places an outage or a waste collection can be at (sites, buildings, departments).' },
       waste: { type: 'object', description: 'The waste log this month: containers collected and collections missed of recorded, by stream; the missed collections still waiting; the pick lists. Not a consignment or tracking record.' },
+      lastMonth: { type: 'object', required: ['month', 'since', 'until', 'outageMinutes', 'plannedMinutes', 'waste'], description: 'The last full month, counted the same way as this month\'s figures, so the month before can be read beside the month so far (on the 1st the month so far is only hours old): unplanned outage minutes (planned shutdowns apart) and the waste log (containers collected; collections missed of recorded). from: the day this device\'s log begins, when that is inside the month.',
+        properties: { month: { type: 'string' }, since: TIME, until: TIME, outageMinutes: { type: 'integer' }, plannedMinutes: { type: 'integer' },
+          waste: { type: 'object', required: ['containers', 'missed', 'recorded'], properties: { containers: { type: 'integer' }, missed: { type: 'integer' }, recorded: { type: 'integer' } } },
+          from: { type: 'string' } } },
       loadNote: { type: 'string' },
       guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: SUGGESTION } } },
       note: { type: 'string' } } },
