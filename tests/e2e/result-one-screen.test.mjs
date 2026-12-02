@@ -69,7 +69,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
   });
 }
 
-test('table cells equal the walk records to the second (data-sec), shown in whole minutes', async () => {
+test('table cells equal the walk records to the second (data-sec), shown in whole minutes, seconds under a minute', async () => {
   const { context, page, errors } = await open({ width: 390, height: 844 });
   await twoWalkMap(page);
   await goMap(page);
@@ -84,8 +84,10 @@ test('table cells equal the walk records to the second (data-sec), shown in whol
     // The wait before the step and the time it stood still add up to the record's wait, to the second.
     assert.equal(stood, at.reduce((n, s) => n + (s.interruptedWaitSec || 0), 0), `${IMAGING[i][0]} on walk ${w + 1}`);
     assert.equal(sec, `${at.reduce((n, s) => n + s.waitSec, 0) - stood},${at.reduce((n, s) => n + s.workSec, 0)}`, `${IMAGING[i][0]} on walk ${w + 1}`);
-    assert.match(text, /^(1st: )?wait (under 1 min|\d+ min) · (under 1 min|\d+ min)( · stood still \d+ min, interrupted 1 time)?/);
-    assert.doesNotMatch(text, /\d+ s\b/);
+    assert.match(text, /^(1st: )?wait (\d+ s|\d+ min) · (\d+ s|\d+ min)( · stood still \d+ min, interrupted 1 time)?/);
+    // Seconds only under a minute (#218), never "under 1 min" where the seconds are known.
+    assert.ok([...text.matchAll(/(\d+) s\b/g)].every((x) => Number(x[1]) < 60), text);
+    assert.doesNotMatch(text, /under 1 min/);
   }));
   // The seconds behind the cells are the seconds the walks were timed with.
   assert.equal(rowsOf[4].cells[1][1], `${WALK2[5].wait + WALK2[6].wait},${WALK2[5].work + WALK2[6].work}`, 'the scan done again adds its two times');

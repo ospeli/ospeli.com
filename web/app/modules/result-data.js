@@ -2,8 +2,41 @@
 // walk records (core/walk.js recordFromWalk) and the map's saved step list. Nothing here changes a
 // number; it lays the records out by step, walk by walk, for the table, the bars, the CSV and the
 // plain-text summary. Steps and roles only: no person is named, timed or ranked.
-import { minWords, atLeastWords, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait } from './result-words.js';
-import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab } from '../core/walk.js';
+import { minWords, atLeastWords, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait, shareOfShown, shareShort } from './result-words.js';
+import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf } from '../core/walk.js';
+
+// A time on one walk's result (#218): under a minute in seconds ("21 s"), the unit the walk screen
+// uses, otherwise whole minutes ("27 min", "1 h 49 min"). The same rule as the time a step stood
+// still (result-words.js stoodWords), so "under 1 min" is never said where the seconds are known.
+export const secWords = stoodWords;
+// A seen time the walk was paused during: the least it can have been. Under a minute in seconds,
+// rounded down, as the longest wait says it ("at least 9 s", result-words.js atLeastWait).
+export const atLeastSec = (sec) => (Math.max(0, +sec || 0) < 60 ? atLeastWait(sec) : atLeastWords(sec));
+// A walk's own waiting: "at least" when the walk was paused during a wait.
+export const walkWaitSec = (waitSec, notSeenSec = 0) => (notSeenSec > 0 ? atLeastSec(waitSec) : secWords(waitSec));
+
+// The waiting share on one walk (local definition, a whole percent), never 0% or 100% short of it.
+// A paused walk: waiting over the time seen (start to finish less the time not seen: waiting plus
+// hands-on), from the seconds (core/walk.js waitShareOf), never from rounded minutes (#218).
+// A walk never paused: waiting over start to finish. From the whole minutes shown beside it while
+// both are said in whole minutes (#189 night 5 item 6: "11 min" of "14 min" reads 79%); from the
+// seconds once either is said in seconds (#218), so "21 s" of "36 s" reads 58%, never 1%.
+export function oneWalkShare({ wait, work, elapsed = wait + work, notSeen = 0 }) {
+  if (notSeen > 0) { const pct = waitShareOf(wait, work); return pct == null ? null : shareShort(pct, wait, wait + work); }
+  if (Math.round(wait) >= 60 && Math.round(elapsed) >= 60) return shareOfShown(wait, elapsed);
+  return elapsed > 0 ? shareShort(Math.round((100 * wait) / elapsed), wait, elapsed) : null;
+}
+
+// The totals of one walk's result, as the screen, Copy as text and print say them (#218).
+// planned: waiting marked planned or required; notSeen: time not seen (the walk was paused).
+export function oneWalkTotals({ wait, work, elapsed = wait + work, notSeen = 0, planned = 0 }) {
+  const share = oneWalkShare({ wait, work, elapsed, notSeen });
+  const shareText = share == null ? '' : ` (${share}% of ${notSeen ? 'the time seen on this walk' : 'this walk'})`;
+  return { share, startToFinish: secWords(elapsed + notSeen), waiting: `${secWords(wait)} waiting`, shareText, handsOn: ` · ${secWords(work)} hands-on`,
+    line: `${secWords(wait)} waiting${shareText} · ${secWords(work)} hands-on`,
+    plannedLine: planned ? `Of the waiting, ${secWords(planned)} was marked planned or required.` : null,
+    notSeenLine: notSeen ? `${secWords(notSeen)} not seen (walk paused): not counted as waiting or hands-on.` : null };
+}
 
 // Why a wait happened, when the person walking recorded it with one tap (core/walk.js WAIT_REASONS;
 // record step field waitReason). Null when none was given. The words say where the reason came
@@ -431,7 +464,7 @@ function cellOf(at, rec, stepId) {
     interruptions: sum('interruptions'), stoppedSec: sum('stoppedSec') };
 }
 
-// A cell in words, whole minutes: "wait 13 min · 4 min", "did not happen", "not timed".
+// A cell in words, whole minutes, or seconds under a minute (#218: "wait 9 s · 3 s"): "wait 13 min · 4 min", "did not happen", "not timed".
 // The wait is the wait before the step; time the step stood still once started is said apart
 // (#180 point 2): "wait 5 min · 4 min · stood still 3 min, interrupted 1 time".
 // A step done more than once on a walk says each time on its own, so no wait reads longer than
@@ -441,8 +474,8 @@ const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st
 // longest: this time is its walk's longest wait, said with its seconds under 5 minutes as the headline says it.
 function onceWords(c) {
   if (c.clockStart) return CLOCK_START;
-  const wait = c.waitNotSeenSec > 0 ? (c.longest ? atLeastWait : atLeastWords)(c.waitSec) : (c.longest ? waitWords : minWords)(c.waitSec);
-  const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastWords(c.workSec) : minWords(c.workSec);
+  const wait = c.waitNotSeenSec > 0 ? (c.longest ? atLeastWait : atLeastSec)(c.waitSec) : (c.longest ? waitWords : secWords)(c.waitSec);
+  const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastSec(c.workSec) : secWords(c.workSec);
   const times = c.interruptions ? `interrupted ${c.interruptions} ${c.interruptions === 1 ? 'time' : 'times'}` : '';
   const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${stoodWords(c.stoppedSec)}, ` : ''}${times}` : '';
   return `wait ${wait} · ${work}${stood}`;
@@ -458,7 +491,7 @@ export function cellWords(c) {
 // before a step: how long after the visit it started and what it took (Domain lead, 28 Nov).
 // Done more than once on a walk: the usual words.
 export function rowCellWords(r, c) {
-  if (r.afterVisit && c.status === 'timed' && !(c.times > 1)) return afterVisitText(minWords(c.waitSec), minWords(c.workSec));
+  if (r.afterVisit && c.status === 'timed' && !(c.times > 1)) return afterVisitText(secWords(c.waitSec), secWords(c.workSec));
   return cellWords(c);
 }
 

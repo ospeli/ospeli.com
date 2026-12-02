@@ -115,8 +115,11 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
   assert.match(await page.textContent('.walk-when'), /Walked [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, started \d\d:\d\d/);
   assert.doesNotMatch(await page.textContent('[data-test="process-body"]'), /Today/, 'a dated walk is never called Today');
   assert.match(await page.textContent('[data-test="walk-note"]'), /Times from one walk on .+, started \d\d:\d\d\. This is what happened once, not how the process usually runs\./);
-  assert.match(await page.textContent('[data-test="pm-stats"]'), /under 1 min\s*start to finish on this walk/);
+  // Under a minute, the seconds the walk screen showed (#218), and the same seconds as data-sec.
+  const startToFinish = (await page.textContent('[data-test="pm-stats"]')).match(/(\d+) s\s*start to finish on this walk/);
+  assert.ok(startToFinish, 'start to finish in seconds');
   assert.match(await page.getAttribute('[data-test="pm-stats"] .wa-big', 'data-sec'), /^\d+$/, 'the exact seconds stay on the figure');
+  assert.equal(Number(startToFinish[1]), Math.round(Number(await page.getAttribute('[data-test="pm-stats"] .wa-big', 'data-sec'))));
   const resultText = await page.textContent('[data-test="process-body"]');
   for (const [name, role] of steps) { assert.ok(resultText.includes(name)); assert.ok(resultText.includes(role)); }
   assert.doesNotMatch(resultText, /null|undefined|NaN/);

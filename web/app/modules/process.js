@@ -13,11 +13,11 @@ import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
 import { stepsInSeconds, longestWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
 import { renderWalk } from './walk.js';
-import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords, shareOfShown, shareShort } from './result-words.js';
+import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
-import { recordFromSteps, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine } from './result-data.js';
+import { recordFromSteps, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
 const SOURCE_TEXT = {
@@ -256,11 +256,10 @@ export async function render(el, ctx) {
 
     const stat = (val, label, was, better) => h('div', { class: 'pm-stat' }, h('b', {}, val), h('span', {}, label),
       isP && was != null && was !== val ? h('span', { class: `was${better ? ' better' : ''}` }, `${NOW.toLowerCase()}: ${was}`) : null);
-    // Waiting share (local definition): waiting time divided by start to finish, as a whole percent.
-    // Worked out from the whole minutes shown beside it (#189 night 5 item 6): the wait shown, over start
-    // to finish shown (less the time not seen shown, when the walk was paused).
-    const waitShare = (x) => (extra.notSeen ? (() => { const seen = Math.round((x.elapsed + extra.notSeen) / 60) - Math.round(extra.notSeen / 60); return seen > 0 ? shareShort(Math.round((100 * Math.round(x.wait / 60)) / seen), x.wait, x.elapsed) : null; })()
-      : shareOfShown(x.wait, x.elapsed + extra.notSeen));
+    // Waiting share (local definition), as a whole percent: result-data.js oneWalkShare. A paused walk's
+    // share is worked out from the seconds (#218), over the time seen; a walk never paused, from the
+    // whole minutes shown beside it while both are said in minutes (#189 night 5 item 6).
+    const waitShare = (x) => oneWalkShare({ wait: x.wait, work: x.work, elapsed: x.elapsed, notSeen: extra.notSeen });
     // On a walked map: waiting a person marked planned or required (still waiting), and time not seen (paused).
     const extrasOf = (list) => ({ planned: list.reduce((n, x) => n + (x.plannedWait ? x.wait || 0 : 0), 0), notSeen: list.reduce((n, x) => n + (x.waitNotSeenSec || 0) + (x.workNotSeenSec || 0), 0) });
     const extra = walked ? extrasOf(steps) : { planned: 0, notSeen: 0 };
@@ -297,7 +296,7 @@ export async function render(el, ctx) {
     let readBox = null;
     // The same caveats the guide's own notes repeat (#182 item 13): said once, here.
     const limits = 'People may work differently when someone is watching, and work that ran at the same time as another step is not recorded. Steps are timed, never people.';
-    const tableWords = 'The table shows each step walk by walk, in whole minutes: the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still after an interruption is not in its wait: it is said on the step\'s row, and it is part of the waiting in all.';
+    const tableWords = 'The table shows each step walk by walk, in whole minutes (in seconds under a minute): the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still after an interruption is not in its wait: it is said on the step\'s row, and it is part of the waiting in all.';
     if (rangeView) {
       const tot = { elapsed: totalSpan(rg, 'elapsed'), wait: totalSpan(rg, 'wait'), work: totalSpan(rg, 'work') };
       // Each walk's longest wait by the wait before the step (#180 point 2), from the walks' records.
@@ -362,13 +361,15 @@ export async function render(el, ctx) {
     const topBefore = walked && !moved ? longestWaits(steps.map((x) => ({ ...x, wait: waitBeforeOf({ waitSec: x.wait, interruptedWaitSec: x.interruptedWaitSec }), interruptedWaitSec: 0 }))) : [];
     const lw1 = measuredView && !rangeView && !moved ? longestOneWalk(topBefore) : null;
     const reason1 = lw1 && topBefore.length === 1 && records?.length === 1 && rg?.walks ? walksLongest(m.today.steps, records, rg).reason : null;
+    // The answer's totals (#218): seconds under a minute, as the walk screen says them.
+    const tot = oneWalkTotals({ wait: a.wait, work: a.work, elapsed: a.elapsed, notSeen: extra.notSeen, planned: extra.planned });
     const answer = rangeView ? rangeAnswer : measuredView ? h('section', { class: `card walk-answer${moved ? ' is-warn' : ''}`, 'data-test': 'walk-answer', 'aria-label': 'What this walk showed' },
       moved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ' The times on this map may be wrong. Walk the next patient to get times you can use.') : null,
       moved ? null : headline(lw1, NO_LONG_WAIT(false), topBefore[0]?.wait, reason1),
-      h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, T(a.elapsed + extra.notSeen)), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),
-      h('p', { class: 'wa-line' }, h('b', {}, `${T(a.wait)} waiting`), waitShare(a) == null ? '' : ` (${waitShare(a)}% of ${extra.notSeen ? 'the time seen on this walk' : 'this walk'})`, ` · ${T(a.work)} hands-on`),
-      extra.planned ? h('p', { class: 'wa-line', 'data-test': 'walk-planned' }, `Of the waiting, ${T(extra.planned)} was marked planned or required.`) : null,
-      extra.notSeen ? h('p', { class: 'wa-line', 'data-test': 'walk-not-seen' }, `${T(extra.notSeen)} not seen (walk paused): not counted as waiting or hands-on.`) : null,
+      h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, tot.startToFinish), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),
+      h('p', { class: 'wa-line', 'data-test': 'walk-totals', 'data-share': tot.share == null ? '' : String(tot.share) }, h('b', {}, tot.waiting), tot.shareText, tot.handsOn),
+      tot.plannedLine ? h('p', { class: 'wa-line', 'data-test': 'walk-planned' }, tot.plannedLine) : null,
+      tot.notSeenLine ? h('p', { class: 'wa-line', 'data-test': 'walk-not-seen' }, tot.notSeenLine) : null,
       moved ? null : againEl(),
       h('p', { class: 'wa-line', 'data-test': 'walk-handoffs' }, `${a.handoffs} ${a.handoffs === 1 ? 'handover' : 'handovers'} between roles`)) : null;
     if (measuredView && !rangeView) {
@@ -376,7 +377,7 @@ export async function render(el, ctx) {
         h('li', { class: 'wa-note' }, 'One walk, one observation. Ask what the wait was for, and walk the next patient before changing anything.'),
         h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
         walkNote(true),
-        'Times are in whole minutes, from the taps on this phone. Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way.',
+        'Times are in whole minutes, or in seconds under a minute, from the taps on this phone. Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way.',
         `Waiting share: waiting divided by ${extra.notSeen ? 'the time seen (start to finish less the time not seen)' : 'start to finish'}, as a whole percent. Local definition.`,
         WALK_BASIS.longestWait,
         extra.planned ? `${WALK_BASIS.planned}` : null,
