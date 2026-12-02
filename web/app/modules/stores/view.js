@@ -596,7 +596,7 @@ function outsScreen(ctx, shared) {
       mayStart || mayEnd ? null : h('p', { class: 'meta', 'data-test': 'read-only' }, `${roleName(ctx.role)} can see the log. Stock-outs are started and closed by ${roleNames(commandByName('ospeli_stock_out_start').roles)}.`),
       h('section', { class: 'section', 'aria-labelledby': 'out-end-h' }, h('h2', { id: 'out-end-h' }, 'Closed'),
         ended.length ? h('ul', { class: 'sto-plain', 'data-test': 'outs-ended' }, ended.map((s) => h('li', { 'data-out': s.id }, h('b', {}, s.itemName), ` at ${s.placeName}: ${day(s.startedAt)}, ${hoursText(s.hours)}, ${s.cause.toLowerCase()}, care ${s.careAffected ? 'affected' : 'not affected'}`)))
-          : h('p', { class: 'meta' }, 'None closed yet.')));
+          : h('p', { class: 'empty-state', 'data-test': 'outs-ended-none' }, 'No stock-out has been closed yet. A stock-out moves here once it is closed.')));
   }
   return { el: box, load };
 }
@@ -702,7 +702,7 @@ function manageScreen(ctx, shared) {
       h('h2', { id: 'sto-stuck-h' }, 'What is stuck'),
       h('p', { class: 'meta' }, 'Open orders (any received before approval first, then the longest at one step), and the requests that have waited longest.'),
       orders.length ? h('ul', { class: 'sto-order-list' }, orders.map((o) => orderCard(ctx, shared, o, { ui, act, remind: data.ov.guide.suggestions.find((s) => s.rule === 'order-waiting' && s.action?.inputs[0].orderId === o.id), guideOn: data.ov.guide.on, compact: true })))
-        : h('p', { class: 'meta' }, 'No order is open.'),
+        : h('p', { class: 'empty-state', 'data-test': 'stuck-orders-none' }, 'All clear: no order is open. An order shows here from its request until it is received.'),
       reqs.length ? h('ul', { class: 'sto-plain' }, reqs.map((q) => h('li', { 'data-request': q.id }, h('b', {}, q.placeName), ` · ${reqName(q.id)} · waiting ${hoursText(q.waitHours)} · ${plural(q.lines.filter((l) => l.left > 0).length, 'item')}${q.canIssueInFull ? '' : ' · the store is short'}`))) : null,
       h('div', { class: 'sto-acts' }, h('a', { class: 'btn btn-ghost btn-small', href: '#/stores/orders' }, 'All orders'), h('a', { class: 'btn btn-ghost btn-small', href: '#/stores/requests' }, 'All requests')));
   }

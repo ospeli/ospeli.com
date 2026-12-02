@@ -292,7 +292,7 @@ export async function render(el, ctx) {
       blocks.length ? blocks.map((b) => h('div', { class: 'dx-block', 'data-test': 'block', 'data-source': b.sourceId },
         h('h3', {}, `${b.sourceName} (${b.count})`),
         h('ul', { class: 'dx-list', 'data-block': b.sourceId }, withGhosts(b.items, b.sourceId))))
-        : na.length ? null : h('p', { class: 'dx-empty', 'data-test': 'nothing-on-the-way' }, 'Nothing on the way right now.'),
+        : na.length ? null : h('p', { class: 'empty-state', 'data-test': 'nothing-on-the-way' }, 'All clear: no specimen is on the way to the lab. A specimen shows here once it is collected on the ward.'),
       notCollectedList(),
       mayRequest ? labRequest() : null,
       mayReceive ? null : h('p', { class: 'meta notice', 'data-test': 'read-only' }, `Specimens are marked received or rejected by ${roleNames(commandByName('ospeli_diagnostics_specimen_receive').roles)}.`));
@@ -440,7 +440,7 @@ export async function render(el, ctx) {
       !ward ? h('p', { class: 'dx-empty', 'data-test': 'pick-ward' }, 'Pick your ward or area to see its requests.') : [
         mayRequest ? (ui.form === 'request' ? requestForm() : h('button', { class: 'btn btn-big dx-main dx-new', type: 'button', 'data-test': 'new-request', onclick: () => { ui.form = 'request'; ui.picks = {}; ui.saved = null; ui.msg = null; draw(); root.querySelector('[data-test="request-form"] button')?.focus(); } }, 'New request')) : null,
         h('h3', {}, `${r.sourceName}: ${r.total} ${r.total === 1 ? 'request' : 'requests'} open or in the last ${r.hours} hours`),
-        r.requests.length ? h('ul', { class: 'dx-list', 'data-test': 'requests' }, withPinned(r.requests)) : h('p', { class: 'dx-empty' }, 'No request open or in the last day.'),
+        r.requests.length ? h('ul', { class: 'dx-list', 'data-test': 'requests' }, withPinned(r.requests)) : h('p', { class: 'empty-state', 'data-test': 'requests-empty' }, `No request is open or from the last ${r.hours} hours here. A request shows here as soon as it is made.`),
         h('p', { class: 'meta' }, r.releasedDefinition),
       ],
       mayRequest ? null : h('p', { class: 'meta notice', 'data-test': 'read-only' }, `Requests are recorded by ${roleNames(commandByName('ospeli_diagnostics_request_record').roles)}.`));

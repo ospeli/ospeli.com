@@ -273,7 +273,7 @@ function boardScreen(ctx) {
         h('p', { class: 'meta' }, 'In the order they are needed: a booked time, or when an as-soon-as-possible request was made.'),
         h('div', { class: 'chips', role: 'group', 'aria-label': 'Show' }, [['all', 'All journeys'], ['discharge', 'Discharges only']].map(([id, label]) => h('button', {
           class: 'chip-btn', type: 'button', 'aria-pressed': String(ui.filter === id), 'data-filter': id, onclick: () => { ui.filter = id; draw(); box.querySelector(`[data-filter="${id}"]`)?.focus(); } }, label))),
-        shown(d.waiting).length ? h('ul', { class: 'trf-rows', 'data-test': 'queue' }, shown(d.waiting).map(row)) : h('p', { class: 'trf-empty', 'data-test': 'queue-empty' }, 'Nothing is waiting for a vehicle.')),
+        shown(d.waiting).length ? h('ul', { class: 'trf-rows', 'data-test': 'queue' }, shown(d.waiting).map(row)) : h('p', { class: 'empty-state', 'data-test': 'queue-empty' }, `All clear: no ${ui.filter === 'discharge' ? 'discharge ' : ''}journey is waiting for a vehicle. A new booking shows here as soon as it is made.`)),
       h('section', { class: 'section', 'aria-labelledby': 'trf-v-h' }, h('h2', { id: 'trf-v-h' }, `Vehicles (${d.vehicles.length})`),
         d.vehicles.length ? h('ul', { class: 'trf-vlist', 'data-test': 'vehicles' }, d.vehicles.map((v) => h('li', { class: `trf-vrow st-${v.state}`, 'data-vehicle': v.id, 'data-state': v.state },
           h('b', {}, v.name), h('span', { class: 'meta' }, ` ${v.siteName}`),
@@ -443,7 +443,7 @@ function requestScreen(ctx) {
         h('div', { class: 'trf-row-text' }, facts(t), h('p', { class: 'trf-onv' }, stateChip(t), t.vehicleName ? ` ${t.vehicleName}` : '', h('span', { class: 'meta' }, ` · ${t.id}`))),
         mayCancel && !['on-the-way', 'at-destination'].includes(t.state) ? detailsBox('Cancel', 'cancel', `rcancel:${t.id}`, h('p', { class: 'meta' }, 'Why?'),
           reasonButtons(data.picks.cancelReasons.filter((r) => r.side === 'requester' || r.id === 'other'), (r) => act('ospeli_transfers_cancel', { transferId: t.id, reason: r.id }, `${t.id} cancelled`), { 'data-cmd': 'ospeli_transfers_cancel' })) : null)))
-        : h('p', { class: 'meta' }, 'Nothing open from here.')) : null);
+        : h('p', { class: 'empty-state', 'data-test': 'from-here-empty' }, 'No transfer is open from here. A journey you book shows here until it arrives.')) : null);
   }
   const load = async () => {
     data = await ctx.run('ospeli_transfers_board', { days: 1, limit: 500 });
