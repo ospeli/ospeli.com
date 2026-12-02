@@ -83,7 +83,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting', '"Left department" is not left running');
     assert.equal(await text(page, '[data-test="walk-all-done"]'), 'The patient has left. Finish, then check the names.');
     // Domain lead, 29 Nov: after the patient left nothing reads as waiting, and the clock stands at arrival to leaving.
-    assert.equal(await text(page, '[data-test="walk-state"]'), 'Done');
+    assert.equal(await text(page, '[data-test="walk-state"]'), 'Whole walk'); // was "Done": beside the clock it read as a time of day (leads, 2 Dec 2026)
     assert.equal(await page.locator('[data-test="walk-def"]').count(), 0, 'no "Waiting: no one is working on this patient" once the patient has gone');
     const stood = await text(page, '[data-test="walk-timer"]');
     assert.match(stood, /^16:2\d$/, `the clock shows arrival to leaving (980 s): ${stood}`);

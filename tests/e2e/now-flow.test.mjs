@@ -121,7 +121,11 @@ test('From your walks: nothing before a walk; after a finished walk, its longest
   await page.waitForSelector('[data-test="walk-start"]');
   await page.tap('[data-test="walk-start"]'); await page.tap('[data-test="walk-before-ok"]');
   await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
-  for (const [wait, work] of [[120, 60], [420, 90]]) {
+  // Imaging's "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the clock starts there, 2 min after "Start the walk".
+  await page.clock.fastForward(120 * 1000);
+  await page.tap('[data-test="walk-main"]');
+  await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
+  for (const [wait, work] of [[420, 90]]) {
     await page.clock.fastForward(wait * 1000);
     await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk"][data-state="step"]');
     await page.clock.fastForward(work * 1000);

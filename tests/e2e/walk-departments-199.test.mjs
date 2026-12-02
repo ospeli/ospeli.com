@@ -93,7 +93,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await tap(main);
     await drawnAs(page, 'Finish walk');
     assert.match(await text(page, '[data-test="walk-all-done"]'), /^The patient has left\. Finish/);
-    assert.equal(await text(page, '[data-test="walk-state"]'), 'Done');
+    assert.equal(await text(page, '[data-test="walk-state"]'), 'Whole walk'); // was "Done": beside the clock it read as a time of day (leads, 2 Dec 2026)
     await easy('left'); await shot(page, `outpatients-left-${width}`);
     // The person looks at the phone before finishing: none of it is in the walk.
     await page.clock.fastForward(45 * 1000);
@@ -173,3 +173,44 @@ for (const [department, ready, first, second, thing] of [
     await context.close();
   });
 }
+
+// Design audit 1 Dec 2026 on #199 (Builder, 2 Dec 2026): the pharmacy's list ends on a timed step. After it the
+// screen showed "Waiting" with a running clock and "Step starts"; the one thing left is to finish. And a repeat
+// walk's before-you-walk screen said "The clock starts when you tap." though it starts at the first step.
+test('360x640, pharmacy: after "Handed over" the clock stands, the main button is "Finish walk", and the next walk says where its clock starts', async () => {
+  const { context, page, errors } = await begin('pharmacy');
+  const easy = easyAt(page);
+  await page.tap('[data-test="walk-before-ok"]');
+  await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
+  await page.clock.fastForward(40 * 1000); await page.tap(main); await drawnAs(page, 'Entered starts');
+  const LIST = ['Entered', 'Picked', 'Labelled', 'Final check', 'Handed over'];
+  for (const [i, name] of LIST.entries()) {
+    await page.clock.fastForward(30 * 1000); await page.tap(main); await drawnAs(page, `${name} done`);
+    await page.clock.fastForward(60 * 1000); await page.tap(main);
+    await drawnAs(page, i < LIST.length - 1 ? `${LIST[i + 1]} starts` : 'Finish walk');
+  }
+  // 5 waits of 30 s and 5 steps of 60 s from the first tap: 7 min 30 s, and it stays there.
+  assert.equal(await text(page, '[data-test="walk-all-done"]'), 'That was the last step. Finish, then check the names.');
+  const shown = await text(page, '[data-test="walk-timer"]');
+  await page.clock.fastForward(5 * 60 * 1000);
+  assert.equal(await text(page, '[data-test="walk-timer"]'), shown, 'the clock stands still after the last step');
+  assert.doesNotMatch(await text(page, '[data-test="walk-bar"]'), /Step starts/);
+  assert.equal(await page.locator('[data-test="walk-finish"]').count(), 0, 'one Finish, the main button, not two');
+  assert.equal(await page.getAttribute(main, 'data-cmd'), 'ospeli_walks_finish');
+  await easy('all done'); await shot(page, 'pharmacy-done-360');
+  await page.tap(main);
+  await page.waitForSelector('[data-test="walk-check"]');
+  await page.tap('[data-test="walk-check-ok"]');
+  await page.waitForSelector('[data-test="pm-stats"]');
+  // 7 min 30 s from the first tap, said in whole minutes on the result (#189): never 13 min, the time to this tap.
+  assert.match(await text(page, '[data-test="pm-stats"]'), /8 min start to finish on this walk/);
+  const [w] = await stored(page);
+  assert.equal(Math.round((Date.parse(w.finishedAt) - Date.parse(w.steps[0].startAt)) / 1000 / 10) * 10, 450, 'the walk ended at the end of "Handed over", not 5 min later');
+  // The next walk on the same list: its first step is the one-tap moment, and the screen says so.
+  const mapId = w.mapId;
+  await page.evaluate((id) => { location.hash = `#/process/walk/${id}`; }, mapId);
+  await page.waitForSelector('[data-test="walk-before-again"]');
+  assert.match(await text(page, '.walk-before-foot'), /^The clock starts with your first tap on the next screen\./);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

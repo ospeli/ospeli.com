@@ -78,7 +78,8 @@ test('item 5: names checked at Finish are said once; nothing when they were not'
   const walkOnce = async (confirm) => {
     const x = await setup();
     await x.tap('ospeli_walks_start', { guidanceSeen: true, department: 'imaging', title: 'Outpatient CT' });
-    for (const n of [1, 2, 3]) { x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: n }); x.tick(120); await x.tap('ospeli_walks_step_done'); }
+    // List steps 2 to 4: step 1, "Arrived", is a one-tap moment since 1 Dec 2026 (#199 point 1).
+    for (const n of [2, 3, 4]) { x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: n }); x.tick(120); await x.tap('ospeli_walks_step_done'); }
     x.tick(5);
     const { mapId } = await x.tap('ospeli_walks_finish', confirm ? { namesConfirmed: true } : {});
     const m = await x.tap('ospeli_maps_get', { mapId });

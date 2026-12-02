@@ -55,7 +55,7 @@ async function begin(env2, { width = 360, height = 640 } = {}) {
 const startWalk = async (page) => { await page.tap('[data-test="walk-before-ok"]'); await page.waitForSelector('[data-test="walk"][data-state="waiting"]'); await page.waitForSelector('[data-test="walk-list"]'); };
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
-  test(`${width}x${height}, first-time user: a six-step imaging visit with the main button only, 15 taps or fewer, nothing typed, no naming sheet`, async () => {
+  test(`${width}x${height}, first-time user: a six-step imaging visit with the main button only, 14 taps or fewer, nothing typed, no naming sheet`, async () => {
     const { context, page, errors } = await begin(env, { width, height });
     let taps = 0;
     const tap = async (sel) => { await page.locator(sel).first().tap(); taps += 1; };
@@ -64,21 +64,30 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.waitForSelector('[data-test="walk-list"]');
     for (const [i, [name, role]] of IMAGING.entries()) {
       let l = await easy(page, `before step ${i + 1}`);
-      assert.equal(l.mainText, `${name} starts`, 'the main button names the step it will start');
       assert.equal(await rowState(page, i + 1), 'next');
       await page.clock.fastForward(60 * 1000);
-      await tap('[data-test="walk-main"]'); await state(page, 'step');
-      l = await easy(page, `step ${i + 1} running`);
-      assert.equal(l.mainText, `${name} done`);
-      assert.equal(await rowState(page, i + 1), 'running');
-      assert.match(await page.textContent(row(i + 1)), /Timing now/);
-      await page.clock.fastForward(120 * 1000);
-      await tap('[data-test="walk-main"]'); await state(page, 'waiting');
+      if (i === 0) {
+        // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the button says what happened,
+        // one tap saves it whole (never "step"), and the clock starts there.
+        assert.equal(l.mainText, 'Patient arrived', 'the main button names the moment it will save');
+        await tap('[data-test="walk-main"]');
+        await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
+        assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting');
+      } else {
+        assert.equal(l.mainText, `${name} starts`, 'the main button names the step it will start');
+        await tap('[data-test="walk-main"]'); await state(page, 'step');
+        l = await easy(page, `step ${i + 1} running`);
+        assert.equal(l.mainText, `${name} done`);
+        assert.equal(await rowState(page, i + 1), 'running');
+        assert.match(await page.textContent(row(i + 1)), /Timing now/);
+        await page.clock.fastForward(120 * 1000);
+        await tap('[data-test="walk-main"]'); await state(page, 'waiting');
+      }
       await page.waitForSelector('[data-test="walk-flash"]');
       // One line says what was saved, and that the words were the list's, not the person's.
       assert.equal(await page.textContent('[data-test="walk-flash"]'), `${name} saved · from the listChange`);
       assert.equal(await rowState(page, i + 1), 'timed');
-      assert.match(await page.textContent(row(i + 1)), new RegExp(`${role} · waited 1 min · 2 min ${role === 'Patient' ? 'patient step' : 'hands-on'}`));
+      assert.match(await page.textContent(row(i + 1)), i === 0 ? /Patient · the clock started here/ : new RegExp(`${role} · waited 1 min · 2 min ${role === 'Patient' ? 'patient step' : 'hands-on'}`));
       // Adoption lead, 27 Nov: with the saved line showing, the bar leaves the list its room (300 px or less on a 360 by 640 phone).
       if (height === 640) { const bar = await page.locator('[data-test="walk-bar"]').boundingBox(); assert.ok(bar.height <= 300, `the bar is ${Math.round(bar.height)} px with the saved line`); }
     }
@@ -88,7 +97,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.waitForSelector('[data-test="walk-check"]');
     await tap('[data-test="walk-check-later"]');
     await page.waitForSelector('[data-test="pm-stats"]');
-    assert.ok(taps <= 15, `${taps} taps: start 1, six steps of 2 taps, finish 2`);
+    assert.ok(taps <= 14, `${taps} taps: start 1, arrived 1, five steps of 2 taps, finish 2`);
     const w = (await stored(page))[0];
     assert.deepEqual(w.steps.map((s) => [s.name, s.role, s.nameFrom, s.roleFrom]), IMAGING.map(([n, r]) => [n, r, 'list', 'list']));
     assert.deepEqual(errors, []);
@@ -179,9 +188,9 @@ test('360x640, a step not on the list: its button is on the screen while waiting
   }, when);
   assert.equal(await onScreen('before any step'), null);
   await page.clock.fastForward(30 * 1000);
-  await page.tap('[data-test="walk-main"]'); await state(page, 'step');
-  await page.clock.fastForward(60 * 1000);
-  await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
+  // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the clock starts there.
+  await page.tap('[data-test="walk-main"]');
+  await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
   assert.equal(await onScreen('after one step'), null);
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-other"]'); await state(page, 'step');
@@ -205,14 +214,18 @@ test('360x640, a step not on the list: its button is on the screen while waiting
 test('360x640, undo: the step started with the main button is taken back, the row is next again and nothing is stored', async () => {
   const { context, page, errors } = await begin(env);
   await startWalk(page);
+  // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): nothing runs after it, so the
+  // first step the main button starts is "Registered", row 2.
+  await page.tap('[data-test="walk-main"]');
+  await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
   await page.clock.fastForward(20 * 1000);
   await page.tap('[data-test="walk-main"]'); await state(page, 'step');
-  assert.equal(await rowState(page, 1), 'running');
+  assert.equal(await rowState(page, 2), 'running');
   await page.tap('[data-test="walk-undo"]'); await state(page, 'waiting');
-  assert.equal(await rowState(page, 1), 'next');
-  assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Arrived starts');
+  assert.equal(await rowState(page, 2), 'next');
+  assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Registered starts');
   const w = (await stored(page))[0];
-  assert.equal(w.steps.length, 0); assert.equal(w.current, null);
+  assert.deepEqual(w.steps.map((s) => s.name), ['Arrived'], 'nothing is stored for the step taken back'); assert.equal(w.current, null);
   assert.deepEqual(errors, []);
   await context.close();
 });

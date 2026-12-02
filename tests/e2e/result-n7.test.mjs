@@ -68,8 +68,10 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const copied = await page.waitForFunction(() => window.__copied).then((x) => x.jsonValue());
     assert.equal(copied.split('\nStep names were checked at the end of walk 1.\n').length, 2, 'said once in the copy');
     const parts = flat(await page.textContent('[data-test="walk-range-parts"]'));
-    // Walk 2 (paused, 17 min 30 s of waiting seen) gives the low end: the least it can have been, rounded down.
-    assert.match(parts, /^Waiting 17 to 28 min · partly not seen/);
+    // Walk 2 (paused, 17 min of waiting seen) gives the low end: the least it can have been, rounded down.
+    // Since "Arrived" is a one-tap moment that starts the clock (2 Dec 2026, #199 point 1) the wait before it is in no
+    // figure: walk 2 lost 30 s (17 min 30 s → 17 min), walk 1 lost 60 s (28 → 27 min, its 5 min stood still included).
+    assert.match(parts, /^Waiting 17 to 27 min · partly not seen/);
     assert.match(copied, /\nWalk 2, [^\n]*· waiting at least 17 min ·/, 'walk 2 reads 17 min, as the totals do');
     assert.match(await page.getAttribute('[data-test="bar-walk"] >> nth=1', 'aria-label'), /: at least 17 min waiting/);
     // The 1600 px limit at 360 px is held by result-night6 and result-one-screen, on their own walks.

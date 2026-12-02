@@ -11,7 +11,8 @@ test('audit-1130: the question about a wait reads the same wait the walk records
   x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 7 }); x.tick(120); await x.tap('ospeli_walks_step_done');
   x.tick(30); await x.tap('ospeli_walks_step_start', { listStep: 9, picked: true }); x.tick(60); await x.tap('ospeli_walks_step_done');
   x.tick(60); const w = (await x.tap('ospeli_walks_step_start', { listStep: 8 })).walk;
-  x.tick(30); const done = (await x.tap('ospeli_walks_step_done')).walk;
+  // "Left" is a one-tap moment since 1 Dec 2026 (#199 point 1): the tap that asks is the tap that records it.
+  const done = w;
   assert.equal(done.steps[2].waitSec, 150, 'set up: "Left" waited 2 min 30 s, from the end of Recovery');
   assert.deepEqual(w.askReason, { of: 'wait', waitSec: 150 }, 'a wait of 2 min or more is asked about, with its recorded length');
 });

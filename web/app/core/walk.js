@@ -197,12 +197,15 @@ export const visitStartAt = (walk) => (walk.steps[0]?.moment ? walk.steps[0].sta
 // started, so nothing is being counted (#199).
 export const walkReady = (walk) => walk.status === 'walking' && !walk.steps.length && !walk.current
   && !!(walk.plan ? walk.plan[nextPlanIndex(walk) ?? -1]?.moment : walkList(walk)?.[nextListIndex(walk) ?? -1]?.moment);
-// The visit is over and only Finish is left: the step that ended last was a moment (the patient
-// left), nothing runs or waits to carry on, and the list offers nothing more (on a first walk, every
-// step of the visit on the list was timed). The clock then stands at the visit's end (#199 point 2).
+// The visit is over and only Finish is left: a step has ended, nothing runs or waits to carry on,
+// and the list offers nothing more (on a first walk, every step of the visit on the list was timed).
+// The clock then stands at the visit's end (#199 point 2). Since 2 Dec 2026 this holds whether the
+// last step was a moment (the patient left) or a timed step (the pharmacy's "Handed over"): Finish
+// has always ended the walk at the end of its last step, so nothing after it was ever counted, and
+// the screen no longer shows a wait there (#199, design audit 1 Dec 2026).
 export function walkAllDone(walk) {
   const last = walk.steps[walk.steps.length - 1];
-  if (walk.status !== 'walking' || walk.current || !last?.moment || last.interrupted) return false;
+  if (walk.status !== 'walking' || walk.current || !last || last.interrupted) return false;
   if (walk.plan) return nextPlanIndex(walk) == null;
   const list = walkList(walk);
   return !!list && nextListIndex(walk) == null && list.every((p, i) => p.later || timedBefore(walk, i));
@@ -289,7 +292,7 @@ export const WAIT_REASONS_BASIS = 'Example setting, not a standard.';
 export const WAIT_REASON_MIN_SEC = 120;
 export const waitReasonText = (id) => WAIT_REASONS.find((r) => r.id === id)?.text || null;
 // What a step keeps when it is interrupted, carried on, ended or brought back by an undo.
-const carried = (s) => ({ ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason, stopOf: s.stopOf || 0 } : {}), ...(s.stopWas?.length ? { stopWas: s.stopWas } : {}), ...(s.typed ? { typed: true } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}) });
+const carried = (s) => ({ ...(s.waitNotes?.length ? { waitNotes: s.waitNotes } : {}), ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason, stopOf: s.stopOf || 0 } : {}), ...(s.stopWas?.length ? { stopWas: s.stopWas } : {}), ...(s.typed ? { typed: true } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}) });
 // The answer for a stop is taken away (the stop was undone, or the reason was): the answer given
 // for the stop before it, if any, is the step's answer again (#190 points 1 and 2).
 function dropStopReason(s) {
@@ -403,7 +406,34 @@ function timedBefore(walk, i) {
 // a moment, nothing is recorded for it without listStep: the step that starts is one that is not on
 // the list (#211 item 2). The one exception is the first tap of a walk whose list begins with an
 // arrival moment: nothing can be timed before the visit's clock starts, so that tap is the arrival.
-export function stepStart(walk, at, { listStep = null, picked = false, offList = false } = {}) {
+// ---- something happened during a wait (ospeli/ospeli#219, Builder 2 Dec 2026) ----
+// Local definition, not a standard: while the patient or item waits, a person can note that something
+// happened (a call, a query). The note is a time and nothing else: no words, so nothing clinical and
+// no name can be kept in it. It does not end or split the wait: the wait stays one wait, and the step
+// that starts next carries the times of the notes made in the wait before it (waitNotes).
+// Not while a step runs or stands interrupted ("Step interrupted" marks a stop in a step), not before
+// the clock has started, not after the list's last step, not while paused.
+export const MAX_WAIT_NOTES = 9;
+export function noteWait(walk, at) {
+  if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
+  if (walk.current) throw new Error('A step is running. “Step interrupted” marks a stop in a step.');
+  if (walkReady(walk)) throw new Error('Nothing is being timed yet: the clock starts with the first step.');
+  if (canResume(walk)) throw new Error('The step before was interrupted, and that stop is already marked.');
+  if (walkAllDone(walk)) throw new Error('The last step has ended: there is no wait to note.');
+  if ((walk.waitNotes || []).length >= MAX_WAIT_NOTES) throw new Error(`A wait holds at most ${MAX_WAIT_NOTES} notes.`);
+  walk.waitNotes = [...(walk.waitNotes || []), at];
+  walk.last = 'note';
+  return walk;
+}
+// Start a step. Notes made during the wait before it go with it.
+export function stepStart(walk, at, opts = {}) {
+  const notes = walk.waitNotes;
+  stepStartInner(walk, at, opts);
+  if (notes?.length) (walk.current || walk.steps[walk.steps.length - 1]).waitNotes = notes;
+  delete walk.waitNotes;
+  return walk;
+}
+function stepStartInner(walk, at, { listStep = null, picked = false, offList = false } = {}) {
   if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
   if (walk.current) throw new Error('A step is already running.');
   if (walk.steps.length >= MAX_WALK_STEPS) throw new Error(`A walk holds at most ${MAX_WALK_STEPS} steps.`);
@@ -541,6 +571,8 @@ export function undoLast(walk) {
   if (walk.last === 'resume' && pauses.length && pauses[pauses.length - 1].endAt) { delete pauses[pauses.length - 1].endAt; walk.last = null; return 'resume'; }
   if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
   if (walk.last === 'skip' && walk.skipped?.length) { walk.skipped.pop(); walk.last = null; return 'skip'; }
+  // A note made during a wait is a tap like any other (#219).
+  if (walk.last === 'note' && walk.waitNotes?.length) { walk.waitNotes.pop(); if (!walk.waitNotes.length) delete walk.waitNotes; walk.last = null; return 'note'; }
   walk.last = null;
   // A step that carried on after an interruption goes back to being interrupted: its earlier part is kept.
   if (walk.current?.gaps?.length) {
@@ -553,11 +585,13 @@ export function undoLast(walk) {
     walk.current = null;
     return 'step-resume';
   }
-  if (walk.current) { if (walk.current.wasSkipped) walk.skipped.push(walk.current.planIndex); walk.current = null; return 'step-start'; }
+  // A start taken back: the notes made in the wait before it belong to that wait again (#219).
+  const backToWait = (s) => { if (s.waitNotes?.length && !(s.gaps || []).length) walk.waitNotes = s.waitNotes; };
+  if (walk.current) { if (walk.current.wasSkipped) walk.skipped.push(walk.current.planIndex); backToWait(walk.current); walk.current = null; return 'step-start'; }
   const last = walk.steps.pop();
   if (!last) throw new Error('There is nothing to undo.');
   // A moment was one tap: taking it back leaves nothing running.
-  if (last.moment) { if (last.wasSkipped) walk.skipped.push(last.planIndex); return 'step-start'; }
+  if (last.moment) { if (last.wasSkipped) walk.skipped.push(last.planIndex); backToWait(last); return 'step-start'; }
   // A step that carried on was named at its interruption, before this "Step done": that name stays (#177 item 5).
   const kept = last.gaps?.length || last.atStart ? { ...(last.name ? { name: last.name } : {}), ...(last.role ? { role: last.role } : {}), ...(last.msg ? { msg: true } : {}) } : {};
   // The stop being taken back was never a stop: an answer given for it goes with it (#190 point 1).
@@ -599,6 +633,8 @@ export function walkSteps(walk) {
       ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(stopReasonOf(s) ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
       ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(after ? { afterVisit: true } : {}),
       ...(s.moment ? { moment: true } : {}), ...(s.listN != null ? { listN: s.listN } : {}),
+      // How many times something was noted during the wait before this step (#219): a count, never words.
+      ...(s.waitNotes?.length ? { notedInWait: s.waitNotes.length } : {}),
     };
   });
 }
@@ -634,6 +670,7 @@ export function mapStepsFromWalk(walk, mapId) {
     ...(s.interruptedWaitSec ? { interruptedWaitSec: s.interruptedWaitSec } : {}), ...(s.interruptions ? { interruptions: s.interruptions } : {}),
     ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
     ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
+    ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
   }));
 }
 
@@ -766,7 +803,7 @@ export const WALK_ROLE_CHIPS = ['Reception', 'Nurse', 'Doctor', 'Pharmacy', 'Lab
 //   later: a step that happens after the patient or item has left, so it is never offered as "next";
 //   titles: examples for "What are you walking?";
 //   moments (#199 point 1; emergency since 29 Nov 2026, outpatients, pharmacy and laboratory since
-//     1 Dec 2026, imaging next; the Domain lead's list): the step that
+//     1 Dec 2026, imaging since 2 Dec 2026; the Domain lead's list): the step that
 //     starts the clock is one tap (the patient arrived, the prescription was handed in, the sample
 //     was taken), and so is leaving and a hand-off that has no length of its own. A moment the
 //     staff do not do carries no role. "Handed over" in the pharmacy stays a timed step: talking the
@@ -776,9 +813,9 @@ export const WALK_ROLE_CHIPS = ['Reception', 'Nurse', 'Doctor', 'Pharmacy', 'Lab
 //   ready: the line shown before the first tap; taps: the main button's words for a moment.
 // The ids are the app's department ids (modules/departments.js); a unit test keeps the two in step.
 export const WALK_VOCAB = {
-  // Imaging's "Arrived" and "Left" are still timed steps: they become moments next (ospeli/ospeli#199 point 1).
-  imaging: { follows: 'one patient visit', thing: 'patient',
-    steps: [['Arrived', 'Patient'], ['Registered', 'Reception'], ['Safety questions', 'Imaging staff'], ['Changed into gown', 'Patient'], ['Cannula or prep', 'Radiology nurse'], ['Scan', 'Imaging staff'], ['Recovery', 'Radiology nurse'], ['Left', 'Patient']],
+  // Imaging (#199 point 1, 2 Dec 2026): "Arrived" starts the clock and "Left" ends the visit, one tap each.
+  imaging: { follows: 'one patient visit', thing: 'patient', ready: 'Tap when the patient arrives.', taps: { Arrived: 'Patient arrived', Left: 'Patient left' },
+    steps: [['Arrived', 'Patient', 'moment'], ['Registered', 'Reception'], ['Safety questions', 'Imaging staff'], ['Changed into gown', 'Patient'], ['Cannula or prep', 'Radiology nurse'], ['Scan', 'Imaging staff'], ['Recovery', 'Radiology nurse'], ['Left', 'Patient', 'moment']],
     later: [['Report signed', 'Radiologist']],
     roles: ['Reception', 'Imaging staff', 'Radiology nurse', 'Transport assistant', 'Radiologist', 'Patient'],
     titles: ['Outpatient CT', 'Outpatient MRI', 'Walk-in X-ray', 'Inpatient ultrasound'] },
@@ -882,7 +919,7 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
       waitSec: s.waitSec, workSec: s.workSec, ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}),
       ...(s.interrupted ? { interrupted: true } : {}), ...(s.interruptedWaitSec ? { interruptedWaitSec: s.interruptedWaitSec } : {}), ...(s.interruptions ? { interruptions: s.interruptions } : {}),
       ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
-      ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}) })),
+      ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}), ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}) })),
     ...(walk.plan ? { didNotHappen: [...(walk.skipped || []).map((i) => ids[i]), ...(leftover === 'did-not-happen' ? left : [])] } : {}),
     // List steps left when the walk was finished and not said to be missing: the person stopped early.
     ...(walk.plan && left.length && leftover !== 'did-not-happen' ? { stoppedEarly: true, notTimed: left } : {}),

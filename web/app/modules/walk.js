@@ -69,7 +69,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     // Before a repeat walk starts: which walk of the map this will be. A map that is gone or was
     // not made from a walk falls back to a first walk.
     again = null;
-    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf, format: 'short' }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim }; } catch { again = null; } }
+    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, momentFirst: !!m.today?.steps?.[0]?.moment }; } catch { again = null; } }
   }
   async function tap(name, input = {}) {
     if (ui.busy) return null;
@@ -346,7 +346,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       const mark = markOf(s); const open = ui.checkEdit === s.n;
       const times = s.afterVisit ? `After the visit · started ${min(s.waitSec)} after it ended · took ${min(s.workSec)}` : s.moment ? (s.n === 1 ? 'The clock started here' : `waited ${min(s.waitSec)} · a moment`)
         // The wait before the step, as in the result's table: time the step stood still is said apart (#198 point 1).
-        : `waited ${min(Math.max(0, s.waitSec - (s.interruptedWaitSec || 0)))} · ${min(s.workSec)} ${s.role === 'Patient' ? 'patient step' : 'hands-on'}${s.interruptedWaitSec ? ` · stood still ${min(s.interruptedWaitSec)}` : ''}`;
+        : `waited ${min(Math.max(0, s.waitSec - (s.interruptedWaitSec || 0)))} · ${min(s.workSec)} ${s.role === 'Patient' ? 'patient step' : 'hands-on'}${s.interruptedWaitSec ? ` · stood still ${min(s.interruptedWaitSec)}` : ''}${s.notedInWait ? ` · ${s.notedInWait} ${s.notedInWait === 1 ? 'note' : 'notes'} in the wait` : ''}`;
       return h('li', { class: `wc-row${mark ? ' is-marked' : ''}${open ? ' is-open' : ''}`, 'data-test': 'walk-check-row', 'data-n': String(s.n) },
         h('div', { class: 'wc-what' }, h('b', {}, `${s.n}. ${s.name}`), h('span', { class: 'wc-role' }, ` · ${s.role}`),
           h('span', { class: 'wc-times' }, times),
@@ -441,7 +441,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         ui.startError.ask ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => start({ notAName: true }) }, 'Not a name. Start the walk') : null) : null,
       h('ul', { class: 'walk-before-list' }, (data.before || []).map((line, i) => h('li', { class: i === 0 ? 'first' : null }, line))),
       h('button', { type: 'button', class: 'btn walk-before-ok', 'data-test': 'walk-before-ok', 'data-cmd': 'ospeli_walks_start', onclick: () => start() }, 'Done. Start the walk'),
-      h('p', { class: 'meta walk-before-foot' }, !again && data.ready ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
+      h('p', { class: 'meta walk-before-foot' }, (again ? again.momentFirst : data.ready) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
   }
 
   // The top of the walk: the way out that leaves the walk running, and what is being walked.
@@ -451,11 +451,12 @@ export async function renderWalk(box, ctx, againOf = null) {
     h('h1', { id: 'wk-h', class: 'sr-only' }, 'Walk in progress'),
     h('p', { class: 'walk-sub', 'data-test': 'walk-sub' }, sub));
   // The state word and the clock, in the pinned bar with the main button.
-  const now = (word, w, left = false) => (left
+  const now = (word, w, left = false, noteBtn = null) => (left
     // The visit's last step was the patient leaving (#199 point 2; Domain lead 29 Nov): the clock stands at
     // arrival to leaving. What passes until Finish is in no figure, so it is not shown as waiting.
     ? h('div', { class: 'walk-now is-ready', 'aria-live': 'off', 'data-test': 'walk-left' },
-      h('span', { class: 'walk-state', 'data-test': 'walk-state' }, 'Done'),
+      // "Whole walk", the words the waiting screen uses for the same figure: "Done 9:25" read as a time of day (Domain lead and marketer, 2 Dec 2026).
+      h('span', { class: 'walk-state', 'data-test': 'walk-state' }, 'Whole walk'),
       h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, fmtClock(Math.max(0, (Date.parse(w.presentSince) - Date.parse(w.clockFrom || w.startedAt)) / 1000))),
       h('span', { class: 'walk-meta', 'data-test': 'walk-total' }, `Start to finish · ${w.steps.length} steps saved`))
     : w.ready && w.state !== 'paused'
@@ -465,9 +466,10 @@ export async function renderWalk(box, ctx, againOf = null) {
       // The clock is on the screen and stands at 0:00 until the first tap.
       h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, '0:00'),
       h('span', { class: 'walk-meta', 'data-test': 'walk-ready-line' }, data.ready || (/patient/.test(data.follows || '') ? 'Tap when the patient arrives.' : 'Tap the first step when it starts.')))
-    : h('div', { class: 'walk-now', 'aria-live': 'off' },
+    : h('div', { class: `walk-now${noteBtn ? ' has-note' : ''}`, 'aria-live': 'off' },
     h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
     h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, fmtClock(shown(w))),
+    noteBtn,
     h('span', { class: 'walk-meta' }, h('span', { 'data-test': 'walk-total' }, `Whole walk ${fmtClock(w.ready ? 0 : secsSince(w.clockFrom || w.startedAt))}`), ` · ${w.steps.length} ${w.steps.length === 1 ? 'step' : 'steps'} saved`)));
   // Three places that never move: Pause, Undo, and the one other choice the moment offers.
   const side = (a, b, c) => h('div', { class: 'walk-side' }, [a, b, c].map((x) => x || h('span', { class: 'walk-slot', 'aria-hidden': 'true' })));
@@ -508,8 +510,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     // A moment (the patient arrived, left; a result came back) is one tap: the button says what happened.
     const nextItem = !step && !resume ? (rp?.next || nextRow) : null;
     const momentText = nextItem?.moment ? data.momentWords?.[nextItem.name] || (nextItem.role === 'Patient' ? `Patient ${nextItem.name.charAt(0).toLowerCase()}${nextItem.name.slice(1)}` : nextItem.name) : null;
-    // The visit's last list step was a moment (the patient left): the one thing left to do is finish (#199 point 2).
-    const allDone = !step && !resume && !!last?.moment && !nextItem && (rp ? true : !!w.list && w.list.filter((p) => !p.afterVisit).every((p) => p.state === 'timed'));
+    // The visit's list is used up: the one thing left to do is finish (#199 point 2). The core's own rule (walk.allDone),
+    // so the walk screen, the ribbon and an agent's read say the same thing.
+    const allDone = !step && !resume && !nextItem && !!w.allDone;
     const mainText = allDone ? 'Finish walk' : step ? `${stepName || 'Step'} done` : resume ? `${stepName || 'Step'} carries on` : momentText || `${stepName || 'Step'} starts`;
     const starts = async ({ fresh = false, list = null } = {}) => {
       const p = pending();
@@ -557,7 +560,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         onclick: async () => { const out = await tap('ospeli_walks_step_skip'); if (out) { if (ui.sheet !== true) ui.sheet = false; say(`Marked as did not happen: ${rp.next.name}.`); showUndo(); draw(); } } }, `Step ${rp.next.n} did not happen`) : null;
     const pauseBtn = h('button', { type: 'button', class: 'btn btn-ghost walk-pause', 'data-test': 'walk-pause', 'data-cmd': 'ospeli_walks_pause', 'aria-label': 'Pause: I have stepped out',
       onclick: async () => { const out = await tap('ospeli_walks_pause'); if (out) { say('Paused. Nothing is counted until you are back.'); showUndo(); draw(); box.querySelector('[data-test="walk-main"]')?.focus({ preventScroll: true }); } } }, 'Pause');
-    const undo = canUndo ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { resetSheet(); ui.flash = null; ui.undoUntil = 0; const msg = out.undone === 'skip' ? 'Undone. The step is back on the list.' : out.undone === 'resume' ? 'Undone. Paused again.' : out.undone === 'step-resume' ? 'Undone. The step is interrupted again.' : out.undone === 'step-done' ? 'Undone. The step is running again.' : out.walk.state === 'step' ? 'Undone. The step is running.' : 'Undone. Waiting again.'; say(msg); ctx.toast(msg); draw(); } }) : null;
+    const undo = canUndo ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { resetSheet(); ui.flash = null; ui.undoUntil = 0; const msg = out.undone === 'note' ? 'Undone. The note is taken back.' : out.undone === 'skip' ? 'Undone. The step is back on the list.' : out.undone === 'resume' ? 'Undone. Paused again.' : out.undone === 'step-resume' ? 'Undone. The step is interrupted again.' : out.undone === 'step-done' ? 'Undone. The step is running again.' : out.walk.state === 'step' ? 'Undone. The step is running.' : 'Undone. Waiting again.'; say(msg); ctx.toast(msg); draw(); } }) : null;
     // Finishing keeps what was chosen in the sheet, like the main button does.
     const finish = async (input = {}) => { const out = await tap('ospeli_walks_finish', input); if (out) { location.hash = `#/process/${out.mapId}`; } };
     const showSheet = ui.sheet && w.steps.length;
@@ -675,9 +678,16 @@ export async function renderWalk(box, ctx, againOf = null) {
         !ui.confirm && !showSheet ? (w.askReason ? reasonRow(w) : reasonLine(w)) : null,
         // Never out of sight (Adoption lead): the way to a step that is not on the list, while waiting.
         listed && !step && !ui.confirm && !showSheet && !w.askReason ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true, list: {} }) }, '+ Another step, not on the list') : null,
-        now(step ? 'Hands-on' : 'Waiting', w, allDone),
+        // While something waits (#219): one tap beside the clock notes that something happened in this wait (a call,
+        // a query). A time only, no words; the wait is not ended or split. Offered once a step is saved: before
+        // that the screen keeps to its few words, and what waits is mostly the observer.
+        now(step ? 'Hands-on' : 'Waiting', w, allDone, !step && !ui.confirm && !showSheet && !w.askReason && w.steps.length > 0 && !w.ready && !allDone && !resume
+          ? h('button', { type: 'button', class: 'btn btn-ghost walk-note-btn', 'data-test': 'walk-wait-note', 'data-cmd': 'ospeli_walks_wait_note',
+            'aria-label': `Note the time: something happened during this wait, for example a call or a query. The wait carries on.${w.waitNotes ? ` Noted ${w.waitNotes} ${w.waitNotes === 1 ? 'time' : 'times'} so far.` : ''}`,
+            onclick: async () => { const out = await tap('ospeli_walks_wait_note'); if (out) { say('Noted. The wait carries on.'); showUndo(); draw(); } } },
+          w.waitNotes ? h('span', { 'data-test': 'walk-wait-noted' }, `Noted: ${w.waitNotes}`) : 'Note the time') : null),
         resume ? h('p', { class: 'walk-resume', 'data-test': 'walk-resume' }, `${last.named ? `“${last.name}”` : `Step ${last.n}`} was interrupted. Same step again?`) : null,
-        allDone && !ui.confirm ? h('p', { class: 'walk-resume', 'data-test': 'walk-all-done' }, `${!data.thing || data.thing === 'patient' ? 'The patient has left.' : 'That was the last step.'} ${!rp && (w.fromList?.names || w.fromList?.roles) ? 'Finish, then check the names.' : 'Finish to see the map.'}`) : null,
+        allDone && !ui.confirm ? h('p', { class: 'walk-resume', 'data-test': 'walk-all-done' }, `${last?.moment && (!data.thing || data.thing === 'patient') ? 'The patient has left.' : 'That was the last step.'}${rp ? '' : ' '}${rp ? '' : (w.fromList?.names || w.fromList?.roles) ? 'Finish, then check the names.' : 'Finish to see the map.'}`) : null,
         side(pauseBtn, undo, third || (finishInBar && !ui.confirm ? finishBtn : null)),
         main)));
   }

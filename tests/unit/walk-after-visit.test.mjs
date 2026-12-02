@@ -12,12 +12,13 @@ async function imagingWalk(x, { mapId = null, report = true, reportWait = 2400, 
   await x.tap('ospeli_walks_start', mapId ? { mapId, guidanceSeen: true } : { title: 'Outpatient CT', department: 'imaging', guidanceSeen: true });
   for (let n = 1; n <= VISIT; n++) {
     x.tick(n === 6 ? 900 : 60); await x.tap('ospeli_walks_step_start', { listStep: n });
-    x.tick(120); await x.tap('ospeli_walks_step_done');
+    // "Arrived" and "Left" are one-tap moments since 1 Dec 2026 (#199 point 1): no hands-on time, and the clock starts at "Arrived".
+    if (n !== 1 && n !== VISIT) { x.tick(120); await x.tap('ospeli_walks_step_done'); }
   }
   if (report) { x.tick(reportWait); await x.tap('ospeli_walks_step_start', { listStep: 9, picked: true }); x.tick(120); await x.tap('ospeli_walks_step_done'); }
   return x.tap('ospeli_walks_finish', confirm ? { namesConfirmed: true } : {});
 }
-const VISIT_WAIT = 7 * 60 + 900; const VISIT_WORK = 8 * 120;
+const VISIT_WAIT = 6 * 60 + 900; const VISIT_WORK = 6 * 120;
 
 test('one walk: the report is timed from the end of the visit and is in none of the visit\'s figures', async () => {
   const x = await setup();
@@ -29,7 +30,9 @@ test('one walk: the report is timed from the end of the visit and is in none of 
   assert.deepEqual(w.totals.afterVisit, { steps: 1, waitSec: 2400, workSec: 120 });
   assert.equal(w.totals.waitSec, VISIT_WAIT); assert.equal(w.totals.workSec, VISIT_WORK);
   assert.equal(w.totals.elapsedSec, VISIT_WAIT + VISIT_WORK, 'start to finish ends when the patient left');
-  assert.equal(Date.parse(w.finishedAt) - Date.parse(w.startedAt), (VISIT_WAIT + VISIT_WORK) * 1000);
+  // From the arrival tap, where the visit's clock started (clockFrom), not from "Start the walk" (#199 point 1).
+  assert.equal(Date.parse(w.finishedAt) - Date.parse(w.clockFrom), (VISIT_WAIT + VISIT_WORK) * 1000);
+  assert.equal(Date.parse(w.clockFrom) - Date.parse(w.startedAt), 60 * 1000, 'the minute before "Arrived" is in no figure');
   const m = await x.tap('ospeli_maps_get', { mapId: out.mapId });
   const guide = JSON.stringify(await x.tap('ospeli_maps_suggest', { mapId: out.mapId }));
   assert.doesNotMatch(guide, /Longest wait[^"]*Report signed/);
@@ -48,11 +51,11 @@ test('a visit step timed after the report still waits from the visit step before
   await x.tap('ospeli_walks_start', { title: 'Outpatient CT', department: 'imaging', guidanceSeen: true });
   x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 7 }); x.tick(120); await x.tap('ospeli_walks_step_done');
   x.tick(30); await x.tap('ospeli_walks_step_start', { listStep: 9, picked: true }); x.tick(60); await x.tap('ospeli_walks_step_done');
-  x.tick(30); await x.tap('ospeli_walks_step_start', { listStep: 8 }); x.tick(60); const out = await x.tap('ospeli_walks_step_done');
+  x.tick(30); const out = await x.tap('ospeli_walks_step_start', { listStep: 8 }); // "Left": one tap
   const [rec, rep, left] = out.walk.steps;
   assert.deepEqual([rep.afterVisit, rep.waitSec, rep.workSec], [true, 30, 60]);
   assert.equal(left.waitSec, 120, 'Left waited from the end of Recovery: 30 s, the report\'s 60 s and 30 s more');
-  assert.equal(out.walk.totals.waitSec + out.walk.totals.workSec, 60 + 120 + 120 + 60);
+  assert.equal(out.walk.totals.waitSec + out.walk.totals.workSec, 60 + 120 + 120);
   assert.equal(rec.afterVisit, undefined);
 });
 
@@ -68,7 +71,7 @@ test('a walk that timed nothing but the report keeps it as an ordinary step', as
 test('a step named "Report signed" afterwards is after the visit; named something else, it is not', async () => {
   const x = await setup();
   await x.tap('ospeli_walks_start', { title: 'Outpatient CT', department: 'imaging', guidanceSeen: true });
-  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 1 }); x.tick(60); await x.tap('ospeli_walks_step_done');
+  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 1 }); // "Arrived": one tap
   x.tick(600); await x.tap('ospeli_walks_step_start'); x.tick(60); await x.tap('ospeli_walks_step_done');
   let out = await x.tap('ospeli_walks_step_name', { name: 'Report signed', role: 'Radiologist', nameFrom: 'chosen', roleFrom: 'chosen' });
   assert.equal(out.walk.steps[1].afterVisit, true);
@@ -116,7 +119,7 @@ test('Finish with namesConfirmed: list names and roles become "confirmed", chose
 test('before finishing, an earlier step can be given the person\'s own name or role; the walk says how many are still the list\'s', async () => {
   const x = await setup();
   await x.tap('ospeli_walks_start', { title: 'Outpatient CT', department: 'imaging', guidanceSeen: true });
-  for (let n = 1; n <= 3; n++) { x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: n }); x.tick(60); await x.tap('ospeli_walks_step_done'); }
+  for (let n = 1; n <= 3; n++) { x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: n }); if (n > 1) { x.tick(60); await x.tap('ospeli_walks_step_done'); } }
   let out = await x.tap('ospeli_walks_get');
   assert.deepEqual(out.walk.fromList, { names: 3, roles: 3 });
   out = await x.tap('ospeli_walks_step_name', { step: 2, role: 'Imaging staff', roleFrom: 'chosen' });
@@ -146,11 +149,12 @@ test('a name or role changed on the map is the person\'s own from then on, not "
 test('a person can mark a step on the map as after the visit, and take the mark off', async () => {
   const x = await setup();
   const out = await imagingWalk(x, { report: false });
-  await x.tap('ospeli_maps_step_update', { mapId: out.mapId, stepId: `${out.mapId}-s8`, afterVisit: true });
+  await x.tap('ospeli_maps_step_update', { mapId: out.mapId, stepId: `${out.mapId}-s7`, afterVisit: true });
   let m = await x.tap('ospeli_maps_get', { mapId: out.mapId });
-  assert.equal(m.today.steps[7].afterVisit, true); assert.equal(m.proposed.steps[7].afterVisit, true);
-  assert.equal(m.today.statsSec.work, 7 * 120);
-  await x.tap('ospeli_maps_step_update', { mapId: out.mapId, stepId: `${out.mapId}-s8`, afterVisit: false });
+  // Step 7, "Recovery": step 8, "Left", is a moment now and has no hands-on time to take out.
+  assert.equal(m.today.steps[6].afterVisit, true); assert.equal(m.proposed.steps[6].afterVisit, true);
+  assert.equal(m.today.statsSec.work, 5 * 120);
+  await x.tap('ospeli_maps_step_update', { mapId: out.mapId, stepId: `${out.mapId}-s7`, afterVisit: false });
   m = await x.tap('ospeli_maps_get', { mapId: out.mapId });
-  assert.equal(m.today.steps[7].afterVisit, undefined);
+  assert.equal(m.today.steps[6].afterVisit, undefined);
 });

@@ -190,7 +190,7 @@ test('a walk is for people only: an agent may read it, never start, tap, finish 
   assert.equal(audit.filter((a) => a.action === 'agent.refused').length >= 1, true);
   // Every walk command is listed for agents and people with an example.
   const listed = listCommands().filter((c) => c.name.startsWith('ospeli_walks_'));
-  assert.equal(listed.length, 14); // step_remove with #199 point 4 (29 Nov); pause and resume added with issue #124; step_skip with repeat walks (#124 item 1); rename in the walk-first week (23 Nov); reason with #180 point 1 (26 Nov)
+  assert.equal(listed.length, 15); // wait_note with #219 (2 Dec); step_remove with #199 point 4 (29 Nov); pause and resume added with issue #124; step_skip with repeat walks (#124 item 1); rename in the walk-first week (23 Nov); reason with #180 point 1 (26 Nov)
   assert.ok(listed.every((c) => c.example && c.summary.length > 40));
 });
 

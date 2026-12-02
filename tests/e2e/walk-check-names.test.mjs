@@ -17,6 +17,7 @@ const stored = (page) => page.evaluate(async () => (await window.ospeli.core.get
 const maps = (page) => page.evaluate(async () => (await window.ospeli.core.getMeta('process-maps'))?.maps || []);
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const row = (n) => `[data-test="walk-list-row"][data-n="${n}"]`;
+const drawnAs = (page, want) => page.waitForFunction((w) => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === w, want);
 const IMAGING = ['Arrived', 'Registered', 'Safety questions', 'Changed into gown', 'Cannula or prep', 'Scan'];
 
 async function begin(env2, { width = 360, height = 640 } = {}) {
@@ -39,13 +40,15 @@ const look = (page) => page.evaluate(() => {
 });
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
-  test(`${width}x${height}, first-time user: six imaging steps, Finish, "Yes, all correct": 15 taps, nothing typed, and the names are kept as confirmed`, async () => {
+  test(`${width}x${height}, first-time user: six imaging steps, Finish, "Yes, all correct": 14 taps, nothing typed, and the names are kept as confirmed`, async () => {
     const { context, page, errors } = await begin(env, { width, height });
     let taps = 0;
     const tap = async (sel) => { await page.locator(sel).first().tap(); taps += 1; };
     await tap('[data-test="walk-before-ok"]');
     await page.waitForSelector('[data-test="walk-list"]');
-    for (let i = 0; i < 6; i++) {
+    // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the clock starts there.
+    await page.clock.fastForward(60 * 1000); await tap('[data-test="walk-main"]'); await drawnAs(page, 'Registered starts');
+    for (let i = 1; i < 6; i++) {
       await page.clock.fastForward(60 * 1000); await tap('[data-test="walk-main"]'); await state(page, 'step');
       await page.clock.fastForward(120 * 1000); await tap('[data-test="walk-main"]'); await state(page, 'waiting');
     }
@@ -56,7 +59,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal((await page.textContent('[data-test="walk-check-lead"]')).trim(), 'Step names and job roles only. Marked ones came from the example list.');
     const rows = await page.locator('[data-test="walk-check-row"]').allTextContents();
     assert.equal(rows.length, 6);
-    rows.forEach((t, i) => { assert.match(t, new RegExp(`^${i + 1}\\. ${IMAGING[i]} · `)); assert.match(t, /waited 1 min · 2 min (hands-on|patient step)/); assert.match(t, /From the example list/); });
+    // "Arrived" is a moment: the clock started there, with no wait and no hands-on time of its own.
+    rows.forEach((t, i) => { assert.match(t, new RegExp(`^${i + 1}\\. ${IMAGING[i]} · `)); assert.match(t, i === 0 ? /The clock started here/ : /waited 1 min · 2 min (hands-on|patient step)/); assert.match(t, /From the example list/); });
     const l = await look(page);
     assert.ok(l.buttons.every(([, h, w]) => h >= 44 && w >= 44), `every button is 44 px or more (${JSON.stringify(l.buttons.filter(([, h, w]) => h < 44 || w < 44))})`);
     assert.deepEqual(l.small, [], 'no text under 15 px');
@@ -67,7 +71,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.deepEqual(l.buttons.slice(-3).map((b) => b[0]), ['Yes, all correct', 'Keep walking', 'Finish, check later']);
     await tap('[data-test="walk-check-ok"]');
     await page.waitForSelector('[data-test="pm-stats"]');
-    assert.ok(taps <= 15, `${taps} taps: start 1, six steps of 2 taps, Finish, Yes`);
+    assert.ok(taps <= 14, `${taps} taps: start 1, arrived 1, five steps of 2 taps, Finish, Yes`);
     const m = (await maps(page))[0];
     assert.deepEqual(m.today.map((s) => [s.name, s.nameFrom, s.roleFrom]), IMAGING.map((n) => [n, 'confirmed', 'confirmed']));
     assert.ok(m.walk.namesConfirmedAt, 'the map keeps when the names were confirmed');
@@ -80,7 +84,9 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
 test('360x640: "Finish, check later" finishes in one tap and the names stay marked as from the list, on the map and on the result', async () => {
   const { context, page, errors } = await begin(env);
   await page.tap('[data-test="walk-before-ok"]'); await page.waitForSelector('[data-test="walk-list"]');
-  for (let i = 0; i < 3; i++) {
+  // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the clock starts there.
+  await page.clock.fastForward(60 * 1000); await page.tap('[data-test="walk-main"]'); await drawnAs(page, 'Registered starts');
+  for (let i = 1; i < 3; i++) {
     await page.clock.fastForward(60 * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'step');
     await page.clock.fastForward(120 * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
   }
@@ -98,7 +104,9 @@ test('360x640: "Finish, check later" finishes in one tap and the names stay mark
 test('360x640: one step is changed on the check screen with one tap from the words offered; "Keep walking" goes back to the walk; the change is the person\'s own', async () => {
   const { context, page, errors } = await begin(env);
   await page.tap('[data-test="walk-before-ok"]'); await page.waitForSelector('[data-test="walk-list"]');
-  for (let i = 0; i < 2; i++) {
+  // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the clock starts there.
+  await page.clock.fastForward(60 * 1000); await page.tap('[data-test="walk-main"]'); await drawnAs(page, 'Registered starts');
+  for (let i = 1; i < 2; i++) {
     await page.clock.fastForward(60 * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'step');
     await page.clock.fastForward(120 * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
   }
@@ -138,30 +146,38 @@ test('390x844: "Report signed" is under "After the visit", is timed after the pa
   const order = await page.locator('.walk-rows > li').evaluateAll((li) => li.map((x) => x.dataset.test || x.querySelector('button')?.dataset.n || 'other'));
   assert.deepEqual(order.slice(7, 10), ['8', 'walk-after-head', '9']);
   assert.equal((await page.textContent('[data-test="walk-after-head"]')).trim(), 'After the visit Not counted in the visit’s totals.');
-  for (let i = 0; i < 8; i++) {
+  // "Arrived" and "Left" are one-tap moments since 2 Dec 2026 (#199 point 1): the clock starts at the
+  // arrival and stands still once the patient left; the six steps between are timed with two taps.
+  await page.clock.fastForward(60 * 1000); await page.tap('[data-test="walk-main"]'); await drawnAs(page, 'Registered starts');
+  for (let i = 1; i < 7; i++) {
     await page.clock.fastForward((i === 5 ? 900 : 60) * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'step');
     await page.clock.fastForward(120 * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
   }
-  // The visit's list is used up: the report is never offered as the next step by the main button.
-  assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Step starts');
+  await page.clock.fastForward(60 * 1000); await page.tap('[data-test="walk-main"]'); await drawnAs(page, 'Finish walk');
+  // The visit's list is used up: the report is never offered as the next step by the main button
+  // (after "Left", a moment, the main button is "Finish walk").
+  assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Finish walk');
   await page.clock.fastForward(40 * 60 * 1000);
   await page.locator(row(9)).tap(); await state(page, 'step');
   await page.clock.fastForward(120 * 1000);
   await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
   assert.match(await page.textContent(row(9)), /Radiologist · started 40 min after the visit · took 2 min/);
-  await page.tap('[data-test="walk-finish"]'); await page.waitForSelector('[data-test="walk-check"]');
+  // Every step on the list is timed, so the one thing left is the main button (2 Dec 2026, #199: the rule no longer needs the last step to be a moment).
+  assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Finish walk');
+  await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk-check"]');
   assert.match(await page.locator('[data-test="walk-check-row"][data-n="9"]').textContent(), /After the visit · started 40 min after it ended · took 2 min/);
   await page.tap('[data-test="walk-check-ok"]');
   await page.waitForSelector('[data-test="pm-stats"]');
-  // Start to finish is the visit: 7 x 1 min + 15 min waiting and 8 x 2 min hands-on = 38 min.
+  // Start to finish is the visit, from "Arrived" to "Left" (both moments, since 2 Dec 2026):
+  // 6 x 1 min + 15 min waiting and 6 x 2 min hands-on = 33 min.
   const stats = (await page.textContent('[data-test="pm-stats"]')).replace(/\s+/g, ' ');
   assert.match(stats, /Longest wait: 15 min before “Scan”/);
-  assert.match(stats, /38 min start to finish on this walk/);
+  assert.match(stats, /33 min start to finish on this walk/);
   assert.doesNotMatch(stats, /Report signed|1 h/);
   assert.equal((await page.textContent('[data-test="bar-after"]')).trim(), 'After the visit: Report signed started 40 min after the visit ended and took 2 min. Not in the bar or the totals.');
   // (real taps can add a second or two)
   const barSec = +(await page.getAttribute('[data-test="bar-walk"]', 'data-sec'));
-  assert.ok(barSec >= 38 * 60 && barSec <= 38 * 60 + 3, `the bar is the visit: ${barSec} s`);
+  assert.ok(barSec >= 33 * 60 && barSec <= 33 * 60 + 3, `the bar is the visit: ${barSec} s`);
   assert.equal(await page.locator('[data-test="bar-walk"] [data-step$="-s9"]').count(), 0, 'the report is not a segment of the visit\'s bar');
   assert.match(await page.textContent('[data-test="after-visit-row"]'), /After the visit\. Not in the totals\./);
   // The report's cell never says "wait": a reader of the column must not see a 40 min wait beside "Longest wait: 15 min".
@@ -171,7 +187,7 @@ test('390x844: "Report signed" is under "After the visit", is timed after the pa
   const m = (await maps(page))[0];
   assert.equal(m.today[8].afterVisit, true);
   const visitMs = Date.parse(m.walk.finishedAt) - Date.parse(m.walk.startedAt);
-  assert.ok(visitMs >= 38 * 60 * 1000 && visitMs <= (38 * 60 + 3) * 1000, `the walk ends when the patient left: ${visitMs} ms`);
+  assert.ok(visitMs >= 33 * 60 * 1000 && visitMs <= (33 * 60 + 3) * 1000, `the walk ends when the patient left: ${visitMs} ms`);
   assert.ok(await noSideways(page) <= 0);
   assert.deepEqual(errors, []);
   await context.close();

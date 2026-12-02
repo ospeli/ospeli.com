@@ -43,7 +43,7 @@ async function mainOnScreen(page, when) {
 const IMAGING = [['Arrived', 'Patient'], ['Registered', 'Reception'], ['Safety questions', 'Imaging staff'], ['Changed into gown', 'Patient'], ['Cannula or prep', 'Radiology nurse'], ['Scan', 'Imaging staff']];
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
-  test(`${width} px, imaging: a first walk of six steps in 15 taps from the before-you-walk screen, nothing typed, the main button on the screen after every tap`, async () => {
+  test(`${width} px, imaging: a first walk of six steps in 14 taps from the before-you-walk screen, nothing typed, the main button on the screen after every tap`, async () => {
     const { context, page, errors } = await openPage(env, { width, height, touch: true, department: 'imaging', clock: '2026-11-19T09:00:00' });
     let taps = 0;
     const tap = async (sel) => { await page.locator(sel).first().tap(); taps += 1; };
@@ -67,18 +67,28 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     }, n);
     for (const [i, [name, role]] of IMAGING.entries()) {
       // The offer is on the main button and its row; nothing is saved until the tap.
-      assert.equal(await page.textContent('[data-test="walk-main"]'), `${name} starts`);
+      // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the button says "Patient arrived", and its
+      // one tap saves it and starts the clock (the screen never shows a running step for it).
+      assert.equal(await page.textContent('[data-test="walk-main"]'), i === 0 ? 'Patient arrived' : `${name} starts`);
       assert.equal(await page.getAttribute(`[data-test="walk-list-row"][data-n="${i + 1}"]`, 'data-state'), 'next');
       assert.equal((await stored(page))[0].steps.length, i, 'an offer is not saved until the tap');
       assert.equal((await stored(page))[0].current, null);
       await page.clock.fastForward(60 * 1000);
-      await tap('[data-test="walk-main"]'); await state(page, 'step');
-      let l = await mainOnScreen(page, `step ${i + 1} running`);
-      assert.equal(l.mainText, `${name} done`);
-      assert.equal(await page.getAttribute(`[data-test="walk-list-row"][data-n="${i + 1}"]`, 'data-state'), 'running');
-      await page.clock.fastForward(120 * 1000);
-      await tap('[data-test="walk-main"]'); await state(page, 'waiting');
-      l = await mainOnScreen(page, `step ${i + 1} done`);
+      let l;
+      if (i === 0) {
+        await tap('[data-test="walk-main"]');
+        await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
+        assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting', 'a moment is one tap: no step runs');
+        l = await mainOnScreen(page, 'arrived');
+      } else {
+        await tap('[data-test="walk-main"]'); await state(page, 'step');
+        l = await mainOnScreen(page, `step ${i + 1} running`);
+        assert.equal(l.mainText, `${name} done`);
+        assert.equal(await page.getAttribute(`[data-test="walk-list-row"][data-n="${i + 1}"]`, 'data-state'), 'running');
+        await page.clock.fastForward(120 * 1000);
+        await tap('[data-test="walk-main"]'); await state(page, 'waiting');
+        l = await mainOnScreen(page, `step ${i + 1} done`);
+      }
       // No naming sheet: the step was saved by that tap with the list's words, and one line says so and whose words they are.
       assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0);
       assert.match(await page.textContent('[data-test="walk-flash"]'), new RegExp(`^${name} saved · from the listChange$`));
@@ -106,7 +116,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     }
     await tap('[data-test="walk-check-later"]');
     await page.waitForSelector('[data-test="pm-stats"]');
-    assert.equal(taps, 15, 'start 1, six steps of 2 taps, finish 2');
+    assert.equal(taps, 14, 'start 1, "Patient arrived" 1, five steps of 2 taps, finish 2');
     const w = (await stored(page))[0];
     assert.deepEqual(w.steps.map((s) => [s.name, s.role]), IMAGING);
     assert.deepEqual(w.steps.map((s) => `${s.nameFrom}/${s.roleFrom}`), IMAGING.map(() => 'list/list'), 'every name and role is marked as the list\'s, not confirmed');
@@ -135,6 +145,11 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
   const note = async (when) => { const l = await mainOnScreen(page, when); if (l.pause) places.push([when, Math.round(l.pause.left), Math.round(l.pause.w)]); return l; };
   await note('waiting, no undo');
   assert.equal(await page.locator('[data-test="walk-undo"]').count(), 0);
+  // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the clock starts there, so the patient arrives
+  // first and is step 1 of the walk; the steps below are one later than they were.
+  assert.equal(await page.textContent('[data-test="walk-main"]'), 'Patient arrived');
+  await page.tap('[data-test="walk-main"]');
+  await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
   await page.clock.fastForward(30 * 1000);
   // A step that is not on the list: its button is in the bar, in sight, and the step is named after it ends.
   { const o = await page.locator('[data-test="walk-other"]').boundingBox(); assert.ok(o.y >= 0 && o.y + o.height <= 640 && o.height >= 44, `"+ Another step" is on the screen (${o.y} to ${o.y + o.height})`); }
@@ -157,32 +172,33 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
   await page.fill('#wk-name', 'Sent to the other desk');
   await page.locator('[data-chip="role"]:text-is("Reception")').tap();
   await page.waitForFunction(() => !document.querySelector('[data-test="walk-sheet"]'));
-  assert.deepEqual((await stored(page))[0].steps.map((s) => [s.name, s.role]), [['Sent to the other desk', 'Reception']]);
-  assert.equal((await stored(page))[0].steps[0].nameFrom, 'typed');
+  assert.deepEqual((await stored(page))[0].steps.map((s) => [s.name, s.role]), [['Arrived', 'Patient'], ['Sent to the other desk', 'Reception']]);
+  assert.equal((await stored(page))[0].steps[1].nameFrom, 'typed');
   // The next step, again not from the list: a name typed once is offered straight away, first in the row, then the
-  // list's words from its first step. (Before the tap-through sheet the list's first step came first, already chosen;
-  // nothing is pre-chosen now.)
+  // list's words from the step it offers next. (Before the tap-through sheet the list's first step came first, already chosen;
+  // nothing is pre-chosen now.) With "Arrived" tapped first (one-tap moment, #199 point 1) the list offers "Registered"
+  // next, so its words start there (they started at "Arrived" while nothing on the list had been tapped).
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-other"]'); await state(page, 'step');
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk-sheet"]');
-  assert.deepEqual((await page.locator('[data-test="walk-row-name"] [data-chip]').allTextContents()).slice(0, 3), ['Sent to the other desk', 'Arrived', 'Registered']);
+  assert.deepEqual((await page.locator('[data-test="walk-row-name"] [data-chip]').allTextContents()).slice(0, 3), ['Sent to the other desk', 'Registered', 'Safety questions']);
   assert.equal(await page.locator('[data-chip][aria-pressed="true"]').count(), 0);
   // One tap on a step word brings its usual role, and the main button saves both: the name as chosen, the role as the list's.
   await page.locator('[data-chip="name"]:text-is("Registered")').tap();
   assert.deepEqual(await page.locator('[data-chip][aria-pressed="true"]').allTextContents(), ['Registered', 'Reception']);
-  assert.equal((await stored(page))[0].steps[1].name, null);
+  assert.equal((await stored(page))[0].steps[2].name, null);
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-main"]'); await state(page, 'step');
-  assert.deepEqual((await stored(page))[0].steps.map((s) => [s.name, s.role]), [['Sent to the other desk', 'Reception'], ['Registered', 'Reception']]);
-  assert.deepEqual([(await stored(page))[0].steps[1].nameFrom, (await stored(page))[0].steps[1].roleFrom], ['chosen', 'list']);
+  assert.deepEqual((await stored(page))[0].steps.map((s) => [s.name, s.role]), [['Arrived', 'Patient'], ['Sent to the other desk', 'Reception'], ['Registered', 'Reception']]);
+  assert.deepEqual([(await stored(page))[0].steps[2].nameFrom, (await stored(page))[0].steps[2].roleFrom], ['chosen', 'list']);
   // "Change" on the line that says what was saved opens the sheet again for that step, while the next one runs.
   await page.tap('[data-test="walk-flash-change"]'); await page.waitForSelector('[data-test="walk-sheet"]');
   await note('changing a saved name during a step');
   await page.locator('[data-chip="role"]:text-is("Imaging staff")').tap();
   await page.waitForFunction(() => !document.querySelector('[data-test="walk-sheet"]'));
-  assert.deepEqual((await stored(page))[0].steps[1].role, 'Imaging staff');
-  assert.equal((await stored(page))[0].steps[1].roleFrom, 'chosen', 'a role the person tapped is theirs');
+  assert.deepEqual((await stored(page))[0].steps[2].role, 'Imaging staff');
+  assert.equal((await stored(page))[0].steps[2].roleFrom, 'chosen', 'a role the person tapped is theirs');
   // Pause: the same place holds nothing while paused, and Pause is where it was when back.
   await page.tap('[data-test="walk-pause"]'); await state(page, 'paused');
   await mainOnScreen(page, 'paused');
@@ -220,8 +236,17 @@ test('390 px: after "Step interrupted" the main button carries the same step on 
   await page.tap('[data-test="walk-before-ok"]');
   await page.waitForSelector('[data-test="walk"]');
   // Walk 1: six steps of 60 s waiting and 120 s hands-on; step 4 stops after 120 s, stands still 300 s, then takes 180 s more.
+  // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): one tap 60 s after the start, which starts the
+  // clock, with no hands-on time; the 60 s before it is in no figure.
   for (let i = 0; i < 6; i++) {
     await page.clock.fastForward(60 * 1000);
+    if (i === 0) {
+      assert.equal(await page.textContent('[data-test="walk-main"]'), 'Patient arrived');
+      await page.tap('[data-test="walk-main"]');
+      await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
+      assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting');
+      continue;
+    }
     await page.tap('[data-test="walk-main"]'); await state(page, 'step');
     await page.clock.fastForward(120 * 1000);
     if (i === 3) {
@@ -263,9 +288,10 @@ test('390 px: after "Step interrupted" the main button carries the same step on 
   assert.equal(scan.workSec, 300); assert.equal(scan.interruptions, 1);
   assert.ok(scan.interruptedWaitSec >= 300 && scan.interruptedWaitSec <= 303, `stood still ${scan.interruptedWaitSec} s`);
   assert.equal(scan.waitSec, 60 + scan.interruptedWaitSec);
-  // Start to finish is the six steps and the time the fourth stood still and went on: 6 x 180 + 300 + 180 s = 26 min
-  // (the undo and the second coming back are real taps, so a second or two more).
-  assert.match(await page.textContent('[data-test="pm-stats"]'), /26 min( [1-3] s)?\s*start to finish on this walk/);
+  // Start to finish runs from "Patient arrived" (the clock starts there, #199 point 1): the five timed steps and the
+  // time the fourth stood still and went on: 5 x 180 + 300 + 180 s = 23 min (was 6 x 180 + 300 + 180 s = 26 min while
+  // "Arrived" was a timed step). The undo and the second coming back are real taps, so a second or two more.
+  assert.match(await page.textContent('[data-test="pm-stats"]'), /23 min( [1-3] s)?\s*start to finish on this walk/);
   // The guide counts the interruption and says where the longest wait was (on the Edit map tab).
   await page.tap('[data-test="tab-edit"]');
   await page.waitForSelector('[data-test="tab-edit"][aria-selected="true"]');
@@ -287,6 +313,16 @@ test('390 px: after "Step interrupted" the main button carries the same step on 
   await page.tap('[data-test="walk-before-ok"]');
   await page.waitForSelector('[data-test="walk"]');
   for (let i = 0; i < 6; i++) {
+    // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): one tap, filed under it, with no length.
+    if (i === 0) {
+      assert.equal(await page.textContent('[data-test="walk-main"]'), 'Patient arrived');
+      await page.clock.fastForward(60 * 1000);
+      await page.tap('[data-test="walk-main"]');
+      await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
+      assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting');
+      await mainOnScreen(page, 'walk 2, arrived');
+      continue;
+    }
     assert.equal(await page.textContent('[data-test="walk-main"]'), `${IMAGING[i][0]} starts`);
     await page.clock.fastForward(60 * 1000);
     await page.tap('[data-test="walk-main"]'); await state(page, 'step');
@@ -296,12 +332,13 @@ test('390 px: after "Step interrupted" the main button carries the same step on 
     await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
     await mainOnScreen(page, `walk 2, step ${i + 1} done`);
   }
-  assert.equal(await page.textContent('[data-test="walk-main"]'), 'Step starts', 'the list is used up');
-  await page.tap('[data-test="walk-finish"]');
+  // The list is used up, so the main button is "Finish walk" (2 Dec 2026, #199: also when the last list step was a timed step).
+  assert.equal(await page.textContent('[data-test="walk-main"]'), 'Finish walk', 'the list is used up');
+  await page.tap('[data-test="walk-main"]');
   await page.tap('[data-test="walk-finish-yes"]');
   await page.waitForSelector('[data-test="pm-stats"]');
   const two = (await stored(page))[1];
-  assert.deepEqual(two.steps.map((s) => [s.name, s.planIndex, Math.round((Date.parse(s.endAt) - Date.parse(s.startAt)) / 1000)]), IMAGING.map((s, i) => [s[0], i, 10 * (i + 1)]));
+  assert.deepEqual(two.steps.map((s) => [s.name, s.planIndex, Math.round((Date.parse(s.endAt) - Date.parse(s.startAt)) / 1000)]), IMAGING.map((s, i) => [s[0], i, i === 0 ? 0 : 10 * (i + 1)]));
   assert.deepEqual(errors, []);
   await context.close();
 });

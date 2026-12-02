@@ -34,8 +34,9 @@ export function walkPhase(w) {
   const last = w.steps[w.steps.length - 1] || null;
   const nextRow = !rp && w.list ? w.list.find((p) => p.state === 'next') || null : null;
   const next = !step && !resume ? (rp?.next || nextRow) : null;
-  const allDone = !paused && !step && !resume && !!last?.moment && !next
-    && (rp ? true : !!w.list && w.list.filter((p) => !p.afterVisit).every((p) => p.state === 'timed'));
+  // The core's own rule since 2 Dec 2026 (walk.allDone on the walk view; Builder, #199): the list is used up,
+  // whether its last step was a moment or a timed step.
+  const allDone = !paused && !step && !resume && !next && !!w.allDone;
   return { ready: !!w.ready && !paused, allDone, next, moment: !!next?.moment };
 }
 

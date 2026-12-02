@@ -122,7 +122,9 @@ test('first-time user at 360 by 640: a second walk with a step that did not happ
   assert.equal(await page.locator('[data-test="walk-list-own"]').count(), 1, 'the step of one\'s own is in the list, so nothing tapped seems lost');
   assert.match(await text(page, '[data-test="walk-list-own"]'), /Step 5, no name yet.*Your own step · 2 min 30 s/);
 
-  await tap('[data-test="walk-finish"]'); await tap('[data-test="walk-finish-yes"]');
+  // The list is used up, so the main button is "Finish walk" (2 Dec 2026, #199: also when the last list step was a timed step).
+  assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Finish walk');
+  await tap('[data-test="walk-main"]'); await tap('[data-test="walk-finish-yes"]');
   await page.waitForSelector('[data-test="walk-answer"]');
   assert.equal(taps, 17, 'walk 2 with its three exceptions took 17 taps');
 

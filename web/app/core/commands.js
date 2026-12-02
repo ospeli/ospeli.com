@@ -29,7 +29,7 @@ import {
 } from './processmap.js';
 import {
   MAX_WALK_STEPS, WALK_STEP_CHIPS, WALK_ROLE_CHIPS, newWalk, walkState, walkReady, walkAllDone, sinceAt, stepStart, stepDone, isDoubleTap, clockMoved, nameLast, undoLast, walkSteps, walkTotals, stoodSoFar,
-  walkUnder, pausedSec, pauseWalk, resumeWalk, waitShareOf, WALK_BEFORE, PLANNED_WAIT_RULE,
+  walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, waitShareOf, WALK_BEFORE, PLANNED_WAIT_RULE,
   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
   WALKS_AIM, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
@@ -987,6 +987,7 @@ const MAP_STEP = {
     workNotSeenSec: { type: 'integer', minimum: 1, description: 'On a map made from a walk: seconds inside this step that were not seen (the walk was paused). Not part of workSec.' },
     interruptedWaitSec: { type: 'integer', minimum: 1, description: 'On a map made from a walk: seconds this step stood still between "Step interrupted" and carrying on. It is waiting, inside the step: part of waitSec, not of workSec. Local definition, not a standard.' },
     interruptions: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the work on this step stopped before it was finished.' },
+    notedInWait: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard).' },
     nameFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the step name came from. list means it was the step an example list offered next and the person walking did not change it: NOT confirmed by the observer. confirmed: it came from the list and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     roleFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the role came from. list means it only came with the list step: do not use it to say who does what. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     again: { type: 'boolean', description: 'On a map made from a walk: the step was done again on that visit (its own taps). Nothing is recorded about why.' },
@@ -1483,10 +1484,11 @@ const WALK_VIEW = {
     state: { type: 'string', enum: ['waiting', 'step', 'paused'], description: 'waiting: no step is running, waiting time is adding up. step: a step is running, hands-on time is adding up. paused: the person walking has stepped out and nothing is being counted.' },
     under: { type: 'string', enum: ['waiting', 'step'], description: 'What is under way behind a pause, and what carries on when the person is back.' },
     sinceNotSeenSec: { type: 'integer', minimum: 0, description: 'Seconds of the present wait or step that were not seen (paused), so far.' },
+    waitNotes: { type: 'integer', minimum: 1, description: 'Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times.' },
     sinceStoodSec: { type: 'integer', minimum: 0, description: 'Seconds the running step stood still between an interruption and carrying on (waiting inside the step; paused time is left out, as it is already in sinceNotSeenSec). The hands-on clock is now − presentSince − sinceNotSeenSec − sinceStoodSec.' },
     guidanceSeenAt: { type: ['string', 'null'], description: 'When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device.' },
     ready: { type: 'boolean', description: 'true before the first tap when the step offered first is an arrival moment: the visit\'s clock will start at that tap, so nothing is being counted yet (local definition).' },
-    allDone: { type: 'boolean', description: 'true when the visit is over and only ospeli_walks_finish is left: the step that ended last was a moment (the patient left), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit\'s end and totals.elapsedSec no longer grows (local definition).' },
+    allDone: { type: 'boolean', description: 'true when the visit is over and only ospeli_walks_finish is left: a step has ended (a moment such as the patient leaving, or the list\'s last timed step), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit\'s end and totals.elapsedSec no longer grows (local definition).' },
     clockFrom: { ...TIME, description: 'When the visit\'s clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started.' },
     startedAt: { ...TIME, description: 'When the person tapped "Start the walk". Not the start of the visit\'s clock: see clockFrom.' }, finishedAt: { type: ['string', 'null'] }, since: { ...TIME, description: 'When the present wait or step began; while paused, when the pause began.' },
     presentSince: { ...TIME, description: 'When the present wait or step began, whether or not the walk is paused.' },
@@ -1511,6 +1513,7 @@ const WALK_VIEW = {
       workNotSeenSec: { type: 'integer', description: 'Seconds inside this step that were not seen (paused). Not part of workSec.' },
       interruptedWaitSec: { type: 'integer', description: 'Seconds the step stood still between "Step interrupted" and carrying on: waiting, inside the step. Part of waitSec, not of workSec.' },
       interruptions: { type: 'integer', description: 'How many times the work on this step stopped before it was finished.' },
+      notedInWait: { type: 'integer', minimum: 1, description: 'How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait.' },
       waitReason: REASON_ID_WAIT, stopReason: REASON_ID_STOP,
       typed: { type: 'boolean', description: 'true when the step name was typed by the person, not chosen from the words offered.' },
       nameFrom: NAME_FROM, roleFrom: ROLE_FROM, again: STEP_AGAIN, afterVisit: { type: 'boolean', description: 'The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit\'s last step and is in none of the visit\'s figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard.' } } } },
@@ -1556,7 +1559,7 @@ function walkView(w, now) {
   const presentFrom = w.current ? w.current.startAt : (w.steps.length ? w.steps[w.steps.length - 1].endAt : w.startedAt);
   return { id: w.id, title: w.title, status: w.status, state: walkState(w), under: walkUnder(w), ready: walkReady(w), allDone: walkAllDone(w) && !openPauseOf(w), clockFrom: visitStartAt(w), startedAt: w.startedAt, finishedAt: w.finishedAt, since: sinceAt(w), presentSince: presentFrom,
     sinceNotSeenSec: w.status === 'walking' ? pausedSec(w, presentFrom, now, now) : 0,
-    sinceStoodSec: w.status === 'walking' ? stoodSoFar(w) : 0, guidanceSeenAt: w.guidanceSeenAt ?? null,
+    sinceStoodSec: w.status === 'walking' ? stoodSoFar(w) : 0, ...(w.status === 'walking' && w.waitNotes?.length ? { waitNotes: w.waitNotes.length } : {}), guidanceSeenAt: w.guidanceSeenAt ?? null,
     mapId: w.mapId, clockMoved: clockMoved(w), ...(w.department ? { department: w.department } : {}), canResume: w.status === 'walking' && !openPauseOf(w) && canResume(w),
     // The offer is for a step that ended with no name yet.
     suggest: w.status === 'walking' && steps.length && !steps[steps.length - 1].named ? suggestStep(w) : null,
@@ -1692,6 +1695,13 @@ COMMAND_LIST.push(
     mutate: (w, input, now) => {
       if (walkState(w) === 'paused') throw new CommandError('conflict', 'The walk is already paused. ospeli_walks_resume carries on.', { state: 'paused' });
       pauseWalk(w, now);
+    },
+  }),
+  walkWrite({
+    name: 'ospeli_walks_wait_note', audit: 'walk.wait-noted',
+    summary: `While the patient or item waits, note that something happened (a call, a query): one tap, a time and nothing else, so no words, names or clinical detail can be kept. It does not end or split the wait: the wait before the next step stays one wait, and that step says how many notes were made (notedInWait). At most ${MAX_WAIT_NOTES} to a wait. Refused while a step runs or stands interrupted (ospeli_walks_step_done with interrupted marks a stop in a step), before the clock has started, after the list's last step, and while paused. ospeli_walks_undo takes the last note back. Local definition, not a standard.`,
+    mutate: (w, input, now) => {
+      try { noteWait(w, now); } catch (err) { throw new CommandError('conflict', err.message, { state: walkState(w) }); }
     },
   }),
   walkWrite({
@@ -1970,6 +1980,7 @@ const EXAMPLE_NEEDS = {
   ospeli_walks_undo: `${NEED_WALK} There must be a tap to undo: a step started or ended.`,
   ospeli_walks_reason: `${NEED_WALK} For of "wait" a step must have started; for of "stop" the step that ended last must be interrupted. It must not be paused.`,
   ospeli_walks_pause: `${NEED_WALK} It must not be paused already.`,
+  ospeli_walks_wait_note: `${NEED_WALK} Something must be waiting: no step running or interrupted, the clock started, the list's last step not yet ended, and not paused.`,
   ospeli_walks_resume: `${NEED_WALK} It must be paused: ospeli_walks_pause pauses it.`,
   ospeli_walks_discard: NEED_WALK,
   ospeli_walks_finish: `${NEED_WALK} At least one step must have ended, and none may be running.`,

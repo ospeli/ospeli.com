@@ -30,17 +30,20 @@ test('a first walk in a department with a list gives the list, and the step offe
 test('the step offered next, started from the main button, is kept as "from the list": not confirmed', async () => {
   const x = await setup();
   await start(x); x.tick(10);
-  await x.tap('ospeli_walks_step_start', { listStep: 1 }); x.tick(20);
+  // "Arrived" is one tap (a moment since 1 Dec 2026, #199 point 1); the step offered after it is the one timed here.
+  await x.tap('ospeli_walks_step_start', { listStep: 1 }); x.tick(10);
+  await x.tap('ospeli_walks_step_start', { listStep: 2 }); x.tick(20);
   const w = (await x.tap('ospeli_walks_step_done')).walk;
   assert.deepEqual([w.steps[0].name, w.steps[0].nameFrom, w.steps[0].roleFrom], ['Arrived', 'list', 'list']);
+  assert.deepEqual([w.steps[1].name, w.steps[1].nameFrom, w.steps[1].roleFrom], ['Registered', 'list', 'list']);
   // The person then chooses the role themselves: the role is theirs, the name is still the list's.
-  const w2 = (await x.tap('ospeli_walks_step_name', { role: 'Reception', roleFrom: 'chosen' })).walk;
-  assert.deepEqual([w2.steps[0].role, w2.steps[0].nameFrom, w2.steps[0].roleFrom], ['Reception', 'list', 'chosen']);
+  const w2 = (await x.tap('ospeli_walks_step_name', { role: 'Imaging staff', roleFrom: 'chosen' })).walk;
+  assert.deepEqual([w2.steps[1].role, w2.steps[1].nameFrom, w2.steps[1].roleFrom], ['Imaging staff', 'list', 'chosen']);
   // The finished map and its record keep both.
   x.tick(5);
   const { mapId } = await x.tap('ospeli_walks_finish');
   const m = await x.tap('ospeli_maps_get', { mapId });
-  assert.deepEqual([m.today.steps[0].nameFrom, m.today.steps[0].roleFrom], ['list', 'chosen']);
+  assert.deepEqual([m.today.steps[1].nameFrom, m.today.steps[1].roleFrom], ['list', 'chosen']);
 });
 
 test('undo of "Step done" keeps the name of a step named as it started; undo of its start takes it all back', async () => {
@@ -100,7 +103,8 @@ test('a step not on the list starts with no name, and listStep is refused where 
 test('repeat walk: a list step can be started out of order, a "did not happen" mark comes back on undo, and a second time is done again', async () => {
   const x = await setup();
   await start(x); 
-  for (const n of [1, 2, 3]) { x.tick(10); await x.tap('ospeli_walks_step_start', { listStep: n }); x.tick(20); await x.tap('ospeli_walks_step_done'); }
+  // List steps 2 to 4 (step 1, "Arrived", is a one-tap moment since 1 Dec 2026): the saved list is three timed steps.
+  for (const n of [2, 3, 4]) { x.tick(10); await x.tap('ospeli_walks_step_start', { listStep: n }); x.tick(20); await x.tap('ospeli_walks_step_done'); }
   x.tick(5); const { mapId } = await x.tap('ospeli_walks_finish');
   x.tick(60); await x.tap('ospeli_walks_start', { guidanceSeen: true, mapId });
   x.tick(10); await x.tap('ospeli_walks_step_skip');
@@ -110,7 +114,7 @@ test('repeat walk: a list step can be started out of order, a "did not happen" m
   assert.equal(u.repeat.list[0].state, 'did-not-happen');
   x.tick(10); await x.tap('ospeli_walks_step_start', { listStep: 3 }); x.tick(20);
   const d = (await x.tap('ospeli_walks_step_done')).walk;
-  assert.deepEqual([d.steps[0].listStep, d.steps[0].name], [3, 'Safety questions']);
+  assert.deepEqual([d.steps[0].listStep, d.steps[0].name], [3, 'Changed into gown']);
   x.tick(10); await x.tap('ospeli_walks_step_start', { listStep: 3 }); x.tick(20);
   const d2 = (await x.tap('ospeli_walks_step_done')).walk;
   assert.deepEqual([d2.steps[1].listStep, d2.steps[1].again], [3, true]);

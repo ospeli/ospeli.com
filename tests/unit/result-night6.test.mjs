@@ -13,7 +13,8 @@ import { waitWords, longestOneWalk, longestWalks } from '../../web/app/modules/r
 async function imagingWalk({ named = true } = {}) {
   const x = await setup();
   await x.tap('ospeli_walks_start', { guidanceSeen: true, department: 'imaging', title: 'Outpatient CT' });
-  for (const n of [1, 2, 3, 4, 5]) { x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: n }); x.tick(120); await x.tap('ospeli_walks_step_done'); }
+  // Step 1, "Arrived", is a one-tap moment since 1 Dec 2026 (#199 point 1): it ends with the tap that starts it.
+  for (const n of [1, 2, 3, 4, 5]) { x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: n }); if (n > 1) { x.tick(120); await x.tap('ospeli_walks_step_done'); } }
   x.tick(90); await x.tap('ospeli_walks_step_start', { listStep: 5, picked: true }); x.tick(360); await x.tap('ospeli_walks_step_done');
   x.tick(150); await x.tap('ospeli_walks_step_start', { listStep: 6 }); x.tick(600); await x.tap('ospeli_walks_step_done');
   x.tick(40); await x.tap('ospeli_walks_step_start'); x.tick(60); await x.tap('ospeli_walks_step_done');

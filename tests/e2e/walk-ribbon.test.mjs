@@ -18,7 +18,7 @@ const walkNow = (page) => page.evaluate(async () => {
 });
 const ribbonShown = (page) => page.evaluate(() => { const r = document.querySelector('#walk-ribbon'); return !!r && !r.hidden && r.getBoundingClientRect().height > 0; });
 
-// Start a walk and time one step, then leave it running. Since the tap-through walk sheet (27 Nov
+// Start a walk and save one step (the arrival, a one-tap moment since 2 Dec 2026), then leave it running. Since the tap-through walk sheet (27 Nov
 // 2026) the main button names the step it starts from the department's list ("Arrived"), so the
 // step is named with no extra tap and one line says what it was saved as (before: a naming sheet
 // and two chip taps).
@@ -28,9 +28,11 @@ async function walkOneStep(page) {
   await page.tap('[data-test="walk-start"]'); await page.tap('[data-test="walk-before-ok"]');
   await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
   await page.clock.fastForward(60000);
-  await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk"][data-state="step"]');
-  await page.clock.fastForward(90000);
-  await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
+  // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the clock starts there, and the
+  // one tap saves the step whole (before: one tap started it and a second ended it 90 s later).
+  await page.tap('[data-test="walk-main"]');
+  await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
+  assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting');
   await page.waitForSelector('[data-test="walk-flash"]');
   assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0, 'a list step needs no naming sheet');
   const named = (await page.evaluate(async () => (await window.ospeli.core.getMeta('process-walks'))?.walks || []))[0].steps[0];

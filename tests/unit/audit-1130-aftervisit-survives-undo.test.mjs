@@ -8,7 +8,8 @@ import { setup } from './walk-177-helper.mjs';
 test('audit-1130: a step named "Report signed" by mistake, then undone and left unnamed, is back in the visit figures', async () => {
   const x = await setup();
   await x.tap('ospeli_walks_start', { title: 'Outpatient CT', department: 'imaging', guidanceSeen: true });
-  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 1 }); x.tick(120); await x.tap('ospeli_walks_step_done');
+  // Joined at "Registered": list step 1, "Arrived", is a one-tap moment since 1 Dec 2026 (#199 point 1) and has no hands-on time.
+  x.tick(60); await x.tap('ospeli_walks_step_start', { listStep: 2, picked: true }); x.tick(120); await x.tap('ospeli_walks_step_done');
   // "+ Another step": a step not on the list, timed, then named from the chips. The wrong chip: Report signed.
   x.tick(60); await x.tap('ospeli_walks_step_start'); x.tick(300); await x.tap('ospeli_walks_step_done');
   let w = (await x.tap('ospeli_walks_step_name', { name: 'Report signed', role: 'Radiologist', nameFrom: 'chosen', roleFrom: 'chosen' })).walk;

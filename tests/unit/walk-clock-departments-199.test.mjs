@@ -27,7 +27,8 @@ async function setup() {
 }
 const sec = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 1000);
 const ok = (name, out) => assert.deepEqual(validate(commandByName(name).output, out, 'output'), []);
-const MOMENTS = { outpatients: ['Arrived', 'Left'], pharmacy: ['Handed in'], laboratory: ['Sample taken', 'Received in lab', 'Result released'] };
+// Imaging since 2 Dec 2026: the last department ("Arrived" and "Left", with the role Patient kept from its list).
+const MOMENTS = { outpatients: ['Arrived', 'Left'], imaging: ['Arrived', 'Left'], pharmacy: ['Handed in'], laboratory: ['Sample taken', 'Received in lab', 'Result released'] };
 
 // The whole list, in order: `ready` seconds before the first tap, then 90 s of waiting before each
 // step and 120 s of work on each timed step.
@@ -120,4 +121,39 @@ test('#199 point 1, the other case in every department: a walk joined at a later
     assert.deepEqual([w.steps[0].waitSec, w.steps[0].workSec], [200, 60], department);
     assert.equal(w.clockFrom, w.startedAt, department);
   }
+});
+
+// Design audit 1 Dec 2026 on #199: after the pharmacy's last list step ("Handed over", a timed step)
+// the screen kept a "Waiting" clock and offered "Step starts". Finish has always ended a walk at the
+// end of its last step, so that wait was in no figure: the walk now says the visit is over.
+test('#199, a list that ends on a timed step (pharmacy): after it only Finish is left and start to finish stands still', async () => {
+  const { x, walk: w } = await wholeWalk('pharmacy', 30);
+  assert.equal(w.steps.at(-1).name, 'Handed over'); assert.equal(!!w.steps.at(-1).moment, false, 'set up: the last step is timed, not a moment');
+  assert.equal(w.allDone, true, 'the list is used up: only Finish is left');
+  const before = w.totals.elapsedSec;
+  x.tick(400);
+  const got = await x.tap('ospeli_walks_get'); const later = got.walk;
+  ok('ospeli_walks_get', got);
+  assert.equal(later.allDone, true);
+  assert.equal(later.totals.elapsedSec, before, 'nothing is counted after the last step');
+  const fin = await x.tap('ospeli_walks_finish');
+  const m = await x.tap('ospeli_maps_get', { mapId: fin.mapId });
+  assert.equal(m.today.statsSec.startToFinish, before, 'the map says the same as the walk screen did');
+});
+test('#199: a walk is not over while a list step is untimed, a step runs, or the last step was interrupted', async () => {
+  const x = await setup();
+  let out = await x.tap('ospeli_walks_start', { department: 'pharmacy', guidanceSeen: true });
+  const n = out.walk.list.length;
+  // Every step but "Picked" (list step 3), ending on the list's last step.
+  for (let i = 1; i <= n; i++) {
+    if (i === 3) continue;
+    x.tick(30); out = await x.tap('ospeli_walks_step_start', { listStep: i, ...(i === 4 ? { picked: true } : {}) });
+    if (out.walk.state === 'step') { assert.equal(out.walk.allDone, false, 'never while a step runs'); x.tick(40); out = await x.tap('ospeli_walks_step_done'); }
+  }
+  assert.equal(out.walk.allDone, false, 'a list step was not timed: the walk does not claim the list is done');
+  x.tick(30); out = await x.tap('ospeli_walks_step_start', { listStep: 3, picked: true }); x.tick(20);
+  out = await x.tap('ospeli_walks_step_done', { interrupted: true });
+  assert.equal(out.walk.allDone, false, 'an interrupted step may carry on');
+  x.tick(20); out = await x.tap('ospeli_walks_step_start', { resume: true }); x.tick(20); out = await x.tap('ospeli_walks_step_done');
+  assert.equal(out.walk.allDone, true);
 });

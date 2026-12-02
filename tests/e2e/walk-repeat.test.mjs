@@ -94,7 +94,9 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
   }
   assert.match(await text(page, '[data-test="walk-next"]'), /End of the list/);
   await page.setViewportSize({ width: 360, height: 780 });
-  await tap('[data-test="walk-finish"]');
+  // The list is used up, so the main button is "Finish walk" (2 Dec 2026, #199: also when the last list step was a timed step).
+  assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Finish walk');
+  await tap('[data-test="walk-main"]');
   assert.match(await text(page, '[data-test="walk-confirm"]'), /Finish and add walk 2 to the map\?/);
   await tap('[data-test="walk-finish-yes"]');
   await page.waitForSelector('[data-test="walk-range"]');
@@ -222,7 +224,9 @@ test('a reload in the middle of a repeat walk keeps the list and the place on it
     await page.clock.fastForward(wait * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'step');
     await page.clock.fastForward(work * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
   }
-  await page.tap('[data-test="walk-finish"]'); await page.tap('[data-test="walk-finish-yes"]');
+  // The list is used up, so the main button is "Finish walk" (2 Dec 2026, #199: also when the last list step was a timed step).
+  assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Finish walk');
+  await page.tap('[data-test="walk-main"]'); await page.tap('[data-test="walk-finish-yes"]');
   await page.waitForSelector('[data-test="walk-range"]');
   // Both walks began in the same hour of the day: the guide says so (on the Edit map tab).
   await page.tap('[data-test="tab-edit"]');
