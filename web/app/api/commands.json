@@ -28898,7 +28898,12 @@
               30,
               60
             ],
-            "description": "How many minutes ago it was taken. Leave out for now."
+            "description": "How many minutes ago it was taken. Leave out for now. For an agent's proposal a person accepts, it counts back from when the agent proposed it."
+          },
+          "seenSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Kept with an agent's proposal: the newest step on the request when it was proposed. If the request has had a step since, nothing is saved. A person on screen leaves it out."
           }
         }
       },
@@ -29069,6 +29074,11 @@
               "other"
             ],
             "description": "rejected only: unlabelled (Unlabelled), label-mismatch (Label does not match request), wrong-container (Wrong container or tube), too-little (Too little), clotted (Clotted), haemolysed (Haemolysed (hemolyzed)), leaked (Leaked or broken), too-old (Too old on arrival), not-sent-as-required (Not sent as required (for example temperature or protection from light)), no-request (No request with it), duplicate (Duplicate), other (Other)."
+          },
+          "seenSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Kept with an agent's proposal: the newest step on the request when it was proposed. If the request has had a step since, nothing is saved. A person on screen leaves it out."
           }
         }
       },
@@ -29217,6 +29227,11 @@
             "pattern": "^dx-[0-9]{5,}$",
             "maxLength": 20,
             "description": "A request id, for example dx-00012. ospeli_diagnostics_requests_list lists them."
+          },
+          "seenSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Kept with an agent's proposal: the newest step on the request when it was proposed. If the request has had a step since, nothing is saved. A person on screen leaves it out."
           }
         }
       },
@@ -29304,6 +29319,11 @@
               "entered-in-error"
             ],
             "description": "Why it is cancelled: not-needed (No longer needed), duplicate (Asked for twice), patient-moved (Patient left or moved), entered-in-error (Entered in error)."
+          },
+          "seenSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Kept with an agent's proposal: the newest step on the request when it was proposed. If the request has had a step since, nothing is saved. A person on screen leaves it out."
           }
         }
       },
@@ -30848,6 +30868,11 @@
               "on-hold"
             ],
             "description": "The state you saw the request in (from ospeli_pharmacy_queue_list). If it has moved on since, nothing is saved and the answer says what it is now, so a double tap never skips a stage. Recommended."
+          },
+          "seenSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Kept with an agent's proposal: the newest step on the request when it was proposed. If the request has had a step since, nothing is saved. A person on screen leaves it out."
           }
         }
       },
@@ -31021,6 +31046,11 @@
             ],
             "description": "The state you saw the request in (from ospeli_pharmacy_queue_list). If it has moved on since, nothing is saved and the answer says what it is now, so a double tap never skips a stage. Recommended."
           },
+          "seenSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Kept with an agent's proposal: the newest step on the request when it was proposed. If the request has had a step since, nothing is saved. A person on screen leaves it out."
+          },
           "undo": {
             "type": "boolean",
             "description": "true: take back Collected tapped by mistake. Leave out to record the collection."
@@ -31109,6 +31139,11 @@
               "on-hold"
             ],
             "description": "The state you saw the request in (from ospeli_pharmacy_queue_list). If it has moved on since, nothing is saved and the answer says what it is now, so a double tap never skips a stage. Recommended."
+          },
+          "seenSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Kept with an agent's proposal: the newest step on the request when it was proposed. If the request has had a step since, nothing is saved. A person on screen leaves it out."
           },
           "reason": {
             "type": "string",
