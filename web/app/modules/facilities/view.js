@@ -427,6 +427,7 @@ export async function render(el, ctx) {
           h('p', { class: 'fac-kpi-name' }, `${gen.name}, last ${gen.period.days} days`),
           h('p', { class: 'fac-kpi-value' }, pctText(gen.value)),
           h('p', { class: 'meta' }, `${gen.numerator} of ${gen.denominator} tests done by their due date.`),
+          gen.period.startsText ? h('p', { class: 'meta', 'data-test': 'gen-window' }, `Counted from ${gen.period.startsText}, the first check in this device's log.`) : null,
           gen.passed != null ? h('p', { class: 'fac-kpi-passed', 'data-test': 'passed' }, `Passed: ${gen.passed} of ${gen.numerator} tests carried out${gen.failed ? ` (${gen.failed} failed)` : ''}.`) : null,
           gen.missed?.length ? h('p', { class: 'meta' }, `Missed: ${gen.missed.map((m) => `${m.targetName}, week to ${m.dueText}`).join('; ')}.`) : null,
           gen.evidence ? h('p', { class: 'meta', 'data-test': 'evidence' }, gen.evidence) : null,

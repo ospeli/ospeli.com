@@ -239,6 +239,14 @@ export function plannedChecksDone(checks, { since, until, targets, offsetMinutes
   return { value: due ? (100 * done) / due : null, numerator: done, denominator: due, n: due, failed, missed };
 }
 
+// Where a checks measure starts (ospeli/ospeli#140): the start of its window, but never before the
+// first check in this device's log, so weeks from before the log began are not counted as missed.
+// With no check in the log at all, the window alone decides: a site that has never recorded a check
+// still sees every period in the window as missed, not "nothing due". checks: oldest first; since: ms.
+export function measureStart(checks, since) {
+  return checks.length ? Math.max(since, ms(checks[0].at)) : since;
+}
+
 // ---- KPI: utility outage hours, per utility, in a period ----
 // The part of each outage (start -> end) that falls in the period, summed per utility; an outage
 // still open counts up to `until` and is marked open. Planned shutdowns are summed apart.

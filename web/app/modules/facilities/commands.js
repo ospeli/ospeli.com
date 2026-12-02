@@ -20,7 +20,7 @@ import {
   GUIDE_RULES, DEFAULT_LEVELS, deriveChecks, deriveOutages, openOutage, nextCheckId, nextOutageId, levelsNow, guideOn, scheduleTargets,
   plannedChecksDone, outageHours, checkStatus, latestReadings, ruleLowLevel, ruleRepeatFaults, ruleRepeatFailedTests, problemChecks, checkProblem, runText, agoText, everyText,
   whenText, dueDayText, dayText, monthBounds, slotIndex, slotBounds,
-  LOADS, LOAD_WORDS, LOAD_NOT_RECORDED, scheduleChecks, scheduleKindName, loadTestsDone, LOAD_TEST_DAYS,
+  LOADS, LOAD_WORDS, LOAD_NOT_RECORDED, scheduleChecks, scheduleKindName, loadTestsDone, LOAD_TEST_DAYS, measureStart,
   WASTE_STREAMS, WASTE_CONTAINERS, WASTE_OUTCOMES, WASTE_REASONS, deriveWaste, nextWasteId, wasteWords, wasteMissedWaiting, wasteMissedShare, wasteContainers, containersText,
 } from './logic.js';
 
@@ -42,7 +42,7 @@ export const KPIS = [
   { id: 'generator-test-compliance', name: 'Generator tests carried out on time', unit: '%',
     definition: 'The core measure "planned checks done by due date" (KPI dictionary D-13) for check type generator-test: scheduled generator tests recorded (pass or fail) by their due date, divided by generator tests due in the period. Each generator is due once in each period of its schedule. A failed test counts as done for this measure (the test was carried out), so this share does not say the generators work: the tests that passed are shown beside it as their own figure, failed tests are counted too, and the generator stays in Needs attention until a later test passes. A test recorded late counts for the period it was recorded in and does not fill the period it missed.',
     counts: 'Generator test periods with a test recorded inside them, settled in the period.', outOf: 'Generator test periods settled in the period: done, or ended with no test.',
-    leavesOut: 'The current period while it is still open and no test has been recorded.',
+    leavesOut: 'The current period while it is still open and no test has been recorded; periods that ended before the first check in this device\'s log (weeks from before the log began are not counted as missed; with no check recorded at all, every period in the window counts).',
     source: 'local definition (KPI dictionary D-13). The schedule is an example setting; a site that follows a national or insurer\'s standard for standby power sets its own from that standard.',
     evidence: GEN_EVIDENCE, target: null, targetText: 'No target set here. Your site sets its own (example setting, not a standard).' },
   { id: 'utility-outage-hours', name: 'Utility outage hours', unit: 'hours',
@@ -273,7 +273,11 @@ async function overview(core, input, wards = null) {
   const month = monthBounds(t, off);
   const hours = outageHours(outages, { since: new Date(month.start).toISOString(), until: now });
   const byMin = hours.byUtility.map((r) => ({ ...r, minutes: Math.round(r.hours * 60), plannedMinutes: Math.round(r.plannedHours * 60) }));
-  const gen = plannedChecksDone(checks, { since, until: now, targets: info.targets, offsetMinutes: off, checkKind: 'generator-test' });
+  // Generator tests: the last `days` days, but never before the first check in this device's log,
+  // the same start as the on-load measure below (ospeli/ospeli#140). No check at all: all of it.
+  const genStart = measureStart(checks, Date.parse(since));
+  const genSince = new Date(genStart).toISOString();
+  const gen = plannedChecksDone(checks, { since: genSince, until: now, targets: info.targets, offsetMinutes: off, checkKind: 'generator-test' });
   // On-load tests: the last 84 days, but never before the first check in this device's log (weeks
   // from before the log began are not counted as missed).
   const firstCheck = checks.length ? Date.parse(checks[0].at) : t;
@@ -307,7 +311,8 @@ async function overview(core, input, wards = null) {
   });
   const kpiValues = {
     'generator-test-compliance': { value: gen.value, numerator: gen.numerator, denominator: gen.denominator, n: gen.n, passed: gen.numerator - gen.failed, failed: gen.failed,
-      missed: gen.missed.map((m) => ({ ...m, targetName: info.nameOf(m.targetId), dueText: dueDayText(Date.parse(m.due), off) })), period: { since, until: now, days } },
+      missed: gen.missed.map((m) => ({ ...m, targetName: info.nameOf(m.targetId), dueText: dueDayText(Date.parse(m.due), off) })),
+      period: { since: genSince, until: now, days, ...(genStart > Date.parse(since) ? { startsText: dayText(genStart, off) } : {}) } },
     // Each utility is rounded to whole minutes once and the total is their sum, so the lines under the
     // total always add up to it (ospeli/ospeli#140); hours are those minutes over 60, the total to one decimal.
     'utility-outage-hours': { value: Math.round(byMin.reduce((n, r) => n + r.minutes, 0) / 6) / 10, minutes: byMin.reduce((n, r) => n + r.minutes, 0), numerator: null, denominator: null, n: hours.n,
