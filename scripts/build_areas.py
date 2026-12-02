@@ -27,6 +27,10 @@ MONTHS = ["Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027", "Mar 2027"]
 #   Preview = a clickable demo on fictional data; not yet built on the core.
 #   Planned = designed, nothing to click yet.
 BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6"]
+# Founder, 2 Dec 2026: a first version in the app that has not yet passed its Critic and Expert panel
+# verdicts (docs/MODULE-STATUS.md "awaiting review") is labelled "In review" in public, not "Built".
+# Move an id out of IN_REVIEW when MODULE-STATUS records its "built" verdict.
+IN_REVIEW = ["B3", "B4", "E4", "B2", "B5"]
 # Areas with something to click today.
 # Issue #45: an area page lists assistant commands only when the area is Built, and the list is
 # read from the app's own registry (web/app/api/commands.json), so the page and the app cannot
@@ -125,6 +129,8 @@ def logo():
 
 
 def status_word(a):
+    if a["id"] in IN_REVIEW:
+        return "In review"
     if a["id"] in BUILT:
         return "Built"
     return "Preview" if a["id"] in LIVE else "Planned"
@@ -132,7 +138,7 @@ def status_word(a):
 
 def status(a):
     word = status_word(a)
-    cls = {"Built": "st built", "Preview": "st live", "Planned": "st"}[word]
+    cls = {"Built": "st built", "In review": "st built", "Preview": "st live", "Planned": "st"}[word]
     return f'<span class="{cls}">{word}</span>'
 
 
@@ -277,6 +283,7 @@ def area_page(a, by_id):
     word = status_word(a)
     planned = f'First version planned <b>{e(a["month"])}</b>.'
     note = {"Built": "Built on the shared core today. The demo uses fictional data.",
+            "In review": "First version, in review: it runs on the shared core in the app today and is waiting for its independent review before it counts as built. The demo uses fictional data.",
             "Preview": f"Preview on fictional data; not yet built on the shared core. {planned}",
             "Planned": f'Planned; nothing to try yet. {planned} <a href="../../overview.html#roadmap">See the roadmap</a>.'}[word]
     cta = (f'<p><a class="go" href="{e(live[1])}">{e(live[0])}</a></p>' if live else "") + f'<p class="lead">{note}</p>'
@@ -319,7 +326,7 @@ def index_page(areas):
     card = lambda a: f'<a class="area" href="{e(a["slug"])}/">{status(a)}<h3>{e(a["name"])}</h3><p>{e(a["oneLine"])}</p></a>'
     # Built areas come first, in their own group; the rest follow by group.
     built = [a for i in BUILT for a in areas if a["id"] == i]
-    groups = [f'<section class="group" aria-label="Built today"><h2>Built today</h2><div class="areas">{"".join(card(a) for a in built)}</div></section>']
+    groups = [f'<section class="group" aria-label="In the app today"><h2>In the app today</h2><div class="areas">{"".join(card(a) for a in built)}</div></section>']
     for g in GROUP_ORDER:
         items = [a for a in areas if a["group"] == g and a["id"] not in BUILT]
         if not items:
@@ -328,14 +335,14 @@ def index_page(areas):
     # "26 more areas": the operational areas (not the cross-cutting X entries) that are not built yet.
     more = len([a for a in areas if not a["id"].startswith("X") and a["id"] not in BUILT])
     words = sorted({status_word(a) for a in areas})
-    legend = '<span class="st built">Built</span> runs on the shared core today · <span class="st live">Preview</span> a demo on fictional data, not yet built on the core; each area page gives the month its first version is planned'
+    legend = '<span class="st built">Built</span> runs on the shared core today and has passed its review · <span class="st built">In review</span> a first version in the app, waiting for its independent review · <span class="st live">Preview</span> a demo on fictional data, not yet built on the core; each area page gives the month its first version is planned'
     if "Planned" in words:
         legend += ' · <span class="st">Planned</span> designed, nothing to try yet'
     body = f"""<h1 style="margin-top:28px">Every area of the operation</h1>
-<p class="lead">Built today: the bed board, engineering work orders, process maps, first versions of cleaning and transport, stores and supplies, patient feedback, the facilities utilities log, transfers and vehicles, outpatient clinics, diagnostics and pharmacy operations, and the KPI library, on one core. Designed on the same core: {more} more areas, each with a preview. Each area page shows who uses it, what it records, how it is measured and what it deliberately does not do.</p>
+<p class="lead">In the app today: the bed board, engineering work orders, process maps, outpatient clinics, diagnostics and pharmacy operations, and the KPI library, with first versions of cleaning and transport, stores and supplies, patient feedback, the facilities utilities log and transfers and vehicles in review, all on one core. Designed on the same core: {more} more areas, each with a preview. Each area page shows who uses it, what it records, how it is measured and what it deliberately does not do.</p>
 <p class="legend">{legend}</p>
 <div class="groups">{''.join(groups)}</div>"""
-    return page("Every area · Ospeli", "What is built today and what is in preview across hospital operations, from beds and operating rooms to facilities, stores, staffing, quality and preparedness.", 1, body)
+    return page("Every area · Ospeli", "What is in the app today and what is in preview across hospital operations, from beds and operating rooms to facilities, stores, staffing, quality and preparedness.", 1, body)
 
 
 def main():
