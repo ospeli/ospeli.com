@@ -101,3 +101,49 @@ for (const width of [360, 390, 1280]) {
     await context.close();
   });
 }
+
+// Item 2, the lists the crew left on 28 Nov: each was a bare line in plain or bold text. Each now
+// says what the empty list means on the same dashed card. A list that shows once a place is picked
+// is checked after picking the first place in that list (an empty site has nothing open anywhere).
+const MORE_EMPTY_LISTS = [
+  ['pharmacist', '#/pharmacy', null, 'queue-empty', 'All clear: nothing is waiting to be dispensed. A new request shows here as soon as a ward sends it.'],
+  ['transport-coordinator', '#/transfers/board', null, 'queue-empty', 'All clear: no journey is waiting for a vehicle. A new booking shows here as soon as it is made.'],
+  ['ward-nurse', '#/transfers', '#req-pickup', 'from-here-empty', 'No transfer is open from here. A journey you book shows here until it arrives.'],
+  ['lab-reception', '#/diagnostics', null, 'nothing-on-the-way', 'All clear: no specimen is on the way to the lab. A specimen shows here once it is collected on the ward.'],
+  ['ward-nurse', '#/diagnostics', '#dx-ward', 'requests-empty', /^No request is open or from the last \d+ hours here\. A request shows here as soon as it is made\.$/],
+  ['supply-manager', '#/stores/outs', null, 'outs-ended-none', 'No stock-out has been closed yet. A stock-out moves here once it is closed.'],
+  ['supply-manager', '#/stores', null, 'stuck-orders-none', 'All clear: no order is open. An order shows here from its request until it is received.'],
+];
+for (const width of [360, 390, 1280]) {
+  test(`the remaining lists: each empty list says what empty means, on the empty-state card (${width}px)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height: 800, clock: CLOCK, touch: width < 500 });
+    await page.evaluate(async () => {
+      const { loadSyntheticHospital, currentHour } = await import('./core/generator.js');
+      const core = window.ospeli.core; await core.reset();
+      await loadSyntheticHospital(core, { end: currentHour(Date.parse(core.now())), modules: false });
+    });
+    for (const [role, path, pick, id, words] of MORE_EMPTY_LISTS) {
+      await setRole(page, role);
+      await page.evaluate((p) => { location.hash = p; }, path);
+      if (pick) {
+        const sel = page.locator(`#main .mod-${path.split('/')[1]} ${pick}`);
+        await sel.waitFor();
+        const first = await sel.evaluate((s) => [...s.options].find((o) => o.value)?.value);
+        await sel.selectOption(first);
+      }
+      // Scoped to this module, so a list with the same name on the page before is never read.
+      const empty = page.locator(`#main .mod-${path.split('/')[1]} [data-test="${id}"]`);
+      await empty.waitFor();
+      const text = await empty.textContent();
+      if (words instanceof RegExp) assert.match(text, words, `${role} ${path}`); else assert.equal(text, words, `${role} ${path}`);
+      const r = await empty.evaluate((e) => {
+        const b = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+        return { card: e.classList.contains('empty-state'), dashed: cs.borderTopStyle, right: b.right, px: parseFloat(cs.fontSize), seen: b.height > 0 && cs.visibility !== 'hidden' };
+      });
+      assert.ok(r.card && r.dashed === 'dashed' && r.seen && r.right <= width && r.px >= 15, `${id}: ${JSON.stringify(r)}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, id);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

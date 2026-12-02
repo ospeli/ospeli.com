@@ -259,7 +259,7 @@ function queueScreen(ctx) {
         h('ol', { class: 'ph-rows', 'data-test': 'check-list' }, lists.check.map((r) => draw1(r, 'check')))) : null,
       mayCheck && lists.check.length ? h('h2', { class: 'ph-sec-h' }, 'Working order') : null,
       lists.working.length ? h('ol', { class: 'ph-rows', 'data-test': 'queue', 'aria-label': 'Working order' }, lists.working.map((r) => draw1(r, 'working')))
-        : h('p', { class: 'ph-empty', 'data-test': 'queue-empty' }, 'Nothing else waiting to be dispensed.'),
+        : h('p', { class: 'empty-state', 'data-test': 'queue-empty' }, `${mayCheck && lists.check.length ? 'Nothing else is' : 'All clear: nothing is'} waiting to be dispensed. A new request shows here as soon as a ward sends it.`),
       h('p', { class: 'ph-hint ph-note', 'data-test': 'order-note' }, data.orderNote),
       lists['on-hold'].length ? h('section', { class: 'section', 'aria-labelledby': 'ph-held-h' }, h('h2', { id: 'ph-held-h' }, `On hold (${lists['on-hold'].length})`), h('ol', { class: 'ph-rows', 'data-test': 'held' }, lists['on-hold'].map((r) => draw1(r, 'on-hold')))) : null,
       lists.ready.length ? h('section', { class: 'section', 'aria-labelledby': 'ph-ready-h' }, h('h2', { id: 'ph-ready-h' }, `Ready for collection (${lists.ready.length})`), h('ol', { class: 'ph-rows', 'data-test': 'ready' }, lists.ready.map((r) => draw1(r, 'ready')))) : null,
