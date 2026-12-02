@@ -1,6 +1,6 @@
 # Patient feedback module notes
 
-**To be checked by a person before publishing.** Written from the Expert panel list of 29 Nov 2026 (ospeli/ospeli#208 item 4). The paper below was not opened when this was written; a person checks each line against it before it is published.
+Written from the Expert panel list of 29 Nov 2026 (ospeli/ospeli#208 item 4). The panel looked up the paper below on 29 Nov 2026 from its PubMed abstract (ospeli/ospeli#223 item 9): abstract read, not the full paper.
 
 ## The eight themes and a published taxonomy
 
@@ -15,7 +15,7 @@ Ospeli's themes are an example list, set locally. They describe a service or a p
 - Staff attitude (the service as a whole, never a person)
 - Other
 
-A quality lead who uses a published taxonomy can map these themes to it by hand. One such taxonomy is the Healthcare Complaints Analysis Tool (Gillespie 2016, BMJ Quality and Safety, doi:10.1136/bmjqs-2015-004596). As the panel described it, it has seven problem categories (quality, safety, environment, institutional processes, listening, communication, and respect and patient rights) and it adds a severity for each problem.
+A quality lead who uses a published taxonomy can map these themes to it by hand. One such taxonomy is the Healthcare Complaints Analysis Tool (Gillespie 2016, BMJ Quality and Safety, doi:10.1136/bmjqs-2015-004596). From its abstract, it has seven problem categories (quality, safety, environment, institutional processes, listening, communication, and respect and patient rights) and it adds a severity for each problem.
 
 Ospeli's list is not that tool and is no match for it:
 
