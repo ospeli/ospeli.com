@@ -214,8 +214,14 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
       }
       case 'stock.transferred': {
         const ls = lines(d);
-        for (const l of ls) { const from = holdings.get(key(l.itemId, d.fromPlaceId)); const exp = from?.batches.get(bkey(l))?.expiresOn; move(d.fromPlaceId, d.toPlaceId, l, e, exp); }
-        transfers.push({ id: e.subject, at: e.at, byRole: e.actorRole, fromPlaceId: d.fromPlaceId, toPlaceId: d.toPlaceId, lines: ls.map((l) => ({ ...l })), ref: d.ref ?? null });
+        // The record shows what moved, as the balances do; a line the source could not cover keeps the
+        // missing part under `short` (#128 point 3). The stored event is read as it is, never changed.
+        const moved = ls.map((l) => {
+          const from = holdings.get(key(l.itemId, d.fromPlaceId)); const exp = from?.batches.get(bkey(l))?.expiresOn;
+          const n = move(d.fromPlaceId, d.toPlaceId, l, e, exp);
+          return n < l.qty ? { ...l, qty: n, short: l.qty - n } : { ...l };
+        });
+        transfers.push({ id: e.subject, at: e.at, byRole: e.actorRole, fromPlaceId: d.fromPlaceId, toPlaceId: d.toPlaceId, lines: moved, short: moved.some((l) => l.short > 0), ref: d.ref ?? null });
         break;
       }
       case 'stock.requested': {
