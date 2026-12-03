@@ -293,9 +293,29 @@ export async function render(el, ctx) {
         h('h3', {}, `${b.sourceName} (${b.count})`),
         h('ul', { class: 'dx-list', 'data-block': b.sourceId }, withGhosts(b.items, b.sourceId))))
         : na.length ? null : h('p', { class: 'empty-state', 'data-test': 'nothing-on-the-way' }, 'All clear: no specimen is on the way to the lab. A specimen shows here once it is collected on the ward.'),
+      recentList(),
       notCollectedList(),
       mayRequest ? labRequest() : null,
       mayReceive ? null : h('p', { class: 'meta notice', 'data-test': 'read-only' }, `Specimens are marked received or rejected by ${roleNames(commandByName('ospeli_diagnostics_specimen_receive').roles)}.`));
+  }
+  // Received or rejected in the last few minutes, after the row's own Undo has gone: the command
+  // allows an undo for UNDO_MINUTES (5, an example setting), so the screen offers it as long (#233).
+  function recentList() {
+    const list = (data.log.recent || []).filter((r) => r.mayUndo && !ui.ghosts.has(r.id));
+    if (!mayUndo || !list.length) return null;
+    const mins = data.log.picks?.undoMinutes ?? 5;
+    return h('details', { class: 'dx-more', 'data-test': 'just-received', ...(ui.openRecent ? { open: true } : {}), ontoggle: (e) => { ui.openRecent = e.target.open; } },
+      h('summary', {}, `Just received (last ${mins} minutes): ${list.length}`),
+      h('ul', { class: 'dx-list' }, list.map((r) => {
+        const words = r.state === 'rejected' ? `Rejected: ${r.rejectReasonName}` : 'Received at lab';
+        return h('li', { class: `dx-row is-done${r.state === 'rejected' ? ' is-rejected' : ''}`, 'data-request': r.id, 'data-test': 'recent-row' },
+          h('div', { class: 'dx-done-head' }, code(r),
+            h('button', { class: 'btn btn-ghost dx-undo', type: 'button', 'data-cmd': 'ospeli_diagnostics_specimen_undo', 'data-test': 'recent-undo', 'aria-label': `Undo: ${words.toLowerCase()}, ${r.code}`,
+              onclick: () => act('ospeli_diagnostics_specimen_undo', { requestId: r.id, reason: 'tapped-by-mistake' }, 'Undone', () => {
+                ui.done.delete(r.id); ui.saved = `Undone: ${r.code} is back in the list.`;
+              }) }, 'Undo')),
+          h('p', { class: 'dx-done-what' }, h('b', {}, words), ` ${r.stepAt || ''}`));
+      })));
   }
   function notCollectedList() {
     const list = keepBlocks(data.log.notCollected || [], 'nc-');
