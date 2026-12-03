@@ -2,7 +2,7 @@
 // facilities technician, and keep the KPIs in step. Phone and desktop.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -323,7 +323,7 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'nothing was scrolled');
   const start = card.locator('[data-cmd="ospeli_workorders_start"]');
   const box = await start.boundingBox();
-  assert.ok(box.y + box.height <= 780, `Start job ends at ${Math.round(box.y + box.height)} px, inside the first 780 px`);
+  assert.ok(fitsFirstScreen(box, 780), `Start job ends at ${Math.round(box.y + box.height)} px, inside the first 780 px`);
   assert.ok(box.height >= 44 && box.width >= 200, `a big button: ${Math.round(box.width)} x ${Math.round(box.height)}`);
   assert.equal(await start.textContent(), 'Start job');
   assert.equal(await card.getAttribute('data-job'), want.id);
@@ -358,14 +358,14 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
   const close = card.locator('[data-test="close-job"]');
   assert.equal(await close.textContent(), 'Close job');
   const closeBox = await close.boundingBox();
-  assert.ok(closeBox.y + closeBox.height <= 780 && closeBox.height >= 44, 'Close job is on the first screen');
+  assert.ok(fitsFirstScreen(closeBox, 780) && closeBox.height >= 44, 'Close job is on the first screen');
   await page.waitForSelector(`[data-wo="${want.id}"] .chip.wo-started`);
   assert.equal(await page.locator(`[data-wo="${want.id}"] .chip.wo-started`).textContent(), 'In progress');
   assert.doesNotMatch(await card.innerText(), /\bnull|undefined\b/);
   // Tap 2: Close job. Tap 3: the outcome, from the same list as before.
   await close.tap(); taps += 1;
   assert.deepEqual(await card.locator('[data-cmd="ospeli_workorders_complete"]').allTextContents(), ['Fixed', 'Escalated', 'No fault found']);
-  const outcomes = await card.locator('[data-cmd="ospeli_workorders_complete"]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.bottom <= 780; }));
+  const outcomes = (await card.locator('[data-cmd="ospeli_workorders_complete"]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { h: r.height, bottom: r.bottom }; }))).map((r) => r.h >= 44 && fitsFirstScreen(r.bottom, 780));
   assert.deepEqual(outcomes, [true, true, true], 'each outcome is a full tap target on the first screen');
   await card.locator('[data-cmd="ospeli_workorders_complete"][data-outcome="fixed"]').tap(); taps += 1;
   assert.ok(taps <= 4, `${taps} taps`);

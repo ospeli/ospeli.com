@@ -27,7 +27,7 @@ const drawnAs = (page, want) => page.waitForFunction((w) => document.querySelect
 const bar = (page) => page.evaluate(() => {
   const b = document.querySelector('[data-test="walk-bar"]'); const m = document.querySelector('[data-test="walk-main"]').getBoundingClientRect();
   const a = document.activeElement;
-  return { buttons: [...b.querySelectorAll('button, a')].map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]), mainOn: m.top >= 0 && m.bottom <= window.innerHeight,
+  return { buttons: [...b.querySelectorAll('button, a')].map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]), mainOn: m.top >= 0 && m.bottom <= window.innerHeight, // not first screen: in the walk bar, pinned to the foot of the screen (app.css .walk-bar), so its bottom does not move with the fonts
     typing: !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'), sheet: !!document.querySelector('[data-test="walk-sheet"]') };
 });
 async function begin({ width = 360, height = 640, title = null } = {}) {

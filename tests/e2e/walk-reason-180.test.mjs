@@ -16,7 +16,7 @@ const fits = (page) => page.evaluate(() => {
   const b = (sel) => document.querySelector(sel)?.getBoundingClientRect();
   const main = b('[data-test="walk-main"]'); const row = b('[data-test="walk-reason"]');
   const el = document.querySelector('[data-test="walk-main"]');
-  return { mainOn: main.top >= 0 && main.bottom <= window.innerHeight, mainTop: Math.round(main.top), mainH: Math.round(main.height),
+  return { mainOn: main.top >= 0 && main.bottom <= window.innerHeight, mainTop: Math.round(main.top), mainH: Math.round(main.height), // not first screen: in the walk bar, pinned to the foot of the screen (app.css .walk-bar), so its bottom does not move with the fonts
     onTop: el.contains(document.elementFromPoint(main.left + main.width / 2, main.top + main.height / 2)),
     rowAbove: row ? row.bottom <= main.top && row.top >= 0 : null,
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,

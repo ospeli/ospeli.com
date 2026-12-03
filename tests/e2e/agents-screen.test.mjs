@@ -67,7 +67,7 @@ test('first-time user at 360 px: an operations manager turns agents on in 2 taps
   assert.match(await page.textContent('[data-test="agents-wards"] summary'), /1 of 6 wards on/);
   await c.tap('[data-test="agents-add"]');
   // Errors appear under the Name field, in view, in plain words.
-  const errInView = () => page.evaluate(() => { const r = document.querySelector('.ag-err').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; });
+  const errInView = () => page.evaluate(() => { const r = document.querySelector('.ag-err').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }); // not first screen: the error shows where the person is, after a tap, wherever the page is scrolled
   await c.tap('[data-cmd="ospeli_agents_add"]');
   await page.waitForFunction(() => /Give the agent a name/.test(document.querySelector('.ag-err')?.textContent || ''));
   assert.equal(await errInView(), true, 'the empty-name error is visible');

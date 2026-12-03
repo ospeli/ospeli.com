@@ -28,7 +28,7 @@ const layout = (page) => page.evaluate(() => {
   const lines = new Set([...range.getClientRects()].map((x) => Math.round(x.top))).size;
   const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
   const walk = document.querySelector('[data-test="walk"]');
-  return { mainLines: lines, mainFits: m.scrollWidth <= Math.ceil(r.width) + 1, mainOn: r.top >= 0 && r.bottom <= window.innerHeight, lineH,
+  return { mainLines: lines, mainFits: m.scrollWidth <= Math.ceil(r.width) + 1, mainOn: r.top >= 0 && r.bottom <= window.innerHeight, lineH, // not first screen: in the walk bar, pinned to the foot of the screen (app.css .walk-bar), so its bottom does not move with the fonts
     buttons: [...walk.querySelectorAll('button, a')].filter(seen).map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.trim().slice(0, 40), Math.round(b.height), Math.round(b.width)]; }),
     minText: Math.min(...[...walk.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && seen(e) && !e.classList.contains('sr-only')).map((e) => parseFloat(getComputedStyle(e).fontSize))),
     words: walk.innerText };

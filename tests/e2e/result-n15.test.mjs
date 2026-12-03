@@ -9,7 +9,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, fitsFirstScreen } from './helpers.mjs';
 import { edWalks, compareAfterVisit } from './result-seed.mjs';
 
 let env;
@@ -77,7 +77,7 @@ test('390 px: two emergency department walks: both first rows start the clock; n
   assert.ok(under.every((t) => !/Arrived/.test(t)), under.join(' | '));
   // The longest wait is still on the first phone screen.
   const box = await page.locator('[data-test="walk-longest"]').boundingBox();
-  assert.ok(box && box.y + box.height <= 844, 'the longest wait is on the first screen');
+  assert.ok(box && fitsFirstScreen(box, 844), 'the longest wait is on the first screen');
   assert.deepEqual(errors, []);
   await context.close();
 });

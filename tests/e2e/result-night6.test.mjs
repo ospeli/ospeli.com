@@ -5,7 +5,7 @@
 // no real site; the page's clock is pinned and moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, fitsFirstScreen } from './helpers.mjs';
 import { ME, redoWalk, twoWalkMap } from './result-seed.mjs';
 
 let env;
@@ -134,7 +134,7 @@ test('two walks at 360 px: the scan done again on walk 2 has its own pattern and
     bar: Math.round(document.querySelector('[data-test="bar-walk"]').getBoundingClientRect().bottom) }));
   assert.deepEqual(look.segs, [0, 1], 'walk 2\'s second scan only');
   assert.ok(look.key);
-  assert.ok(look.bar <= 640 - 96, `the first bar ends at ${look.bar}`);
+  assert.ok(fitsFirstScreen(look.bar, 640 - 96), `the first bar ends at ${look.bar}`);
   // Seeded walks do not record where names came from: nothing is said.
   assert.equal(await page.locator('[data-test="names-from"]').count(), 0);
   await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });

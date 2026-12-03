@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fitsFirstScreen } from './helpers.mjs';
 
 const emit = process.emitWarning;
 process.emitWarning = (w, ...rest) => (/SQLite/i.test(String(w?.message || w)) ? undefined : emit.call(process, w, ...rest));
@@ -73,7 +74,7 @@ test('first-time user at 360 px: connect the phone with the code and answer an a
   assert.deepEqual({ h1: screen.h1, help: screen.help, label: screen.label, inputs: screen.inputs, buttons: screen.buttons }, { h1: 'Connect this device', help: 'Ask the person who looks after Ospeli here for a code.', label: 'Code', inputs: 1, buttons: ['Connect'] });
   assert.ok(screen.heights.every((x) => x >= 44), `tap targets ${screen.heights}`);
   assert.ok(screen.smallest >= 15, `smallest text ${screen.smallest}px`);
-  assert.ok(screen.bottom <= 780, 'the Connect button is on the first screen');
+  assert.ok(fitsFirstScreen(screen.bottom, 780), 'the Connect button is on the first screen');
   assert.equal(screen.focused, 'connect-code', 'the field is ready to type in');
   assert.ok(screen.words <= 45, `${screen.words} words on the screen`);
   // Navigation v2: no department chip, time, search, role, badge row or dock on the connect screen.

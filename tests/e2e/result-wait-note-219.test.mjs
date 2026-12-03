@@ -7,7 +7,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -50,7 +50,7 @@ for (const [width, height] of [[360, 740], [1280, 800]]) {
     assert.doesNotMatch((await cells(page, 'Labelled'))?.[0] || '', /noted/);
     // The first phone screen still answers where the longest wait is.
     const head = await page.evaluate(() => { const r = document.querySelector('[data-test="walk-longest"]').getBoundingClientRect(); return { bottom: r.bottom, vh: window.innerHeight, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
-    assert.ok(head.bottom <= head.vh, `the headline ends on the first screen (${head.bottom} of ${head.vh})`);
+    assert.ok(fitsFirstScreen(head.bottom, head.vh), `the headline ends on the first screen (${head.bottom} of ${head.vh})`);
     assert.ok(head.wide <= 0, 'no sideways scroll');
     if (process.env.OSPELI_SHOTS && width === 360) await page.screenshot({ path: `${process.env.OSPELI_SHOTS}/result-360.png` });
     // Copy as text: the headline, the walk's line and each row with its own count.

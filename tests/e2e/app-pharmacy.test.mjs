@@ -6,7 +6,7 @@
 // Fixed clock; fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, fitsFirstScreen } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -137,7 +137,7 @@ test('front line: the pharmacy technician on a 390 px touch phone opens on the q
   assert.deepEqual(await phoneProblems(page), []);
   // The first Start is on the first screen.
   const first = await page.locator('[data-test="queue"] [data-step="start"]').first().boundingBox();
-  assert.ok(first.y + first.height <= 844, `the first Start is on the first screen (bottom at ${Math.round(first.y + first.height)} px)`);
+  assert.ok(fitsFirstScreen(first, 844), `the first Start is on the first screen (bottom at ${Math.round(first.y + first.height)} px)`);
   const turn0 = await kpi(page, 'discharge-turnaround');
 
   // The oldest discharge request waiting to start: the first discharge row with Start (urgent ones come first).
@@ -194,7 +194,7 @@ test('manager: the pharmacy manager on a 390 px touch phone opens on Turnaround,
   const most = page.locator('[data-test="longest"]');
   assert.match(await most.textContent(), new RegExp(`^Most time: ${longest.name.toLowerCase()}`));
   const box = await most.boundingBox();
-  assert.ok(box.y + box.height <= 844, 'where the time goes is on the first screen');
+  assert.ok(fitsFirstScreen(box, 844), 'where the time goes is on the first screen');
   assert.match(await page.locator('[data-test="suggestion"][data-rule="late-requests"]').first().textContent(), /Ward A3 \(older adults\): \d+ of \d+ same-day discharge requests/);
   // Move the oldest request that is not at the front.
   const target = page.locator('[data-test="oldest"] li').filter({ has: page.locator('[data-test="front"]') }).first();
@@ -313,7 +313,7 @@ test('the pharmacist sees the requests waiting for their check first, with Check
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/pharmacy' });
   await asRole(page, 'pharmacist', 'queue');
   const b = await page.locator('[data-test="check-list"] [data-step="check"]').first().boundingBox();
-  assert.ok(b.y + b.height <= 844, `Checked is on the first screen (bottom at ${Math.round(b.y + b.height)} px)`);
+  assert.ok(fitsFirstScreen(b, 844), `Checked is on the first screen (bottom at ${Math.round(b.y + b.height)} px)`);
   assert.deepEqual(await phoneProblems(page), []);
   assert.deepEqual(errors, []);
   await context.close();

@@ -2,7 +2,7 @@
 // fixes patch. Each test fails on the patched code. Synthetic taps only; no real walk is read.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, openMore } from './helpers.mjs';
+import { startApp, openPage, openMore, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -121,7 +121,7 @@ test('the map from a walk opens with the answer: how long, how much was waiting,
   // phone (360 by 640), with nothing to scroll past; the tiles that repeated it are gone.
   assert.equal(await page.evaluate(() => document.querySelector('[data-test="result-panel"]').firstElementChild.firstElementChild.dataset.test), 'walk-answer');
   const box = await page.locator('[data-test="walk-longest"]').boundingBox();
-  assert.ok(box.y + box.height <= 640, `the longest wait ends at ${Math.round(box.y + box.height)} px, inside a 640 px tall screen`);
+  assert.ok(fitsFirstScreen(box, 640), `the longest wait ends at ${Math.round(box.y + box.height)} px, inside a 640 px tall screen`);
   assert.equal(await page.locator('[data-test="pm-stats"] .pm-stat').count(), 0);
   // The page still has its heading for a screen reader.
   assert.equal(await page.locator('h1').count(), 1);

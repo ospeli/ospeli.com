@@ -64,7 +64,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const l = await look(page);
     assert.ok(l.buttons.every(([, h, w]) => h >= 44 && w >= 44), `every button is 44 px or more (${JSON.stringify(l.buttons.filter(([, h, w]) => h < 44 || w < 44))})`);
     assert.deepEqual(l.small, [], 'no text under 15 px');
-    assert.ok(l.ok <= l.vh && l.later <= l.vh, 'both ways to finish are on the screen without scrolling');
+    assert.ok(l.ok <= l.vh && l.later <= l.vh, 'both ways to finish are on the screen without scrolling'); // not first screen: in the walk bar, pinned to the foot of the screen (app.css .walk-bar), so its bottom does not move with the fonts
     assert.ok(l.firstRowTop < l.barTop, 'the first step is in sight above the buttons');
     assert.equal(l.typing, false); assert.equal(l.inputs, 0, 'nothing to type on this screen');
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');

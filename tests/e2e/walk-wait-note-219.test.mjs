@@ -24,7 +24,7 @@ const bar = (page) => page.evaluate(() => {
   const small = [...b.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize));
   const next = document.querySelector('[data-test="walk-list-row"].is-next')?.getBoundingClientRect() || null;
   return { buttons: [...b.querySelectorAll('button, a')].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim(), Math.round(r.height), Math.round(r.width), e.scrollWidth <= Math.ceil(r.width) + 1]; }),
-    mainOn: m.top >= 0 && m.bottom <= window.innerHeight, minText: Math.min(...small), barTop: b.getBoundingClientRect().top, barH: Math.round(b.getBoundingClientRect().height), nextTop: next ? next.top : null, vh: window.innerHeight };
+    mainOn: m.top >= 0 && m.bottom <= window.innerHeight, minText: Math.min(...small), barTop: b.getBoundingClientRect().top, barH: Math.round(b.getBoundingClientRect().height), nextTop: next ? next.top : null, vh: window.innerHeight }; // not first screen: in the walk bar, pinned to the foot of the screen (app.css .walk-bar), so its bottom does not move with the fonts
 });
 
 for (const [width, height] of [[360, 640], [390, 844]]) {

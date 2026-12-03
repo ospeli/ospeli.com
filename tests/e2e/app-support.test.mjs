@@ -7,7 +7,7 @@
 // with no rights see no buttons.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, fitsFirstScreen } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -106,7 +106,7 @@ test('a transport assistant opens the app on a 390 px touch screen and takes the
   assert.match(await card.textContent(), /Next job.*Specimen or item run.*Specimen.*Urgent.*to Laboratory.*Tap On my way to take this job.*First of \d+ jobs/s, 'the urgent job is first');
   const main = page.locator('[data-test="main-action"]');
   const box = await main.boundingBox();
-  assert.ok(box.y + box.height <= 844, `the job's button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
+  assert.ok(fitsFirstScreen(box, 844), `the job's button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
   assert.ok(box.height >= 56, `one big button (${box.height} px)`);
   assert.equal(await main.textContent(), 'On my way');
   assert.deepEqual(await phoneProblems(page), [], 'jobs screen: phone rules');
@@ -444,7 +444,7 @@ test('a cleaner\'s first five minutes on a 390 px touch screen: picks the ward, 
   const first = page.locator('[data-test="linen-rows"] li').first();
   assert.match(await first.textContent(), /^\w[\w ]+\d+ of \d+top up \d+/);
   const fb = await first.boundingBox();
-  assert.ok(fb.y + fb.height <= 844, `the first linen line is on the first screen (bottom at ${Math.round(fb.y + fb.height)} px)`);
+  assert.ok(fitsFirstScreen(fb, 844), `the first linen line is on the first screen (bottom at ${Math.round(fb.y + fb.height)} px)`);
   assert.deepEqual(await phoneProblems(page), [], 'linen screen: phone rules');
   // The box starts from the number on record: + gives one more, not 1.
   const rows = await page.locator('[data-test="linen-rows"] li').evaluateAll((ls) => ls.map((l) => [l.dataset.item, Number(l.querySelector('[data-test="linen-have"]').textContent.match(/^(\d+) of (\d+)/)[1]), Number(l.querySelector('[data-test="linen-have"]').textContent.match(/of (\d+)/)[1])]));

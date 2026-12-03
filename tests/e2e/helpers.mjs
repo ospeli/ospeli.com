@@ -108,3 +108,19 @@ export async function openMore(page) {
   await page.locator('[data-test="walk-more"]').click();
   await page.waitForSelector('[data-test="walk-more-box"]');
 }
+
+// "Fits on the first screen" (issue #231, item 4 of #155): fonts and line breaks differ a little
+// from machine to machine; run 111 put the nurse's first "Call in" 8 px below the first screen on
+// the pipeline's fonts though it had 16 px to spare locally. So every first-screen check keeps at
+// least 30 px to spare, through this one helper (tests/unit/first-screen-spare-231.test.mjs fails
+// on a check made by hand).
+// bottom: a number, a Playwright box ({ y, height }) or a rectangle ({ bottom }); null does not fit.
+// screen: where the free screen ends: the viewport's height, or the top of the dock.
+// A test may ask for more to spare, never less.
+export const FIRST_SCREEN_SPARE = 30;
+export function fitsFirstScreen(bottom, screen, { spare = FIRST_SCREEN_SPARE } = {}) {
+  if (spare < FIRST_SCREEN_SPARE) throw new Error(`fitsFirstScreen: keep at least ${FIRST_SCREEN_SPARE} px to spare (asked for ${spare})`);
+  if (bottom == null) return false;
+  const end = typeof bottom === 'number' ? bottom : 'bottom' in bottom ? bottom.bottom : bottom.y + bottom.height;
+  return end <= screen - spare;
+}

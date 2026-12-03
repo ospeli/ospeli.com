@@ -55,7 +55,7 @@ test('Pause at 360 px: one tap out, one tap back, the paused time is "not seen" 
   });
   assert.equal(look.border, 'dashed', 'paused is told apart by its outline as well as its colour');
   assert.ok(look.targets.every((x) => x >= 44), `tap targets ${look.targets}`);
-  assert.ok(look.mainBottom <= 640, `"I am back" is on the first screen (${look.mainBottom})`);
+  assert.ok(look.mainBottom <= 640, `"I am back" is on the first screen (${look.mainBottom})`); // not first screen: in the walk bar, pinned to the foot of the screen (app.css .walk-bar), so its bottom does not move with the fonts
   await page.clock.fastForward(300 * 1000);
   // A reload while paused loses nothing: still paused, from the same moment.
   await page.reload(); await page.waitForSelector('html[data-ready="true"]');

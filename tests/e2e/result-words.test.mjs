@@ -6,7 +6,7 @@
 // actions row, and the step list with each step's wait is on the "Edit map" tab.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -55,9 +55,9 @@ for (const [width, height] of [[390, 844], [360, 640]]) {
     });
     assert.equal(look.firstInAnswer, 'walk-longest', 'the headline is the first thing in the result');
     assert.equal(look.head, 'Longest wait: 1 h 5 min before “Seen by a nurse”');
-    assert.ok(look.headBottom <= look.vh - DOCK, `the headline ends at ${Math.round(look.headBottom)} px, above the dock (${look.vh - DOCK})`);
+    assert.ok(fitsFirstScreen(look.headBottom, look.vh - DOCK), `the headline ends at ${Math.round(look.headBottom)} px, above the dock (${look.vh - DOCK})`);
     assert.ok(look.btnH >= 44 && look.btnW >= look.answerW - 60, `"Walk the next patient" is a full-width button (${Math.round(look.btnW)} of ${Math.round(look.answerW)} px, ${Math.round(look.btnH)} px high)`);
-    if (height >= 844) assert.ok(look.btnBottom <= look.vh - DOCK, `on a 390 by 844 phone the button is on the first screen too (${Math.round(look.btnBottom)})`);
+    if (height >= 844) assert.ok(fitsFirstScreen(look.btnBottom, look.vh - DOCK), `on a 390 by 844 phone the button is on the first screen too (${Math.round(look.btnBottom)})`);
     const answer = (await page.locator('[data-test="walk-answer"]').innerText()).replace(/\s+/g, ' ');
     assert.match(answer, /1 h 41 min start to finish on this walk/);
     assert.match(answer, /1 h 17 min waiting \(76% of this walk\) · 24 min hands-on/);

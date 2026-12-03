@@ -62,7 +62,7 @@ test('first-time user at 360 by 640: a second walk with a step that did not happ
       const m = document.querySelector('[data-test="walk-main"]').getBoundingClientRect();
       return { targets: [...walk.querySelectorAll('button:not([disabled]), a')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height)),
         smallest: Math.min(...[...walk.querySelectorAll('h1, h2, p, span, b, button')].filter((e) => e.textContent.trim() && e.offsetParent).map(px)),
-        mainOn: m.top >= 0 && m.bottom <= window.innerHeight, bar: Math.round(document.querySelector('[data-test="walk-bar"]').getBoundingClientRect().height),
+        mainOn: m.top >= 0 && m.bottom <= window.innerHeight, bar: Math.round(document.querySelector('[data-test="walk-bar"]').getBoundingClientRect().height), // not first screen: in the walk bar, pinned to the foot of the screen (app.css .walk-bar), so its bottom does not move with the fonts
         inputs: [...walk.querySelectorAll('input, select, textarea')].filter((e) => e.offsetParent).length };
     });
     assert.ok(l.targets.every((x) => x >= 44), `${when}: every control is 44 px high or more (${l.targets})`);

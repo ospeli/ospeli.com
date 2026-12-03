@@ -67,7 +67,7 @@ for (const width of [360, 390]) {
       await page.evaluate((h) => { location.hash = h; }, `#/${id}`);
       await page.waitForFunction((h) => document.documentElement.dataset.route === h, `#/${id}`);
       const w = await box(page, '#dock .dock-walk');
-      assert.ok(w && w.y >= 0 && w.bottom <= 740 && w.x >= 0 && w.right <= width, `${id}: Walk is on screen`);
+      assert.ok(w && w.y >= 0 && w.bottom <= 740 && w.x >= 0 && w.right <= width, `${id}: Walk is on screen`); // not first screen: the dock is pinned to the foot of the screen, so its bottom sits there by design
       assert.equal(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.dock-walk'), [w.x + w.w / 2, w.y + w.h / 2]), true, `${id}: nothing covers Walk`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${id}: the page is not wider than the phone`);
       await page.locator('#dock .dock-walk').tap();

@@ -7,7 +7,7 @@
 // the facilities manager. Fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, fitsFirstScreen } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -270,7 +270,7 @@ test('front line: the facilities technician on a 390 px touch phone, with no hel
   await page.locator('#main .journey a[data-module="facilities"]').tap();
   await page.waitForFunction(() => document.querySelector('.fac')?.dataset.role === 'estates-tech');
   const tile = await page.locator('[data-tile="generator-test"]').boundingBox();
-  assert.ok(tile.y + tile.height <= 844, `the tiles are on the first screen (bottom at ${Math.round(tile.y + tile.height)} px)`);
+  assert.ok(fitsFirstScreen(tile, 844), `the tiles are on the first screen (bottom at ${Math.round(tile.y + tile.height)} px)`);
   assert.deepEqual(await phoneProblems(page), []);
   const k0 = await overview(page);
   const gen0 = k0.kpis[0];
@@ -334,7 +334,7 @@ test('manager: the facilities manager on a 390 px touch phone opens on the modul
   const missed = page.locator('[data-test="attention"] [data-test="missed"]');
   assert.match(await missed.textContent(), /Generator test: Standby generator 2.*Missed/);
   const endBtn = await page.locator('[data-test="attention"] [data-test="outage-end"]').boundingBox();
-  assert.ok(endBtn.y + endBtn.height <= 844, `the open outage and its button are on the first screen (bottom at ${Math.round(endBtn.y + endBtn.height)} px)`);
+  assert.ok(fitsFirstScreen(endBtn, 844), `the open outage and its button are on the first screen (bottom at ${Math.round(endBtn.y + endBtn.height)} px)`);
   for (const later of ['[data-test="guide"]', '[data-test="measures"]', '[data-test="levels"]', '[data-test="log"]']) assert.ok(await y(later) > endBtn.y, `${later} comes after the attention list`);
   assert.ok(await y('[data-test="missed"]') < endBtn.y);
 

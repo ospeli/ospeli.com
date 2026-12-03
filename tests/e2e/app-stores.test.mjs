@@ -7,7 +7,7 @@
 // switch; a role with no rights sees no action button; honest empty states on an older device.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, fitsFirstScreen } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -117,7 +117,7 @@ test('the storekeeper\'s first five minutes on a 390 px touch screen: issues the
   assert.ok((await pick.boundingBox()).y < (await main.boundingBox()).y, 'the list comes before the button');
   assert.match(await pick.textContent(), /owed · store holds \d+/);
   const box = await main.boundingBox();
-  assert.ok(box.y + box.height <= 844, `the issue button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
+  assert.ok(fitsFirstScreen(box, 844), `the issue button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
   assert.ok(box.height >= 56, `one big button (${box.height} px)`);
   assert.deepEqual(await phoneProblems(page), [], 'requests screen: phone rules');
   // One line is reduced inline: the button now says it is a part issue.
@@ -159,7 +159,7 @@ test('a ward count under level raises the request with no extra step, and the wa
   const save = page.locator('[data-test="count-save"]');
   assert.equal(await save.textContent(), 'Count at least one item to save', 'nothing is counted until a person counts it');
   const sb = await save.boundingBox();
-  assert.ok(sb.y + sb.height <= 844, 'the save button is on the first screen');
+  assert.ok(fitsFirstScreen(sb, 844), 'the save button is on the first screen');
   // Every item full but gloves, counted with one tap on "−": none left.
   const rows = page.locator('[data-test="count-list"] > li');
   const n = await rows.count();
@@ -409,12 +409,12 @@ test('until a ward can confirm arrival, every stores screen says "example data o
       assert.equal(await note.count(), 1, `${role} ${screen}: the note shows once`);
       assert.match(await note.textContent(), /^Example data only\. .*issue.*counted as arrived on the ward.*confirm.*not built yet/i, `${role} ${screen}: plain words`);
       const nb = await note.boundingBox();
-      assert.ok(nb && nb.y + nb.height <= height, `${role} ${screen} at ${width} px: the note is on the first screen`);
+      assert.ok(nb && fitsFirstScreen(nb, height), `${role} ${screen} at ${width} px: the note is on the first screen`);
       assert.ok(parseFloat(await note.evaluate((el) => getComputedStyle(el).fontSize)) >= 15, 'at least 15 px');
       if (MAIN[screen] && !(role === 'estates-tech')) {
         await page.waitForSelector(MAIN[screen]);
         const b = await page.locator(MAIN[screen]).first().boundingBox();
-        assert.ok(b.y + Math.min(b.height, 56) <= height, `${role} ${screen} at ${width} px: the main action starts on the first screen (top ${Math.round(b.y)} px)`);
+        assert.ok(fitsFirstScreen(b.y + Math.min(b.height, 56), height), `${role} ${screen} at ${width} px: the main action starts on the first screen (top ${Math.round(b.y)} px)`);
       }
     }
     assert.deepEqual(await phoneProblems(page), []);

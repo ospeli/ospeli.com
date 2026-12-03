@@ -3,7 +3,7 @@
 // nothing typed. The others cover a reload in the middle, mistakes, names, and no connection.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, openMore } from './helpers.mjs';
+import { startApp, openPage, openMore, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -40,7 +40,7 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
   assert.equal(before.lines.length, 6);
   assert.match(before.lines[0], /^If care is affected or the patient looks unwell, stop and tell the person in charge\.$/);
   assert.match(before.lines.join(' '), /The patient was asked, and can stop the walk at any time\..*Staff here know.*private moments.*a role can point to one person.*Not for appraisal or staffing\./);
-  assert.ok(before.okBottom <= 640 && before.scrollY === 0, `the button is on the first 360 by 640 screen (${before.okBottom})`);
+  assert.ok(fitsFirstScreen(before.okBottom, 640) && before.scrollY === 0, `the button is on the first 360 by 640 screen (${before.okBottom})`);
   assert.ok(before.okH >= 44 && before.targets.every((x) => x >= 44), `tap targets ${before.targets}`);
   assert.ok(before.smallest >= 15, `smallest text ${before.smallest}px`);
   // Walk-first week (founder, 22 Nov): one box asks what is being walked. It can be left empty, as it
@@ -73,7 +73,7 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
   assert.equal(look.main, 'Step starts');
   assert.ok(look.mainH >= 72, `the main button is ${look.mainH}px high`);
   assert.ok(look.mainW >= 280 && look.mainW >= look.cardW - 36, `the main button is as wide as the walk (${look.mainW} of ${look.cardW})`);
-  assert.ok(look.mainBottom <= 780, `the main button is on the first screen (${look.mainBottom})`);
+  assert.ok(look.mainBottom <= 780, `the main button is on the first screen (${look.mainBottom})`); // not first screen: in the walk bar, pinned to the foot of the screen (app.css .walk-bar), so its bottom does not move with the fonts
   assert.ok(look.timerPx >= 56, `the timer is the biggest thing (${look.timerPx}px)`);
   assert.ok(look.smallest >= 15, `smallest text ${look.smallest}px`);
   assert.ok(look.targets.every((x) => x >= 44), `tap targets ${look.targets}`);

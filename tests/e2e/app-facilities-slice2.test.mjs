@@ -8,7 +8,7 @@
 // sees the figures; the technician's on-load test turns the on-load row Done. Fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, fitsFirstScreen } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -251,13 +251,13 @@ test('front line: the facilities assistant on a 390 px touch phone opens on the 
   const k0 = await overview(page);
   // One big Waste log button under the utilities tiles, on the first screen.
   const btn = await page.locator('[data-test="to-waste"]').boundingBox();
-  assert.ok(btn.y + btn.height <= 844, `the Waste log button is on the first screen (bottom at ${Math.round(btn.y + btn.height)} px)`);
+  assert.ok(fitsFirstScreen(btn, 844), `the Waste log button is on the first screen (bottom at ${Math.round(btn.y + btn.height)} px)`);
   assert.equal(await page.locator('[data-tile]').count(), 4, 'the utilities tiles stay as they were');
   await page.locator('[data-test="to-waste"]').tap();
   await page.waitForFunction(() => document.querySelector('.fac')?.dataset.screen === 'waste');
   assert.deepEqual(await phoneProblems(page), []);
   const tile = await page.locator('[data-tile="waste-missed"]').boundingBox();
-  assert.ok(tile.y + tile.height <= 844, 'both tiles on the first screen');
+  assert.ok(fitsFirstScreen(tile, 844), 'both tiles on the first screen');
 
   // Collected: tile, place, stream, containers, save = five taps.
   await tap(page, '[data-tile="waste-collected"]');
@@ -368,7 +368,7 @@ test('manager: a link near the top goes to this month\'s figures; the waste card
   await go(page, 'facilities-manager');
   const link = page.locator('[data-test="to-figures"]');
   const b = await link.boundingBox();
-  assert.ok(b && b.y + b.height <= 844, 'on the first screen');
+  assert.ok(b && fitsFirstScreen(b, 844), 'on the first screen');
   assert.ok(b.height >= 44, `at least 44 px tall (${Math.round(b.height)})`);
   assert.match(await link.textContent(), /figures/);
   const card = page.locator('[data-test="waste-card"]');

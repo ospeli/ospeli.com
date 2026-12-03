@@ -8,7 +8,7 @@
 // switch; an agent's write waits for a person; roles with no rights see no buttons.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, fitsFirstScreen } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -121,7 +121,7 @@ test('the driver\'s first five minutes on a 390 px touch screen: picks a vehicle
   assert.match(await card.textContent(), /Next job.*Discharge.*As soon as possible.*From .*To Home.*Arrived at pickup/s);
   const main = page.locator('[data-test="main-action"]');
   const box = await main.boundingBox();
-  assert.ok(box.y + box.height <= 844, `the job's button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
+  assert.ok(fitsFirstScreen(box, 844), `the job's button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
   assert.ok(box.height >= 56, `one big button (${box.height} px)`);
   assert.deepEqual(await phoneProblems(page), [], 'my jobs: phone rules');
   assert.equal(await page.locator('[data-kpi], [data-test="guide"]').count(), 0, 'no measures or guide on the driver\'s screen');

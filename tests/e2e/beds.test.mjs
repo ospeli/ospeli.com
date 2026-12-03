@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -172,7 +172,7 @@ for (const [width, height] of [[360, 780], [390, 844]]) {
         free: [...document.querySelectorAll('.ward-tab')].filter((b) => b.querySelector('.ward-tab-counts b').textContent !== '0').map((b) => b.dataset.ward) };
     });
     assert.ok(seen.top >= seen.barBottom - 1, `banner top ${seen.top} is under the top bar (${seen.barBottom})`);
-    assert.ok(seen.bottom <= seen.vh, `banner bottom ${seen.bottom} is below the screen (${seen.vh})`);
+    assert.ok(fitsFirstScreen(seen.bottom, seen.vh), `banner bottom ${seen.bottom} is on the screen, 30 px clear of its foot (${seen.vh})`);
     assert.ok(seen.sideways <= 0, 'no sideways scroll');
     if (seen.match === 0 && seen.free.length) {
       assert.match(seen.text, /No bed is free on/);
@@ -240,7 +240,7 @@ for (const [width, height] of [[360, 780], [390, 800]]) {
     await page.waitForSelector('[data-test="bed-grid"] .bed');
     const box = async (sel) => page.locator(sel).first().boundingBox();
     const first = await box('[data-test="bed-grid"] .bed');
-    assert.ok(first.y + first.height <= height, `the first bed ends at ${Math.round(first.y + first.height)} px on a ${height} px screen`);
+    assert.ok(fitsFirstScreen(first, height), `the first bed ends at ${Math.round(first.y + first.height)} px on a ${height} px screen`);
     // The ward's own counts sit with its name, and the hospital totals and waiting list come after the beds.
     assert.match(await page.textContent('[data-test="ward-counts"]'), /^\d+ free · \d+ to clean · \d+ going home$/);
     const order = await page.evaluate(() => {
@@ -257,7 +257,7 @@ for (const [width, height] of [[360, 780], [390, 800]]) {
     await page.waitForFunction(() => /^Ward B2/.test(document.querySelector('#ward-h').textContent));
     assert.equal(await page.locator('[data-test="change-ward"]').evaluate((d) => d.open), false, 'the ward list closes after a choice');
     const again = await box('[data-test="bed-grid"] .bed');
-    assert.ok(again.y + again.height <= height + await page.evaluate(() => scrollY), 'still on the first screen after changing ward');
+    assert.ok(fitsFirstScreen(again, height + await page.evaluate(() => scrollY)), 'still on the first screen after changing ward');
     assert.equal(await page.evaluate(() => window.ospeli.core.getMeta('my-ward')), 'ward-b2');
     // The card on Now opens the board on my ward, also after a reload.
     await page.goto(`${env.appUrl}#/home`);
@@ -324,7 +324,7 @@ for (const [width, height] of [[360, 780], [390, 844]]) {
     const ub = await undo.boundingBox();
     assert.ok(ub.height >= 44 && ub.width >= 44, 'Undo is a 44 px target');
     assert.ok(parseFloat(await held.evaluate((n) => getComputedStyle(n).fontSize)) >= 15);
-    assert.ok(ub.y >= 0 && ub.y + ub.height <= height, 'Undo is on screen without scrolling');
+    assert.ok(ub.y >= 0 && fitsFirstScreen(ub, height), 'Undo is on screen without scrolling');
     await undo.tap();
     await page.waitForFunction((b) => document.querySelector(`.bed[data-bed="${b}"]`)?.classList.contains('st-available'), bed);
     assert.equal(await count('bed.allocation-cancelled'), cancelBefore + 1, 'Undo is recorded as a cancelled allocation, nothing is erased');
@@ -454,7 +454,7 @@ test('the patient flow coordinator\'s first five minutes on a 390 px phone: one 
   const shortcut = page.locator('[data-test="role-shortcuts"] a[href^="#/beds"]').first();
   await shortcut.waitFor();
   const sc = await shortcut.boundingBox();
-  assert.ok(sc.y + sc.height <= 844 && sc.height >= 44, `the bed board shortcut is a 44 px target on the first screen (${Math.round(sc.y)}, ${Math.round(sc.height)} px)`);
+  assert.ok(fitsFirstScreen(sc, 844) && sc.height >= 44, `the bed board shortcut is a 44 px target on the first screen (${Math.round(sc.y)}, ${Math.round(sc.height)} px)`);
   await shortcut.tap();
   await page.waitForSelector('[data-find]');
   assert.match(await page.evaluate(() => location.hash), /^#\/beds/);

@@ -11,7 +11,7 @@
 //   8. Desktop (1280 px): the rail, the content and the ribbon (shell faults only).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, chooseDepartment, setRole } from './helpers.mjs';
+import { startApp, openPage, chooseDepartment, setRole, fitsFirstScreen } from './helpers.mjs';
 import { ROLES } from '../../web/app/core/model.js';
 import { twoWalkMap } from './result-seed.mjs';
 
@@ -166,7 +166,7 @@ test('360 px: the AI helpers page and its row under Me speak plain words; the Of
     const dock = document.querySelector('#dock').getBoundingClientRect();
     return { top: r.top, bottom: r.bottom, dockTop: dock.top, h: r.height };
   });
-  assert.ok(off.top >= 0 && off.bottom <= off.dockTop, `the Off setting (${off.top} to ${off.bottom}) is on the first screen, above the dock (${off.dockTop})`);
+  assert.ok(off.top >= 0 && fitsFirstScreen(off.bottom, off.dockTop), `the Off setting (${off.top} to ${off.bottom}) is on the first screen, above the dock (${off.dockTop})`);
   assert.ok(off.h >= 44);
   const text = await page.locator('#main').innerText();
   assert.doesNotMatch(text, /\bdial\b/i, 'no "dial"');
@@ -297,7 +297,7 @@ test('1280x800: the rail, the content beside it and the ribbon at the foot of th
     assert.ok(look.mainLeft >= look.dockRight - 1, `${h}: the content starts right of the rail`);
     assert.ok(look.ribLeft >= look.dockRight && look.ribRight <= look.vw, `${h}: the ribbon is beside the rail, not over it`);
     assert.ok(look.ribLeft >= look.mainLeft - 1 && look.ribRight <= look.mainRight + 1, `${h}: the ribbon lines up with the content (${look.ribLeft}–${look.ribRight} in ${look.mainLeft}–${look.mainRight})`);
-    assert.ok(look.ribBottom <= look.vh, `${h}: the ribbon is on screen`);
+    assert.ok(look.ribBottom <= look.vh, `${h}: the ribbon is on screen`); // not first screen: the walk ribbon is pinned to the foot of the screen (app.css .walk-ribbon)
     assert.equal(look.scroll, 0, `${h}: no sideways scroll`);
     // Scrolled to the end, the page's last line is clear of the ribbon.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

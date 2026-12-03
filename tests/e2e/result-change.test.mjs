@@ -6,7 +6,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, fitsFirstScreen } from './helpers.mjs';
 import { walkIt, twoWalkMap, threeWalkNine, WALK1, WALK2 } from './result-seed.mjs';
 
 let env;
@@ -74,7 +74,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
         small: texts.filter((e) => px(e) < 15).map((e) => `${e.tagName}.${e.className}:${px(e)}`),
         targets: [...panel.querySelectorAll('a, button, summary, select')].filter((e) => e.checkVisibility()).map((e) => [e.textContent.trim().slice(0, 20), Math.round(e.getBoundingClientRect().height)]).filter((t) => t[1] < 44) };
     });
-    assert.ok(look.head <= look.vh - DOCK, 'the headline is on the first screen');
+    assert.ok(fitsFirstScreen(look.head, look.vh - DOCK), 'the headline is on the first screen');
     assert.ok(look.sw <= 0, `sideways scroll ${look.sw}`);
     assert.deepEqual(look.small, [], 'text 15 px or more');
     assert.deepEqual(look.targets, [], 'targets 44 px');

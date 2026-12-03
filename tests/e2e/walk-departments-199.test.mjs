@@ -25,7 +25,7 @@ const bar = (page) => page.evaluate(() => {
   const b = document.querySelector('[data-test="walk-bar"]'); const m = document.querySelector('[data-test="walk-main"]').getBoundingClientRect();
   const a = document.activeElement;
   const small = [...b.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize));
-  return { buttons: [...b.querySelectorAll('button, a')].map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]), mainOn: m.top >= 0 && m.bottom <= window.innerHeight,
+  return { buttons: [...b.querySelectorAll('button, a')].map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]), mainOn: m.top >= 0 && m.bottom <= window.innerHeight, // not first screen: in the walk bar, pinned to the foot of the screen (app.css .walk-bar), so its bottom does not move with the fonts
     mainFits: document.querySelector('[data-test="walk-main"]').scrollWidth <= Math.ceil(m.width), minText: Math.min(...small),
     typing: !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'), sheet: !!document.querySelector('[data-test="walk-sheet"]') };
 });
