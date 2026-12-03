@@ -123,6 +123,9 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(m.today[4].workSec + m.today[5].workSec, 0, 'ready and collected are moments: the 15 minutes on the shelf are waiting, never hands-on');
     assert.ok(m.today.every((s) => s.role && s.role !== 'Not set'));
     assert.equal(await page.locator('[data-test="result-name-step"], [data-test="name-step"]').count(), 0, 'the result asks for no step to be named');
+    // The result keeps the walk's own word (Domain and Adoption leads, 3 Dec 2026): never "patient" on a prescription walk.
+    assert.equal((await page.textContent('[data-test="result-panel"] [data-test="walk-again"]')).trim(), 'Walk the next prescription');
+    assert.doesNotMatch(await page.innerText('#main, main'), /next patient/i, 'no "next patient" on a prescription result');
     assert.ok(await noSideways(page) <= 0, 'the result: no sideways scroll');
     await shot(page, `220-result-${width}`);
     assert.deepEqual(errors, []);

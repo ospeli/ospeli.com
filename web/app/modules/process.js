@@ -11,7 +11,7 @@
 // Today / Proposed. A map typed by hand has no tabs.
 import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
-import { stepsInSeconds, longestWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
+import { WALK_VOCAB, stepsInSeconds, longestWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
 import { renderWalk } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
@@ -90,7 +90,10 @@ export async function render(el, ctx) {
 
   // "Walk the next patient": the repeat walk of a walked map (ospeli_walks_start with mapId, on the
   // before-you-walk points of modules/walk.js). The main button wherever a walked map is shown.
-  const nextPatientBtn = (mapId, label) => h('a', { class: 'btn walk-again', href: `#/process/walk/${mapId}`, 'data-test': 'walk-again', ...(label ? { 'aria-label': label } : {}) }, 'Walk the next patient');
+  // The walk's own word (ospeli/ospeli#220): a pharmacy walks the next prescription, a laboratory the next
+  // sample. A map with no department, or a department with no word of its own, keeps "patient".
+  const nextWord = (department) => WALK_VOCAB[department]?.thing || 'patient';
+  const nextPatientBtn = (mapId, label, department = null) => h('a', { class: 'btn walk-again', href: `#/process/walk/${mapId}`, 'data-test': 'walk-again', ...(label ? { 'aria-label': label } : {}) }, `Walk the next ${nextWord(department)}`);
 
   // Walk mode entry: first on the page. A walk in progress (a reload, a phone handed over) is offered again.
   // repeatFirst: a walked map of this department is listed above, so a new map is the second choice.
@@ -106,7 +109,7 @@ export async function render(el, ctx) {
     }
     return h('section', { class: 'card walk-card', 'aria-labelledby': 'walkcard-h', 'data-test': 'walk-card' },
       h('h2', { id: 'walkcard-h' }, repeatFirst ? 'Walk a different visit' : 'Walk it and time it'),
-      h('p', {}, repeatFirst ? 'For another kind of visit, start a new map. To time the same visit again, use “Walk the next patient” on its map above.'
+      h('p', {}, repeatFirst ? `For another kind of visit, start a new map. To time the same visit again, use “Walk the next ${nextWord(ctx.department)}” on its map above.`
         : 'Follow one visit with your phone and time each step as it happens. Finish, and you get a timed map. No names, no patient details. Works with no connection.'),
       // One tap opens the before-you-walk points (modules/walk.js); the walk and its clock start there.
       h('a', { class: `btn walk-start${repeatFirst ? ' btn-ghost' : ''}`, href: '#/process/walk', 'data-test': 'walk-start' }, repeatFirst ? 'Start a new map' : 'Start a walk'));
@@ -150,7 +153,7 @@ export async function render(el, ctx) {
             h('span', { class: 'meta' }, m.walk && m.walkCount > 1 ? `${m.steps} steps · ${m.walkCount} walks`
               : m.walk ? `${m.steps} steps · ${minWords(m.elapsedSecToday)} start to finish · measured on one walk`
               : `${m.steps} steps · ${fmtMinutes(m.elapsedToday)} start to finish${m.elapsedProposed !== m.elapsedToday ? ` · Proposed ${fmtMinutes(m.elapsedProposed)}` : ''}`)),
-          m.walk && m.steps && !walkNow ? nextPatientBtn(m.id, `${m.title}: walk the next patient on the same ${m.steps} steps`) : null)))) : null;
+          m.walk && m.steps && !walkNow ? nextPatientBtn(m.id, `${m.title}: walk the next ${nextWord(deptOf.get(m.id))} on the same ${m.steps} steps`, deptOf.get(m.id)) : null)))) : null;
       const card = walkCard(here && !walkNow);
       body.replaceChildren(...[here && !walkNow ? mapsBox : card, here && !walkNow ? card : mapsBox, chooser(list.maps.length ? 'Start another map' : 'No maps yet')].filter(Boolean));
       return;
@@ -200,7 +203,7 @@ export async function render(el, ctx) {
     // "Walk the next patient" (walk 2 of 3): the walk and its clock start on the before-you-walk points.
     const nextNo = walked ? rg.count + 1 : 0;
     const againBtn = walked && !walkNow && m.today.steps.length ? h('div', { class: 'walk-again-box' },
-      nextPatientBtn(m.id),
+      nextPatientBtn(m.id, null, m.walk?.department || null),
       h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim}` : ''} on the same steps. Saved on this device only.`)) : null;
 
     const seg = (id, label, on, onclick, extra = {}) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(on), 'data-test': id, onclick, ...extra }, label);
@@ -364,7 +367,7 @@ export async function render(el, ctx) {
     // The answer's totals (#218): seconds under a minute, as the walk screen says them.
     const tot = oneWalkTotals({ wait: a.wait, work: a.work, elapsed: a.elapsed, notSeen: extra.notSeen, planned: extra.planned });
     const answer = rangeView ? rangeAnswer : measuredView ? h('section', { class: `card walk-answer${moved ? ' is-warn' : ''}`, 'data-test': 'walk-answer', 'aria-label': 'What this walk showed' },
-      moved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ' The times on this map may be wrong. Walk the next patient to get times you can use.') : null,
+      moved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ` The times on this map may be wrong. Walk the next ${nextWord(m.walk?.department)} to get times you can use.`) : null,
       moved ? null : headline(lw1, NO_LONG_WAIT(false), topBefore[0]?.wait, reason1),
       h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, tot.startToFinish), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),
       h('p', { class: 'wa-line', 'data-test': 'walk-totals', 'data-share': tot.share == null ? '' : String(tot.share) }, h('b', {}, tot.waiting), tot.shareText, tot.handsOn),
@@ -374,7 +377,7 @@ export async function render(el, ctx) {
       h('p', { class: 'wa-line', 'data-test': 'walk-handoffs' }, `${a.handoffs} ${a.handoffs === 1 ? 'handover' : 'handovers'} between roles`)) : null;
     if (measuredView && !rangeView) {
       readBox = readThis([
-        h('li', { class: 'wa-note' }, 'One walk, one observation. Ask what the wait was for, and walk the next patient before changing anything.'),
+        h('li', { class: 'wa-note' }, `One walk, one observation. Ask what the wait was for, and walk the next ${nextWord(m.walk?.department)} before changing anything.`),
         h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
         walkNote(true),
         'Times are in whole minutes, or in seconds under a minute, from the taps on this phone. Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way.',
