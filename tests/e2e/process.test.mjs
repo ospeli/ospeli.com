@@ -2,7 +2,7 @@
 // Proposed only, edit steps, switch the guide off, and agents only propose. Phone and desktop.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, waitUntil } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -132,6 +132,9 @@ test('an agent only proposes a map change; a person accepts it on the page', asy
   assert.match(await page.textContent('[data-test="proposals"]'), /map-001: Reset Proposed/);
   await page.click('[data-test="proposals"] [data-cmd="ospeli_proposals_accept"]');
   await page.waitForFunction(() => !document.querySelector('[data-test="proposals"] [data-cmd="ospeli_proposals_accept"]'));
+  // The card goes as soon as the proposal is claimed; the command's own trail entry follows it, so
+  // wait for that entry before reading the trail (the pipeline read it too early once, 3 Dec).
+  await waitUntil(page, async () => (await window.ospeli.core.auditLog()).some((a) => a.action === 'map.proposed-reset'));
   const audit = await page.evaluate(async () => (await window.ospeli.core.auditLog()).map((a) => `${a.actorType}:${a.action}`));
   assert.ok(audit.includes('agent:agent.proposed'));
   assert.ok(audit.includes('human:map.proposed-reset'));

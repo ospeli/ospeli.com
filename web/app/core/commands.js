@@ -701,7 +701,9 @@ COMMAND_LIST.push(
       if (p.seenSeq != null && commandByName(p.command).input.properties.seenSeq) args.seenSeq = Math.min(args.seenSeq ?? p.seenSeq, p.seenSeq);
       // The newest event before the command runs: if the log has grown when an Accept fails, something
       // was saved, and the proposal must not wait for a second yes (3 Dec).
-      const seqBefore = (await core.events()).at(-1)?.seq ?? 0;
+      // Read from the core's own tail, not from storage: nothing is added to the time between the
+      // claim and the command (the whole log is read again only if the Accept fails).
+      const seqBefore = core.lastEvent?.seq ?? 0;
       let ran = null;
       try {
         // proposedAt: a command's "minutes ago" counts back from when the agent proposed it (#157).
