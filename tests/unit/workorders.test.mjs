@@ -264,9 +264,11 @@ test('agents: off by default, scoped to wards, and a fault report waits for a pe
   assert.match(acc.result.workOrderId, /^wo-\d{5}$/);
   assert.equal((await core.events()).at(-1).actorRole, 'ward-nurse');
 
-  // A work-order proposal goes stale if a person moves it on first.
+  // A work-order proposal goes stale if a person moves it on first. (Closing a job is people only
+  // since #227, a person who was there records it, so the agent proposes to assign it.)
   const open = (await runCommand(core, 'ospeli_workorders_list', {}, agent('estates-tech'))).workOrders[0];
-  const p2 = await runCommand(core, 'ospeli_workorders_complete', { workOrderId: open.id, outcome: 'fixed' }, agent('estates-tech'));
+  await assert.rejects(runCommand(core, 'ospeli_workorders_complete', { workOrderId: open.id, outcome: 'fixed' }, agent('estates-tech')), (err) => err.code === 'forbidden' && err.detail?.peopleOnly === true);
+  const p2 = await runCommand(core, 'ospeli_workorders_assign', { workOrderId: open.id, team: 'estates' }, agent('estates-tech'));
   assert.equal(p2.proposal.seenState, open.state);
   await runCommand(core, 'ospeli_workorders_complete', { workOrderId: open.id, outcome: 'escalated' }, human('estates-tech'));
   const out = await runCommand(core, 'ospeli_proposals_accept', { id: p2.proposal.id }, human('estates-tech'));

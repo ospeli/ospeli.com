@@ -288,22 +288,27 @@ test('agents: a write becomes a proposal and changes nothing until a person acce
   await assert.rejects(run('ospeli_diagnostics_specimen_receive', { requestId: b1, outcome: 'received' }, agent('lab-reception', 'lab-bot')), code('forbidden'));
   await assert.rejects(run('ospeli_diagnostics_guide_set', { on: false }, bot), code('forbidden'));
   // A made-up request is refused before it queues.
-  await assert.rejects(run('ospeli_diagnostics_specimen_collect', { requestId: 'dx-88888' }, bot), code('not-found'));
+  await assert.rejects(run('ospeli_diagnostics_request_cancel', { requestId: 'dx-88888', reason: 'not-needed' }, bot), code('not-found'));
   // A person accepts: it is recorded as the person's action.
   const acc = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'ward-nurse');
   assert.equal(acc.status, 'accepted');
   const last = (await core.events({ type: 'diagnostics.request-made' })).at(-1);
   assert.deepEqual([last.data.sourceId, last.data.testGroup, last.actorRole], ['ward-a2', 'urine', 'ward-nurse']);
-  // The lab's agent proposes a receipt; nothing happens until accepted.
+  // The lab's agent cannot record a receipt (#227: a person at reception who saw it records it):
+  // refused, nothing queued; a person records it.
   const a2 = await newRequest(run);
-  const pr = await run('ospeli_diagnostics_specimen_receive', { requestId: a2, outcome: 'received' }, agent('lab-reception', 'lab-bot'));
-  assert.equal(pr.status, 'proposed');
+  const queued = (await core.proposals()).length;
+  await assert.rejects(run('ospeli_diagnostics_specimen_receive', { requestId: a2, outcome: 'received' }, agent('lab-reception', 'lab-bot')), (e) => e.code === 'forbidden' && e.detail?.peopleOnly === true);
+  assert.equal((await core.proposals()).length, queued, 'nothing queued');
   assert.equal(deriveRequests(await core.events()).get(a2).state, 'requested');
-  const again = await run('ospeli_diagnostics_specimen_receive', { requestId: a2, outcome: 'received' }, agent('lab-reception', 'lab-bot'));
+  // An agent may still propose a cancel; the same proposal is not queued twice.
+  const pr = await run('ospeli_diagnostics_request_cancel', { requestId: a2, reason: 'not-needed' }, bot);
+  assert.equal(pr.status, 'proposed');
+  const again = await run('ospeli_diagnostics_request_cancel', { requestId: a2, reason: 'not-needed' }, bot);
   assert.deepEqual([again.existing, again.proposal.id], [true, pr.proposal.id], 'the same proposal is not queued twice');
-  await assert.rejects(run('ospeli_diagnostics_specimen_receive', { requestId: a2, outcome: 'rejected', reason: 'leaked' }, agent('lab-reception', 'lab-bot')), code('conflict'), 'one open proposal per request');
-  await run('ospeli_proposals_accept', { id: pr.proposal.id }, 'lab-scientist');
+  await run('ospeli_diagnostics_specimen_receive', { requestId: a2, outcome: 'received' }, 'lab-reception');
   assert.equal(deriveRequests(await core.events()).get(a2).state, 'received');
+  assert.equal((await run('ospeli_proposals_accept', { id: pr.proposal.id }, 'unit-clerk')).status, 'expired', 'received since: the cancel is out of date');
 });
 
 test('the guide switch: people only, the manager only; with it off there are no suggestions and no "not arrived" flags, and everything else is the same', async () => {

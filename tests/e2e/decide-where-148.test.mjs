@@ -3,7 +3,7 @@
 // raw command name. Agents propose through window.ospeli, as in the issue; synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, queueOld } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -11,8 +11,11 @@ after(async () => { await env.close(); });
 
 const CLOCK = '2026-11-10T10:00:00Z';
 
+// A meal count and a stock count are people only since #227 (a person who was there counts): an agent
+// can no longer queue them, so those two are proposals queued before the rule, which still wait on
+// their screen for a person (and Accept then writes nothing).
 async function fourProposals(page) {
-  return page.evaluate(async () => {
+  const later = await page.evaluate(async () => {
     const { runCommand } = await import('./core/commands.js');
     const core = window.ospeli.core;
     const ops = { type: 'human', role: 'ops-manager' };
@@ -22,12 +25,14 @@ async function fourProposals(page) {
     await runCommand(core, 'ospeli_agents_add', { name: 'ed-helper', role: 'ae-nic', wards, days: 30 }, ops);
     const as = (agent, role) => ({ agent, role });
     const out = [];
-    out.push(await window.ospeli.run('ospeli_support_meals_record', { wardId: 'ward-a1', meal: 'midday', ordered: 20, delivered: 19, returned: 3 }, as('ward-helper', 'ward-nurse')));
-    out.push(await window.ospeli.run('ospeli_stock_count', { placeId: 'ward-a1', lines: [{ itemId: 'bed-sheet', qty: 4 }] }, as('ward-helper', 'ward-nurse')));
     out.push(await window.ospeli.run('ospeli_transfers_request', { type: 'between-sites', fromPlace: 'ward-a3', toSite: 'site-north', needed: 'asap', mobility: 'wheelchair', escort: 'none', equipment: ['none'] }, as('ed-helper', 'ae-nic')));
     out.push(await window.ospeli.run('ospeli_tasks_request', { kind: 'patient-move', locationId: 'ward-a1', toLocationId: 'dept-imaging', detail: 'Wheelchair' }, as('ed-helper', 'ae-nic')));
     return out.map((o) => o.status);
   });
+  const nurse = { agent: 'ward-helper', role: 'ward-nurse' };
+  const meal = await queueOld(page, 'ospeli_support_meals_record', { wardId: 'ward-a1', date: '2026-11-10', meal: 'midday', ordered: 20, delivered: 19, returned: 3 }, nurse);
+  const count = await queueOld(page, 'ospeli_stock_count', { placeId: 'ward-a1', lines: [{ itemId: 'bed-sheet', qty: 4 }] }, nurse);
+  return [meal.status, count.status, ...later];
 }
 
 const nowLinks = (page) => page.locator('[data-test="decisions-waiting"] a').evaluateAll((as) => as.map((a) => [a.getAttribute('href'), a.innerText.replace(/\s+/g, ' ').trim()]));
@@ -165,9 +170,12 @@ test('#148: a ward agent\'s supplies count is decided on the ward stock count sc
     await runCommand(core, 'ospeli_agents_add', { name: 'ward-helper', role: 'ward-nurse', wards, days: 30 }, { type: 'human', role: 'ops-manager' });
     const levels = await runCommand(core, 'ospeli_stock_levels', { category: 'supplies', placeId: 'ward-a1', format: 'short', limit: 5 }, { type: 'human', role: 'ward-nurse' });
     const itemId = levels.levels.find((r) => r.level)?.itemId;
-    return (await window.ospeli.run('ospeli_stock_count', { placeId: 'ward-a1', lines: [{ itemId, qty: 3 }] }, { agent: 'ward-helper', role: 'ward-nurse' })).status;
+    // Since #227 an agent's count is refused (a person who was there counts); one queued before the rule still waits.
+    const refused = await window.ospeli.run('ospeli_stock_count', { placeId: 'ward-a1', lines: [{ itemId, qty: 3 }] }, { agent: 'ward-helper', role: 'ward-nurse' }).then(() => 'queued', (e) => e.code);
+    return { refused, itemId };
   });
-  assert.equal(status, 'proposed');
+  assert.equal(status.refused, 'forbidden');
+  assert.equal((await queueOld(page, 'ospeli_stock_count', { placeId: 'ward-a1', lines: [{ itemId: status.itemId, qty: 3 }] }, { agent: 'ward-helper', role: 'ward-nurse' })).status, 'proposed');
   const card = page.locator('[data-test="decisions-waiting"]');
   await card.waitFor();
   assert.deepEqual(await nowLinks(page), [['#/stores/count', 'Stores and supplies, Ward stock count: 1 proposal']]);

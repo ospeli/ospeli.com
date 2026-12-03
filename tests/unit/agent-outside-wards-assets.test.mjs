@@ -80,7 +80,10 @@ test('#26: a one-ward agent is refused (agents-off, audited) on a lab, plant and
   for (const [name, input] of [['ospeli_workorders_assign', { workOrderId: made.workOrderId, team: 'estates' }], ['ospeli_workorders_complete', { workOrderId: made.workOrderId, outcome: 'fixed' }]]) {
     let err = null;
     try { await runCommand(core, name, input, bot); } catch (e) { err = e; }
-    assert.equal(err?.code, 'agents-off', `${name}: ${err?.code} ${err?.message}`);
+    // Closing a job is people only for every agent since #227 (a person who was there records it):
+    // refused before any ward is looked at, so the refusal says nothing about where the job is.
+    if (name === 'ospeli_workorders_complete') assert.deepEqual([err?.code, err?.detail?.peopleOnly], ['forbidden', true], `${name}: ${err?.code} ${err?.message}`);
+    else assert.equal(err?.code, 'agents-off', `${name}: ${err?.code} ${err?.message}`);
   }
   assert.equal((await core.proposals()).length, 0, 'nothing was queued');
   const refused = (await core.auditLog()).filter((e) => e.action === 'agent.refused' && e.detail?.reason === 'outside-wards');

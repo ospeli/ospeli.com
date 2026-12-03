@@ -380,8 +380,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_support_meals_record',
-    summary: 'Record the meal count for one ward, day and meal: how many meals were ordered, delivered and returned uneaten (whole numbers, nothing typed). Recording the same ward, day and meal again corrects it: the latest wins and both stay in the log. Counts only: no patient, no diet, no allergy. An agent\'s call becomes a proposal for a person.',
-    kind: 'write', roles: ['ward-nurse', 'cleaner', 'support-supervisor'], approval: true,
+    summary: 'Record the meal count for one ward, day and meal: how many meals were ordered, delivered and returned uneaten (whole numbers, nothing typed). Recording the same ward, day and meal again corrects it: the latest wins and both stay in the log. Counts only: no patient, no diet, no allergy. People only: a person who was there records this; an agent\'s call is refused.',
+    kind: 'write', roles: ['ward-nurse', 'cleaner', 'support-supervisor'], approval: true, witness: true, // #227: a person who was there records this
     input: { type: 'object', additionalProperties: false, required: ['wardId', 'meal', 'ordered', 'delivered', 'returned'], properties: {
       wardId: { ...ID, description: 'The ward, for example ward-a1.' },
       date: { ...DATE, description: `The day, as YYYY-MM-DD in the site's own time. Leave it out for today. Today or the ${MEAL_BACK_DAYS - 1} days before.` },

@@ -204,13 +204,16 @@ test('agents: a write becomes a proposal and changes nothing until a person acce
   const pending0 = (await core.proposals()).filter((x) => x.status === 'pending').length;
   await assert.rejects(run('ospeli_pharmacy_request_raise', { wardId: 'ward-b1', kind: 'ward-request', priority: 'routine', items: 3 }, nurseBot), code('agents-off'));
   const { requestId: b1 } = await run('ospeli_pharmacy_request_raise', { wardId: 'ward-b1', kind: 'other', priority: 'routine', items: 1 }, 'ward-nurse');
-  await assert.rejects(run('ospeli_pharmacy_request_step', { requestId: b1, step: 'start' }, benchBot), (e) => code('agents-off')(e) && !e.message.includes('ward-b1'), 'the looked-up ward is not named back');
+  await assert.rejects(run('ospeli_pharmacy_request_step', { requestId: b1, step: 'hold', reason: 'not-in-stock' }, benchBot), (e) => code('agents-off')(e) && !e.message.includes('ward-b1'), 'the looked-up ward is not named back');
   assert.equal((await core.proposals()).filter((x) => x.status === 'pending').length, pending0, 'nothing queued for ward-b1');
-  // A proposal is checked before it queues: Ready before Checked, a made-up request.
+  // Start and Ready are people only (#227: a person who was there at the bench records them), and a
+  // proposal is checked before it queues: a made-up request.
   const { requestId: a1 } = await run('ospeli_pharmacy_request_raise', { wardId: 'ward-a1', kind: 'other', priority: 'routine', items: 1 }, 'ward-nurse');
+  await assert.rejects(run('ospeli_pharmacy_request_step', { requestId: a1, step: 'start' }, benchBot), (e) => code('forbidden')(e) && e.detail?.peopleOnly === true);
   await run('ospeli_pharmacy_request_step', { requestId: a1, step: 'start' }, 'pharmacy-technician');
-  await assert.rejects(run('ospeli_pharmacy_request_step', { requestId: a1, step: 'ready' }, benchBot), code('conflict'));
-  await assert.rejects(run('ospeli_pharmacy_request_step', { requestId: 'rx-77777', step: 'start' }, benchBot), code('not-found'));
+  await assert.rejects(run('ospeli_pharmacy_request_step', { requestId: a1, step: 'ready' }, benchBot), (e) => code('forbidden')(e) && e.detail?.peopleOnly === true);
+  await assert.rejects(run('ospeli_pharmacy_request_collect', { requestId: a1 }, nurseBot), (e) => code('forbidden')(e) && e.detail?.peopleOnly === true, 'a collection is seen by a person too');
+  await assert.rejects(run('ospeli_pharmacy_request_step', { requestId: 'rx-77777', step: 'hold', reason: 'not-in-stock' }, benchBot), code('not-found'));
   await assert.rejects(run('ospeli_pharmacy_request_check', { requestId: a1 }, benchBot), code('forbidden'), 'a technician agent cannot propose Checked');
   await assert.rejects(run('ospeli_pharmacy_guide_set', { on: false }, benchBot), code('forbidden'));
   // People decide: a role outside the command cannot accept; the ward nurse can.
@@ -220,7 +223,7 @@ test('agents: a write becomes a proposal and changes nothing until a person acce
   assert.equal((await pharmacyEvents(core)).filter((e) => e.type === 'pharmacy.request-raised').at(-1).subject, acc.result.requestId);
   // A step proposal keeps the state the agent saw: if a person moved it on first, accepting saves nothing.
   const { requestId: a2 } = await run('ospeli_pharmacy_request_raise', { wardId: 'ward-a1', kind: 'other', priority: 'urgent', items: 2 }, 'ward-nurse');
-  const sp = await run('ospeli_pharmacy_request_step', { requestId: a2, step: 'start' }, benchBot);
+  const sp = await run('ospeli_pharmacy_request_step', { requestId: a2, step: 'hold', reason: 'not-in-stock' }, benchBot);
   assert.equal(sp.status, 'proposed');
   await run('ospeli_pharmacy_request_step', { requestId: a2, step: 'start' }, 'pharmacist');
   const late = await run('ospeli_proposals_accept', { id: sp.proposal.id }, 'pharmacy-technician');
@@ -302,7 +305,8 @@ test('a hold after Checked for stock or supply sends the request back to Started
   assert.equal(deriveRequests(await core.events()).get(id).held, true, 'nothing changed');
   assert.equal((await run('ospeli_proposals_accept', { id: p.proposal.id }, 'pharmacy-technician')).status, 'accepted');
   assert.equal(deriveRequests(await core.events()).get(id).stage, 'started');
-  await assert.rejects(run('ospeli_pharmacy_request_step', { requestId: id, step: 'ready' }, bot), (e) => code('conflict')(e) && /check again/.test(e.message), 'no Ready proposal queues');
+  // Ready from an agent is people only since #227 (a person at the bench records it): no Ready proposal queues.
+  await assert.rejects(run('ospeli_pharmacy_request_step', { requestId: id, step: 'ready' }, bot), (e) => code('forbidden')(e) && e.detail?.peopleOnly === true, 'no Ready proposal queues');
 });
 
 test('the replay sends a stock hold at Checked back to Started even with no correcting event (an edited import cannot skip the check)', () => {
