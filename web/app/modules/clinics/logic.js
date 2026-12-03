@@ -163,6 +163,7 @@ export function dayOf(d, s, now) {
     templateSlots: s.timed ? s.plannedCapacity : null, capacity: s.state === 'cancelled' ? 0 : fill.capacity, used: s.state === 'cancelled' ? 0 : fill.booked,
     empty: s.state === 'cancelled' ? 0 : Math.max(0, fill.capacity - fill.booked),
     cancelled: count((a) => a.state === 'cancelled' && !a.arrivedAt), missed: count((a) => a.state === 'no-show'),
+    cancelledOnTheDay: cancelledOnTheDay(d, s), // #185: of those, cancelled on the clinic's own day (site clock)
     attended: count((a) => a.arrivedAt), finished: count((a) => a.state === 'finished'),
     toCome: count((a) => a.state === 'booked'), waitingNow: waiting.length, longestWaitMinutes: waiting.length ? Math.max(...waiting) : null,
     withClinician: count((a) => a.state === 'called'), leftBeforeSeen: count((a) => a.state === 'cancelled' && a.arrivedAt),
@@ -173,6 +174,24 @@ export function dayOf(d, s, now) {
     corrections: appts.reduce((n, a) => n + (a.corrections?.length || 0), 0),
     open,
   };
+}
+
+// ---- short-notice cancellations (#185 item 9) ----
+// Bookings of one clinic cancelled on the clinic's own date (the site's clock) before the patient
+// arrived, worked out from what each appointment already keeps: its cancel time (closedAt) and who
+// cancelled (cancelBy, site or patient). A booking cancelled as made in error is left out: nobody
+// was ever coming. A patient who arrived and left is not here (that is "left before being seen").
+export const BOOKED_IN_ERROR = 'Booked in error';
+export function cancelledOnTheDay(d, s) {
+  const out = { total: 0, bySite: 0, byPatient: 0 };
+  for (const id of s.appointments || []) {
+    const a = d.appointments.get(id);
+    if (!a || a.state !== 'cancelled' || a.arrivedAt || !a.closedAt || a.cancelReason === BOOKED_IN_ERROR) continue;
+    if (localDate(a.closedAt, d.offsetMinutes || 0) !== s.date) continue;
+    out.total++;
+    if (a.cancelBy === 'site') out.bySite++; else if (a.cancelBy === 'patient') out.byPatient++;
+  }
+  return out;
 }
 
 // ---- free slots, offered only in sessions of the referral's own service ----

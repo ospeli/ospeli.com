@@ -163,7 +163,9 @@ const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 
   noTimes: { type: 'integer', description: 'Day summary: patients closed as "Seen, no times" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures.' },
   firstCalledAtMost: { type: 'boolean', description: 'Day summary: true when a patient seen with no times arrived before the first recorded call, so the first call may have been sooner than shown.' },
   overrunAtLeast: { type: 'boolean', description: 'Day summary: true when some patients have no finish time, so the last recorded finish is only the earliest the clinic can have ended.' },
-  corrections: { type: 'integer', description: 'Day summary: steps undone in this clinic (marked by mistake). The wrong step and the undo both stay in the log.' } } };
+  corrections: { type: 'integer', description: 'Day summary: steps undone in this clinic (marked by mistake). The wrong step and the undo both stay in the log.' },
+  cancelledOnTheDay: { type: 'object', required: ['total', 'bySite', 'byPatient'], description: 'Day summary: short-notice cancellations. Bookings cancelled on the clinic\'s own date (the site\'s clock) before the patient arrived, by the site or by the patient (both are in total, split beside it). Bookings cancelled as made in error are left out. Also inside cancelled.',
+    properties: { total: { type: 'integer' }, bySite: { type: 'integer' }, byPatient: { type: 'integer' } } } } };
 
 function clinicOut(st, s) {
   const day = dayOf(st.d, s, st.now);
@@ -276,7 +278,7 @@ async function daySummary(core, input) {
   const all = sessionsFromDerived(st.d);
   const clinics = clinicsOn(st, date).map((s) => {
     const day = dayOf(st.d, s, st.now);
-    const base = { ...clinicOut(st, s), templateSlots: day.templateSlots, capacity: day.capacity, used: day.used, empty: day.empty, cancelled: day.cancelled, missed: day.missed,
+    const base = { ...clinicOut(st, s), templateSlots: day.templateSlots, capacity: day.capacity, used: day.used, empty: day.empty, cancelled: day.cancelled, cancelledOnTheDay: day.cancelledOnTheDay, missed: day.missed,
       attended: day.attended, leftBeforeSeen: day.leftBeforeSeen, firstCalledMinutes: day.firstCalledMinutes, overrunMinutes: day.overrunMinutes,
       noTimes: day.noTimes, firstCalledAtMost: day.firstCalledAtMost, overrunAtLeast: day.overrunAtLeast, corrections: day.corrections,
       ended: nowMs >= s.endMs, openCount: day.open.length,
@@ -304,6 +306,7 @@ async function daySummary(core, input) {
     asOf: st.now, synthetic: await isSynthetic(core), date, period: { since, until: st.now, days },
     clinics: cut.items, total: cut.total, truncated: cut.truncated,
     counts: { clinics: clinics.length, cancelled: clinics.filter((c) => c.state === 'cancelled').length, reduced: clinics.filter((c) => c.state === 'reduced').length,
+      cancelledOnTheDay: clinics.reduce((n, c) => n + c.cancelledOnTheDay.total, 0),
       waitingNow: clinics.reduce((n, c) => n + c.counts.waiting, 0), emptySlots: clinics.reduce((n, c) => n + c.empty, 0), referralsWaiting: waiting.length,
       longestReferralWaitDays: waiting.length ? waiting[0].waitingDays : null },
     kpis: kpisOut(st, { since, until: st.now }, short),
@@ -341,7 +344,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_clinics_day_summary',
-    summary: 'Each clinic\'s day in numbers: slots in the template, used, empty, cancelled and missed; patients waiting now; first patient called against the planned start; overrun past the planned end (each saying how many patients were closed as "Seen, no times" and which way that leans the figure); steps undone; sessions cancelled or reduced with the reason; and for a session that still has bookings, each one with the next free slots of the same service (Move or Cancel). Also the five measures with definitions and sources, the guide\'s suggestions with their basis (empty while the guide is off), and the templates (read-only). Clinics and waits, never a clinician. Read-only.',
+    summary: 'Each clinic\'s day in numbers: slots in the template, used, empty, cancelled (and of those, cancelled on the clinic\'s own day, by the site and by the patient) and missed; patients waiting now; first patient called against the planned start; overrun past the planned end (each saying how many patients were closed as "Seen, no times" and which way that leans the figure); steps undone; sessions cancelled or reduced with the reason; and for a session that still has bookings, each one with the next free slots of the same service (Move or Cancel). Also the five measures with definitions and sources, the guide\'s suggestions with their basis (empty while the guide is off), and the templates (read-only). Clinics and waits, never a clinician. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       date: DATE('The day to summarise. Default: today.'),
