@@ -19,7 +19,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { networkInterfaces } from 'node:os';
 import { mkdirSync, chmodSync, statSync, lstatSync, realpathSync, readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { readFile, stat, realpath } from 'node:fs/promises';
-import { dirname, resolve, extname, sep } from 'node:path';
+import { dirname, resolve, extname, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Core } from '../../web/app/core/core.js';
 import { canonical } from '../../web/app/core/audit.js';
@@ -32,7 +32,7 @@ import { deviceLabelNamesPerson, personalDetailIn } from '../../web/app/core/pro
 import { SITE_META } from '../../web/app/core/site.js';
 import { SqliteAdapter, StoreInUseError } from './store.mjs';
 import { buildOpenApi } from './openapi.mjs';
-import { saveLocked, open as openLocked, passphraseProblem, NotLockedCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
+import { saveLocked, open as openLocked, passphraseProblem, recoverySheetText, NotLockedCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 
 // What the console may say about the trail (issue #79): a self-check on a plain chain of check
 // codes catches accidental damage. It cannot show removed or rewritten entries, so say so, and
@@ -851,11 +851,25 @@ export async function startServer({
       try { unlinkSync(tmp); } catch { /* it was never made */ }
     }
     await core.recordAs(person(CONSOLE_ADMIN), 'data.backup', null, { locked: true, checked: true });
+    // A recovery sheet beside the copy (#93, 3 Dec): the copy's name, when it was made, its trail
+    // mark and how to open it, with a line for the passphrase to be written by hand. The passphrase
+    // is not handed to it. A new file only, for this account only; if it cannot be written the copy
+    // still stands and the window says so.
+    const sheet = `${to}.recovery-sheet.txt`;
+    let sheetLines;
+    try {
+      writeFileSync(sheet, recoverySheetText({ fileName: basename(to), madeAt: core.now(), mark: mark || null }), { flag: 'wx', mode: 0o600 });
+      ownerOnly(sheet);
+      sheetLines = [`A recovery sheet to print is in ${sheet}`, 'Print it, write the passphrase on it by hand, and keep the paper locked away, apart from the copy.'];
+    } catch (err) {
+      sheetLines = [`The recovery sheet could not be written to ${sheet} (${err.code === 'EEXIST' ? 'a file with that name is already there' : err.code || 'the file could not be written'}). The locked copy itself is saved.`,
+        'Write the passphrase on paper now, with the copy\'s name and today\'s date, and keep it somewhere safe, apart from the file.'];
+    }
     return [
       `Saved a locked copy of all data to ${to}.`,
       'Checked: the file was read back and opens with the passphrase you typed.',
       'Without the passphrase nobody can open it: not you, and not Ospeli. There is no reset.',
-      'Write the passphrase on paper now and keep it somewhere safe, apart from the file.',
+      ...sheetLines,
       `To use the copy later, type: open backup ${to} NEWFILE`,
       ...copyMarkLines(mark, null),
     ].join('\n');

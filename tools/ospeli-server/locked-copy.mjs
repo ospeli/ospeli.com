@@ -90,3 +90,49 @@ export function saveLocked(plain, to, passphrase, { sealFn = seal } = {}) {
   }
   return { bytes: plain.length };
 }
+
+// A recovery sheet for a locked copy made at the server window (ospeli/ospeli#93, 3 Dec): plain text
+// to print and fill in by hand, so a site that locks a copy is told how to get back in before the
+// day it needs to. The passphrase is NOT an input: this function never sees it, so it cannot reach
+// the file, a printer queue or a saved PDF. Only a file name, a time and a trail mark in their own
+// shapes are printed; anything else handed in is left out.
+const SHEET_FILE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,119}$/;
+const SHEET_TIME = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d):[\d.]+Z$/;
+const SHEET_MARK = /^\d{1,9} [0-9a-f]{4}(?:-[0-9a-f]{4}){4}$/;
+const SHEET_LINE = `  ${'_'.repeat(62)}`;
+export function recoverySheetText({ fileName, madeAt, mark } = {}) {
+  const file = typeof fileName === 'string' && SHEET_FILE.test(fileName) ? fileName : null;
+  const at = typeof madeAt === 'string' ? SHEET_TIME.exec(madeAt) : null;
+  const m = typeof mark === 'string' && SHEET_MARK.test(mark) ? mark : null;
+  return [
+    'OSPELI: RECOVERY SHEET FOR A LOCKED COPY',
+    '',
+    'Print this page, fill it in by hand, and keep the paper locked away,',
+    'apart from the copy. Anyone who has both can read the data.',
+    '',
+    `Copy:     ${file || 'the locked copy'}`,
+    ...(at ? [`Made:     ${at[1]} ${at[2]} UTC`] : []),
+    'Checked:  when it was made, the copy opened with the passphrase typed.',
+    ...(m ? [`Mark for the audit trail in this copy: ${m}`] : []),
+    '',
+    'Passphrase (write it here by hand; Ospeli does not print or keep it):',
+    '',
+    SHEET_LINE,
+    '',
+    'Where the copy is kept (for example: the USB stick in the office safe):',
+    '',
+    SHEET_LINE,
+    '',
+    'To open the copy:',
+    '  1. At the Ospeli server window, type: open backup COPY NEWFILE',
+    '     (COPY is where the copy is; NEWFILE is a new file name).',
+    '  2. Type the passphrase when Ospeli asks for it.',
+    '  3. The data is then in NEWFILE, which is not locked.',
+    '     To run Ospeli on it, start Ospeli with: --data NEWFILE',
+    ...(m ? ['  4. To see that its audit trail is still the one saved that day,', `     type: audit check ${m}`] : []),
+    '',
+    'If the passphrase is lost, nobody can open the copy,',
+    'and Ospeli cannot reset it.',
+    '',
+  ].join('\n');
+}

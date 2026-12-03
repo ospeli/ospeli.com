@@ -145,7 +145,10 @@ test('the passphrase is never kept: not in the data file, the audit trail, the c
   const filesBefore = new Set(readdirSync(dir));
   await lock(site, to, pass);
   const made = readdirSync(dir).filter((f) => !filesBefore.has(f));
-  assert.deepEqual(made, ['d.locked'], 'only the locked copy is left: the plain working copy is gone');
+  // Since 3 Dec the copy's recovery sheet is written beside it (server-locked-backup-sheet.test.mjs);
+  // it is plain text and must not hold the passphrase either.
+  assert.deepEqual(made.sort(), ['d.locked', 'd.locked.recovery-sheet.txt'], 'only the locked copy and its recovery sheet are left: the plain working copy is gone');
+  assert.ok(!has(readFileSync(join(dir, 'd.locked.recovery-sheet.txt')), pass), 'the passphrase is not in the recovery sheet');
   const audit = await site.core.auditLog();
   const entry = audit.at(-1);
   assert.equal(entry.action, 'data.backup');
