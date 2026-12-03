@@ -54,8 +54,9 @@ test('#157: the meal proposal keeps its day in the stored input (so the card can
 
 test('h2-2: an agent waste record with minutesAgo keeps the time the agent meant, however late it is accepted', async () => {
   const { core, run, advance } = await site();
-  await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a2': true } }, 'coo');
-  await run('ospeli_agents_add', { name: 'waste-bot', role: 'estates-tech', wards: ['ward-a2'], days: 30 }, 'coo');
+  // Every ward: a building or a department is outside any ward, and only an agent allowed on every ward may propose there (#126, 3 Dec).
+  await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true, 'ward-a3': true, 'ward-b1': true, 'ward-b2': true, 'ward-c1': true } }, 'coo');
+  await run('ospeli_agents_add', { name: 'waste-bot', role: 'estates-tech', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
   const bot = { type: 'agent', role: 'estates-tech', agent: 'waste-bot' };
   const proposedAt = Date.parse(core.now());
   const p = await run('ospeli_facilities_waste_record', { placeId: 'bld-main-a', stream: 'sharps', outcome: 'missed', reason: 'did-not-come', minutesAgo: 30 }, bot);
@@ -70,8 +71,9 @@ test('h2-2: an agent waste record with minutesAgo keeps the time the agent meant
 
 test('#157: an agent outage start with startedMinutesAgo keeps the time the agent meant', async () => {
   const { core, run, advance } = await site();
-  await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a2': true } }, 'coo');
-  await run('ospeli_agents_add', { name: 'power-bot', role: 'estates-tech', wards: ['ward-a2'], days: 30 }, 'coo');
+  // Every ward: a building or a department is outside any ward, and only an agent allowed on every ward may propose there (#126, 3 Dec).
+  await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true, 'ward-a3': true, 'ward-b1': true, 'ward-b2': true, 'ward-c1': true } }, 'coo');
+  await run('ospeli_agents_add', { name: 'power-bot', role: 'estates-tech', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
   const bot = { type: 'agent', role: 'estates-tech', agent: 'power-bot' };
   const proposedAt = Date.parse(core.now());
   const p = await run('ospeli_facilities_outage_start', { utility: 'water', placeId: 'bld-main-a', cause: 'not-known', startedMinutesAgo: 60 }, bot);

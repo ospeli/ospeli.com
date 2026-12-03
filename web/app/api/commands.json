@@ -2621,7 +2621,7 @@
     },
     {
       "name": "ospeli_agents_remove",
-      "summary": "Take an agent off this site's list. It is refused from its next call. Its proposals still waiting are marked so nobody accepts them without looking. People only.",
+      "summary": "Take an agent off this site's list. It is refused from its next call. Its proposals still waiting are marked (agentAllowed false, with the reason on the card) so nobody accepts them without looking. People only.",
       "kind": "write",
       "roles": [
         "ops-manager",
@@ -2912,6 +2912,17 @@
                 "agentOnList": {
                   "type": "boolean",
                   "description": "False when the agent that asked has since been removed or has passed its end date. Check before accepting."
+                },
+                "agentAllowed": {
+                  "type": "boolean",
+                  "description": "Waiting proposals only. False when the agent that asked could not ask for this today: it was removed, passed its end date, was put in another role, lost a ward this touches, or agent access was switched off for the hospital or for a ward this touches. The proposal still waits for a person; check before accepting."
+                },
+                "agentCheck": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Waiting proposals only. When agentAllowed is false: why, in fixed words (never an agent's name, a ward id or anything typed). The proposals card shows it under \"Check before you accept\". null otherwise."
                 }
               }
             }
@@ -3097,6 +3108,17 @@
               "agentOnList": {
                 "type": "boolean",
                 "description": "False when the agent that asked has since been removed or has passed its end date. Check before accepting."
+              },
+              "agentAllowed": {
+                "type": "boolean",
+                "description": "Waiting proposals only. False when the agent that asked could not ask for this today: it was removed, passed its end date, was put in another role, lost a ward this touches, or agent access was switched off for the hospital or for a ward this touches. The proposal still waits for a person; check before accepting."
+              },
+              "agentCheck": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Waiting proposals only. When agentAllowed is false: why, in fixed words (never an agent's name, a ward id or anything typed). The proposals card shows it under \"Check before you accept\". null otherwise."
               }
             }
           },
@@ -3291,6 +3313,17 @@
               "agentOnList": {
                 "type": "boolean",
                 "description": "False when the agent that asked has since been removed or has passed its end date. Check before accepting."
+              },
+              "agentAllowed": {
+                "type": "boolean",
+                "description": "Waiting proposals only. False when the agent that asked could not ask for this today: it was removed, passed its end date, was put in another role, lost a ward this touches, or agent access was switched off for the hospital or for a ward this touches. The proposal still waits for a person; check before accepting."
+              },
+              "agentCheck": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Waiting proposals only. When agentAllowed is false: why, in fixed words (never an agent's name, a ward id or anything typed). The proposals card shows it under \"Check before you accept\". null otherwise."
               }
             }
           }
@@ -26135,7 +26168,7 @@
     },
     {
       "name": "ospeli_facilities_outage_start",
-      "summary": "Record that a utility supply stopped: the utility (power, water, medical-gases, medical-air-vacuum, heating-cooling), the site, building or department, and the cause (pick \"not-known\" if it is not known yet; it can be corrected when the outage ends). startedMinutesAgo records an outage noticed a little after it started. One open outage per utility and place: a second is refused and names the first. For medical gases, follow the site's medical gas procedure first; Ospeli raises no alarm and switches nothing. An agent's call becomes a proposal for a person.",
+      "summary": "Record that a utility supply stopped: the utility (power, water, medical-gases, medical-air-vacuum, heating-cooling), the site, building or department, and the cause (pick \"not-known\" if it is not known yet; it can be corrected when the outage ends). startedMinutesAgo records an outage noticed a little after it started. One open outage per utility and place: a second is refused and names the first. For medical gases, follow the site's medical gas procedure first; Ospeli raises no alarm and switches nothing. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).",
       "kind": "write",
       "roles": [
         "estates-tech",
@@ -26247,7 +26280,7 @@
     },
     {
       "name": "ospeli_facilities_outage_end",
-      "summary": "Record that the supply is back: closes an open outage, so its length counts in the outage hours. The cause may be corrected now (for example from not-known to outside-supply). endedMinutesAgo records an end noticed a little late; it never goes before the start. An outage that has already ended is refused. An agent's call becomes a proposal for a person.",
+      "summary": "Record that the supply is back: closes an open outage, so its length counts in the outage hours. The cause may be corrected now (for example from not-known to outside-supply). endedMinutesAgo records an end noticed a little late; it never goes before the start. An outage that has already ended is refused. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).",
       "kind": "write",
       "roles": [
         "estates-tech",
@@ -26344,7 +26377,7 @@
     },
     {
       "name": "ospeli_facilities_waste_record",
-      "summary": "Record a waste collection, by picks only (nothing typed): the site, building or department, the stream (general, infectious, sharps, pharmaceutical, chemical, recycling; an example list, not a standard), and either collected with how many containers, or missed with a reason. minutesAgo records a collection noticed a little later. A missed collection stays in the overview's Needs attention until a later collection of the same stream at the same place is recorded; the missed share keeps it. The same picks again within 10 minutes are refused as already saved. Not a waste consignment or tracking record: no weight, no contents, no contractor. An agent's call becomes a proposal for a person.",
+      "summary": "Record a waste collection, by picks only (nothing typed): the site, building or department, the stream (general, infectious, sharps, pharmaceutical, chemical, recycling; an example list, not a standard), and either collected with how many containers, or missed with a reason. minutesAgo records a collection noticed a little later. A missed collection stays in the overview's Needs attention until a later collection of the same stream at the same place is recorded; the missed share keeps it. The same picks again within 10 minutes are refused as already saved. Not a waste consignment or tracking record: no weight, no contents, no contractor. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).",
       "kind": "write",
       "roles": [
         "estates-tech",
@@ -27603,7 +27636,7 @@
     },
     {
       "name": "ospeli_transfers_vehicle_crew",
-      "summary": "A crew picks a vehicle for this shift (crewed: true), or releases it at the end (crewed: false). Records the vehicle, the shift and the role, never who. One crewing per vehicle and shift: a second crew phone picking the same vehicle is told it is already crewed and nothing new is saved. An agent's call becomes a proposal for a person.",
+      "summary": "A crew picks a vehicle for this shift (crewed: true), or releases it at the end (crewed: false). Records the vehicle, the shift and the role, never who. One crewing per vehicle and shift: a second crew phone picking the same vehicle is told it is already crewed and nothing new is saved. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (a vehicle is in no ward).",
       "kind": "write",
       "roles": [
         "driver",
@@ -27794,7 +27827,7 @@
     },
     {
       "name": "ospeli_transfers_vehicle_status",
-      "summary": "Take a vehicle out of service (status off-road) or bring it back (status back), with a reason from a list. Off-road time lowers fleet availability. Journeys already given to it show \"vehicle out of service\" so the coordinator can give them to another vehicle. An agent's call becomes a proposal for a person.",
+      "summary": "Take a vehicle out of service (status off-road) or bring it back (status back), with a reason from a list. Off-road time lowers fleet availability. Journeys already given to it show \"vehicle out of service\" so the coordinator can give them to another vehicle. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (a vehicle is in no ward).",
       "kind": "write",
       "roles": [
         "fleet-supervisor",

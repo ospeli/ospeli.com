@@ -220,8 +220,9 @@ test('waste: the same picks within 10 minutes are "already saved"; after 10 minu
 
 test('waste: an agent\'s record becomes a proposal and changes nothing until a person accepts; one open proposal per stream and place', async () => {
   const { core, run } = await site();
-  await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true } }, 'coo');
-  await run('ospeli_agents_add', { name: 'fac-bot', role: 'facilities-assistant', wards: ['ward-a1'], days: 30 }, 'coo');
+  // Every ward: a building or a department is outside any ward, and only an agent allowed on every ward may propose there (#126, 3 Dec).
+  await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true, 'ward-a3': true, 'ward-b1': true, 'ward-b2': true, 'ward-c1': true } }, 'coo');
+  await run('ospeli_agents_add', { name: 'fac-bot', role: 'facilities-assistant', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
   const bot = agent('facilities-assistant');
   const n = await core.eventCount();
   const before = (await run('ospeli_facilities_overview', {}, 'facilities-manager')).kpis[4].value;

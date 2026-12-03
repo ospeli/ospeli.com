@@ -221,8 +221,9 @@ test('guide suggestions and an agent\'s proposal wait for a person; the guide ca
   assert.ok(await page.locator('[data-test="suggestion"]').count() >= 1);
   assert.equal(await page.locator('[data-test="suggestion"] button').count(), 0, 'a suggestion has no button that changes anything');
   // An agent cannot record a reading: a person looked at the gauge (#214). Refused, no card.
-  await cmd(page, 'ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true } }, 'coo');
-  await cmd(page, 'ospeli_agents_add', { name: 'fac-bot', role: 'estates-tech', wards: ['ward-a1'], days: 30 }, 'coo');
+  // Every ward: a building is outside any ward, and only an agent allowed on every ward may propose there (#126, 3 Dec).
+  await cmd(page, 'ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true, 'ward-a3': true, 'ward-b1': true, 'ward-b2': true, 'ward-c1': true } }, 'coo');
+  await cmd(page, 'ospeli_agents_add', { name: 'fac-bot', role: 'estates-tech', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
   const asBot = (name, input) => page.evaluate(async ([name, input]) => {
     const { runCommand } = await import('/app/core/commands.js');
     try { return await runCommand(window.ospeli.core, name, input, { type: 'agent', role: 'estates-tech', agent: 'fac-bot' }); } catch (e) { return { refused: e.code, message: e.message }; }

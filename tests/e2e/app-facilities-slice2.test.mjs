@@ -206,8 +206,9 @@ test('a role with no rights sees no waste button and one line saying who can; an
   assert.equal(await page.locator('[data-test="attention"] [data-test="waste-late"]').count(), 0, 'no late-collection button for the operations manager');
   assert.ok(await page.locator('[data-test="attention"] [data-test="waste-missed"]').count() >= 1);
   // An agent proposes a collection: nothing changes until the manager accepts.
-  await cmd(page, 'ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true } }, 'coo');
-  await cmd(page, 'ospeli_agents_add', { name: 'waste-bot', role: 'facilities-assistant', wards: ['ward-a1'], days: 30 }, 'coo');
+  // Every ward: a building is outside any ward, and only an agent allowed on every ward may propose there (#126, 3 Dec).
+  await cmd(page, 'ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true, 'ward-a3': true, 'ward-b1': true, 'ward-b2': true, 'ward-c1': true } }, 'coo');
+  await cmd(page, 'ospeli_agents_add', { name: 'waste-bot', role: 'facilities-assistant', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
   await go(page, 'facilities-manager');
   const n = await page.evaluate(() => window.ospeli.core.eventCount());
   const c0 = kpi(await overview(page), 'waste-containers').value;

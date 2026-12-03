@@ -123,8 +123,9 @@ test('outages: one open per utility and place, end is refused twice, cause corre
 
 test('agents: an outage becomes a proposal and changes nothing until a person accepts; a check (#214), levels and the guide are people only', async () => {
   const { core, run } = await site();
-  await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true } }, 'coo');
-  await run('ospeli_agents_add', { name: 'fac-bot', role: 'estates-tech', wards: ['ward-a1'], days: 30 }, 'coo');
+  // Every ward: a building or a department is outside any ward, and only an agent allowed on every ward may propose there (#126, 3 Dec).
+  await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true, 'ward-a3': true, 'ward-b1': true, 'ward-b2': true, 'ward-c1': true } }, 'coo');
+  await run('ospeli_agents_add', { name: 'fac-bot', role: 'estates-tech', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
   const bot = agent('estates-tech');
   const n = await core.eventCount();
   const pending = async () => (await core.proposals()).filter((x) => x.status === 'pending').length;

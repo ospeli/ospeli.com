@@ -10,7 +10,7 @@
 
 import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS,
-  isSynthetic, sameMoment, wardOfPlace, DAY, HOUR, MIN,
+  isSynthetic, sameMoment, wardOfPlace, DAY, HOUR, MIN, OUTSIDE_WARDS,
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { deriveBoard } from '../../core/beds.js';
@@ -513,11 +513,12 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_transfers_vehicle_crew',
-    summary: 'A crew picks a vehicle for this shift (crewed: true), or releases it at the end (crewed: false). Records the vehicle, the shift and the role, never who. One crewing per vehicle and shift: a second crew phone picking the same vehicle is told it is already crewed and nothing new is saved. An agent\'s call becomes a proposal for a person.',
+    summary: 'A crew picks a vehicle for this shift (crewed: true), or releases it at the end (crewed: false). Records the vehicle, the shift and the role, never who. One crewing per vehicle and shift: a second crew phone picking the same vehicle is told it is already crewed and nothing new is saved. An agent\'s call becomes a proposal for a person, and only from an agent allowed on every ward of the site (a vehicle is in no ward).',
     kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true,
     input: { type: 'object', additionalProperties: false, required: ['vehicleId', 'crewed'], properties: { vehicleId: VEHICLE, crewed: { type: 'boolean', description: 'true: crewed for this shift. false: released.' } } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, vehicleId: ID, crewed: { type: 'boolean' }, shift: { type: 'object' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.vehicleId, word: 'vehicle' }),
+    wardOf: () => OUTSIDE_WARDS, // as vehicle_status below (ospeli/ospeli#126)
     async precheck(core, input) { await checkCrew(core, input); },
     async run(core, input, { actor }) {
       let shift = null;
@@ -552,13 +553,15 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_transfers_vehicle_status',
-    summary: 'Take a vehicle out of service (status off-road) or bring it back (status back), with a reason from a list. Off-road time lowers fleet availability. Journeys already given to it show "vehicle out of service" so the coordinator can give them to another vehicle. An agent\'s call becomes a proposal for a person.',
+    summary: 'Take a vehicle out of service (status off-road) or bring it back (status back), with a reason from a list. Off-road time lowers fleet availability. Journeys already given to it show "vehicle out of service" so the coordinator can give them to another vehicle. An agent\'s call becomes a proposal for a person, and only from an agent allowed on every ward of the site (a vehicle is in no ward).',
     kind: 'write', roles: ['fleet-supervisor', 'transport-coordinator'], approval: true,
     input: { type: 'object', additionalProperties: false, required: ['vehicleId', 'status', 'reason'], properties: { vehicleId: VEHICLE,
       status: { type: 'string', enum: ['off-road', 'back'], description: 'off-road or back (in service).' },
       reason: { type: 'string', enum: [...new Set([...OFF_ROAD_REASONS, ...BACK_REASONS].map((x) => x.id))], description: `Out of service: ${OFF_ROAD_REASONS.map((x) => x.id).join(', ')}. Back: ${BACK_REASONS.map((x) => x.id).join(', ')}.` } } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, vehicleId: ID, onRoad: { type: 'boolean' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.vehicleId, word: 'vehicle' }),
+    // A vehicle sits in no ward: only an agent allowed on every ward may propose this (ospeli/ospeli#126).
+    wardOf: () => OUTSIDE_WARDS,
     async precheck(core, input) { await checkStatus(core, input); },
     async run(core, input, { actor }) {
       const type = input.status === 'off-road' ? 'transfers.vehicle-off-road' : 'transfers.vehicle-back';

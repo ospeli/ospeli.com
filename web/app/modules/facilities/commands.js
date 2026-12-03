@@ -11,7 +11,7 @@
 
 import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS,
-  isSynthetic, sameMoment, DAY, MIN,
+  isSynthetic, sameMoment, DAY, MIN, OUTSIDE_WARDS,
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { faultsFor } from '../../core/workorders.js';
@@ -160,6 +160,12 @@ async function checkCheck(core, input, actor, events, info) {
     throw new CommandError('conflict', `${recent.id} with the same picks was saved a few minutes ago. No second check was saved.`, { existing: recent.id });
   }
 }
+
+// Where these commands act: a site, a building or a department, never a ward. An agent's call goes
+// through the same gate as an asset or a job outside a ward (ospeli/ospeli#126): only an agent
+// allowed on every ward of the site may propose it. An outage id that is not there gets the same
+// answer, so a refusal never tells an agent which ids exist.
+const outsideWards = () => OUTSIDE_WARDS;
 
 // ---- outages ----
 // The moment "minutes ago" counts back from: now, or, for an agent's proposal a person accepted,
@@ -474,7 +480,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_facilities_outage_start',
-    summary: `Record that a utility supply stopped: the utility (${Object.keys(UTILITIES).join(', ')}), the site, building or department, and the cause (pick "not-known" if it is not known yet; it can be corrected when the outage ends). startedMinutesAgo records an outage noticed a little after it started. One open outage per utility and place: a second is refused and names the first. For medical gases, follow the site's medical gas procedure first; Ospeli raises no alarm and switches nothing. An agent's call becomes a proposal for a person.`,
+    summary: `Record that a utility supply stopped: the utility (${Object.keys(UTILITIES).join(', ')}), the site, building or department, and the cause (pick "not-known" if it is not known yet; it can be corrected when the outage ends). startedMinutesAgo records an outage noticed a little after it started. One open outage per utility and place: a second is refused and names the first. For medical gases, follow the site's medical gas procedure first; Ospeli raises no alarm and switches nothing. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).`,
     kind: 'write', roles: OUTAGE_ROLES, approval: true,
     input: { type: 'object', additionalProperties: false, required: ['utility', 'placeId', 'cause'], properties: {
       utility: { type: 'string', enum: Object.keys(UTILITIES), description: `The supply that stopped: ${Object.entries(UTILITIES).map(([k, v]) => `${k} (${v})`).join(', ')}.` },
@@ -483,6 +489,7 @@ export const COMMANDS = [
       startedMinutesAgo: AGO('outage started') } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, outageId: OUTAGE_ID, startedAt: TIME, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: `${input.utility}:${input.placeId}`, word: 'outage' }),
+    wardOf: outsideWards,
     async precheck(core, input) { await checkOutageStart(core, input); },
     async run(core, input, { actor, proposedAt }) {
       let outageId = null; let at = null;
@@ -500,7 +507,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_facilities_outage_end',
-    summary: 'Record that the supply is back: closes an open outage, so its length counts in the outage hours. The cause may be corrected now (for example from not-known to outside-supply). endedMinutesAgo records an end noticed a little late; it never goes before the start. An outage that has already ended is refused. An agent\'s call becomes a proposal for a person.',
+    summary: 'Record that the supply is back: closes an open outage, so its length counts in the outage hours. The cause may be corrected now (for example from not-known to outside-supply). endedMinutesAgo records an end noticed a little late; it never goes before the start. An outage that has already ended is refused. An agent\'s call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).',
     kind: 'write', roles: OUTAGE_ROLES, approval: true,
     input: { type: 'object', additionalProperties: false, required: ['outageId'], properties: {
       outageId: OUTAGE_ID,
@@ -508,6 +515,7 @@ export const COMMANDS = [
       endedMinutesAgo: AGO('supply came back') } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, outageId: OUTAGE_ID, minutes: { type: 'integer' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.outageId, word: 'outage' }),
+    wardOf: outsideWards,
     async precheck(core, input) { await findOutage(core, input.outageId); },
     async run(core, input, { actor, proposedAt }) {
       let minutes = 0;
@@ -524,7 +532,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_facilities_waste_record',
-    summary: `Record a waste collection, by picks only (nothing typed): the site, building or department, the stream (${Object.keys(WASTE_STREAMS).join(', ')}; an example list, not a standard), and either collected with how many containers, or missed with a reason. minutesAgo records a collection noticed a little later. A missed collection stays in the overview's Needs attention until a later collection of the same stream at the same place is recorded; the missed share keeps it. The same picks again within 10 minutes are refused as already saved. Not a waste consignment or tracking record: no weight, no contents, no contractor. An agent's call becomes a proposal for a person.`,
+    summary: `Record a waste collection, by picks only (nothing typed): the site, building or department, the stream (${Object.keys(WASTE_STREAMS).join(', ')}; an example list, not a standard), and either collected with how many containers, or missed with a reason. minutesAgo records a collection noticed a little later. A missed collection stays in the overview's Needs attention until a later collection of the same stream at the same place is recorded; the missed share keeps it. The same picks again within 10 minutes are refused as already saved. Not a waste consignment or tracking record: no weight, no contents, no contractor. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).`,
     kind: 'write', roles: LOGGERS, approval: true,
     input: { type: 'object', additionalProperties: false, required: ['placeId', 'stream', 'outcome'], properties: {
       placeId: { ...ID, description: 'The site, building or department the waste was collected from, for example bld-main-a. ospeli_facilities_overview lists them under choices.wastePlaces.' },
@@ -535,6 +543,7 @@ export const COMMANDS = [
       minutesAgo: AGO('collection happened or was missed') } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, wasteId: WASTE_ID, at: TIME, words: { type: 'string' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: `${input.stream}:${input.placeId}`, word: 'waste collection' }),
+    wardOf: outsideWards,
     async precheck(core, input) { await checkWaste(core, input); },
     async run(core, input, { actor, proposedAt }) {
       let wasteId = null; let at = null;

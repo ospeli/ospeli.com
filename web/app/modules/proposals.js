@@ -91,7 +91,9 @@ export function proposalsCard(ctx, { describe: describeOwn, match = () => true, 
       h('ul', { class: 'proposal-list' }, shown.map((p) => {
         // Accept stands alone. The reason belongs to Decline, so it sits with it under a visible label.
         const selId = `why-${p.id}`;
-        const checkWords = check(p);
+        // First, whether the agent still stands (3 Dec): removed, ended, in another role, a ward taken
+        // away or agent access switched off since it asked. Fixed words from ospeli_proposals_list.
+        const checkWords = [p.agentAllowed === false ? p.agentCheck : null, check(p)].filter(Boolean).join(' ') || null;
         const checkId = `check-${p.id}`;
         const sel = h('select', { id: selId, 'aria-label': `Reason to decline: ${describe(p)}` }, declineReasonsFor(p.command).map((r) => new Option(r, r)));
         return h('li', { class: 'proposal-item', 'data-proposal': p.id },

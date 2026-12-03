@@ -520,7 +520,7 @@ COMMAND_LIST.push(
   },
   {
     name: 'ospeli_agents_remove',
-    summary: 'Take an agent off this site\'s list. It is refused from its next call. Its proposals still waiting are marked so nobody accepts them without looking. People only.',
+    summary: 'Take an agent off this site\'s list. It is refused from its next call. Its proposals still waiting are marked (agentAllowed false, with the reason on the card) so nobody accepts them without looking. People only.',
     kind: 'write', roles: AGENT_ADMINS, approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string', pattern: AGENT_NAME, description: 'The agent\'s name as it is listed on the Agents screen, for example night-flow-helper. ospeli_agents_list gives the names.' } } },
     output: { type: 'object', required: ['status', 'name'], properties: { status: { type: 'string', enum: ['done'] }, name: { type: 'string' } } },
@@ -559,6 +559,8 @@ const PROPOSAL = {
     decidedAt: TIME, decidedByRole: ID, reason: { type: ['string', 'null'] }, events: { type: 'array', items: { type: 'integer' } },
     canDecide: { type: 'boolean', description: 'Whether the caller\'s role may accept or decline it.' },
     agentOnList: { type: 'boolean', description: 'False when the agent that asked has since been removed or has passed its end date. Check before accepting.' },
+    agentAllowed: { type: 'boolean', description: 'Waiting proposals only. False when the agent that asked could not ask for this today: it was removed, passed its end date, was put in another role, lost a ward this touches, or agent access was switched off for the hospital or for a ward this touches. The proposal still waits for a person; check before accepting.' },
+    agentCheck: { type: ['string', 'null'], description: 'Waiting proposals only. When agentAllowed is false: why, in fixed words (never an agent\'s name, a ward id or anything typed). The proposals card shows it under "Check before you accept". null otherwise.' },
   },
 };
 export const DECLINE_REASONS = ['Not needed', 'Wrong bed or patient', 'Already done', 'Needs a conversation first', 'Other'];
@@ -604,6 +606,44 @@ async function nowPeopleOnly(core, p) {
   return false;
 }
 
+// Could the agent that proposed this still propose it today? A person who removes an agent, takes a
+// ward away from it or switches agent access off has decided it should not act there any more; its
+// older proposals stay for a person to decide, and say so (3 Dec). The same questions, in the same
+// order, as the agent gate in runChecked asks of a fresh call; the answer is fixed words, with no
+// agent name, ward id or anything an agent typed. null: it still could.
+const AGENT_CHECKS = {
+  removed: 'The agent that suggested this has since been removed from this site\'s list.',
+  ended: 'The agent that suggested this has since passed its end date.',
+  'other-role': 'The agent that suggested this now works for another role on this site.',
+  off: 'Agent access has since been switched off for this hospital.',
+  'ward-off': 'Agent access has since been switched off for a ward this touches.',
+  'ward-not-listed': 'The agent that suggested this is no longer allowed on a ward this touches.',
+  'outside-wards': 'The agent that suggested this is no longer allowed on places outside a ward.',
+};
+async function agentStanding(core, p, { access, agents, now }) {
+  const listed = agents.find((r) => agentKey(r.name) === agentKey(p.agent));
+  if (!listed) return 'removed';
+  if (Date.parse(listed.until) <= Date.parse(now)) return 'ended';
+  if (listed.role !== p.role) return 'other-role';
+  if (!access.allowed) return 'off';
+  const cmd = commandByName(p.command);
+  if (!cmd?.wardOf) return null;
+  let claimed = null;
+  // A target that is gone answers through the command's own check at Accept, in its own words.
+  try { claimed = await cmd.wardOf(core, p.input); } catch { return null; }
+  const all = Array.isArray(claimed) ? claimed : [claimed];
+  for (const id of new Set(all.filter((x) => typeof x === 'string' && x))) {
+    if ((await core.getEntity(id))?.type !== 'ward') continue;
+    if (access.wards[id] !== true) return 'ward-off';
+    if (!listed.wards.includes(id)) return 'ward-not-listed';
+  }
+  if (all.includes(OUTSIDE_WARDS)) {
+    const siteWards = (await core.listEntities('ward')).map((w) => w.id);
+    if (!(siteWards.length > 0 && siteWards.every((w) => access.wards[w] === true && listed.wards.includes(w)))) return 'outside-wards';
+  }
+  return null;
+}
+
 // Agent proposals (issue #17, backlog A4): people see what agents asked for, and accept or decline.
 COMMAND_LIST.push(
   {
@@ -617,11 +657,17 @@ COMMAND_LIST.push(
       if (actor.type === 'agent') list = list.filter((p) => p.agent === actor.agent);
       if (input.status) list = list.filter((p) => p.status === input.status);
       const now = core.now();
-      const live = new Set((await agentList(core)).filter((r) => Date.parse(r.until) > Date.parse(now)).map((r) => agentKey(r.name)));
+      const agents = await agentList(core);
+      const live = new Set(agents.filter((r) => Date.parse(r.until) > Date.parse(now)).map((r) => agentKey(r.name)));
+      const access = await agentAccess(core);
       const cut = page(list, input.limit, 20);
       const may = async (p) => actor.type === 'human' && p.status === 'pending' && mayDecide(p, actor.role) && !(await roleCannot(core, p, actor.role));
       const proposals = [];
-      for (const { request, ...p } of cut.items) proposals.push({ ...p, canDecide: await may(p), agentOnList: live.has(agentKey(p.agent)) });
+      for (const { request, ...p } of cut.items) {
+        // Only a waiting proposal is weighed: one already decided is history.
+        const why = p.status === 'pending' ? await agentStanding(core, p, { access, agents, now }) : null;
+        proposals.push({ ...p, canDecide: await may(p), agentOnList: live.has(agentKey(p.agent)), ...(p.status === 'pending' ? { agentAllowed: !why, agentCheck: why ? AGENT_CHECKS[why] : null } : {}) });
+      }
       return { proposals, total: cut.total, truncated: cut.truncated };
     },
     example: { input: { status: 'pending' } },
@@ -653,16 +699,36 @@ COMMAND_LIST.push(
       if (p.seenRevision && commandByName(p.command).input.properties.expectedRevision && !args.expectedRevision) args.expectedRevision = p.seenRevision;
       // The number kept with the proposal wins over a higher one the agent typed (19 Nov).
       if (p.seenSeq != null && commandByName(p.command).input.properties.seenSeq) args.seenSeq = Math.min(args.seenSeq ?? p.seenSeq, p.seenSeq);
+      // The newest event before the command runs: if the log has grown when an Accept fails, something
+      // was saved, and the proposal must not wait for a second yes (3 Dec).
+      const seqBefore = (await core.events()).at(-1)?.seq ?? 0;
+      let ran = null;
       try {
         // proposedAt: a command's "minutes ago" counts back from when the agent proposed it (#157).
-        const result = await runCommand(core, p.command, args, actor, { proposedAt: p.at });
-        const proposal = await core.decideProposal(p.id, actor, { status: 'accepted', events: result.events || [], command: p.command });
-        return { status: 'accepted', proposal, result };
+        ran = await runCommand(core, p.command, args, actor, { proposedAt: p.at });
+        const proposal = await core.decideProposal(p.id, actor, { status: 'accepted', events: ran.events || [], command: p.command });
+        return { status: 'accepted', proposal, result: ran };
       } catch (err) {
+        // The command finished and only the proposal's own record could not be written: the change
+        // was made, so it is accepted. Tried once more; if that fails too the claim stays as it is
+        // (not waiting, so it cannot be run twice) and the person is told the change was saved.
+        if (ran) {
+          try {
+            const proposal = await core.decideProposal(p.id, actor, { status: 'accepted', events: ran.events || [], command: p.command });
+            return { status: 'accepted', proposal, result: ran };
+          } catch {
+            throw new CommandError('conflict', 'The change was saved, but the proposal could not be marked as accepted. Do not make the change again; look at the record.', { saved: true });
+          }
+        }
         // Not an answer about the proposal (a storage write failed, or this person may not do it):
-        // the claim goes back, so it still waits to be decided (#127).
+        // the claim goes back, so it still waits to be decided (#127). Only when nothing was saved:
+        // a command that stopped part-way with an event already in the log is closed as out of date,
+        // in words that say so, and never runs a second time on top of its own first half.
         if (!(err instanceof CommandError) || (err.code === 'forbidden' && err.detail?.peopleOnly !== true)) {
-          await core.decideProposal(p.id, actor, { status: 'pending', reason: `Accept did not finish (${err instanceof CommandError ? err.code : err.name || 'error'}); nothing was changed and it waits again.`, command: p.command });
+          const why = err instanceof CommandError ? err.code : err.name || 'error';
+          const grew = ((await core.events()).at(-1)?.seq ?? 0) > seqBefore;
+          if (grew) await core.decideProposal(p.id, actor, { status: 'expired', reason: `Accept did not finish (${why}), and part of it may have been saved. Look at the record before doing it again.`, command: p.command });
+          else await core.decideProposal(p.id, actor, { status: 'pending', reason: `Accept did not finish (${why}); nothing was changed and it waits again.`, command: p.command });
           throw err;
         }
         const proposal = await core.decideProposal(p.id, actor, { status: 'expired', reason: err.message, command: p.command });
