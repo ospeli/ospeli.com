@@ -114,10 +114,12 @@ export function barsCard(model, change = null, read = null) {
     h('h3', { id: 'bars-h' }, 'Where the time went'),
     model.walks.map((w) => {
       const total = w.elapsed || 1;
-      const width = Math.max(8, (100 * w.elapsed) / max);
-      const bar = h('div', { class: 'rbar', role: 'img', style: `width:${width}%`, 'data-test': 'bar-walk', 'data-sec': String(w.elapsed),
+      // True width on the shared scale (#241): a 1-minute walk beside a 40-minute one is 2.5% wide, not
+      // stretched to a floor that reads as more time; 3 px at least so a walk of a few seconds still shows.
+      const width = (100 * w.elapsed) / max;
+      const bar = h('div', { class: 'rbar', role: 'img', style: `width:${width}%;min-width:3px`, 'data-test': 'bar-walk', 'data-sec': String(w.elapsed),
         'aria-label': `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ', after the change' : ', before the change') : ''}: ${w.waitWords} waiting and ${secWords(w.work)} hands-on, over ${w.items.length} ${w.items.length === 1 ? 'step' : 'steps'}.${momentWords(w.items)}${w.notSeen ? ` ${secWords(w.notSeen)} more was not seen.` : ''} ${w.longest}.${w.again ? ` ${w.again}` : ''} The numbers are the step numbers in the table.` });
-      const nums = h('div', { class: 'rnums', 'aria-hidden': 'true', style: `width:${width}%` });
+      const nums = h('div', { class: 'rnums', 'aria-hidden': 'true', style: `width:${width}%;min-width:3px` });
       let at = 0;
       w.items.forEach((x, k) => {
         const hot = w.pos.includes(x.p);
