@@ -86,7 +86,8 @@ test('Pause at 360 px: one tap out, one tap back, the paused time is "not seen" 
   assert.ok(await noSideways(page) <= 0);
   await toTab(page, 'edit');
   const list = (await page.textContent('[data-test="step-list"]')).replace(/\s+/g, ' ');
-  assert.match(list, /Waits at least 2 min · 5 min more not seen/);
+  // 150 s seen: one rule for a wait, seconds under 5 minutes (ospeli/ospeli#228).
+  assert.match(list, /Waits at least 2 min 30 s · 5 min more not seen/);
   // The bar: four kinds would be three here, each named in words with its time.
   const legend = (await page.textContent('[data-test="bar-legend"]')).replace(/\s+/g, ' ');
   assert.match(legend, /Waiting \d+ min.*Hands-on work 6 min.*Not seen 5 min/);
