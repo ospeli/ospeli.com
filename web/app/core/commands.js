@@ -748,6 +748,9 @@ COMMAND_LIST.push(
     async run(core, input, { actor }) {
       const p = await pendingProposal(core, input.id);
       if (!mayDecide(p, actor.role)) throw new CommandError('forbidden', `${roleById(actor.role).name} cannot decide on ${p.command}.`);
+      // Same rule as Accept: a role that may not do this job cannot decline it either (#225, from #127).
+      const cannot = await roleCannot(core, p, actor.role);
+      if (cannot) throw new CommandError('forbidden', `${cannot.message} The proposal still waits for them; nothing was changed.`, cannot.detail);
       return { status: 'declined', proposal: await core.decideProposal(p.id, actor, { status: 'declined', reason: input.reason, command: p.command }) };
     },
     example: { input: { id: 'prop-0001', reason: 'Not needed' } },
