@@ -28,7 +28,8 @@ for (const width of [360, 390, 1280]) {
     assert.ok(Number(await tile.getAttribute('data-n')) > 10, 'thirty days of example journeys');
     const ev = page.locator('[data-test="trf-evidence"]');
     assert.match(await ev.textContent(), /^Evidence for the module's shape: weak to moderate\..*Hains 2011, PMID 21123188/);
-    const px = await ev.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+    // The board redraws when its read comes back, so read the size from the line on the page now.
+    const px = await (await page.waitForFunction(() => { const e = document.querySelector('[data-test="trf-evidence"]'); const v = e && e.isConnected ? parseFloat(getComputedStyle(e).fontSize) : NaN; return Number.isFinite(v) ? v : null; })).jsonValue();
     assert.ok(px >= 15, `evidence line is ${px}px`);
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
     assert.deepEqual(errors, []);

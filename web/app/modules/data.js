@@ -312,7 +312,7 @@ export async function render(el, ctx) {
   } },
   h('label', { for: 'import-passphrase' }, 'This file is locked. Passphrase'), openPass,
   h('div', { class: 'actions' }, openBtn));
-  const file = h('input', { type: 'file', accept: 'application/json,.json,.ospeli-locked', id: 'import-file', class: 'sr-only' });
+  const file = h('input', { type: 'file', accept: 'application/json,.json,.ospeli-locked', id: 'import-file', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' }); // reached through the button below (#216 point 8)
   file.addEventListener('change', async () => {
     const f = file.files[0];
     file.value = '';
@@ -450,7 +450,7 @@ export async function render(el, ctx) {
       h('div', { class: 'card' },
         h('h2', {}, 'Import'),
         h('p', {}, 'Load an Ospeli export file. It is checked first, including the audit trail; a bad file changes nothing.'),
-        h('div', { class: 'actions' }, h('label', { class: 'btn btn-ghost', for: 'import-file' }, 'Choose file…'), file),
+        h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-choose', onclick: () => file.click() }, 'Choose file…'), file),
         openForm, status),
       h('div', { class: 'card' },
         h('h2', {}, HOSPITAL_NAME),
