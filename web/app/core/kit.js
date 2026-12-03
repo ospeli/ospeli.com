@@ -41,6 +41,22 @@ export const TOTAL = { type: 'integer', minimum: 0, description: 'How many there
 export const TRUNCATED = { type: 'boolean', description: 'True when the limit cut the list short. Narrow the filters or raise the limit.' };
 export const FORMAT = (short, detailed) => ({ type: 'string', enum: ['short', 'detailed'], description: `short: ${short}. detailed (default): ${detailed}.` });
 export const page = (list, limit, def) => ({ items: list.slice(0, limit ?? def), total: list.length, truncated: list.length > (limit ?? def) });
+// Issue #117: an agent's read that was cut to its wards says what was left out (never which),
+// as the short bed board does. Present on agents' answers only; a person's answer is unchanged.
+// The number is given only for a read with no narrowing filter: with a place, asset, team, kind,
+// overdue or since, an agent could name one place outside its wards at a time and be told exactly
+// what is there, so it gets words only ("Some ... left out"), never the number (security read, 30 Nov).
+export const OMITTED = { type: 'integer', minimum: 0, description: 'Agents only, and only when the read has no narrowing filter (locationId, assetId, team, kind, overdue, since): how many matching items were left out because they are outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). 0 when nothing was left out. Absent when a narrowing filter was given; the note then says it in words. A person sees them on screen.' };
+export const OMITTED_NOTE = { type: 'string', description: 'Agents only, when something was left out: the same in plain words. With a narrowing filter it gives no number.' };
+// nouns: [one, many], for example ['asset', 'assets']. narrowed: the read had a narrowing filter.
+export const omittedOut = (allowed, n, [one, many], narrowed = false) => {
+  if (!allowed) return {};
+  const why = 'outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). A person sees them on screen.';
+  if (narrowed) return n > 0 ? { note: `Some ${many} left out: ${why}` } : {};
+  return n > 0 ? { omitted: n, note: `${n} ${n === 1 ? one : many} left out: ${why}` } : { omitted: 0 };
+};
+// Narrowing filters for omittedOut: any of these sent means words only, never the number.
+export const narrowed = (input) => ['locationId', 'assetId', 'team', 'kind', 'overdue', 'since'].some((k) => input[k] !== undefined && input[k] !== null && input[k] !== false && input[k] !== '');
 export const idsHint = (list, n = 8) => list.slice(0, n).map((x) => x.id).join(', ') + (list.length > n ? ', …' : '');
 
 // What every write answers with: done for a person, proposed for an agent.
