@@ -1032,6 +1032,12 @@ div.walk-rowbtn.is-own { cursor: default; }
 .wc-edit .wc-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
 .wc-edit .walk-chip { min-height: 44px; }
 .wc-edit .meta { margin: 0; font-size: .9375rem; }
+/* Check the names: the person's own word for a step (ospeli/ospeli#220). One field and its button on one row. */
+.wc-own { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; min-width: 0; }
+.wc-own label { font-weight: 700; font-size: .9375rem; }
+.wc-own-row { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+.wc-own-row input { flex: 1 1 0; width: auto; min-width: 0; min-height: 44px; font-size: 1rem; }
+.wc-own-row .btn { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
 .wc-actions .wc-later { min-height: 44px; font: inherit; font-size: 1rem; font-weight: 700; color: var(--navy); text-decoration: underline; background: none; border: 0; cursor: pointer; justify-self: center; padding: 0 12px; }
 
 /* Result page, crew night 9 (walk-first week, night 2): "Walk the next patient" is the main button

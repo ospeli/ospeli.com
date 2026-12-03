@@ -7431,7 +7431,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The points a person confirms before the first tap of a walk, the stop rule first. Fixed text."
+            "description": "The points a person confirms before the first tap of a walk, the stop rule first. Fixed text: one set for a walk that follows a patient, and the same six points in other words for a walk that follows a prescription or a sample (thing)."
           },
           "stepChips": {
             "type": "array",
@@ -7511,7 +7511,7 @@
           },
           "guidanceSeen": {
             "type": "boolean",
-            "description": "true when the person has confirmed the before-you-walk points that ospeli_walks_get lists (the patient was asked and can stop it, staff know, the stop rule). Only the time is kept. A map from a walk started without it says so."
+            "description": "true when the person has confirmed the before-you-walk points that ospeli_walks_get lists (the patient, or on a walk that follows a prescription or a sample the team, was asked and can stop it; staff know; the stop rule). Only the time is kept. A map from a walk started without it says so."
           },
           "department": {
             "type": "string",

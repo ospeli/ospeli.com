@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { runCommand } from '../../web/app/core/commands.js';
-import { suggestWalk } from '../../web/app/core/walk.js';
+import { suggestWalk, sameButtonTwice } from '../../web/app/core/walk.js';
 
 const START = '2026-11-16T09:00:00.000Z';
 const human = { type: 'human', role: 'ops-manager' };
@@ -62,15 +62,21 @@ test('#99: two equal longest waits above the floor are both named', () => {
 });
 
 // 18 Nov 2026 (builder): the Domain lead's points and definition-of-done item 5.
-test('a double tap on "Step done" does not open a phantom step: a start under a second after a step ended is refused', async () => {
+// Changed 3 Dec 2026 (ospeli/ospeli#220): the command no longer refuses a start that comes under a second
+// after a step ended (in a pharmacy the check often starts the instant dispensing ends). The double tap
+// on "Step done" is caught on the walk screen's one button (core/walk.js sameButtonTwice, and the browser
+// test walk-take-home-220): a second tap on that button under a second later does nothing.
+test('a start under a second after a step ended is a step (the double tap on "Step done" is the screen\'s to catch, #220)', async () => {
   const { tick, tap } = await setup();
   await tap('ospeli_walks_start', {});
   tick(40); await tap('ospeli_walks_step_start');
   tick(60); await tap('ospeli_walks_step_done');
   tick(0.4);
-  await assert.rejects(() => tap('ospeli_walks_step_start'), (err) => err.code === 'conflict' && /less than a second/.test(err.message));
-  tick(1); const out = await tap('ospeli_walks_step_start');
-  assert.equal(out.walk.state, 'step', 'a start a second or more later is a step');
+  const out = await tap('ospeli_walks_step_start');
+  assert.equal(out.walk.state, 'step', 'a start 0.4 s after a step ended is a step');
+  assert.equal(sameButtonTwice(1000, 1400), true, 'the same button 0.4 s after it ended a step: the other half of a double tap');
+  assert.equal(sameButtonTwice(1000, 2000), false, 'a second or more later it is a tap');
+  assert.equal(sameButtonTwice(null, 1400), false, 'the button ended nothing: every tap counts');
   // A hand-over with no wait is still recorded on purpose.
   tick(30); await tap('ospeli_walks_step_done');
   const named = await tap('ospeli_walks_step_name', { name: 'Seen by a nurse', role: 'Nurse', nextStarted: true });

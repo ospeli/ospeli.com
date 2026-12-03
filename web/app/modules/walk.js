@@ -21,7 +21,7 @@
 // record keeps where each name and role came from (#170): a tapped row is "chosen", the main
 // button's step is "from the list", and the list's role is "from the list" until a person picks one.
 import { h } from './ui.js';
-import { fmtClock, fmtSeconds } from '../core/walk.js';
+import { fmtClock, fmtSeconds, walkStateLine, sameButtonTwice } from '../core/walk.js';
 
 const UNDO_MS = 10000;
 
@@ -69,7 +69,10 @@ export async function renderWalk(box, ctx, againOf = null) {
     // Before a repeat walk starts: which walk of the map this will be. A map that is gone or was
     // not made from a walk falls back to a first walk.
     again = null;
-    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, momentFirst: !!m.today?.steps?.[0]?.moment }; } catch { again = null; } }
+    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, momentFirst: !!m.today?.steps?.[0]?.moment };
+      // The words are those of the department the map was walked in, not of the chip on this device (ospeli/ospeli#220).
+      const dep = m.walk?.department; if (m.range && dep && dep !== ctx.department) data = await ctx.run('ospeli_walks_get', { department: dep });
+    } catch { again = null; } }
   }
   async function tap(name, input = {}) {
     if (ui.busy) return null;
@@ -291,7 +294,11 @@ export async function renderWalk(box, ctx, againOf = null) {
       const at = w.steps.filter((s) => s.listStep === p.n);
       return { ...p, ...(at.length ? { times: at.length, waitSec: Math.max(0, at[0].waitSec - (at[0].interruptedWaitSec || 0)), workSec: at.reduce((n, s) => n + s.workSec, 0) } : {}) };
     });
-    const own = rp ? w.steps.filter((x) => x.listStep == null) : w.steps.filter((x) => x.listN == null && !w.list.some((p) => p.name === x.name));
+    // A step that is not on the list sits directly after the step it followed on this walk, not at the foot
+    // of the list (ospeli/ospeli#220): rowOf is a step's row on the list (from 1), or null for the person's own step.
+    const rowOf = (x) => (rp ? x.listStep ?? null : x.listN != null ? x.listN + 1 : w.list.find((p) => p.name === x.name)?.n ?? null);
+    const ownAfter = new Map(); let anchor = 0;
+    for (const x of w.steps) { const n = rowOf(x); if (n != null && rows.some((p) => p.n === n)) anchor = n; else if (n == null) ownAfter.set(anchor, [...(ownAfter.get(anchor) || []), x]); }
     // The row of the step the walk began with: it has no wait before it, and says so.
     const firstRow = (p) => !!w.steps[0]?.moment && (rp ? w.steps[0].listStep === p.n : w.steps[0].listN === p.n - 1);
     // On a repeat walk a row gives its times as the saved line beside it does: with seconds under 5 min,
@@ -313,16 +320,16 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('span', { class: 'wl-what' }, h('b', {}, p.savedAs || p.name), p.role || timed ? h('span', { class: 'wl-role' }, [p.role, timed].filter(Boolean).join(' · ')) : null),
         word ? h('span', { class: 'wl-state' }, word) : null));
     };
+    const ownRows = (n) => (ownAfter.get(n) || []).map((x) => h('li', {}, h('div', { class: 'walk-rowbtn is-timed is-own', 'data-test': 'walk-list-own', 'data-after': String(n) },
+      h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '✓'), h('span', { class: 'wl-what' }, h('b', {}, x.named || !/^Step \d+$/.test(x.name) ? x.name : `Step ${x.n}, no name yet`), h('span', { class: 'wl-role' }, `Your own step · ${dur(x.workSec)}`)))));
     return h('section', { class: 'walk-list', 'data-test': 'walk-list', 'aria-labelledby': 'wk-list-h' },
       h('h2', { id: 'wk-list-h' }, rp ? 'Your saved steps' : 'Example steps. Yours may differ.'),
       h('p', { class: 'walk-list-hint', 'data-test': 'walk-list-hint' }, step ? 'Tap it again when it ends.' : 'Tap a step when it starts. Any order.'),
-      h('ol', { class: 'walk-rows' }, rows.filter((p) => !p.afterVisit).map(row),
+      // Steps this walk timed that are not on the list: shown, so nothing tapped seems lost (#200 item 3).
+      h('ol', { class: 'walk-rows' }, ownRows(0), rows.filter((p) => !p.afterVisit).map((p) => [row(p), ownRows(p.n)]),
         // Steps that happen once the patient or item has left: under their own heading, never offered as next.
-        // Steps this walk timed that are not on the list: shown, so nothing tapped seems lost (#200 item 3).
-        own.map((x) => h('li', {}, h('div', { class: 'walk-rowbtn is-timed is-own', 'data-test': 'walk-list-own' },
-          h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '✓'), h('span', { class: 'wl-what' }, h('b', {}, x.named || !/^Step \d+$/.test(x.name) ? x.name : `Step ${x.n}, no name yet`), h('span', { class: 'wl-role' }, `Your own step · ${dur(x.workSec)}`))))),
         rows.some((p) => p.afterVisit) ? h('li', { class: 'walk-after-head', 'data-test': 'walk-after-head' }, h('b', {}, 'After the visit'), ' Not counted in the visit’s totals.') : null,
-        rows.filter((p) => p.afterVisit).map(row),
+        rows.filter((p) => p.afterVisit).map((p) => [row(p), ownRows(p.n)]),
         h('li', {}, h('button', { type: 'button', class: 'walk-rowbtn is-other', 'data-test': 'walk-list-other', 'data-cmd': 'ospeli_walks_step_start', disabled: step ? true : null,
           onclick: () => starts({ fresh: true, list: rp ? { offList: true } : {} }) }, h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '+'), h('span', { class: 'wl-what' }, h('b', {}, 'Another step'), h('span', { class: 'wl-role' }, 'Not on this list. Name it after.')),
           // A step that is not on the list is running: its row says so, and no list row reads as next.
@@ -338,6 +345,20 @@ export async function renderWalk(box, ctx, againOf = null) {
     const fl = w.fromList || { names: 0, roles: 0 };
     const markOf = (s) => (s.nameFrom === 'list' && s.roleFrom === 'list' ? 'From the example list' : s.nameFrom === 'list' ? 'Name from the example list' : s.roleFrom === 'list' ? 'Role from the example list' : null);
     const set = async (s, input, said) => { const out = await tap('ospeli_walks_step_name', { step: s.n, ...input }); if (out) { say(said); ui.checkEdit = null; } draw(); };
+    const ownName = async (s, extra = {}) => {
+      const name = (box.querySelector('#wc-own-name')?.value || '').trim();
+      if (!name) { ui.checkOwn = { n: s.n, text: '', error: 'Type what happened in this step, or tap a word above.' }; draw(); return; }
+      if (ui.busy) return;
+      ui.busy = true;
+      try {
+        const out = await ctx.run('ospeli_walks_step_name', { step: s.n, name, typed: true, ...extra });
+        data = { ...data, walk: out.walk }; ui.checkOwn = null; ui.checkEdit = null; say(`Step ${s.n}: name is ${name}. Your own words.`);
+      } catch (err) {
+        ui.checkOwn = { n: s.n, text: name, ...(err.detail?.confirm === 'notAName' ? { error: `Is “${err.detail.looksLike}” a person's name? A step is named for what happened, never for a person.`, ask: true }
+          : { error: /names a person/.test(err.message) ? 'That looks like a person\'s name. Say what happened, for example “Dispensed”.' : err.message }) };
+      } finally { ui.busy = false; }
+      draw(); liftAboveBar(box.querySelector('[data-test="walk-check-own-error"]'));
+    };
     const chips = (s, kind, label, list) => h('div', { class: 'walk-chips wc-chips', role: 'group', 'aria-label': `${label} Step ${s.n}` },
       h('span', { class: 'walk-row-word', 'aria-hidden': 'true' }, kind === 'name' ? 'Step' : 'Role'),
       list.map((c) => h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-test': `walk-check-${kind}`, 'data-cmd': 'ospeli_walks_step_name', 'aria-pressed': String(s[kind] === c && s[`${kind}From`] !== 'list'),
@@ -356,10 +377,19 @@ export async function renderWalk(box, ctx, againOf = null) {
         s.again ? h('button', { type: 'button', class: 'btn btn-ghost walk-change wc-change', 'data-test': 'walk-check-remove', 'data-cmd': 'ospeli_walks_step_remove', 'aria-label': `Remove step ${s.n}, ${s.name}: it was tapped by mistake`,
           onclick: async () => { const out = await tap('ospeli_walks_step_remove', { step: s.n }); if (out) { say(`Removed: ${s.name}, done again.`); ctx.toast('Removed. Its time is now part of the wait after it.'); ui.checkEdit = null; } draw(); } }, 'Remove') : null,
         h('button', { type: 'button', class: 'btn btn-ghost walk-change wc-change', 'data-test': 'walk-check-change', 'aria-expanded': String(open), 'aria-label': `${open ? 'Close' : 'Change'} step ${s.n}, ${s.name}`,
-          onclick: () => { ui.checkEdit = open ? null : s.n; draw(); } }, open ? 'Close' : 'Change'),
+          // Opened: the words to tap and the field for one's own are brought clear of the pinned bar (ospeli/ospeli#220).
+          onclick: () => { ui.checkEdit = open ? null : s.n; ui.checkOwn = null; draw(); if (!open) liftAboveBar(box.querySelector('[data-test="walk-check-edit"]')); } }, open ? 'Close' : 'Change'),
         open ? h('div', { class: 'wc-edit', 'data-test': 'walk-check-edit' },
           chips(s, 'role', 'Which role did it? A role, never a name.', data.roleChips), chips(s, 'name', 'What happened?', data.stepChips),
-          h('p', { class: 'meta' }, 'Your own words? Finish, then use Edit map.')) : null);
+          // The person's own word for the step (ospeli/ospeli#220): one field, checked like every typed name (a role
+          // or a step, never a person's name). A role in the person's own words is still typed on the map.
+          h('form', { class: 'wc-own', 'data-test': 'walk-check-own', onsubmit: (e) => { e.preventDefault(); ownName(s); } },
+            h('label', { for: 'wc-own-name' }, 'Other step name'),
+            h('div', { class: 'wc-own-row' },
+              h('input', { id: 'wc-own-name', maxlength: '60', autocomplete: 'off', enterkeyhint: 'done', value: ui.checkOwn?.n === s.n ? ui.checkOwn.text : '', oninput: (e) => { ui.checkOwn = { n: s.n, text: e.target.value }; } }),
+              h('button', { type: 'submit', class: 'btn', 'data-test': 'walk-check-own-save', 'data-cmd': 'ospeli_walks_step_name' }, 'Save name')),
+            ui.checkOwn?.n === s.n && ui.checkOwn.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-check-own-error' }, ui.checkOwn.error,
+              ui.checkOwn.ask ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => ownName(s, { notAName: true }) }, 'Not a name. Save it') : null) : null)) : null);
     };
     const left = fl.names + fl.roles;
     return h('section', { class: 'walk walk-check has-sheet', 'data-test': 'walk-check', 'data-state': w.state, 'aria-labelledby': 'wk-check-h' },
@@ -552,7 +582,17 @@ export async function renderWalk(box, ctx, againOf = null) {
         ui.confirm = false; ui.follow = true; showUndo(); draw();
     };
     const main = h('button', { type: 'button', class: `btn walk-main${mainText.length > 18 ? ' is-long' : ''}`, 'data-test': 'walk-main', 'data-cmd': allDone ? 'ospeli_walks_finish' : step ? 'ospeli_walks_step_done' : 'ospeli_walks_step_start', ...(allDone ? { 'data-finish': '1' } : {}),
-      onclick: async () => { if (allDone) await askFinish(); else if (!step) await starts(); else await doneNow(); } }, mainText);
+      // The button changes its meaning when it ends a step: a second tap on it under a second later is the
+      // other half of a double tap and does nothing, with no message. A list row starts its step at once (#220).
+      onclick: async () => {
+        // "Finish walk" saves nothing by itself (it asks first), so it is never held back.
+        if (!step && !allDone && sameButtonTwice(ui.mainEndedAt, nowMs())) return;
+        if (allDone) { await askFinish(); return; }
+        const before = data.walk.steps.length;
+        if (!step) await starts(); else await doneNow();
+        // The moment the step ended, as the record has it (the wait that follows began then), not when this tap's work was over.
+        if (data.walk && data.walk.state !== 'step' && data.walk.steps.length > before) ui.mainEndedAt = Date.parse(data.walk.presentSince);
+      } }, mainText);
     const third = step ? h('button', { type: 'button', class: 'btn btn-ghost walk-stop', 'data-test': 'walk-stopped', 'data-cmd': 'ospeli_walks_step_done',
         onclick: async () => { const p = pending(); if (p) await tap('ospeli_walks_step_name', p); const out = await tap('ospeli_walks_step_done', { interrupted: true }); if (!out) return; const done = out.walk.steps[out.walk.steps.length - 1]; if (done.named) { resetSheet(); ui.flash = null; } else openSheet(out.walk); say('Step marked as interrupted. Waiting.'); showUndo(); draw(); } }, 'Step interrupted')
       : resume ? h('button', { type: 'button', class: 'btn btn-ghost walk-new', 'data-test': 'walk-new-step', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true }) }, 'No, new step')
@@ -618,8 +658,8 @@ export async function renderWalk(box, ctx, againOf = null) {
       ui.kept === false && !w.steps.length ? h('p', { class: 'walk-keep', 'data-test': 'walk-keep' }, 'This phone may clear saved walks. Finish, then print or save the map today.') : null,
       // A repeat walk has the list step on screen; the person has walked before, so the definition gives way to it.
       rp || allDone ? null : h('p', { class: 'walk-def', 'data-test': 'walk-def' }, step
-        ? 'Hands-on: someone is working on this patient or item.'
-        : 'Waiting: no one is working on this patient or item right now.'),
+        ? walkStateLine('step', data.thing)
+        : walkStateLine('waiting', data.thing)),
       step ? h('p', { class: 'meta walk-foot walk-which', 'data-test': 'walk-which' }, 'Step interrupted: the work stopped. Pause: you stepped out.') : null,
       h('div', { class: 'walk-end' },
         finishInBar || ui.confirm || allDone ? null : finishBtn,

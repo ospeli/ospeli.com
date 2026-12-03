@@ -29,7 +29,7 @@ import {
 } from './processmap.js';
 import {
   MAX_WALK_STEPS, WALK_STEP_CHIPS, WALK_ROLE_CHIPS, newWalk, walkState, walkReady, walkAllDone, sinceAt, stepStart, stepDone, isDoubleTap, clockMoved, nameLast, undoLast, walkSteps, walkTotals, stoodSoFar,
-  walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, waitShareOf, WALK_BEFORE, PLANNED_WAIT_RULE,
+  walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, waitShareOf, WALK_BEFORE, walkBefore, PLANNED_WAIT_RULE,
   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
   WALKS_AIM, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
@@ -1628,7 +1628,7 @@ COMMAND_LIST.push(
       usualRoles: { type: 'object', description: 'Department step list only: the role that usually does each step, by step name. An example setting: it is offered already chosen and changed with one tap.' },
       walk: { type: ['object', 'null'] }, now: TIME,
       waitReasons: { type: 'array', description: `The reasons a person can give for a wait or an interruption with one tap (ospeli_walks_reason). ${WAIT_REASONS_BASIS} They say what was missing, never who.`, items: { type: 'object', required: ['id', 'text'], properties: { id: { type: 'string' }, text: { type: 'string' } } } },
-      before: { type: 'array', items: { type: 'string' }, description: 'The points a person confirms before the first tap of a walk, the stop rule first. Fixed text.' },
+      before: { type: 'array', items: { type: 'string' }, description: 'The points a person confirms before the first tap of a walk, the stop rule first. Fixed text: one set for a walk that follows a patient, and the same six points in other words for a walk that follows a prescription or a sample (thing).' },
       stepChips: { type: 'array', items: { type: 'string' }, description: 'Step names to offer. In a department with a step list: this walk\'s own words first, then the department\'s list from the step offered as next. Otherwise up to 6: ones used on this device first, then example ones.' },
       roleChips: { type: 'array', items: { type: 'string' }, description: 'Roles to offer: the ones used in this walk first. Up to 6 where the department has no list of its own.' } } },
     async run(core, input) {
@@ -1639,7 +1639,7 @@ COMMAND_LIST.push(
       const used = [...store.walks].reverse().flatMap((x) => [...x.steps].reverse());
       const mine = w ? [...w.steps].reverse() : [];
       const dept = walkChips(w && w.status === 'walking' ? w : null, w?.department || input.department);
-      if (dept) return { walk: w ? walkView(w, core.now()) : null, now: core.now(), before: WALK_BEFORE, waitReasons: WAIT_REASONS, ...dept };
+      if (dept) return { walk: w ? walkView(w, core.now()) : null, now: core.now(), before: walkBefore(dept.thing), waitReasons: WAIT_REASONS, ...dept };
       return { walk: w ? walkView(w, core.now()) : null, now: core.now(), before: WALK_BEFORE, waitReasons: WAIT_REASONS, titles: WALK_TITLES_GENERAL, follows: 'one patient visit or one item',
         stepChips: uniq([...used.map((s) => s.name), ...WALK_STEP_CHIPS]).slice(0, 6),
         roleChips: uniq([...mine.map((s) => s.role), ...used.map((s) => s.role), ...WALK_ROLE_CHIPS]).slice(0, 6) };
@@ -1653,7 +1653,7 @@ COMMAND_LIST.push(
     input: { type: 'object', additionalProperties: false, properties: {
       title: { ...STEP_TEXT, maxLength: 80, description: 'What is being followed, e.g. "Morning clinic visit". Never a person\'s name. Defaults to "Walk 1", "Walk 2"…' },
       mapId: { ...MAP_ID, description: 'Walk a map\'s step list again (a repeat walk): the map must have been made from a walk on this device. Each step then takes its name and role from the list, and finishing adds the walk to that map as "walk 2", "walk 3"… instead of making a new map. Leave out for a first walk.' },
-      guidanceSeen: { type: 'boolean', description: 'true when the person has confirmed the before-you-walk points that ospeli_walks_get lists (the patient was asked and can stop it, staff know, the stop rule). Only the time is kept. A map from a walk started without it says so.' },
+      guidanceSeen: { type: 'boolean', description: 'true when the person has confirmed the before-you-walk points that ospeli_walks_get lists (the patient, or on a walk that follows a prescription or a sample the team, was asked and can stop it; staff know; the stop rule). Only the time is kept. A map from a walk started without it says so.' },
       department: { type: 'string', enum: WALK_DEPARTMENTS, description: 'The department chosen on the device. It picks the step and role words offered during the walk and is shown on the map. Leave out for the general words.' },
       notAName: NOT_A_NAME } },
     output: WALK_WRITE_OUTPUT,
@@ -1673,10 +1673,10 @@ COMMAND_LIST.push(
           if (!map.today.length) throw new CommandError('conflict', 'This map has no steps to walk again.');
           const count = walkRecords(map).length;
           if (count >= MAX_WALKS_PER_MAP) throw new CommandError('conflict', `A map holds at most ${MAX_WALKS_PER_MAP} walks. Start a new first walk for a new map.`);
-          again = { plan: map.today.map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}) })), repeatOf: map.id, walkNo: count + 1 };
+          again = { department: WALK_DEPARTMENTS.includes(map.walk.department) ? map.walk.department : null, walk: { plan: map.today.map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}) })), repeatOf: map.id, walkNo: count + 1 } };
         }
         const id = `walk-${String(store.nextId).padStart(3, '0')}`;
-        const w = newWalk({ id, title: again.plan ? (await loadMap(core, input.mapId)).map.title : input.title || `Walk ${store.nextId}`, at: core.now(), role: actor.role, guidanceSeen: input.guidanceSeen === true, department: input.department || null, ...again });
+        const w = newWalk({ id, title: again.walk ? (await loadMap(core, input.mapId)).map.title : input.title || `Walk ${store.nextId}`, at: core.now(), role: actor.role, guidanceSeen: input.guidanceSeen === true, department: input.department || again.department || null, ...again.walk });
         store.nextId += 1;
         store.walks.push(w);
         // Finished and deleted walks are kept for the record, the newest 50.

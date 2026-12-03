@@ -69,6 +69,20 @@ export const WALK_BEFORE = [
   'In a small team, a role can point to one person.',
   'Not for appraisal or staffing.',
 ];
+// A walk that follows a prescription or a sample, not a patient (ospeli/ospeli#220): the same six points in
+// the same order, in that walk's words. The stop rule stays first, and the people whose work is timed are
+// asked and can stop the walk. A patient walk reads exactly as above.
+export const WALK_BEFORE_ITEM = [
+  'If care is affected, stop and tell the person in charge.',
+  'The team here was asked, and can stop the walk at any time.',
+  ...WALK_BEFORE.slice(2),
+];
+export const walkBefore = (thing) => (thing && thing !== 'patient' ? WALK_BEFORE_ITEM : WALK_BEFORE);
+// What the walk screen says the two states mean, in the walk's own word (ospeli/ospeli#220).
+export function walkStateLine(state, thing) {
+  const what = thing && thing !== 'patient' ? `this ${thing}` : 'this patient or item';
+  return state === 'step' ? `Hands-on: someone is working on ${what}.` : `Waiting: no one is working on ${what} right now.`;
+}
 export const PLANNED_WAIT_RULE = 'Mark it only if the whole wait was needed by the process itself, for example a booked time not yet reached or a test that must finish. If part of it was queueing, leave it unmarked.';
 export const NOT_ALWAYS_WASTE = 'Waiting is not always waste. Some waits are planned or needed.';
 
@@ -78,7 +92,9 @@ export const NOT_ALWAYS_WASTE = 'Waiting is not always waste. Some waits are pla
 // walkNo says which walk of that map this is. A first walk has none of the three.
 // department: the department chosen on the device when the walk began (WALK_DEPARTMENTS), or null.
 export function newWalk({ id, title, at, role, guidanceSeen = false, plan = null, repeatOf = null, walkNo = null, department = null }) {
-  const listKey = !plan ? listKeyFor(department, title) : null;
+  // A repeat walk carries its map's title, so it keeps the words of the list that map was first walked on
+  // (its roles, and the words for a moment button); its steps are still the map's own (ospeli/ospeli#220).
+  const listKey = listKeyFor(department, title);
   return { id, title, startedAt: at, steps: [], current: null, pauses: [], last: null, status: 'walking', mapId: null, createdByRole: role, finishedAt: null, guidanceSeenAt: guidanceSeen ? at : null,
     ...(department ? { department } : {}), ...(listKey ? { listKey } : {}), ...(plan ? { plan, repeatOf, walkNo, skipped: [] } : {}) };
 }
@@ -437,7 +453,9 @@ function stepStartInner(walk, at, { listStep = null, picked = false, offList = f
   if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
   if (walk.current) throw new Error('A step is already running.');
   if (walk.steps.length >= MAX_WALK_STEPS) throw new Error(`A walk holds at most ${MAX_WALK_STEPS} steps.`);
-  if (isDoubleStart(walk, at)) throw new Error('That tap came less than a second after the step before ended.');
+  // A step may start the instant the step before ended (ospeli/ospeli#220: in a pharmacy the check often
+  // starts as dispensing ends), so a start is never refused for coming soon. The second half of a double
+  // tap is caught where it happens, on the one button (sameButtonTwice), and is not a rule of the record.
   // Repeat walk: the step offered next is a moment on the saved list, so this one tap is the whole step.
   if (listStep == null && !offList && walk.plan) { const n = nextPlanIndex(walk); if (n != null && walk.plan[n].moment) { if (walk.steps.length) offList = true; else listStep = n + 1; } }
   if (listStep != null) {
@@ -504,6 +522,12 @@ export function isDoubleStart(walk, at) {
   const ms = Date.parse(at) - Date.parse(last.endAt);
   return ms > 0 && ms < MIN_STEP_MS;
 }
+
+// The walk screen's own guard (ospeli/ospeli#220): the main button changes its meaning the moment it ends a
+// step ("Step done" becomes "Step starts"; a moment's button becomes the next step's), so a second tap on
+// that same button under a second later is the other half of a double tap and is ignored, without a
+// message. Any other control (a list row, "+ Another step") starts its step at once. Times in ms.
+export const sameButtonTwice = (endedAtMs, nowMs) => endedAtMs != null && nowMs - endedAtMs >= 0 && nowMs - endedAtMs < MIN_STEP_MS;
 
 // True when any tap is earlier than the tap before it (the device clock moved back mid-walk),
 // so the walk's times cannot be trusted and the totals may not add up.
@@ -834,7 +858,21 @@ export const WALK_VOCAB = {
   pharmacy: { follows: 'one prescription',
     thing: 'prescription', ready: 'Tap when the prescription is handed in.', taps: { 'Handed in': 'Prescription handed in' },
     steps: [['Handed in', null, 'moment'], ['Entered', 'Counter staff'], ['Picked', 'Pharmacy assistant'], ['Labelled', 'Pharmacy technician'], ['Final check', 'Pharmacist'], ['Handed over', 'Counter staff']],
-    later: [], roles: ['Counter staff', 'Pharmacy assistant', 'Pharmacy technician', 'Pharmacist', 'Patient'], titles: ['Outpatient prescription', 'Medicines to take home'] },
+    later: [], roles: ['Counter staff', 'Pharmacy assistant', 'Pharmacy technician', 'Pharmacist', 'Patient'], titles: ['Outpatient prescription', 'Medicines to take home'],
+    // Medicines to take home when a patient leaves a ward (ospeli/ospeli#220; Domain lead 3 Dec 2026), chosen
+    // by the walk's title like the emergency department's second list. An example setting a site can change,
+    // not a standard: no published definition of these stages was found (ospeli/ospeli docs/EVIDENCE.md, A6).
+    // Step and role names only: "Screened" is timed, and what was looked at is never recorded.
+    //   "Handed in" starts the clock when the pharmacy receives the prescription, not when it was written.
+    //   "Dispensed" is one step (picked and labelled, in either order); a site can split it.
+    //   "Ready for the ward" is one tap, a moment: nobody works on the prescription after it, so the time
+    //     until "Collected" counts as waiting, never as hands-on. Handed in to Ready is the pharmacy's
+    //     time; Ready to Collected is the wait for the ward. The walk shows them apart.
+    //   It carries the role of the final check before it (the person who releases it), so the map does not
+    //     show a role nobody chose as missing; a moment has no hands-on time for that role to gain.
+    lists: { takeHome: { title: 'Medicines to take home', roles: ['Ward staff', 'Transport assistant', 'Pharmacy assistant', 'Pharmacy technician', 'Pharmacist', 'Counter staff'],
+      taps: { Collected: 'Collected by the ward' },
+      steps: [['Handed in', 'Ward staff', 'moment'], ['Screened', 'Pharmacist'], ['Dispensed', 'Pharmacy technician'], ['Final check', 'Pharmacist'], ['Ready for the ward', 'Pharmacist', 'moment'], ['Collected', 'Ward staff', 'moment']] } } },
   laboratory: { follows: 'one sample', thing: 'sample', ready: 'Tap when the sample is taken.',
     steps: [['Sample taken', 'Sample taker', 'moment'], ['Labelled', 'Sample taker'], ['Sent', 'Transport assistant'], ['Received in lab', 'Lab reception', 'moment'], ['Booked in', 'Lab reception'], ['Prepared', 'Lab assistant'], ['Analysed', 'Lab scientist'], ['Result checked', 'Lab scientist'], ['Result released', 'Lab scientist', 'moment']],
     later: [], roles: ['Sample taker', 'Transport assistant', 'Lab reception', 'Lab assistant', 'Lab scientist'], titles: ['Routine sample from a clinic', 'Urgent sample'] },
@@ -846,7 +884,7 @@ export const WALK_TITLES_GENERAL = ['Clinic visit', 'Discharge from a ward'];
 // key: one of the department's other lists (WALK_VOCAB[department].lists), kept on the walk as listKey.
 export function walkVocab(department, key = null) {
   const v = WALK_VOCAB[department] || null;
-  return v && key && v.lists?.[key] ? { ...v, steps: v.lists[key].steps, roles: v.lists[key].roles || v.roles } : v;
+  return v && key && v.lists?.[key] ? { ...v, steps: v.lists[key].steps, roles: v.lists[key].roles || v.roles, ...(v.lists[key].taps ? { taps: { ...v.taps, ...v.lists[key].taps } } : {}) } : v;
 }
 // Which of the department's lists a first walk with this title follows: the list whose title it is, or null (the usual one).
 export const listKeyFor = (department, title) => Object.entries(WALK_VOCAB[department]?.lists || {}).find(([, l]) => l.title === title)?.[0] || null;
