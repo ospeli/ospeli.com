@@ -6,7 +6,7 @@ import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, commandByName, listCommands } from '../../web/app/core/commands.js';
-import { KPIS, kpiById, formatKpi, meetsTarget } from '../../web/app/core/kpi.js';
+import { KPIS, kpiById, formatKpi, meetsTarget, computeKpi } from '../../web/app/core/kpi.js';
 import { validate } from '../../web/app/core/schema.js';
 
 const END = '2026-11-08T12:00:00.000Z';
@@ -60,9 +60,13 @@ test('#105 journey: a COO\'s agent reads all seven tiles in one call, short by d
     const one = await runCommand(core, 'ospeli_kpi_get', { id: k.id }, human('coo'));
     if (k.id === 'patient-hours-waiting-bed') {
       // Issue #32: patients still waiting count up to "now", and this test's clock ticks a second per
-      // call, so the later read is larger by exactly the patients still waiting times the time between.
-      const between = (Date.parse(one.until) - Date.parse(out.until)) / 3600e3;
-      assert.ok(Math.abs(one.value - k.value - one.waiting * between) < 1e-6, `${k.id}: same number as ospeli_kpi_get, plus the time between the reads`);
+      // call, so the two reads cover windows a few seconds apart. Since #222 only the hours inside the
+      // window count, so a wait that spans the window's start also loses time as the window moves: the
+      // summary's number is checked against the same calculation over the summary's own window, and
+      // the later read must still give the same count of patients still waiting.
+      const same = computeKpi(k.id, await core.events(), { since: out.since, until: out.until });
+      assert.ok(Math.abs(same.value - k.value) < 1e-6, `${k.id}: the summary's number is the calculation over its own window`);
+      assert.equal(one.waiting, same.waiting, `${k.id}: same number still waiting as ospeli_kpi_get`);
     } else assert.equal(k.value, one.value, `${k.id}: same number as ospeli_kpi_get`);
     assert.equal(k.display, formatKpi(kpiById(k.id), k.value));
     assert.equal(k.onTarget, meetsTarget(kpiById(k.id), k.value));

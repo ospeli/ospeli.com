@@ -368,14 +368,14 @@
   "kpis": [
    {
     "name": "Patient-hours waiting for a bed",
-    "definition": "decision to admit in the emergency department → arrival in a ward bed, hours added up over patients, counting those still waiting up to the end of the period",
+    "definition": "decision to admit in the emergency department → arrival in a ward bed or leaving the emergency department without one, hours inside the period added up over patients, counting those still waiting up to the end of the period",
     "kind": "time",
-    "numerator": "Total hours from the decision to admit in the emergency department (ED) to the patient arriving in a ward bed, for patients admitted in the period, plus patients still waiting at the end of the period, counted up to then. The 90th percentile of single waits and the number still waiting are shown beside it, and the number waiting longer than a local threshold once a site sets one.",
+    "numerator": "Total hours patients spent waiting for a ward bed, counting only the hours inside the period: each wait runs from the decision to admit in the emergency department (ED) to the patient arriving in a ward bed, or to the moment the patient leaves the emergency department without a ward bed, and a wait still going at the end of the period counts up to then. So days add up to weeks. Beside it: the number still waiting at the end of the period, the number who left the emergency department without a ward bed, the 90th percentile of whole waits that ended in the period (it leaves out patients still waiting, whose wait has no length yet), and the number waiting longer than a local threshold once a site sets one.",
     "denominator": "None (a total). The number of patients counted is shown beside it.",
     "startEvent": "Decision to admit (emergency department)",
-    "endEvent": "Arrived in a ward bed",
-    "statistic": "Total hours per period, with the 90th percentile of single waits and the number still waiting beside it; no default target, set locally",
-    "exclusions": "Elective admissions (no decision to admit in the ED). A decision to admit recorded late makes the wait look shorter.",
+    "endEvent": "Arrived in a ward bed, or left the emergency department without one",
+    "statistic": "Total hours per period (only the hours inside the period, so days add up to weeks), with the 90th percentile of whole waits that ended in the period, the number still waiting and the number who left without a ward bed beside it; no default target, set locally",
+    "exclusions": "Elective admissions (no decision to admit in the ED). A decision to admit recorded late makes the wait look shorter; a second decision to admit for the same patient is ignored (the first decision to admit starts the wait).",
     "source": "Ospeli definition, after the decision-to-admit to departure (boarding) interval in agreed definitions of emergency department time intervals: Welch et al. 2011, Ann Emerg Med, PMID 21067846, doi:10.1016/j.annemergmed.2010.08.040. Waiting for a bed is associated with harm, though the evidence is mixed in strength: Boudi et al. 2020, PLoS One, PMID 32294111, doi:10.1371/journal.pone.0231253 (systematic review)."
    },
    {

@@ -30,9 +30,9 @@ export const KPIS = [
   {
     // Issue #32: the headline for beds arriving late. Decision record 2026-11-09 (discharges before noon).
     id: 'patient-hours-waiting-bed', name: 'Patient-hours waiting for a bed', unit: 'hours', decimals: 0, direction: 'lower',
-    numerator: 'Total hours from the decision to admit in the emergency department (ED) to the patient arriving in a ward bed, for patients admitted in the period, plus patients still waiting at the end of the period, counted up to then. The 90th percentile of single waits and the number still waiting are shown beside it, and the number waiting longer than a local threshold once a site sets one.',
+    numerator: 'Total hours patients spent waiting for a ward bed, counting only the hours inside the period: each wait runs from the decision to admit in the emergency department (ED) to the patient arriving in a ward bed, or to the moment the patient leaves the emergency department without a ward bed, and a wait still going at the end of the period counts up to then. So days add up to weeks. Beside it: the number still waiting at the end of the period, the number who left the emergency department without a ward bed, the 90th percentile of whole waits that ended in the period (it leaves out patients still waiting, whose wait has no length yet), and the number waiting longer than a local threshold once a site sets one.',
     denominator: 'None (a total). The number of patients counted is shown beside it.',
-    exclusions: 'Elective admissions (no decision to admit in the ED). A decision to admit recorded late makes the wait look shorter.',
+    exclusions: 'Elective admissions (no decision to admit in the ED). A decision to admit recorded late makes the wait look shorter; a second decision to admit for the same patient is ignored (the first decision to admit starts the wait).',
     source: 'Ospeli definition, after the decision-to-admit to departure (boarding) interval in agreed definitions of emergency department time intervals: Welch et al. 2011, Ann Emerg Med, PMID 21067846, doi:10.1016/j.annemergmed.2010.08.040. Waiting for a bed is associated with harm, though the evidence is mixed in strength: Boudi et al. 2020, PLoS One, PMID 32294111, doi:10.1371/journal.pone.0231253 (systematic review).',
     owner: 'bed-manager', target: null, targetText: 'No default target; set locally',
   },
@@ -121,22 +121,36 @@ const CALC = {
     }
     return { numerator: total, denominator: n, value: n ? total / n : null };
   },
+  // Issue #222: a wait ends at a ward bed or when the patient leaves the ED without one; only the
+  // hours inside the period count (a total over time, so days add up to weeks); the first decision
+  // to admit starts the wait. The 90th percentile is of whole waits that ended in the period.
   'patient-hours-waiting-bed'(events, { since, until, waitThresholdHours = null }) {
-    const decided = new Map();
-    const waits = [];
+    const u = ms(until); const s = since == null ? -Infinity : ms(since);
+    const waits = new Map(); // subject -> { from, to, how }
     for (const e of events) {
-      if (e.at >= until) break;
-      if (e.type === 'ae.decision-to-admit') decided.set(e.subject, ms(e.at));
-      else if (e.type === 'patient.admitted' && decided.has(e.subject)) {
-        if (inWindow(e, since, until)) waits.push((ms(e.at) - decided.get(e.subject)) / HOUR);
-        decided.delete(e.subject);
-      }
+      if (e.at >= until) continue;
+      if (e.type === 'ae.decision-to-admit') { if (!waits.has(e.subject)) waits.set(e.subject, { from: ms(e.at), to: null, how: null }); continue; }
+      const w = waits.get(e.subject);
+      if (!w || w.to != null || ms(e.at) < w.from) continue;
+      if (e.type === 'patient.admitted') { w.to = ms(e.at); w.how = 'bed'; } else if (e.type === 'ae.departed') { w.to = ms(e.at); w.how = 'left'; }
     }
-    const waiting = decided.size;
-    for (const t of decided.values()) waits.push((ms(until) - t) / HOUR);
-    const total = waits.reduce((a, b) => a + b, 0);
-    return { numerator: null, denominator: waits.length, value: waits.length ? total : null, p90: percentile(waits, 0.9), waiting,
-      overThreshold: waitThresholdHours == null ? null : waits.filter((w) => w > waitThresholdHours).length };
+    let total = 0; let patients = 0; let waiting = 0; let left = 0; let over = 0;
+    const ended = [];
+    for (const w of waits.values()) {
+      const end = w.to ?? u;
+      const inside = Math.max(0, Math.min(end, u) - Math.max(w.from, s)) / HOUR;
+      if (w.to == null) {
+        waiting += 1;
+        if (waitThresholdHours != null && (u - w.from) / HOUR > waitThresholdHours) over += 1;
+      } else if (w.to >= s && w.to < u) {
+        ended.push((w.to - w.from) / HOUR);
+        if (w.how === 'left') left += 1;
+        if (waitThresholdHours != null && (w.to - w.from) / HOUR > waitThresholdHours) over += 1;
+      }
+      if (inside > 0 || (w.to == null && w.from < u)) { total += inside; patients += 1; }
+    }
+    return { numerator: null, denominator: patients, value: waits.size ? total : null, p90: percentile(ended, 0.9), waiting, leftWithoutBed: left,
+      overThreshold: waitThresholdHours == null ? null : over };
   },
   'discharge-timing'(events, { since, until, bedCount, utcOffsetMinutes = 0 }) {
     const byHour = Array(24).fill(0);

@@ -25,6 +25,11 @@ for (const width of [360, 390, 1280]) {
     const phText = await page.locator('dialog[open]').textContent();
     assert.match(phText, /90th percentile/);
     assert.match(phText, /Still waiting at the end/);
+    // #222: the wait also ends when a patient leaves the emergency department without a ward bed, and
+    // the 90th percentile is of the waits that ended in the period.
+    assert.match(phText, /Left the emergency department without a ward bed: \d+\./);
+    assert.match(phText, /90th percentile of the waits that ended in the period: \d+ h\./);
+    assert.match(phText, /counting only the hours inside the period/);
     await page.keyboard.press('Escape');
     await page.click('button[data-kpi="occupancy"]');
     const dlg = page.locator('dialog[open]');
