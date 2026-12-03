@@ -180,12 +180,36 @@ function describe(p, shared) {
   }
 }
 const matchMine = (p) => /^ospeli_(stores|stock)_/.test(p.command);
+// An agent's count far over a fill-to level gets the question a person gets on the ward count, in the
+// words Linen and meals uses (#150). Worked out from the proposal's input and that place's levels each
+// time the card loads; nothing is stored, and Accept still saves what was proposed.
+function stockProposals(ctx, shared, { match }) {
+  const levels = new Map(); // placeId -> that place's level rows (every category, so linen too)
+  const check = (p) => {
+    const i = p.input || {};
+    if (p.command !== 'ospeli_stock_count' || !levels.has(i.placeId)) return null;
+    const big = (i.lines || []).map((l) => ({ ...l, row: levels.get(i.placeId).find((r) => r.itemId === l.itemId) }))
+      .filter((l) => l.row?.level && l.qty > l.row.level * CHECK_TIMES);
+    return big.length ? `${big.map((l) => `${l.qty} of ${l.row.itemName.toLowerCase()} (fill-to level ${l.row.level})`).join('; ')}: more than ${CHECK_TIMES} times the level. Is that right?` : null;
+  };
+  const card = proposalsCard(ctx, { match, describe: (p) => describe(p, shared), check });
+  async function load() {
+    try {
+      const counts = (await ctx.run('ospeli_proposals_list', { status: 'pending', limit: 200 })).proposals.filter((p) => p.command === 'ospeli_stock_count' && match(p));
+      const places = [...new Set(counts.map((p) => p.input?.placeId).filter(Boolean))];
+      levels.clear();
+      await Promise.all(places.map(async (placeId) => { levels.set(placeId, (await ctx.run('ospeli_stock_levels', { placeId, format: 'short', limit: 500 })).levels); }));
+    } catch { /* the card still shows; only the check is missing */ }
+    await card.load();
+  }
+  return { el: card.el, load };
+}
 
 // ---------------------------------------------------------------- Ward stock count (phone)
 function countScreen(ctx, shared) {
   const box = h('div', { class: 'sto-count' });
   // A ward's own agent may suggest a count or a request: the ward decides it here (#148).
-  const props = proposalsCard(ctx, { match: (p) => matchMine(p) && p.canDecide, describe: (p) => describe(p, shared) });
+  const props = stockProposals(ctx, shared, { match: (p) => matchMine(p) && p.canDecide });
   const mayCount = can(ctx.role, 'ospeli_stock_count');
   const known = () => ui.wards.some(([id]) => id === ui.ward);
   const ui = { ward: ctx.rest[1] || store.get('ospeli-stores-ward') || '', wards: [], values: new Map(), moved: new Set(), result: null, open: new Set(), checked: null };
@@ -309,7 +333,7 @@ function requestsScreen(ctx, shared) {
   const box = h('div', { class: 'sto-reqs' });
   const mayIssue = can(ctx.role, 'ospeli_stock_issue');
   const ui = { open: new Set(), closed: new Set(), pick: new Map(), done: null };
-  const props = proposalsCard(ctx, { match: matchMine, describe: (p) => describe(p, shared) });
+  const props = stockProposals(ctx, shared, { match: matchMine });
   let data = null;
   const load = async () => {
     const [reqs, ov] = await Promise.all([ctx.run('ospeli_stock_requests', { state: 'waiting', limit: 200 }), ctx.run('ospeli_stores_overview', { days: 30, format: 'short' })]);
@@ -475,7 +499,7 @@ function ordersScreen(ctx, shared) {
   const ui = { open: new Set(), lines: new Map(), cancel: new Map(), msg: null };
   // #/stores/orders/new/<item>: the form opens with that item on it; the person sets how many and saves.
   if (mayRequest && ctx.rest[1] === 'new' && shared.item.has(ctx.rest[2])) { ui.lines.set(ctx.rest[2], null); ui.open.add('new'); }
-  const props = proposalsCard(ctx, { match: matchMine, describe: (p) => describe(p, shared) });
+  const props = stockProposals(ctx, shared, { match: matchMine });
   let data = null;
   const load = async () => {
     const [open, done, ov] = await Promise.all([ctx.run('ospeli_stores_orders', { state: 'open', limit: 200 }), ctx.run('ospeli_stores_orders', { state: 'all', limit: 30 }), ctx.run('ospeli_stores_overview', { days: 30, format: 'short' })]);
@@ -606,7 +630,7 @@ function manageScreen(ctx, shared) {
   const box = h('div', { class: 'sto-manage' });
   const mayLevel = can(ctx.role, 'ospeli_stock_level_set');
   const ui = { open: new Set(), cancel: new Map(), level: new Map(), showAll: false, form: { place: '', item: '', level: null }, add: { name: '', unit: '', tracer: false }, move: { from: '', to: '', item: '', qty: null }, msg: new Map() };
-  const props = proposalsCard(ctx, { match: matchMine, describe: (p) => describe(p, shared) });
+  const props = stockProposals(ctx, shared, { match: matchMine });
   let data = null;
   const load = async () => {
     const [ov, levels, orders, reqs, items, outs] = await Promise.all([
