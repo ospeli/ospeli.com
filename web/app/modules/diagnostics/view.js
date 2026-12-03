@@ -15,7 +15,7 @@ import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { TEST_GROUPS, URGENCIES, URGENCY_LABEL, REJECT_REASONS, REJECT_HEADING, CANCEL_REASONS, AGO_MINUTES, agoText, EXPECTED_HOURS, EQUIPMENT_STATES, LATE_ENTRY_MINUTES } from './logic.js';
+import { TEST_GROUPS, URGENCIES, URGENCY_LABEL, REJECT_REASONS, REJECT_HEADING, CANCEL_REASONS, AGO_MINUTES, agoText, EXPECTED_HOURS, EQUIPMENT_STATES, LATE_ENTRY_MINUTES, STAGES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
@@ -64,7 +64,7 @@ export async function render(el, ctx) {
   el.append(root);
 
   // What this person opened or picked survives a redraw (after a save, or another tab's change).
-  const ui = { ward: remembered.get(), form: null, picks: {}, open: null, openPicks: {}, eq: null, eqPicks: {}, ghosts: new Map(), done: new Map(), pinned: new Map(), saved: null, msg: null, busy: false, justSaved: false };
+  const ui = { ward: remembered.get(), form: null, picks: {}, open: null, openPicks: {}, eq: null, eqPicks: {}, ghosts: new Map(), done: new Map(), pinned: new Map(), undoing: new Set(), saved: null, msg: null, busy: false, justSaved: false };
   let data = null;
   // Issue #194: a proposal names the request as the row under it does (patient code, test group,
   // where it came from), looked up when the card is drawn; nothing new is stored. Unknown: the id, as before.
@@ -410,7 +410,13 @@ export async function render(el, ctx) {
     setTimeout(draw, PIN_HOLD_MS + 50);
   }
   function withPinned(list) {
-    const rows = list.filter((r) => !ui.pinned.has(r.id)).map(trackerRow);
+    // A collection being undone reads "Not collected" from the tap on, until a read agrees (#234).
+    const shown = list.map((r) => {
+      if (!ui.undoing.has(r.id)) return r;
+      if (r.state !== 'collected') { ui.undoing.delete(r.id); return r; }
+      return { ...r, state: 'requested', stage: STAGES.requested, clocks: { ...r.clocks, collected: null } };
+    });
+    const rows = shown.filter((r) => !ui.pinned.has(r.id)).map(trackerRow);
     for (const [id, pn] of [...ui.pinned].sort((a, b) => a[1].index - b[1].index)) {
       const r = list.find((x) => x.id === id);
       if (r) rows.splice(Math.min(pn.index, rows.length), 0, pinnedRow(r, pn));
@@ -422,7 +428,13 @@ export async function render(el, ctx) {
     const li = h('li', { class: 'dx-row is-done', 'data-request': r.id, 'data-state': r.state, 'data-test': 'pinned-row' },
       h('div', { class: 'dx-done-head' }, code(r),
         undo ? h('button', { class: 'btn btn-ghost dx-undo', type: 'button', 'data-cmd': 'ospeli_diagnostics_collect_undo', 'data-test': 'collect-undo',
-          onclick: () => act('ospeli_diagnostics_collect_undo', { requestId: r.id, reason: 'wrong-request' }, 'Undone', () => { ui.pinned.delete(r.id); ui.saved = `Undone: ${r.code} is not collected.`; }) }, 'Undo') : null),
+          onclick: () => {
+            if (ui.busy) return;
+            // Shown as Not collected at once, before the save answers (#234); a failed undo shows the saved state again.
+            ui.pinned.delete(r.id); ui.undoing.add(r.id); draw();
+            act('ospeli_diagnostics_collect_undo', { requestId: r.id, reason: 'wrong-request' }, 'Undone', Object.assign(() => { ui.saved = `Undone: ${r.code} is not collected.`; },
+              { onError: (err) => { ui.undoing.delete(r.id); ui.msg = `Not saved. ${err.message}`; } }));
+          } }, 'Undo') : null),
       // Until the list is read again the row still says "Not collected": show what was saved.
       h('p', { class: 'dx-done-what' }, h('b', {}, r.state === 'collected' ? `Collected ${r.clocks.collected}` : r.state === 'requested' ? `Collected ${pn.clock || ''}` : r.stage), ` · ${r.testGroupName}`));
     if (pn.height && Date.now() < pn.until) li.style.minHeight = `${pn.height}px`;
