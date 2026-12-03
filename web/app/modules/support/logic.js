@@ -204,12 +204,20 @@ export function auditScore(events, { since, until, audits = null }) {
   const total = sum(list);
   return {
     value: pct(total), numerator: total[0], denominator: total[1], n: list.length,
+    // #244: how many of these audits had items left out (not marked pass or fail), from the same audits.
+    itemsLeftOut: { audits: list.filter((a) => a.audited < AUDIT_ELEMENTS.length).length, of: list.length },
     breakdown: RISK_CATEGORIES.map((c) => {
       const mine = list.filter((a) => a.riskCategory === c.id);
       const s = sum(mine);
       return { id: c.id, name: c.name, value: pct(s), numerator: s[0], denominator: s[1], n: mine.length };
     }),
   };
+}
+
+// "2 of 3 audits had items left out"; null when no audit was recorded in the period.
+export function auditsLeftOutWords(leftOut) {
+  if (!leftOut?.of) return null;
+  return `${leftOut.audits} of ${leftOut.of} ${leftOut.of === 1 ? 'audit' : 'audits'} had items left out`;
 }
 
 // ---- guide rules: fixed, checkable rules. A rule suggests; a person decides. ----

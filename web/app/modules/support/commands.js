@@ -172,7 +172,7 @@ async function overview(core, input, wards) {
       : k.id === 'meal-waste' ? { byWard: v.byWard.map((w) => ({ ...w, name: nameOf(map, w.id), byMeal: w.byMeal.map((m) => ({ ...m, name: MEAL_NAME[m.id] })) })), dates: { from: addDays(today, -(days - 1)), to: today } } : {};
     if (k.id === 'linen-stock-outs') base.uncounted = v.uncounted;
     return input.format === 'short' ? base : { ...base, breakdown: k.id === 'linen-stock-outs' ? v.breakdown.map((b) => ({ ...b, name: nameOf(map, b.id) })) : v.breakdown, ...linenMore,
-      ...(v.byPriority ? { byPriority: v.byPriority } : {}), ...(v.leftOut ? { leftOut: v.leftOut } : {}),
+      ...(v.byPriority ? { byPriority: v.byPriority } : {}), ...(v.leftOut ? { leftOut: v.leftOut } : {}), ...(v.itemsLeftOut ? { itemsLeftOut: v.itemsLeftOut } : {}),
       ...(v.split ? { split: v.split } : {}), ...(v.overLimit ? { overLimit: v.overLimit } : {}),
       definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
@@ -223,6 +223,7 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, value: { type: ['number', 'null'], description: 'null when nothing was counted in the period.' },
   numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, n: { type: 'integer', description: 'How many jobs or audits the value is from.' },
   target: { type: ['number', 'null'] }, targetText: { type: 'string' }, breakdown: { type: 'array', description: 'By kind of job or by risk category.' },
+  itemsLeftOut: { type: 'object', description: 'Cleaning audit only: how many of the audits in the period had items left out (not marked pass or fail), { audits, of }.' },
   definition: { type: 'string' }, counts: { type: 'string' }, outOf: { type: 'string' }, leavesOut: { type: 'string' }, source: { type: 'string' } } };
 const SUGGESTION = { type: 'object', required: ['rule', 'id', 'text', 'why', 'basis'], properties: {
   rule: { type: 'string' }, id: { type: 'string' }, text: { type: 'string' }, why: { type: 'string' }, basis: { type: 'string' },

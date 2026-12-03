@@ -24053,6 +24053,10 @@
                   "type": "array",
                   "description": "By kind of job or by risk category."
                 },
+                "itemsLeftOut": {
+                  "type": "object",
+                  "description": "Cleaning audit only: how many of the audits in the period had items left out (not marked pass or fail), { audits, of }."
+                },
                 "definition": {
                   "type": "string"
                 },
