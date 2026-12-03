@@ -343,6 +343,17 @@ export function handoverTime(transfers, { since, until }) {
   return { ...timeStat(xs), numerator: null, denominator: xs.length };
 }
 
+// 3b. Time on the vehicle: departed from pickup -> arrived at destination, median and p90 minutes,
+// journeys that arrived at their destination in the period (ospeli/ospeli#152 point 4).
+export function vehicleTime(transfers, { since, until }) {
+  const xs = [...transfers.values()].filter((t) => inPeriod(t.steps['arrived-destination'], since, until) && t.steps.departed).map((t) => mins(t.steps.departed, t.steps['arrived-destination']));
+  return { ...timeStat(xs), numerator: null, denominator: xs.length };
+}
+
+// How strong the basis for the module's shape is (ospeli/ospeli#152 point 5; the review checked on
+// PubMed, 3 Dec 2026). Said plainly, with no claimed benefit.
+export const MODULE_EVIDENCE = 'Evidence for the module\'s shape: weak to moderate. A systematic review of non-emergency patient transport (12 studies) found communication, efficiency and appropriateness to be the factors that bear on quality and safety; outcomes were measured in one study (Hains 2011, PMID 21123188, doi:10.1093/intqhc/mzq076).';
+
 // 4. Fleet availability: in-service vehicle-hours / scheduled vehicle-hours in the period, in all
 // and by site. Scheduled hours are an example setting (07:00 to 19:00 site time, every day).
 // Crewed vehicle-hours inside the scheduled hours are given beside it, not folded into it.

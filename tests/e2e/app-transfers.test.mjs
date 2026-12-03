@@ -263,7 +263,7 @@ test('the coordinator\'s board at 1280 px: the guide switch (off: no suggestions
   const { context, page, errors } = await openPage(env, { width: 1280, clock: CLOCK, path: '#/transfers' });
   await asRole(page, 'transport-coordinator', 'board');
   await page.waitForSelector('[data-test="suggestion"]');
-  assert.equal(await page.locator('[data-kpi]').count(), 4);
+  assert.equal(await page.locator('[data-kpi]').count(), 5, "four journey measures and fleet availability (#152 point 4)");
   assert.match(await page.locator('[data-kpi="on-time-pickup"]').textContent(), /example setting, not a standard.*Source: local definition/s);
   assert.match(await page.locator('[data-test="not-for"]').textContent(), /does not time, score or rank drivers or crews/);
   const rules = await page.locator('[data-test="suggestion"]').evaluateAll((l) => l.map((x) => x.dataset.rule).sort());
@@ -272,7 +272,7 @@ test('the coordinator\'s board at 1280 px: the guide switch (off: no suggestions
   await page.click('[data-test="guide-switch"]');
   await page.waitForSelector('[data-test="guide-off"]');
   assert.equal(await page.locator('[data-test="suggestion"]').count(), 0);
-  assert.equal(await page.locator('[data-kpi]').count(), 4, 'the measures stay');
+  assert.equal(await page.locator('[data-kpi]').count(), 5, 'the measures stay');
   assert.equal(await page.locator('[data-test="queue"] > li').count(), q, 'the queue stays');
   assert.ok(await page.locator('[data-test="queue"] [data-test="assign"]').count() > 0, 'assigning works the same');
   await page.click('[data-test="guide-switch"]');

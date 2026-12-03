@@ -11,6 +11,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
+import { MODULE_EVIDENCE } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
@@ -331,6 +332,7 @@ function kpiSection(d, ids = null) {
   return h('section', { class: 'section', 'aria-labelledby': 'trf-kpi-h' },
     h('h2', { id: 'trf-kpi-h' }, `Measures, last ${d.period.days} days`),
     h('p', { class: 'meta' }, 'Calculated from the event log on this device. They count journeys and vehicles, never a driver or a crew.'),
+    ids ? null : h('p', { class: 'meta', 'data-test': 'trf-evidence' }, MODULE_EVIDENCE),
     h('div', { class: 'trf-kpis' }, list.map((k) => h('div', { class: 'card trf-kpi', 'data-kpi': k.id, 'data-n': k.n },
       h('p', { class: 'trf-kpi-name' }, k.name),
       k.figures ? h('div', { class: 'trf-figures', 'data-test': 'on-time-figures' }, k.figures.map((f) => h('div', { class: 'trf-figure', 'data-figure': f.id },

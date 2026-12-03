@@ -389,7 +389,7 @@ test('an older example hospital with no vehicles and no journeys: honest empty a
   const b = await run('ospeli_transfers_board', {}, 'transport-coordinator');
   out('ospeli_transfers_board', b);
   assert.deepEqual([b.vehicles, b.waiting, b.open, b.guide.suggestions], [[], [], [], []]);
-  assert.deepEqual(b.kpis.map((k) => [k.id, k.value, k.n]), [['transfer-wait', null, 0], ['on-time-pickup', null, 0], ['handover-time', null, 0], ['fleet-availability', null, 0]]);
+  assert.deepEqual(b.kpis.map((k) => [k.id, k.value, k.n]), [['transfer-wait', null, 0], ['on-time-pickup', null, 0], ['handover-time', null, 0], ['vehicle-time', null, 0], ['fleet-availability', null, 0]]);
   await assert.rejects(run('ospeli_transfers_jobs', { vehicleId: 'asset-vehicle-1' }, 'driver'), code('not-found'));
   assert.equal((await run('ospeli_transfers_request', ASK, 'ward-nurse')).transferId, 'trf-00001');
 });

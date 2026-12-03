@@ -2002,6 +2002,18 @@
     "source": "Editable default (for emergency ambulance offload at emergency departments, published definitions range from 15 to 60 minutes or more: Fouche PF et al., Emerg Med J 2026, PMID 42242732, a review of four studies; no published definition for planned transfers was found)"
    },
    {
+    "name": "Time on the vehicle",
+    "definition": "Minutes from the vehicle departing from pickup to arriving at the destination: the median and the 90th percentile (nearest rank).",
+    "kind": "time",
+    "numerator": "Journeys that arrived at their destination in the period.",
+    "denominator": "None (a median).",
+    "startEvent": "Vehicle departed from pickup",
+    "endEvent": "Vehicle arrived at destination",
+    "statistic": "Median and 90th percentile (nearest rank)",
+    "exclusions": "Journeys not yet at their destination; journeys that never departed (cancelled or not started).",
+    "source": "Editable default (no target set)"
+   },
+   {
     "name": "Fleet availability",
     "definition": "In-service vehicle-hours divided by scheduled vehicle-hours in the period, in all and by site. Out-of-service time runs between the vehicle being taken out of service and being back in service. Scheduled hours: 07:00 to 19:00 site time every day for each vehicle (an example setting, not a standard).",
     "kind": "ratio",

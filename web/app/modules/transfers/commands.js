@@ -19,7 +19,7 @@ import {
   TYPES, OUTSIDE, MOBILITY, ESCORT, EQUIPMENT, REASONS, CANCEL_REASONS, CHECK_ITEMS, CHECK_NOTE, OFF_ROAD_REASONS, BACK_REASONS, STEPS, STATE_NAMES,
   OPEN_STATES, UNDER_WAY, TYPE_NAME, OUTSIDE_NAME, MOBILITY_NAME, ESCORT_NAME, EQUIPMENT_NAME, REASON, CHECK_NAME, OFF_ROAD_NAME, BACK_NAME,
   ON_TIME_WINDOW, SCHEDULED, SHIFTS, GUIDE_RULES, deriveTransfers, nextTransferId, nextStep, queueOf, jobsOf, deriveFleet, vehicleState, checkFailing,
-  neededAt, whenText, shiftAt, bookingSlots, transferWait, onTimePickup, handoverTime, fleetAvailability, guideOn,
+  neededAt, whenText, shiftAt, bookingSlots, transferWait, onTimePickup, handoverTime, vehicleTime, fleetAvailability, guideOn,
   ruleDischargeLater, ruleCheckFailed, ruleEscortCover,
 } from './logic.js';
 
@@ -45,6 +45,11 @@ export const KPIS = [
     counts: 'Journeys handed over in the period.', outOf: 'None (a median).', leavesOut: 'Journeys not handed over yet.',
     source: 'local definition (for emergency ambulance offload at emergency departments, published definitions range from 15 to 60 minutes or more: Fouche PF et al., Emerg Med J 2026, PMID 42242732, a review of four studies; no published definition for planned transfers was found)',
     target: null, targetText: 'No target set: track the trend.' },
+  { id: 'vehicle-time', name: 'Time on the vehicle', unit: 'minutes',
+    definition: 'Minutes from the vehicle departing from pickup to arriving at the destination: the median and the 90th percentile (nearest rank).',
+    counts: 'Journeys that arrived at their destination in the period.', outOf: 'None (a median).',
+    leavesOut: 'Journeys not yet at their destination; journeys that never departed (cancelled or not started).',
+    source: 'local definition', target: null, targetText: 'No target set: track the trend.' },
   { id: 'fleet-availability', name: 'Fleet availability', unit: '%',
     definition: `In-service vehicle-hours divided by scheduled vehicle-hours in the period, in all and by site. Out-of-service time runs between the vehicle being taken out of service and being back in service. Scheduled hours: ${String(SCHEDULED.startHour).padStart(2, '0')}:00 to ${SCHEDULED.endHour}:00 site time every day for each vehicle (an example setting, not a standard).`,
     counts: 'Scheduled vehicle-hours the vehicle was not out of service.', outOf: 'Scheduled vehicle-hours.',
@@ -141,6 +146,7 @@ async function board(core, input, wards) {
     'transfer-wait': transferWait(mine, { since, until: now }),
     'on-time-pickup': onTimePickup(mine, { since, until: now }),
     'handover-time': handoverTime(mine, { since, until: now }),
+    'vehicle-time': vehicleTime(mine, { since, until: now }),
     'fleet-availability': fleetAvailability(fleet, { since, until: now, offsetMinutes: w.offsetMinutes, siteName: (id) => w.name(id) }),
   };
   const on = guideOn(events);
