@@ -42,10 +42,11 @@ test('within 10% is "the same"; the same whole minutes further apart are "about"
   assert.equal(rangeWords({ n: 2, min: 3150, max: 3200 }), '53 min (the same on both walks)', '1.6% apart');
   // 1 min 30 s and 2 min 22 s both round to 2 min, but are 37% apart: not "the same".
   assert.equal(rangeWords({ n: 2, min: 90, max: 142 }), 'about 2 min on both walks');
-  assert.equal(rangeWords({ n: 2, min: 30, max: 59 }), 'under 1 min on both walks');
+  // Under a minute, a range says the seconds the walks were timed in (crew night 18), never "under 1 min".
+  assert.equal(rangeWords({ n: 2, min: 30, max: 59 }), '30 s to 59 s');
   assert.equal(rangeWords({ n: 3, min: 2160, max: 2220 }), '36 to 37 min');
   assert.equal(rangeWords({ n: 2, min: 54 * 60, max: 68 * 60 }), '54 min to 1 h 8 min');
-  assert.equal(rangeWords({ n: 2, min: 20, max: 200 }), 'under 1 min to 3 min');
+  assert.equal(rangeWords({ n: 2, min: 20, max: 200 }), '20 s to 3 min');
   assert.equal(rangeWords({ n: 3, min: 600, max: 600 }), '10 min (the same on all 3 walks)');
   assert.equal(rangeWords({ n: 2, min: 600, max: 600 }, { of: 3 }), '10 min (the same on 2 of 3 walks)');
 });
@@ -70,7 +71,7 @@ test('the unpaused walk: no "at least" on its time, and no "at least under" (rep
   const rg = walkRanges(LIST, [W1, W2]);
   const words = rangeWords(fromCoreSpan(rg.steps[1].wait));
   assert.doesNotMatch(words, /at least/, `step B reads "${words}"`);
-  assert.equal(words, 'under 1 min to 3 min · partly not seen');
+  assert.equal(words, '40 s to 3 min · partly not seen');
   // Totals from each walk's own numbers: "at least" only on the end the paused walk gave.
   assert.equal(rangeWords(totalSpan(rg, 'wait')), '1 to 3 min · partly not seen', 'walk 2 (not paused) gave the high end');
   const W1long = { ...W1, steps: [W1.steps[0], { ...W1.steps[1], waitSec: 400 }] };

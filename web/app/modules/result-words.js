@@ -72,12 +72,17 @@ export const walkWaitWords = (waitSec, notSeenSec = 0) => (notSeenSec > 0 ? atLe
 export function atLeastWords(seenSec) {
   return seenSec < 60 ? 'under 1 min seen' : `at least ${minWords(seenSec, { floor: true })}`;
 }
-const minWordsOf = minWords; const atLeastOf = atLeastWords;
+// A time across walks under a minute is said in seconds, as the walks timed it (crew night 18; the
+// #218 rule, result-words.js stoodWords); a minute or more stays in whole minutes (#189, #218).
+// floor: the least it can have been, rounded down.
+const minWordsOf = (sec, { floor = false } = {}) => { sec = Math.max(0, +sec || 0); const s = floor ? Math.floor(sec) : Math.round(sec); return s < 60 ? `${s} s` : minWords(Math.max(sec, 60), { floor }); };
+const atLeastOf = (sec) => (Math.max(0, +sec || 0) < 60 ? `at least ${Math.floor(Math.max(0, +sec || 0))} s` : atLeastWords(sec));
 
 // The wait before a step on one walk, longest or not, by the one rule for a wait (#228): "1 min 31 s",
 // "27 min", or "at least 27 min" when the walk was paused during it.
 export const waitAmount = (x) => longestAmount(x);
-export const notSeenPart = (x) => (x.waitNotSeenSec > 0 ? ` (${minWords(x.waitNotSeenSec)} more of it not seen)` : '');
+// The part of a wait not seen (the walk was paused), by the one rule for a wait (#228): "40 s", "2 min 10 s", "15 min".
+export const notSeenPart = (x) => (x.waitNotSeenSec > 0 ? ` (${waitWords(x.waitNotSeenSec)} more of it not seen)` : '');
 // The same words as core/walk.js interruptedWords, a part of the wait by the one rule for a wait (#228).
 export const interruptedPart = (x) => (x.interruptedWaitSec > 0 ? ` (${waitWords(x.interruptedWaitSec)} of it while the step was interrupted)` : '');
 
@@ -112,7 +117,7 @@ export function spanOf(vals) {
   return { n: vals.length, min, max, ...(maxAtLeast ? { maxAtLeast } : {}), ...(partly ? { partly } : {}) };
 }
 
-// A time across walks, lowest to highest, in whole minutes:
+// A time across walks, lowest to highest, in whole minutes, or in seconds under a minute ("20 s to 45 s"):
 //   "41 to 58 min", "54 min to 1 h 8 min", "53 min (the same on both walks)" (within 10%),
 //   "about 2 min on both walks" (the same whole minutes, but more than 10% apart),
 //   "41 to at least 58 min" (the walk that gave 58 was paused during it),
