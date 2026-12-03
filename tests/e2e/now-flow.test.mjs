@@ -55,7 +55,13 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
 test('every department has a strip of four stages, numbers only where the data has them, and the mango bar only with a real wait', async () => {
   const { page, context, errors } = await openPage(env, { width: 360, height: 640, touch: true, department: 'wards', clock: CLOCK });
   for (const d of DEPARTMENTS) {
+    // Back to Now. Coming from the first open's address ("", no hash) this is a new address, so the
+    // page is drawn again. Wait for that draw before choosing a department (#133): on a busy machine
+    // it landed between chooseDepartment's key presses: the department stayed "wards" with the
+    // sheet closed (drawn 3 against 2), and the helper's wait timed out.
+    const was = await page.evaluate(() => ({ hash: location.hash, drawn: Number(document.documentElement.dataset.drawn || 0) }));
     await page.evaluate(() => { location.hash = '#/home'; });
+    if (was.hash !== '#/home') await page.waitForFunction((n) => Number(document.documentElement.dataset.drawn || 0) > n, was.drawn);
     const { chooseDepartment } = await import('./helpers.mjs');
     await chooseDepartment(page, d.id);
     // The page is drawn again for the department: wait for its own stages, then check them.
