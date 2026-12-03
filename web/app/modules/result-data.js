@@ -468,17 +468,19 @@ function cellOf(at, rec, stepId) {
     interruptions: sum('interruptions'), stoppedSec: sum('stoppedSec'), noted: sum('noted') };
 }
 
-// A cell in words, whole minutes, or seconds under a minute (#218: "wait 9 s · 3 s"): "wait 13 min · 4 min", "did not happen", "not timed".
+// A cell in words (#218, #228): the wait by the one rule for a wait ("wait 9 s", "wait 1 min 31 s", "wait 13 min"), the
+// hands-on in whole minutes or seconds under a minute: "wait 13 min · 4 min", "did not happen", "not timed".
 // The wait is the wait before the step; time the step stood still once started is said apart
 // (#180 point 2): "wait 5 min · 4 min · stood still 3 min, interrupted 1 time".
 // A step done more than once on a walk says each time on its own, so no wait reads longer than
 // the walk's longest wait: "1st: wait 13 min · 15 min; 2nd: wait 5 min · 6 min".
 // 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st, 22nd, 23rd (#192 point 4: not "21th").
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
-// longest: this time is its walk's longest wait, said with its seconds under 5 minutes as the headline says it.
+// Every wait, the longest or not, by the one rule the headline uses (#228, result-words.js waitWords):
+// seconds under 5 minutes, whole minutes from 5 minutes up.
 function onceWords(c) {
   if (c.clockStart) return CLOCK_START;
-  const wait = c.waitNotSeenSec > 0 ? (c.longest ? atLeastWait : atLeastSec)(c.waitSec) : (c.longest ? waitWords : secWords)(c.waitSec);
+  const wait = c.waitNotSeenSec > 0 ? atLeastWait(c.waitSec) : waitWords(c.waitSec);
   const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastSec(c.workSec) : secWords(c.workSec);
   const times = c.interruptions ? `interrupted ${c.interruptions} ${c.interruptions === 1 ? 'time' : 'times'}` : '';
   const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${stoodWords(c.stoppedSec)}, ` : ''}${times}` : '';

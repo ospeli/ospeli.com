@@ -84,7 +84,8 @@ test('table cells equal the walk records to the second (data-sec), shown in whol
     // The wait before the step and the time it stood still add up to the record's wait, to the second.
     assert.equal(stood, at.reduce((n, s) => n + (s.interruptedWaitSec || 0), 0), `${IMAGING[i][0]} on walk ${w + 1}`);
     assert.equal(sec, `${at.reduce((n, s) => n + s.waitSec, 0) - stood},${at.reduce((n, s) => n + s.workSec, 0)}`, `${IMAGING[i][0]} on walk ${w + 1}`);
-    assert.match(text, /^(1st: )?wait (\d+ s|\d+ min) · (\d+ s|\d+ min)( · stood still \d+ min, interrupted 1 time)?/);
+    // The wait by the one rule for a wait (#228): seconds under 5 minutes ("1 min 30 s"), whole minutes above.
+    assert.match(text, /^(1st: )?wait (\d+ s|\d+ min( \d+ s)?) · (\d+ s|\d+ min)( · stood still \d+ min, interrupted 1 time)?/);
     // Seconds only under a minute (#218), never "under 1 min" where the seconds are known.
     assert.ok([...text.matchAll(/(\d+) s\b/g)].every((x) => Number(x[1]) < 60), text);
     assert.doesNotMatch(text, /under 1 min/);

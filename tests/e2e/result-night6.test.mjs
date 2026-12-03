@@ -31,9 +31,9 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // Item 3: seconds under 5 minutes in the headline and under the bar.
     assert.equal(flat(await page.textContent('[data-test="walk-longest"]')), 'Longest wait: 2 min 30 s before “Scan”');
     assert.equal(flat(await page.textContent('[data-test="bar-longest"]')), 'Longest wait: 2 min 30 s before “Scan”');
-    // The table says the same time on the longest wait's own cell (review, Domain lead); other cells stay in whole minutes.
+    // The table says the same time on the longest wait's own cell (review, Domain lead), and every other wait by the same rule (#228).
     assert.equal(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s7"] td')), 'wait 2 min 30 s · 10 min');
-    assert.equal(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s6"] td')), 'wait 2 min · 6 min');
+    assert.equal(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s6"] td')), 'wait 1 min 30 s · 6 min');
     // Item 1: its own line on the first result, not inside "Not as listed".
     const again = await page.evaluate(() => { const e = document.querySelector('[data-test="result-again"]'); return e && { text: e.textContent.replace(/\s+/g, ' ').trim(), inAnswer: !!e.closest('[data-test="walk-answer"]'), folded: !!e.closest('details') }; });
     assert.deepEqual(again, { text: AGAIN, inAnswer: true, folded: false });

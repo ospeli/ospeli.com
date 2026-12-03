@@ -294,9 +294,9 @@ export function extrasCard(model) {
   return h('details', { class: 'result-extras', 'data-test': 'result-extras' },
     h('summary', {}, h('b', {}, `Not as listed: ${words}`)),
     h('ul', {},
-      extra.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), ` (${x.role}): only on walk ${x.walk}${x.after ? `, after “${x.after}”` : ', before the first list step'}. Wait ${secWords(x.waitSec)} · ${secWords(x.workSec)} hands-on.`)),
+      extra.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), ` (${x.role}): only on walk ${x.walk}${x.after ? `, after “${x.after}”` : ', before the first list step'}. Wait ${waitWords(x.waitSec)} · ${secWords(x.workSec)} hands-on.`)),
       again.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), `: done ${x.times} times on walk ${x.walk}. The table shows each time on its own.`)),
-      marked.map((x) => h('li', { 'data-test': 'marked-again' }, h('b', {}, `“${x.name}”, done again`), ` (${x.role}): marked on walk ${x.walk}. Wait ${secWords(x.waitSec)} · ${secWords(x.workSec)} hands-on.`))),
+      marked.map((x) => h('li', { 'data-test': 'marked-again' }, h('b', {}, `“${x.name}”, done again`), ` (${x.role}): marked on walk ${x.walk}. Wait ${waitWords(x.waitSec)} · ${secWords(x.workSec)} hands-on.`))),
     // Its own total is on the first result now (night 6 item 1, walk-again), not folded in here.
     h('p', { class: 'meta' }, 'A step not on the list stays on its own walk; the saved list is not changed.'));
 }

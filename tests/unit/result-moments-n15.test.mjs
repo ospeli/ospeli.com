@@ -53,7 +53,8 @@ test('A: the per-step table says "The clock started here" and "a moment", never 
   const rows = resultTable(list, records);
   const words = (name) => rows.find((r) => r.name === name).cells.map((c) => rowCellWords(rows.find((r) => r.name === name), c));
   assert.deepEqual(words('Arrived'), ['The clock started here', 'The clock started here']);
-  assert.deepEqual(words('Left department'), ['wait 3 min · a moment', 'wait 2 min · a moment']);
+  // One rule for a wait (#228): seconds under 5 minutes (200 s and 90 s).
+  assert.deepEqual(words('Left department'), ['wait 3 min 20 s · a moment', 'wait 1 min 30 s · a moment']);
   for (const r of rows.filter((y) => y.moment)) for (const c of r.cells) assert.doesNotMatch(rowCellWords(r, c), /\b0 s\b|\b0 min\b|under 1 min$|wait 0/, r.name);
   assert.equal(words('Triage')[0], 'wait 5 min · 2 min', 'other steps unchanged');
 });
@@ -70,7 +71,7 @@ test('A: Copy as text says the moments in words', async () => {
   const model = resultModel({ m, rg, records, list, day, clock });
   const t = summaryOf({ model, headLines: [m.title], headline: 'Longest wait: x', totals: [], read: 'r' });
   assert.match(t, /1\. Arrived \(Patient, a moment\): The clock started here \| The clock started here/);
-  assert.match(t, /5\. Left department \(Patient, a moment\): wait 3 min · a moment \| wait 2 min · a moment/);
+  assert.match(t, /5\. Left department \(Patient, a moment\): wait 3 min 20 s · a moment \| wait 1 min 30 s · a moment/);
   assert.doesNotMatch(t, /wait under 1 min · under 1 min|wait 0/);
 });
 
