@@ -3422,6 +3422,15 @@
             "type": "boolean",
             "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
           },
+          "omitted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Agents only, and only when the read has no narrowing filter (locationId, assetId, team, kind, overdue, since): how many matching items were left out because they are outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). 0 when nothing was left out. Absent when a narrowing filter was given; the note then says it in words. A person sees them on screen."
+          },
+          "note": {
+            "type": "string",
+            "description": "Agents only, when something was left out: the same in plain words. With a narrowing filter it gives no number."
+          },
           "locations": {
             "type": "array",
             "items": {
@@ -3735,6 +3744,15 @@
                 }
               }
             }
+          },
+          "omitted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Agents only, and only when the read has no narrowing filter (locationId, assetId, team, kind, overdue, since): how many matching items were left out because they are outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). 0 when nothing was left out. Absent when a narrowing filter was given; the note then says it in words. A person sees them on screen."
+          },
+          "note": {
+            "type": "string",
+            "description": "Agents only, when something was left out: the same in plain words. With a narrowing filter it gives no number."
           },
           "counts": {
             "type": "object",
@@ -4464,6 +4482,10 @@
               }
             },
             "description": "Jobs this team has started and not closed, the one started first at the top. The role that started each is kept, never a person."
+          },
+          "note": {
+            "type": "string",
+            "description": "Agents only, when jobs waiting for this team were left out of the line because they are outside the wards this agent may see: says so in words, never how many (the line is always for one team)."
           }
         }
       },
@@ -16411,6 +16433,15 @@
                 }
               }
             }
+          },
+          "omitted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Agents only, and only when the read has no narrowing filter (locationId, assetId, team, kind, overdue, since): how many matching items were left out because they are outside the wards this agent may see (departments, plant and other places outside a ward, or wards not on for this agent). 0 when nothing was left out. Absent when a narrowing filter was given; the note then says it in words. A person sees them on screen."
+          },
+          "note": {
+            "type": "string",
+            "description": "Agents only, when something was left out: the same in plain words. With a narrowing filter it gives no number."
           },
           "counts": {
             "type": "object",
