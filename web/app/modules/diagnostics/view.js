@@ -491,7 +491,7 @@ export async function render(el, ctx) {
     const list = data.eq.equipment;
     const anyRights = can(role, 'ospeli_diagnostics_equipment_set');
     return h('section', { class: 'section dx-sec', 'aria-labelledby': 'dx-eq-h', 'data-test': 'equipment-status' },
-      h('h2', { id: 'dx-eq-h' }, 'Equipment status'),
+      h('h2', { id: 'dx-eq-h', tabindex: '-1' }, 'Equipment status'),
       role === 'radiographer' || manager ? savedCard() : null,
       list.length ? h('ul', { class: 'dx-list' }, list.map(eqCard)) : h('p', { class: 'dx-empty' }, 'No analyser or scanner on this site yet.'),
       h('p', { class: 'meta', 'data-test': 'fault-note' }, data.eq.faultNote),
@@ -499,6 +499,10 @@ export async function render(el, ctx) {
   }
 
   // ---------------------------------------------------------------- the manager's pieces
+  // On a phone the manager's equipment status starts far down the page; one tap takes them there and
+  // moves focus to its heading, and the page's address stays the same (#235).
+  const jumpToEquipment = () => h('a', { class: 'btn btn-ghost dx-jump', href: '#/diagnostics', 'data-test': 'jump-equipment',
+    onclick: (e) => { e.preventDefault(); const t = root.querySelector('#dx-eq-h'); t?.scrollIntoView?.({ block: 'start' }); t?.focus({ preventScroll: true }); } }, 'Jump to equipment');
   function summary() {
     const c = data.ov.counts;
     const [, rej] = data.ov.kpis;
@@ -612,7 +616,7 @@ export async function render(el, ctx) {
       setKids(root, head(), props.el, equipment(), dayAtReception(), footer());
     } else {
       const rights = mayGuide || can(role, 'ospeli_diagnostics_equipment_set') || mayCancel;
-      setKids(root, head(), props.el, summary(), guideCard(), equipment(), measures(), dayAtReception(), rights ? null : readOnlyLine(), footer(true));
+      setKids(root, head(), props.el, jumpToEquipment(), summary(), guideCard(), equipment(), measures(), dayAtReception(), rights ? null : readOnlyLine(), footer(true));
     }
     if (ui.justSaved) {
       ui.justSaved = false;
