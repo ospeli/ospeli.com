@@ -80,6 +80,12 @@ export const notSeenPart = (x) => (x.waitNotSeenSec > 0 ? ` (${minWords(x.waitNo
 // The same words as core/walk.js interruptedWords, in whole minutes.
 export const interruptedPart = (x) => (x.interruptedWaitSec > 0 ? ` (${minWords(x.interruptedWaitSec)} of it while the step was interrupted)` : '');
 
+// How many times the person walking tapped "Note the time" during a wait (#219: a call, a query;
+// a count only, no words are kept): "1 time noted during this wait". Empty when none.
+export const notedWords = (n) => (n > 0 ? `${n} ${n === 1 ? 'time' : 'times'} noted during this wait` : '');
+// Beside a wait named in a sentence: " (2 times noted during this wait)". x: a step with notedInWait.
+export const notedPart = (x) => (x?.notedInWait > 0 ? ` (${notedWords(x.notedInWait)})` : '');
+
 export const sameWithin = (a, b) => Math.max(a, b) === 0 || Math.abs(a - b) <= SAME_WITHIN * Math.max(a, b);
 
 // "on both walks", "on all 3 walks", "on 1 of 2 walks", "on 1 walk".
@@ -139,10 +145,10 @@ export function rangeWords(r, { of = null, fine = false } = {}) {
 // One walk: top is core/walk.js longestWaits(steps in seconds). Null when no wait reaches the floor.
 export function longestOneWalk(top) {
   if (!top.length) return null;
-  const whole = (x) => `${longestAmount(x)} ${waitPlace(x)}${interruptedPart(x)}${notSeenPart(x)}`;
+  const whole = (x) => `${longestAmount(x)} ${waitPlace(x)}${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}`;
   if (top.length === 1) return { lead: 'Longest wait: ', text: whole(top[0]) };
-  // Tied: one time when none of them was paused or interrupted, otherwise each said in full.
-  const plain = top.every((x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0));
+  // Tied: one time when none of them was paused, interrupted or noted, otherwise each said in full.
+  const plain = top.every((x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0));
   return { lead: 'Longest waits, tied: ', text: plain ? `${waitWords(top[0].wait)} before ${top.map((x) => `“${x.name}”`).join(' and ')}` : top.map(whole).join(' and ') };
 }
 export const NO_LONG_WAIT = (several) => `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on ${several ? 'these walks' : 'this walk'}.`;
@@ -178,15 +184,21 @@ export function longestWalks(rg, records = null) {
   const stood = (l) => !!records && l.walks.some((n) => { const v = valOf(l, n); const r = records[n - 1];
     return v && r && r.steps.some((s) => (s.stepId || `off:${s.name}`) === keyOf(l) && s.waitSec === v.waitSec && s.interruptedWaitSec > 0); });
   const one = (l) => `${timeOf(l)} ${stood(l) ? 'at' : 'before'} “${l.name}”`;
+  // "Note the time" during that wait (#219), with the walk it was noted on when there are two or more.
+  const noted = (l) => {
+    const said = l.walks.map((n) => [n, valOf(l, n)?.noted || 0]).filter((x) => x[1] > 0);
+    if (!said.length) return '';
+    return l.walks.length === 1 ? ` (${notedWords(said[0][1])})` : ` (${said.map(([n, c]) => `${notedWords(c)} on walk ${n}`).join('; ')})`;
+  };
   // Every walk's longest wait at one step: one sentence.
-  if (lo.length === 1) return { lead: 'Longest wait: ', text: `${one(lo[0])}, ${where(lo[0])}` };
+  if (lo.length === 1) return { lead: 'Longest wait: ', text: `${one(lo[0])}, ${where(lo[0])}${noted(lo[0])}` };
   // It moved: walk by walk.
   if (lo.every((l) => l.walks.length === 1)) {
     const byWalk = lo.map((l) => [l.walks[0], l]).sort((a, b) => a[0] - b[0]);
-    return { lead: 'Longest wait moved: ', text: byWalk.map(([n, l]) => `walk ${n}, ${one(l)}`).join('; ') };
+    return { lead: 'Longest wait moved: ', text: byWalk.map(([n, l]) => `walk ${n}, ${one(l)}${noted(l)}`).join('; ') };
   }
   const [first, ...rest] = lo;
-  return { lead: 'Longest wait: ', text: `${one(first)}, ${where(first)}; ${rest.map((l) => `walk ${l.walks.join(' and ')}, ${one(l)}`).join('; ')}` };
+  return { lead: 'Longest wait: ', text: `${one(first)}, ${where(first)}${noted(first)}; ${rest.map((l) => `walk ${l.walks.join(' and ')}, ${one(l)}${noted(l)}`).join('; ')}` };
 }
 
 // The guide's title for where the longest wait fell, in the same words (core/walk.js

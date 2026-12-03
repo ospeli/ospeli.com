@@ -3,7 +3,7 @@
 // patient, Print, Copy as text, Download CSV, Share). Built from ospeli_maps_get and the walks'
 // own records; every typed name goes on screen as text, never as HTML.
 import { h } from './ui.js';
-import { NO_LONG_WAIT, waitWords, atLeastWait } from './result-words.js';
+import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart } from './result-words.js';
 import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, rowCellWords, CLOCK_START, secWords, walkWaitSec } from './result-data.js';
 import { waitReasonText } from '../core/walk.js';
 
@@ -33,7 +33,8 @@ export async function recordsOf(core, m) {
 // The wait before the step: the time the step stood still once started is not part of it (#180 point 2).
 // A longest wait under 5 minutes keeps its seconds ("2 min 30 s"), as the headline says it.
 const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.waitBeforeSec) : waitWords(x.waitBeforeSec));
-const placeOf = (x) => `before “${x.name}”`;
+// "Note the time" during that wait (#219): " (1 time noted during this wait)".
+const placeOf = (x) => `before “${x.name}”${notedPart({ notedInWait: x.noted })}`;
 
 // The words under a walk's bar for its longest wait.
 export function longestLine(items, pos, { usable = true } = {}) {
