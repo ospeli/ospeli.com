@@ -14,6 +14,10 @@ after(async () => { await env.close(); });
 for (const width of [360, 390, 1280]) {
   test(`#216 point 8: the keyboard reaches "Choose file…" as a visible button, never the 1 px input (${width}px)`, async () => {
     const { context, page, errors } = await openPage(env, { path: '#/data', width, height: 800 });
+    // Listen for the file picker from the start: Playwright turns on picker interception when a
+    // listener is added, and one added just before the key press can miss the picker.
+    const choosers = [];
+    page.on('filechooser', (c) => choosers.push(c));
     await page.waitForSelector('[data-test="audit-status"]');
     assert.equal(await page.getAttribute('#import-file', 'tabindex'), '-1', 'the hidden input is out of the tab order');
     const choose = page.locator('[data-test="import-choose"]');
@@ -31,8 +35,12 @@ for (const width of [360, 390, 1280]) {
     assert.ok(reached, 'Tab reaches "Choose file…"');
     const outline = await choose.evaluate((e) => { const cs = getComputedStyle(e); return cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 ? 'outline' : (cs.boxShadow !== 'none' ? 'shadow' : 'none'); });
     assert.notEqual(outline, 'none', 'focus is visible on the button');
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
-    assert.ok(chooser, 'Enter on the button opens the file picker');
+    // Press Enter on the button as it is on the page now.
+    await choose.focus();
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.test), 'import-choose', 'the button has the focus');
+    await page.keyboard.press('Enter');
+    for (let i = 0; i < 50 && !choosers.length; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(choosers.length, 1, 'Enter on the button opens the file picker');
     assert.deepEqual(errors, []);
     await context.close();
   });
