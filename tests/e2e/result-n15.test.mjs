@@ -28,7 +28,8 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
     await edWalks(page);
     await goMap(page);
     assert.deepEqual(await cells(page, 'Arrived'), ['The clock started here']);
-    assert.deepEqual(await cells(page, 'Left department'), ['wait 3 min · a moment']);
+    // One rule for a wait (#228): 200 s reads "3 min 20 s", as a headline would say it.
+    assert.deepEqual(await cells(page, 'Left department'), ['wait 3 min 20 s · a moment']);
     const table = flat(await page.textContent('[data-test="result-table"]'));
     assert.doesNotMatch(table, /wait 0|\b0 s\b|· under 1 min/, table);
     const head = flat(await page.textContent('[data-test="walk-longest"]'));
@@ -47,7 +48,7 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
     await page.click('[data-test="result-copy"]');
     const copied = await page.waitForFunction(() => window.__copied).then((x) => x.jsonValue());
     assert.match(copied, /\n1\. Arrived \(Patient, a moment\): The clock started here\n/);
-    assert.match(copied, /\n6\. Left department \(Patient, a moment\): wait 3 min · a moment\n/);
+    assert.match(copied, /\n6\. Left department \(Patient, a moment\): wait 3 min 20 s · a moment\n/);
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-test="result-csv"]')]);
     const lines = (await readFile(await dl.path(), 'utf8')).replace(/^﻿/, '').trimEnd().split('\r\n').map((l) => l.split(',').map((f) => f.replace(/^"|"$/g, '')));
     const col = lines[0].indexOf('moment');
@@ -69,7 +70,7 @@ test('390 px: two emergency department walks: both first rows start the clock; n
   await edWalks(page, { second: true });
   await goMap(page);
   assert.deepEqual(await cells(page, 'Arrived'), ['The clock started here', 'The clock started here']);
-  assert.deepEqual(await cells(page, 'Left department'), ['wait 3 min · a moment', 'wait 2 min · a moment']);
+  assert.deepEqual(await cells(page, 'Left department'), ['wait 3 min 20 s · a moment', 'wait 1 min 30 s · a moment']);
   const head = flat(await page.textContent('[data-test="walk-longest"]'));
   assert.doesNotMatch(head, /Arrived/);
   const under = await page.$$eval('[data-test="bar-longest"]', (ps) => ps.map((p) => p.textContent.replace(/\s+/g, ' ').trim()));

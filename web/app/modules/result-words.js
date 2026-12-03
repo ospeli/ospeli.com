@@ -74,11 +74,12 @@ export function atLeastWords(seenSec) {
 }
 const minWordsOf = minWords; const atLeastOf = atLeastWords;
 
-// The wait before a step on one walk: "27 min", or "at least 27 min" when the walk was paused during it.
-export const waitAmount = (x) => (x.waitNotSeenSec > 0 ? atLeastWords(x.wait) : minWords(x.wait));
+// The wait before a step on one walk, longest or not, by the one rule for a wait (#228): "1 min 31 s",
+// "27 min", or "at least 27 min" when the walk was paused during it.
+export const waitAmount = (x) => longestAmount(x);
 export const notSeenPart = (x) => (x.waitNotSeenSec > 0 ? ` (${minWords(x.waitNotSeenSec)} more of it not seen)` : '');
-// The same words as core/walk.js interruptedWords, in whole minutes.
-export const interruptedPart = (x) => (x.interruptedWaitSec > 0 ? ` (${minWords(x.interruptedWaitSec)} of it while the step was interrupted)` : '');
+// The same words as core/walk.js interruptedWords, a part of the wait by the one rule for a wait (#228).
+export const interruptedPart = (x) => (x.interruptedWaitSec > 0 ? ` (${waitWords(x.interruptedWaitSec)} of it while the step was interrupted)` : '');
 
 // How many times the person walking tapped "Note the time" during a wait (#219: a call, a query;
 // a count only, no words are kept): "1 time noted during this wait". Empty when none.

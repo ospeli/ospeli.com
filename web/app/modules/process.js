@@ -579,7 +579,8 @@ export async function render(el, ctx) {
   // The wait and hands-on are read from the walks where the step happened, whatever came before it,
   // as the Result tab reads them (#182 item 22); "on 1 of 2 walks" is said once, after the hands-on.
   const spanAt = (s) => (spansOf ? spansOf.get(s.id) || null : null);
-  const waitOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.wait); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.wait), { of: r.happened }) : T(s.wait); };
+  // A wait by the one rule for a wait (#228): seconds under 5 minutes, as the Result's headline says it.
+  const waitOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.wait, { fine: true }); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.wait), { of: r.happened, fine: true }) : T(s.wait); };
   const workOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.work); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.work)) : T(s.work); };
   const walksNote = (s) => { const r = stepRange(s); if (!r) return ''; const sp = spanAt(s); const n = sp ? sp.happened : r.happened; const of = sp ? sp.of : r.of;
     return `${n < of ? ` · on ${n} of ${of} walks` : ''}${r.again ? ` · done again on ${r.again} ${r.again === 1 ? 'walk' : 'walks'}` : ''}`; };

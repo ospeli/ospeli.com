@@ -25,8 +25,9 @@ test('"at least" only with a pause during that wait, and never "at least under"'
   assert.equal(waitAmount({ wait: 400 }), '7 min', 'no pause: no "at least"');
   assert.equal(waitAmount({ wait: 400, waitNotSeenSec: 0 }), '7 min');
   assert.equal(waitAmount({ wait: 660, waitNotSeenSec: 300 }), 'at least 11 min');
-  assert.equal(waitAmount({ wait: 150, waitNotSeenSec: 300 }), 'at least 2 min');
-  assert.equal(waitAmount({ wait: 40, waitNotSeenSec: 300 }), 'under 1 min seen');
+  // One rule for a wait (#228): seconds under 5 minutes, rounded down for a wait the walk was paused during.
+  assert.equal(waitAmount({ wait: 150, waitNotSeenSec: 300 }), 'at least 2 min 30 s');
+  assert.equal(waitAmount({ wait: 40, waitNotSeenSec: 300 }), 'at least 40 s');
   assert.equal(atLeastWords(30), 'under 1 min seen');
   for (const s of [0, 10, 59, 60, 61, 3600]) assert.doesNotMatch(atLeastWords(s), /at least under/);
 });
