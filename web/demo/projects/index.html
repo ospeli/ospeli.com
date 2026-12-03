@@ -288,7 +288,7 @@ function signed(x) { if (x == null) return '–'; var v = Math.round(x * 1000) /
 
 // ---------- KPI library: operational measures from other Ospeli modules (fictional values) ----------
 var LIB = {
-  pwhb: { name: 'Patient-hours waiting for a bed', unit: 'h per week', up: false, source: 'Bed board', def: 'Hours from the decision to admit in the emergency department to arriving in a ward bed, added up over patients admitted, plus those still waiting, counted up to the end of the week. No default target; each project sets its own.' },
+  pwhb: { name: 'Patient-hours waiting for a bed', unit: 'h per week', up: false, source: 'Bed board', def: 'Hours patients spent waiting for a ward bed, counting only the hours inside the week: each wait runs from the decision to admit in the emergency department to arriving in a ward bed, or to the moment the patient leaves the emergency department without a ward bed. So weeks add up to months. No default target; each project sets its own.' },
   dbn: { name: 'Discharge timing (diagnostic, no target)', unit: '% before noon', up: true, source: 'Bed board', def: 'Share of discharges where the patient leaves the ward before 12:00. A diagnostic to understand the pattern of the day, never a promised benefit: the evidence that moving discharges earlier helps patients is mixed.', diagnostic: true },
   edwait: { name: 'Emergency department arrival to first assessment', unit: 'min', up: false, source: 'Emergency department flow', def: 'Median minutes from booking in to first assessment. Local definition.' },
   eqdown: { name: 'Equipment downtime', unit: 'h per month', up: false, source: 'Facilities', def: 'Hours per month that tracked equipment is out of service. Local definition.' },

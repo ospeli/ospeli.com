@@ -316,7 +316,7 @@ var LINKS = {
 var DEFS = {
   free: ['Beds free at ' + SNAP, 'Beds that are empty, cleaned and marked ready for a patient at the ' + SNAP + ' snapshot, from bed status events.', 'Patient flow coordinator'],
   waiting: ['Waiting for a bed at ' + SNAP, 'People with a decision to admit who had not yet left the emergency department for a ward bed at the ' + SNAP + ' snapshot.', 'Patient flow coordinator'],
-  pwh: ['Patient-hours waiting for a bed', 'Hours from the decision to admit in the emergency department to arriving in a ward bed, added up over everyone admitted that day, plus the people still waiting at the end of the day, counted up to then. A total, not a target: no default target, set locally. A measure of flow, not of any person.', 'Patient flow coordinator'],
+  pwh: ['Patient-hours waiting for a bed', 'Hours patients spent waiting for a ward bed, counting only the hours inside the day: each wait runs from the decision to admit in the emergency department to arriving in a ward bed, or to the moment the patient leaves the emergency department without a ward bed, and a wait still going at the end of the day counts up to then. So days add up to weeks. A total, not a target: no default target, set locally. A measure of flow, not of any person.', 'Patient flow coordinator'],
   noon: ['Discharge timing (diagnostic, no target)', 'Discharges with a “left ward” time before 12:00, out of all discharges that day. A diagnostic to understand the pattern of the day, with no target: the evidence that moving discharges earlier helps patients is mixed. Deaths, transfers out and self-discharges are still counted. Today so far shows discharges done against discharges planned on the bed board.', 'Patient flow coordinator'],
   disch: ['Discharges', 'People who left a ward bed to go home or onward that day (“left ward” events).', 'Patient flow coordinator'],
   attend: ['Emergency department arrivals', 'People booked in at the emergency department that day.', 'Emergency department manager'],
@@ -381,7 +381,7 @@ function makeDay(seed, d) {
   bh['dis-meds'] = day.disch * f * 0.6 * (110 + 30 * n()) / 60;
   bh['dis-transport'] = Math.round(6 + 3 * n()) * f * (140 + 40 * n()) / 60;
   day.bn = bh;
-  // Patient-hours waiting for a bed: everyone admitted, plus the people still waiting, counted up to the end of the day (half a median wait each, example data).
+  // Patient-hours waiting for a bed (example data, not the app's sum): the day's waiting hours, plus half a median wait for each person still waiting at the end of the day. The definition above is the app's rule (#222).
   day.pwh = Math.round(bh['ed-bed'] + day.waiting * day.ed['ed-bed'] / 2 / 60);
   day.cleanHours = Math.round(day.disch * f * (0.9 + 0.3 * n()));
   day.actionsOverdueHist = clamp(Math.round(3 + 0.2 * x + 2 * n()), 0, 9);
