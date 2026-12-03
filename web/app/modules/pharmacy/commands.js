@@ -20,7 +20,7 @@ import {
   KINDS, PRIORITIES, PLANNED, HOLD_REASONS, CANCEL_REASONS, STATE_WORDS, MAX_ITEMS, UNDO_MINUTES, DOUBLE_TAP_MINUTES, WORK_DAY, ESTIMATE_LAST, ESTIMATE_MIN,
   STALL_MINUTES, LATE_HOUR, REQUEST_ID_PATTERN, GUIDE_RULES, PLANNED_BY, RECHECK_REASONS, WARD_CANCEL_REASONS,
   deriveRequests, stateOf, isOpen, nextRequestId, sortQueue, orderReason, nextStep, undoable, estimateFor, inWorkDay, plannedByMs, dischargeToday, heldMinutes,
-  dischargeTurnaround, stageTimes, collectionWait, guideOn, ruleLateRequests, ruleWaitingTooLong, whenText, clockText, localDayStart,
+  dischargeTurnaround, stageTimes, collectionWait, guideOn, ruleLateRequests, ruleWaitingTooLong, whenText, clockText, localDayStart, urgentByWard,
 } from './logic.js';
 
 export const id = 'pharmacy';
@@ -305,6 +305,7 @@ async function overview(core, input, wards) {
   const stages = stageTimes(all, { since, until: now });
   const coll = collectionWait(all, { since, until: now });
   const byWardTurn = new Map(turn.byWard.map((w) => [w.wardId, w]));
+  const urgent = urgentByWard(all, { since, until: now });
   const wardIds = info.wards.map((w) => w.id).filter((w) => !wards || wards.has(w));
   const byWard = wardIds.map((w) => {
     const mine = open.filter((r) => r.wardId === w);
@@ -313,7 +314,8 @@ async function overview(core, input, wards) {
     const t = byWardTurn.get(w);
     return { wardId: w, wardName: info.wardName(w), open: mine.length, counts: c,
       oldestMinutes: mine.length ? Math.floor((nowMs - Math.min(...mine.map((r) => Date.parse(r.raisedAt)))) / MIN) : null,
-      turnaround: t ? { value: t.value == null ? null : Math.round(t.value), n: t.n } : { value: null, n: 0 } };
+      turnaround: t ? { value: t.value == null ? null : Math.round(t.value), n: t.n } : { value: null, n: 0 },
+      urgent: urgent.get(w) ?? { urgent: 0, n: 0 } };
   });
   const kpiValues = {
     'discharge-turnaround': { value: turn.value, n: turn.n, extra: { ...(turn.clockBack ? { clockBack: turn.clockBack } : {}), outsideWorkDay: turn.outsideWorkDay, working: turn.working, hold: turn.hold, readyBeforePlanned: turn.readyBeforePlanned, byPlanned: turn.byPlanned,

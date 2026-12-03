@@ -9,7 +9,7 @@ import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { SCREEN_TITLES, screensFor, shownOn, KINDS, PLANNED, MAX_ITEMS, UNDO_MINUTES } from './logic.js';
+import { SCREEN_TITLES, screensFor, shownOn, KINDS, PLANNED, MAX_ITEMS, UNDO_MINUTES, urgentText, URGENT_SHARE_FROM } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
@@ -495,7 +495,9 @@ function summaryScreen(ctx) {
       h('ul', { class: 'ph-ward-list', 'data-test': 'by-ward' }, data.byWard.map((w) => h('li', { class: 'card', 'data-ward': w.wardId },
         h('p', {}, h('b', {}, w.wardName)),
         h('p', { class: 'ph-line' }, `Open ${w.open}: to start ${w.counts.raised}, started ${w.counts.started}, checked ${w.counts.checked}, ready ${w.counts.ready}, on hold ${w.counts['on-hold']}`),
-        h('p', { class: 'ph-line' }, `${w.oldestMinutes != null ? `Oldest waiting ${fmtWait(w.oldestMinutes)} · ` : ''}Discharge turnaround, all hours ${minText(w.turnaround.value)} (${w.turnaround.n})`)))));
+        h('p', { class: 'ph-line' }, `${w.oldestMinutes != null ? `Oldest waiting ${fmtWait(w.oldestMinutes)} · ` : ''}Discharge turnaround, all hours ${minText(w.turnaround.value)} (${w.turnaround.n})`),
+        w.urgent ? h('p', { class: 'ph-line', 'data-test': 'urgent-share' }, `Marked urgent (ward's call): ${urgentText(w.urgent)}, last ${data.kpis[0].period.days} days`) : null))),
+      h('p', { class: 'ph-hint' }, `Marked urgent: of the requests raised in the period, cancelled left out. Under ${URGENT_SHARE_FROM} requests the count only, no percent.`));
   }
   function kpiSection() {
     const sub = (k) => {

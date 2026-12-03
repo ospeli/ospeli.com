@@ -279,6 +279,26 @@ export function dischargeTurnaround(all, { since, until, offsetMinutes = 0 }) {
   };
 }
 
+// Marked urgent, by ward (#243, item 6 of #207): of the requests raised in the period (every kind,
+// cancelled left out), how many carry "Urgent (ward's call)" now, so the manager can see when
+// everything is urgent. A count of the ward's own calls, never a judgement on them. With fewer
+// requests than URGENT_SHARE_FROM the count only, no percent (the rule of #207 item 2).
+export const URGENT_SHARE_FROM = 10;
+export function urgentByWard(all, { since, until }) {
+  const out = new Map();
+  for (const r of all.values()) {
+    if (r.stage === 'cancelled' || !inPeriod(r.raisedAt, since, until)) continue;
+    const w = out.get(r.wardId) ?? { urgent: 0, n: 0 };
+    w.n += 1; if (r.priority === 'urgent') w.urgent += 1;
+    out.set(r.wardId, w);
+  }
+  return out;
+}
+export function urgentText(x, { from = URGENT_SHARE_FROM } = {}) {
+  if (!x || !x.n) return 'No requests raised';
+  return `${x.urgent} of ${x.n} urgent${x.n >= from ? ` (${Math.round((100 * x.urgent) / x.n)}%)` : ''}`;
+}
+
 // KPI 2. Time by stage: raised → started, started → checked, checked → ready, median minutes each
 // with time on hold taken out, for steps recorded in the period. Cancelled requests left out.
 export const STAGE_PAIRS = [
