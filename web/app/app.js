@@ -23,9 +23,31 @@ let routeToken = 0;
 export function toast(msg, ms = 3200) {
   const t = $('#toast');
   t.textContent = msg;
+  placeToast(t);
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+// Issue #229: the data badge ("Synthetic data") is the one sign that the figures are example data, so
+// a message never covers it. A message that fits on one line beside the badge (over the hospital's
+// name) sits there, in the row; a longer one sits just under the badge, across the whole row, so it
+// still fits in two lines (issue #37). Measured each time, for every message.
+const TOAST_GAP = 8;
+function placeToast(t) {
+  const row = t.parentElement; const badge = $('#synthetic-badge');
+  Object.assign(t.style, { left: '', right: '', top: '', maxWidth: '', whiteSpace: '' });
+  if (!row || !badge || !badge.getClientRects().length || !row.getClientRects().length) return;
+  const r = row.getBoundingClientRect(); const b = badge.getBoundingClientRect();
+  const before = b.left - r.left - TOAST_GAP; const after = r.right - b.right - TOAST_GAP;
+  t.style.whiteSpace = 'nowrap';
+  const wide = t.getBoundingClientRect().width;
+  t.style.whiteSpace = '';
+  if (wide <= Math.max(before, after)) {
+    Object.assign(t.style, before >= after ? { left: '0px', right: 'auto', maxWidth: `${before}px` } : { left: 'auto', right: '0px', maxWidth: `${after}px` });
+  } else {
+    Object.assign(t.style, { left: '0px', right: '0px', top: `${b.bottom - r.top + 4}px` });
+  }
 }
 
 // Issue #52, in navigation v2: the Journey page says where an agent's proposal is waiting for this
