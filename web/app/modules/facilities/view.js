@@ -13,7 +13,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { CHECK_KINDS, RESULTS, RUN_MINUTES, LEVELS, GAS_BANDS, UTILITIES, CAUSES, AGO_MINUTES, LEVEL_PICKS, runText, agoText,
-  LOADS, LOAD_WORDS, LOAD_TEST_DAYS, WASTE_STREAMS, WASTE_CONTAINERS, WASTE_OUTCOMES, WASTE_REASONS, containersText, containersPick, totalContainersText, GAS_LOW_BANDS } from './logic.js';
+  LOADS, LOAD_WORDS, LOAD_TEST_DAYS, WASTE_STREAMS, WASTE_CONTAINERS, WASTE_OUTCOMES, WASTE_REASONS, containersText, containersPick, totalContainersText, GAS_LOW_BANDS, timeText } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
@@ -617,7 +617,8 @@ function missedWasteRow(w, { root, ui, mayWaste, draw, save, asOf }) {
 // ---------------------------------------------------------------- the waste log (#/facilities/waste)
 // Phone first for the facilities assistant and technician: two big tiles, Collected and Collection
 // missed; picks only (place, stream, containers or reason, optional "earlier?"); saved in four or five
-// taps. Below: missed collections still waiting, then this month's collections by stream.
+// taps. Below: what was recorded today, missed collections still waiting, then this month's
+// collections by stream.
 // Not a consignment, tracking or billing record: no weight, no contents, no contractor.
 async function renderWaste(el, ctx) {
   const role = ctx.role;
@@ -629,7 +630,13 @@ async function renderWaste(el, ctx) {
 
   const load = async () => {
     const ov = await ctx.run('ospeli_facilities_overview', { format: 'short' });
-    data = { ov, names: nameMap(ov) };
+    // Today's records (#232), read from the same log the manager's figures count: from midnight in
+    // site time, newest first. Nothing new is stored.
+    const off = ov.offsetMinutes || 0;
+    const dayMs = 24 * 60 * 60000;
+    const since = new Date(Math.floor((Date.parse(ov.asOf) + off * 60000) / dayMs) * dayMs - off * 60000).toISOString();
+    const today = await ctx.run('ospeli_facilities_log_list', { kind: 'waste', since, limit: 500 });
+    data = { ov, names: nameMap(ov), today };
     draw();
   };
   async function act(input, words, after) {
@@ -724,6 +731,20 @@ async function renderWaste(el, ctx) {
     await act(input, ui.form === 'collected' ? 'Saved: collection' : 'Saved: missed collection', () => { ui.form = null; ui.picks = {}; ui.saved = { text: `Saved: ${what}.` }; });
   }
 
+  // "Recorded today": every waste record since midnight (site time), newest first, so the person who
+  // just saved sees it here, not only in the manager's figures (ospeli/ospeli#232).
+  function today() {
+    const t = data.today;
+    const off = data.ov.offsetMinutes || 0;
+    return h('section', { class: 'section fac-sec', 'aria-labelledby': 'wst-today-h', 'data-test': 'waste-today' },
+      h('h2', { id: 'wst-today-h' }, `Recorded today (${t.total})`),
+      t.entries.length ? h('ul', { class: 'fac-list' }, t.entries.map((w) => h('li', { 'data-test': 'waste-today-row', 'data-waste': w.id, 'data-stream': w.stream, 'data-place': w.placeId },
+        h('p', { class: 'fac-what' }, h('b', {}, `${w.streamName}, ${w.placeName}`), h('time', { class: `chip${w.outcome === 'missed' ? ' fac-hot' : ''}`, datetime: w.at }, timeText(Date.parse(w.at), off))),
+        h('p', { class: 'meta' }, `${w.outcome === 'collected' ? `${containersText(w.containers)} collected` : `Collection missed (${w.reasonName})`}. ${roleById(w.byRole)?.name || ''}`))))
+        : h('p', { class: 'fac-empty', 'data-test': 'today-empty' }, 'Nothing recorded yet today.'),
+      t.truncated ? h('p', { class: 'meta' }, `The newest ${t.entries.length} are shown.`) : null);
+  }
+
   function waiting() {
     const list = data.ov.waste.missedWaiting;
     return h('section', { class: 'section fac-sec', 'aria-labelledby': 'wst-miss-h', 'data-test': 'waste-waiting' },
@@ -755,6 +776,7 @@ async function renderWaste(el, ctx) {
         savedCard(),
         mayWaste ? (ui.form ? form() : tiles())
           : h('p', { class: 'card meta notice', 'data-test': 'read-only' }, `${roleById(role)?.name || role} can see the waste log. Collections are recorded by ${roleNames(commandByName('ospeli_facilities_waste_record').roles)}.`)),
+      today(),
       waiting(),
       byStream(),
       h('p', { class: 'meta fac-note' }, data.ov.waste.note),
