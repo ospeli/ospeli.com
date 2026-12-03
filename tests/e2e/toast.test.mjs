@@ -111,3 +111,50 @@ for (const width of [360, 390, 1280]) {
     await context.close();
   });
 }
+
+// Issue #229 (six-person audit, 2 Dec 2026): the "Synthetic data" badge is the one sign that the
+// figures are example data, so no message ever covers it. While a message shows, the badge's box
+// and the message's box do not meet, and the point at the badge's centre is the badge itself.
+// Fixed in the message component, so every message is checked: the role message, the first-open
+// department message and the longest messages the app shows.
+const badgeClear = (page) => page.evaluate(() => {
+  const t = document.querySelector('#toast.show'); const b = document.querySelector('#synthetic-badge');
+  if (!t) return 'no message showing';
+  const a = t.getBoundingClientRect(); const r = b.getBoundingClientRect();
+  if (!r.width || !r.height) return 'the badge is not on screen';
+  const meet = a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top;
+  const at = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+  const box = (x) => [x.left, x.top, x.right, x.bottom].map(Math.round).join(',');
+  return { meet, onTop: !!at && (at === b || b.contains(at)), text: b.textContent, where: `message ${box(a)}, badge ${box(r)}` };
+});
+for (const width of [360, 390, 1280]) {
+  const phone = width < 641;
+  test(`a message never covers the "Synthetic data" badge at ${width}px (issue #229)`, async () => {
+    // A role changed under Me.
+    let { context, page, errors } = await openPage(env, { width, height: phone ? 800 : 860, path: '#/me', clock: '2026-11-10T10:00:00Z', touch: phone });
+    await page.waitForSelector('#main #role-select');
+    await page.selectOption('#role-select', 'coo');
+    await page.waitForFunction(() => document.querySelector('#toast.show')?.textContent === 'Role: COO');
+    let seen = await badgeClear(page);
+    assert.equal(seen.text, 'Synthetic data');
+    assert.deepEqual([seen.meet, seen.onTop], [false, true], `the role message: ${seen.where}`);
+    if (process.env.OSPELI_SHOTS && width !== 390) await page.screenshot({ path: `${process.env.OSPELI_SHOTS}/toast-${width}.png` });
+    // The longest messages the app shows, through the same component.
+    for (const msg of LONGEST) {
+      await page.evaluate(async (m) => (await import('./app.js')).toast(m), msg);
+      await page.waitForFunction((m) => document.querySelector('#toast.show')?.textContent === m, msg);
+      seen = await badgeClear(page);
+      assert.deepEqual([seen.meet, seen.onTop], [false, true], `"${msg}": ${seen.where}`);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+    // A first open: the department message says the role was set.
+    ({ context, page, errors } = await openPage(env, { width, height: phone ? 800 : 860, path: '#/', clock: '2026-11-10T10:00:00Z', touch: phone, department: null }));
+    await chooseDepartment(page, 'wards');
+    await page.waitForFunction(() => /Role set to/.test(document.querySelector('#toast.show')?.textContent || ''));
+    seen = await badgeClear(page);
+    assert.deepEqual([seen.meet, seen.onTop], [false, true], `the first-open message: ${seen.where}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
