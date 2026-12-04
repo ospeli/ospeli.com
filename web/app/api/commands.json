@@ -32603,6 +32603,30 @@
             "type": "boolean",
             "description": "False while the period is still running."
           },
+          "mayUndo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "drafted",
+              "checked",
+              null
+            ],
+            "description": "The step ospeli_reporting_report_undo would take back (the latest still standing), or null."
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "step",
+                "at",
+                "byRole"
+              ]
+            },
+            "description": "Every step on this report in order: drafted, checked and undone. A step taken back stays, marked takenBack."
+          },
           "tooFew": {
             "type": "array"
           },
@@ -32775,6 +32799,102 @@
           "siteId": "site-main",
           "period": "last-week"
         }
+      }
+    },
+    {
+      "name": "ospeli_reporting_report_undo",
+      "summary": "Take back the latest step on a flow report, made by mistake: a check (the report goes back to the draft or to not started) or, with no check standing, a draft. Recorded as a new step in the log; the check or draft it takes back stays in the log and in the report's history, nothing is deleted, and the figures are counted again from the event log. Optional short reason, never a name. People only, the same roles that mark a report checked.",
+      "kind": "write",
+      "roles": [
+        "ops-manager",
+        "coo"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "siteId",
+          "period"
+        ],
+        "properties": {
+          "siteId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The site the report is for, for example site-main. The example hospital has site-main, site-north and site-east."
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "this-week",
+              "last-week",
+              "this-month"
+            ],
+            "description": "this-week (Monday to now, site time), last-week (Monday to Monday) or this-month (the 1st to now)."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Optional short reason, at most 200 characters, for example \"checked the wrong week\". Never a person's name or details."
+          },
+          "notAName": {
+            "type": "boolean",
+            "description": "Send true only after the command asked whether the text holds a person's name and it does not. Never use it to keep a real name."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "tookBack",
+          "now"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "reportId": {
+            "type": "string"
+          },
+          "tookBack": {
+            "type": "string",
+            "enum": [
+              "drafted",
+              "checked"
+            ]
+          },
+          "now": {
+            "type": "string",
+            "enum": [
+              "not-started",
+              "drafted",
+              "checked"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "siteId": "site-main",
+          "period": "last-week",
+          "reason": "Marked checked by mistake"
+        },
+        "needs": "A flow report with a draft or a check standing: ospeli_reporting_report_draft (then ospeli_reporting_report_check for a check) makes one, and ospeli_reporting_report_get says which step would be taken back (mayUndo)."
       }
     },
     {

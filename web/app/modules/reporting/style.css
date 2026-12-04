@@ -31,6 +31,9 @@
 .mod-reporting .rp-def { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 0 4px; }
 .mod-reporting dt { font-weight: 800; }
 .mod-reporting dd { margin: 0; }
+.mod-reporting .rp-history { margin: 4px 0 8px; }
+.mod-reporting .rp-history summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
+.mod-reporting .rp-history ol { margin: 4px 0 0; padding-left: 22px; }
 .mod-reporting .rp-other { margin: 0 0 8px; }
 .mod-reporting .rp-other summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
 .mod-reporting .rp-other a { display: inline-flex; align-items: center; min-height: 44px; }

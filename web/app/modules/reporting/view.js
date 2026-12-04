@@ -62,6 +62,12 @@ export async function render(el, ctx) {
     const actions = h('div', { class: 'actions rp-actions' },
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'print', onclick: () => printReport(rep) }, 'Print'),
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'csv', onclick: () => saveCsv(rep) }, 'Export CSV'));
+    // A step made by mistake is taken back by a person: a new step in the log, never a deletion.
+    if (can(ctx.role, 'ospeli_reporting_report_undo') && rep.mayUndo) {
+      actions.append(h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_reporting_report_undo', 'data-test': 'undo',
+        onclick: () => act('ospeli_reporting_report_undo', { siteId: SITE, period: chosen }, rep.mayUndo === 'checked' ? 'Check taken back. It stays in the history.' : 'Draft taken back. It stays in the history.') },
+      rep.mayUndo === 'checked' ? 'Take back the check' : 'Take back the draft'));
+    }
     if (mayCheck && rep.status === 'not-started') actions.append(h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_reporting_report_draft', onclick: () => act('ospeli_reporting_report_draft', { siteId: SITE, period: chosen }, 'Marked as a draft.') }, 'Mark as draft'));
     let checkBox = null;
     if (mayCheck && rep.mayCheck && (rep.status !== 'checked' || rep.changedSinceCheck.length)) {
@@ -80,7 +86,16 @@ export async function render(el, ctx) {
       h('p', { class: 'rp-period-line' }, rep.period.label, h('span', { class: 'meta' }, ` · compared with ${rep.period.before.label}`)),
       rep.synthetic ? h('p', { class: 'meta' }, 'Synthetic example data: Example General Hospital is fictional.') : null,
       h('p', { class: 'meta' }, rep.scope),
-      status, changed, note, msg ? h('p', { class: 'notice rp-msg', role: 'alert' }, msg) : null, actions, checkBox);
+      status, changed, note, historyOf(rep), msg ? h('p', { class: 'notice rp-msg', role: 'alert' }, msg) : null, actions, checkBox);
+  }
+
+  // Every step on the report, a taken-back one too: undo adds a step, it never removes one.
+  function historyOf(rep) {
+    if (!rep.history.some((x) => x.step === 'undone')) return null;
+    const words = { drafted: 'Marked as draft', checked: 'Marked checked', undone: 'Took back' };
+    return h('details', { class: 'rp-history', 'data-test': 'history' }, h('summary', {}, `History: ${rep.history.length} steps`),
+      h('ol', {}, rep.history.map((x) => h('li', {},
+        `${words[x.step]}${x.step === 'undone' ? ` the ${x.tookBack === 'checked' ? 'check' : 'draft'}` : ''} by ${x.byRoleName}, ${fmtTime(x.at)}${x.takenBack ? ' (taken back)' : ''}${x.reason ? `. Reason: ${x.reason}` : ''}.`))));
   }
 
   function guideCard(rep) {

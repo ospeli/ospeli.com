@@ -150,14 +150,28 @@ export function csvOf(report) {
 
 // ---- report status from the log: drafted (a proposal or a person) and checked (people only) ----
 export const reportIdOf = (siteId, periodId) => `report-${siteId}-${periodId}`;
+// Undo is a step of its own (reporting.report-undone): it takes back the latest step still standing
+// (a check, else a draft). Nothing is ever deleted; the status is worked out again from the whole log.
+// history lists every step in order, a taken-back one marked takenBack.
 export function reportStatus(events, reportId) {
-  let drafted = null; let checked = null;
+  const standing = []; const history = [];
   for (const e of events) {
     if (e.subject !== reportId) continue;
-    if (e.type === 'reporting.report-drafted') drafted = { at: e.at, byRole: e.actorRole, values: e.data?.values || {} };
-    else if (e.type === 'reporting.report-checked') checked = { at: e.at, byRole: e.actorRole, values: e.data?.values || {}, note: e.data?.note ?? null };
+    if (e.type === 'reporting.report-drafted') {
+      const s = { step: 'drafted', at: e.at, byRole: e.actorRole, values: e.data?.values || {} };
+      standing.push(s); history.push(s);
+    } else if (e.type === 'reporting.report-checked') {
+      const s = { step: 'checked', at: e.at, byRole: e.actorRole, values: e.data?.values || {}, note: e.data?.note ?? null };
+      standing.push(s); history.push(s);
+    } else if (e.type === 'reporting.report-undone') {
+      const top = standing.pop();
+      if (top) top.takenBack = { at: e.at, byRole: e.actorRole };
+      history.push({ step: 'undone', at: e.at, byRole: e.actorRole, tookBack: e.data?.step ?? top?.step ?? null, reason: e.data?.reason ?? null });
+    }
   }
-  return { drafted, checked, status: checked ? 'checked' : drafted ? 'drafted' : 'not-started' };
+  const last = (step) => { const s = standing.filter((x) => x.step === step).at(-1); if (!s) return null; const { step: _s, takenBack: _t, ...rest } = s; return rest; };
+  const checked = last('checked'); const drafted = last('drafted');
+  return { drafted, checked, status: checked ? 'checked' : drafted ? 'drafted' : 'not-started', mayUndo: standing.at(-1)?.step ?? null, history };
 }
 export const valuesOf = (rows) => Object.fromEntries(rows.map((r) => [r.id, r.value == null ? null : Math.round(r.value * 1000) / 1000]));
 // Measures whose value now differs from the one frozen when the report was checked.

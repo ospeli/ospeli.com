@@ -57,7 +57,9 @@ async function report(core, input) {
     asOf: st.now, synthetic: await isSynthetic(core), reportId, site: { id: site.id, name: siteName(site) }, scope: SCOPE, period,
     measures, status: status.status, drafted: named(status.drafted), checked: named(status.checked),
     changedSinceCheck: status.checked ? changedSince(status.checked.values, measures) : [],
-    mayCheck: !period.partial, tooFew: g.on ? g.suggestions : [], guide: g, signNote: SIGN_NOTE, notFor: NOT_FOR,
+    mayCheck: !period.partial, mayUndo: status.mayUndo,
+    history: status.history.map((x) => ({ step: x.step, at: x.at, byRole: x.byRole, byRoleName: roleById(x.byRole)?.name || x.byRole, ...(x.takenBack ? { takenBack: true } : {}), ...(x.step === 'undone' ? { tookBack: x.tookBack, reason: x.reason } : {}) })),
+    tooFew: g.on ? g.suggestions : [], guide: g, signNote: SIGN_NOTE, notFor: NOT_FOR,
   };
   out.csv = csvOf(out);
   return { out, st, period, measures, reportId, status, site };
@@ -96,6 +98,8 @@ export const COMMANDS = [
       measures: { type: 'array', items: ROW_OUT }, status: { type: 'string', enum: ['not-started', 'drafted', 'checked'] },
       drafted: { type: ['object', 'null'] }, checked: { type: ['object', 'null'], description: 'The role that marked it checked, when, the values frozen then and an optional note (typed text).' },
       changedSinceCheck: { type: 'array', items: { type: 'string' } }, mayCheck: { type: 'boolean', description: 'False while the period is still running.' },
+      mayUndo: { type: ['string', 'null'], enum: ['drafted', 'checked', null], description: 'The step ospeli_reporting_report_undo would take back (the latest still standing), or null.' },
+      history: { type: 'array', items: { type: 'object', required: ['step', 'at', 'byRole'] }, description: 'Every step on this report in order: drafted, checked and undone. A step taken back stays, marked takenBack.' },
       tooFew: { type: 'array' }, guide: { type: 'object' }, csv: { type: 'string' }, signNote: { type: 'string' }, notFor: { type: 'string' } } },
     async run(core, input) { return (await report(core, input)).out; },
     example: { input: { siteId: 'site-main', period: 'last-week' } },
@@ -153,6 +157,33 @@ export const COMMANDS = [
     example: { input: { siteId: 'site-main', period: 'last-week' } },
   },
   {
+    name: 'ospeli_reporting_report_undo',
+    summary: 'Take back the latest step on a flow report, made by mistake: a check (the report goes back to the draft or to not started) or, with no check standing, a draft. Recorded as a new step in the log; the check or draft it takes back stays in the log and in the report\'s history, nothing is deleted, and the figures are counted again from the event log. Optional short reason, never a name. People only, the same roles that mark a report checked.',
+    kind: 'write', roles: SIGN_ROLES, approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['siteId', 'period'], properties: { siteId: SITE, period: PERIOD, reason: { ...NOTE, description: 'Optional short reason, at most 200 characters, for example "checked the wrong week". Never a person\'s name or details.' }, notAName: NOT_A_NAME } },
+    output: { type: 'object', required: ['status', 'tookBack', 'now'], properties: { status: WRITE_STATUS, reportId: { type: 'string' }, tookBack: { type: 'string', enum: ['drafted', 'checked'] }, now: { type: 'string', enum: ['not-started', 'drafted', 'checked'] }, events: EVENT_SEQS } },
+    check: (input) => checkTypedText(input, ['reason']),
+    async precheck(core, input) {
+      const { status } = await report(core, input);
+      if (!status.mayUndo) throw new CommandError('conflict', 'This report has no draft or check to take back.');
+    },
+    async run(core, input, { actor }) {
+      checkTypedText(input, ['reason']);
+      const { period, reportId } = await report(core, input);
+      let step = null;
+      const recs = await core.appendChecked(async (events) => {
+        step = reportStatus(events, reportId).mayUndo;
+        if (!step) throw new CommandError('conflict', 'This report has no draft or check to take back.');
+        return [ev('reporting.report-undone', reportId, actor, core, { siteId: input.siteId, period: period.id, step, ...(input.reason ? { reason: input.reason.trim() } : {}) })];
+      });
+      // The audit entry holds ids only, never the reason.
+      await core.recordAs(actor, 'reporting.report-undone', reportId, { siteId: input.siteId, period: period.id, step, reason: !!input.reason });
+      const now = reportStatus(await core.events(), reportId).status;
+      return { status: 'done', reportId, tookBack: step, now, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { siteId: 'site-main', period: 'last-week', reason: 'Marked checked by mistake' }, needs: 'A flow report with a draft or a check standing: ospeli_reporting_report_draft (then ospeli_reporting_report_check for a check) makes one, and ospeli_reporting_report_get says which step would be taken back (mayUndo).' },
+  },
+  {
     name: 'ospeli_reporting_guide_set',
     summary: `Switch the reporting guide on or off. The guide is one fixed rule: a measure counted from fewer than ${MIN_CASES} cases (example setting, not a standard) is flagged "too few cases to read". With it off every report, export and check works the same. People only.`,
     kind: 'write', roles: SIGN_ROLES, approval: true, agents: false,
@@ -171,5 +202,11 @@ export const COMMANDS = [
   },
 ];
 
-// Every example runs as written on a fresh example hospital; nothing to prepare.
-export async function prepareExample() { return {}; }
+// Every example runs as written on a fresh example hospital, except the undo, which needs a step
+// to take back: a person drafts last week's report and checks it.
+export async function prepareExample(core, command, { run }) {
+  if (command.name !== 'ospeli_reporting_report_undo') return {};
+  await run('ospeli_reporting_report_draft', { siteId: 'site-main', period: 'last-week' }, 'ops-manager');
+  await run('ospeli_reporting_report_check', { siteId: 'site-main', period: 'last-week' }, 'coo');
+  return {};
+}

@@ -152,6 +152,53 @@ test('sign-off: a person drafts and checks a finished period; the figures are fr
   assert.deepEqual(changedSince({ a: 1 }, [{ id: 'a', value: 1 }]), []);
 });
 
+test('undo: a person takes back a check, then a draft, each as a new event; nothing is deleted and the figures are recounted', async () => {
+  const { core, run, advance } = await site();
+  const input = { siteId: 'site-main', period: 'last-week' };
+  await assert.rejects(run('ospeli_reporting_report_undo', input, 'coo'), code('conflict'), 'nothing to take back yet');
+  await run('ospeli_reporting_report_draft', input, 'ops-manager');
+  advance(1);
+  await run('ospeli_reporting_report_check', input, 'coo');
+  const checked = await run('ospeli_reporting_report_get', input, 'coo');
+  const log = async () => (await core.events()).filter((x) => x.type.startsWith('reporting.report-'));
+  const before = await log();
+  advance(1);
+  const u = await run('ospeli_reporting_report_undo', { ...input, reason: 'Checked the wrong week' }, 'coo');
+  out('ospeli_reporting_report_undo', u);
+  assert.deepEqual([u.status, u.tookBack, u.now], ['done', 'checked', 'drafted']);
+  const after = await log();
+  assert.deepEqual(after.slice(0, before.length).map((x) => x.seq), before.map((x) => x.seq), 'the draft and the check stay in the log unchanged');
+  assert.deepEqual(after.slice(before.length).map((x) => [x.type, x.actorRole, x.data.step]), [['reporting.report-undone', 'coo', 'checked']], 'the undo is a new event');
+  const rep = await run('ospeli_reporting_report_get', input, 'ops-manager');
+  assert.deepEqual([rep.status, rep.checked, rep.drafted.byRole, rep.mayUndo], ['drafted', null, 'ops-manager', 'drafted']);
+  assert.deepEqual(rep.measures.map((m) => m.value), checked.measures.map((m) => m.value), 'the figures are recounted from the log and do not move');
+  assert.ok(!rep.csv.includes(',COO,'), 'the CSV no longer says it was checked');
+  assert.equal(rep.history.length, 3, 'the report shows every step, the taken-back check too');
+  // The audit entry holds ids, never the reason.
+  const entry = (await core.auditLog()).filter((a) => a.action === 'reporting.report-undone').at(-1);
+  assert.ok(entry && !JSON.stringify(entry).includes('wrong week'));
+  // It can be checked again, then the draft too can be taken back after the check is.
+  assert.equal((await run('ospeli_reporting_report_check', input, 'coo')).status, 'done');
+  assert.equal((await run('ospeli_reporting_report_undo', input, 'ops-manager')).tookBack, 'checked');
+  assert.equal((await run('ospeli_reporting_report_undo', input, 'ops-manager')).tookBack, 'drafted');
+  assert.equal((await run('ospeli_reporting_report_get', input, 'coo')).status, 'not-started');
+  await assert.rejects(run('ospeli_reporting_report_undo', input, 'coo'), code('conflict'), 'nothing left to take back');
+  // Refusals: a role outside the list, an agent, a reason with a name; nothing saved.
+  await run('ospeli_reporting_report_draft', input, 'ops-manager');
+  const n = await core.eventCount();
+  await assert.rejects(run('ospeli_reporting_report_undo', input, 'ward-nurse'), code('forbidden'));
+  await assert.rejects(run('ospeli_reporting_report_undo', { ...input, reason: 'Done by Dr Smith' }, 'coo'), code('invalid-input'));
+  assert.equal(await core.eventCount(), n);
+  const wards = (await core.listEntities('ward')).map((w) => w.id);
+  await run('ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, 'coo');
+  await run('ospeli_agents_add', { name: 'undo-bot', role: 'coo', wards, days: 30 }, 'coo');
+  const m = await core.eventCount();
+  await assert.rejects(run('ospeli_reporting_report_undo', input, { type: 'agent', role: 'coo', agent: 'undo-bot' }), code('forbidden'), 'people only: an agent cannot even propose it');
+  assert.equal(await core.eventCount(), m);
+  assert.equal((await run('ospeli_proposals_list', {}, 'coo')).proposals.filter((p) => p.command === 'ospeli_reporting_report_undo').length, 0, 'no proposal queued');
+  assert.equal(commandByName('ospeli_reporting_report_undo').agents, false);
+});
+
 test('attack: a note with a name, a phone number or an email is refused and nothing is saved', async () => {
   const { core, run } = await site();
   const n = await core.eventCount();
