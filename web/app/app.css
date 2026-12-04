@@ -965,6 +965,8 @@ html[data-site="connect"] .layout { display: block; }
 /* While something waits: a note that something happened in this wait, beside the clock (#219). It wraps under the clock only when the clock is too wide. */
 .walk-now.has-note, .walk.has-list .walk-now.has-note, .walk-bar .walk-now.has-note { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 10px; }
 .walk-now.has-note .walk-meta { flex-basis: 100%; }
+.walk-state-col { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.walk-noted { font-size: .9375rem; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .btn.walk-note-btn { min-height: 44px; min-width: 44px; padding: 4px 8px; margin-block: -4px; background: var(--surface); border-style: dashed; font-size: .9375rem; white-space: nowrap; }
 /* The last-step line is one short line in the bar (#199): it must not push the list off a small phone. */
 .walk-bar [data-test="walk-all-done"] { margin: 0; line-height: 1.15; }

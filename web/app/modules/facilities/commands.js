@@ -258,7 +258,12 @@ async function overview(core, input, wards = null) {
   const checks = deriveChecks(events);
   const outages = deriveOutages(events);
   // The schedule also reads each on-load generator test as the on-load row's check (scheduleChecks).
-  const status = checkStatus(scheduleChecks(checks), info.targets, { now, offsetMinutes: off });
+  // A check never recorded starts where the measures start (ospeli/ospeli#140): the first check in
+  // this device's log, or with no check at all, the measure's window (the on-load window is then
+  // empty, as its measure says; other checks use this read's window, as generator tests do).
+  const firstLogCheck = checks.length ? checks[0].at : null;
+  const status = checkStatus(scheduleChecks(checks), info.targets, { now, offsetMinutes: off, logStart: firstLogCheck,
+    since: (tg) => (tg.checkKind === 'generator-load-test' ? t : Date.parse(since)) });
   const lastOut = (c) => (c ? { id: c.id, at: c.at, words: checkWords(c), atText: whenText(Date.parse(c.at), off), ...(c.checkKind.startsWith('generator') ? { load: c.load || null } : {}) } : null);
   const rows = status.map((s) => ({
     checkKind: s.checkKind, checkName: scheduleKindName(s.checkKind), targetId: s.targetId, targetName: info.nameOf(s.targetId), everyDays: s.everyDays,

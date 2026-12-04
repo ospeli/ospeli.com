@@ -534,7 +534,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     h('h1', { id: 'wk-h', class: 'sr-only' }, 'Walk in progress'),
     h('p', { class: 'walk-sub', 'data-test': 'walk-sub' }, sub));
   // The state word and the clock, in the pinned bar with the main button.
-  const now = (word, w, left = false, noteBtn = null) => (left
+  // noted: how many times "Note the time" was tapped in this wait. Words beside the button, never on it:
+  // a count on the button read as a status, and a tap on it noted a second call (#259 point 1).
+  const now = (word, w, left = false, noteBtn = null, noted = 0) => (left
     // The visit's last step was the patient leaving (#199 point 2; Domain lead 29 Nov): the clock stands at
     // arrival to leaving. What passes until Finish is in no figure, so it is not shown as waiting.
     ? h('div', { class: 'walk-now is-ready', 'aria-live': 'off', 'data-test': 'walk-left' },
@@ -550,7 +552,10 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, '0:00'),
       h('span', { class: 'walk-meta', 'data-test': 'walk-ready-line' }, data.ready || (/patient/.test(data.follows || '') ? 'Tap when the patient arrives.' : 'Tap the first step when it starts.')))
     : h('div', { class: `walk-now${noteBtn ? ' has-note' : ''}`, 'aria-live': 'off' },
-    h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
+    // The count sits under the state word, so the bar gains no row on a small phone.
+    noteBtn && noted ? h('span', { class: 'walk-state-col' }, h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
+      h('span', { class: 'walk-noted', 'data-test': 'walk-wait-noted', 'aria-live': 'polite' }, `Noted ${noted} ${noted === 1 ? 'time' : 'times'}`))
+      : h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
     h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, fmtClock(shown(w))),
     noteBtn,
     h('span', { class: 'walk-meta' }, h('span', { 'data-test': 'walk-total' }, `Whole walk ${fmtClock(w.ready ? 0 : secsSince(w.clockFrom || w.startedAt))}`), ` · ${w.steps.length} ${w.steps.length === 1 ? 'step' : 'steps'} saved`)));
@@ -785,7 +790,7 @@ export async function renderWalk(box, ctx, againOf = null) {
           ? h('button', { type: 'button', class: 'btn btn-ghost walk-note-btn', 'data-test': 'walk-wait-note', 'data-cmd': 'ospeli_walks_wait_note',
             'aria-label': `Note the time: something happened during this wait, for example a call or a query. The wait carries on.${w.waitNotes ? ` Noted ${w.waitNotes} ${w.waitNotes === 1 ? 'time' : 'times'} so far.` : ''}`,
             onclick: async () => { const out = await tap('ospeli_walks_wait_note'); if (out) { say('Noted. The wait carries on.'); showUndo(); draw(); } } },
-          w.waitNotes ? h('span', { 'data-test': 'walk-wait-noted' }, `Noted: ${w.waitNotes}`) : 'Note the time') : null),
+          'Note the time') : null, w.waitNotes),
         resume ? h('p', { class: 'walk-resume', 'data-test': 'walk-resume' }, `${last.named ? `“${last.name}”` : `Step ${last.n}`} was interrupted. Same step again?`) : null,
         allDone && !ui.confirm ? h('p', { class: 'walk-resume', 'data-test': 'walk-all-done' }, `${last?.moment && (!data.thing || data.thing === 'patient') ? 'The patient has left.' : 'That was the last step.'}${rp ? '' : ' '}${rp ? '' : (w.fromList?.names || w.fromList?.roles) ? 'Finish, then check the names.' : 'Finish to see the map.'}`) : null,
         // A first walk can end with an example step left out (#258): one line names it, so Finish is not
