@@ -110,6 +110,39 @@ async function settle(page, route) {
   // A message fading in or out is part way between two colours, and the contrast check would read
   // that in-between colour. Wait until nothing on the page is moving (at most 4 s).
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'), null, { timeout: 4000 }).catch(() => {});
+  // A short message (the "Role: …" one after a role change, 3.2 s) is still up when most pages are
+  // checked, and its fade-out starts on the page's own timer while axe is reading the page. On a
+  // slow machine that read lands mid-fade and gives a false colour-contrast fault on div.toast
+  // (pipeline, 3 Dec, #/beds at 360 px; ospeli/ospeli#133). So wait until no message is showing
+  // or fading. The message itself is checked at rest in its own test below.
+  await page.waitForFunction(() => {
+    const t = document.querySelector('#toast');
+    return !t || (!t.classList.contains('show') && getComputedStyle(t).opacity === '0' && t.getAnimations().every((a) => a.playState !== 'running'));
+  }, null, { timeout: 15000 });
+}
+
+// The short message at rest (fully shown, not fading) passes axe's checks. The reading counts only
+// if the message stayed fully shown, with the same words, from before axe started until after it
+// finished; otherwise it is read again on a fresh message.
+async function toastAtRestFaults(page) {
+  await page.evaluate(axeSource);
+  for (let i = 0; i < 5; i++) {
+    const msg = await page.evaluate(async (n) => { // the app's own toast(), from the module the page already loaded
+      const { toast } = await import(new URL('app.js', location.href).href);
+      toast(`Test message ${n}`); return `Test message ${n}`;
+    }, i);
+    await page.waitForFunction((m) => {
+      const t = document.querySelector('#toast');
+      return t?.classList.contains('show') && t.textContent === m && getComputedStyle(t).opacity === '1' && t.getAnimations().every((a) => a.playState !== 'running');
+    }, msg, { timeout: 15000 });
+    const faults = await page.evaluate(async () => {
+      const res = await window.axe.run({ include: [['#toast']] }, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] });
+      return res.violations.map((v) => v.id);
+    });
+    const still = await page.evaluate((m) => { const t = document.querySelector('#toast'); return t.classList.contains('show') && t.textContent === m && getComputedStyle(t).opacity === '1'; }, msg);
+    if (still) return faults;
+  }
+  throw new Error('the message never stayed shown for the whole axe read (5 tries)');
 }
 
 const found = {}; // route -> check -> set of faults, over both widths
@@ -139,6 +172,15 @@ test('the checklist can fail: a small button, small text, a wide box and an unla
   assert.ok(got.text.some((f) => /p\.fine/.test(f)), `small text found: ${got.text}`);
   assert.equal(got.sideways.length, 1, 'sideways scroll found');
   if (axeSource) assert.ok(got.axe.some((f) => /^label: input\.nolabel/.test(f)), `unlabelled field found: ${got.axe}`);
+});
+
+test('the short message at rest passes the accessibility check (it is waited out before each page is checked)', async () => {
+  if (!axeSource) return;
+  const { context, page } = await openPage(env, { width: 360, height: 780, path: '#/me', clock: '2026-11-10T10:00:00Z', touch: true });
+  await settle(page, '#/me');
+  const faults = await toastAtRestFaults(page);
+  await context.close();
+  assert.deepEqual(faults, []);
 });
 
 for (const width of WIDTHS) {

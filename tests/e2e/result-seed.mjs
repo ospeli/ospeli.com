@@ -3,6 +3,19 @@
 // The page's clock must be installed (openPage with clock); time is moved between taps.
 
 export const ME = { type: 'human', role: 'ops-manager' };
+// #133: real time between two commands used to be added to the walk, because the page's clock
+// (installed by openPage) keeps running while the next command is sent: on a slow machine a 4 min
+// wait read "4 min 1 s". Each seed now holds the page's clock still from its first command to its
+// last; only fastForward moves it. It is let go again at the end, as the tests expect. Nested seeds
+// (twoWalkMap calls walkIt) hold it once.
+const holding = new WeakMap();
+async function held(page, seed) {
+  const depth = holding.get(page) || 0;
+  if (!depth) await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  holding.set(page, depth + 1);
+  try { return await seed(); } finally { holding.set(page, depth); if (!depth) await page.clock.resume(); }
+}
+
 const run = (page, name, input = {}) => page.evaluate(async ([n, i, me]) => {
   const { runCommand } = await import('./core/commands.js');
   return runCommand(window.ospeli.core, n, i, me);
@@ -14,7 +27,7 @@ export const IMAGING = [['Arrived', 'Patient'], ['Registered', 'Reception'], ['S
 // A walk. steps: { wait, work, name?, role? (first walk), off?: [name, role] (not on the list),
 // again?: list step number (done again), stopAfter?, stood? (interrupted after stopAfter s of
 // work, stood still for stood s, then carried on) }. mapId: walk that map again.
-export async function walkIt(page, steps, { title = 'Outpatient CT', mapId = null, department = 'imaging', leftover = null } = {}) {
+async function walkItSeed(page, steps, { title = 'Outpatient CT', mapId = null, department = 'imaging', leftover = null } = {}) {
   await run(page, 'ospeli_walks_start', { ...(mapId ? { mapId } : { title }), guidanceSeen: true, department });
   for (const s of steps) {
     await page.clock.fastForward(s.wait * 1000);
@@ -49,7 +62,7 @@ export const WALK2 = [
   { wait: 780, work: 840 }, { wait: 300, work: 400, again: 5 }, { wait: 45, work: 30 },
 ];
 
-export async function twoWalkMap(page) {
+async function twoWalkMapSeed(page) {
   await walkIt(page, WALK1);
   await page.clock.fastForward(26 * 3600 * 1000);
   await walkIt(page, WALK2, { mapId: 'map-001' });
@@ -59,7 +72,7 @@ export async function twoWalkMap(page) {
 // A nine-step list walked three times, for the print page.
 export const NINE = [['Arrived', 'Patient'], ['Registered', 'Reception'], ['Safety questions', 'Imaging staff'], ['Changed into gown', 'Patient'], ['Cannula or prep', 'Radiology nurse'],
   ['Scan', 'Imaging staff'], ['Recovery', 'Radiology nurse'], ['Images checked', 'Imaging staff'], ['Left', 'Patient']];
-export async function threeWalkNine(page) {
+async function threeWalkNineSeed(page) {
   await walkIt(page, NINE.map(([name, role], i) => ({ name, role, wait: 60 + 40 * i, work: 120 + 20 * i })), { title: 'Outpatient MRI' });
   await page.clock.fastForward(24 * 3600 * 1000);
   await walkIt(page, NINE.map((_, i) => ({ wait: 90 + 30 * i, work: 100 + 25 * i, ...(i === 4 ? { stopAfter: 50, stood: 120 } : {}) })), { mapId: 'map-001' });
@@ -71,7 +84,7 @@ export async function threeWalkNine(page) {
 
 // A first imaging walk on the department's list: steps 1 to 5 as offered next, "Cannula or prep"
 // done again (picked from the list), the scan after a 2 min 30 s wait, then one step left unnamed.
-export async function redoWalk(page) {
+async function redoWalkSeed(page) {
   const tick = (s) => page.clock.fastForward(s * 1000);
   await run(page, 'ospeli_walks_start', { title: 'Outpatient CT', guidanceSeen: true, department: 'imaging' });
   // "Arrived" (list step 1) is a one-tap moment since 2 Dec 2026 (#199 point 1): the clock starts there, no hands-on, no second tap.
@@ -86,7 +99,7 @@ export async function redoWalk(page) {
 // Crew night 7. Walk 1: the imaging list, "Cannula or prep" interrupted (stood still 5 min), "Report signed"
 // after the visit, the names checked at Finish. Walk 2: the same steps, "Registered" done again
 // for 50 s just before a 10-minute scan, and the walk paused during the wait before "Recovery".
-export async function nightSeven(page) {
+async function nightSevenSeed(page) {
   const tickOf = (p, s) => p.clock.fastForward(s * 1000);
   const step = async (wait, work, input = {}) => { await tickOf(page, wait); await run(page, 'ospeli_walks_step_start', input); await tickOf(page, work); await run(page, 'ospeli_walks_step_done'); };
   // "Arrived" and "Left" (list steps 1 and 8) are one-tap moments since 2 Dec 2026 (#199 point 1): the clock starts at
@@ -125,7 +138,7 @@ export async function nightSeven(page) {
 // Crew night 15. A walk-in visit in the emergency department (fictional site): "Arrived" is one tap
 // 40 s after "Start the walk" (the clock starts there), four steps, then "Left department" one tap
 // after a 3 min 20 s wait. second: a second walk of the same list on the next day.
-export async function edWalks(page, { second = false } = {}) {
+async function edWalksSeed(page, { second = false } = {}) {
   const tick = (s) => page.clock.fastForward(s * 1000);
   const step = async (wait, work, input = {}) => { await tick(wait); await run(page, 'ospeli_walks_step_start', input); await tick(work); await run(page, 'ospeli_walks_step_done'); };
   await run(page, 'ospeli_walks_start', { title: 'Walk-in visit', guidanceSeen: true, department: 'emergency' });
@@ -146,7 +159,7 @@ export async function edWalks(page, { second = false } = {}) {
 
 // Crew night 15, Before and after: three imaging walks on the department's list with "Report signed"
 // after the visit. Walk 2 stopped after the scan (left out of the totals); a change marked after walk 2.
-export async function compareAfterVisit(page) {
+async function compareAfterVisitSeed(page) {
   const tick = (s) => page.clock.fastForward(s * 1000);
   const step = async (wait, work, input = {}) => { await tick(wait); await run(page, 'ospeli_walks_step_start', input); await tick(work); await run(page, 'ospeli_walks_step_done'); };
   // "Arrived" and "Left" (list steps 1 and 8) are one-tap moments since 2 Dec 2026 (#199 point 1): one tap after
@@ -170,3 +183,11 @@ export async function compareAfterVisit(page) {
   await run(page, 'ospeli_maps_change_set', { mapId: 'map-001', afterWalk: 2, expectedRevision: m.revision });
   return 'map-001';
 }
+
+export const walkIt = (page, ...rest) => held(page, () => walkItSeed(page, ...rest));
+export const twoWalkMap = (page, ...rest) => held(page, () => twoWalkMapSeed(page, ...rest));
+export const threeWalkNine = (page, ...rest) => held(page, () => threeWalkNineSeed(page, ...rest));
+export const redoWalk = (page, ...rest) => held(page, () => redoWalkSeed(page, ...rest));
+export const nightSeven = (page, ...rest) => held(page, () => nightSevenSeed(page, ...rest));
+export const edWalks = (page, ...rest) => held(page, () => edWalksSeed(page, ...rest));
+export const compareAfterVisit = (page, ...rest) => held(page, () => compareAfterVisitSeed(page, ...rest));
