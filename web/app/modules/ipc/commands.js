@@ -265,8 +265,11 @@ function decideAsk(st, input, role, actor) {
   if (actor?.type === 'agent' && !input.sourceRule) throw new CommandError('forbidden', `An agent may ask for a round only by naming the guide rule it follows (sourceRule: ${GUIDE_RULES.map((g) => g.id).join(', ')}). A person decides.`);
   if (input.sourceRule) {
     if (!guideOn(st.events)) throw conflict('The guide is off, so no round is asked for from its rules. A person may still ask without a rule.');
-    const fires = ruleAreaNotAudited(st.view, { areas: st.areas, today: st.today, offsetMinutes: st.offsetMinutes }).some((s) => s.areaId === input.areaId && input.audit === 'hand-hygiene');
-    if (input.sourceRule !== 'area-not-audited' || !fires) throw conflict('That guide rule does not suggest a round in this area now (it may have been audited, or a round may be asked for already).');
+    // The rule's condition for this area, checked now (the day of the month only decides when the
+    // guide starts showing it): no hand hygiene round yet this calendar month.
+    const holds = input.sourceRule === 'area-not-audited' && input.audit === 'hand-hygiene'
+      && areasAudited(st.view, { areas: [{ id: input.areaId }], today: st.today, offsetMinutes: st.offsetMinutes }).numerator === 0;
+    if (!holds) throw conflict('That guide rule does not hold for this area now: it already has a hand hygiene round this month (the rule is about hand hygiene rounds only).');
   }
   const open = st.view.asks.find((a) => a.areaId === input.areaId && a.audit === input.audit && !a.answeredBy);
   if (open) throw conflict(`A ${AUDITS[input.audit].toLowerCase()} round is already asked for in this area (${open.id}, ${dateOf(st, open.at)}).`, { existing: open.id });
@@ -340,7 +343,7 @@ export const COMMANDS = [
       done: { type: 'integer', minimum: 0, maximum: MAX_OPPORTUNITIES, description: 'Hand hygiene only: opportunities where hand hygiene was done.' },
       minutes: { type: 'integer', minimum: 1, maximum: 240, description: 'Hand hygiene only: minutes watched.' },
       items: { type: 'object', additionalProperties: false, description: `Environment only: ${ENV_ITEMS.map((i) => `${i.id} (${i.word})`).join('; ')}. Each met, not-met or not-seen.`,
-        properties: Object.fromEntries(ENV_ITEM_IDS.map((i) => [i, { type: 'string', enum: Object.keys(ITEM_RESULTS) }])) },
+        properties: Object.fromEntries(ENV_ITEMS.map((i) => [i.id, { type: 'string', enum: Object.keys(ITEM_RESULTS), description: `${i.word}: met, not-met or not-seen. Leave it out if you did not look.` }])) },
     },
     extraOut: { roundId: { type: 'string' }, score: SCORE_OUT, already: { type: 'boolean', description: 'true: the same round was saved a moment ago (a double tap); nothing new was written.' } },
     wardOf: areaWard, decide: decideRound,
@@ -369,13 +372,13 @@ export const COMMANDS = [
   }),
   writeCommand({
     name: 'ospeli_ipc_round_ask', roles: IPC,
-    summary: `Ask for an audit round in an area, with a reason picked from a list; it shows on that area's audit screen until a round of that kind is recorded there. An agent may only propose it, naming the guide rule it follows (sourceRule), and only while the guide is on and the rule suggests that area; a person accepts or declines. One open ask per area and kind.`,
+    summary: `Ask for an audit round in an area, with a reason picked from a list; it shows on that area's audit screen until a round of that kind is recorded there. An agent may only propose it, naming the guide rule it follows (sourceRule), and only while the guide is on and the rule holds for that area (no hand hygiene round there yet this month); a person accepts or declines. One open ask per area and kind.`,
     required: ['areaId', 'audit', 'reason'],
     properties: { areaId: AREA, audit: AUDIT, reason: { type: 'string', enum: ASK_REASONS, description: `Pick one: ${ASK_REASONS.join(', ')}.` },
       sourceRule: { type: 'string', enum: GUIDE_RULES.map((g) => g.id), description: 'The guide rule this follows. Required for an agent.' } },
     extraOut: { askId: { type: 'string' } },
     target: (input) => ({ id: `${input.areaId}:${input.audit}`, word: 'audit area' }), wardOf: areaWard, decide: decideAsk,
-    example: { input: { areaId: 'ward-a1', audit: 'environment', reason: 'Asked by the infection prevention lead' } },
+    example: { input: { areaId: 'ward-b2', audit: 'hand-hygiene', reason: 'Not audited this month', sourceRule: 'area-not-audited' } },
   }),
   {
     name: 'ospeli_ipc_guide_set',

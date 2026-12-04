@@ -34797,7 +34797,8 @@
                   "met",
                   "not-met",
                   "not-seen"
-                ]
+                ],
+                "description": "Hand-wash sink clear, with soap and paper towels: met, not-met or not-seen. Leave it out if you did not look."
               },
               "hand-rub": {
                 "type": "string",
@@ -34805,7 +34806,8 @@
                   "met",
                   "not-met",
                   "not-seen"
-                ]
+                ],
+                "description": "Alcohol hand rub at the point of care: met, not-met or not-seen. Leave it out if you did not look."
               },
               "gloves-aprons": {
                 "type": "string",
@@ -34813,7 +34815,8 @@
                   "met",
                   "not-met",
                   "not-seen"
-                ]
+                ],
+                "description": "Gloves and aprons stocked: met, not-met or not-seen. Leave it out if you did not look."
               },
               "sharps": {
                 "type": "string",
@@ -34821,7 +34824,8 @@
                   "met",
                   "not-met",
                   "not-seen"
-                ]
+                ],
+                "description": "Sharps bins closed and below the fill line: met, not-met or not-seen. Leave it out if you did not look."
               },
               "waste": {
                 "type": "string",
@@ -34829,7 +34833,8 @@
                   "met",
                   "not-met",
                   "not-seen"
-                ]
+                ],
+                "description": "Waste in the right bags, bins not overfull: met, not-met or not-seen. Leave it out if you did not look."
               },
               "clean-used": {
                 "type": "string",
@@ -34837,7 +34842,8 @@
                   "met",
                   "not-met",
                   "not-seen"
-                ]
+                ],
+                "description": "Clean and used items kept apart: met, not-met or not-seen. Leave it out if you did not look."
               },
               "equipment": {
                 "type": "string",
@@ -34845,7 +34851,8 @@
                   "met",
                   "not-met",
                   "not-seen"
-                ]
+                ],
+                "description": "Shared equipment cleaned and marked clean: met, not-met or not-seen. Leave it out if you did not look."
               },
               "surfaces": {
                 "type": "string",
@@ -34853,7 +34860,8 @@
                   "met",
                   "not-met",
                   "not-seen"
-                ]
+                ],
+                "description": "Floors and surfaces visibly clean: met, not-met or not-seen. Leave it out if you did not look."
               }
             }
           }
@@ -35119,7 +35127,7 @@
     },
     {
       "name": "ospeli_ipc_round_ask",
-      "summary": "Ask for an audit round in an area, with a reason picked from a list; it shows on that area's audit screen until a round of that kind is recorded there. An agent may only propose it, naming the guide rule it follows (sourceRule), and only while the guide is on and the rule suggests that area; a person accepts or declines. One open ask per area and kind.",
+      "summary": "Ask for an audit round in an area, with a reason picked from a list; it shows on that area's audit screen until a round of that kind is recorded there. An agent may only propose it, naming the guide rule it follows (sourceRule), and only while the guide is on and the rule holds for that area (no hand hygiene round there yet this month); a person accepts or declines. One open ask per area and kind.",
       "kind": "write",
       "roles": [
         "ipc-nurse",
@@ -35202,9 +35210,10 @@
       },
       "example": {
         "input": {
-          "areaId": "ward-a1",
-          "audit": "environment",
-          "reason": "Asked by the infection prevention lead"
+          "areaId": "ward-b2",
+          "audit": "hand-hygiene",
+          "reason": "Not audited this month",
+          "sourceRule": "area-not-audited"
         }
       }
     },
