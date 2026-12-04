@@ -564,7 +564,7 @@ export async function render(el, ctx) {
         h('p', { class: 'meta' }, 'Fixed rules, not AI. They suggest; you decide. Nothing changes until a person acts.'),
         g.suggestions.length ? h('ul', { class: 'dx-sugg' }, g.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-test': 'suggestion', ...(s.sourceId ? { 'data-source': s.sourceId } : {}) },
           h('p', {}, h('b', {}, s.text)), h('p', { class: 'meta' }, s.why),
-          h('details', { class: 'dx-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis))))) : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+          h('details', { class: 'dx-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis))))) : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now: no rule in this guide needs a step.'),
       ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. The lists, the equipment status and the measures work the same.'),
       mayGuide ? null : h('p', { class: 'meta' }, 'The diagnostics manager can switch the guide on or off.'));
   }

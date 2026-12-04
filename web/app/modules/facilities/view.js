@@ -363,7 +363,7 @@ export async function render(el, ctx) {
         g.suggestions.length ? h('ul', { class: 'fac-sugg' }, g.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-test': 'suggestion' },
           h('p', {}, h('b', {}, s.text)), h('p', { class: 'meta' }, s.why),
           s.rule === 'repeat-faults' ? h('a', { href: '#/engineering', class: 'fac-a' }, 'See the work orders on the Engineering page') : null,
-          h('details', { class: 'fac-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis))))) : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+          h('details', { class: 'fac-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis))))) : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now: no rule in this guide needs a step.'),
       ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. The log, the checks and the measures work the same.'),
       mayGuide ? null : h('p', { class: 'meta' }, 'The facilities manager can switch the guide on or off.'));
   }
