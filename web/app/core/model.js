@@ -54,7 +54,7 @@ export const ROLES = [
   { id: 'finance-officer', name: 'Finance officer', home: 'finance', startsOnHome: true },
   // D1 Finance and budgets: a ward or department manager who holds a budget. Reads the lines, records spend
   // and commitments outside pay; never sets a budget.
-  { id: 'budget-holder', name: 'Budget holder (ward or department manager)', home: 'finance', startsOnHome: true },
+  { id: 'budget-holder', name: 'Budget holder', home: 'finance', startsOnHome: true },
 ];
 
 export const roleById = (id) => ROLES.find((r) => r.id === id) || null;
