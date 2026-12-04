@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Core, checkProposalWhy, proposalWhy, PROPOSAL_REASON_MAX } from '../../web/app/core/core.js';
+import { Core, checkProposalWhy, proposalWhy, PROPOSAL_REASON_MAX, NO_REASON } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { loadSyntheticHospital } from '../../web/app/core/generator.js';
 import { runCommand, commandByName, describeCommand, CommandError } from '../../web/app/core/commands.js';
@@ -123,14 +123,15 @@ test('#81: a write without a reason is still queued in this release, and says so
   const { core, pair } = await setup();
   const out = await runCommand(core, 'ospeli_beds_allocate', pair, agent());
   assert.equal(out.status, 'proposed');
-  assert.equal(out.proposal.why, null);
+  assert.equal('why' in out.proposal, false, 'nothing is stored for a reason not sent');
   assert.equal((await core.auditLog()).find((e) => e.action === 'agent.proposed').detail.reasonGiven, false);
-  assert.equal(proposalWhy(out.proposal).why, 'No reason given by the agent');
+  assert.equal(proposalWhy(out.proposal).why, NO_REASON);
+  assert.match(NO_REASON, /^No reason given \(older proposal/);
   // The rule a later release switches on: refused, saying what to send.
   assert.throws(() => checkProposalWhy({}, { required: true }), invalid(/needs a reason.*"reason": "Bed has been free longest"/));
 });
 
-test('#81: an older proposal without why or source still loads, lists, decides and shows "No reason given (older proposal)"', async () => {
+test('#81: an older proposal without why or source still loads, lists, decides and shows "No reason given (older proposal…)"', async () => {
   const { core, pair } = await setup();
   const out = await runCommand(core, 'ospeli_beds_allocate', pair, agent(), { reason: WHY, source: RULE });
   // As stored before #81: no why, no source.
@@ -139,7 +140,8 @@ test('#81: an older proposal without why or source still loads, lists, decides a
   assert.equal(list.proposals.length, 1);
   assert.equal('why' in list.proposals[0], false);
   assert.deepEqual(validate(commandByName('ospeli_proposals_list').output, list, 'output'), []);
-  assert.deepEqual(proposalWhy(list.proposals[0]), { why: 'No reason given (older proposal)', from: null });
+  assert.deepEqual(proposalWhy(list.proposals[0]), { why: NO_REASON, from: null });
+  assert.match(proposalWhy(list.proposals[0]).why, /^No reason given \(older proposal/);
   const done = await runCommand(core, 'ospeli_proposals_accept', { id: out.proposal.id }, human('bed-manager'));
   assert.equal(done.status, 'accepted');
   assert.equal('source' in (await core.auditLog()).at(-1).detail, false);

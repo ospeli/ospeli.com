@@ -132,12 +132,12 @@ export function checkProposalWhy({ reason, source, notAName } = {}, { required =
 }
 
 // Why the agent asks and what made the proposal (#81), in plain words for the proposals card and
-// the server console. A proposal sent without a reason (why: null), or queued before reasons were
-// kept (no why at all), says so instead of showing nothing.
+// the server console. A proposal with no reason (queued before reasons were kept, or sent without
+// one while a reason is optional) says so instead of showing nothing.
+export const NO_REASON = 'No reason given (older proposal, or the agent sent none)';
 const KIND_WORDS = { rule: 'rule', model: 'model', script: 'script', 'person-forwarded': 'a person\'s request, passed on by the agent' };
 export function proposalWhy(p) {
-  const why = typeof p?.why === 'string' && p.why.trim() ? `Why: ${p.why.trim()}`
-    : p && 'why' in p ? 'No reason given by the agent' : 'No reason given (older proposal)';
+  const why = typeof p?.why === 'string' && p.why.trim() ? `Why: ${p.why.trim()}` : NO_REASON;
   const s = p?.source && typeof p.source === 'object' ? p.source : null;
   if (!s || !KIND_WORDS[s.kind]) return { why, from: null };
   const name = s.kind === 'rule' ? s.ruleId : s.kind === 'model' ? s.model : s.agentName;
@@ -420,8 +420,8 @@ export class Core {
       const { why: _w, source: _s, ...rest } = extra;
       const proposal = {
         id: `prop-${String(list.length + 1).padStart(4, '0')}`, command, input, agent: actor.agent, role: actor.role,
-        // why: null says this agent sent no reason; an older proposal has no why at all (#81).
-        at: this.now(), status: 'pending', ...rest, why: given.why ?? null, ...(given.source ? { source: given.source } : {}),
+        // Only what was sent is kept: a proposal without a reason has no why, like an older one (#81).
+        at: this.now(), status: 'pending', ...rest, ...given,
       };
       await this.setMeta('agent-proposals', [...list, proposal]);
       await this._audit(actor, 'agent.proposed', proposal.id, { command, input, reasonGiven: !!given.why, ...(given.source ? { source: given.source } : {}) });

@@ -557,7 +557,7 @@ const PROPOSAL = {
     id: ID, command: { type: 'string' }, input: { type: 'object' }, agent: { type: 'string' }, role: ID, at: TIME,
     status: { type: 'string', enum: ['pending', 'accepting', 'accepted', 'declined', 'expired'] },
     wardId: { type: ['string', 'null'] }, seenState: { type: ['string', 'null'] }, seenSeq: { type: ['integer', 'null'], description: 'For a stock count: the newest stock event when the agent proposed it. On accept, a count of stock that moved since is refused as out of date.' },
-    why: { type: ['string', 'null'], description: 'The agent\'s reason for proposing it, as it sent it in "reason" (#81). null when the agent sent none; missing on proposals queued before reasons were kept. The card then says "No reason given".' },
+    why: { type: 'string', description: 'The agent\'s reason for proposing it, as it sent it in "reason" (#81). Missing when the agent sent none, and on proposals queued before reasons were kept: the card then says "No reason given".' },
     source: { type: 'object', description: 'What produced the proposal, as the agent said: { kind: rule | model | script | person-forwarded, ruleId?, model?, version?, agentName? }. Missing when not sent.' },
     decidedAt: TIME, decidedByRole: ID, reason: { type: ['string', 'null'], description: 'The person\'s reason for declining, or why the proposal expired. The agent\'s own reason is in why.' }, events: { type: 'array', items: { type: 'integer' } },
     canDecide: { type: 'boolean', description: 'Whether the caller\'s role may accept or decline it.' },
