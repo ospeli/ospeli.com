@@ -314,8 +314,9 @@ test('an export from an unknown version, or with an unknown document event, does
   const { core, time } = await busySite();
   const file = JSON.parse(JSON.stringify(await core.exportData()));
   const other = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(time.now) });
-  await assert.rejects(other.importData({ ...file, version: 2 }, 'coo'), /unsupported export version/);
-  await assert.rejects(other.importData({ ...file, version: '1' }, 'coo'), /unsupported export version/);
+  // Main's upgrade path (#226) words these refusals plainly: a newer file says to update Ospeli.
+  await assert.rejects(other.importData({ ...file, version: 2 }, 'coo'), /import refused: This file was made by a newer version of Ospeli/);
+  await assert.rejects(other.importData({ ...file, version: '1' }, 'coo'), /import refused: This file has no export version this app can read/);
   assert.equal((await other.events()).length, 0, 'a refused file changes nothing');
   // Event types the register does not know (a later build's) are skipped by the replay.
   const evs = [...(await docEvents(core)), e('document.deleted', 'doc-00001', {}, 400), e('document.approved-v2', 'doc-00002', { version: 1 }, 401),
