@@ -81,7 +81,8 @@ function todayScreen(ctx) {
   const box = h('div', { class: 'th-today' });
   const ui = { theatre: remembered(), lock: new Map(), cancelFor: null, cancelReason: null };
   const mayStamp = can(ctx.role, 'ospeli_slots_step');
-  const mayUndo = can(ctx.role, 'ospeli_slots_step_correct');
+  // Undo goes through the shared undo for the step: an appointment step or a patient code stage.
+  const mayUndo = can(ctx.role, 'ospeli_slots_step_correct') && can(ctx.role, 'ospeli_codes_stage_correct');
   // The shared cancel also lets the step roles record "left before being seen"; a theatre case is cancelled by the roles that book it.
   const mayCancel = can(ctx.role, 'ospeli_slots_cancel') && SESSION_TYPES[0].bookRoles.includes(ctx.role);
   const mayLate = can(ctx.role, 'ospeli_theatres_late_start_record');
@@ -136,15 +137,16 @@ function todayScreen(ctx) {
   function caseRow(c, current) {
     const t = c.times;
     const stamps = [['Sent for', t.sentFor], ['Arrived', t.arrived], ['In theatre', t.inTheatre], ['Out', t.outOfTheatre], ['Left recovery', t.recoveryLeft]].filter(([, v]) => v);
-    return h('li', { class: `th-case st-${c.stage || 'listed'}${current ? ' is-current' : ''}`, 'data-appointment': c.appointmentId, 'data-test': current ? 'current-case' : 'case' },
+    return h('li', { class: `th-case st-${c.stage || 'listed'}${current ? ' is-current' : ''}`, 'data-appointment': c.appointmentId, 'data-test': current ? 'current-case' : 'case', 'data-done': String(c.state === 'finished') },
       h('div', { class: 'th-case-text' },
         h('p', { class: 'th-who' }, h('b', {}, `${c.order}. ${c.label}`), h('span', { class: 'th-st' }, c.cancelled ? `Cancelled ${c.cancelled.clock}${c.cancelled.onTheDay ? ' (on the day)' : ''}: ${c.cancelled.reason}` : c.stageWord)),
         stamps.length ? h('p', { class: 'meta th-times' }, stamps.map(([w, v]) => `${w} ${v}`).join(' · ')) : null),
       mayStamp && (c.next || c.undo) ? h('div', { class: 'th-case-act' },
         c.next ? stampButton(c, c.next, current) : null,
         c.skipTo ? stampButton(c, c.skipTo, false, 'stamp-skip') : null,
-        mayUndo && c.undo ? h('button', { class: 'btn btn-ghost btn-small th-undo', type: 'button', 'data-cmd': 'ospeli_slots_step_correct', 'data-test': 'undo', disabled: offline(),
+        mayUndo && c.undo ? h('button', { class: 'btn btn-ghost btn-small th-undo', type: 'button', 'data-cmd': c.undo.command, 'data-test': 'undo', disabled: offline(),
           onclick: (e) => { e.currentTarget.disabled = true; act(c.undo.command, c.undo.input, `${c.label}: "${c.undo.word}" undone`); } }, `Undo "${c.undo.word}"`) : null) : null,
+      mayStamp && c.fixBy ? h('p', { class: 'meta th-fix', 'data-test': 'fix-by' }, c.fixBy) : null,
       current || c.mayRecordChecklist ? checklist(c) : null,
       cancelBox(c));
   }
@@ -164,6 +166,23 @@ function todayScreen(ctx) {
     }
     return kids;
   }
+  // The current case first, with its one big button on the first screen; then the cases still to come;
+  // finished cases folded into one line (opened with one tap, for "Left recovery" and the checklist);
+  // cancelled cases last.
+  function caseRows(l, current) {
+    if (!l.cases.length) return [];
+    // A case finished a moment ago stays in view while its Undo is offered to everyone.
+    const done = l.cases.filter((c) => c !== current && c.state === 'finished' && !c.undo?.recent);
+    const cancelled = l.cases.filter((c) => c !== current && c.cancelled);
+    const toCome = l.cases.filter((c) => c !== current && !done.includes(c) && !cancelled.includes(c));
+    const recovering = done.filter((c) => c.next).length;
+    const ol = (cs) => h('ol', { class: 'th-cases' }, cs.map((c) => caseRow(c, c === current)));
+    return [
+      current || toCome.length ? ol([...(current ? [current] : []), ...toCome]) : null,
+      done.length ? detailsBox(`Done: ${done.length} case${done.length === 1 ? '' : 's'}${recovering ? ` (${recovering} not yet out of recovery)` : ''}`, 'done-cases', `done:${l.sessionId}`, ol(done)) : null,
+      cancelled.length ? ol(cancelled) : null,
+    ];
+  }
   function draw() {
     if (!data) return;
     const lists = data.lists.filter((l) => l.theatre === ui.theatre);
@@ -175,13 +194,14 @@ function todayScreen(ctx) {
       offline() ? h('p', { class: 'card notice th-offline', role: 'status' }, data.offlineNote) : null,
       mayStamp ? null : h('p', { class: 'th-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the lists. Stamps are for: ${roleNames('ospeli_slots_step')}.`),
       lists.length ? null : h('p', { class: 'card th-empty', 'data-test': 'no-list' }, 'No list in this theatre today.'),
-      lists.map((l) => {
-        const current = l.cases.find((c) => c.next && ['called', 'arrived'].includes(c.state)) || l.cases.find((c) => c.next && c.state === 'booked');
+      // A list with a case to stamp now comes first; a list with nothing left to stamp moves below it.
+      lists.map((l) => ({ l, current: l.cases.find((c) => c.next && ['called', 'arrived'].includes(c.state)) || l.cases.find((c) => c.next && c.state === 'booked') }))
+        .sort((x, y) => Number(!x.current) - Number(!y.current)).map(({ l, current }) => {
         return h('section', { class: `card th-list${l.state === 'cancelled' ? ' is-given' : ''}`, 'data-session': l.sessionId, 'data-test': 'list' },
           h('h2', {}, `${l.serviceWord}`, h('span', { class: 'th-when' }, ` ${l.start} to ${l.end}`)),
           h('p', { class: 'meta' }, `${l.theatreName} · ${l.stateName} · ${l.counts.done} of ${l.counts.cases - l.counts.cancelled} done`),
           startLine(l),
-          l.cases.length ? h('ol', { class: 'th-cases' }, l.cases.map((c) => caseRow(c, c === current))) : null);
+          ...caseRows(l, current));
       }),
       data.guide.on && data.guide.suggestions.length && mayLate ? h('section', { class: 'card th-guide', 'data-test': 'guide' }, h('h2', {}, 'Guide'),
         h('ul', {}, data.guide.suggestions.map((g) => h('li', {}, g.text, h('span', { class: 'meta' }, ` ${g.basis}`))))) : null,

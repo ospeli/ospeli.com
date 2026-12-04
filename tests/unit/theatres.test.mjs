@@ -321,3 +321,69 @@ test('the synthetic history: lists, cases and times replay through the shared ob
   assert.equal(t.lists.length, 8, 'four theatres, morning and afternoon');
   out('ospeli_theatres_review', await runCommand(core, 'ospeli_theatres_review', {}, human('theatre-manager')));
 });
+
+// Critic, 4 Dec (#263) blocking 3: every stamp can be undone, so a mis-tap on the wrong case does not
+// stay wrong for good in utilisation and turnaround. Each of the five stamps, undone through a shared
+// people-only command; the case goes back one step; the measures are worked out again; nothing erased.
+test('Undo for every stamp: sent for, arrived, in theatre, out of theatre and left recovery each go back one step; people only; both stay in the log', async () => {
+  const { core, run, today, advance } = await site();
+  const order = ['sent-for', 'arrived', 'called', 'finished', 'recovery-left'];
+  const before = { 'sent-for': 'Listed', arrived: 'Patient sent for', called: 'Patient arrived', finished: 'In theatre', 'recovery-left': 'Out of theatre' };
+  for (const step of order) {
+    let c = (await today()).cases[0];
+    assert.equal(c.next.step, step);
+    await tap(run, c.next);
+    c = (await today()).cases[0];
+    assert.ok(c.undo, `"${step}" offers Undo straight after the tap`);
+    assert.equal(c.undo.step, step);
+    out('ospeli_theatres_today', await run('ospeli_theatres_today', {}, 'theatre-nurse'));
+    // People only: an agent is refused, not turned into a proposal.
+    await assert.rejects(run(c.undo.command, c.undo.input, { type: 'agent', role: 'theatre-nurse', agentId: 'agent-x' }), (e) => e instanceof CommandError, `an agent cannot undo "${step}"`);
+    // A role outside the theatre cannot undo.
+    await assert.rejects(run(c.undo.command, c.undo.input, 'ward-nurse'), code('forbidden'));
+    await run(c.undo.command, c.undo.input, 'theatre-nurse');
+    // A fast second tap on Undo writes nothing.
+    const n = await core.eventCount();
+    await run(c.undo.command, c.undo.input, 'theatre-nurse').catch(() => null);
+    assert.equal(await core.eventCount(), n, `"${step}": a second Undo writes nothing`);
+    c = (await today()).cases[0];
+    assert.equal(c.stageWord, before[step], `undo "${step}" goes back one step`);
+    assert.equal(c.next.step, step, `"${step}" can be stamped again`);
+    await tap(run, c.next); // stamp it again, properly
+    advance(5);
+  }
+  assert.equal((await core.events({ type: 'appointment.finished' })).length, 2, 'the wrong "Out of theatre" stays in the log');
+  assert.equal((await core.events({ type: 'code.stage-undone' })).length, 2, 'both code stage undos are in the log');
+});
+
+test('Undo "Out of theatre" takes the wrong time out of utilisation and turnaround; Undo is refused once it is no longer the last stamp', async () => {
+  const { run, today, advance, sessionId } = await site();
+  let c = (await today()).cases[0];
+  await tap(run, c.skipTo); c = (await today()).cases[0]; await tap(run, c.next); // in theatre
+  advance(30);
+  c = (await today()).cases[0]; await tap(run, c.next); // out of theatre (a slip: meant for another case)
+  let l = await today();
+  assert.equal(l.counts.done, 1);
+  c = l.cases[0];
+  await run(c.undo.command, c.undo.input, 'theatre-nurse');
+  l = await today();
+  assert.deepEqual([l.counts.done, l.counts.inTheatre, l.cases[0].times.outOfTheatre], [0, 1, null], 'back in theatre, no out time');
+  // Once the next stamp is on, the earlier one cannot be undone by itself.
+  c = l.cases[0]; await tap(run, c.next); c = (await today()).cases[0]; await tap(run, c.next); // out, then left recovery
+  await assert.rejects(run('ospeli_slots_step_correct', { appointmentId: c.appointmentId, undo: 'finished' }, 'theatre-nurse'), code('conflict'));
+  assert.ok(sessionId);
+});
+
+test('After the 2 minutes, the theatre nurse no longer sees Undo but the theatre coordinator still does, until the list is finished', async () => {
+  const { run, today, advance } = await site();
+  let c = (await today()).cases[0];
+  await tap(run, c.skipTo); c = (await today()).cases[0]; await tap(run, c.next);
+  c = (await today()).cases[0]; await tap(run, c.next); // out of theatre
+  advance(10);
+  assert.equal((await today('theatre-nurse')).cases[0].undo, null, 'the nurse: gone after 2 minutes');
+  assert.ok((await today('theatre-nurse')).cases[0].fixBy, 'the nurse is told who can still put it right');
+  const co = (await today('theatre-coordinator')).cases[0];
+  assert.equal(co.undo?.step, 'finished', 'the coordinator can still undo it');
+  await run(co.undo.command, co.undo.input, 'theatre-coordinator');
+  assert.equal((await today()).cases[0].state, 'called');
+});

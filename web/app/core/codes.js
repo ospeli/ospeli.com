@@ -43,7 +43,7 @@ export const ERROR_REASON = 'Opened in error';
 export const LINK_RELATIONS = { 'moves-with': 'Moves with' };
 export const MAX_LINKS = 8;
 export const CODE_PLACE_TYPES = ['site', 'building', 'department', 'ward', 'bed'];
-export const CODE_EVENT_TYPES = ['code.opened', 'code.stage', 'code.due-set', 'code.linked', 'code.closed'];
+export const CODE_EVENT_TYPES = ['code.opened', 'code.stage', 'code.stage-undone', 'code.due-set', 'code.linked', 'code.closed'];
 // The bed board's events that are stages of a stay, read for an enc-… code and never written here.
 export const BED_STAGES = {
   'ae.decision-to-admit': 'Decision to admit',
@@ -116,6 +116,7 @@ export function codeCatalogue(packs = [], roleIds = []) {
         stages.set(s.id, { id: s.id, word: s.word, after: [...s.after], roles: s.roles ? [...s.roles] : null });
       }
       for (const s of stages.values()) for (const a of s.after) if (!stages.has(a)) bad(`stage ${s.id}: after names ${a}, which is not a stage of this kind`);
+      if (k.undoStages != null && typeof k.undoStages !== 'boolean') bad('undoStages must be true or false');
       if (k.openStage != null) {
         const first = stages.get(k.openStage);
         if (!first) bad(`openStage ${k.openStage} is not a stage of this kind`);
@@ -124,7 +125,7 @@ export function codeCatalogue(packs = [], roleIds = []) {
       kinds.set(k.id, {
         id: k.id, word: k.word, module: p.id, services: Object.fromEntries(services), sources: [...k.sources], placeTypes: [...k.placeTypes],
         openRoles: [...k.openRoles], stageRoles: [...k.stageRoles], closeRoles: [...k.closeRoles], dueBy: k.dueBy === true, dueRoles: k.dueBy ? [...k.dueRoles] : [],
-        stages, openStage: k.openStage ?? null, links: k.links === true,
+        stages, openStage: k.openStage ?? null, links: k.links === true, undoStages: k.undoStages === true,
       });
     }
   }
@@ -181,7 +182,7 @@ export function deriveCodes(events, { packs = [], catalogue = null } = {}) {
         if (typeof d.kind !== 'string' || !KIND_ID.test(d.kind)) break;
         codes.set(e.subject, {
           code: e.subject, kind: d.kind, service: serviceOf(kinds.get(d.kind), d.service), placeId: plainId(d.placeId), source: CODE_SOURCES[d.source] ? d.source : null, state: 'open',
-          openedAt: e.at, openedByRole: e.actorRole, stage: null, stageAt: null, stages: [], dueBy: null, dueSetAt: null, links: [], closedAt: null, closeReason: null,
+          openedAt: e.at, openedByRole: e.actorRole, stage: null, stageAt: null, stages: [], dueBy: null, dueSetAt: null, links: [], corrections: [], closedAt: null, closeReason: null,
         });
         break;
       }
@@ -194,6 +195,18 @@ export function deriveCodes(events, { packs = [], catalogue = null } = {}) {
         c.stages.push({ stage: d.stage, at: e.at, placeId: plainId(d.placeId), appointmentId: plainId(d.appointmentId), byRole: e.actorRole });
         Object.assign(c, { stage: d.stage, stageAt: e.at });
         if (plainId(d.placeId)) c.placeId = d.placeId;
+        break;
+      }
+      // A stage marked by mistake, undone by a person (a kind set up with undoStages): the code goes back
+      // to the stage before. The wrong stage is kept in corrections, never erased from the log.
+      case 'code.stage-undone': {
+        const c = open(e.subject);
+        const kind = c && kinds.get(c.kind);
+        if (!c || !kind?.undoStages || c.stage !== d.stage || d.stage === kind.openStage || c.stages.length < 1) break;
+        const wrong = c.stages.pop();
+        const prev = c.stages.at(-1) || null;
+        c.corrections.push({ undo: wrong.stage, stepAt: wrong.at, at: e.at, byRole: e.actorRole });
+        Object.assign(c, { stage: prev?.stage ?? null, stageAt: prev?.at ?? null });
         break;
       }
       case 'code.due-set': { const c = open(e.subject); if (c && (d.dueBy === null || validDate(d.dueBy))) Object.assign(c, { dueBy: d.dueBy, dueSetAt: e.at }); break; }

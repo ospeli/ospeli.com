@@ -166,3 +166,73 @@ test('a role with no rights sees the lists and no action button; the nurse sees 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// Critic, 4 Dec (#263) blocking 1: a coordinator on a phone reaches the module from Journey, in two taps.
+test('Journey: "theatre" in search finds Operating rooms; Journey, then the chip, opens it (390 px, Whole hospital)', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, department: 'whole-hospital' });
+  await page.locator('#dock [data-dock="journey"]').tap();
+  await page.waitForSelector('#main .journey');
+  await page.fill('[data-test="journey-search"]', 'theatre');
+  assert.equal(await page.locator('[data-test="journey-none"]').isVisible(), false, 'not "No page matches"');
+  const chip = page.locator('#main .journey a[data-module="theatres"]:visible');
+  assert.equal(await chip.count(), 1, 'one chip for the module');
+  assert.ok((await chip.evaluate((e) => e.getBoundingClientRect().height)) >= 44);
+  await chip.tap();
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/theatres');
+  await page.waitForSelector('.th');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Critic, 4 Dec (#263) blocking 2: the current case's main button is on the first screen at 390 x 844,
+// even with finished cases on the list; finished cases fold into one line.
+test('390 x 844: the current case comes first and its main button is on the first screen; finished cases fold into one line', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/theatres' });
+  await asRole(page, 'theatre-coordinator');
+  for (const th of ['theatre-1', 'theatre-2', 'theatre-3', 'theatre-4']) {
+    await page.locator(`[data-theatre="${th}"]`).tap();
+    await page.waitForSelector(`[data-theatre="${th}"][aria-pressed="true"]`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const main = page.locator('[data-test="current-case"] [data-test="stamp"].th-main').first();
+    if (!(await main.count())) continue;
+    const b = await main.boundingBox();
+    assert.ok(b.y >= 0 && b.y + b.height <= 844, `${th}: the main button is on the first screen (top ${Math.round(b.y)} px, bottom ${Math.round(b.y + b.height)} px)`);
+    // No finished case sits above the current one.
+    const above = await page.evaluate(() => {
+      const cur = document.querySelector('[data-test="current-case"]');
+      return [...document.querySelectorAll('.th-case[data-test="case"]')].filter((x) => x.compareDocumentPosition(cur) & Node.DOCUMENT_POSITION_FOLLOWING && x.closest('.th-list') === cur.closest('.th-list') && x.dataset.done === 'true').length;
+    });
+    assert.equal(above, 0, `${th}: no finished case above the current one`);
+  }
+  // Theatre 2 has finished cases: they are one closed line, opened with one tap.
+  await page.locator('[data-theatre="theatre-2"]').tap();
+  const done = page.locator('[data-test="done-cases"]').first();
+  assert.equal(await done.count(), 1, 'finished cases are folded');
+  assert.equal(await done.evaluate((d) => d.open), false);
+  assert.match(await done.locator('summary').textContent(), /^Done: \d+ case/);
+  assert.deepEqual(await phoneProblems(page), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Critic, 4 Dec (#263) blocking 3: Undo "Out of theatre" on the phone.
+test('390 px: "Out of theatre" tapped by mistake is undone with one tap; both stay in the log', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/theatres' });
+  await asRole(page, 'theatre-nurse');
+  const t = await run(page, 'ospeli_theatres_today', {}, 'theatre-nurse');
+  const list = t.lists.find((l) => l.cases.some((c) => c.next?.step === 'finished'));
+  assert.ok(list, 'a patient is in theatre now');
+  const c = list.cases.find((x) => x.next?.step === 'finished');
+  await page.locator(`[data-theatre="${list.theatre}"]`).tap();
+  const row = page.locator(`[data-appointment="${c.appointmentId}"]`);
+  await row.locator('[data-step="finished"]').tap();
+  const undo = page.locator(`[data-appointment="${c.appointmentId}"] [data-test="undo"]`);
+  await undo.waitFor();
+  assert.equal(await undo.getAttribute('data-cmd'), 'ospeli_slots_step_correct');
+  assert.match(await undo.textContent(), /Undo "Out of theatre"/);
+  await undo.tap();
+  await page.waitForFunction((a) => document.querySelector(`[data-appointment="${a}"] [data-step="finished"]`), c.appointmentId);
+  assert.deepEqual((await events(page, c.appointmentId)).slice(-2), [['appointment.finished', 'theatre-nurse'], ['appointment.step-undone', 'theatre-nurse']]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

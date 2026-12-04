@@ -21076,7 +21076,7 @@
     },
     {
       "name": "ospeli_slots_step_correct",
-      "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
+      "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"finished\": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: \"out of theatre\" tapped on the wrong case; a clinic visit stays final). Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
       "kind": "write",
       "roles": [
         "clinic-receptionist",
@@ -21107,9 +21107,10 @@
             "enum": [
               "arrived",
               "called",
+              "finished",
               "no-show"
             ],
-            "description": "The step to undo, which must be the state the appointment is in now: arrived, called or no-show."
+            "description": "The step to undo, which must be the state the appointment is in now: arrived, called, finished (only where the type of session allows it) or no-show."
           },
           "reason": {
             "type": "string",
@@ -22571,6 +22572,120 @@
           "stage": "theatre.sent-for"
         },
         "needs": "An open patient code. pc-00001 is an example id: ospeli_codes_list lists the open codes, and ospeli_codes_open makes one. For this example it must be at a stage that \"Patient sent for\" may follow."
+      }
+    },
+    {
+      "name": "ospeli_codes_stage_correct",
+      "summary": "Undo the latest stage of a patient code, marked by mistake (the wrong patient, a slip of the finger): the code goes back to the stage before. Only for a kind of episode set up to allow it, only the latest stage, never the stage it opened at. Nothing is erased: the wrong stage and the undo both stay in the log with the time and the role, and every figure is worked out again. The same undo sent twice answers done. People only.",
+      "kind": "write",
+      "roles": [
+        "theatre-nurse",
+        "theatre-coordinator"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "undo"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "undo": {
+            "type": "string",
+            "enum": [
+              "theatre.sent-for",
+              "theatre.recovery-left"
+            ],
+            "description": "The stage to undo, which must be the code's latest stage: theatre.sent-for, theatre.recovery-left."
+          },
+          "expectedStage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z][a-z0-9.-]{1,40}$",
+            "maxLength": 42,
+            "description": "The stage the caller last saw on this code (null: none yet). If the code has moved on since, the command is refused (conflict). The same step sent twice still answers done."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "label": {
+            "type": "string",
+            "description": "What to call the code on screen, for example \"Patient P12\"."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stage the code is left at."
+          },
+          "dueBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "otherCode": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "code": "pc-00001",
+          "undo": "theatre.sent-for"
+        },
+        "needs": "An open patient code. pc-00001 is an example id: ospeli_codes_list lists the open codes, and ospeli_codes_open makes one. For this example its latest stage must be \"Patient sent for\", marked by mistake."
       }
     },
     {
@@ -32893,7 +33008,14 @@
                           "object",
                           "null"
                         ],
-                        "description": "For 2 minutes after \"Patient arrived\" or \"In theatre\": the shared undo (ospeli_slots_step_correct). The wrong step and the undo both stay in the log."
+                        "description": "Undo the latest stamp (any of the five): for 2 minutes after the tap, and for the theatre coordinator until the list is finished. The shared undo: ospeli_slots_step_correct for an appointment step, ospeli_codes_stage_correct for \"Patient sent for\" and \"Left recovery\". The wrong stamp and the undo both stay in the log."
+                      },
+                      "fixBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "After the short window, for a role that can no longer undo: who can still put the latest stamp right."
                       },
                       "mayCancel": {
                         "type": "boolean",
@@ -33182,7 +33304,14 @@
                           "object",
                           "null"
                         ],
-                        "description": "For 2 minutes after \"Patient arrived\" or \"In theatre\": the shared undo (ospeli_slots_step_correct). The wrong step and the undo both stay in the log."
+                        "description": "Undo the latest stamp (any of the five): for 2 minutes after the tap, and for the theatre coordinator until the list is finished. The shared undo: ospeli_slots_step_correct for an appointment step, ospeli_codes_stage_correct for \"Patient sent for\" and \"Left recovery\". The wrong stamp and the undo both stay in the log."
+                      },
+                      "fixBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "After the short window, for a role that can no longer undo: who can still put the latest stamp right."
                       },
                       "mayCancel": {
                         "type": "boolean",

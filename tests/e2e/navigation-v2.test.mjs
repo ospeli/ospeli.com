@@ -129,7 +129,7 @@ test('Journey: the spine, the two boxes, the department\'s module marked in word
   assert.equal(await page.locator('.j-chip:visible').count(), 0);
   assert.equal(await page.locator('[data-test="journey-none"]').isVisible(), true);
   await page.fill('[data-test="journey-search"]', '');
-  assert.equal(await page.locator('.j-spine .j-chip:visible').count(), 6);
+  assert.equal(await page.locator('.j-spine .j-chip:visible').count(), 7); // theatres joined Test and treat (#263)
   // Search in the top bar opens the Journey page with the box ready to type in.
   await page.evaluate(() => { location.hash = '#/home'; });
   await page.waitForFunction(() => document.documentElement.dataset.route === '#/home');

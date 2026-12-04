@@ -37,6 +37,8 @@ const MANAGER = 'theatre-manager';
 export const SESSION_TYPES = THEATRES.map((t) => ({
   id: t.id, word: `${t.name} list`, timed: false, placeTypes: ['department'], services: SERVICES,
   runByRoles: [COORDINATOR], planRoles: [COORDINATOR, MANAGER], bookRoles: [COORDINATOR], stepRoles: [NURSE, COORDINATOR],
+  // "Out of theatre" tapped on the wrong case can be undone (the shared undo; a clinic visit stays final).
+  undoFinished: true,
 }));
 export const SLOT_TYPES = { case: 'Case' };
 // A missed case may be recorded this long after the list starts. Example setting, not a standard.
@@ -52,6 +54,8 @@ export const CODE_KINDS = [{
     { id: STAGE_RECOVERY_LEFT, word: 'Left recovery', after: [STAGE_LISTED, STAGE_SENT_FOR] },
   ],
   openStage: STAGE_LISTED,
+  // "Patient sent for" and "Left recovery" tapped by mistake can be undone (ospeli_codes_stage_correct).
+  undoStages: true,
 }];
 
 const NO_TARGET = 'No target set: track the trend.';
@@ -124,15 +128,27 @@ function stepCommand(c, stepId) {
     ? { command: 'ospeli_codes_stage', input: { code: c.code, stage: s.stage, expectedStage: c.codeStage } }
     : { command: 'ospeli_slots_step', input: { appointmentId: c.id, step: s.id, expectedState: c.state } };
 }
-const STAMPED = { arrived: 'arrivedAt', called: 'calledAt' };
+const STAMPED = { 'sent-for': 'sentForAt', arrived: 'arrivedAt', called: 'calledAt', finished: 'finishedAt', 'recovery-left': 'recoveryLeftAt' };
+// The shared command that undoes a step, with its input. Nothing is erased: the wrong stamp and the undo both stay in the log.
+function undoCommand(c, stepId) {
+  const s = STEPS.find((x) => x.id === stepId);
+  return s.record === 'code'
+    ? { command: 'ospeli_codes_stage_correct', input: { code: c.code, undo: s.stage, expectedStage: s.stage } }
+    : { command: 'ospeli_slots_step_correct', input: { appointmentId: c.id, undo: s.id, expectedState: s.id } };
+}
+// The coordinator runs the list, so may put the last stamp right until the list is finished; anyone
+// who stamps gets Undo for a short time after the tap.
+const FIXES_ALL_DAY = [COORDINATOR];
 function caseOut(st, l, c) {
   const { at, next } = caseStage(c);
   const open = c.state !== 'cancelled' && c.state !== 'no-show';
   const nowMs = Date.parse(st.now);
-  // Undo: the last step, when the shared object can undo it (arrived, in theatre), shown
-  // for a short time after the tap so a slip is put right at once. Nothing is erased: both stay in the log.
-  const undoable = open && STAMPED[c.state] && at === c.state && l.state !== 'held';
-  const undoUntil = undoable ? Date.parse(c[STAMPED[c.state]]) + UNDO_MINUTES * MIN : null;
+  // Undo: the latest stamp only (any of the five). An appointment step needs the list still open.
+  const codeStep = at === 'sent-for' || at === 'recovery-left';
+  const undoable = open && at && (codeStep ? c.codeState === 'open' : at === c.state) && l.state !== 'held' && l.state !== 'cancelled';
+  const undoUntil = undoable ? Date.parse(c[STAMPED[at]]) + UNDO_MINUTES * MIN : null;
+  const allDay = FIXES_ALL_DAY.includes(st.role);
+  const showUndo = undoable && (nowMs <= undoUntil || allDay);
   const firstNext = open ? next : null;
   return {
     appointmentId: c.id, code: c.code, label: c.label, order: c.order, state: c.state, stateName: APPOINTMENT_STATES[c.state]?.name || c.state,
@@ -141,8 +157,9 @@ function caseOut(st, l, c) {
     next: firstNext ? { step: firstNext, word: STEP_WORDS[firstNext], ...stepCommand(c, firstNext) } : null,
     // "Patient sent for" may be skipped when the patient is already here.
     skipTo: firstNext === 'sent-for' ? { step: 'arrived', word: STEP_WORDS.arrived, ...stepCommand(c, 'arrived') } : null,
-    undo: undoable && nowMs <= undoUntil ? { step: c.state, word: STEP_WORDS[c.state], until: new Date(undoUntil).toISOString(),
-      command: 'ospeli_slots_step_correct', input: { appointmentId: c.id, undo: c.state, expectedState: c.state } } : null,
+    undo: showUndo ? { step: at, word: STEP_WORDS[at], until: allDay ? null : new Date(undoUntil).toISOString(), recent: nowMs <= undoUntil, ...undoCommand(c, at) } : null,
+    // After the short window: who can still put the last stamp right.
+    fixBy: undoable && !showUndo ? `Wrong stamp? The theatre coordinator can undo "${STEP_WORDS[at]}" until the list is finished.` : null,
     mayCancel: c.state === 'booked' && !c.sentForAt,
     cancelled: c.state === 'cancelled' ? { reason: c.cancelReason, by: c.cancelBy, clock: hhmm(st, c.cancelledAt), onTheDay: Date.parse(c.cancelledAt) >= localInstant(l.date, '00:00', st.offsetMinutes) } : null,
     checklist: Object.fromEntries(PAUSE_IDS.map((p) => [p, c.checklist[p] ? { done: c.checklist[p].done, clock: hhmm(st, c.checklist[p].at), byRole: c.checklist[p].byRole } : null])),
@@ -171,7 +188,8 @@ const CASE_OUT = { type: 'object', required: ['appointmentId', 'code', 'label', 
   times: { type: 'object', description: 'The site\'s own clock (HH:MM) for each stamp: sentFor, arrived, inTheatre, outOfTheatre, recoveryLeft; null until then.' },
   next: { type: ['object', 'null'], description: 'The next stamp: its step, its words, and the shared command and input a person taps (ospeli_codes_stage or ospeli_slots_step). null: nothing left.' },
   skipTo: { type: ['object', 'null'], description: 'When the patient is already here: "Patient arrived" without "Patient sent for".' },
-  undo: { type: ['object', 'null'], description: `For ${UNDO_MINUTES} minutes after "Patient arrived" or "In theatre": the shared undo (ospeli_slots_step_correct). The wrong step and the undo both stay in the log.` },
+  undo: { type: ['object', 'null'], description: `Undo the latest stamp (any of the five): for ${UNDO_MINUTES} minutes after the tap, and for the theatre coordinator until the list is finished. The shared undo: ospeli_slots_step_correct for an appointment step, ospeli_codes_stage_correct for "Patient sent for" and "Left recovery". The wrong stamp and the undo both stay in the log.` },
+  fixBy: { type: ['string', 'null'], description: 'After the short window, for a role that can no longer undo: who can still put the latest stamp right.' },
   mayCancel: { type: 'boolean', description: 'true: booked and not yet sent for, so it may be cancelled with ospeli_slots_cancel and a reason.' },
   cancelled: { type: ['object', 'null'], description: 'reason, by (site or patient), clock, onTheDay.' },
   checklist: { type: 'object', description: 'For sign-in, time-out and sign-out: null (nothing recorded) or { done, clock, byRole }. The role is recorded, never a person.' },
@@ -192,8 +210,8 @@ const PICKS = () => ({
 });
 
 // ---- today's lists ----
-async function today(core, input) {
-  const st = await state(core);
+async function today(core, input, role = null) {
+  const st = { ...(await state(core)), role };
   const date = input.date ?? st.today;
   if (!validDate(date)) throw new CommandError('invalid-input', 'date is not a real date. Use YYYY-MM-DD, for example "2026-11-09".');
   let lists = [...st.view.lists.values()].filter((l) => l.date === date && (!input.theatre || l.theatre === input.theatre))
@@ -325,7 +343,7 @@ export const COMMANDS = [
       summary: { type: 'object', description: 'One line for the daily meeting: lists, given back, late starts, cancellations on the day, patients in theatre now.' },
       guide: { type: 'object' }, picks: { type: 'object' }, offlineNote: { type: 'string' }, note: { type: 'string' } } },
     wardOf: everyWard,
-    async run(core, input) { return today(core, input); },
+    async run(core, input, { actor } = {}) { return today(core, input, actor?.role ?? null); },
     example: { input: {} },
   },
   {
