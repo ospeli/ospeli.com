@@ -132,6 +132,10 @@ export const COMMANDS = [
     input: { type: 'object', additionalProperties: false, required: ['siteId', 'period'], properties: { siteId: SITE, period: PERIOD, note: NOTE, notAName: NOT_A_NAME } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, reportId: { type: 'string' }, checkedAt: TIME, events: EVENT_SEQS } },
     check: (input) => checkTypedText(input, ['note']),
+    async precheck(core, input) {
+      const { period } = await report(core, input);
+      if (period.partial) throw new CommandError('conflict', `${PERIODS[input.period]} has not ended, so its figures can still change. Check a period that has ended, for example last-week.`);
+    },
     async run(core, input, { actor }) {
       checkTypedText(input, ['note']);
       const { period, measures, reportId } = await report(core, input);
@@ -154,6 +158,7 @@ export const COMMANDS = [
     kind: 'write', roles: SIGN_ROLES, approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['on'], properties: { on: { type: 'boolean', description: 'true: show the flags. false: none.' } } },
     output: { type: 'object', required: ['status', 'on'], properties: { status: WRITE_STATUS, on: { type: 'boolean' }, events: EVENT_SEQS } },
+    async precheck(core, input) { if (guideOn(await core.events({ type: 'reporting.guide-set' })) === input.on) throw new CommandError('conflict', `The guide is already ${input.on ? 'on' : 'off'}.`); },
     async run(core, input, { actor }) {
       const recs = await core.appendChecked(async (events) => {
         if (guideOn(events.filter((e) => e.type === 'reporting.guide-set')) === input.on) throw new CommandError('conflict', `The guide is already ${input.on ? 'on' : 'off'}.`);
