@@ -82,8 +82,8 @@ t('an agent cannot record or change who is on a shift, under any recording role,
   }
   assert.equal((await core.events({ type: 'roster.late-change' })).length, 0);
   // The command list tells the gate the same thing.
-  assert.equal(CMDS.ospeli_rosters_record.agents, false);
-  assert.equal(CMDS.ospeli_rosters_late_change.agents, false);
+  assert.equal(CMDS.ospeli_rosters_record.witness, true); // people only by the witness rule (#227)
+  assert.equal(CMDS.ospeli_rosters_late_change.witness, true);
   for (const c of LIST.filter((x) => x.kind === 'write')) assert.equal(c.approval, true, `${c.name}: a person approves`);
 });
 

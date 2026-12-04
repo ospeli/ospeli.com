@@ -121,8 +121,8 @@ t('the roster commands follow the command rules every module command follows', (
     }
   }
   // Recording a physical fact is for people only; planning may be proposed by an agent.
-  assert.equal(CMDS.ospeli_rosters_record.agents, false);
-  assert.equal(CMDS.ospeli_rosters_late_change.agents, false);
+  assert.equal(CMDS.ospeli_rosters_record.witness, true); // people only by the witness rule (#227)
+  assert.equal(CMDS.ospeli_rosters_late_change.witness, true);
   assert.equal(CMDS.ospeli_rosters_pattern_set.agents, undefined);
   assert.equal(CMDS.ospeli_rosters_plan.agents, undefined);
   for (const k of rosters.ROSTER_KPIS) {

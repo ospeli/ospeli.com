@@ -6,7 +6,8 @@
 // number, a phone, a person's hours or typed text; every input refuses fields it does not know.
 // People decide, Ospeli suggests: an agent may read, and may propose a pattern or a plan, which
 // waits for a person and is checked again when the person accepts. Recording who is there at the
-// start of a shift, and a late change to it, are things a person saw: people only.
+// start of a shift, and a late change to it, are things a person saw: people only, by the witness
+// rule (ospeli/ospeli#227, the one registry flag witness: true in core/commands.js).
 // The same step sent again (a double tap, a resend after a lost answer) answers done and writes nothing.
 
 import {
@@ -23,7 +24,7 @@ import {
 const REPEAT = 2 * MIN; // the same late change again within this time is a double tap unless the caller says otherwise
 const MAX_KPI_DAYS = 366;
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
-const PEOPLE_ONLY = 'People only: an agent cannot have seen who is on a shift. A person records it on screen.';
+const PEOPLE_ONLY = 'People only: a person who was there records this. An agent cannot have seen who is on a shift. A person records it on screen.';
 
 // The commands for one catalogue of teams. commands.js calls this once with the modules' packs;
 // tests call it with their own.
@@ -70,11 +71,10 @@ export function rosterCommands(packs = []) {
   function may(roles, role, doing, team) {
     if (role && !roles.includes(role)) throw new CommandError('forbidden', `${roleById(role)?.name || 'This role'} cannot ${doing} for the ${team.word.toLowerCase()}. That is for: ${roleNames(roles)}.`, { roles });
   }
-  // Recording who is there is a physical fact: an agent is refused, here as well as by agents: false,
-  // so a proposal queued before the rule is out of date when a person accepts it.
-  // TODO(ospeli/ospeli#227): use the shared witness rule when it lands (fix/227-2) instead of this per-command refusal.
+  // Recording who is there is a physical fact: the core refuses an agent by the witness flag (#227)
+  // and a proposal queued before it expires at Accept; this is the second lock, in the same words.
   function peopleOnly(actor) {
-    if (actor?.type === 'agent') throw new CommandError('forbidden', PEOPLE_ONLY, { peopleOnly: true });
+    if (actor?.type === 'agent') throw new CommandError('forbidden', PEOPLE_ONLY, { peopleOnly: true, witness: true });
   }
   const patternOr404 = (c, id) => {
     const p = c.d.patterns.get(id);
@@ -233,9 +233,9 @@ export function rosterCommands(packs = []) {
     shiftIds: { type: 'array', items: { type: 'string' } }, staffing: STAFFING,
     events: { ...EVENT_SEQS, description: 'Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice.' }, proposal: PROPOSAL_OUT } };
 
-  function write({ verb, summary, roles, required, properties, people = false, wardOf, target, example }) {
+  function write({ verb, summary, roles, required, properties, witness, wardOf, target, example }) {
     return {
-      name: `ospeli_rosters_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}),
+      name: `ospeli_rosters_${verb}`, summary, kind: 'write', roles, approval: true, ...(witness ? { witness } : {}),
       input: { type: 'object', additionalProperties: false, required, properties },
       output: WRITE_OUT,
       ...(target ? { target } : {}),
@@ -441,7 +441,7 @@ export function rosterCommands(packs = []) {
       example: { input: { patternId: 'spat-00001', from: '2026-12-07', to: '2026-12-20' }, needs: 'A shift pattern. spat-00001 is an example id: ospeli_rosters_patterns lists them. from must be today or later.' },
     }),
     write({
-      verb: 'record', roles: union('recordRoles'), people: true,
+      verb: 'record', roles: union('recordRoles'), witness: true, // #227: who is there, seen by a person who was there
       summary: `Record who is there at the start of a shift, as counts for each staff role: own staff, extra hours, staff pool, agency and moved from another area. What is still missing is worked out as not covered. From ${RECORD_EARLY_MINUTES} minutes before the start. People only: a person saw it. The same record sent twice answers done; a different one is refused (use a late change).`,
       required: ['shiftId', 'roles'],
       properties: {
@@ -454,7 +454,7 @@ export function rosterCommands(packs = []) {
       example: { input: { shiftId: 'shift-00001', roles: [{ staffRole: Object.keys(first.staffRoles)[0], own: 3, staffPool: 1 }] }, needs: 'A planned shift that starts within the hour or has started, with every one of its staff roles: ospeli_rosters_get lists them.' },
     }),
     write({
-      verb: 'late_change', roles: union('recordRoles'), people: true,
+      verb: 'late_change', roles: union('recordRoles'), witness: true, // #227: a change to who is there, seen likewise
       summary: `Record a change to the count of a recorded shift: one staff role, one way it was covered, up or down, with a reason from the list. Up to ${LATE_CHANGE_HOURS_AFTER_END} hours after the shift ends. People only. The same change by the same role within two minutes is a double tap and writes nothing, unless again: true.`,
       required: ['shiftId', 'staffRole', 'cover', 'change', 'reason'],
       properties: {
