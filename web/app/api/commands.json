@@ -20482,7 +20482,6 @@
       "summary": "Book a patient code into a free place in a session: a slot time for timed slots, or a place in the visit order (with an area from the list) for a round. Refused if the place is taken, the session is full, not released, held or cancelled, or the code was never opened. The same booking sent twice answers with the first and writes nothing. It holds a code, a time and picks: no name, no reason for the visit, no urgency.",
       "kind": "write",
       "roles": [
-        "receptionist",
         "booking-clerk",
         "outpatient-manager",
         "community-nurse",
@@ -20657,7 +20656,6 @@
       "summary": "Move a booked appointment to a free place in the same session or another session of the same type. It keeps its id and stays booked. Refused once the patient has arrived, or if the place is taken.",
       "kind": "write",
       "roles": [
-        "receptionist",
         "booking-clerk",
         "outpatient-manager",
         "community-nurse",
@@ -20785,7 +20783,6 @@
       "summary": "Cancel a booked appointment, by the site or by the patient, with a reason from the list; its place becomes free. Once the patient has arrived the only cancel is by the patient with the reason \"Left before being seen\", so the list never holds someone who has gone. A finished or missed appointment cannot be cancelled. The same cancel sent twice answers done.",
       "kind": "write",
       "roles": [
-        "receptionist",
         "booking-clerk",
         "outpatient-manager",
         "community-nurse",
@@ -20918,7 +20915,6 @@
       "summary": "Mark one step of an appointment: arrived, then called, then finished, in that order (arrived and called on the session's own day only, the site's date; finished afterwards closes out a late visit); or no-show, with a reason, only for a patient who never arrived and only after the booked time plus the grace (an example setting, not a standard; for a booking made or moved into a time already past, the grace counts from that booking or move). \"seen-no-times\" closes a patient who arrived and was seen but was not tapped through, from their booked time on: attended and finished with no call or finish time, left out of the waiting, start and overrun figures, which say how many. Each step is written once with its time; the same step sent twice answers done and writes nothing. No clinical step and no outcome is recorded.",
       "kind": "write",
       "roles": [
-        "receptionist",
         "clinic-receptionist",
         "clinic-nurse",
         "outpatient-manager",
@@ -21048,7 +21044,6 @@
       "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
       "kind": "write",
       "roles": [
-        "receptionist",
         "clinic-receptionist",
         "clinic-nurse",
         "outpatient-manager",
@@ -21175,7 +21170,6 @@
       "summary": "Record the answer to a reminder a person gave by their own means: confirmed, cancelled or no reply. Ospeli sends no messages and holds no phone number. A reply never changes the appointment: if the patient cancelled, cancel it with ospeli_slots_cancel.",
       "kind": "write",
       "roles": [
-        "receptionist",
         "booking-clerk",
         "outpatient-manager",
         "community-nurse",

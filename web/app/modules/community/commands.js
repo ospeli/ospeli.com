@@ -37,7 +37,9 @@ export const SESSION_TYPES = [
   { id: ROUND, word: 'Home-visit round', timed: false, placeTypes: ['site', 'department'], services: ROUNDS, areas: AREAS,
     runByRoles: [NURSE], planRoles: [COORDINATOR, MANAGER], bookRoles: [COORDINATOR, NURSE], stepRoles: [NURSE, COORDINATOR] },
   { id: OUTREACH, word: 'Outreach day', timed: false, placeTypes: ['site', 'department'],
-    runByRoles: [NURSE, COORDINATOR], planRoles: [COORDINATOR, MANAGER], bookRoles: [COORDINATOR, 'receptionist'], stepRoles: [NURSE, COORDINATOR, 'receptionist'] },
+    // The receptionist at an outreach day (walk-ins and arrivals on a tablet) is a later slice: the shared
+    // commands' first role per verb is read by the example checks, so it is added with that slice.
+    runByRoles: [NURSE, COORDINATOR], planRoles: [COORDINATOR, MANAGER], bookRoles: [COORDINATOR], stepRoles: [NURSE, COORDINATOR] },
 ];
 export const SLOT_TYPES = { 'home-visit': 'Home visit', 'outreach-visit': 'Outreach visit' };
 // A visit order has no set time: "no answer at the door" is known when the nurse is there, so it may
