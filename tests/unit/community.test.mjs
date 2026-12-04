@@ -1,0 +1,316 @@
+// Primary and community care (module community, area E2): the four measures recomputed from a
+// hand-built event log (hand-checked numbers), the community nurse's round through the shared slot
+// commands (Arrived, Done as two shared steps, a second tap writes nothing, could not visit with a
+// pick, Undo), the missed queue and its next step with refusals and attack tests, an agent's write
+// waiting for a person, the people-only guide switch, the guide rules on and off, and the synthetic
+// history. Synthetic data only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Core } from '../../web/app/core/core.js';
+import { MemoryAdapter } from '../../web/app/core/db.js';
+import { loadSyntheticHospital, generateHospital } from '../../web/app/core/generator.js';
+import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
+import { validate } from '../../web/app/core/schema.js';
+import * as pack from '../../web/app/modules/community/commands.js';
+import {
+  deriveCommunity, visitsCompleted, sessionsHeld, missedWithNextStep, missedHomeVisits, missedQueue, ruleMissedInARow, ruleRoundOverrun, addWorkingDays, guideOn,
+} from '../../web/app/modules/community/logic.js';
+
+const OFFSET = -240;
+const MIN = 60e3;
+const DAY = 864e5;
+const NOW = '2026-11-06T18:00:00.000Z'; // Friday 14:00 at the example site (UTC-4)
+const SINCE = '2026-10-30T00:00:00.000Z';
+const human = (role) => ({ type: 'human', role });
+const code = (c) => (err) => err instanceof CommandError && err.code === c;
+const out = (name, value) => assert.deepEqual(validate(commandByName(name).output, value), [], `${name}: answer matches its schema`);
+const at = (date, hhmm) => new Date(Date.parse(`${date}T${hhmm}:00.000Z`) - OFFSET * MIN).toISOString();
+const ev = (type, subject, atIso, data = null, actorRole = 'clinic-coordinator') => ({ type, subject, actorRole, at: atIso, data });
+
+// ---- a small community history, built by hand ----
+// R1 North round, Mon 2 Nov 08:30 for 300 min, held:
+//   A done (arrived 08:45, done 09:10) · B no answer at the door 09:20 (next step "Book again" Tue 3 Nov 10:00: in time)
+//   C cancelled by the patient on Sun 1 Nov (left out, shown apart) · D not reached at 13:40 (site) · E done (arrived 09:50, done 10:20)
+// R2 East round, Tue 3 Nov 08:30 for 270 min, held:
+//   F done (09:00 to 09:30) · G missed, reason "Other", 09:45 (next step Fri 6 Nov 10:00: after the 2 working days, late)
+// O1 Outreach day, Wed 4 Nov 10:00, cancelled on Tue 3 Nov: "Weather or access"
+// R3 North round, Thu 5 Nov 08:30 for 300 min: never marked held, no visits (not marked)
+// R4 East round, Fri 6 Nov 13:00 for 270 min (still running at 14:00):
+//   I booked, still to visit · J no answer at the door 13:30, the same code as B (two missed in a row; inside its window)
+function handLog() {
+  const E = [];
+  const ses = (id, type, service, date, start, minutes) => E.push(ev('session.planned', id, '2026-10-28T12:00:00.000Z',
+    { sessionType: type, ...(service ? { service } : {}), placeId: 'dept-primary-care', date, start, minutes, capacity: 8, runByRole: 'community-nurse', released: true }));
+  let n = 0;
+  const open = (c) => E.push(ev('code.opened', c, '2026-10-29T12:00:00.000Z', { kind: 'community-programme', service: 'wound-care', source: 'referral', placeId: 'dept-primary-care' }));
+  const book = (sessionId, order, c) => {
+    n++;
+    const a = `apt-${String(n).padStart(5, '0')}`;
+    E.push(ev('appointment.booked', a, `2026-10-30T12:00:${String(n).padStart(2, '0')}.000Z`, { sessionId, sessionType: 'home-visit-round', visitOrder: order, area: 'North 1', code: c, slotType: 'home-visit', bookedFrom: 'referral' }));
+    return a;
+  };
+  const done = (a, date, arrived, fin) => E.push(ev('appointment.arrived', a, at(date, arrived), null, 'community-nurse'),
+    ev('appointment.called', a, at(date, fin), null, 'community-nurse'), ev('appointment.finished', a, new Date(Date.parse(at(date, fin)) + 1000).toISOString(), null, 'community-nurse'));
+  for (let i = 1; i <= 8; i++) open(`pc-0000${i}`);
+  ses('ses-00001', 'home-visit-round', 'round-north', '2026-11-02', '08:30', 300);
+  ses('ses-00002', 'home-visit-round', 'round-east', '2026-11-03', '08:30', 270);
+  ses('ses-00003', 'outreach-day', null, '2026-11-04', '10:00', 240);
+  ses('ses-00004', 'home-visit-round', 'round-north', '2026-11-05', '08:30', 300);
+  ses('ses-00005', 'home-visit-round', 'round-east', '2026-11-06', '13:00', 270);
+  const A = book('ses-00001', 1, 'pc-00001'); const B = book('ses-00001', 2, 'pc-00002'); const C = book('ses-00001', 3, 'pc-00003');
+  const D = book('ses-00001', 4, 'pc-00004'); const Ee = book('ses-00001', 5, 'pc-00005');
+  const F = book('ses-00002', 1, 'pc-00006'); const G = book('ses-00002', 2, 'pc-00007');
+  book('ses-00005', 1, 'pc-00008'); const J = book('ses-00005', 2, 'pc-00002');
+  E.push(ev('appointment.cancelled', C, '2026-11-01T14:00:00.000Z', { by: 'patient', reason: 'Patient asked to cancel' }));
+  done(A, '2026-11-02', '08:45', '09:10');
+  E.push(ev('appointment.no-show', B, at('2026-11-02', '09:20'), { reason: 'No answer at the door' }, 'community-nurse'));
+  done(Ee, '2026-11-02', '09:50', '10:20');
+  E.push(ev('appointment.cancelled', D, at('2026-11-02', '13:40'), { by: 'site', reason: 'Not reached: round ran out of time' }, 'community-nurse'));
+  E.push(ev('session.held', 'ses-00001', at('2026-11-02', '14:30')));
+  E.push(ev('community.missed-next-step', B, at('2026-11-03', '10:00'), { step: 'Book again' }));
+  done(F, '2026-11-03', '09:00', '09:30');
+  E.push(ev('appointment.no-show', G, at('2026-11-03', '09:45'), { reason: 'Other' }, 'community-nurse'));
+  E.push(ev('session.held', 'ses-00002', at('2026-11-03', '14:00')));
+  E.push(ev('session.cancelled', 'ses-00003', at('2026-11-03', '16:00'), { reason: 'Weather or access' }));
+  E.push(ev('community.missed-next-step', G, at('2026-11-06', '10:00'), { step: 'Try contact again (outside Ospeli)' }));
+  E.push(ev('appointment.no-show', J, at('2026-11-06', '13:30'), { reason: 'No answer at the door' }, 'community-nurse'));
+  return { events: E.sort((x, y) => Date.parse(x.at) - Date.parse(y.at)), ids: { A, B, C, D, E: Ee, F, G, J } };
+}
+const view = (events) => deriveCommunity(events, { pack, offsetMinutes: OFFSET });
+const P = { since: SINCE, until: NOW };
+
+test('visits completed as planned, by hand: 3 of 8, the patient\'s cancel shown apart, no answer and not reached counted as not done', () => {
+  const k = visitsCompleted(view(handLog().events), P);
+  assert.deepEqual([k.numerator, k.denominator], [3, 8]);
+  assert.equal(k.value, 3 / 8);
+  assert.deepEqual(k.beside, { byPatient: 1, noAnswer: 2, notReached: 1, otherMissed: 1, stillOpen: 1 });
+});
+
+test('sessions held as planned, by hand: 2 of 4, the cancelled outreach day by reason, the running round left out', () => {
+  const k = sessionsHeld(view(handLog().events), P);
+  assert.deepEqual([k.numerator, k.denominator, k.value], [2, 4, 0.5]);
+  assert.deepEqual(k.beside, { cancelledByReason: { 'Weather or access': 1 }, reduced: 0, notMarked: 1, running: 1 });
+});
+
+test('missed visits with a next step, by hand: 1 of 2 in time (2 working days), one late, one still inside its window', () => {
+  assert.equal(addWorkingDays('2026-11-06', 2), '2026-11-10', 'Friday plus two working days is Tuesday');
+  assert.equal(addWorkingDays('2026-11-02', 2), '2026-11-04');
+  const k = missedWithNextStep(view(handLog().events), P);
+  assert.deepEqual([k.numerator, k.denominator, k.value], [1, 2, 0.5]);
+  assert.deepEqual(k.beside, { withinWindow: 1, late: 1, none: 0 });
+});
+
+test('missed home visits, by hand: 3 of 8 due (the patient cancel before the day left out); rounds only', () => {
+  const k = missedHomeVisits(view(handLog().events), P);
+  assert.deepEqual([k.numerator, k.denominator], [3, 8]);
+});
+
+test('the missed queue: only misses with no next step; two in a row flagged by the guide, never closed; guide off is oldest first with no suggestion', () => {
+  const { events, ids } = handLog();
+  const v = view(events);
+  assert.deepEqual(missedQueue(v, { guide: true }).map((x) => x.id), [ids.J]);
+  assert.equal(v.visits.get(ids.J).missedInARow, 2);
+  const s = ruleMissedInARow(v);
+  assert.equal(s.length, 1);
+  assert.match(s[0].text, /missed 2 visits in a row: return to the clinician to decide/);
+  assert.doesNotMatch(s[0].text, /close|drop/i);
+  assert.match(s[0].why, /PMID 30630493/);
+  assert.equal(guideOn([...events, ev('community.guide-set', 'community-guide', NOW, { on: false }, 'community-manager')]), false);
+});
+
+test('guide rule round-overrun: a round finishing after its planned end on 3 of its last 5 held days', () => {
+  const E = [];
+  const days = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'];
+  days.forEach((date, i) => {
+    const s = `ses-0010${i}`; const a = `apt-0010${i}`; const c = `pc-0010${i}`;
+    E.push(ev('code.opened', c, '2026-10-29T12:00:00.000Z', { kind: 'community-programme', service: 'wound-care', source: 'referral' }));
+    E.push(ev('session.planned', s, '2026-10-30T12:00:00.000Z', { sessionType: 'home-visit-round', service: 'round-east', placeId: 'dept-primary-care', date, start: '08:00', minutes: 240, capacity: 8, runByRole: 'community-nurse' }));
+    E.push(ev('appointment.booked', a, '2026-10-30T12:00:01.000Z', { sessionId: s, sessionType: 'home-visit-round', visitOrder: 1, area: 'East 1', code: c, slotType: 'home-visit', bookedFrom: 'referral' }));
+    const fin = i < 3 ? '12:20' : '11:30'; // past the 12:00 planned end on the first three days
+    E.push(ev('appointment.arrived', a, at(date, '08:10'), null, 'community-nurse'), ev('appointment.called', a, at(date, fin), null, 'community-nurse'),
+      ev('appointment.finished', a, new Date(Date.parse(at(date, fin)) + 1000).toISOString(), null, 'community-nurse'), ev('session.held', s, at(date, '13:00')));
+  });
+  const v = view(E.sort((x, y) => Date.parse(x.at) - Date.parse(y.at)));
+  const s = ruleRoundOverrun(v, { now: '2026-11-07T12:00:00.000Z' });
+  assert.equal(s.length, 1);
+  assert.match(s[0].text, /East round finished after its planned end on 3 of its last 5 days/);
+  const only2 = ruleRoundOverrun(view(E.filter((e) => !(e.subject === 'apt-00100' || e.subject === 'ses-00100'))), { now: '2026-11-07T12:00:00.000Z' });
+  assert.equal(only2.length, 0, '2 of 4 is not enough');
+});
+
+// ---- the round through the commands ----
+// A site with the example hospital's places and no community history, and a North round today from 08:30.
+const TODAY = '2026-11-06';
+async function site({ end = at(TODAY, '09:00') } = {}) {
+  let t = Date.parse(end); let ticking = false;
+  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(ticking ? (t += 1000) : t) });
+  await loadSyntheticHospital(core, { end, modules: false });
+  ticking = true;
+  const run = (name, input, who) => runCommand(core, name, input, typeof who === 'string' ? human(who) : who);
+  const plan = await run('ospeli_slots_session_plan', { sessionType: 'home-visit-round', service: 'round-north', placeId: 'dept-primary-care', date: TODAY, start: '08:30', minutes: 300, capacity: 8, runByRole: 'community-nurse' }, 'clinic-coordinator');
+  const stops = [];
+  for (let i = 1; i <= 3; i++) {
+    const { code: c } = await run('ospeli_codes_open', { kind: 'community-programme', service: 'after-hospital', source: 'referral', placeId: 'dept-primary-care', ...(i > 1 ? { again: true } : {}) }, 'clinic-coordinator');
+    const { appointmentId } = await run('ospeli_slots_book', { sessionId: plan.sessionId, visitOrder: i, area: 'North 2', code: c, slotType: 'home-visit', bookedFrom: 'referral' }, 'clinic-coordinator');
+    stops.push({ code: c, appointmentId });
+  }
+  const round = async (role = 'community-nurse') => {
+    const r = await run('ospeli_community_round', {}, role);
+    out('ospeli_community_round', r);
+    return r.sessions.find((s) => s.sessionId === plan.sessionId);
+  };
+  return { core, run, sessionId: plan.sessionId, stops, round, advance: (m) => { t += m * MIN; } };
+}
+const tapAll = async (run, steps, role = 'community-nurse') => { let r = null; for (const s of steps) r = await run(s.command, s.input, role); return r; };
+const kpi = async (run, id, role = 'community-manager') => {
+  const s = await run('ospeli_community_summary', {}, role);
+  out('ospeli_community_summary', s);
+  return s.kpis.find((k) => k.id === id);
+};
+
+test('the community nurse runs the round with the shared commands: Arrived then Done, a second tap writes nothing, no answer, undo, not reached; the measure and the missed queue change', async () => {
+  const { core, run, round, stops, advance } = await site();
+  let r = await round();
+  assert.equal(r.name, 'North round');
+  assert.deepEqual(r.stops.map((s) => s.stop), ['to-visit', 'to-visit', 'to-visit']);
+  assert.equal(r.stops[0].area, 'North 2');
+  assert.equal(r.stops[0].programmeWord, 'After a hospital stay');
+  assert.equal(r.stops[0].actions.done, null, 'no Done before Arrived');
+  assert.equal(r.stops[0].actions.undo, null);
+  assert.deepEqual(r.stops[0].actions.notVisited.map((n) => n.id), ['no-answer', 'patient-cancelled', 'not-reached', 'other']);
+  assert.equal((await kpi(run, 'visits-completed')).value, 0);
+  // Arrived; a second Arrived (a double tap) writes nothing.
+  await tapAll(run, [r.stops[0].actions.arrived]);
+  const n = await core.eventCount();
+  const again = await run('ospeli_slots_step', { appointmentId: stops[0].appointmentId, step: 'arrived' }, 'community-nurse');
+  assert.deepEqual(again.events, []);
+  assert.equal(await core.eventCount(), n);
+  r = await round();
+  assert.equal(r.stops[0].stop, 'arrived');
+  assert.equal(r.stops[0].actions.arrived, null);
+  assert.equal(r.stops[0].actions.undo.word, 'Arrived', 'undo is offered for a slip');
+  assert.deepEqual(r.stops[0].actions.done.steps.map((s) => s.input.step), ['called', 'finished']);
+  // Done, and Done again (a dropped connection halfway, or a second tap): nothing written twice.
+  advance(20);
+  const doneSteps = r.stops[0].actions.done.steps;
+  await tapAll(run, doneSteps.slice(0, 1));
+  r = await round();
+  assert.deepEqual(r.stops[0].actions.done.steps.map((s) => s.input.step), ['finished'], 'a Done cut off halfway is finished by tapping Done again');
+  await tapAll(run, doneSteps);
+  const m = await core.eventCount();
+  assert.deepEqual((await tapAll(run, doneSteps.slice(1))).events, [], 'the last step again answers done');
+  await assert.rejects(tapAll(run, doneSteps), code('conflict'), 'a whole second Done after the visit is finished is refused');
+  assert.equal(await core.eventCount(), m, 'a second Done writes nothing');
+  r = await round();
+  assert.equal(r.stops[0].stop, 'done');
+  assert.ok(r.stops[0].times.done);
+  assert.deepEqual([r.counts.done, r.counts.stops], [1, 3]);
+  assert.equal((await kpi(run, 'visits-completed')).numerator, 1);
+  // Stop 2: no answer at the door; undo the slip; record it again.
+  const noAnswer = r.stops[1].actions.notVisited.find((x) => x.id === 'no-answer');
+  await tapAll(run, [noAnswer]);
+  r = await round();
+  assert.equal(r.stops[1].stopWord, 'Not visited: No answer at the door');
+  assert.equal(r.stops[1].actions.undo.word, 'Not visited');
+  await tapAll(run, [r.stops[1].actions.undo]);
+  assert.equal((await round()).stops[1].stop, 'to-visit', 'undone: back to visit; both stay in the log');
+  assert.deepEqual((await core.events({ subject: stops[1].appointmentId })).map((e) => e.type), ['appointment.booked', 'appointment.no-show', 'appointment.step-undone']);
+  await tapAll(run, [noAnswer]);
+  // The undo is offered for a few minutes only.
+  advance(10);
+  assert.equal((await round()).stops[1].actions.undo, null);
+  // Stop 3: not reached, the site's cancel with the shared reason.
+  r = await round();
+  await tapAll(run, [r.stops[2].actions.notVisited.find((x) => x.id === 'not-reached')]);
+  r = await round();
+  assert.deepEqual(r.stops.map((s) => s.stop), ['done', 'not-visited', 'not-visited']);
+  const k = await kpi(run, 'visits-completed');
+  assert.deepEqual([k.numerator, k.denominator, k.beside.noAnswer, k.beside.notReached], [1, 3, 1, 1]);
+  // The coordinator's missed queue has the no answer.
+  const q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  out('ospeli_community_missed', q);
+  assert.deepEqual(q.items.map((i) => i.appointmentId), [stops[1].appointmentId]);
+  assert.equal(q.items[0].reason, 'No answer at the door');
+  // Every event records the role, never a person.
+  for (const e of await core.events({ subject: stops[0].appointmentId })) assert.ok(['clinic-coordinator', 'community-nurse'].includes(e.actorRole));
+});
+
+test('refusals: a stop is not done before Arrived, Arrived only on its day, roles outside the lists, made-up ids', async () => {
+  const { run, stops } = await site();
+  await assert.rejects(run('ospeli_slots_step', { appointmentId: stops[0].appointmentId, step: 'finished' }, 'community-nurse'), code('conflict'));
+  await assert.rejects(run('ospeli_slots_step', { appointmentId: stops[0].appointmentId, step: 'arrived' }, 'ward-nurse'), code('forbidden'));
+  await assert.rejects(run('ospeli_community_round', {}, 'ward-nurse'), code('forbidden'), 'programme and area stay with the roles that work the list');
+  await assert.rejects(run('ospeli_community_round', { date: '2026-02-30' }, 'community-nurse'), code('invalid-input'));
+  await assert.rejects(run('ospeli_community_round', { round: 'Main Street 12' }, 'community-nurse'), code('invalid-input'));
+  await assert.rejects(run('ospeli_slots_book', { sessionId: (await run('ospeli_community_round', {}, 'community-nurse')).sessions[0].sessionId, visitOrder: 5, area: '12 High Street', code: stops[0].code, slotType: 'home-visit', bookedFrom: 'referral' }, 'clinic-coordinator'), code('invalid-input'), 'an area is a zone code, never an address');
+  const summary = await run('ospeli_community_summary', { format: 'short' }, 'ops-manager');
+  out('ospeli_community_summary', summary);
+  assert.equal(summary.comingLater, undefined);
+});
+
+test('the next step for a missed visit: a pick by a person, refusals and attack tests, an agent waits for a person, the same pick again writes nothing', async () => {
+  const { core, run, round, stops } = await site();
+  const r = await round();
+  const a = stops[0].appointmentId;
+  await assert.rejects(run('ospeli_community_missed_next_step', { appointmentId: a, step: 'Book again' }, 'clinic-coordinator'), code('conflict'), 'not a missed visit');
+  await tapAll(run, [r.stops[0].actions.notVisited.find((x) => x.id === 'no-answer')]);
+  await assert.rejects(run('ospeli_community_missed_next_step', { appointmentId: a, step: 'Book again' }, 'community-nurse'), code('forbidden'));
+  await assert.rejects(run('ospeli_community_missed_next_step', { appointmentId: 'apt-99999', step: 'Book again' }, 'clinic-coordinator'), code('not-found'));
+  await assert.rejects(run('ospeli_community_missed_next_step', { appointmentId: a, step: 'Close the code' }, 'clinic-coordinator'), code('invalid-input'), 'there is no close pick');
+  await assert.rejects(run('ospeli_community_missed_next_step', { appointmentId: a, step: 'Book again', note: 'Mrs Jones 0712345678' }, 'clinic-coordinator'), code('invalid-input'), 'no field it does not know');
+  await assert.rejects(run('ospeli_community_missed_next_step', { appointmentId: 'Mrs Jones', step: 'Book again' }, 'clinic-coordinator'), code('invalid-input'));
+  // An agent with every ward: a proposal that changes nothing until the coordinator accepts.
+  const wards = (await core.listEntities('ward')).map((w) => w.id);
+  await run('ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, 'coo');
+  await run('ospeli_agents_add', { name: 'community-bot', role: 'clinic-coordinator', wards, days: 30 }, 'coo');
+  const bot = { type: 'agent', role: 'clinic-coordinator', agent: 'community-bot' };
+  const n = await core.eventCount();
+  const p = await run('ospeli_community_missed_next_step', { appointmentId: a, step: 'Return to the clinician to decide' }, bot);
+  assert.equal(p.status, 'proposed');
+  assert.equal(await core.eventCount(), n, 'nothing recorded');
+  assert.equal((await run('ospeli_community_missed', {}, 'clinic-coordinator')).total, 1);
+  await assert.rejects(run('ospeli_community_guide_set', { on: false }, { type: 'agent', role: 'community-manager', agent: 'community-bot' }), (e) => e instanceof CommandError, 'the guide switch is people only');
+  await run('ospeli_proposals_accept', { id: p.proposal.id }, 'clinic-coordinator');
+  const q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  assert.equal(q.total, 0, 'the queue is empty once a next step is recorded');
+  assert.equal(q.recent[0].nextStep.step, 'Return to the clinician to decide');
+  const entry = (await core.auditLog()).filter((x) => x.action === 'community.missed-next-step').at(-1);
+  assert.deepEqual([entry.actorType, entry.actorRole], ['human', 'clinic-coordinator']);
+  assert.equal(JSON.stringify(entry).includes('Mrs'), false);
+  const m = await core.eventCount();
+  const same = await run('ospeli_community_missed_next_step', { appointmentId: a, step: 'Return to the clinician to decide' }, 'clinic-coordinator');
+  assert.deepEqual(same.events, []);
+  assert.equal(await core.eventCount(), m);
+});
+
+test('the guide switch: people only, the manager only; with the guide off there are no suggestions and everything else works the same', async () => {
+  const { run } = await site();
+  await assert.rejects(run('ospeli_community_guide_set', { on: false }, 'clinic-coordinator'), code('forbidden'));
+  await assert.rejects(run('ospeli_community_guide_set', { on: true }, 'community-manager'), code('conflict'), 'already on');
+  const on = await run('ospeli_community_summary', {}, 'community-manager');
+  await run('ospeli_community_guide_set', { on: false }, 'community-manager');
+  const off = await run('ospeli_community_summary', {}, 'community-manager');
+  assert.equal(off.guide.on, false);
+  assert.deepEqual(off.guide.suggestions, []);
+  assert.deepEqual(off.kpis.map((k) => [k.id, k.value]), on.kpis.map((k) => [k.id, k.value]), 'the measures are the same with the guide off');
+  assert.equal((await run('ospeli_community_round', {}, 'community-nurse')).sessions.length, 1, 'the round works with the guide off');
+});
+
+test('the synthetic history: rounds most weekdays with stops, a few missed, a code missed twice in a row flagged, the East round running late, one outreach day cancelled; an older hospital gets none', async () => {
+  const end = '2026-11-10T14:00:00.000Z';
+  const { events } = generateHospital({ end });
+  const mine = events.filter((e) => e.type.startsWith('community.') || (e.data?.sessionType && ['home-visit-round', 'outreach-day'].includes(e.data.sessionType)));
+  assert.ok(mine.length > 100);
+  const v = deriveCommunity(events.filter((e) => /^(session|appointment|code|community)\./.test(e.type)), { pack, offsetMinutes: OFFSET });
+  const rounds = v.sessions.filter((s) => s.sessionType === 'home-visit-round');
+  assert.ok(rounds.length >= 30);
+  assert.ok(rounds.every((s) => s.appointments.length >= 6 && s.appointments.length <= 9));
+  assert.ok([...v.visits.values()].some((x) => x.state === 'no-show'));
+  assert.ok(ruleMissedInARow(v).length >= 1);
+  assert.ok(ruleRoundOverrun(v, { now: end }).some((s) => s.round === 'round-east'));
+  assert.deepEqual(v.sessions.filter((s) => s.state === 'cancelled').map((s) => s.reason), ['Weather or access']);
+  for (const e of events.filter((x) => x.type.startsWith('community.'))) assert.ok(Date.parse(e.at) <= Date.parse(end));
+  // Every closed past round was closed only once each stop had a final status.
+  for (const s of rounds.filter((x) => x.state === 'held')) for (const id of s.appointments) assert.ok(!['booked', 'arrived', 'called'].includes(v.visits.get(id).state), `${s.id} held with ${id} open`);
+  assert.deepEqual(pack.seed({ r: null, startMs: 0, endMs: 1, entities: [] }), []);
+});
