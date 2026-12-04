@@ -20,6 +20,14 @@
 //                stages in order, the roles that open, mark stages and close), for the shared
 //                patient code with a stage timeline (core/codes.js); also CODE_CLOSE_REASONS
 //                (extra reasons to pick from). The module writes no code command of its own.
+//   BUDGET_KINDS optional: the kinds of budget it keeps, for the shared budget line (core/budgets.js:
+//                plan, committed, spent and the variance for a cost centre in one period):
+//                [{ kind, roles, recordRoles? }]. kind is one of operating, capital, project, other;
+//                roles open lines, set the plan and close a period; recordRoles (default roles), and
+//                the line's owner role, record commitments and spending. No other key is allowed (no
+//                holder's name). Two modules may declare the same kind: their roles are joined. The
+//                module writes no budget command of its own; with no module declaring a kind there
+//                are no ospeli_budget_* commands. The currency is a site setting, not a pack's.
 //   KPIS         optional: [{ id, name, unit, definition, source, ... }] with a calculation each
 //   seed         optional: (ctx) => [{ t, type, subject, actorRole, data }] synthetic events for
 //                the example hospital; ctx = { r, startMs, endMs, days, entities, events }
