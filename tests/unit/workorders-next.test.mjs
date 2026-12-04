@@ -263,11 +263,13 @@ test('ospeli_workorders_start: writes workorder.started as the role, the job sho
   assert.deepEqual(await core.verifyAudit(), { ok: true });
 });
 
-test('ospeli_workorders_start from an agent queues a proposal and writes nothing until a person accepts', async () => {
+test('ospeli_workorders_start from an agent is refused as people only (#227): nothing is queued or written; a person starts the job', async () => {
   const core = await hospital();
   const d = describeCommand('ospeli_workorders_start');
   const assign = describeCommand('ospeli_workorders_assign');
-  assert.deepEqual([d.kind, d.humanApproval, d.agentsMayCall, d.agentBehaviour], [assign.kind, assign.humanApproval, assign.agentsMayCall, assign.agentBehaviour]);
+  // Starting a job is something a person who is there does (#227): people only, unlike assigning.
+  assert.deepEqual([d.kind, d.humanApproval, d.agentsMayCall], [assign.kind, assign.humanApproval, false]);
+  assert.match(d.agentBehaviour, /people only: a person who was there records this/);
   assert.deepEqual(d.roles, assign.roles, 'whoever may assign may start');
   assert.ok(d.roles.includes('estates-tech'));
   assert.deepEqual(validate(d.input, d.example.input), []);
@@ -283,20 +285,13 @@ test('ospeli_workorders_start from an agent queues a proposal and writes nothing
   assert.ok(['ward-a1', 'ward-b1'].includes(next.workOrder.locationId), 'an agent is only shown jobs on its wards');
 
   const n = await core.eventCount();
-  const prop = await runCommand(core, 'ospeli_workorders_start', { workOrderId: next.workOrder.id }, bot);
-  assert.equal(prop.status, 'proposed');
-  assert.equal(prop.proposal.seenState, next.workOrder.state);
+  await assert.rejects(runCommand(core, 'ospeli_workorders_start', { workOrderId: next.workOrder.id }, bot), (err) => err.code === 'forbidden' && err.detail?.peopleOnly === true);
   assert.equal(await core.eventCount(), n, 'nothing is written');
+  assert.equal((await core.proposals()).length, 0, 'nothing is queued');
   assert.notEqual((await runCommand(core, 'ospeli_workorders_list', { limit: 500 }, human('estates-tech'))).workOrders.find((w) => w.id === next.workOrder.id).state, 'started');
   await assert.rejects(runCommand(core, 'ospeli_workorders_start', { workOrderId: next.workOrder.id }, agent('ward-nurse', 'fix-bot')), code('forbidden'));
 
-  const acc = await runCommand(core, 'ospeli_proposals_accept', { id: prop.proposal.id }, human('estates-tech'));
-  assert.equal(acc.status, 'accepted');
+  await runCommand(core, 'ospeli_workorders_start', { workOrderId: next.workOrder.id }, human('estates-tech'));
   const ev = (await core.events()).at(-1);
   assert.deepEqual([ev.type, ev.subject, ev.actorRole], ['workorder.started', next.workOrder.id, 'estates-tech']);
-  // A second proposal for a job a person has started since goes stale.
-  const other = await runCommand(core, 'ospeli_workorders_next', {}, bot);
-  const p2 = await runCommand(core, 'ospeli_workorders_start', { workOrderId: other.workOrder.id }, bot);
-  await runCommand(core, 'ospeli_workorders_start', { workOrderId: other.workOrder.id }, human('estates-tech'));
-  assert.equal((await runCommand(core, 'ospeli_proposals_accept', { id: p2.proposal.id }, human('estates-tech'))).status, 'expired');
 });

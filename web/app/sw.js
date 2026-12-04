@@ -1,7 +1,7 @@
 // Ospeli app service worker: precache the shell so the app opens offline.
 // Strategy: serve from cache at once, refresh the cache from the network in the background.
 // Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
-const VERSION = 'ospeli-app-v264';
+const VERSION = 'ospeli-app-v265';
 const PRECACHE = [
   './',
   'index.html',
@@ -18,6 +18,7 @@ const PRECACHE = [
   'core/model.js',
   'core/beds.js',
   'core/schema.js',
+  'core/migrate.js',
   'core/commands.js',
   'core/kit.js',
   'core/modules.js',
@@ -90,6 +91,14 @@ const PRECACHE = [
   'modules/pharmacy/logic.js',
   'modules/pharmacy/view.js',
   'modules/pharmacy/style.css',
+  'modules/maternity/commands.js',
+  'modules/maternity/logic.js',
+  'modules/maternity/view.js',
+  'modules/maternity/style.css',
+  'modules/critical-care/commands.js',
+  'modules/critical-care/logic.js',
+  'modules/critical-care/view.js',
+  'modules/critical-care/style.css',
   'fonts/nunito-latin-400-normal.woff2',
   'fonts/nunito-latin-600-normal.woff2',
   'fonts/nunito-latin-700-normal.woff2',

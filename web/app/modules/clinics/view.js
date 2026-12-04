@@ -3,7 +3,7 @@
 //   #/clinics/queue       Clinic queue (clinic receptionist, clinic nurse; phone first)
 //   #/clinics/referrals   Waiting list (booking clerk; outpatient manager): referrals by wait, book in two taps
 //   #/clinics/summary     Clinic day (outpatient manager): each clinic's day, Move or Cancel, measures, guide
-//   #/clinics/templates   Templates, read-only (changing them is planned, not built yet)
+//   #/clinics/templates   Templates, read-only (changing them is under Coming later)
 // Booking, moving, cancelling, steps, sessions and codes are the shared ospeli_slots_* and
 // ospeli_codes_* commands. Measures clinics and waits, never a clinician. A patient is a code.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
@@ -658,6 +658,7 @@ function summaryScreen(ctx) {
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       guideCard(ctx, data.guide, act),
       kpiSection(data),
+      laterBox(data.planned),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
   }
   return { el: box, load, draw };
@@ -712,19 +713,29 @@ function templatesScreen(ctx) {
   const load = async () => { data = await ctx.run('ospeli_clinics_day_summary', { limit: 1 }); draw(); };
   function draw() {
     if (!data) return;
-    const planned = data.planned.find((p) => p.id === 'template-edit');
     const byDay = WEEKDAYS.map((w, i) => [w, data.templates.filter((t) => t.weekday === i + 1)]).filter(([, list]) => list.length);
     setKids(box,
-      h('p', { class: 'card notice', 'data-test': 'planned' }, h('b', {}, `${planned.name}: planned, not built yet.`), ` Templates are shown read-only. Each week's sessions are planned from them; a clinic is a service at a place, never a person.`),
+      h('p', { class: 'card meta notice', 'data-test': 'read-only-templates' }, `Templates are shown read-only. Each week's sessions are planned from them; a clinic is a service at a place, never a person.`),
       byDay.length ? byDay.map(([w, list]) => h('section', { class: 'section', 'aria-label': w },
         h('h2', {}, w),
         h('ul', { class: 'cl-tpls', 'data-test': 'templates' }, list.map((t) => h('li', { class: 'cl-tpl', 'data-template': t.templateId },
           h('p', {}, h('b', {}, t.name)),
           h('p', { class: 'cl-hint' }, `${t.start} for ${fmtWait(t.minutes)} · ${t.slots} slots of ${t.slotMinutes} min · ${t.slotTypes.join(' and ')} · ${t.released ? 'open for booking when planned' : 'held until released'}`))))))
         : h('p', { class: 'cl-empty' }, 'No clinic template is set up on this device.'),
-      can(ctx.role, 'ospeli_slots_template_set') ? h('p', { class: 'cl-hint' }, `Changing a template will be for ${roleNames('ospeli_slots_template_set')}, people only.`) : null);
+      can(ctx.role, 'ospeli_slots_template_set') ? h('p', { class: 'cl-hint' }, `Changing a template will be for ${roleNames('ospeli_slots_template_set')}, people only.`) : null,
+      laterBox(data.planned));
   }
   return { el: box, load, draw };
+}
+
+// One closed "Coming later (n)" for this page's planned parts (navigation v2; styled by the shell:
+// .later-box). Each text is set as text, never as HTML. Nothing planned: no box.
+function laterBox(planned) {
+  const list = planned || [];
+  if (!list.length) return null;
+  return h('details', { class: 'card later-box', 'data-test': 'page-coming-later' },
+    h('summary', {}, `Coming later (${list.length})`),
+    h('ul', { class: 'later-list' }, list.map((x) => h('li', { 'data-planned': x.id, 'data-test': x.id === 'template-edit' ? 'planned' : null }, `${x.name}: planned, not built yet.`))));
 }
 
 const STEP_WORDS = { arrived: 'mark arrived', called: 'call in', finished: 'mark finished', 'no-show': 'mark missed appointment', 'seen-no-times': 'mark seen, no times' };

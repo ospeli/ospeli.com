@@ -1,0 +1,1547 @@
+{
+ "format": "ospeli-export",
+ "version": 1,
+ "exportedAt": "2026-12-04T08:01:08.000Z",
+ "synthetic": true,
+ "entities": [
+  {
+   "id": "asset-c1-suction-1",
+   "type": "asset",
+   "name": "Suction unit 1",
+   "parentId": "ward-c1",
+   "kind": "suction",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "asset-generator-1",
+   "type": "asset",
+   "name": "Standby generator 1",
+   "parentId": "bld-main-plant",
+   "kind": "generator",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "asset-vehicle-2",
+   "type": "asset",
+   "name": "Vehicle 2",
+   "parentId": "site-main",
+   "kind": "vehicle",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "bld-east-1",
+   "name": "Imaging and laboratory",
+   "parentId": "site-east",
+   "type": "building",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "bld-main-a",
+   "name": "Building A (inpatients)",
+   "parentId": "site-main",
+   "type": "building",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "bld-main-b",
+   "name": "Building B (emergency and operating rooms)",
+   "parentId": "site-main",
+   "type": "building",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "bld-main-plant",
+   "name": "Utilities building",
+   "parentId": "site-main",
+   "type": "building",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "bld-north-1",
+   "name": "Clinic building",
+   "parentId": "site-north",
+   "type": "building",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "dept-laboratory",
+   "name": "Laboratory",
+   "parentId": "bld-east-1",
+   "type": "department",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "dept-medicine",
+   "name": "Medicine",
+   "parentId": "bld-main-a",
+   "type": "department",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "dept-outpatients",
+   "name": "Outpatients",
+   "parentId": "bld-north-1",
+   "type": "department",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "dept-surgery",
+   "name": "Surgery",
+   "parentId": "bld-main-a",
+   "type": "department",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "dept-women-children",
+   "name": "Women and children",
+   "parentId": "bld-main-a",
+   "type": "department",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-ae-nic",
+   "type": "role",
+   "name": "Emergency department charge nurse",
+   "roleId": "ae-nic",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-bed-manager",
+   "type": "role",
+   "name": "Patient flow coordinator",
+   "roleId": "bed-manager",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-booking-clerk",
+   "type": "role",
+   "name": "Appointments scheduler",
+   "roleId": "booking-clerk",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-cleaner",
+   "type": "role",
+   "name": "Cleaner",
+   "roleId": "cleaner",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-clinic-nurse",
+   "type": "role",
+   "name": "Clinic nurse",
+   "roleId": "clinic-nurse",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-clinic-receptionist",
+   "type": "role",
+   "name": "Clinic receptionist",
+   "roleId": "clinic-receptionist",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-coo",
+   "type": "role",
+   "name": "COO",
+   "roleId": "coo",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-diagnostics-manager",
+   "type": "role",
+   "name": "Diagnostics manager",
+   "roleId": "diagnostics-manager",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-driver",
+   "type": "role",
+   "name": "Driver",
+   "roleId": "driver",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-estates-tech",
+   "type": "role",
+   "name": "Facilities technician",
+   "roleId": "estates-tech",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-facilities-assistant",
+   "type": "role",
+   "name": "Facilities assistant",
+   "roleId": "facilities-assistant",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-facilities-manager",
+   "type": "role",
+   "name": "Facilities manager",
+   "roleId": "facilities-manager",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-fleet-supervisor",
+   "type": "role",
+   "name": "Fleet supervisor",
+   "roleId": "fleet-supervisor",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-lab-reception",
+   "type": "role",
+   "name": "Laboratory reception",
+   "roleId": "lab-reception",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-lab-scientist",
+   "type": "role",
+   "name": "Laboratory bench staff",
+   "roleId": "lab-scientist",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-ops-manager",
+   "type": "role",
+   "name": "Operations manager",
+   "roleId": "ops-manager",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-outpatient-manager",
+   "type": "role",
+   "name": "Outpatient manager",
+   "roleId": "outpatient-manager",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-patient-liaison",
+   "type": "role",
+   "name": "Patient relations lead",
+   "roleId": "patient-liaison",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-pharmacist",
+   "type": "role",
+   "name": "Pharmacist",
+   "roleId": "pharmacist",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-pharmacy-manager",
+   "type": "role",
+   "name": "Pharmacy manager",
+   "roleId": "pharmacy-manager",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-pharmacy-technician",
+   "type": "role",
+   "name": "Pharmacy technician",
+   "roleId": "pharmacy-technician",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-porter",
+   "type": "role",
+   "name": "Transport assistant",
+   "roleId": "porter",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-quality-lead",
+   "type": "role",
+   "name": "Quality lead",
+   "roleId": "quality-lead",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-radiographer",
+   "type": "role",
+   "name": "Imaging staff",
+   "roleId": "radiographer",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-receptionist",
+   "type": "role",
+   "name": "Receptionist",
+   "roleId": "receptionist",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-storekeeper",
+   "type": "role",
+   "name": "Stores assistant",
+   "roleId": "storekeeper",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-supply-manager",
+   "type": "role",
+   "name": "Supply chain manager",
+   "roleId": "supply-manager",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-support-supervisor",
+   "type": "role",
+   "name": "Support services supervisor",
+   "roleId": "support-supervisor",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-transport-coordinator",
+   "type": "role",
+   "name": "Transport coordinator",
+   "roleId": "transport-coordinator",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-unit-clerk",
+   "type": "role",
+   "name": "Ward or unit clerk",
+   "roleId": "unit-clerk",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "role-ward-nurse",
+   "type": "role",
+   "name": "Ward nurse",
+   "roleId": "ward-nurse",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "shift-day",
+   "type": "shift",
+   "name": "Day shift",
+   "start": "07:00",
+   "end": "19:00",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "shift-night",
+   "type": "shift",
+   "name": "Night shift",
+   "start": "19:00",
+   "end": "07:00",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "site-east",
+   "name": "East diagnostics campus",
+   "type": "site",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "site-main",
+   "name": "Main site",
+   "type": "site",
+   "hospital": "Example General Hospital",
+   "utcOffsetMinutes": -240,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "site-north",
+   "name": "North clinic",
+   "type": "site",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "store-main",
+   "type": "store",
+   "name": "Main store",
+   "parentId": "bld-main-plant",
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-a1",
+   "name": "Ward A1 (acute medicine)",
+   "parentId": "dept-medicine",
+   "specialty": "Acute medicine",
+   "losMedianDays": 3.2,
+   "emergencyShare": 0.95,
+   "type": "ward",
+   "beds": 20,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-a2",
+   "name": "Ward A2 (general medicine)",
+   "parentId": "dept-medicine",
+   "specialty": "General medicine",
+   "losMedianDays": 5.5,
+   "emergencyShare": 0.9,
+   "type": "ward",
+   "beds": 20,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-a2-bed-08",
+   "type": "bed",
+   "name": "Bed 08",
+   "parentId": "ward-a2",
+   "sideRoom": false,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-a2-bed-13",
+   "type": "bed",
+   "name": "Bed 13",
+   "parentId": "ward-a2",
+   "sideRoom": false,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-a3",
+   "name": "Ward A3 (older adults)",
+   "parentId": "dept-medicine",
+   "specialty": "Older adults",
+   "losMedianDays": 8,
+   "emergencyShare": 0.92,
+   "type": "ward",
+   "beds": 20,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-a3-bed-03",
+   "type": "bed",
+   "name": "Bed 03",
+   "parentId": "ward-a3",
+   "sideRoom": false,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-b1",
+   "name": "Ward B1 (general surgery)",
+   "parentId": "dept-surgery",
+   "specialty": "General surgery",
+   "losMedianDays": 3,
+   "emergencyShare": 0.55,
+   "type": "ward",
+   "beds": 20,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-b2",
+   "name": "Ward B2 (orthopaedics)",
+   "parentId": "dept-surgery",
+   "specialty": "Orthopaedics",
+   "losMedianDays": 4.5,
+   "emergencyShare": 0.5,
+   "type": "ward",
+   "beds": 20,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-c1",
+   "name": "Ward C1 (maternity)",
+   "parentId": "dept-women-children",
+   "specialty": "Maternity",
+   "losMedianDays": 1.8,
+   "emergencyShare": 0.7,
+   "type": "ward",
+   "beds": 20,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  },
+  {
+   "id": "ward-c1-bed-01",
+   "type": "bed",
+   "name": "Bed 01",
+   "parentId": "ward-c1",
+   "sideRoom": false,
+   "version": 1,
+   "updatedAt": "2026-12-04T08:00:01.000Z"
+  }
+ ],
+ "events": [
+  {
+   "seq": 1,
+   "type": "patient.admitted",
+   "subject": "enc-000052",
+   "actorRole": "ward-nurse",
+   "at": "2026-11-25T08:26:28.000Z",
+   "recordedAt": "2026-12-04T08:00:02.000Z",
+   "data": {
+    "bedId": "ward-a3-bed-03",
+    "wardId": "ward-a3",
+    "route": "emergency"
+   }
+  },
+  {
+   "seq": 2,
+   "type": "stock.received",
+   "subject": "store-main",
+   "actorRole": "storekeeper",
+   "at": "2026-12-03T08:05:00.000Z",
+   "recordedAt": "2026-12-04T08:00:03.000Z",
+   "data": {
+    "lines": [
+     {
+      "itemId": "bed-sheet",
+      "qty": 370
+     },
+     {
+      "itemId": "pillowcase",
+      "qty": 236
+     },
+     {
+      "itemId": "blanket",
+      "qty": 51
+     },
+     {
+      "itemId": "towel",
+      "qty": 303
+     },
+     {
+      "itemId": "patient-gown",
+      "qty": 168
+     }
+    ],
+    "source": "Transfer from outside",
+    "orderRef": null
+   }
+  },
+  {
+   "seq": 3,
+   "type": "ae.arrived",
+   "subject": "enc-000176",
+   "actorRole": "ae-nic",
+   "at": "2026-12-03T08:09:17.000Z",
+   "recordedAt": "2026-12-04T08:00:04.000Z",
+   "data": {
+    "mode": "walk-in"
+   }
+  },
+  {
+   "seq": 4,
+   "type": "clinics.guide-set",
+   "subject": "clinics-guide",
+   "actorRole": "outpatient-manager",
+   "at": "2026-12-03T08:10:00.000Z",
+   "recordedAt": "2026-12-04T08:00:05.000Z",
+   "data": {
+    "on": true
+   }
+  },
+  {
+   "seq": 5,
+   "type": "diagnostics.guide-set",
+   "subject": "diagnostics-guide",
+   "actorRole": "diagnostics-manager",
+   "at": "2026-12-03T08:10:00.000Z",
+   "recordedAt": "2026-12-04T08:00:06.000Z",
+   "data": {
+    "on": true
+   }
+  },
+  {
+   "seq": 6,
+   "type": "slot.template-set",
+   "subject": "tpl-00901",
+   "actorRole": "outpatient-manager",
+   "at": "2026-12-03T08:20:00.000Z",
+   "recordedAt": "2026-12-04T08:00:07.000Z",
+   "data": {
+    "templateId": "tpl-00901",
+    "sessionType": "clinic",
+    "service": "general-medicine",
+    "placeId": "dept-outpatients",
+    "weekday": 1,
+    "start": "08:30",
+    "minutes": 240,
+    "slotMinutes": 20,
+    "slotTypes": [
+     "new",
+     "follow-up"
+    ],
+    "released": true,
+    "from": "2026-12-03"
+   }
+  },
+  {
+   "seq": 7,
+   "type": "stock.counted",
+   "subject": "ward-a1",
+   "actorRole": "support-supervisor",
+   "at": "2026-12-03T08:20:00.000Z",
+   "recordedAt": "2026-12-04T08:00:08.000Z",
+   "data": {
+    "lines": [
+     {
+      "itemId": "bed-sheet",
+      "qty": 34
+     },
+     {
+      "itemId": "pillowcase",
+      "qty": 28
+     },
+     {
+      "itemId": "blanket",
+      "qty": 12
+     },
+     {
+      "itemId": "towel",
+      "qty": 25
+     },
+     {
+      "itemId": "patient-gown",
+      "qty": 19
+     }
+    ]
+   }
+  },
+  {
+   "seq": 8,
+   "type": "stock.level-set",
+   "subject": "ward-a1",
+   "actorRole": "support-supervisor",
+   "at": "2026-12-03T08:20:01.000Z",
+   "recordedAt": "2026-12-04T08:00:09.000Z",
+   "data": {
+    "itemId": "bed-sheet",
+    "level": 40
+   }
+  },
+  {
+   "seq": 9,
+   "type": "ae.triaged",
+   "subject": "enc-000176",
+   "actorRole": "ae-nic",
+   "at": "2026-12-03T08:24:06.000Z",
+   "recordedAt": "2026-12-04T08:00:10.000Z",
+   "data": {
+    "acuity": 4
+   }
+  },
+  {
+   "seq": 10,
+   "type": "stock.requested",
+   "subject": "req-00001",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T08:40:00.000Z",
+   "recordedAt": "2026-12-04T08:00:11.000Z",
+   "data": {
+    "placeId": "ward-a1",
+    "fromPlaceId": "store-main",
+    "lines": [
+     {
+      "itemId": "gloves-m",
+      "qty": 1
+     },
+     {
+      "itemId": "gloves-l",
+      "qty": 5
+     },
+     {
+      "itemId": "syringe-5",
+      "qty": 2
+     },
+     {
+      "itemId": "syringe-10",
+      "qty": 3
+     },
+     {
+      "itemId": "needle-21",
+      "qty": 2
+     },
+     {
+      "itemId": "cannula-20",
+      "qty": 2
+     },
+     {
+      "itemId": "giving-set",
+      "qty": 18
+     },
+     {
+      "itemId": "gauze-swabs",
+      "qty": 2
+     },
+     {
+      "itemId": "dressing-small",
+      "qty": 3
+     },
+     {
+      "itemId": "tape-roll",
+      "qty": 1
+     },
+     {
+      "itemId": "alcohol-wipes",
+      "qty": 1
+     },
+     {
+      "itemId": "hand-rub",
+      "qty": 1
+     },
+     {
+      "itemId": "aprons",
+      "qty": 1
+     },
+     {
+      "itemId": "masks",
+      "qty": 4
+     },
+     {
+      "itemId": "sharps-bin",
+      "qty": 3
+     },
+     {
+      "itemId": "urine-bag",
+      "qty": 1
+     },
+     {
+      "itemId": "underpads",
+      "qty": 1
+     },
+     {
+      "itemId": "detergent-wipes",
+      "qty": 1
+     },
+     {
+      "itemId": "specimen-pots",
+      "qty": 2
+     },
+     {
+      "itemId": "suction-cath",
+      "qty": 1
+     },
+     {
+      "itemId": "electrodes",
+      "qty": 2
+     }
+    ],
+    "raisedBy": "count"
+   }
+  },
+  {
+   "seq": 11,
+   "type": "diagnostics.request-made",
+   "subject": "dx-00001",
+   "actorRole": "unit-clerk",
+   "at": "2026-12-03T09:01:45.000Z",
+   "recordedAt": "2026-12-04T08:00:12.000Z",
+   "data": {
+    "sourceId": "ward-a2",
+    "testGroup": "chemistry",
+    "urgency": "routine"
+   }
+  },
+  {
+   "seq": 12,
+   "type": "diagnostics.specimen-collected",
+   "subject": "dx-00001",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T09:10:51.000Z",
+   "recordedAt": "2026-12-04T08:00:13.000Z",
+   "data": null
+  },
+  {
+   "seq": 13,
+   "type": "task.requested",
+   "subject": "task-00001",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T09:14:00.000Z",
+   "recordedAt": "2026-12-04T08:00:14.000Z",
+   "data": {
+    "kind": "item-run",
+    "locationId": "ward-a2",
+    "toLocationId": "dept-laboratory",
+    "priority": "routine",
+    "detail": "Specimen"
+   }
+  },
+  {
+   "seq": 14,
+   "type": "diagnostics.specimen-received",
+   "subject": "dx-00001",
+   "actorRole": "lab-reception",
+   "at": "2026-12-03T09:25:37.000Z",
+   "recordedAt": "2026-12-04T08:00:15.000Z",
+   "data": null
+  },
+  {
+   "seq": 15,
+   "type": "task.started",
+   "subject": "task-00001",
+   "actorRole": "porter",
+   "at": "2026-12-03T09:30:00.000Z",
+   "recordedAt": "2026-12-04T08:00:16.000Z",
+   "data": null
+  },
+  {
+   "seq": 16,
+   "type": "task.completed",
+   "subject": "task-00001",
+   "actorRole": "porter",
+   "at": "2026-12-03T09:47:00.000Z",
+   "recordedAt": "2026-12-04T08:00:17.000Z",
+   "data": null
+  },
+  {
+   "seq": 17,
+   "type": "diagnostics.specimen-rejected",
+   "subject": "dx-00002",
+   "actorRole": "lab-reception",
+   "at": "2026-12-03T09:57:51.000Z",
+   "recordedAt": "2026-12-04T08:00:18.000Z",
+   "data": {
+    "reason": "haemolysed"
+   }
+  },
+  {
+   "seq": 18,
+   "type": "session.planned",
+   "subject": "ses-00901",
+   "actorRole": "outpatient-manager",
+   "at": "2026-12-03T10:01:00.000Z",
+   "recordedAt": "2026-12-04T08:00:19.000Z",
+   "data": {
+    "sessionType": "clinic",
+    "service": "general-medicine",
+    "placeId": "dept-outpatients",
+    "date": "2026-12-04",
+    "runByRole": "clinic-nurse",
+    "start": "08:30",
+    "minutes": 240,
+    "slotMinutes": 20,
+    "slotTypes": [
+     "new",
+     "follow-up"
+    ],
+    "released": true,
+    "templateId": "tpl-00905"
+   }
+  },
+  {
+   "seq": 19,
+   "type": "ae.seen",
+   "subject": "enc-000168",
+   "actorRole": "ae-nic",
+   "at": "2026-12-03T10:03:08.000Z",
+   "recordedAt": "2026-12-04T08:00:20.000Z",
+   "data": null
+  },
+  {
+   "seq": 20,
+   "type": "patient.expected-discharge",
+   "subject": "enc-000116",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T10:12:23.000Z",
+   "recordedAt": "2026-12-04T08:00:21.000Z",
+   "data": {
+    "bedId": "ward-c1-bed-01",
+    "expectedAt": "2026-12-04T15:43:00.000Z"
+   }
+  },
+  {
+   "seq": 21,
+   "type": "session.reduced",
+   "subject": "ses-00918",
+   "actorRole": "outpatient-manager",
+   "at": "2026-12-03T10:48:00.000Z",
+   "recordedAt": "2026-12-04T08:00:22.000Z",
+   "data": {
+    "reason": "Staff short",
+    "removeSlotTimes": [
+     "11:30",
+     "11:50",
+     "12:10"
+    ]
+   }
+  },
+  {
+   "seq": 22,
+   "type": "code.opened",
+   "subject": "pc-00901",
+   "actorRole": "booking-clerk",
+   "at": "2026-12-03T11:00:00.000Z",
+   "recordedAt": "2026-12-04T08:00:23.000Z",
+   "data": {
+    "kind": "outpatient-referral",
+    "service": "general-medicine",
+    "source": "referral",
+    "placeId": "dept-outpatients"
+   }
+  },
+  {
+   "seq": 23,
+   "type": "code.stage",
+   "subject": "pc-00901",
+   "actorRole": "booking-clerk",
+   "at": "2026-12-03T11:00:01.000Z",
+   "recordedAt": "2026-12-04T08:00:24.000Z",
+   "data": {
+    "stage": "referral.accepted",
+    "placeId": "dept-outpatients"
+   }
+  },
+  {
+   "seq": 24,
+   "type": "stock.issued",
+   "subject": "req-00005",
+   "actorRole": "storekeeper",
+   "at": "2026-12-03T11:19:59.000Z",
+   "recordedAt": "2026-12-04T08:00:25.000Z",
+   "data": {
+    "fromPlaceId": "store-main",
+    "lines": [
+     {
+      "itemId": "gloves-m",
+      "qty": 2
+     },
+     {
+      "itemId": "gloves-l",
+      "qty": 1
+     },
+     {
+      "itemId": "syringe-5",
+      "qty": 1
+     },
+     {
+      "itemId": "syringe-10",
+      "qty": 2
+     },
+     {
+      "itemId": "needle-21",
+      "qty": 1
+     },
+     {
+      "itemId": "cannula-20",
+      "qty": 3
+     },
+     {
+      "itemId": "giving-set",
+      "qty": 13
+     },
+     {
+      "itemId": "gauze-swabs",
+      "qty": 1
+     },
+     {
+      "itemId": "dressing-small",
+      "qty": 1
+     },
+     {
+      "itemId": "tape-roll",
+      "qty": 2
+     },
+     {
+      "itemId": "alcohol-wipes",
+      "qty": 2
+     },
+     {
+      "itemId": "hand-rub",
+      "qty": 6
+     },
+     {
+      "itemId": "aprons",
+      "qty": 3
+     },
+     {
+      "itemId": "sharps-bin",
+      "qty": 3
+     },
+     {
+      "itemId": "urine-bag",
+      "qty": 2
+     },
+     {
+      "itemId": "underpads",
+      "qty": 1
+     },
+     {
+      "itemId": "detergent-wipes",
+      "qty": 2
+     },
+     {
+      "itemId": "specimen-pots",
+      "qty": 1
+     }
+    ]
+   }
+  },
+  {
+   "seq": 25,
+   "type": "ae.decision-to-discharge",
+   "subject": "enc-000168",
+   "actorRole": "ae-nic",
+   "at": "2026-12-03T11:24:27.000Z",
+   "recordedAt": "2026-12-04T08:00:26.000Z",
+   "data": null
+  },
+  {
+   "seq": 26,
+   "type": "diagnostics.result-validated",
+   "subject": "dx-00003",
+   "actorRole": "lab-scientist",
+   "at": "2026-12-03T11:40:56.000Z",
+   "recordedAt": "2026-12-04T08:00:27.000Z",
+   "data": null
+  },
+  {
+   "seq": 27,
+   "type": "ae.departed",
+   "subject": "enc-000168",
+   "actorRole": "ae-nic",
+   "at": "2026-12-03T11:42:40.000Z",
+   "recordedAt": "2026-12-04T08:00:28.000Z",
+   "data": null
+  },
+  {
+   "seq": 28,
+   "type": "feedback.logged",
+   "subject": "fb-00004",
+   "actorRole": "patient-liaison",
+   "at": "2026-12-03T12:00:00.000Z",
+   "recordedAt": "2026-12-04T08:00:29.000Z",
+   "data": {
+    "kind": "complaint",
+    "channel": "email",
+    "serviceId": "dept-outpatients",
+    "theme": "access",
+    "rating": null,
+    "note": null,
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-12-03T12:00:00.000Z"
+   }
+  },
+  {
+   "seq": 29,
+   "type": "appointment.booked",
+   "subject": "apt-09006",
+   "actorRole": "booking-clerk",
+   "at": "2026-12-03T12:04:00.000Z",
+   "recordedAt": "2026-12-04T08:00:30.000Z",
+   "data": {
+    "sessionId": "ses-00913",
+    "sessionType": "clinic",
+    "slotTime": "08:50",
+    "code": "pc-00906",
+    "slotType": "new",
+    "bookedFrom": "referral"
+   }
+  },
+  {
+   "seq": 30,
+   "type": "ae.decision-to-admit",
+   "subject": "enc-000039",
+   "actorRole": "ae-nic",
+   "at": "2026-12-03T12:08:20.000Z",
+   "recordedAt": "2026-12-04T08:00:31.000Z",
+   "data": null
+  },
+  {
+   "seq": 31,
+   "type": "facilities.check-recorded",
+   "subject": "chk-00001",
+   "actorRole": "facilities-assistant",
+   "at": "2026-12-03T12:20:00.000Z",
+   "recordedAt": "2026-12-04T08:00:32.000Z",
+   "data": {
+    "checkKind": "fuel-level",
+    "assetId": "asset-generator-1",
+    "levelPct": 40
+   }
+  },
+  {
+   "seq": 32,
+   "type": "bed.requested",
+   "subject": "enc-000039",
+   "actorRole": "ae-nic",
+   "at": "2026-12-03T12:25:00.000Z",
+   "recordedAt": "2026-12-04T08:00:33.000Z",
+   "data": {
+    "wardId": "ward-a2"
+   }
+  },
+  {
+   "seq": 33,
+   "type": "facilities.waste-recorded",
+   "subject": "wst-00001",
+   "actorRole": "estates-tech",
+   "at": "2026-12-03T12:30:00.000Z",
+   "recordedAt": "2026-12-04T08:00:34.000Z",
+   "data": {
+    "placeId": "bld-main-b",
+    "stream": "sharps",
+    "outcome": "collected",
+    "containers": 2
+   }
+  },
+  {
+   "seq": 34,
+   "type": "pharmacy.request-raised",
+   "subject": "rx-00001",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T12:45:00.000Z",
+   "recordedAt": "2026-12-04T08:00:35.000Z",
+   "data": {
+    "wardId": "ward-a2",
+    "bedId": "ward-a2-bed-08",
+    "kind": "discharge",
+    "priority": "routine",
+    "planned": "this-afternoon",
+    "items": 10
+   }
+  },
+  {
+   "seq": 35,
+   "type": "patient.discharged",
+   "subject": "enc-000038",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T12:53:00.000Z",
+   "recordedAt": "2026-12-04T08:00:36.000Z",
+   "data": {
+    "bedId": "ward-a2-bed-13",
+    "wardId": "ward-a2"
+   }
+  },
+  {
+   "seq": 36,
+   "type": "pharmacy.request-started",
+   "subject": "rx-00001",
+   "actorRole": "pharmacist",
+   "at": "2026-12-03T12:58:22.000Z",
+   "recordedAt": "2026-12-04T08:00:37.000Z",
+   "data": {}
+  },
+  {
+   "seq": 37,
+   "type": "bed.vacated",
+   "subject": "ward-a2-bed-13",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T13:00:00.000Z",
+   "recordedAt": "2026-12-04T08:00:38.000Z",
+   "data": {
+    "encounter": "enc-000038"
+   }
+  },
+  {
+   "seq": 38,
+   "type": "pharmacy.request-checked",
+   "subject": "rx-00001",
+   "actorRole": "pharmacist",
+   "at": "2026-12-03T13:07:26.000Z",
+   "recordedAt": "2026-12-04T08:00:39.000Z",
+   "data": {}
+  },
+  {
+   "seq": 39,
+   "type": "bed.clean-started",
+   "subject": "ward-a2-bed-13",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T13:15:02.000Z",
+   "recordedAt": "2026-12-04T08:00:40.000Z",
+   "data": null
+  },
+  {
+   "seq": 40,
+   "type": "pharmacy.request-ready",
+   "subject": "rx-00001",
+   "actorRole": "pharmacy-technician",
+   "at": "2026-12-03T13:27:54.000Z",
+   "recordedAt": "2026-12-04T08:00:41.000Z",
+   "data": {}
+  },
+  {
+   "seq": 41,
+   "type": "bed.cleaned",
+   "subject": "ward-a2-bed-13",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T13:50:22.000Z",
+   "recordedAt": "2026-12-04T08:00:42.000Z",
+   "data": null
+  },
+  {
+   "seq": 42,
+   "type": "support.meals-recorded",
+   "subject": "ward-b1",
+   "actorRole": "cleaner",
+   "at": "2026-12-03T13:51:00.000Z",
+   "recordedAt": "2026-12-04T08:00:43.000Z",
+   "data": {
+    "date": "2026-12-03",
+    "meal": "breakfast",
+    "ordered": 15,
+    "delivered": 15,
+    "returned": 1
+   }
+  },
+  {
+   "seq": 43,
+   "type": "transfers.requested",
+   "subject": "trf-00001",
+   "actorRole": "bed-manager",
+   "at": "2026-12-03T14:03:00.000Z",
+   "recordedAt": "2026-12-04T08:00:44.000Z",
+   "data": {
+    "type": "discharge",
+    "fromPlace": "ward-b2",
+    "toOutside": "home",
+    "needed": "asap",
+    "mobility": "walks",
+    "escort": "carer",
+    "equipment": [
+     "none"
+    ],
+    "bayMove": false
+   }
+  },
+  {
+   "seq": 44,
+   "type": "transfers.assigned",
+   "subject": "trf-00001",
+   "actorRole": "transport-coordinator",
+   "at": "2026-12-03T14:10:00.000Z",
+   "recordedAt": "2026-12-04T08:00:45.000Z",
+   "data": {
+    "vehicle": "asset-vehicle-2"
+   }
+  },
+  {
+   "seq": 45,
+   "type": "support.audit-recorded",
+   "subject": "ward-b2",
+   "actorRole": "support-supervisor",
+   "at": "2026-12-03T14:22:00.000Z",
+   "recordedAt": "2026-12-04T08:00:46.000Z",
+   "data": {
+    "auditId": "aud-00002",
+    "riskCategory": "high",
+    "passed": [
+     "floor",
+     "bed-frame",
+     "bedside",
+     "high-touch",
+     "hand-wash",
+     "toilet",
+     "bins",
+     "dispensers"
+    ],
+    "failed": [
+     "high-surfaces",
+     "curtains"
+    ]
+   }
+  },
+  {
+   "seq": 46,
+   "type": "transfers.arrived-pickup",
+   "subject": "trf-00001",
+   "actorRole": "driver",
+   "at": "2026-12-03T14:23:00.000Z",
+   "recordedAt": "2026-12-04T08:00:47.000Z",
+   "data": {
+    "vehicle": "asset-vehicle-2"
+   }
+  },
+  {
+   "seq": 47,
+   "type": "pharmacy.request-collected",
+   "subject": "rx-00001",
+   "actorRole": "pharmacy-technician",
+   "at": "2026-12-03T14:30:30.000Z",
+   "recordedAt": "2026-12-04T08:00:48.000Z",
+   "data": {}
+  },
+  {
+   "seq": 48,
+   "type": "bed.allocated",
+   "subject": "ward-a2-bed-13",
+   "actorRole": "bed-manager",
+   "at": "2026-12-03T14:38:25.000Z",
+   "recordedAt": "2026-12-04T08:00:49.000Z",
+   "data": {
+    "encounter": "enc-000039"
+   }
+  },
+  {
+   "seq": 49,
+   "type": "transfers.departed",
+   "subject": "trf-00001",
+   "actorRole": "driver",
+   "at": "2026-12-03T14:44:00.000Z",
+   "recordedAt": "2026-12-04T08:00:50.000Z",
+   "data": {
+    "vehicle": "asset-vehicle-2"
+   }
+  },
+  {
+   "seq": 50,
+   "type": "transfers.arrived-destination",
+   "subject": "trf-00001",
+   "actorRole": "driver",
+   "at": "2026-12-03T15:01:00.000Z",
+   "recordedAt": "2026-12-04T08:00:51.000Z",
+   "data": {
+    "vehicle": "asset-vehicle-2"
+   }
+  },
+  {
+   "seq": 51,
+   "type": "transfers.handed-over",
+   "subject": "trf-00001",
+   "actorRole": "driver",
+   "at": "2026-12-03T15:11:00.000Z",
+   "recordedAt": "2026-12-04T08:00:52.000Z",
+   "data": {
+    "vehicle": "asset-vehicle-2"
+   }
+  },
+  {
+   "seq": 52,
+   "type": "transfers.cancelled",
+   "subject": "trf-00002",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T15:30:00.000Z",
+   "recordedAt": "2026-12-04T08:00:53.000Z",
+   "data": {
+    "reason": "patient-not-ready"
+   }
+  },
+  {
+   "seq": 53,
+   "type": "pharmacy.request-cancelled",
+   "subject": "rx-00005",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T15:41:22.000Z",
+   "recordedAt": "2026-12-04T08:00:54.000Z",
+   "data": {
+    "reason": "discharge-postponed"
+   }
+  },
+  {
+   "seq": 54,
+   "type": "pharmacy.request-on-hold",
+   "subject": "rx-00010",
+   "actorRole": "pharmacy-technician",
+   "at": "2026-12-03T15:53:19.000Z",
+   "recordedAt": "2026-12-04T08:00:55.000Z",
+   "data": {
+    "reason": "waiting-for-ward"
+   }
+  },
+  {
+   "seq": 55,
+   "type": "pharmacy.request-resumed",
+   "subject": "rx-00010",
+   "actorRole": "pharmacy-technician",
+   "at": "2026-12-03T16:19:10.000Z",
+   "recordedAt": "2026-12-04T08:00:56.000Z",
+   "data": {}
+  },
+  {
+   "seq": 56,
+   "type": "asset.fault-reported",
+   "subject": "asset-c1-suction-1",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T18:17:00.000Z",
+   "recordedAt": "2026-12-04T08:00:57.000Z",
+   "data": {
+    "workOrder": "wo-00001",
+    "title": "Suction unit not pulling",
+    "trade": "biomed",
+    "priority": "urgent"
+   }
+  },
+  {
+   "seq": 57,
+   "type": "workorder.assigned",
+   "subject": "wo-00001",
+   "actorRole": "estates-tech",
+   "at": "2026-12-03T18:44:21.000Z",
+   "recordedAt": "2026-12-04T08:00:58.000Z",
+   "data": {
+    "asset": "asset-c1-suction-1",
+    "trade": "biomed"
+   }
+  },
+  {
+   "seq": 58,
+   "type": "transfers.delayed",
+   "subject": "trf-00006",
+   "actorRole": "transport-coordinator",
+   "at": "2026-12-03T19:21:00.000Z",
+   "recordedAt": "2026-12-04T08:00:59.000Z",
+   "data": {
+    "reason": "no-escort"
+   }
+  },
+  {
+   "seq": 59,
+   "type": "task.cancelled",
+   "subject": "task-00031",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T20:27:00.000Z",
+   "recordedAt": "2026-12-04T08:01:00.000Z",
+   "data": {
+    "reason": "Done another way"
+   }
+  },
+  {
+   "seq": 60,
+   "type": "workorder.completed",
+   "subject": "wo-00001",
+   "actorRole": "estates-tech",
+   "at": "2026-12-03T20:40:00.000Z",
+   "recordedAt": "2026-12-04T08:01:01.000Z",
+   "data": {
+    "asset": "asset-c1-suction-1",
+    "outcome": "fixed"
+   }
+  },
+  {
+   "seq": 61,
+   "type": "diagnostics.request-cancelled",
+   "subject": "dx-00024",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-03T20:42:37.000Z",
+   "recordedAt": "2026-12-04T08:01:02.000Z",
+   "data": {
+    "reason": "not-needed"
+   }
+  },
+  {
+   "seq": 62,
+   "type": "stock.request-cancelled",
+   "subject": "req-100007",
+   "actorRole": "support-supervisor",
+   "at": "2026-12-03T22:48:00.000Z",
+   "recordedAt": "2026-12-04T08:01:03.000Z",
+   "data": {
+    "reason": "Supplied another way"
+   }
+  },
+  {
+   "seq": 63,
+   "type": "stock.stock-out-started",
+   "subject": "so-00001",
+   "actorRole": "ward-nurse",
+   "at": "2026-12-04T05:15:00.000Z",
+   "recordedAt": "2026-12-04T08:01:04.000Z",
+   "data": {
+    "itemId": "hand-rub",
+    "placeId": "ward-a1",
+    "cause": "Used faster than expected"
+   }
+  },
+  {
+   "seq": 64,
+   "type": "appointment.cancelled",
+   "subject": "apt-09012",
+   "actorRole": "booking-clerk",
+   "at": "2026-12-04T07:00:00.000Z",
+   "recordedAt": "2026-12-04T08:01:05.000Z",
+   "data": {
+    "by": "patient",
+    "reason": "Patient asked to cancel"
+   }
+  },
+  {
+   "seq": 65,
+   "type": "facilities.outage-started",
+   "subject": "out-00004",
+   "actorRole": "estates-tech",
+   "at": "2026-12-04T07:10:00.000Z",
+   "recordedAt": "2026-12-04T08:01:06.000Z",
+   "data": {
+    "utility": "water",
+    "placeId": "bld-main-b",
+    "cause": "not-known"
+   }
+  }
+ ],
+ "audit": [
+  {
+   "seq": 1,
+   "at": "2026-12-04T08:00:01.000Z",
+   "actorRole": "system",
+   "action": "entities.loaded",
+   "target": null,
+   "detail": {
+    "count": 60,
+    "note": "Example General Hospital, a tiny frozen sample"
+   },
+   "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+   "actorType": "system",
+   "hash": "5b9e7f80f47aaac9e9fe95fec019c4435a475eb75ee8855347a8c9ab685bb92e"
+  },
+  {
+   "seq": 2,
+   "at": "2026-12-04T08:01:07.000Z",
+   "actorRole": "system",
+   "action": "events.loaded",
+   "target": null,
+   "detail": {
+    "count": 65,
+    "note": "one synthetic event of each kind"
+   },
+   "prev": "5b9e7f80f47aaac9e9fe95fec019c4435a475eb75ee8855347a8c9ab685bb92e",
+   "actorType": "system",
+   "hash": "c1e711fb506f930672127f3a7563de495d484f123175ed53b4ce0b61aa025023"
+  }
+ ]
+}
