@@ -263,7 +263,7 @@ test('the synthetic history: valid, inside the window, only its own kinds of eve
   assert.equal(kept, stages.length, 'every seeded stage is kept');
   const codesInLog = new Set(g.events.filter((e) => e.type === 'code.opened').map((e) => e.subject));
   const edCodes = [...d.keys()];
-  assert.ok(edCodes.every((c) => /^pc-00[0-8]\d\d$/.test(c)), 'below the clinics\' own range');
+  assert.ok(edCodes.every((c) => /^pc-00[1-8]\d\d$/.test(c) && c > 'pc-00100'), 'pc-00001 stays free; below the clinics\' own range');
   assert.equal(new Set(edCodes).size, edCodes.length);
   assert.ok(edCodes.every((c) => codesInLog.has(c)));
   const tid = timeInDepartment(d, { since: '2026-11-25T00:00:00.000Z', until: NOW });

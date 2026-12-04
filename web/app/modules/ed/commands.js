@@ -275,8 +275,8 @@ export async function prepareExample(core, command, { run }) {
 // a quarter of an hour and seen within a couple of hours; a few leave before being seen; about one in
 // four is admitted and waits hours for a bed. Areas and what patients wait for are set on some. One
 // escalation change on most days. At the end time: patients at every stage, a few ambulances
-// waiting and decisions to admit waiting for a bed. Codes run pc-00001 to pc-00899 at most, below
-// the clinics' own range.
+// waiting and decisions to admit waiting for a bed. Codes run pc-00101 to pc-00899 at most: pc-00001
+// stays free (the shared commands' examples name it), and all stay below the clinics' own range.
 const HOURS = [1, 0.7, 0.5, 0.4, 0.4, 0.5, 0.8, 1.3, 2, 2.4, 2.6, 2.6, 2.5, 2.4, 2.3, 2.2, 2.2, 2.1, 2, 1.8, 1.6, 1.4, 1.2, 1];
 export function seed({ r, startMs, endMs }) {
   const out = [];
@@ -284,10 +284,10 @@ export function seed({ r, startMs, endMs }) {
   const push = (t, type, subject, actorRole, data = null) => { if (t <= endMs) out.push({ t: Math.round(t), type, subject, actorRole, data }); };
   const from = Math.max(startMs, endMs - 14 * 864e5);
   const pad = (n) => String(n).padStart(5, '0');
-  let n = 0;
+  let n = 100; // pc-00101 up: pc-00001 stays free, as the shared commands' examples expect
   const areas = Object.keys(AREAS).filter((a) => a !== 'corridor');
   for (let h = Math.ceil(from / HOUR) * HOUR; h < endMs && n < 899; h += HOUR) {
-    const per = HOURS[new Date(h).getUTCHours()] * 1.5;
+    const per = HOURS[new Date(h).getUTCHours()] * 1.3;
     const k = Math.floor(per) + (r.chance(per - Math.floor(per)) ? 1 : 0);
     for (let i = 0; i < k && n < 899; i++) {
       const code = `pc-${pad(++n)}`;
