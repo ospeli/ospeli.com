@@ -188,6 +188,20 @@ async function prepare(core, c) {
     if (name === 'ospeli_slots_step_correct') await as('ospeli_slots_step', { appointmentId, step: c.example.input.undo });
     return name === 'ospeli_slots_move' ? { appointmentId, sessionId } : { appointmentId };
   }
+  // The shared action object (core/action-commands.js): published once a module declares
+  // ACTION_SOURCES. An action raised with the create command's own example, by a person; the
+  // "did it work" check also needs it marked done first.
+  if (name.startsWith('ospeli_actions_')) {
+    assert.match(c.example.needs, /ospeli_actions_create/, `${name}: the needs line says how an action is raised`);
+    const mk = listCommands().find((x) => x.name === 'ospeli_actions_create');
+    const role = mk.roles[0];
+    const { actionId } = await runCommand(core, mk.name, structuredClone(mk.example.input), human(role));
+    if (name === 'ospeli_actions_check') {
+      assert.match(c.example.needs, /"done"/, `${name}: the needs line says the action must be done`);
+      await runCommand(core, 'ospeli_actions_status', { actionId, status: 'done' }, human(role));
+    }
+    return { actionId };
+  }
   // A module's own commands: the module says how to put in place what its example needs.
   const pack = MODULE_PACKS.find((p) => name.startsWith(p.PREFIX));
   if (pack) {
