@@ -147,3 +147,28 @@ for (const width of [360, 390, 1280]) {
     await context.close();
   });
 }
+
+// Item 2e (ospeli/ospeli#253): Agents with no agent added. The line under "Agents you allow (0)"
+// was plain text; it now sits on the same dashed empty-state card, keeping "is refused".
+for (const width of [360, 390, 1280]) {
+  test(`agents: with no agent added, the list says so on the empty-state card (${width}px)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height: 844, path: '#/agents', clock: CLOCK, touch: width < 500 });
+    page.on('dialog', (d) => d.accept());
+    await setRole(page, 'coo');
+    await page.waitForSelector('[data-dial="advise"]:not([disabled])');
+    await page.click('[data-dial="advise"]');
+    await page.waitForSelector('[data-test="agents-dial"][data-dial-now="advise"]');
+    assert.equal(await page.locator('[data-test="agents-list"]').count(), 0);
+    const empty = page.locator('#main [data-test="agents"] [data-test="agents-empty"]');
+    await empty.waitFor();
+    assert.match(await empty.textContent(), /^No agents yet\. An agent that is not on this list is refused\.$/);
+    const r = await empty.evaluate((e) => {
+      const b = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+      return { card: e.classList.contains('empty-state'), dashed: cs.borderTopStyle, right: b.right, px: parseFloat(cs.fontSize), seen: b.height > 0 && cs.visibility !== 'hidden' };
+    });
+    assert.ok(r.card && r.dashed === 'dashed' && r.seen && r.right <= width && r.px >= 15, JSON.stringify(r));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
