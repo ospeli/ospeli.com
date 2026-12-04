@@ -17,8 +17,8 @@ import { CommandError, ALL_ROLES, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORM
 import { SESSION_ID_PATTERN, DATE_PATTERN, SESSION_STATES, validDate, localDate, localInstant, addDays, weekdayOf } from '../../core/slots.js';
 import {
   SESSION_TYPE, GUIDE_SUBJECT, SERVICES, DEVICES, DEVICE_IDS, SAFE_MIN, SAFE_MAX, MIN_CELSIUS, MAX_CELSIUS, VACCINES, VACCINE_IDS, vaccineById, NOT_HELD_REASONS, UNDO_REASONS,
-  UNDO_MINUTES, MAX_DOSES, MAX_VIALS, READ_TYPES, GUIDE_RULES, guideOn, inRange, dosesInVials, dosesGiven, derivePublicHealth, outcomeOf, excursionsOf,
-  sessionsHeld, openVialWastage, excursionTime, guideSuggestions,
+  UNDO_MINUTES, LOOK_BACK_DAYS, MAX_DOSES, MAX_VIALS, READ_TYPES, GUIDE_RULES, guideOn, inRange, dosesInVials, dosesGiven, derivePublicHealth, outcomeOf, excursionsOf,
+  sessionsHeld, sessionsRunning, openVialWastage, excursionTime, guideSuggestions,
 } from './logic.js';
 
 export const id = 'public-health';
@@ -44,8 +44,8 @@ export const KPIS = [
   { id: 'sessions-held', name: 'Sessions held as planned', unit: '%',
     definition: 'Immunisation sessions recorded as held, divided by sessions planned, for sessions whose planned start is in the period. A session the manager cancelled counts as planned and not held.',
     counts: 'Sessions recorded as held (by the outreach worker\'s report, or marked held on the shared session record).',
-    outOf: 'Sessions planned to start in the period.',
-    leavesOut: 'Nothing; sessions with nothing recorded yet are counted as not held and their number is shown beside it.',
+    outOf: 'Sessions planned to start in the period that have ended or have something recorded.',
+    leavesOut: 'Sessions still running with nothing recorded (their number is shown beside it). Sessions that have ended with nothing recorded count as planned and not held; their number is shown beside it, and Today lists them to be recorded.',
     source: 'local definition', target: null, targetText: NO_TARGET },
   { id: 'open-vial-wastage', name: 'Open vial wastage', unit: '%',
     definition: 'Doses in the vials opened at sessions minus doses given, divided by doses in the vials opened, for sessions held in the period. Doses in a vial come from the vaccine\'s doses per vial. Counts for the session, never for a person.',
@@ -136,8 +136,9 @@ async function today(core, input) {
   if (!validDate(date)) throw new CommandError('invalid-input', 'date is not a real date. Use YYYY-MM-DD, for example "2026-11-09".');
   const all = [...st.view.sessions.values()].filter((s) => s.date === date).sort((a, b) => a.startMs - b.startMs || (a.id < b.id ? -1 : 1));
   const cut = page(all, input.limit, 20);
-  // Earlier sessions still waiting for a report (the last 7 days), so a slip from yesterday is not lost.
-  const waiting = [...st.view.sessions.values()].filter((s) => s.date < date && s.date >= addDays(date, -7) && !outcomeOf(s)).sort((a, b) => a.startMs - b.startMs);
+  // Earlier sessions still waiting for a report, over the same look-back as the measures and the guide,
+  // so every session the measure counts as "nothing recorded" is also asked for here.
+  const waiting = [...st.view.sessions.values()].filter((s) => s.date < date && s.date >= addDays(date, -LOOK_BACK_DAYS) && !outcomeOf(s)).sort((a, b) => a.startMs - b.startMs);
   const on = guideOn(st.events);
   return {
     asOf: st.now, synthetic: await isSynthetic(core), date,
@@ -152,7 +153,7 @@ function kpisOut(st, { since, until }, short) {
   const p = { since, until };
   const h = sessionsHeld(st.view, p); const w = openVialWastage(st.view, p); const x = excursionTime(st.view, p);
   const values = {
-    'sessions-held': { value: h.value, numerator: h.numerator, denominator: h.denominator, beside: { notHeld: h.notHeld, nothingRecorded: h.noReport, byReason: h.byReason } },
+    'sessions-held': { value: h.value, numerator: h.numerator, denominator: h.denominator, beside: { notHeld: h.notHeld, nothingRecorded: h.noReport, running: sessionsRunning(st.view, p), byReason: h.byReason } },
     'open-vial-wastage': { value: w.value, numerator: w.numerator, denominator: w.denominator, beside: { sessions: w.sessions, heldNoCounts: w.noCounts,
       byVaccine: Object.fromEntries(VACCINES.map((v) => [v.id, openVialWastage(st.view, { ...p, itemId: v.id }).value])) } },
     'excursion-time': { value: x.value, numerator: null, denominator: null, beside: { excursions: x.n, longestHours: x.longest, stillOpen: x.open, byDevice: x.byDevice } },
@@ -165,7 +166,7 @@ function kpisOut(st, { since, until }, short) {
 }
 async function review(core, input) {
   const st = await state(core);
-  const days = input.days ?? 28;
+  const days = input.days ?? LOOK_BACK_DAYS;
   const since = new Date(Date.parse(st.now) - days * DAY).toISOString();
   const short = input.format === 'short';
   const nowMs = Date.parse(st.now);
@@ -277,12 +278,12 @@ const DATE = (what) => ({ type: 'string', pattern: DATE_PATTERN, maxLength: 10, 
 export const COMMANDS = [
   {
     name: 'ospeli_publichealth_today',
-    summary: 'Today\'s immunisation sessions (a fixed session at the clinic, outreach points) with what was recorded for each (held or not, vials opened and doses given per vaccine), earlier sessions in the last week still waiting for a report, each fridge and cold box with its latest temperature and any excursion still open, and the guide\'s suggestions. Counts for the session, never a person. Read-only.',
+    summary: 'Today\'s immunisation sessions (a fixed session at the clinic, outreach points) with what was recorded for each (held or not, vials opened and doses given per vaccine), earlier sessions in the last 28 days (the measures\' period) still waiting for a report, each fridge and cold box with its latest temperature and any excursion still open, and the guide\'s suggestions. Counts for the session, never a person. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: { date: DATE('The day to list. Default: today.'), limit: LIMIT(20, 50, 'sessions') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'date', 'sessions', 'total', 'truncated', 'waiting', 'devices', 'guide', 'picks'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, sessions: { type: 'array', items: SESSION_OUT }, total: TOTAL, truncated: TRUNCATED,
-      waiting: { type: 'array', items: SESSION_OUT, description: 'Sessions of the last seven days with nothing recorded yet.' },
+      waiting: { type: 'array', items: SESSION_OUT, description: `Sessions of the last ${LOOK_BACK_DAYS} days (the measures' period) with nothing recorded yet.` },
       devices: { type: 'array', items: DEVICE_OUT }, guide: { type: 'object' }, picks: { type: 'object' }, offlineNote: { type: 'string' }, note: { type: 'string' } } },
     wardOf: everyWardOrOutside,
     async run(core, input) { return today(core, input); },

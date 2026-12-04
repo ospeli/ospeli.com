@@ -23,6 +23,19 @@ const pct = (x) => (x == null ? 'None yet' : `${Math.round(x * 100)}%`);
 const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? pct(k.value) : `${Math.round(k.value * 10) / 10} h`);
 const whole = (s) => (/^\d{1,4}$/.test(String(s).trim()) ? Number(s) : null);
 const openPanels = new Set();
+// Reports saved on this device since the page was opened (ospeli/ospeli#270, Critic point 1). Their Undo
+// works at once; any other report still in its undo window (an older one, or one from another phone)
+// asks first, naming the session, so a tap on the wrong card cannot take back someone else's report.
+const savedHere = new Set();
+// A reading below zero: typed with the keypad's minus where it has one, or with the "Below zero" switch
+// (the decimal keypad on some phones has no minus key; Critic point 2). One decimal, as the form says.
+const READING = /^-?\d{1,2}([.,]\d)?$/;
+export function readingOf(typed, below) {
+  const t = String(typed ?? '').trim();
+  if (!READING.test(t)) return null;
+  const v = Number(t.replace(',', '.'));
+  return below ? -Math.abs(v) : v;
+}
 const detailsBox = (label, test, key, ...kids) => h('details', { class: 'ph-more', 'data-test': test, open: openPanels.has(key),
   ontoggle: (e) => { if (e.currentTarget.open) openPanels.add(key); else openPanels.delete(key); } }, h('summary', {}, label), ...kids);
 
@@ -92,7 +105,7 @@ function todayScreen(ctx) {
   const mayUndo = can(ctx.role, 'ospeli_publichealth_undo');
   const props = mayReport ? proposals(ctx) : null;
   // What the person has opened, picked or typed: kept across every redraw.
-  const ui = { open: null, outcome: null, reason: null, lines: {}, temps: {} };
+  const ui = { open: null, outcome: null, reason: null, lines: {}, temps: {}, below: {}, justSaved: null, confirm: null };
   let data = null;
   const load = async () => {
     data = await ctx.run('ospeli_publichealth_today', { limit: 50 });
@@ -141,7 +154,7 @@ function todayScreen(ctx) {
         const input = ui.outcome === 'held' ? { sessionId: s.sessionId, outcome: 'held', lines: heldLines().lines } : { sessionId: s.sessionId, outcome: 'not-held', reason: ui.reason };
         const words = ui.outcome === 'held' ? `${s.place}: held, ${input.lines.reduce((n, l) => n + l.dosesGiven, 0)} doses given` : `${s.place}: not held (${ui.reason})`;
         e.currentTarget.disabled = true;
-        act('ospeli_publichealth_session_report', input, words, { onDone: () => resetForm() });
+        act('ospeli_publichealth_session_report', input, words, { onDone: (out) => { resetForm(); if (out?.status === 'done') { savedHere.add(s.sessionId); ui.justSaved = s.sessionId; } } });
       } });
     function updateSave() {
       let text; let ok = false; let problem = '';
@@ -166,18 +179,39 @@ function todayScreen(ctx) {
     const r = s.report;
     return h('section', { class: `card ph-session${s.outcome ? ` is-${s.outcome}` : ''}`, 'data-session': s.sessionId, 'data-test': test },
       h('h2', {}, s.place, h('span', { class: 'ph-when' }, ` ${s.date === data.date ? '' : `${s.date} `}${s.start} to ${s.end}`)),
-      h('p', { class: 'meta' }, `${s.expected ?? '?'} people expected · ${s.stateName}`),
+      h('p', { class: 'meta' }, `${s.expected ?? '?'} people expected · ${r ? (r.outcome === 'held' ? 'Recorded as held' : 'Recorded as not held') : s.stateName}`),
       h('p', { class: 'ph-status', 'data-test': 'report-status' }, reportWords(s)),
       r && r.outcome === 'held' ? h('ul', { class: 'ph-counts' }, r.lines.map((l) => h('li', {}, `${l.vaccine}: ${l.vialsOpened} vial${l.vialsOpened === 1 ? '' : 's'} opened, ${l.dosesGiven} doses given`))) : null,
-      mayUndo && s.undo ? h('button', { class: 'btn btn-ghost ph-undo', type: 'button', 'data-cmd': 'ospeli_publichealth_undo', 'data-test': 'undo-report', disabled: offline(),
-        onclick: (e) => { e.currentTarget.disabled = true; act(s.undo.command, s.undo.input, `${s.place}: report undone`); } }, 'Undo this report') : null,
+      mayUndo && s.undo ? undoReport(s) : null,
       mayReport && s.mayReport && !open ? h('button', { class: 'btn ph-main', type: 'button', 'data-test': 'report-open', disabled: offline(),
         onclick: () => { resetForm(); ui.open = s.sessionId; draw(); } }, 'Record this session') : null,
       mayReport && s.mayReport && open ? reportForm(s) : null);
   }
+  // Undo a report. One saved on this device since the page opened is undone at once; any other asks
+  // first, in words that name the session and when it was recorded.
+  function undoReport(s) {
+    const r = s.report;
+    const undo = () => { ui.confirm = null; if (ui.justSaved === s.sessionId) ui.justSaved = null; savedHere.delete(s.sessionId); return act(s.undo.command, s.undo.input, `${s.place}: report undone`); };
+    if (ui.confirm === s.sessionId) {
+      return h('div', { class: 'ph-confirm', 'data-test': 'undo-confirm', role: 'group', 'aria-label': `Undo the report for ${s.place}?` },
+        h('p', { class: 'ph-label' }, `This report for ${s.place} was recorded at ${r.clock}, not just now on this phone. Undo it?`),
+        h('div', { class: 'ph-choices' },
+          h('button', { class: 'btn ph-undo', type: 'button', 'data-cmd': 'ospeli_publichealth_undo', 'data-test': 'undo-report-yes', disabled: offline(),
+            onclick: (e) => { e.currentTarget.disabled = true; undo(); } }, `Yes, undo the report for ${s.place}`),
+          h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'undo-report-keep', onclick: () => { ui.confirm = null; draw(); } }, 'Keep it')));
+    }
+    return h('button', { class: 'btn btn-ghost ph-undo', type: 'button', 'data-cmd': 'ospeli_publichealth_undo', 'data-test': 'undo-report', disabled: offline(),
+      'aria-label': `Undo this report for ${s.place}, recorded at ${r.clock}`,
+      onclick: (e) => {
+        if (!savedHere.has(s.sessionId)) { ui.confirm = s.sessionId; draw(); return; }
+        e.currentTarget.disabled = true; undo();
+      } }, 'Undo this report');
+  }
   function deviceRow(d) {
     const t = ui.temps[d.deviceId] ?? '';
-    const val = /^-?\d{1,2}([.,]\d)?$/.test(t.trim()) ? Number(t.trim().replace(',', '.')) : null;
+    const below = Boolean(ui.below[d.deviceId]);
+    const val = readingOf(t, below);
+    const saveWords = (v) => (v == null ? 'Type the reading first' : `Save ${v} °C`);
     const last = d.last;
     return h('li', { class: `ph-device${last && !last.inRange ? ' is-out' : ''}`, 'data-device': d.deviceId },
       h('p', { class: 'ph-who' }, h('b', {}, d.name), h('span', { class: 'meta' }, ` ${d.where}`)),
@@ -186,10 +220,12 @@ function todayScreen(ctx) {
       mayRead ? h('div', { class: 'ph-temp' },
         h('label', { class: 'ph-field' }, h('span', {}, 'Temperature now, °C'),
           h('input', { type: 'text', inputmode: 'decimal', maxlength: '5', value: t, 'data-test': 'temp-input', autocomplete: 'off',
-            oninput: (e) => { ui.temps[d.deviceId] = e.currentTarget.value; const b = e.currentTarget.closest('.ph-device').querySelector('[data-test="temp-save"]'); const v = /^-?\d{1,2}([.,]\d)?$/.test(e.currentTarget.value.trim()); b.disabled = !v || offline(); b.textContent = v ? `Save ${e.currentTarget.value.trim().replace(',', '.')} °C` : 'Type the reading first'; } })),
-        h('button', { class: 'btn', type: 'button', 'data-cmd': 'ospeli_publichealth_temperature_record', 'data-test': 'temp-save', disabled: val == null || offline(),
-          onclick: (e) => { e.currentTarget.disabled = true; const c = Number((ui.temps[d.deviceId] || '').trim().replace(',', '.')); act('ospeli_publichealth_temperature_record', { deviceId: d.deviceId, celsius: c }, `${d.name}: ${c} °C`, { onDone: () => { ui.temps[d.deviceId] = ''; } }); } },
-        val == null ? 'Type the reading first' : `Save ${val} °C`)) : null,
+            oninput: (e) => { ui.temps[d.deviceId] = e.currentTarget.value; const b = e.currentTarget.closest('.ph-device').querySelector('[data-test="temp-save"]'); const v = readingOf(e.currentTarget.value, ui.below[d.deviceId]); b.disabled = v == null || offline(); b.textContent = saveWords(v); } })),
+        h('button', { class: 'btn ph-save', type: 'button', 'data-cmd': 'ospeli_publichealth_temperature_record', 'data-test': 'temp-save', disabled: val == null || offline(),
+          onclick: (e) => { const c = readingOf(ui.temps[d.deviceId], ui.below[d.deviceId]); if (c == null) return; e.currentTarget.disabled = true; act('ospeli_publichealth_temperature_record', { deviceId: d.deviceId, celsius: c }, `${d.name}: ${c} °C`, { onDone: () => { ui.temps[d.deviceId] = ''; ui.below[d.deviceId] = false; } }); } },
+        saveWords(val)),
+        h('button', { class: `btn btn-ghost ph-below${below ? ' is-on' : ''}`, type: 'button', 'data-test': 'temp-below', 'aria-pressed': String(below),
+          onclick: () => { ui.below[d.deviceId] = !below; draw(); } }, below ? 'Below zero (−): on' : 'Below zero (−)')) : null,
       mayUndo && d.undo ? h('button', { class: 'btn btn-ghost btn-small ph-undo', type: 'button', 'data-cmd': 'ospeli_publichealth_undo', 'data-test': 'undo-reading', disabled: offline(),
         onclick: (e) => { e.currentTarget.disabled = true; act(d.undo.command, d.undo.input, `${d.name}: reading undone`); } }, `Undo ${last.celsius} °C`) : null);
   }
@@ -202,7 +238,8 @@ function todayScreen(ctx) {
       h('p', { class: 'meta', 'data-test': 'day-line' }, `${data.date}: ${data.total} session${data.total === 1 ? '' : 's'}, ${todo} to record.`),
       offline() ? h('p', { class: 'card notice ph-offline', role: 'status', 'data-test': 'offline' }, data.offlineNote) : null,
       mayReport ? null : h('p', { class: 'ph-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the sessions and readings. Recording them is for: ${roleNames('ospeli_publichealth_session_report')}.`),
-      data.sessions.length ? [...data.sessions].sort((a, b) => Number(b.mayReport) - Number(a.mayReport)).map((s) => sessionCard(s)) : h('p', { class: 'card ph-empty', 'data-test': 'no-session' }, 'No immunisation session today.'),
+      // The card just saved comes first, so its Undo is the first on the screen; then those still to record.
+      data.sessions.length ? [...data.sessions].sort((a, b) => Number(b.sessionId === ui.justSaved) - Number(a.sessionId === ui.justSaved) || Number(b.mayReport) - Number(a.mayReport)).map((s) => sessionCard(s)) : h('p', { class: 'card ph-empty', 'data-test': 'no-session' }, 'No immunisation session today.'),
       data.waiting.length ? h('h2', { class: 'ph-h2' }, 'Earlier sessions with nothing recorded') : null,
       data.waiting.map((s) => sessionCard(s, 'waiting')),
       h('h2', { class: 'ph-h2' }, 'Fridges and cold boxes'),
@@ -233,7 +270,7 @@ function reviewScreen(ctx) {
   const act = runner(ctx, load);
   const besideWords = (k) => {
     const b = k.beside || {};
-    if (k.id === 'sessions-held') return `${k.numerator} of ${k.denominator} sessions held; ${b.notHeld} not held, ${b.nothingRecorded} with nothing recorded. ${Object.entries(b.byReason || {}).sort((x, y) => y[1] - x[1]).map(([r, n]) => `${r} ${n}`).join(', ')}`;
+    if (k.id === 'sessions-held') return `${k.numerator} of ${k.denominator} sessions held; ${b.notHeld} not held, ${b.nothingRecorded} with nothing recorded.${b.running ? ` ${b.running} still running, left out.` : ''} ${Object.entries(b.byReason || {}).sort((x, y) => y[1] - x[1]).map(([r, n]) => `${r} ${n}`).join(', ')}`;
     if (k.id === 'open-vial-wastage') return `${k.numerator ?? 0} of ${k.denominator ?? 0} doses in opened vials not given, over ${b.sessions} sessions.${b.heldNoCounts ? ` ${b.heldNoCounts} held with no counts left out.` : ''}`;
     if (k.id === 'excursion-time') return `${b.excursions} excursion${b.excursions === 1 ? '' : 's'} ended in the period${b.longestHours != null ? `; longest ${Math.round(b.longestHours * 10) / 10} h` : ''}. ${b.stillOpen} still out of range.`;
     return '';

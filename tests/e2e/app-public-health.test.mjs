@@ -200,3 +200,60 @@ test('a role with no rights sees today and the review with no action button', as
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// Critic point 2 on ospeli/ospeli#270: a freezing cold box must be typable on a keypad with no minus
+// key. The reading is entered by taps only: the "Below zero" switch, then the digits.
+test('at 390 px a below-zero cold box reading is entered by taps only, with no minus key, and opens an excursion', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/public-health' });
+  await asRole(page, 'outreach-worker');
+  const box = page.locator('[data-device="coldbox-2"]');
+  const below = box.locator('[data-test="temp-below"]');
+  assert.equal(await below.getAttribute('aria-pressed'), 'false');
+  await below.tap();
+  await page.waitForFunction(() => document.querySelector('[data-device="coldbox-2"] [data-test="temp-below"]')?.getAttribute('aria-pressed') === 'true');
+  await box.locator('[data-test="temp-input"]').tap();
+  await page.keyboard.type('0.5'); // the keys of a decimal keypad: digits and a point, no minus
+  assert.equal(await box.locator('[data-test="temp-save"]').textContent(), 'Save -0.5 °C');
+  assert.deepEqual(await phoneProblems(page), [], 'the switch and the field keep the phone rules');
+  await box.locator('[data-test="temp-save"]').tap();
+  await page.waitForFunction(() => document.querySelector('[data-device="coldbox-2"] [data-test="last-reading"]')?.textContent.startsWith('-0.5 °C'));
+  assert.match(await box.locator('[data-test="last-reading"]').textContent(), /Out of range \(2 to 8 °C\)/);
+  assert.equal(await box.locator('.ph-excursion').count(), 1, 'an excursion is open');
+  const saved = await page.evaluate(async () => (await window.ospeli.core.events({ subject: 'coldbox-2' })).filter((e) => e.type === 'publichealth.temperature-recorded').at(-1).data.celsius);
+  assert.equal(saved, -0.5);
+  assert.equal(await box.locator('[data-test="temp-below"]').getAttribute('aria-pressed'), 'false', 'the switch is off again for the next reading');
+  // The save button that cannot be used yet does not look like one that can (Critic point 5).
+  const look = await box.locator('[data-test="temp-save"]').evaluate((b) => [b.disabled, b.textContent, getComputedStyle(b).backgroundColor]);
+  assert.deepEqual(look.slice(0, 2), [true, 'Type the reading first']);
+  assert.notEqual(look[2], 'rgb(11, 47, 78)', 'not drawn as a filled navy button');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Critic point 1 on ospeli/ospeli#270: a report this phone did not just save (an older one still in its
+// undo window) is never undone by one tap. Undo asks first, naming the session and when it was recorded.
+test('at 390 px an Undo for a report not just saved on this phone asks first and names the session; "Keep it" writes nothing', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/public-health' });
+  await asRole(page, 'outreach-worker');
+  const undo = page.locator('[data-test="undo-report"]').first();
+  assert.equal(await undo.count(), 1, 'the example history has a report still in its undo window');
+  const id = await undo.evaluate((b) => b.closest('[data-session]').dataset.session);
+  const place = await page.locator(`[data-session="${id}"] h2`).evaluate((h) => h.firstChild.textContent);
+  assert.match(await undo.getAttribute('aria-label'), new RegExp(`^Undo this report for ${place}, recorded at \\d\\d:\\d\\d$`));
+  assert.match(await page.locator(`[data-session="${id}"] .meta`).first().textContent(), /· Recorded as (held|not held)$/, 'the card says what was recorded, not "Planned"');
+  const n = (await events(page, id)).length;
+  await undo.tap();
+  const ask = page.locator(`[data-session="${id}"] [data-test="undo-confirm"]`);
+  await ask.waitFor();
+  assert.match(await ask.textContent(), new RegExp(`This report for ${place} was recorded at \\d\\d:\\d\\d, not just now on this phone\\. Undo it\\?`));
+  assert.deepEqual(await phoneProblems(page), [], 'the question keeps the phone rules');
+  await ask.locator('[data-test="undo-report-keep"]').tap();
+  await page.waitForSelector(`[data-session="${id}"] [data-test="undo-report"]`);
+  assert.equal((await events(page, id)).length, n, '"Keep it" writes nothing');
+  await page.locator(`[data-session="${id}"] [data-test="undo-report"]`).tap();
+  await page.locator(`[data-session="${id}"] [data-test="undo-report-yes"]`).tap();
+  await page.waitForFunction((s) => document.querySelector(`[data-session="${s}"] [data-test="report-open"]`), id);
+  assert.deepEqual((await events(page, id)).slice(-1), [['publichealth.report-undone', 'outreach-worker']]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -52,6 +52,10 @@ export const UNDO_MINUTES = 30;
 export const READING_GAP_HOURS = 12;
 // A session with no report this long after its planned end is flagged. Example setting.
 export const REPORT_LATE_HOURS = 24;
+// One look-back for every list that asks for a missing report and for the measures: the waiting list
+// on Today, the guide's "nothing recorded" rule and the programme review's default period (ospeli/ospeli#270,
+// Critic point 3). A session older than this is in no list and no measure. Example setting.
+export const LOOK_BACK_DAYS = 28;
 export const MAX_DOSES = 2000;
 export const MAX_VIALS = 500;
 
@@ -119,13 +123,21 @@ const inPeriod = (s, since, until) => s.startMs >= Date.parse(since) && s.startM
 
 // ---- measures ----
 // 1. Sessions held as planned: held / planned, for sessions whose planned start is in the period.
+// A session with nothing recorded that has not ended by `until` (still running) is left out and
+// counted beside, as area E2's measure of the same name does (one shared definition).
 export function sessionsHeld(v, { since, until }) {
-  const list = [...v.sessions.values()].filter((s) => inPeriod(s, since, until));
+  const hi = Date.parse(until);
+  const list = [...v.sessions.values()].filter((s) => inPeriod(s, since, until)).filter((s) => outcomeOf(s) || s.endMs <= hi);
   const held = list.filter((s) => outcomeOf(s) === 'held').length;
   const notHeld = list.filter((s) => outcomeOf(s) === 'not-held').length;
   const byReason = {};
   for (const s of list) if (outcomeOf(s) === 'not-held') { const r = s.report?.reason || s.reason || 'No reason recorded'; byReason[r] = (byReason[r] || 0) + 1; }
   return { value: list.length ? held / list.length : null, numerator: held, denominator: list.length, notHeld, noReport: list.length - held - notHeld, byReason };
+}
+// The sessions measure 1 leaves out: started in the period, not ended by `until`, nothing recorded.
+export function sessionsRunning(v, { since, until }) {
+  const hi = Date.parse(until);
+  return [...v.sessions.values()].filter((s) => inPeriod(s, since, until) && !outcomeOf(s) && s.endMs > hi).length;
 }
 
 // 2. Open vial wastage: (doses in the vials opened - doses given) / doses in the vials opened,
@@ -185,9 +197,9 @@ export const GUIDE_RULES = [
     suggests: 'Read the fridge and record it.',
     basis: `Example setting, not a standard: ${READING_GAP_HOURS} hours (many programmes read each fridge twice a day).` },
   { id: 'no-report', name: 'A session has nothing recorded',
-    when: `A session ended more than ${REPORT_LATE_HOURS} hours ago with nothing recorded (held or not held).`,
+    when: `A session ended more than ${REPORT_LATE_HOURS} hours ago, in the last ${LOOK_BACK_DAYS} days, with nothing recorded (held or not held).`,
     suggests: 'The outreach worker records whether it was held, with the vials opened and the doses given.',
-    basis: `Example setting, not a standard: ${REPORT_LATE_HOURS} hours. Sessions held can only be counted when they are recorded.` },
+    basis: `Example settings, not standards: ${REPORT_LATE_HOURS} hours, and the last ${LOOK_BACK_DAYS} days (the same look-back as the list on Today and the measures). Sessions held can only be counted when they are recorded.` },
 ];
 
 const hhmm = (iso, off) => new Date(Date.parse(iso) + off * MIN).toISOString().slice(11, 16);
@@ -204,7 +216,7 @@ export function guideSuggestions(v, { now }) {
     }
   }
   for (const s of v.sessions.values()) {
-    if (outcomeOf(s) || s.endMs + REPORT_LATE_HOURS * HOUR > nowMs || nowMs - s.endMs > 14 * 24 * HOUR) continue;
+    if (outcomeOf(s) || s.endMs + REPORT_LATE_HOURS * HOUR > nowMs || s.startMs < nowMs - LOOK_BACK_DAYS * 24 * HOUR) continue;
     out.push({ rule: 'no-report', sessionId: s.id, text: `${SERVICES[s.service] || 'Session'} on ${s.date} at ${s.start}: nothing recorded. ${GUIDE_RULES[2].suggests}`, why: GUIDE_RULES[2].basis });
   }
   return out;

@@ -253,3 +253,36 @@ test('the synthetic history: a month of sessions, reports, readings and vaccine 
   const lv = await runCommand(core, 'ospeli_stock_levels', { category: 'vaccines' }, human('immunisation-manager'));
   assert.equal(lv.levels.length, pack.STOCK_ITEMS.length);
 });
+
+// Critic point 3 on ospeli/ospeli#270: "Sessions held as planned" leaves out a session still running at
+// `until` (shown beside it, as area E2's measure does), and the waiting list on Today, the guide's
+// "nothing recorded" rule and the measures use one look-back, stated in the rule's words.
+test('sessions held as planned leaves out a session still running, and one look-back serves the list, the guide and the measure', async () => {
+  const { sessionsRunning, LOOK_BACK_DAYS, GUIDE_RULES } = await import('../../web/app/modules/public-health/logic.js');
+  // S7 Fri 6 Nov fixed 18:00 to 22:00 site time: still running at P.until (6 Nov 20:00 site time), nothing recorded.
+  const E = handLog();
+  E.push(ev('session.planned', 'ses-00007', '2026-10-20T12:00:00.000Z',
+    { sessionType: 'immunisation', service: 'fixed', placeId: 'dept-primary-care', date: '2026-11-06', start: '18:00', minutes: 240, capacity: 30, runByRole: 'outreach-worker', released: true }, 'immunisation-manager'));
+  const v = view(E);
+  const h = sessionsHeld(v, P);
+  assert.deepEqual([h.numerator, h.denominator, h.noReport], [2, 5, 1], 'S7 is not counted as planned and not held while it runs');
+  assert.equal(sessionsRunning(v, P), 1, 'S7 is counted beside the measure');
+  // Once it has ended with nothing recorded, it counts as not held.
+  const after = { since: P.since, until: '2026-11-07T03:00:00.000Z' };
+  assert.deepEqual([sessionsHeld(v, after).denominator, sessionsHeld(v, after).noReport, sessionsRunning(v, after)], [6, 2, 0]);
+
+  // One look-back: a session 26 days before today with nothing recorded is on Today's list, in the
+  // guide, and in the review's measure; the rule's words name the look-back.
+  assert.equal(LOOK_BACK_DAYS, 28);
+  assert.match(GUIDE_RULES.find((r) => r.id === 'no-report').when, /last 28 days/);
+  const { run, today } = await site();
+  const old = (await run('ospeli_slots_session_plan', { sessionType: 'immunisation', service: 'point-river', placeId: 'dept-primary-care', date: '2026-10-15', start: '09:00', minutes: 240, capacity: 30, runByRole: 'outreach-worker' }, 'immunisation-manager')).sessionId;
+  const t = await today();
+  assert.ok(t.waiting.some((s) => s.sessionId === old), 'the old session is on the list to record');
+  assert.ok(t.guide.suggestions.some((s) => s.rule === 'no-report' && s.sessionId === old), 'the guide asks for it');
+  const r = await run('ospeli_publichealth_review', {}, 'immunisation-manager');
+  assert.equal(r.period.days, LOOK_BACK_DAYS);
+  assert.ok(r.kpis.find((k) => k.id === 'sessions-held').beside.nothingRecorded >= 1, 'the measure counts it');
+  // Today's two sessions (08:30 and 09:00 to 13:00 at 14:00) have ended; none is running.
+  assert.equal(r.kpis.find((k) => k.id === 'sessions-held').beside.running, 0);
+});

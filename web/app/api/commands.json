@@ -33263,7 +33263,7 @@
     },
     {
       "name": "ospeli_publichealth_today",
-      "summary": "Today's immunisation sessions (a fixed session at the clinic, outreach points) with what was recorded for each (held or not, vials opened and doses given per vaccine), earlier sessions in the last week still waiting for a report, each fridge and cold box with its latest temperature and any excursion still open, and the guide's suggestions. Counts for the session, never a person. Read-only.",
+      "summary": "Today's immunisation sessions (a fixed session at the clinic, outreach points) with what was recorded for each (held or not, vials opened and doses given per vaccine), earlier sessions in the last 28 days (the measures' period) still waiting for a report, each fridge and cold box with its latest temperature and any excursion still open, and the guide's suggestions. Counts for the session, never a person. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -33526,7 +33526,7 @@
                 }
               }
             },
-            "description": "Sessions of the last seven days with nothing recorded yet."
+            "description": "Sessions of the last 28 days (the measures' period) with nothing recorded yet."
           },
           "devices": {
             "type": "array",

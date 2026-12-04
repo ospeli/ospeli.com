@@ -47,3 +47,7 @@
 .mod-public-health .ph-guide { max-width: 820px; overflow-wrap: anywhere; }
 .mod-public-health .ph-row { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; max-width: 1100px; }
 .mod-public-health .ph-row p { margin: 0; }
+/* A button that cannot be used yet looks it (Critic point 5, ospeli/ospeli#270): the same look as the main button's. */
+.mod-public-health .ph-temp .btn.ph-save:disabled { background: var(--wash); border-color: var(--line-strong); color: var(--ink); }
+.mod-public-health .ph-temp .ph-below { grid-column: 1 / -1; justify-self: start; }
+.mod-public-health .ph-confirm { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; max-width: 520px; }
