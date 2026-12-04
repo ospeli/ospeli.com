@@ -3,7 +3,7 @@
 
 import { MemoryAdapter } from './db.js';
 import { ENTITY_TYPES, validateEntity, validateEvent, roleById } from './model.js';
-import { makeEntry, verifyChain } from './audit.js';
+import { makeEntry, verifyChain, canonical, sha256 } from './audit.js';
 import { isIsoTime } from './schema.js';
 import { upgradeExport } from './migrate.js';
 import { personalDetailIn, personNameIn, thingNameReadsAsPerson } from './processmap.js';
@@ -77,6 +77,9 @@ export function findIdentifierValues(data) {
 export const EXPORT_VERSION = 1;
 const EVENT_KEYS = new Set(['seq', 'type', 'subject', 'actorRole', 'at', 'recordedAt', 'data']);
 const AUDIT_KEYS = new Set(['seq', 'at', 'actorRole', 'actorType', 'agent', 'via', 'device', 'action', 'target', 'detail', 'prev', 'hash']);
+
+// Check code for an event log (#283): the same canonical JSON and SHA-256 as an audit entry.
+const eventsCheck = (events) => sha256(canonical(events));
 
 const checkActor = (actorRole) => {
   if (actorRole !== 'system' && !roleById(actorRole)) throw new Error(`unknown actor role ${actorRole}`);
@@ -326,6 +329,21 @@ export class Core {
       return entry;
     });
   }
+  // The "Data exported" entry an export writes into its own audit trail (ospeli/ospeli#283). It
+  // carries a check code for the event log as it is now, so the trail's chain covers the events too:
+  // an event edited in the file no longer matches, and the import is refused. Like the trail's own
+  // self-check, this catches an edit, not a file re-coded on purpose (issue #79).
+  recordExport(actorRole, extra = {}) {
+    return this._serial(async () => {
+      checkActor(actorRole);
+      const events = await this.db.getAll('events');
+      const entry = await this._audit(actorRole, 'data.exported', null, {
+        entities: await this.db.count('entities'), events: events.length, ...extra, eventsCheck: await eventsCheck(events),
+      });
+      this._emit('audit', entry);
+      return entry;
+    });
+  }
   // Audit an action by a human or an agent: { type: 'human'|'agent', role, agent? }.
   recordAs(actor, action, target = null, detail = null) {
     return this._serial(async () => {
@@ -477,6 +495,14 @@ export class Core {
     if (data.exportedAt != null && !(typeof data.exportedAt === 'string' && ISO_TIME.test(data.exportedAt) && !Number.isNaN(Date.parse(data.exportedAt)))) errs.push('exportedAt must be a time stamp');
     const chain = await verifyChain(data.audit);
     if (!chain.ok) errs.push(`audit trail broken at entry ${chain.at}: ${chain.reason}`);
+    // The event log against the check code of the newest export entry that has one (#283). Events
+    // added after it are not covered; an older file, from before the check code, has none to read.
+    const mark = chain.ok && !errs.length ? [...data.audit].reverse().find((e) => e.action === 'data.exported' && typeof e.detail?.eventsCheck === 'string') : null;
+    if (mark) {
+      const n = mark.detail.events;
+      if (!Number.isInteger(n) || n < 0 || n > data.events.length) errs.push(`the events do not match the export recorded at audit entry ${mark.seq}: events are missing`);
+      else if (await eventsCheck(data.events.slice(0, n)) !== mark.detail.eventsCheck) errs.push(`the events do not match the export recorded at audit entry ${mark.seq}: an event was changed after export`);
+    }
     return errs.slice(0, 20);
   }
 
