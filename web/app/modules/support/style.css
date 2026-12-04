@@ -126,6 +126,13 @@
 .mod-support .sup-ask-again { border: 1.5px solid var(--line-strong); border-left: 5px solid var(--mango); border-radius: 10px; padding: 8px 10px; background: var(--surface); }
 .mod-support .sup-ask-again p { margin: 0 0 6px; }
 .mod-support .btn.sup-instead { flex: 0 0 auto; }
+/* A waiting job's row on My team's jobs: the wait and "Take this one instead" on one line, and less
+   room between the job card and "Next in line", so the first row's button is clear of the dock on a
+   390 by 844 phone (ospeli/ospeli#255). */
+.mod-support .sup-row-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; flex: 1 1 100%; min-width: 0; }
+.mod-support .sup-jobs > .sup-card { gap: 6px; margin-bottom: 8px; }
+.mod-support .sup-jobs > .sup-list h2 { margin-top: 8px; }
+.mod-support .sup-jobs > .sup-list ul { gap: 12px; }
 
 /* Linen and meals (slice 2): phone first. Each linen line reads "Bed sheet 12 of 30, top up 18"
    with a bar; the count is a 48 px stepper; the two main buttons are full width. */

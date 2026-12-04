@@ -205,7 +205,13 @@ function jobsScreen(ctx) {
     }
 
     // Other waiting jobs: a small "take this one instead" that asks once; none while you have a job.
-    const row = (t, action) => h('li', { class: 'sup-row', 'data-task': t.id }, h('div', { class: 'sup-row-text' }, jobFacts(t, now, info)), action);
+    // With a button, the wait sits beside it on one line, so the first row's "Take this one instead"
+    // is clear of the dock on a 390 by 844 phone with nothing scrolled (ospeli/ospeli#255).
+    const row = (t, action) => {
+      const [what, where, wait, ...facts] = jobFacts(t, now, info);
+      return action ? h('li', { class: 'sup-row', 'data-task': t.id }, h('div', { class: 'sup-row-text' }, what, where, facts), h('div', { class: 'sup-row-foot' }, wait, action))
+        : h('li', { class: 'sup-row', 'data-task': t.id }, h('div', { class: 'sup-row-text' }, what, where, wait, facts));
+    };
     const insteadOf = (t) => {
       if (current || !mayDo(t)) return null;
       if (ui.confirm === t.id) {
