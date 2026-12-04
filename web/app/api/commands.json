@@ -28108,6 +28108,112 @@
       }
     },
     {
+      "name": "ospeli_transfers_step_undo",
+      "summary": "Undo a journey's latest step, tapped by mistake, within 5 minutes of saving it (an example setting): the journey goes back to the step before and the step can be tapped again with its real time. Transfer wait, on-time pickup, time on the vehicle and handover time are worked out again from the step tapped again, never the undone one. Only the latest step; refused once the time is up or the journey is cancelled. The step and the undo both stay in the log with the time and the role; nothing is edited in place. People only: a person who was there records this.",
+      "kind": "write",
+      "roles": [
+        "driver",
+        "transport-coordinator"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transferId",
+          "step"
+        ],
+        "properties": {
+          "transferId": {
+            "type": "string",
+            "pattern": "^trf-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A transfer id, for example trf-00012 (ospeli_transfers_board lists them)."
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "arrived-pickup",
+              "departed",
+              "arrived-destination",
+              "handed-over"
+            ],
+            "description": "The step to undo, which must be the latest step timed: arrived-pickup, departed, arrived-destination or handed-over."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Tapped by mistake",
+              "Tapped on the wrong job"
+            ],
+            "description": "Optional pick. Default: \"Tapped by mistake\". One of: Tapped by mistake, Tapped on the wrong job."
+          },
+          "expectedState": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "assigned",
+              "at-pickup",
+              "on-the-way",
+              "at-destination",
+              "handed-over",
+              "cancelled"
+            ],
+            "description": "Optional: the state you saw. If it has changed since, nothing is saved and you are told."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "transferId": {
+            "type": "string",
+            "pattern": "^trf-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A transfer id, for example trf-00012 (ospeli_transfers_board lists them)."
+          },
+          "state": {
+            "type": "string",
+            "description": "The journey's state after the undo."
+          },
+          "nextStep": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step to tap next: the one undone."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "transferId": "trf-00001",
+          "step": "arrived-pickup"
+        },
+        "needs": "A journey whose latest step, arrived-pickup here, was tapped in the last 5 minutes: ospeli_transfers_jobs lists a vehicle's journeys with their steps."
+      }
+    },
+    {
       "name": "ospeli_transfers_delay",
       "summary": "Mark an open journey delayed, with a reason picked from a list (no vehicle, no escort, no crew, vehicle fault, patient, paperwork or destination not ready, other). It keeps its place; the reason feeds on-time pickup and the guide. Transport coordinator only. An agent's call becomes a proposal for a person.",
       "kind": "write",

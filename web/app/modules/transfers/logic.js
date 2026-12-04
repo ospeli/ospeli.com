@@ -121,6 +121,9 @@ export const BACK_NAME = nameMap(BACK_REASONS);
 
 // ---- example settings, not a standard (each site sets its own) ----
 export const ON_TIME_WINDOW = 15; // minutes after the booked time a pickup still counts as on time
+// A step tapped by mistake may be undone this long after it was saved, by a person (ospeli/ospeli#216).
+export const STEP_UNDO_MINUTES = 5;
+export const STEP_UNDO_REASONS = ['Tapped by mistake', 'Tapped on the wrong job'];
 export const SCHEDULED = { startHour: 7, endHour: 19 }; // each vehicle's scheduled hours a day, site time
 export const SHIFTS = [{ id: 'shift-day', name: 'Day shift', start: '07:00', end: '19:00' }, { id: 'shift-night', name: 'Night shift', start: '19:00', end: '07:00' }];
 export const EARLIER_MINUTES = 60; // guide rule 1: a discharge booked this much later than now while beds are needed
@@ -203,13 +206,23 @@ export function deriveTransfers(events) {
         id: e.subject, requestedAt: e.at, byRole: e.actorRole, type: d.type, fromPlace: d.fromPlace, toSite: d.toSite || null, toOutside: d.toSite ? null : d.toOutside,
         needed: d.needed, bookedFor: d.needed === 'booked' ? new Date(Date.parse(d.bookedFor)).toISOString() : null, mobility: d.mobility, escort: d.escort,
         equipment: (Array.isArray(d.equipment) ? d.equipment : []).filter((x) => EQUIPMENT_NAME[x]), bayMove: d.bayMove === true,
-        state: 'waiting', vehicleId: null, assignedAt: null, steps: {}, delays: [], cancelledAt: null, cancelReason: null, cancelRole: null,
+        state: 'waiting', vehicleId: null, assignedAt: null, steps: {}, delays: [], cancelledAt: null, cancelReason: null, cancelRole: null, undone: [],
       });
       continue;
     }
     const t = all.get(e.subject);
-    if (!t || t.state === 'cancelled' || t.state === 'handed-over') continue;
-    if (e.type === 'transfers.assigned') {
+    if (!t || t.state === 'cancelled' || (t.state === 'handed-over' && e.type !== 'transfers.step-undone')) continue;
+    if (e.type === 'transfers.step-undone') {
+      // A step tapped by mistake, taken back by a person (ospeli/ospeli#216): only the latest step;
+      // the journey goes back to the step before and the step may be tapped again. The step itself
+      // stays in the log as it was. An undo that does not fit the record changes nothing.
+      const last = latestStep(t);
+      if (!last || last.id !== d.step) continue;
+      const i = STEPS.indexOf(last);
+      t.undone.push({ step: last.id, stepAt: t.steps[last.id], at: e.at, reason: STEP_UNDO_REASONS.includes(d.reason) ? d.reason : STEP_UNDO_REASONS[0], byRole: e.actorRole });
+      delete t.steps[last.id];
+      t.state = i > 0 ? STEPS[i - 1].state : 'assigned';
+    } else if (e.type === 'transfers.assigned') {
       if ((t.state === 'waiting' || t.state === 'assigned') && isId(d.vehicle)) { t.vehicleId = d.vehicle; t.assignedAt = e.at; t.state = 'assigned'; }
     } else if (e.type === 'transfers.delayed') {
       if (REASON[d.reason] && d.reason !== 'not-needed') t.delays.push({ at: e.at, reason: d.reason, byRole: e.actorRole });
@@ -225,6 +238,8 @@ export function deriveTransfers(events) {
   }
   return all;
 }
+// The latest step with a time (the one an undo may take back), or null.
+export const latestStep = (t) => [...STEPS].reverse().find((s) => t.steps[s.id]) || null;
 export function nextStep(t) {
   if (!t.vehicleId || t.state === 'cancelled' || t.state === 'handed-over') return null;
   return STEPS.find((s) => !t.steps[s.id]) || null;

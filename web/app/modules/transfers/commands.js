@@ -18,7 +18,7 @@ import { deriveWorkOrders } from '../../core/workorders.js';
 import {
   TYPES, OUTSIDE, MOBILITY, ESCORT, EQUIPMENT, REASONS, CANCEL_REASONS, CHECK_ITEMS, CHECK_NOTE, OFF_ROAD_REASONS, BACK_REASONS, STEPS, STATE_NAMES,
   OPEN_STATES, UNDER_WAY, TYPE_NAME, OUTSIDE_NAME, MOBILITY_NAME, ESCORT_NAME, EQUIPMENT_NAME, REASON, CHECK_NAME, OFF_ROAD_NAME, BACK_NAME,
-  ON_TIME_WINDOW, SCHEDULED, SHIFTS, GUIDE_RULES, deriveTransfers, nextTransferId, nextStep, queueOf, jobsOf, deriveFleet, vehicleState, checkFailing,
+  ON_TIME_WINDOW, SCHEDULED, SHIFTS, GUIDE_RULES, STEP_UNDO_MINUTES, STEP_UNDO_REASONS, deriveTransfers, nextTransferId, nextStep, latestStep, queueOf, jobsOf, deriveFleet, vehicleState, checkFailing,
   neededAt, whenText, shiftAt, bookingSlots, transferWait, onTimePickup, handoverTime, vehicleTime, fleetAvailability, guideOn,
   ruleDischargeLater, ruleCheckFailed, ruleEscortCover,
 } from './logic.js';
@@ -277,6 +277,18 @@ async function checkStep(core, input, events) {
     if (f?.offRoad) throw new CommandError('conflict', `${currentWords(v.name)} is out of service, so ${t.id} cannot start in it. The transport coordinator gives the journey to a vehicle that is in service.`, { vehicleOffRoad: true });
   }
 }
+// ospeli/ospeli#216: the latest step only, within the few minutes, on a journey not cancelled.
+async function checkUndo(core, input, events) {
+  const t = await transferFor(core, input, events);
+  if (t.state === 'cancelled') throw new CommandError('conflict', `${t.id} was cancelled, so its steps stay as they are.`, { state: t.state });
+  const last = latestStep(t);
+  if (!last) throw new CommandError('conflict', `${t.id} has no step timed yet, so there is nothing to undo.`, { state: t.state, latestStep: null });
+  if (last.id !== input.step) throw new CommandError('conflict', `Only the latest step can be undone. The latest step for ${t.id} is "${last.label}" (${last.id}).`, { state: t.state, latestStep: last.id });
+  if (Date.parse(core.now()) - Date.parse(t.steps[last.id]) >= STEP_UNDO_MINUTES * MIN) {
+    throw new CommandError('conflict', `A step can be undone for ${STEP_UNDO_MINUTES} minutes only (an example setting). "${last.label}" for ${t.id} stands as recorded; tell the transport coordinator if it is wrong.`, { state: t.state, latestStep: last.id });
+  }
+  return { t, last };
+}
 async function checkDelay(core, input, events) {
   const t = await transferFor(core, input, events);
   if (!OPEN_STATES.includes(t.state)) throw new CommandError('conflict', `${t.id} is "${STATE_NAMES[t.state]}": only an open journey can be marked delayed.`);
@@ -471,6 +483,33 @@ export const COMMANDS = [
     },
     example: { input: { transferId: 'trf-00001', step: 'arrived-pickup' }, needs: 'A journey with a vehicle and no step yet: ospeli_transfers_request, then ospeli_transfers_assign; or find one in ospeli_transfers_jobs.' },
   },
+  // ospeli/ospeli#216: a step tapped by mistake can be taken back for a few minutes. The undo is an
+  // event of its own; the step stays in the log as it was. People only: an agent cannot have seen it.
+  {
+    name: 'ospeli_transfers_step_undo',
+    summary: `Undo a journey's latest step, tapped by mistake, within ${STEP_UNDO_MINUTES} minutes of saving it (an example setting): the journey goes back to the step before and the step can be tapped again with its real time. Transfer wait, on-time pickup, time on the vehicle and handover time are worked out again from the step tapped again, never the undone one. Only the latest step; refused once the time is up or the journey is cancelled. The step and the undo both stay in the log with the time and the role; nothing is edited in place. People only: a person who was there records this.`,
+    kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true, witness: true, // people only (#227): a person who was there records this
+    input: { type: 'object', additionalProperties: false, required: ['transferId', 'step'], properties: { transferId: TRF,
+      step: { type: 'string', enum: STEPS.map((x) => x.id), description: 'The step to undo, which must be the latest step timed: arrived-pickup, departed, arrived-destination or handed-over.' },
+      reason: { type: 'string', enum: STEP_UNDO_REASONS, description: `Optional pick. Default: "${STEP_UNDO_REASONS[0]}". One of: ${STEP_UNDO_REASONS.join(', ')}.` },
+      expectedState: STATE_IN } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, transferId: TRF, state: { type: 'string', description: 'The journey\'s state after the undo.' },
+      nextStep: { type: ['string', 'null'], description: 'The step to tap next: the one undone.' }, events: EVENT_SEQS } },
+    target: (input) => ({ id: input.transferId, word: 'transfer' }), wardOf: wardOfTransfer,
+    async precheck(core, input) { await checkUndo(core, input); },
+    async run(core, input, { actor }) {
+      let t = null;
+      const reason = input.reason ?? STEP_UNDO_REASONS[0];
+      const recs = await core.appendChecked(async (events) => {
+        ({ t } = await checkUndo(core, input, events));
+        return [step('transfers.step-undone', t.id, actor, core, { step: input.step, reason, vehicle: t.vehicleId })];
+      });
+      await core.recordAs(actor, 'transfers.step-undone', t.id, { step: input.step, reason });
+      const after = deriveTransfers(await core.events()).get(t.id);
+      return { status: 'done', transferId: t.id, state: after.state, nextStep: nextStep(after)?.id ?? null, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { transferId: 'trf-00001', step: 'arrived-pickup' }, needs: `A journey whose latest step, arrived-pickup here, was tapped in the last ${STEP_UNDO_MINUTES} minutes: ospeli_transfers_jobs lists a vehicle's journeys with their steps.` },
+  },
   {
     name: 'ospeli_transfers_delay',
     summary: 'Mark an open journey delayed, with a reason picked from a list (no vehicle, no escort, no crew, vehicle fault, patient, paperwork or destination not ready, other). It keeps its place; the reason feeds on-time pickup and the guide. Transport coordinator only. An agent\'s call becomes a proposal for a person.',
@@ -601,6 +640,12 @@ export async function prepareExample(core, command, { run }) {
   if (n === 'ospeli_transfers_step') {
     const transferId = await book();
     await run('ospeli_transfers_assign', { transferId, vehicleId: 'asset-vehicle-1' }, 'transport-coordinator');
+    return { transferId };
+  }
+  if (n === 'ospeli_transfers_step_undo') { // #216: a journey whose first step was tapped a moment ago
+    const transferId = await book();
+    await run('ospeli_transfers_assign', { transferId, vehicleId: 'asset-vehicle-1' }, 'transport-coordinator');
+    await run('ospeli_transfers_step', { transferId, step: 'arrived-pickup' }, 'driver');
     return { transferId };
   }
   if (n === 'ospeli_transfers_vehicle_crew') {
