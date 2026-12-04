@@ -9,7 +9,7 @@
 .mod-clinics .cl-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
 .mod-clinics .cl-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
-.mod-clinics .cl-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-clinics .cl-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-clinics .cl-hint { color: var(--ink-soft); margin: 0 0 6px; overflow-wrap: anywhere; }
 .mod-clinics .cl-label { font-weight: 800; margin: 6px 0 4px; }
 .mod-clinics .cl-empty { font-size: 1.0625rem; font-weight: 700; }
@@ -24,7 +24,7 @@
 .mod-clinics .cl-counts .stat { padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
 .mod-clinics .cl-counts .stat span { display: block; }
 .mod-clinics .cl-counts .stat b { font-size: 1.45rem; }
-.mod-clinics .cl-counts .stat.is-alert { border-color: var(--coral); background: #FDF0EC; }
+.mod-clinics .cl-counts .stat.is-alert { border-color: var(--coral); background: color-mix(in srgb, var(--coral) 10%, var(--surface)); }
 /* On a phone the label and its number share one line, so the first patient's button stays on the first screen. */
 @media (max-width: 480px) {
   .mod-clinics .cl-counts .stat { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
@@ -44,8 +44,8 @@
 .mod-clinics .cl-row, .mod-clinics .cl-ref { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; background: var(--surface);
   border: 1px solid var(--line); border-left: 6px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; min-width: 0; max-width: 760px; }
 .mod-clinics .cl-row.st-arrived { border-left-color: var(--mango); }
-.mod-clinics .cl-row.st-called { border-left-color: var(--sea); background: #E6F4F3; }
-.mod-clinics .cl-row.is-done { background: #F7F7F5; }
+.mod-clinics .cl-row.st-called { border-left-color: var(--sea); background: color-mix(in srgb, var(--sea) 10%, var(--surface)); }
+.mod-clinics .cl-row.is-done { background: color-mix(in srgb, var(--navy) 4%, var(--surface)); }
 .mod-clinics .cl-row.st-no-show, .mod-clinics .cl-row.st-cancelled { border-left-color: var(--coral); }
 .mod-clinics .cl-row-text { display: grid; gap: 2px; flex: 1 1 200px; min-width: 0; }
 .mod-clinics .cl-row-text p { margin: 0; overflow-wrap: anywhere; }
@@ -53,15 +53,15 @@
 .mod-clinics .cl-who { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 1.0625rem; }
 .mod-clinics .cl-time { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .mod-clinics .cl-st { font-weight: 700; color: var(--ink-soft); }
-.mod-clinics .cl-st.st-wait { color: #5C3B00; }
+.mod-clinics .cl-st.st-wait { color: var(--ink); }
 .mod-clinics .cl-st.st-in { color: var(--sea-ink); }
-.mod-clinics .cl-st.st-done { color: #0B4A3A; }
-.mod-clinics .cl-st.st-late, .mod-clinics .cl-st.st-missed { color: #8A2412; }
+.mod-clinics .cl-st.st-done { color: var(--sea-ink); }
+.mod-clinics .cl-st.st-late, .mod-clinics .cl-st.st-missed { color: var(--danger); }
 .mod-clinics .btn.cl-main { min-height: 56px; width: 100%; font-size: 1.15rem; }
-.mod-clinics .btn.cl-main.cl-arrive { background: var(--navy); border-color: var(--navy); color: #fff; }
-.mod-clinics .btn.cl-main.cl-call { background: var(--sea-ink); border-color: var(--sea-ink); color: #fff; border-radius: 999px; }
+.mod-clinics .btn.cl-main.cl-arrive { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-clinics .btn.cl-main.cl-call { background: var(--sea-ink); border-color: var(--sea-ink); color: var(--surface); border-radius: 999px; }
 .mod-clinics .btn.cl-main.cl-finish { background: var(--mango); border-color: var(--mango); color: var(--navy); border-radius: 999px; }
-.mod-clinics .btn.cl-main:disabled { background: #E4E4E4; border-color: #B8B8B8; color: #4A5968; border-style: dashed; cursor: default; }
+.mod-clinics .btn.cl-main:disabled { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; cursor: default; }
 .mod-clinics .cl-more > summary, .mod-clinics .cl-def > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 800; color: var(--sea-ink); }
 .mod-clinics .cl-more p, .mod-clinics .cl-def p { margin: 0 0 6px; }
 .mod-clinics .cl-def p { font-size: .9375rem; color: var(--ink-soft); }
@@ -69,7 +69,7 @@
 
 /* the waiting list */
 .mod-clinics .cl-ref.is-long { border-left-color: var(--coral); }
-.mod-clinics .chip.cl-long { background: #FBE3DE; color: #8A2412; }
+.mod-clinics .chip.cl-long { background: color-mix(in srgb, var(--coral) 16%, var(--surface)); color: var(--danger); }
 .mod-clinics .cl-book { display: grid; gap: 6px; }
 .mod-clinics .cl-book p { margin: 0; }
 .mod-clinics .btn.cl-slot { justify-content: flex-start; }
@@ -77,7 +77,7 @@
 .mod-clinics .cl-note { border-left: 4px solid var(--seafoam); padding-left: 10px; max-width: 760px; }
 .mod-clinics .cl-more > .cl-form { margin-top: 4px; }
 .mod-clinics .btn.cl-add { min-height: 52px; margin-top: 6px; }
-.mod-clinics .btn.cl-add:disabled { background: #E4E4E4; border-color: #B8B8B8; color: #4A5968; border-style: dashed; cursor: default; }
+.mod-clinics .btn.cl-add:disabled { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; cursor: default; }
 .mod-clinics .cl-ask { border: 1.5px solid var(--line-strong); border-left: 5px solid var(--mango); border-radius: 10px; padding: 8px 10px; background: var(--surface); margin-top: 6px; }
 .mod-clinics .cl-ask p { margin: 0 0 6px; }
 
@@ -89,17 +89,17 @@
 .mod-clinics .cl-day p { margin: 0; }
 .mod-clinics .cl-day-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; }
 .mod-clinics .cl-day-head h3 { margin: 0; font-size: 1.125rem; }
-.mod-clinics .chip.cl-sst.st-held { background: #DDF1EA; color: #0B4A3A; }
-.mod-clinics .chip.cl-sst.st-cancelled { background: #FBE3DE; color: #8A2412; }
-.mod-clinics .chip.cl-sst.st-reduced { background: var(--mango-tint); color: #5C3B00; }
+.mod-clinics .chip.cl-sst.st-held { background: var(--wash); color: var(--sea-ink); }
+.mod-clinics .chip.cl-sst.st-cancelled { background: color-mix(in srgb, var(--coral) 16%, var(--surface)); color: var(--danger); }
+.mod-clinics .chip.cl-sst.st-reduced { background: var(--mango-tint); color: var(--ink); }
 .mod-clinics .cl-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 0; }
 .mod-clinics .cl-sum { font-weight: 700; }
 .mod-clinics .cl-close { border: 1.5px solid var(--line-strong); border-left: 5px solid var(--mango); border-radius: 10px; padding: 8px 10px; }
 .mod-clinics .cl-close p { margin: 0 0 6px; }
 .mod-clinics .cl-sec { margin: 14px 0 6px; font-size: 1.0625rem; }
 .mod-clinics .cl-booked { font-weight: 800; color: var(--sea-ink); margin: 0; }
-.mod-clinics .cl-ref.is-booked { border-left-color: var(--sea); background: #E6F4F3; }
-.mod-clinics .cl-ref.is-done { background: #F7F7F5; }
+.mod-clinics .cl-ref.is-booked { border-left-color: var(--sea); background: color-mix(in srgb, var(--sea) 10%, var(--surface)); }
+.mod-clinics .cl-ref.is-done { background: color-mix(in srgb, var(--navy) 4%, var(--surface)); }
 .mod-clinics .cl-past { font-weight: 800; }
 .mod-clinics .cl-figs div { background: var(--sand); border-radius: 8px; padding: 6px; text-align: center; min-width: 0; }
 .mod-clinics .cl-figs dt { font-size: .9375rem; color: var(--ink-soft); overflow-wrap: anywhere; }
@@ -119,7 +119,7 @@
 .mod-clinics .cl-kpi p { margin: 0 0 4px; }
 .mod-clinics .cl-kpi-name { font-weight: 800; }
 .mod-clinics .cl-kpi-value { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
-.mod-clinics .cl-kpi-waiting { font-weight: 800; color: #5C3B00; }
+.mod-clinics .cl-kpi-waiting { font-weight: 800; color: var(--ink); }
 .mod-clinics .cl-breakdown { margin: 4px 0; padding-left: 18px; font-size: .9375rem; }
 
 /* templates */
