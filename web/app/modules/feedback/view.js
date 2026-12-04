@@ -466,10 +466,24 @@ async function queueScreen(box, ctx, { opt }) {
   const guide = h('section', { class: 'card fb-guide', 'aria-labelledby': 'fb-guide-h', 'data-test': 'guide' });
   const kpis = h('section', { class: 'section', 'aria-labelledby': 'fb-kpi-h' });
   let data = null;
+  let asked = 0;
+  let shown = '';
 
+  // Two loads can be in flight (a tap on a view chip while a refresh after a save is still
+  // reading): only the latest one draws, so a slower, older read never paints the wrong list
+  // under the chosen view. A refresh that brings back exactly what is on screen does not redraw,
+  // so the list a person is reading (or printing) is not swapped out from under them.
   async function load() {
-    const input = ui.view === 'mine' ? { view: 'open', mine: true } : { view: ui.view };
+    const n = ++asked;
+    const view = ui.view;
+    const input = view === 'mine' ? { view: 'open', mine: true } : { view };
     const [q, t] = await Promise.all([ctx.run(C.queue, { ...input, limit: 200 }), ctx.run(C.themes, { format: 'short' })]);
+    if (n !== asked) return;
+    // The reads stamp the moment they ran (asOf, the period's ends); the screen shows days, so
+    // those count to the minute here, and a read a few milliseconds later is still the same list.
+    const key = JSON.stringify([view, q, t], (k, v) => (['asOf', 'since', 'until'].includes(k) && typeof v === 'string' ? v.slice(0, 16) : v));
+    if (key === shown && data) return;
+    shown = key;
     data = { q, t };
     draw();
   }
