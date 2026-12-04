@@ -20,6 +20,12 @@
 //                stages in order, the roles that open, mark stages and close), for the shared
 //                patient code with a stage timeline (core/codes.js); also CODE_CLOSE_REASONS
 //                (extra reasons to pick from). The module writes no code command of its own.
+//   SHIFT_TEAMS  optional: its teams for the shared roster or shift object (core/rosters.js): each
+//                { id, word, placeTypes, staffRoles: { id: word }, shifts: [{ id, word, start, end }]
+//                (default shift times; an end at or before the start is the next day), planRoles,
+//                recordRoles }. Staffing levels by role only: no team may carry a name, a staff id
+//                or a person's hours (a key that looks like one is refused). The module writes no
+//                roster command of its own (ospeli_rosters_* and roster.* belong to the core).
 //   KPIS         optional: [{ id, name, unit, definition, source, ... }] with a calculation each
 //   seed         optional: (ctx) => [{ t, type, subject, actorRole, data }] synthetic events for
 //                the example hospital; ctx = { r, startMs, endMs, days, entities, events }
