@@ -89,7 +89,15 @@ function proposals(ctx, screen) {
   return { el: card.el, load };
 }
 const offlineNote = () => (offline() ? h('p', { class: 'card notice ph-offline', role: 'status', 'data-test': 'offline' }, 'Not connected: the list is as last seen, and steps cannot be saved until the connection is back.') : null);
-const plannedLine = (list) => h('p', { class: 'card notice ph-planned', 'data-test': 'planned' }, (list || []).map((x) => x.text).join(' · ') || 'Stock levels and expiry: planned');
+// The page's planned parts sit together, closed, under one "Coming later (n)" (navigation v2; styled
+// by the shell: .later-box). Each text is set as text, never as HTML.
+const FALLBACK_PLANNED = [{ id: 'stock', text: 'Stock levels and expiry: planned' }];
+const plannedLine = (list) => {
+  const items = list?.length ? list : FALLBACK_PLANNED;
+  return h('details', { class: 'card later-box', 'data-test': 'page-coming-later' },
+    h('summary', {}, `Coming later (${items.length})`),
+    h('ul', { class: 'later-list' }, items.map((x) => h('li', { 'data-planned': x.id, 'data-test': 'planned' }, /: planned$/.test(x.text) ? `${x.text}, not built yet.` : x.text))));
+};
 // A row tapped on this visit keeps the tallest height it has had (an open More panel included) on
 // every tap, so nothing below it slides up under the finger when a panel closes (review round 2).
 const keepTallest = (px, id, li) => { if (li) px.set(id, Math.max(px.get(id) || 0, Math.round(li.getBoundingClientRect().height))); };
