@@ -429,7 +429,7 @@ const ROTA = [ // service by theatre, weekday (1-5), morning and afternoon
 ];
 const CASE_MINUTES = { 'general-surgery': 70, orthopaedics: 95, gynaecology: 55, urology: 50, ent: 45 };
 const PLACE = 'dept-theatres';
-export function seed({ r, startMs, endMs, entities }) {
+export function seed({ r, startMs, endMs, entities, events = [] }) {
   const site = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null);
   if (!entities.some((e) => e.id === PLACE) || !site) return []; // an older example hospital: no history
   const off = site.utcOffsetMinutes;
@@ -439,7 +439,9 @@ export function seed({ r, startMs, endMs, entities }) {
   const at = (date, h) => localInstant(date, h, off);
   const pad = (n, w = 5) => String(n).padStart(w, '0');
   // Numbered from 5001 (appointments 50001), clear of the ids other histories and the examples use.
+  // Codes go after any the history already holds (other modules' seeds run first), and from 5001 at least.
   let nSes = 5000; let nApt = 50000; let nCode = 5000;
+  for (const e of events) { const m = e.type === 'code.opened' ? /^pc-(\d+)$/.exec(e.subject) : null; if (m) nCode = Math.max(nCode, Number(m[1])); }
   push(startMs + 11 * MIN, 'theatres.guide-set', GUIDE_SUBJECT, MANAGER, { on: true });
   const first = addDays(dateOf(startMs), 1); const last = addDays(dateOf(endMs), 7);
   const lists = [];
