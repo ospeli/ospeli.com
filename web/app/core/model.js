@@ -50,6 +50,8 @@ export const ROLES = [
   { id: 'pharmacy-technician', name: 'Pharmacy technician', home: 'pharmacy', startsOnHome: true },
   { id: 'pharmacist', name: 'Pharmacist', home: 'pharmacy', startsOnHome: true },
   { id: 'pharmacy-manager', name: 'Pharmacy manager', home: 'pharmacy', startsOnHome: true },
+  { id: 'outreach-worker', name: 'Outreach worker', home: 'public-health', startsOnHome: true },
+  { id: 'immunisation-manager', name: 'Immunisation programme manager', home: 'public-health', startsOnHome: true },
 ];
 
 export const roleById = (id) => ROLES.find((r) => r.id === id) || null;
