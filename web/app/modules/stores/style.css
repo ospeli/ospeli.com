@@ -38,6 +38,7 @@
 .mod-stores .sto-num::-webkit-outer-spin-button, .mod-stores .sto-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .mod-stores .sto-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .mod-stores .sto-choice { min-height: 48px; font-size: 1rem; }
+@media (max-width: 599px) { .mod-stores .sto-choice { min-height: 44px; } } /* Receive: the button clear of the dock on a 360 px first screen (#277) */
 .mod-stores .sto-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .mod-stores .sto-check input { width: 24px; height: 24px; }
 

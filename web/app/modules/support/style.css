@@ -10,6 +10,16 @@
 .mod-support .sup-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
 .mod-support .sup-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+/* On a phone the screens are one row that scrolls sideways, as in Stores (#113): two wrapped rows pushed
+   "Ask" under the floating dock on a 360 px first screen (navigation-v2 conformance, ospeli/ospeli#277). */
+@media (max-width: 599px) {
+  .mod-support .sup-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; margin-bottom: 10px; }
+  .mod-support .sup-tabs::-webkit-scrollbar { display: none; }
+  .mod-support .sup-tabs a { flex: none; white-space: nowrap; scroll-snap-align: start; }
+  /* What is needed: two to a row, so the form and its "Ask" button sit on the first screen. */
+  .mod-support .sup-choices.sup-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mod-support .sup-kinds .sup-choice { text-align: center; justify-content: center; line-height: 1.2; padding: 6px 8px; }
+}
 
 /* one job */
 .mod-support .sup-what, .mod-support .sup-where, .mod-support .sup-wait, .mod-support .sup-pos { margin: 0; overflow-wrap: anywhere; }
