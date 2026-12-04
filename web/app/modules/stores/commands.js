@@ -54,7 +54,7 @@ const PLANNED_KPIS = [
 ];
 
 // ---- reading the record ----
-const TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended']
+const TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended']
   .map((t) => `stock.${t}`).concat(['stores.order-step', 'stores.order-reminded', 'stores.guide-set']);
 async function context(core, wards = null, events = null) {
   const [evs, ents] = await Promise.all([events ?? core.events({ type: TYPES }), core.listEntities()]);

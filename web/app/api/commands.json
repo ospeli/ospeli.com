@@ -17261,11 +17261,11 @@
           },
           "picks": {
             "type": "object",
-            "description": "The reasons and sources to pick from: receiveSources, writeOffReasons, holdReasons, stockOutCauses, requestCancelReasons."
+            "description": "The reasons and sources to pick from: receiveSources, writeOffReasons, holdReasons, stockOutCauses, requestCancelReasons, issueUndoReasons."
           },
           "settings": {
             "type": "object",
-            "description": "Example settings, not standards: days counted as near expiry, and the days of use behind \"days of stock left\"."
+            "description": "Example settings, not standards: days counted as near expiry, the days of use behind \"days of stock left\", and the minutes an issue may be undone."
           }
         }
       },
@@ -18058,6 +18058,82 @@
           "requestId": "req-00001"
         },
         "needs": "A waiting request that the supplying place can issue in full. req-00001 is an example id: ospeli_stock_requests lists the waiting requests, with canIssueInFull on each."
+      }
+    },
+    {
+      "name": "ospeli_stock_issue_undo",
+      "summary": "Undo a request's latest issue, tapped by mistake, within 5 minutes of saving it (an example setting): what that issue moved goes back from the place that asked to the place that supplies, and the request waits for it again. Refused once any of it has been used or moved on at the ward; after the time, move stock back with ospeli_stock_transfer. The issue and the undo both stay in the log; nothing is edited in place. People only.",
+      "kind": "write",
+      "roles": [
+        "storekeeper"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^req-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A request id from ospeli_stock_requests, for example req-00001."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Tapped by mistake",
+              "Issued to the wrong request",
+              "Wrong number picked"
+            ],
+            "description": "Why it is undone: Tapped by mistake, Issued to the wrong request, Wrong number picked."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "The request's state after the undo: open or part."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "requestId": "req-00001",
+          "reason": "Tapped by mistake"
+        },
+        "needs": "A request issued in the last 5 minutes. req-00001 is an example id: ospeli_stock_issue issues a waiting request."
       }
     },
     {
