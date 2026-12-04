@@ -204,7 +204,7 @@ t('recording who is there: counts by cover type, from an hour before the start, 
   const { core, time } = await site();
   const { patternId } = await pattern(core, { shift: 'night' });
   const { shiftIds: [id] } = await plan(core, patternId);
-  const rows = [{ staffRole: 'registered-nurse', own: 2, bank: 1 }, { staffRole: 'care-assistant', own: 1, agency: 1 }];
+  const rows = [{ staffRole: 'registered-nurse', own: 2, staffPool: 1 }, { staffRole: 'care-assistant', own: 1, agency: 1 }];
   await assert.rejects(record(core, id, rows), code('conflict'), 'the shift has not started (14:00, starts 19:00)');
   setTime(time, at(TODAY, '18:05'));
   await assert.rejects(record(core, id, [rows[0]]), code('invalid-input'), 'every role of the shift');
@@ -215,7 +215,7 @@ t('recording who is there: counts by cover type, from an hour before the start, 
   const { shift } = await run(core, 'ospeli_rosters_get', { shiftId: id }, 'coo');
   assert.deepEqual([shift.needed, shift.filled, shift.notCovered, shift.unfilledRole], [6, 5, 1, true]);
   const rn = shift.staffing.find((x) => x.staffRole === 'registered-nurse');
-  assert.deepEqual([rn.needed, rn.filled, rn.notCovered, rn.own, rn.extraHours, rn.bank, rn.agency, rn.moved], [4, 3, 1, 2, 0, 1, 0, 0]);
+  assert.deepEqual([rn.needed, rn.filled, rn.notCovered, rn.own, rn.extraHours, rn.staffPool, rn.agency, rn.moved], [4, 3, 1, 2, 0, 1, 0, 0]);
 });
 
 t('a record sent twice: the same answers done and writes nothing; a different one is refused; two at once write one', async () => {
@@ -228,7 +228,7 @@ t('a record sent twice: the same answers done and writes nothing; a different on
   const [a, b] = await Promise.all([record(core, id, rows), record(core, id, rows)]);
   assert.equal(a.events.length + b.events.length, 1);
   assert.equal((await core.events({ type: 'roster.recorded' })).length, 1);
-  const again = await record(core, id, [{ staffRole: 'care-assistant', own: 2 }, { staffRole: 'registered-nurse', own: 4, bank: 0 }]);
+  const again = await record(core, id, [{ staffRole: 'care-assistant', own: 2 }, { staffRole: 'registered-nurse', own: 4, staffPool: 0 }]);
   assert.deepEqual(again.events, [], 'the same counts in another order are the same record');
   await assert.rejects(record(core, id, [{ staffRole: 'registered-nurse', own: 3 }, { staffRole: 'care-assistant', own: 2 }]), code('conflict'), 'a change is a late change');
   // Two different records at once: one is written, the other refused.
@@ -256,12 +256,12 @@ t('late changes: up or down with a reason that fits, never below zero, a double 
   await assert.rejects(late(core, id, { change: 1, reason: 'Did not arrive' }), code('invalid-input'));
   await assert.rejects(late(core, id, { change: 0 }), code('invalid-input'));
   await assert.rejects(late(core, id, { cover: 'agency' }), code('conflict'), 'no agency counted, so it cannot go down');
-  const up = await late(core, id, { cover: 'bank', change: 1, reason: 'Extra cover arranged' });
-  assert.equal(up.staffing.find((r) => r.staffRole === 'registered-nurse').bank, 1);
+  const up = await late(core, id, { cover: 'staffPool', change: 1, reason: 'Extra cover arranged' });
+  assert.equal(up.staffing.find((r) => r.staffRole === 'registered-nurse').staffPool, 1);
   await assert.rejects(late(core, id, { staffRole: 'emergency-doctor' }), code('invalid-input'));
   await assert.rejects(late(core, id, {}, 'coo'), code('forbidden'));
   setTime(time, at('2026-11-07', '08:00')); // the shift ended 19:30; 12 hours later is 07:30
-  await assert.rejects(late(core, id, { cover: 'bank', change: 1, reason: 'Extra cover arranged' }), code('conflict'));
+  await assert.rejects(late(core, id, { cover: 'staffPool', change: 1, reason: 'Extra cover arranged' }), code('conflict'));
   const { shift } = await run(core, 'ospeli_rosters_get', { shiftId: id }, 'coo');
   assert.equal(shift.lateChanges, 3);
   assert.equal(shift.staffingAtStart.find((r) => r.staffRole === 'registered-nurse').filled, 4, 'the start count is kept as it was');
@@ -378,7 +378,7 @@ t('lists: limit, total and truncated; short format; filters by state and unfille
   assert.equal((await run(core, 'ospeli_rosters_list', { unfilled: true }, 'coo')).total, 1);
   assert.equal((await run(core, 'ospeli_rosters_list', { state: 'planned', from: '2026-11-10', to: '2026-11-11' }, 'coo')).total, 2);
   const teams = await run(core, 'ospeli_rosters_teams', {}, 'coo');
-  assert.deepEqual(teams.coverTypes.map((c) => c.word), ['Own staff', 'Extra hours', 'Bank', 'Agency', 'Moved from another area', 'Not covered']);
+  assert.deepEqual(teams.coverTypes.map((c) => c.word), ['Own staff', 'Extra hours', 'Staff pool', 'Agency', 'Moved from another area', 'Not covered']);
   assert.equal(teams.teams[0].shifts.find((s) => s.id === 'night').overnight, true);
 });
 
@@ -393,7 +393,7 @@ t('the four measures, each recomputed here from the event log alone', async () =
   const d0 = await derive(core);
   const id = (p, date) => [...d0.shifts.values()].find((s) => s.patternId === p && s.date === date).id;
   const go = async (iso, fn) => { setTime(time, iso); await fn(); };
-  await go(at(TODAY, '07:00'), () => record(core, id(day, TODAY), [{ staffRole: 'registered-nurse', own: 3, bank: 1 }, { staffRole: 'care-assistant', own: 1, agency: 2 }]));
+  await go(at(TODAY, '07:00'), () => record(core, id(day, TODAY), [{ staffRole: 'registered-nurse', own: 3, staffPool: 1 }, { staffRole: 'care-assistant', own: 1, agency: 2 }]));
   await go(at(TODAY, '07:01'), () => record(core, id(b1, TODAY), [{ staffRole: 'registered-nurse', own: 2 }]));
   await go(at(TODAY, '11:00'), () => late(core, id(day, TODAY), {}));
   await go(at(TODAY, '12:00'), () => late(core, id(b1, TODAY), { cover: 'moved', change: 1, reason: 'Moved in from another area' }));
@@ -419,8 +419,8 @@ t('the four measures, each recomputed here from the event log alone', async () =
     let short = false;
     for (const r of p.roles) {
       const c = counts.get(s)[r.staffRole];
-      const f = (c.own || 0) + (c.extraHours || 0) + (c.bank || 0) + (c.agency || 0) + (c.moved || 0);
-      need += r.needed; fill += Math.min(f, r.needed); ppl += f; ba += (c.bank || 0) + (c.agency || 0);
+      const f = (c.own || 0) + (c.extraHours || 0) + (c.staffPool || 0) + (c.agency || 0) + (c.moved || 0);
+      need += r.needed; fill += Math.min(f, r.needed); ppl += f; ba += (c.staffPool || 0) + (c.agency || 0);
       if (f < r.needed) short = true;
     }
     if (short) unf++;
@@ -436,7 +436,7 @@ t('the four measures, each recomputed here from the event log alone', async () =
   assert.equal(k.values.notRecorded, 2, 'ward B1 on the 7th and the night of the 7th started and were never recorded');
   assert.equal(v('roster-fill-rate'), pct(fill, need));
   assert.equal(v('roster-unfilled-shifts'), unf);
-  assert.equal(v('roster-bank-agency-share'), pct(ba, ppl));
+  assert.equal(v('roster-staff-pool-agency-share'), pct(ba, ppl));
   assert.equal(v('roster-late-changes'), pct(ch, rec.length));
   // And by hand, so the recomputation itself is checked: needed 6+3+6+6 = 21.
   assert.equal(need, 21);
@@ -464,6 +464,6 @@ t('every roster event the commands write is a valid event by a real role, and no
   for (const e of evs) {
     assert.deepEqual(validateEvent(e), []);
     const keys = JSON.stringify(e.data).match(/"([A-Za-z]+)":/g).map((x) => x.slice(1, -2));
-    for (const k of keys) assert.ok(['team', 'placeId', 'start', 'end', 'weekdays', 'roles', 'staffRole', 'needed', 'patternId', 'date', 'startAt', 'endAt', 'own', 'extraHours', 'bank', 'agency', 'moved', 'cover', 'change', 'reason'].includes(k), `${e.type}: ${k} is a known field`);
+    for (const k of keys) assert.ok(['team', 'placeId', 'start', 'end', 'weekdays', 'roles', 'staffRole', 'needed', 'patternId', 'date', 'startAt', 'endAt', 'own', 'extraHours', 'staffPool', 'agency', 'moved', 'cover', 'change', 'reason'].includes(k), `${e.type}: ${k} is a known field`);
   }
 });

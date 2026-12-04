@@ -4,7 +4,7 @@
 // code of their own. Staffing and rosters (C1) is built on it first.
 //
 // Measure flows, never people. A shift is counts, not people: for each staff role, how many were
-// needed and how many were there, and how the gap was covered (own staff, extra hours, bank,
+// needed and how many were there, and how the gap was covered (own staff, extra hours, staff pool,
 // agency, moved from another area), all as numbers. No field takes a name, a staff number, a
 // phone, a person's hours or any free text, and no list or measure can be read for one person.
 // Every event records the role that acted (the app role), never a named person.
@@ -43,7 +43,7 @@ export const LATE_CHANGE_HOURS_AFTER_END = 12;
 export const COVER_TYPES = {
   own: 'Own staff',
   extraHours: 'Extra hours',
-  bank: 'Bank',
+  staffPool: 'Staff pool',
   agency: 'Agency',
   moved: 'Moved from another area',
 };
@@ -181,7 +181,7 @@ function coverOf(r) {
 //   pattern { id, team, placeId, start, end, weekdays: [1..7], roles: [{ staffRole, needed }], setAt, setByRole }
 //   shift { id, patternId, team, placeId, date, start, end, startAt, endAt, overnight, roles: [{ staffRole, needed }],
 //           plannedAt, plannedByRole, state, recordedAt, recordedByRole,
-//           atStart: { staffRole: { own, extraHours, bank, agency, moved } }, now: { … the same, after late changes },
+//           atStart: { staffRole: { own, extraHours, staffPool, agency, moved } }, now: { … the same, after late changes },
 //           changes: [{ at, staffRole, cover, change, reason, byRole }] }
 export function deriveRosters(events, { packs = [], catalogue = null } = {}) {
   const { teams } = catalogue || rosterCatalogue(packs, null);
@@ -262,7 +262,7 @@ export function nextId(events, type, prefix) {
 export const samePattern = (d, { team, placeId, start, end }) => [...d.patterns.values()].find((p) => p.team === team && p.placeId === placeId && p.start === start && p.end === end) || null;
 
 // One shift's staffing, role by role, from a set of counts (atStart or now). null counts: not recorded.
-//   [{ staffRole, needed, filled, notCovered, own, extraHours, bank, agency, moved }]
+//   [{ staffRole, needed, filled, notCovered, own, extraHours, staffPool, agency, moved }]
 export function staffingOf(shift, which = 'now') {
   const counts = shift[which];
   return shift.roles.map((r) => {
@@ -283,8 +283,8 @@ export const ROSTER_KPIS = [
   { id: 'roster-unfilled-shifts', name: 'Shifts with an unfilled role', unit: 'shifts',
     definition: 'Recorded shifts that start in the period where, after late changes, at least one staff role had fewer people than needed. Also given as a share of recorded shifts.',
     source: 'Local definition (Ospeli shared roster object).' },
-  { id: 'roster-bank-agency-share', name: 'Share covered by bank or agency', unit: '%',
-    definition: 'People counted as bank or agency as a share of all people counted on recorded shifts that start in the period, after late changes.',
+  { id: 'roster-staff-pool-agency-share', name: 'Share covered by the staff pool or agency', unit: '%',
+    definition: 'People counted as staff pool or agency as a share of all people counted on recorded shifts that start in the period, after late changes.',
     source: 'Local definition (Ospeli shared roster object).' },
   { id: 'roster-late-changes', name: 'Late changes per 100 shifts', unit: 'per 100 shifts',
     definition: 'Late changes (a count up or down after the shift was recorded, each one entry) on recorded shifts that start in the period, per 100 recorded shifts that start in the period.',
@@ -300,10 +300,10 @@ export function rosterKpis(d, { since = null, until, now = null, seen = null } =
   const inPeriod = [...d.shifts.values()].filter((s) => { const t = Date.parse(s.startAt); return t >= lo && t < hi && (!seen || seen(s)); });
   const recorded = inPeriod.filter((s) => s.state === 'recorded');
   const notRecorded = now ? inPeriod.filter((s) => s.state === 'planned' && s.startAt <= now).length : null;
-  let needed = 0; let filledToNeed = 0; let filledToNeedAtStart = 0; let people = 0; let bankAgency = 0; let unfilled = 0; let changes = 0;
+  let needed = 0; let filledToNeed = 0; let filledToNeedAtStart = 0; let people = 0; let poolAgency = 0; let unfilled = 0; let changes = 0;
   for (const s of recorded) {
     const nowRows = staffingOf(s, 'now'); const startRows = staffingOf(s, 'atStart');
-    for (const r of nowRows) { needed += r.needed; filledToNeed += Math.min(r.filled, r.needed); people += r.filled; bankAgency += r.bank + r.agency; }
+    for (const r of nowRows) { needed += r.needed; filledToNeed += Math.min(r.filled, r.needed); people += r.filled; poolAgency += r.staffPool + r.agency; }
     for (const r of startRows) filledToNeedAtStart += Math.min(r.filled, r.needed);
     if (nowRows.some((r) => r.filled < r.needed)) unfilled++;
     changes += s.changes.length;
@@ -313,7 +313,7 @@ export function rosterKpis(d, { since = null, until, now = null, seen = null } =
     shifts: inPeriod.length, recorded: recorded.length, notRecorded,
     needed, filled: filledToNeed, fillRate: pct(filledToNeed, needed), fillRateAtStart: pct(filledToNeedAtStart, needed),
     unfilledShifts: unfilled, unfilledShare: pct(unfilled, recorded.length),
-    people, bankOrAgency: bankAgency, bankAgencyShare: pct(bankAgency, people),
+    people, staffPoolOrAgency: poolAgency, staffPoolAgencyShare: pct(poolAgency, people),
     lateChanges: changes, lateChangesPer100: recorded.length ? Math.round((changes / recorded.length) * 1000) / 10 : null,
   };
 }

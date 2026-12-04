@@ -368,7 +368,7 @@ export function rosterCommands(packs = []) {
     },
     {
       name: 'ospeli_rosters_get',
-      summary: 'One shift: each staff role with the number needed, how many were there at the start and now, how the gap was covered (own staff, extra hours, bank, agency, moved from another area, not covered), and every late change with its reason. Counts by role only. Read-only.',
+      summary: 'One shift: each staff role with the number needed, how many were there at the start and now, how the gap was covered (own staff, extra hours, staff pool, agency, moved from another area, not covered), and every late change with its reason. Counts by role only. Read-only.',
       kind: 'read', roles: ALL_ROLES, approval: false,
       input: { type: 'object', additionalProperties: false, required: ['shiftId'], properties: { shiftId: SHIFT_ID } },
       output: { type: 'object', required: ['asOf', 'synthetic', 'shift'], properties: { asOf: TIME, synthetic: SYNTHETIC, shift: SHIFT_OUT } },
@@ -384,7 +384,7 @@ export function rosterCommands(packs = []) {
     },
     {
       name: 'ospeli_rosters_kpis',
-      summary: 'Staffing measures for shifts that start in a period, each with its written definition and source: fill rate (places filled up to the number needed, over places needed), shifts with a staff role short, the share of people from bank or agency, and late changes per 100 shifts. Shifts planned but never recorded are counted apart. Places and staff roles only, never a person. Read-only.',
+      summary: 'Staffing measures for shifts that start in a period, each with its written definition and source: fill rate (places filled up to the number needed, over places needed), shifts with a staff role short, the share of people from the staff pool or agency, and late changes per 100 shifts. Shifts planned but never recorded are counted apart. Places and staff roles only, never a person. Read-only.',
       kind: 'read', roles: ALL_ROLES, approval: false,
       input: { type: 'object', additionalProperties: false, properties: {
         from: KPI_DATE('First day of the period (default 27 days before today)'), to: KPI_DATE('Last day of the period, included (default today)'),
@@ -406,7 +406,7 @@ export function rosterCommands(packs = []) {
         const match = (s) => (!input.placeId || s.placeId === input.placeId) && (!input.team || s.team === input.team);
         const v = rosterKpis(c.d, { since, until, now: c.now, seen: (s) => match(s) && seenAgent(s) });
         const everyone = allowed ? rosterKpis(c.d, { since, until, seen: match }).shifts : v.shifts;
-        const value = { 'roster-fill-rate': v.fillRate, 'roster-unfilled-shifts': v.unfilledShifts, 'roster-bank-agency-share': v.bankAgencyShare, 'roster-late-changes': v.lateChangesPer100 };
+        const value = { 'roster-fill-rate': v.fillRate, 'roster-unfilled-shifts': v.unfilledShifts, 'roster-staff-pool-agency-share': v.staffPoolAgencyShare, 'roster-late-changes': v.lateChangesPer100 };
         return {
           asOf: c.now, synthetic: await isSynthetic(core), from, to, values: v,
           kpis: ROSTER_KPIS.map((k) => ({ ...k, value: value[k.id] })),
@@ -442,7 +442,7 @@ export function rosterCommands(packs = []) {
     }),
     write({
       verb: 'record', roles: union('recordRoles'), people: true,
-      summary: `Record who is there at the start of a shift, as counts for each staff role: own staff, extra hours, bank, agency and moved from another area. What is still missing is worked out as not covered. From ${RECORD_EARLY_MINUTES} minutes before the start. People only: a person saw it. The same record sent twice answers done; a different one is refused (use a late change).`,
+      summary: `Record who is there at the start of a shift, as counts for each staff role: own staff, extra hours, staff pool, agency and moved from another area. What is still missing is worked out as not covered. From ${RECORD_EARLY_MINUTES} minutes before the start. People only: a person saw it. The same record sent twice answers done; a different one is refused (use a late change).`,
       required: ['shiftId', 'roles'],
       properties: {
         shiftId: SHIFT_ID,
@@ -451,7 +451,7 @@ export function rosterCommands(packs = []) {
       },
       wardOf: wardOfShift,
       target: (input) => ({ id: input.shiftId, word: 'shift' }),
-      example: { input: { shiftId: 'shift-00001', roles: [{ staffRole: Object.keys(first.staffRoles)[0], own: 3, bank: 1 }] }, needs: 'A planned shift that starts within the hour or has started, with every one of its staff roles: ospeli_rosters_get lists them.' },
+      example: { input: { shiftId: 'shift-00001', roles: [{ staffRole: Object.keys(first.staffRoles)[0], own: 3, staffPool: 1 }] }, needs: 'A planned shift that starts within the hour or has started, with every one of its staff roles: ospeli_rosters_get lists them.' },
     }),
     write({
       verb: 'late_change', roles: union('recordRoles'), people: true,
