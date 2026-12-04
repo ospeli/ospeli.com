@@ -55,7 +55,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -305,7 +307,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -445,7 +449,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1663,7 +1669,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1757,7 +1765,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1963,7 +1973,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2138,7 +2150,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2262,7 +2276,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": false,
@@ -2519,7 +2535,9 @@
               "diagnostics-manager",
               "pharmacy-technician",
               "pharmacist",
-              "pharmacy-manager"
+              "pharmacy-manager",
+              "cc-nic",
+              "cc-manager"
             ],
             "description": "The one role this agent works for. It is refused if it claims another."
           },
@@ -2705,7 +2723,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -2780,7 +2800,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2979,7 +3001,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3173,7 +3197,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3372,7 +3398,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3534,7 +3562,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4127,7 +4157,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4626,7 +4658,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4781,7 +4815,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -5589,7 +5625,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6064,7 +6102,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6207,7 +6247,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6318,7 +6360,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6477,7 +6521,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6642,7 +6688,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6772,7 +6820,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6892,7 +6942,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7003,7 +7055,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7114,7 +7168,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7217,7 +7273,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7327,7 +7385,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7406,7 +7466,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -7564,7 +7626,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8187,7 +8251,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8782,7 +8848,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -9377,7 +9445,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -9972,7 +10042,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10587,7 +10659,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11182,7 +11256,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11783,7 +11859,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -12450,7 +12528,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13075,7 +13155,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13670,7 +13752,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -14275,7 +14359,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -14884,7 +14970,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15479,7 +15567,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -16085,7 +16175,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -16251,7 +16343,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17182,7 +17276,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17308,7 +17404,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17460,7 +17558,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17585,7 +17685,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19194,7 +19296,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19404,7 +19508,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19712,7 +19818,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21292,7 +21400,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21486,7 +21596,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21775,7 +21887,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -23961,7 +24075,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24081,7 +24197,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24348,7 +24466,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24643,7 +24763,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24970,7 +25092,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25249,7 +25373,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25672,7 +25798,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26054,7 +26182,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26820,7 +26950,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -28144,7 +28276,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -28542,7 +28676,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29004,7 +29140,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29312,7 +29450,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -30461,7 +30601,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -30701,7 +30843,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31065,7 +31209,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31300,7 +31446,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31541,7 +31689,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32322,6 +32472,76 @@
         "input": {
           "on": false
         }
+      }
+    },
+    {
+      "name": "ospeli_critcare_board",
+      "summary": "The critical care unit now: beds, waits and step-downs (slice follows).",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "cc-nic",
+        "cc-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "synthetic"
+        ],
+        "properties": {
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          }
+        }
+      },
+      "example": {
+        "input": {}
       }
     }
   ]
