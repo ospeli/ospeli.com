@@ -89,7 +89,7 @@ test('commands are offered only when a module declares a source, and follow the 
     }
     if (c.input.properties.title) assert.equal(typeof c.check, 'function', `${c.name}: takes a title, so it is checked`);
   }
-  assert.equal(CMDS.ospeli_actions_check.agents, false, 'did it work: people only');
+  assert.equal(CMDS.ospeli_actions_check.witness, true, 'did it work: people only, by the witness rule (#227)');
   assert.ok(CMDS.ospeli_actions_list.freeText && CMDS.ospeli_actions_get.freeText, 'reads that return titles are marked freeText');
   assert.equal(CMDS.ospeli_actions_kpis.siteWide, true);
   // Each KPI has a written definition and names its source.
@@ -207,7 +207,7 @@ test('agents: may propose a new action or a change; marking done and "did it wor
   // proposal for it expires at Accept).
   await assert.rejects(pre('ospeli_actions_status', { actionId: 'act-00001', status: 'done' }), (e) => code('forbidden')(e) && e.detail?.peopleOnly === true);
   // Did it work: the whole command is people only, and its own decision refuses an agent too.
-  assert.equal(CMDS.ospeli_actions_check.agents, false);
+  assert.equal(CMDS.ospeli_actions_check.witness, true);
   await run(core, 'ospeli_actions_status', { actionId: 'act-00001', status: 'done' });
   await assert.rejects(pre('ospeli_actions_check', { actionId: 'act-00001', result: 'worked' }), (e) => code('forbidden')(e) && e.detail?.peopleOnly === true);
   await assert.rejects(CMDS.ospeli_actions_check.run(core, { actionId: 'act-00001', result: 'worked' }, { actor: agent('ops-manager') }), code('forbidden'));
