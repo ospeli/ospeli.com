@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
-import { MemoryAdapter } from '../../web/app/core/db.js';
+import { MemoryAdapter, KEPT_STORES, deepFreeze } from '../../web/app/core/db.js';
 import { loadSyntheticHospital, generateHospital } from '../../web/app/core/generator.js';
 import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
@@ -16,9 +16,40 @@ const human = (role) => ({ type: 'human', role });
 const agent = (role, name) => ({ type: 'agent', role, agent: name });
 const code = (c) => (err) => err instanceof CommandError && err.code === c;
 
+// Test speed only (ospeli/ospeli#237): MemoryAdapter copies and freezes all ~38,000 example events
+// on every whole-store read, about 0.3 s each, and every command reads them. This adapter keeps the
+// last whole-store answer for events and entities and keeps it current, as the browser adapter does
+// (core/db.js, KEPT_STORES). The records are the same frozen copies, so a caller that changes one
+// still gets an error; each read gets its own array. Records added in key order after the last one
+// (the event log) are copied, frozen and put on the end; any other write drops what was kept.
+const KEY = { events: 'seq', entities: 'id' };
+class KeptMemoryAdapter extends MemoryAdapter {
+  constructor() { super(); this.kept = new Map(); }
+  async getAll(store) {
+    if (!KEPT_STORES.includes(store)) return super.getAll(store);
+    if (!this.kept.has(store)) this.kept.set(store, await super.getAll(store));
+    return this.kept.get(store).slice();
+  }
+  // The options (#174's `after`: stored only on top of the record it was built on) go through unchanged.
+  async addMany(store, records, opts) {
+    const list = this.kept.get(store); this.kept.delete(store);
+    await super.addMany(store, records, opts);
+    const k = KEY[store]; const before = (i) => (i ? records[i - 1] : list?.[list.length - 1]);
+    if (list && records.every((r, i) => !before(i) || before(i)[k] < r[k])) {
+      this.kept.set(store, list.concat(records.map((r) => deepFreeze(JSON.parse(JSON.stringify(r))))));
+    }
+  }
+  async put(store, record) { this.kept.delete(store); return super.put(store, record); }
+  async clear(store) { this.kept.delete(store); return super.clear(store); }
+  async replaceAll(sets, meta) {
+    this.kept.clear();
+    try { return await super.replaceAll(sets, meta); } finally { this.kept.clear(); }
+  }
+}
+
 async function site() {
   let t = Date.parse(END);
-  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t) });
+  const core = await Core.open({ adapter: new KeptMemoryAdapter(), clock: () => new Date(t) });
   await loadSyntheticHospital(core, { end: END });
   const run = (name, input, who) => runCommand(core, name, input, typeof who === 'string' ? human(who) : who);
   return { core, run, advance: (m) => { t += m * MIN; } };
