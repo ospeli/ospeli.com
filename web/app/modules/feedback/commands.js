@@ -617,6 +617,8 @@ export function seed({ r, startMs, endMs, days, entities }) {
   const offset = entities.find((e) => e.type === 'site' && Number.isFinite(e.utcOffsetMinutes))?.utcOffsetMinutes ?? 0;
   const svc = entities.filter((e) => (e.type === 'department' || e.type === 'ward') && (SERVICE_WEIGHT[e.id] ?? 2) > 0).map((e) => [e.id, SERVICE_WEIGHT[e.id] ?? 2]);
   if (!svc.length) return [];
+  // A scripted item names a place of the example hospital; on another example site (the polyclinic) it goes to the first service.
+  const here = (id) => (entities.some((e) => e.id === id) ? id : svc[0][0]);
   const out = [];
   let n = 0;
   const nextId = () => `fb-${String(++n).padStart(5, '0')}`;
@@ -675,11 +677,11 @@ export function seed({ r, startMs, endMs, days, entities }) {
   }
   // At the end: two complaints past their reply due date, one due soon, two waiting to be acknowledged.
   const ago = (dd) => endMs - dd * DAY - r.int(1, 5) * 3600e3;
-  complaint(weekday(ago(18)), 'complaint', { hold: 'acknowledged', theme: 'waiting', serviceId: 'ward-a2', clinical: false });
-  complaint(weekday(ago(16)), 'complaint', { hold: 'acknowledged', theme: 'communication', serviceId: 'dept-outpatients', clinical: false });
-  complaint(weekday(ago(12)), 'complaint', { hold: 'acknowledged', theme: 'communication', serviceId: 'ward-a1', clinical: false });
-  complaint(endMs - 20 * 3600e3, 'complaint', { hold: 'received', theme: 'access', serviceId: 'dept-outpatients', clinical: false, channel: 'email' });
-  complaint(endMs - 6 * 3600e3, 'concern', { hold: 'received', theme: 'environment', serviceId: 'ward-b1', clinical: false, channel: 'phone' });
+  complaint(weekday(ago(18)), 'complaint', { hold: 'acknowledged', theme: 'waiting', serviceId: here('ward-a2'), clinical: false });
+  complaint(weekday(ago(16)), 'complaint', { hold: 'acknowledged', theme: 'communication', serviceId: here('dept-outpatients'), clinical: false });
+  complaint(weekday(ago(12)), 'complaint', { hold: 'acknowledged', theme: 'communication', serviceId: here('ward-a1'), clinical: false });
+  complaint(endMs - 20 * 3600e3, 'complaint', { hold: 'received', theme: 'access', serviceId: here('dept-outpatients'), clinical: false, channel: 'email' });
+  complaint(endMs - 6 * 3600e3, 'concern', { hold: 'received', theme: 'environment', serviceId: here('ward-b1'), clinical: false, channel: 'phone' });
   // Ids follow the order things were received, as they would on site.
   const order = [...new Set(out.filter((e) => e.type === EVENT.logged).sort((a, b) => a.t - b.t).map((e) => e.subject))];
   const rename = new Map(order.map((old, i) => [old, `fb-${String(i + 1).padStart(5, '0')}`]));

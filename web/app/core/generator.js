@@ -1,4 +1,5 @@
-// Synthetic hospital generator: "Example General Hospital".
+// Synthetic hospital generator: "Example General Hospital", and the second example site,
+// "Example Polyclinic" (two outpatient sites under one owner, the first pilots' kind of site).
 // Entirely fictional. Seeded and reproducible: the same seed and end time always give
 // exactly the same hospital and the same 30 days of events.
 // Patterns (length of stay, discharge hours, turnaround times) are generic, not taken
@@ -10,6 +11,9 @@ import { SLOT_EVENT_TYPES } from './slots.js';
 import { CODE_EVENT_TYPES } from './codes.js';
 
 export const HOSPITAL_NAME = 'Example General Hospital';
+export const POLYCLINIC_NAME = 'Example Polyclinic';
+// The example sites a device can load. The hospital is the default.
+export const EXAMPLES = { hospital: { name: HOSPITAL_NAME }, polyclinic: { name: POLYCLINIC_NAME } };
 export const DEFAULT_SEED = 20261106;
 export const UTC_OFFSET_MINUTES = -240; // fictional local time, fixed offset, no daylight saving
 
@@ -111,7 +115,41 @@ const FAULTS = {
   'door-closer': ['Door closer broken', 'estates'], light: ['Light fitting out', 'estates'], bed: ['Bed brake faulty', 'estates'],
   generator: ['Generator test fault', 'estates'], chiller: ['Chiller high temperature', 'estates'], lift: ['Elevator out of service', 'estates'],
   boiler: ['Boiler pressure low', 'estates'], imaging: ['X-ray detector error', 'biomed'], lab: ['Analyser calibration error', 'biomed'],
+  ultrasound: ['Ultrasound probe error', 'biomed'],
 };
+
+// Example Polyclinic (MODULE-PLAN "First pilots"): two sites, outpatients only. Each site has a front
+// desk, one waiting area and consulting rooms that several specialties share (clinicServices: the
+// clinics seed plans their sessions there); the Central site has the ultrasound room with its own
+// machine and the pharmacy that holds the stock; Riverside has the physiotherapy room. holdsStock:
+// the places the pharmacy supplies. No wards, beds, vehicles or standby generator.
+const POLY_SITES = [
+  ['central', 'Central site', 4, ['general-medicine', 'diabetes', 'eye']],
+  ['riverside', 'Riverside site', 3, ['general-medicine', 'antenatal']],
+];
+function buildPolyclinicModel() {
+  const entities = [];
+  for (const [k, name] of POLY_SITES) entities.push({ id: `site-${k}`, type: 'site', name, hospital: POLYCLINIC_NAME, utcOffsetMinutes: UTC_OFFSET_MINUTES });
+  for (const [k, name, rooms, clinicServices] of POLY_SITES) {
+    const place = name.replace(' site', '');
+    entities.push({ id: `bld-${k}`, type: 'building', name: `${place} clinic building`, parentId: `site-${k}` });
+    entities.push({ id: `dept-${k}-front-desk`, type: 'department', name: `Front desk (${place})`, parentId: `bld-${k}`, kind: 'front-desk' });
+    entities.push({ id: `dept-${k}-waiting`, type: 'department', name: `Waiting area (${place})`, parentId: `bld-${k}`, kind: 'waiting-area' });
+    entities.push({ id: `dept-${k}-consulting`, type: 'department', name: `Consulting rooms (${place})`, parentId: `bld-${k}`, kind: 'consulting-rooms', rooms, clinicServices, holdsStock: true });
+  }
+  entities.push({ id: 'dept-central-ultrasound', type: 'department', name: 'Ultrasound (Central)', parentId: 'bld-central', kind: 'ultrasound', rooms: 1, holdsStock: true });
+  entities.push({ id: 'dept-riverside-physio', type: 'department', name: 'Physiotherapy (Riverside)', parentId: 'bld-riverside', kind: 'physiotherapy', rooms: 1, holdsStock: true });
+  entities.push({ id: 'asset-ultrasound-1', type: 'asset', name: 'Ultrasound machine 1', parentId: 'dept-central-ultrasound', kind: 'ultrasound' });
+  for (const [k] of POLY_SITES) {
+    for (const [kind, label, n] of [['ac', 'Ventilation or cooling unit', 2], ['sink', 'Clinical hand-wash sink', 2], ['light', 'Light fitting bank', 2], ['door-closer', 'Fire door closer', 1]]) {
+      for (let i = 1; i <= n; i++) entities.push({ id: `asset-${k}-${kind}-${i}`, type: 'asset', name: `${label} ${i}`, parentId: `dept-${k}-consulting`, kind });
+    }
+  }
+  entities.push({ id: 'store-pharmacy', type: 'store', name: 'Pharmacy (Central)', parentId: 'bld-central', kind: 'pharmacy' });
+  for (const r of ROLES) entities.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
+  entities.push({ id: 'shift-day', type: 'shift', name: 'Day shift', start: '07:00', end: '19:00' });
+  return entities;
+}
 
 export function buildModel() {
   const entities = [];
@@ -156,12 +194,15 @@ const atLocalHour = (t, hour, r) => {
 const DISCHARGE_HOURS = [[8, 1], [9, 2], [10, 4], [11, 6], [12, 8], [13, 10], [14, 12], [15, 12], [16, 11], [17, 9], [18, 6], [19, 4], [20, 2], [21, 1]];
 
 // modules: false leaves the modules' own history out (for a test of a shared object that brings its own).
-export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules = true } = {}) {
+// example: 'hospital' (the default) or 'polyclinic' (EXAMPLES).
+export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules = true, example = 'hospital' } = {}) {
   if (end == null) throw new Error('end time is required so output is reproducible');
+  if (!EXAMPLES[example]) throw new Error(`unknown example ${example}`);
+  const poly = example === 'polyclinic';
   const endMs = new Date(end).getTime();
   const startMs = endMs - days * DAY;
   const r = rng(seed);
-  const entities = buildModel();
+  const entities = poly ? buildPolyclinicModel() : buildModel();
   const raw = [];
   let enc = 0;
   let wo = 0;
@@ -185,7 +226,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
   };
 
   // Inpatient flow: each bed cycles through occupied -> vacated -> cleaned -> idle -> occupied.
-  for (const w of WARDS) {
+  for (const w of poly ? [] : WARDS) {
     for (let i = 1; i <= BEDS_PER_WARD; i++) {
       const bedId = `${w.id}-bed-${pad(i)}`;
       // Start-of-window state: most beds already occupied by someone admitted earlier.
@@ -247,7 +288,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
   }
 
   // Emergency department attendances that go home (more than are admitted).
-  for (let day = 0; day < days; day++) {
+  for (let day = 0; day < (poly ? 0 : days); day++) {
     const n = r.int(55, 80);
     for (let k = 0; k < n; k++) {
       const encId = `enc-${pad(++enc, 6)}`;
@@ -289,7 +330,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
   }
 
   // A few emergency department patients decided for admission in the last hours, still waiting for a bed.
-  const waitingNow = r.int(3, 6);
+  const waitingNow = poly ? 0 : r.int(3, 6);
   for (let k = 0; k < waitingNow; k++) {
     const encId = `enc-${pad(++enc, 6)}`;
     const w = r.weighted(WARDS.map((x) => [x, x.emergencyShare]));
@@ -319,17 +360,17 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
 
   raw.sort((a, b) => a.t - b.t || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) || (a.subject < b.subject ? -1 : 1));
   const events = raw.map((e) => ({ type: e.type, subject: e.subject, actorRole: e.actorRole, at: iso(e.t), data: e.data ?? null }));
-  return { entities, events, meta: { seed, end: iso(endMs), days, hospital: HOSPITAL_NAME } };
+  return { entities, events, meta: { seed, end: iso(endMs), days, hospital: EXAMPLES[example].name, ...(poly ? { example } : {}) } };
 }
 
 // Load the synthetic hospital into a (normally empty) core.
-export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true } = {}) {
-  const { entities, events, meta } = generateHospital({ seed, end, days, modules });
+export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true, example = 'hospital' } = {}) {
+  const { entities, events, meta } = generateHospital({ seed, end, days, modules, example });
   try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
   // Mark setup as unfinished until every event is stored, so a reload mid-way is detected
   // and setup starts again on the next boot (issue #1).
   await core.setMeta('setup', 'started');
-  await core.putEntities(entities, 'system', `${HOSPITAL_NAME}, seed ${seed}`);
+  await core.putEntities(entities, 'system', `${meta.hospital}, seed ${seed}`);
   try { performance.mark('ospeli:entities-stored'); } catch { /* no marks here */ }
   await core.appendEvents(events, 'system', `${days} days of synthetic events, seed ${seed}`);
   await core.setMeta('synthetic', true);

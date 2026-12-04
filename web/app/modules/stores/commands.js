@@ -380,7 +380,9 @@ const ONLY_ON = { masks: [0, 3], 'suction-cath': [0, 2], electrodes: [0, 1, 3], 
 export const seed = seedHistory; // thirty days of ward supplies in the example hospital
 export function seedHistory({ r, startMs, endMs, entities }) {
   const store = entities.find((e) => e.type === 'store');
+  // The places the store supplies: the wards, or on a site with none (the Example Polyclinic) the places marked holdsStock.
   const wards = entities.filter((e) => e.type === 'ward').map((e) => e.id);
+  if (!wards.length) wards.push(...entities.filter((e) => e.holdsStock === true && e.type !== 'store').map((e) => e.id));
   if (!store || wards.length < 2) return []; // an older example hospital with no store: no history
   const S = store.id;
   const offset = (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0) * MIN;
