@@ -11,6 +11,7 @@
 //   radiographer: equipment status first (imaging lists are slice 2)
 //   diagnostics manager and others: the measures, the guide, equipment status, the day at specimen reception
 // Operations only: no result value, no choice of test, no clinical priority.
+import { roundPercent } from '../../core/percent.js';
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
@@ -26,7 +27,7 @@ const PIN_HOLD_MS = 10e3; // a pinned "Collected" row keeps the panel's height t
 const GUIDE_LOCK_MS = 3e3; // the guide switch waits this long after a change (#161)
 const STORE_KEY = 'ospeli-diagnostics-ward';
 const remembered = { get() { try { return localStorage.getItem(STORE_KEY) || null; } catch { return null; } }, set(v) { try { if (v) localStorage.setItem(STORE_KEY, v); else localStorage.removeItem(STORE_KEY); } catch { /* still works for this visit */ } } };
-const pct = (x) => (x == null ? 'None yet' : `${Math.round(x * 10) / 10}%`);
+const pct = (x, n, d) => (x == null ? 'None yet' : `${roundPercent(x, n, d, 1)}%`);
 const mins = (x) => (x == null ? 'None yet' : fmtWait(x));
 
 // One closed "Coming later (n)" for this page's planned parts (styled by the shell: .later-box).
@@ -541,7 +542,7 @@ export async function render(el, ctx) {
     return h('div', { class: 'dx-stats', 'data-test': 'summary' },
       // No turnaround tile: one figure over every test group misleads; the measures lead with each group.
       h('div', { class: 'dx-stat', 'data-test': 'waiting-count' }, h('b', {}, String(c.waitingResult)), h('span', {}, 'Received, result not released yet')),
-      h('div', { class: 'dx-stat', 'data-kpi': rej.id }, h('b', {}, pct(rej.value)), h('span', {}, `Rejected, last ${data.ov.period.days} days (${rej.numerator} of ${rej.denominator} specimens)`)),
+      h('div', { class: 'dx-stat', 'data-kpi': rej.id }, h('b', {}, pct(rej.value, rej.numerator, rej.denominator)), h('span', {}, `Rejected, last ${data.ov.period.days} days (${rej.numerator} of ${rej.denominator} specimens)`)),
       h('div', { class: `dx-stat${c.equipmentDown ? ' is-hot' : ''}`, 'data-test': 'down-count' }, h('b', {}, String(c.equipmentDown)), h('span', {}, c.equipmentDown === 1 ? 'Analyser or scanner down' : 'Analysers or scanners down')),
       h('div', { class: 'dx-stat' }, h('b', {}, String(c.onTheWay)), h('span', {}, 'Specimens on the way')),
       null);
@@ -596,13 +597,13 @@ export async function render(el, ctx) {
           def(tat)),
         h('div', { class: 'card dx-kpi', 'data-kpi': rej.id, 'data-value': rej.value == null ? '' : String(rej.value), 'data-n': `${rej.numerator}/${rej.denominator}` },
           h('p', { class: 'dx-kpi-name' }, rej.name),
-          h('p', { class: 'dx-kpi-value' }, pct(rej.value)),
+          h('p', { class: 'dx-kpi-value' }, pct(rej.value, rej.numerator, rej.denominator)),
           h('p', { class: 'meta' }, `${rej.numerator} rejected of ${rej.denominator} specimens that reached the lab (received plus rejected).`),
           rej.byPart?.length ? [h('p', { class: 'dx-sub' }, 'In two parts'), h('ul', { class: 'dx-rows', 'data-test': 'rej-by-part' }, rej.byPart.map((x) => h('li', { 'data-part': x.group },
-            h('b', {}, x.name), `: ${pct(x.value)} (${x.rejected} of ${x.reached})`))),
+            h('b', {}, x.name), `: ${pct(x.value, x.rejected, x.reached)} (${x.rejected} of ${x.reached})`))),
             h('p', { class: 'meta' }, `The two parts and "Other" (${rej.other}) make the total.`)] : null,
           rej.byArea.length ? [h('p', { class: 'dx-sub' }, 'By area'), h('ul', { class: 'dx-rows', 'data-test': 'rej-by-area' }, rej.byArea.map((a) => h('li', { 'data-source': a.sourceId },
-            h('b', {}, a.name), `: ${a.rejected} of ${a.reached}${a.value == null ? ' (too few for a percentage)' : `, ${pct(a.value)}`}`)))] : null,
+            h('b', {}, a.name), `: ${a.rejected} of ${a.reached}${a.value == null ? ' (too few for a percentage)' : `, ${pct(a.value, a.rejected, a.reached)}`}`)))] : null,
           rej.byReason.length ? [h('p', { class: 'dx-sub' }, 'By reason'), h('ul', { class: 'dx-rows', 'data-test': 'rej-by-reason' }, rej.byReason.map((x) => h('li', { 'data-reason': x.reason }, `${x.name}: ${x.count}`)))] : null,
           h('p', { class: 'meta' }, `"Other": ${rej.other}. If it grows, the reason list needs changing.`),
           def(rej)),
@@ -613,9 +614,9 @@ export async function render(el, ctx) {
           def(av)),
         h('div', { class: 'card dx-kpi', 'data-test': 'completeness', 'data-value': comp.value == null ? '' : String(comp.value) },
           h('p', { class: 'dx-kpi-name' }, 'Data completeness'),
-          h('p', { class: 'dx-kpi-value' }, pct(comp.value)),
+          h('p', { class: 'dx-kpi-value' }, pct(comp.value, comp.numerator, comp.denominator)),
           h('p', { class: 'meta' }, `${comp.numerator} of ${comp.denominator} finished requests have every step timed. Received with no collection time: ${comp.missing.noCollection}. Collections entered late: ${comp.missing.enteredLate}.`),
-          comp.byArea.length ? h('ul', { class: 'dx-rows' }, comp.byArea.slice(0, 8).map((a) => h('li', { 'data-source': a.sourceId }, h('b', {}, a.name), `: ${pct(a.value)} (${a.numerator} of ${a.denominator}); no collection time ${a.noCollection}`))) : null,
+          comp.byArea.length ? h('ul', { class: 'dx-rows' }, comp.byArea.slice(0, 8).map((a) => h('li', { 'data-source': a.sourceId }, h('b', {}, a.name), `: ${pct(a.value, a.numerator, a.denominator)} (${a.numerator} of ${a.denominator}); no collection time ${a.noCollection}`))) : null,
           h('details', { class: 'dx-def' }, h('summary', {}, 'How it is counted'), h('p', {}, comp.definition), h('p', {}, `Required steps: ${comp.requiredSteps.join('; ')}.`), h('p', {}, 'Source: local definition (KPI dictionary D-21).')))));
   }
   function dayAtReception() {

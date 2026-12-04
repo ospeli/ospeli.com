@@ -44,6 +44,8 @@
 // Times are computed from the stored clock times in whole seconds and rounded only for display;
 // a timer on screen is never the record. One walk is one observation, not the process.
 
+import { percentOf } from './percent.js';
+
 export const MAX_WALK_STEPS = 60;
 export const ROLE_NOT_SET = 'Not set';
 // A "Step done" tap less than this long after "Step starts" is taken as a double tap, not a step.
@@ -711,7 +713,7 @@ export function walkTotals(walk, now = null) {
 
 // Share of the observed time that was waiting, as a whole percentage: waiting / (waiting + hands-on).
 // Time not seen is in neither part. Null when nothing was observed.
-export const waitShareOf = (waitSec, workSec) => (waitSec + workSec > 0 ? Math.round((100 * waitSec) / (waitSec + workSec)) : null);
+export const waitShareOf = (waitSec, workSec) => (waitSec + workSec > 0 ? percentOf(waitSec, waitSec + workSec) : null);
 
 // The steps of the map a finished walk becomes. Minutes are rounded for the map's own fields;
 // the seconds stay beside them and are what the screen and the totals use.

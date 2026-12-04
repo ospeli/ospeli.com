@@ -5,6 +5,7 @@
 //   #/transfers/request  Book a transfer (ward nurse, ED nurse in charge): picks only, nothing typed
 //   #/transfers/fleet    Fleet status (fleet supervisor): daily checks, out of service and back, availability
 // The role decides which screens it has and which opens first. Measures journeys and vehicles, never people.
+import { roundPercent } from '../../core/percent.js';
 import { exampleDataNotice } from '../kpi-tiles.js';
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
@@ -18,7 +19,7 @@ const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById
 const HOLD_MS = 2e3; // a redraw waits at most this long for a press on the step button to lift
 const LOCK_MS = 3e3; // the next step's button cannot be tapped this long after a step (a second tap is not the next step)
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'];
-const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? `${Math.round(k.value)}%` : `${Math.round(k.value)} min`);
+const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? `${roundPercent(k.value, k.numerator, k.denominator)}%` : `${Math.round(k.value)} min`);
 const STEP_CLASS = { 'arrived-pickup': 's-pickup', departed: 's-depart', 'arrived-destination': 's-arrive', 'handed-over': 's-hand' };
 
 // Remembered on this device only (a vehicle id and the shift it was picked for, never sent, never

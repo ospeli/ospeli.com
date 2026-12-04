@@ -6,6 +6,8 @@
 // (minutes waiting before the step starts), work (hands-on minutes), msg (the step only passes
 // on information), par (starts alongside the step before instead of after it).
 
+import { percentOf } from './percent.js';
+
 // Fictional example processes. General patterns only; no real site, figures or wording.
 export const EXAMPLES = {
   discharge: {
@@ -215,7 +217,7 @@ function analyseVisit(list) {
   for (const s of list) if (!roles.includes(s.role)) roles.push(s.role);
   return {
     steps: list.length, elapsed: t, work, wait, handoffs, infoSteps: msgs, roles,
-    workShare: t ? Math.round((100 * work) / t) : null, biggestWaitStepId: worst, timed,
+    workShare: percentOf(work, t), biggestWaitStepId: worst, timed,
   };
 }
 
@@ -236,7 +238,7 @@ export function suggest(list) {
       text: 'Add the first step: the moment the process starts (a decision, an arrival, a fault found). Then add each step in order, with who does it. Rough times are fine.',
       why: 'A map starts from a clear trigger and ends at a clear finish.', basis: 'Method: lean value stream mapping (Rother and Shook, Learning to See).' }];
   }
-  const share = (m) => (a.elapsed ? Math.round((100 * m) / a.elapsed) : 0);
+  const share = (m) => percentOf(m, a.elapsed) ?? 0;
   const byWait = list.map((s, i) => ({ s, i })).sort((x, y) => (y.s.wait || 0) - (x.s.wait || 0));
   byWait.slice(0, 2).forEach(({ s, i }, k) => {
     if (!s.wait || share(s.wait) < 12) return;
