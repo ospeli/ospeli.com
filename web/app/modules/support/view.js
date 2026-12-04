@@ -11,7 +11,7 @@ import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { TASK_RULES } from './logic.js';
+import { TASK_RULES, auditsLeftOutWords } from './logic.js';
 import { CHECK_TIMES } from '../../core/kit.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 
@@ -390,6 +390,7 @@ function kpiSection(ov) {
       h('p', { class: 'sup-kpi-value' }, fmtKpi(k)),
       h('p', { class: 'meta' }, k.unit === '%' ? `${k.numerator ?? 0} of ${k.denominator ?? 0} items passed, ${k.n} audits` : `Median of ${k.n} ${k.id === 'support-bed-turnaround' ? 'bed cleans' : 'jobs'} done`),
       extra(k),
+      k.itemsLeftOut?.of ? h('p', { class: 'meta', 'data-test': 'aud-left-out' }, auditsLeftOutWords(k.itemsLeftOut)) : null,
       k.breakdown?.length ? h('ul', { class: 'sup-breakdown' }, k.breakdown.filter((b) => b.n).map((b) => h('li', {}, `${b.name}: ${fmtKpi({ ...b, unit: k.unit })} (${b.n})`))) : null,
       h('details', { class: 'sup-def' }, h('summary', {}, 'How it is counted'),
         h('p', {}, k.definition), h('p', {}, `Counts: ${k.counts}`), h('p', {}, `Leaves out: ${k.leavesOut}`), h('p', {}, `Source: ${k.source}`), h('p', {}, `Target: ${k.targetText}`))))),
