@@ -24,6 +24,7 @@ export const MODULES = [
   { id: 'clinics', name: 'Outpatient clinics', summary: 'Today\'s clinic queue with waits, the referral list, and each clinic\'s day in numbers.', commands: ['ospeli_clinics_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./clinics/view.js') },
   { id: 'diagnostics', name: 'Diagnostics', summary: 'Follow each laboratory request from asked to collected, received and done, and see which equipment is down.', commands: ['ospeli_diagnostics_'], load: () => import('./diagnostics/view.js') },
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
+  { id: 'reporting', name: 'Performance reporting', summary: 'Every measure for a week or a month beside the one before, with its definition, and a one-page flow report to print, export and mark checked.', commands: ['ospeli_reporting_'], load: () => import('./reporting/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
@@ -34,8 +35,8 @@ export const ROLE_MODULES = {
   'bed-manager': ['beds', 'ae', 'dashboard', 'playbooks', 'pharmacy'],
   'estates-tech': ['engineering', 'facilities', 'sops', 'incidents'],
   'ae-nic': ['ae', 'beds', 'transfers', 'incidents', 'sops', 'diagnostics'],
-  'ops-manager': ['dashboard', 'process', 'incidents', 'playbooks'],
-  coo: ['dashboard', 'playbooks', 'incidents', 'knowledge'],
+  'ops-manager': ['dashboard', 'process', 'incidents', 'playbooks', 'reporting'],
+  coo: ['dashboard', 'playbooks', 'incidents', 'knowledge', 'reporting'],
   'patient-liaison': ['feedback'],
   'receptionist': ['feedback'],
   'quality-lead': ['feedback'],
