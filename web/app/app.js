@@ -5,14 +5,20 @@ import { openStorage } from './core/db.js';
 import { roleById } from './core/model.js';
 import { MODULES, moduleById, parseRoute } from './modules/registry.js';
 import { renderSoon } from './modules/soon.js';
-import { loadSyntheticHospital, currentHour, setupUnfinished } from './core/generator.js';
-import { runCommand, listCommands, describeCommand, commandByName, CommandError } from './core/commands.js';
-import { waitingDecisions, proposalWords } from './modules/proposals.js';
+import { startSyntheticHospital, currentHour, setupUnfinished } from './core/example-site.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 
 const $ = (sel) => document.querySelector(sel);
+// The commands (core/commands.js and every module's own) are most of the app's code. They load
+// when first used, and right after the first screen at the latest, not before the app's first
+// line runs (first open on a cheap phone, swarm 4 Dec): on a slow processor, reading them beside
+// the storage only slows both. Every use waits for them. So do the agents' proposals (modules/proposals.js) and the
+// example hospital's history (core/generator.js), which load the commands too.
+let commands = null;
+let commandsLoading = null;
+const loadCommands = () => (commandsLoading ||= import('./core/commands.js').then((m) => { commands = m; return m; }));
 const main = $('#main');
 let cleanup = null;
 let toastTimer = null;
@@ -63,6 +69,9 @@ function countTag(a, n, words) {
 }
 async function showWaiting(ctx) {
   const token = ++countToken;
+  // Counted from the whole event log only: boot calls this again once it is in.
+  if (!ctx.core.historyComplete) return;
+  const { waitingDecisions, proposalWords } = await import('./modules/proposals.js');
   const { modules, total } = await waitingDecisions(ctx);
   if (token !== countToken) return;
   for (const a of document.querySelectorAll('#main .journey a[data-module]')) {
@@ -264,11 +273,12 @@ async function route(ctx) {
 function trackRuns(run) {
   const flow = { writing: 0, writeDoneAt: 0, readStartedAt: 0, n: 0 };
   const tracked = (name, input) => {
+    if (!commands) return loadCommands().then(() => tracked(name, input));
     // The card of agents' suggestions sits on many pages and reads and saves by itself; the page
     // around it does not redraw itself after it. So its commands are not counted, and the page
     // redraws when one of them changes the data.
     if (String(name).startsWith('ospeli_proposals_')) return run(name, input);
-    if (commandByName(name)?.kind === 'read') { flow.readStartedAt = ++flow.n; return run(name, input); }
+    if (commands.commandByName(name)?.kind === 'read') { flow.readStartedAt = ++flow.n; return run(name, input); }
     flow.writing += 1;
     const done = () => { flow.writing -= 1; flow.writeDoneAt = ++flow.n; };
     let p;
@@ -305,6 +315,7 @@ function testHookAllowed() {
 const ON_SITE_SERVER = !!document.querySelector('meta[name="ospeli-site-server"]');
 
 async function bootOnSite() {
+  const { listCommands, describeCommand } = await loadCommands();
   const { MirrorAdapter, SiteLink } = await import('./core/site.js');
   const { renderConnect } = await import('./modules/connect.js');
   const mirror = new MirrorAdapter(await openStorage('ospeli-site'));
@@ -468,28 +479,42 @@ async function boot() {
   // First run on this device: load the synthetic Example General Hospital.
   // If an earlier setup was interrupted, start it again so the hospital is never half loaded.
   const unfinished = await setupUnfinished(core);
-  const emptyStore = !(await core.getMeta('firstRunDone')) && (await core.listEntities('site')).length === 0;
+  const firstRunDone = await core.getMeta('firstRunDone');
+  const emptyStore = !firstRunDone && (await core.listEntities('site')).length === 0;
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
+  // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
+  // first visit before the example hospital's events are made; the log comes in right after (see
+  // Core.beginHistory). A count that needs the log says it is still counting until then.
   if (unfinished || emptyStore) {
     main.innerHTML = '<p class="loading">Setting up Example General Hospital (synthetic data)…</p>';
     if (unfinished) await core.reset();
-    await loadSyntheticHospital(core, { end: currentHour() });
-    if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
+    await startSyntheticHospital(core);
+    // Said on the first screen, so set before it is drawn; the trail entry comes with the events.
     if (marker) {
-      await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
       await core.setMeta('history-replaced', { at: core.now(), by: 'storage-cleared' });
       await core.setMeta('data-lost', { at: core.now(), lastSeen: marker.lastSeen });
     }
+    const end = currentHour();
+    core.beginHistory(async () => {
+      const { finishSyntheticHospital } = await import('./core/generator.js');
+      await finishSyntheticHospital(core, { end });
+      if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
+      if (marker) await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
+    });
+  } else {
+    core.beginHistory(() => adapter.getAll('events'), { stored: true });
   }
-  mark('site-stored');
-  await core.setMeta('firstRunDone', true);
-  if (adapter.kind === 'indexeddb') await writeMarker(core.now());
-  const saved = await core.getMeta('role');
-  const savedDept = await core.getMeta('department');
+  if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
+  // Not waited for: only the next open reads it (issue #87).
+  if (adapter.kind === 'indexeddb') writeMarker(core.now());
+  const [saved, savedDept] = await Promise.all([core.getMeta('role'), core.getMeta('department')]);
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
     roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null };
+  // Now hands over a promise that settles once the counts it drew before the event log came in are
+  // filled in from the whole log; "ready" waits for it (first open on a cheap phone, swarm 4 Dec).
+  ctx.setCounted = (p) => { ctx.counted = p; };
   // The department is a setting of this device. Like a change of role it goes in the audit trail
   // (who works where is not something that happened to a patient, so it is not in the event log).
   ctx.saveDepartment = async (id, from) => {
@@ -497,7 +522,7 @@ async function boot() {
     await core.record(ctx.role, 'department.changed', null, { from: from || null, to: id });
   };
   // People act through the same commands an agent would (backlog A2).
-  ctx.run = (name, input) => runCommand(core, name, input, { type: 'human', role: ctx.role });
+  ctx.run = async (name, input) => (await loadCommands()).runCommand(core, name, input, { type: 'human', role: ctx.role });
   // Read-and-propose API for browser agents: they act as a named agent for a role, are
   // audited as agents, need agent access switched on, and can only propose changes.
   // The core itself stays in module scope (issue #16): a page script cannot reach the event
@@ -505,12 +530,14 @@ async function boot() {
   // get the core only on a local address with a flag set before the app loads.
   const api = {
     version: '0.4.0',
-    commands: () => listCommands(),
-    describe: (name) => describeCommand(name),
+    // The commands are loaded before "ready" (boot below); an agent that asks sooner waits in run().
+    commands: () => commands.listCommands(),
+    describe: (name) => commands.describeCommand(name),
     // The third argument holds { agent, role, dryRun } and nothing else. An option this door does
     // not know is refused, never dropped: an agent that asks for a dry run and misspells it must
     // not write to a person's queue (issue #101).
     run: async (name, input = {}, options = {}) => {
+      const { CommandError, runCommand } = await loadCommands();
       const allowed = ['agent', 'role', 'dryRun'];
       const example = '{ agent: "your-agent-name", role: "bed-manager", dryRun: true }';
       if (options === null || typeof options !== 'object' || Array.isArray(options)) {
@@ -534,22 +561,38 @@ async function boot() {
   core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') showWaiting(ctx); });
 
   // Ask the browser to keep this site's data, and say what it answered (issue #87).
-  let kept = false;
-  try { kept = adapter.kind === 'indexeddb' && !!(await navigator.storage?.persist?.()); } catch { kept = false; }
-  const storageText = adapter.kind !== 'indexeddb' ? 'Not saved: this browser blocks storage'
-    : kept ? 'Saved on this device' : 'Saved on this device. The browser may clear it: export a backup.';
+  // Asked now and answered by "ready"; the first screen does not wait for the answer.
+  let storageText = adapter.kind !== 'indexeddb' ? 'Not saved: this browser blocks storage' : 'Saved on this device. The browser may clear it: export a backup.';
+  const keeping = adapter.kind !== 'indexeddb' ? null : Promise.resolve().then(() => navigator.storage?.persist?.())
+    .then((kept) => { if (kept) storageText = 'Saved on this device'; }, () => { /* not kept */ });
   ctx.storageText = () => storageText;
   const lostShown = await showDataLost(core, { then: () => { if (!ctx.department) openDepartments(ctx); } });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
   mark('shell-drawn');
   await route(ctx);
-  document.documentElement.dataset.ready = 'true';
-  mark('ready');
+  mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)
   // Navigation v2: a first open asks where the person works, not their job title.
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();
   else if (!ctx.department) openDepartments(ctx);
+  // Then the event log, after the screen has been painted. "ready" once every count is drawn.
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  // The log and the commands together: the storage reads while the commands are read in.
+  const commandsIn = loadCommands();
+  await core.startHistory();
+  mark('full');
+  await commandsIn;
+  showWaiting(ctx);
+  // A Now drawn again meanwhile (a department chosen) hands over its own promise: wait for the latest.
+  for (let seen; ctx.counted && ctx.counted !== seen;) { seen = ctx.counted; await seen; }
+  mark('counted');
+  // On a first visit the example events are still being stored a part at a time; "ready" means
+  // they are all stored, so a reload from here on never sets the example hospital up again.
+  await core.historyStored();
+  await keeping;
+  document.documentElement.dataset.ready = 'true';
+  mark('ready');
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });

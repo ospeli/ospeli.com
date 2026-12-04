@@ -89,4 +89,16 @@ export function kpiTiles(ids, kctx) {
   return h('div', { class: 'kpis' }, staleNotice(kctx), tiles);
 }
 
+// The same tiles before the event log is in (first open on a cheap phone, swarm 4 Dec): each
+// says it is still counting; Now draws kpiTiles in their place once the whole log is read. Every
+// tile needs history older than its 7 days (a patient in a bed since before them, a work order
+// still open), so none is worked out from part of the log.
+export function kpiTilesCounting(ids) {
+  return h('div', { class: 'kpis', 'data-counting': 'kpis' }, ids.map(kpiById).filter((k) => k && !k.diagnostic).map((kpi) =>
+    h('div', { class: 'kpi', 'data-kpi': kpi.id },
+      h('span', { class: 'kpi-name' }, kpi.name),
+      h('b', { class: 'kpi-value', 'aria-hidden': 'true' }, '…'),
+      h('span', { class: 'kpi-target', 'data-test': 'kpi-counting' }, 'Still counting'))));
+}
+
 export const ALL_KPI_IDS = KPIS.map((k) => k.id);
