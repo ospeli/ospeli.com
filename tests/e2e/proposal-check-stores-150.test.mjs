@@ -4,14 +4,14 @@
 // the same rule and words. A normal count has no check. Nothing new is stored. Synthetic site.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, queueOld } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
 async function propose(page) {
-  return page.evaluate(async () => {
+  const r = await page.evaluate(async () => {
     const { runCommand } = await import('./core/commands.js');
     const core = window.ospeli.core;
     const wards = (await core.listEntities('ward')).map((w) => w.id);
@@ -21,11 +21,15 @@ async function propose(page) {
     const a = all.find((r) => r.placeId === 'ward-a1');
     const b = all.find((r) => r.placeId !== 'ward-a1' && wards.includes(r.placeId));
     const as = { agent: 'ward-helper', role: 'ward-nurse' };
-    // One count waits per place, so the normal count is for another ward.
-    const odd = await window.ospeli.run('ospeli_stock_count', { placeId: a.placeId, lines: [{ itemId: a.itemId, qty: 99999 }] }, as);
-    const fine = await window.ospeli.run('ospeli_stock_count', { placeId: b.placeId, lines: [{ itemId: b.itemId, qty: b.level }] }, as);
-    return { statuses: [odd.status, fine.status], odd: a, fine: b };
+    // Since #227 a count is people only (a person who was there counts): the agent's call is refused.
+    const refused = await window.ospeli.run('ospeli_stock_count', { placeId: a.placeId, lines: [{ itemId: a.itemId, qty: 99999 }] }, as).then(() => 'queued', (e) => e.code);
+    return { refused, odd: a, fine: b };
   });
+  // Counts queued before the rule still wait on the Stores screens with the person's check.
+  const as = { agent: 'ward-helper', role: 'ward-nurse' };
+  const odd = await queueOld(page, 'ospeli_stock_count', { placeId: r.odd.placeId, lines: [{ itemId: r.odd.itemId, qty: 99999 }] }, as);
+  const fine = await queueOld(page, 'ospeli_stock_count', { placeId: r.fine.placeId, lines: [{ itemId: r.fine.itemId, qty: r.fine.level }] }, as);
+  return { refused: r.refused, statuses: [odd.status, fine.status], odd: r.odd, fine: r.fine };
 }
 
 const SCREENS = [['ward-nurse', 'count'], ['storekeeper', 'requests'], ['storekeeper', 'orders'], ['supply-manager', 'manage']];
@@ -37,6 +41,7 @@ for (const width of [360, 390, 1280]) {
     await setRole(page, 'ward-nurse');
     await waitUntil(page, async () => (await window.ospeli.core.getMeta('role')) === 'ward-nurse');
     const p = await propose(page);
+    assert.equal(p.refused, 'forbidden');
     assert.deepEqual(p.statuses, ['proposed', 'proposed']);
     for (const [role, screen] of SCREENS) {
       await setRole(page, role);

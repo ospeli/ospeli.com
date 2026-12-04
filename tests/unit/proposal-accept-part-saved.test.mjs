@@ -15,7 +15,6 @@ import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { loadHospital } from './hospital-clock.mjs';
 import { runCommand } from '../../web/app/core/commands.js';
-import { WASTE_STREAMS } from '../../web/app/modules/facilities/logic.js';
 
 const END = '2026-11-08T12:00:00.000Z';
 const coo = { type: 'human', role: 'coo' };
@@ -39,13 +38,14 @@ async function waitingFault() {
 const quota = () => Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' });
 
 test('the event is saved and the command\'s own trail entry then fails: the proposal does not wait for a second yes', async () => {
-  // A waste collection: the command saves its event, then writes its own trail entry (core.recordAs).
+  // An outage start: the command saves its event, then writes its own trail entry (core.recordAs).
+  // (This was a waste collection until #227 made that people only: a person who was there records it.)
   let t = Date.parse(END);
   const adapter = new MemoryAdapter();
   const core = await Core.open({ adapter, clock: () => new Date(t += 1000) });
   await loadHospital(core, { end: END });
-  const p = await core.propose(bot, 'ospeli_facilities_waste_record', { placeId: 'bld-main-a', stream: Object.keys(WASTE_STREAMS)[0], outcome: 'collected', containers: 2 }, {});
-  const saved = async () => (await core.events({ type: 'facilities.waste-recorded' })).filter((e) => Date.parse(e.at) > Date.parse(END)).length;
+  const p = await core.propose(bot, 'ospeli_facilities_outage_start', { utility: 'water', placeId: 'bld-main-a', cause: 'not-known' }, {});
+  const saved = async () => (await core.events({ type: 'facilities.outage-started' })).filter((e) => Date.parse(e.at) > Date.parse(END)).length;
   const status = async () => (await core.proposals()).find((x) => x.id === p.id).status;
   // The first trail write after the event write fails once (storage full between the two writes).
   let eventSaved = false; let failed = false;
@@ -59,15 +59,15 @@ test('the event is saved and the command\'s own trail entry then fails: the prop
   }
   await assert.rejects(runCommand(core, 'ospeli_proposals_accept', { id: p.id }, tech), { name: 'QuotaExceededError' });
   assert.equal(failed, true, 'the test did fail a trail write after the event');
-  assert.equal(await saved(), 1, 'the collection was saved before the failure');
+  assert.equal(await saved(), 1, 'the outage was saved before the failure');
   assert.notEqual(await status(), 'pending', 'something was saved, so the proposal must not wait for a second yes');
   const said = (await core.auditLog()).filter((e) => e.target === p.id).map((e) => String(e.detail?.reason || ''));
   assert.ok(said.length > 0, 'the trail says what happened to the proposal');
-  assert.ok(!said.some((r) => /nothing was changed/i.test(r)), `the trail says nothing was changed, but the collection was saved: ${JSON.stringify(said)}`);
+  assert.ok(!said.some((r) => /nothing was changed/i.test(r)), `the trail says nothing was changed, but the outage was saved: ${JSON.stringify(said)}`);
   assert.ok(said.some((r) => /may have been saved/i.test(r)), JSON.stringify(said));
   // A second tap changes nothing more.
   await runCommand(core, 'ospeli_proposals_accept', { id: p.id }, tech).catch(() => null);
-  assert.equal(await saved(), 1, 'the collection is not recorded twice');
+  assert.equal(await saved(), 1, 'the outage is not recorded twice');
 });
 
 test('the command finishes and the proposal\'s own record then fails once: it ends accepted, never waiting', async () => {
