@@ -22745,6 +22745,7 @@
                 },
                 "weekdays": {
                   "type": "array",
+                  "maxItems": 7,
                   "items": {
                     "type": "integer"
                   }
@@ -23794,6 +23795,7 @@
           },
           "weekdays": {
             "type": "array",
+            "maxItems": 7,
             "items": {
               "type": "integer",
               "minimum": 1,
@@ -23803,6 +23805,7 @@
           },
           "roles": {
             "type": "array",
+            "maxItems": 12,
             "description": "Each staff role and how many are needed, at most 12.",
             "items": {
               "type": "object",
@@ -24190,6 +24193,7 @@
           },
           "roles": {
             "type": "array",
+            "maxItems": 12,
             "description": "Every staff role of the shift, once each, with its counts (0 or left out when none).",
             "items": {
               "type": "object",

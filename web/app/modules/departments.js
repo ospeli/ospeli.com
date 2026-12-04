@@ -107,7 +107,7 @@ export const ROLE_GROUPS = {
   pharmacy: ['pharmacy-technician', 'pharmacist', 'pharmacy-manager'],
   laboratory: ['lab-reception', 'lab-scientist', 'diagnostics-manager'],
   wards: ['ward-nurse', 'bed-manager', 'unit-clerk'],
-  'whole-hospital': ['ops-manager', 'coo', 'quality-lead', 'patient-liaison', 'receptionist'],
+  'whole-hospital': ['ops-manager', 'coo', 'quality-lead', 'patient-liaison', 'receptionist', 'staffing-coordinator', 'unit-manager'],
 };
 export const SUPPORT_GROUP = 'Support services';
 // [{ label, ids }]: the chosen department's group first, then the departments in their order, then
@@ -135,7 +135,7 @@ export const JOURNEY = [
   { id: 'stay', name: 'Stay', modules: ['beds'] },
   { id: 'leave', name: 'Leave and move', modules: ['transfers'], forward: true },
 ];
-export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering'];
+export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering', 'staffing'];
 export const SEE_AND_IMPROVE = ['process'];
 // Pages reached from Me, not from the Journey page.
 export const ME_PAGES = ['agents', 'data'];

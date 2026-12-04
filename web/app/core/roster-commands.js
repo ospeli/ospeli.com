@@ -286,7 +286,7 @@ export function rosterCommands(packs = []) {
   }
   const PATTERN_OUT = { type: 'object', properties: {
     id: { type: 'string' }, team: { type: 'string' }, placeId: { type: 'string' }, placeName: NULLABLE('string'), start: { type: 'string' }, end: { type: 'string' },
-    overnight: { type: 'boolean' }, weekdays: { type: 'array', items: { type: 'integer' } }, roles: { type: 'array', items: { type: 'object' } }, setAt: TIME, setByRole: { type: 'string' } } };
+    overnight: { type: 'boolean' }, weekdays: { type: 'array', maxItems: 7, items: { type: 'integer' } }, roles: { type: 'array', items: { type: 'object' } }, setAt: TIME, setByRole: { type: 'string' } } };
 
   const KPI_DATE = (what) => ({ ...DATE, description: `${what}, YYYY-MM-DD on the site's own calendar.` });
 
@@ -424,8 +424,8 @@ export function rosterCommands(packs = []) {
         shift: { type: 'string', enum: shiftIds, description: `A default shift of the team, for its times: ${shiftIds.join(', ')}. Or give start and end.` },
         start: { ...HHMM, description: 'Start, HH:MM on the site\'s own clock, for example 07:00.' },
         end: { ...HHMM, description: 'End, HH:MM. At or before the start means the next day (a night shift).' },
-        weekdays: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 7 }, description: 'The days it runs, 1 (Monday) to 7 (Sunday). Default every day.' },
-        roles: { type: 'array', description: `Each staff role and how many are needed, at most ${MAX_ROLES}.`, items: { type: 'object', additionalProperties: false, required: ['staffRole', 'needed'], properties: { staffRole: STAFF_ROLE, needed: COUNT('How many of this role the shift needs.') } } },
+        weekdays: { type: 'array', maxItems: 7, items: { type: 'integer', minimum: 1, maximum: 7 }, description: 'The days it runs, 1 (Monday) to 7 (Sunday). Default every day.' },
+        roles: { type: 'array', maxItems: MAX_ROLES, description: `Each staff role and how many are needed, at most ${MAX_ROLES}.`, items: { type: 'object', additionalProperties: false, required: ['staffRole', 'needed'], properties: { staffRole: STAFF_ROLE, needed: COUNT('How many of this role the shift needs.') } } },
         patternId: { ...PATTERN_ID, description: 'Optional: the pattern to change (its team and place stay the same).' },
       },
       wardOf: (core, input) => gateOfPlace(core, input.placeId),
@@ -446,7 +446,7 @@ export function rosterCommands(packs = []) {
       required: ['shiftId', 'roles'],
       properties: {
         shiftId: SHIFT_ID,
-        roles: { type: 'array', description: 'Every staff role of the shift, once each, with its counts (0 or left out when none).', items: { type: 'object', additionalProperties: false, required: ['staffRole'], properties: {
+        roles: { type: 'array', maxItems: MAX_ROLES, description: 'Every staff role of the shift, once each, with its counts (0 or left out when none).', items: { type: 'object', additionalProperties: false, required: ['staffRole'], properties: {
           staffRole: STAFF_ROLE, ...Object.fromEntries(COVER_KEYS.map((k) => [k, COUNT(`${COVER_TYPES[k]}: how many.`)])) } } },
       },
       wardOf: wardOfShift,
