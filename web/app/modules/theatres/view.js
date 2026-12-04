@@ -11,6 +11,7 @@ import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
+import { SESSION_TYPES } from './commands.js';
 
 const TITLES = { today: 'Today\'s lists', review: 'Session review' };
 function screensFor(role) {
@@ -81,7 +82,8 @@ function todayScreen(ctx) {
   const ui = { theatre: remembered(), lock: new Map(), cancelFor: null, cancelReason: null };
   const mayStamp = can(ctx.role, 'ospeli_slots_step');
   const mayUndo = can(ctx.role, 'ospeli_slots_step_correct');
-  const mayCancel = can(ctx.role, 'ospeli_slots_cancel');
+  // The shared cancel also lets the step roles record "left before being seen"; a theatre case is cancelled by the roles that book it.
+  const mayCancel = can(ctx.role, 'ospeli_slots_cancel') && SESSION_TYPES[0].bookRoles.includes(ctx.role);
   const mayLate = can(ctx.role, 'ospeli_theatres_late_start_record');
   const mayCheck = can(ctx.role, 'ospeli_theatres_checklist_record');
   const props = mayLate ? proposals(ctx) : null;
@@ -94,9 +96,9 @@ function todayScreen(ctx) {
   };
   const act = runner(ctx, load);
 
-  function stampButton(c, s, primary) {
+  function stampButton(c, s, primary, test = 'stamp') {
     const locked = (ui.lock.get(c.appointmentId) || 0) > Date.now();
-    return h('button', { class: `btn th-stamp step-${s.step}${primary ? ' th-main' : ' btn-ghost'}`, type: 'button', 'data-cmd': s.command, 'data-step': s.step, 'data-test': primary ? 'stamp' : 'stamp-skip',
+    return h('button', { class: `btn th-stamp step-${s.step}${primary ? ' th-main' : ' btn-ghost'}`, type: 'button', 'data-cmd': s.command, 'data-step': s.step, 'data-test': test,
       disabled: locked || offline(),
       onclick: (e) => {
         e.currentTarget.disabled = true;
@@ -140,7 +142,7 @@ function todayScreen(ctx) {
         stamps.length ? h('p', { class: 'meta th-times' }, stamps.map(([w, v]) => `${w} ${v}`).join(' · ')) : null),
       mayStamp && (c.next || c.undo) ? h('div', { class: 'th-case-act' },
         c.next ? stampButton(c, c.next, current) : null,
-        c.skipTo ? stampButton(c, c.skipTo, false) : null,
+        c.skipTo ? stampButton(c, c.skipTo, false, 'stamp-skip') : null,
         mayUndo && c.undo ? h('button', { class: 'btn btn-ghost btn-small th-undo', type: 'button', 'data-cmd': 'ospeli_slots_step_correct', 'data-test': 'undo', disabled: offline(),
           onclick: (e) => { e.currentTarget.disabled = true; act(c.undo.command, c.undo.input, `${c.label}: "${c.undo.word}" undone`); } }, `Undo "${c.undo.word}"`) : null) : null,
       current || c.mayRecordChecklist ? checklist(c) : null,
