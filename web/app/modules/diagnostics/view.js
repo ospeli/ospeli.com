@@ -222,7 +222,7 @@ export async function render(el, ctx) {
       choices('reject-reason', Object.entries(REJECT_REASONS), p.reason, (v) => { p.reason = v; draw(); }, `rj-${r.id}`),
       h('p', { class: 'meta' }, 'Ospeli records the reason you pick; your lab\'s criteria decide. A rejected request is final: the ward records a recollection.'),
       h('div', { class: 'dx-panel-actions' },
-        h('button', { class: 'btn btn-big dx-save is-coral', type: 'button', 'data-cmd': 'ospeli_diagnostics_specimen_receive', 'data-test': 'reject-save', disabled: !p.reason, 'aria-disabled': String(!p.reason),
+        h('button', { class: 'btn btn-big dx-save is-danger', type: 'button', 'data-cmd': 'ospeli_diagnostics_specimen_receive', 'data-test': 'reject-save', disabled: !p.reason, 'aria-disabled': String(!p.reason),
           onclick: () => reject(r, p.reason) }, p.reason ? `Save: rejected, ${REJECT_REASONS[p.reason].split(' (')[0].toLowerCase()}` : 'Pick a reason first'),
         h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'reject-back', onclick: () => { ui.open = null; draw(); } }, 'Back')));
   }
@@ -405,7 +405,7 @@ export async function render(el, ctx) {
       panel = h('div', { class: 'dx-panel', 'data-test': 'cancel-panel' }, q('Why cancel it?', `cn-${r.id}`),
         choices('cancel-reason', Object.entries(CANCEL_REASONS), p.reason, (v) => { p.reason = v; draw(); }, `cn-${r.id}`),
         h('div', { class: 'dx-panel-actions' },
-          h('button', { class: 'btn btn-big dx-save is-coral', type: 'button', 'data-cmd': 'ospeli_diagnostics_request_cancel', 'data-test': 'cancel-save', disabled: !p.reason, 'aria-disabled': String(!p.reason),
+          h('button', { class: 'btn btn-big dx-save is-danger', type: 'button', 'data-cmd': 'ospeli_diagnostics_request_cancel', 'data-test': 'cancel-save', disabled: !p.reason, 'aria-disabled': String(!p.reason),
             onclick: () => act('ospeli_diagnostics_request_cancel', { requestId: r.id, reason: p.reason }, 'Saved: cancelled', () => { ui.open = null; ui.saved = `Saved: ${r.code} cancelled.`; }) }, p.reason ? 'Save: cancel request' : 'Pick a reason first'),
           h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { ui.open = null; draw(); } }, 'Back')));
     }
@@ -515,7 +515,7 @@ export async function render(el, ctx) {
       x.openWorkOrders.length ? [q('Link the open work order', `eq-w-${x.assetId}`), choices('eq-wo', [...x.openWorkOrders.map((w) => [w.id, `${w.id.toUpperCase()}: ${w.title}`, w.stateName]), ['', 'None']], p.wo === undefined ? '\u0000' : (p.wo || ''), (v) => { p.wo = v || null; draw(); }, `eq-w-${x.assetId}`)]
         : h('p', { class: 'meta', 'data-test': 'no-open-wo' }, `No open work order for it. ${data.eq.faultNote}`),
       q('Expected back (an estimate, optional)', `eq-e-${x.assetId}`), choices('eq-expected', [['', 'Not known'], ...EXPECTED_HOURS.map((n) => [String(n), n === 1 ? 'About 1 hour' : `About ${n} hours`])], p.hours == null ? '' : String(p.hours), (v) => { p.hours = v ? Number(v) : null; draw(); }, `eq-e-${x.assetId}`),
-      h('div', { class: 'dx-panel-actions' }, h('button', { class: 'btn btn-big dx-save is-coral', type: 'button', 'data-cmd': 'ospeli_diagnostics_equipment_set', 'data-test': 'eq-save', disabled: !!need, 'aria-disabled': String(!!need),
+      h('div', { class: 'dx-panel-actions' }, h('button', { class: 'btn btn-big dx-save is-danger', type: 'button', 'data-cmd': 'ospeli_diagnostics_equipment_set', 'data-test': 'eq-save', disabled: !!need, 'aria-disabled': String(!!need),
         onclick: () => act('ospeli_diagnostics_equipment_set', { assetId: x.assetId, state: p.state, reason: p.reason, backup: p.backup, ...(groupsNeeded ? { testGroups: p.groups } : {}), ...(p.wo ? { workOrderId: p.wo } : {}), ...(p.hours ? { expectedBackHours: p.hours } : {}) },
           `Saved: ${x.name} ${EQUIPMENT_STATES[p.state].toLowerCase()}`, () => { ui.eq = null; ui.saved = `Saved: ${x.name} marked ${EQUIPMENT_STATES[p.state].toLowerCase()}. Every ward sees it.`; }) }, need ? `Pick ${need} first` : `Save: ${EQUIPMENT_STATES[p.state].toLowerCase()}`), back));
   }
