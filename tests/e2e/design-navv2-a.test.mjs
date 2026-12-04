@@ -314,7 +314,7 @@ for (const mod of Object.keys(PAGES)) {
       await go(o.page, mod, cfg.emptyRole, cfg.empty);
       await o.page.waitForSelector(cfg.emptyMark);
       const problems = [
-        ...await templateProblems(o.page, { mod, role: cfg.emptyRole, screen: cfg.empty, mainSel: cfg.emptyMark, tabsSel: cfg.tabs, width, walking: false }),
+        ...await templateProblems(o.page, { mod, role: cfg.emptyRole, screen: cfg.empty, mainSel: cfg.views.find((v) => v[1] === cfg.empty)?.[2] || cfg.emptyMark, tabsSel: cfg.tabs, width, walking: false }),
         ...(await axeFaults(o.page, roots)).map((p) => `axe: ${p}`),
         ...(phone(width) ? await phoneProblems(o.page, roots) : []),
       ];
