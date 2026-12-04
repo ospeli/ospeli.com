@@ -24,6 +24,7 @@ export const MODULES = [
   { id: 'clinics', name: 'Outpatient clinics', summary: 'Today\'s clinic queue with waits, the referral list, and each clinic\'s day in numbers.', commands: ['ospeli_clinics_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./clinics/view.js') },
   { id: 'diagnostics', name: 'Diagnostics', summary: 'Follow each laboratory request from asked to collected, received and done, and see which equipment is down.', commands: ['ospeli_diagnostics_'], load: () => import('./diagnostics/view.js') },
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
+  { id: 'ed', name: 'Emergency department board', summary: 'Each attendance from arrival to triage, seen, decision and leaving, by stage, with ambulance handovers, waits for a bed and the escalation level.', commands: ['ospeli_ed_', 'ospeli_codes_'], load: () => import('./ed/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
@@ -33,8 +34,8 @@ export const ROLE_MODULES = {
   'ward-nurse': ['beds', 'stores', 'support', 'transfers', 'engineering', 'incidents', 'sops', 'diagnostics', 'pharmacy'],
   'bed-manager': ['beds', 'ae', 'dashboard', 'playbooks', 'pharmacy'],
   'estates-tech': ['engineering', 'facilities', 'sops', 'incidents'],
-  'ae-nic': ['ae', 'beds', 'transfers', 'incidents', 'sops', 'diagnostics'],
-  'ops-manager': ['dashboard', 'process', 'incidents', 'playbooks'],
+  'ae-nic': ['ed', 'ae', 'beds', 'transfers', 'incidents', 'sops', 'diagnostics'],
+  'ops-manager': ['dashboard', 'ed', 'process', 'incidents', 'playbooks'],
   coo: ['dashboard', 'playbooks', 'incidents', 'knowledge'],
   'patient-liaison': ['feedback'],
   'receptionist': ['feedback'],
