@@ -23592,7 +23592,8 @@
                 "type": "string",
                 "enum": [
                   "audit"
-                ]
+                ],
+                "description": "The kind of record: audit."
               },
               "id": {
                 "type": "string",
@@ -23915,7 +23916,8 @@
               "in-progress",
               "done",
               "dropped"
-            ]
+            ],
+            "description": "The new status: open, in-progress, done (people only) or dropped (with a reason)."
           },
           "reason": {
             "type": "string",
@@ -24136,7 +24138,8 @@
                 "type": "string",
                 "enum": [
                   "audit"
-                ]
+                ],
+                "description": "The kind of record: audit."
               },
               "id": {
                 "type": "string",

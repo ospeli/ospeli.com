@@ -36,8 +36,10 @@ const out = (name, value) => assert.deepEqual(validate(commandByName(name).outpu
 test('the pack adds its kinds of task to the shared task object; porter, cleaner and supervisor do them', async () => {
   const { run } = await site();
   const k = await run('ospeli_tasks_kinds', {}, 'porter');
-  assert.deepEqual(k.teams.map((x) => x.id).sort(), ['cleaning', 'transport']);
-  const kinds = Object.fromEntries(k.kinds.map((x) => [x.id, x]));
+  // Other modules add their own teams and kinds (D3 IT: the IT service desk); this test is about support's.
+  const SUPPORT_TEAMS = ['cleaning', 'transport'];
+  assert.deepEqual(k.teams.map((x) => x.id).filter((id) => SUPPORT_TEAMS.includes(id)).sort(), SUPPORT_TEAMS);
+  const kinds = Object.fromEntries(k.kinds.filter((x) => SUPPORT_TEAMS.includes(x.team)).map((x) => [x.id, x]));
   assert.deepEqual(Object.keys(kinds).sort(), ['bed-clean', 'equipment-move', 'item-run', 'patient-move', 'room-clean']);
   // The first tap says "I am going" and claims the job; a clean keeps its own words.
   assert.deepEqual([kinds['patient-move'].team, kinds['patient-move'].needsTo, kinds['patient-move'].startLabel, kinds['patient-move'].doneLabel], ['transport', true, 'On my way', 'Delivered']);
