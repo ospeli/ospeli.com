@@ -21168,7 +21168,7 @@
     },
     {
       "name": "ospeli_slots_step_correct",
-      "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
+      "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"finished\": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: \"out of theatre\" tapped on the wrong case; a clinic visit stays final). Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Undo \"cancelled\": back to booked, only for a type of session set up to allow it (a home-visit round: \"could not visit\" tapped on the wrong stop), only for a cancel made before the patient arrived, on the same day, while its place is free; elsewhere book again. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
       "kind": "write",
       "roles": [
         "clinic-receptionist",
@@ -21199,9 +21199,11 @@
             "enum": [
               "arrived",
               "called",
-              "no-show"
+              "finished",
+              "no-show",
+              "cancelled"
             ],
-            "description": "The step to undo, which must be the state the appointment is in now: arrived, called or no-show."
+            "description": "The step to undo, which must be the state the appointment is in now: arrived, called, finished or cancelled (each only where the type of session allows it) or no-show."
           },
           "reason": {
             "type": "string",
@@ -33637,7 +33639,14 @@
                       },
                       "actions": {
                         "type": "object",
-                        "description": "The shared commands a person taps: arrived (ospeli_slots_step), done.steps (ospeli_slots_step \"called\" then \"finished\", each safe to send again), notVisited (a pick, each one shared command: a no-show with a reason or a cancel), undo (ospeli_slots_step_correct, for a few minutes). null or [] when not offered."
+                        "description": "The shared commands a person taps: arrived (ospeli_slots_step), done.steps (ospeli_slots_step \"called\" then \"finished\", each safe to send again), notVisited (a pick, each one shared command: a no-show with a reason or a cancel), undo (ospeli_slots_step_correct: steps in order; for a few minutes, or for the clinic coordinator until the round is held). null or [] when not offered."
+                      },
+                      "undoNote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "When Undo is no longer offered to this role: who can still undo the step."
                       }
                     }
                   }
@@ -33961,7 +33970,14 @@
                       },
                       "actions": {
                         "type": "object",
-                        "description": "The shared commands a person taps: arrived (ospeli_slots_step), done.steps (ospeli_slots_step \"called\" then \"finished\", each safe to send again), notVisited (a pick, each one shared command: a no-show with a reason or a cancel), undo (ospeli_slots_step_correct, for a few minutes). null or [] when not offered."
+                        "description": "The shared commands a person taps: arrived (ospeli_slots_step), done.steps (ospeli_slots_step \"called\" then \"finished\", each safe to send again), notVisited (a pick, each one shared command: a no-show with a reason or a cancel), undo (ospeli_slots_step_correct: steps in order; for a few minutes, or for the clinic coordinator until the round is held). null or [] when not offered."
+                      },
+                      "undoNote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "When Undo is no longer offered to this role: who can still undo the step."
                       }
                     }
                   }

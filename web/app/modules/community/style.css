@@ -1,4 +1,4 @@
-/* Community care. Every rule starts with .mod-community. Shell colours only (brand kit v3.1).
+/* Community care. Every rule starts with .mod-community. Shell colours only (brand kit v3.1); coral is for a true alarm, and nothing here is one (#269).
    Phone first for the community nurse: text 15 px or more, every control at least 44 px tall, the
    current stop's button 56 px tall. Arrived and Done have their own colours and Done sits below the
    arrival time, and after a tap the same place says "Saved" for three seconds, so a second tap never
@@ -14,16 +14,16 @@
 .mod-community .btn.is-on { background: var(--navy); border-color: var(--navy); color: #fff; }
 .mod-community .cm-chip { min-width: 7em; }
 .mod-community .cm-hint, .mod-community .cm-note { color: var(--ink-soft); overflow-wrap: anywhere; }
-.mod-community .cm-offline { border-left-color: var(--coral); font-weight: 800; }
+.mod-community .cm-offline { border-left-color: var(--mango); background: var(--mango-tint); font-weight: 800; }
 .mod-community .cm-session, .mod-community .cm-other, .mod-community .cm-today, .mod-community .cm-guide { max-width: 820px; margin: 0 0 12px; min-width: 0; overflow-wrap: anywhere; }
 .mod-community .cm-session h2, .mod-community .cm-other h2, .mod-community .cm-today h2, .mod-community .cm-guide h2 { margin: 0 0 2px; font-size: 1.25rem; }
 .mod-community .cm-when { font-weight: 700; color: var(--ink-soft); }
 .mod-community .cm-count { font-size: 1.25rem; font-weight: 800; margin: 4px 0 6px; }
 .mod-community .cm-stops, .mod-community .cm-misses, .mod-community .cm-rows { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
 .mod-community .cm-stop, .mod-community .cm-miss { display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; min-width: 0; max-width: 820px; }
-.mod-community .cm-stop.is-current { border-left-color: var(--sea); background: #E6F4F3; }
-.mod-community .cm-stop.st-done { background: #F7F7F5; }
-.mod-community .cm-stop.st-not-visited { border-left-color: var(--coral); }
+.mod-community .cm-stop.is-current { border-left-color: var(--sea); background: var(--wash); }
+.mod-community .cm-stop.st-done { background: var(--sand); }
+.mod-community .cm-stop.st-not-visited { border-left-color: var(--mango); }
 .mod-community .cm-miss.is-flagged { border-left-color: var(--mango); }
 .mod-community .cm-stop p, .mod-community .cm-miss p { margin: 0; overflow-wrap: anywhere; }
 .mod-community .cm-who { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 1.0625rem; }
@@ -31,12 +31,12 @@
 .mod-community .cm-act { display: grid; gap: 6px; max-width: 420px; }
 .mod-community .btn.cm-step { width: 100%; font-size: 1.0625rem; }
 .mod-community .btn.cm-main { min-height: 56px; font-size: 1.15rem; color: #fff; }
-.mod-community .btn.cm-main.cm-arrived { background: #5C3B00; border-color: #5C3B00; }
+.mod-community .btn.cm-main.cm-arrived { background: var(--navy); border-color: var(--navy); }
 .mod-community .btn.cm-main.cm-done { background: var(--sea-ink); border-color: var(--sea-ink); }
 .mod-community .btn.cm-main:disabled { background: var(--wash); border-color: var(--line-strong); color: var(--ink); }
 .mod-community .btn.cm-confirm { background: var(--navy); border-color: var(--navy); color: #fff; max-width: 420px; }
 .mod-community .btn.cm-confirm:disabled { background: var(--wash); border-color: var(--line-strong); color: var(--ink-soft); }
-.mod-community .cm-suggest { font-weight: 800; color: #5C3B00; }
+.mod-community .cm-suggest { font-weight: 800; color: var(--ink); }
 .mod-community .cm-more summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
 .mod-community .cm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 8px 0 14px; }
 .mod-community .cm-kpi { min-width: 0; overflow-wrap: anywhere; margin: 0; }
@@ -44,3 +44,4 @@
 .mod-community .cm-kpi-value { font-size: 1.75rem; font-weight: 800; margin: 2px 0; }
 .mod-community .cm-rows li { overflow-wrap: anywhere; }
 .mod-community .later-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
+.mod-community .cm-stops + .cm-stops, .mod-community .cm-more + .cm-stops { margin-top: 8px; }

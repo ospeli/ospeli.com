@@ -133,7 +133,7 @@ export const JOURNEY = [
   { id: 'arrive', name: 'Arrive and book', modules: ['clinics', 'feedback'] },
   { id: 'test', name: 'Test and treat', modules: ['diagnostics', 'pharmacy'] },
   { id: 'stay', name: 'Stay', modules: ['beds', 'maternity'] },
-  { id: 'leave', name: 'Leave and move', modules: ['transfers'], forward: true },
+  { id: 'leave', name: 'Leave and move', modules: ['transfers', 'community'], forward: true },
 ];
 export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering'];
 export const SEE_AND_IMPROVE = ['process'];

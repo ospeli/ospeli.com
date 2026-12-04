@@ -128,8 +128,23 @@ function roundScreen(ctx) {
         a.arrived ? bigButton(s, 'arrived', 'Arrived', [a.arrived], current, `${s.label}: arrived`) : null,
         a.done ? bigButton(s, 'done', 'Done', a.done.steps, current, `${s.label}: done`) : null,
         mayUndo && a.undo ? h('button', { class: 'btn btn-ghost btn-small cm-undo', type: 'button', 'data-cmd': a.undo.command, 'data-test': 'undo', disabled: offline(),
-          onclick: (e) => { e.currentTarget.disabled = true; act([a.undo], `${s.label}: "${a.undo.word}" undone`); } }, `Undo "${a.undo.word}"`) : null) : null,
+          onclick: (e) => { e.currentTarget.disabled = true; act(a.undo.steps || [a.undo], `${s.label}: "${a.undo.word}" undone`); } }, `Undo "${a.undo.word}"`) : null) : null,
+      mayStep && s.undoNote ? h('p', { class: 'cm-hint', 'data-test': 'undo-note' }, s.undoNote) : null,
       mayStep && (current || s.stop === 'arrived') ? notVisitedBox(s) : null);
+  }
+  // Stops before the current one with a final status fold into one line, so the current stop's
+  // big button is on the first screen of a phone (#269). A stop the nurse just closed stays in view
+  // while its Undo is offered to her.
+  function stopList(r, current) {
+    const at = current ? r.stops.indexOf(current) : r.stops.length;
+    const before = r.stops.slice(0, at);
+    const fold = before.filter((s) => s.stop !== 'arrived' && !(s.actions.undo && s.actions.undo.until));
+    const shown = r.stops.filter((s) => !fold.includes(s));
+    const done = fold.filter((s) => s.stop === 'done').length;
+    return h('div', {},
+      fold.length ? detailsBox(`Earlier stops: ${done} done, ${fold.length - done} not visited`, 'earlier', `earlier:${r.sessionId}`,
+        h('ol', { class: 'cm-stops' }, fold.map((s) => stopRow(s, false)))) : null,
+      h('ol', { class: 'cm-stops' }, shown.map((s) => stopRow(s, s === current))));
   }
   function draw() {
     if (!data) return;
@@ -150,7 +165,7 @@ function roundScreen(ctx) {
           h('p', { class: 'cm-count', 'data-test': 'count' }, `${r.counts.done} of ${counted} done`, r.counts.notVisited ? h('span', { class: 'cm-st' }, ` · ${r.counts.notVisited} not visited`) : null),
           r.state === 'held' ? h('p', { class: 'meta' }, 'Round marked held.') : null,
           r.state === 'cancelled' ? h('p', { class: 'meta' }, `Round cancelled: ${r.reason || 'no reason recorded'}`) : null,
-          r.stops.length ? h('ol', { class: 'cm-stops' }, r.stops.map((s) => stopRow(s, s === current))) : h('p', {}, 'No visits booked on this round.'),
+          r.stops.length ? stopList(r, current) : h('p', {}, 'No visits booked on this round.'),
           !current && r.stops.length && r.state !== 'held' ? h('p', { class: 'cm-hint', 'data-test': 'round-done' }, 'Every stop has a final status. The coordinator marks the round held.') : null);
       }),
       others.length ? h('section', { class: 'card cm-other' }, h('h2', {}, 'Also today'), h('ul', {}, others.map((s) => h('li', {}, `${s.name} ${s.start} to ${s.end}: ${s.stateName}${s.reason ? `, ${s.reason}` : ''}`)))) : null,

@@ -210,3 +210,111 @@ test('the round opens with no network; on a device that lost its site server the
   assert.deepEqual(errors.filter((e) => !/net::|Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e)), []);
   await context.close();
 });
+
+// ospeli/ospeli#269, run 4: the theatres Critic's common blockers, checked here for community care.
+const CORAL = 'rgb(224, 88, 62)';
+const coralUses = (page) => page.evaluate((coral) => {
+  const out = [];
+  for (const el of document.querySelectorAll('.cm, .cm *')) {
+    const cs = getComputedStyle(el);
+    for (const p of ['color', 'backgroundColor', 'borderLeftColor', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'outlineColor']) {
+      if (cs[p] === coral && !(p.startsWith('border') && parseFloat(cs[p.replace('Color', 'Width')]) === 0) && !(p === 'outlineColor' && cs.outlineStyle === 'none')) out.push(`${el.tagName}.${el.className} ${p}`);
+    }
+  }
+  return out;
+}, CORAL);
+
+test('Journey: "community" in search finds Community care; Journey, then the chip, opens it (390 px, Whole hospital)', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, department: 'whole-hospital' });
+  await page.locator('#dock [data-dock="journey"]').tap();
+  await page.waitForSelector('#main .journey');
+  await page.fill('[data-test="journey-search"]', 'community');
+  assert.equal(await page.locator('[data-test="journey-none"]').isVisible(), false, 'not "No page matches"');
+  const chip = page.locator('#main .journey a[data-module="community"]:visible');
+  assert.equal(await chip.count(), 1, 'one chip for the module');
+  assert.ok((await chip.evaluate((e) => e.getBoundingClientRect().height)) >= 44);
+  await chip.tap();
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/community');
+  await page.waitForSelector('.cm');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+for (const [width, height] of [[360, 640], [390, 844]]) {
+  test(`${width} x ${height}: on every round the current stop's main button is on the first screen, clear of the dock`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '#/community' });
+    await asRole(page, 'community-nurse');
+    for (const r of ['round-north', 'round-east']) {
+      await page.locator(`[data-round="${r}"]`).tap();
+      await page.waitForSelector(`[data-round="${r}"][aria-pressed="true"]`);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const main = page.locator('[data-test="current-stop"] .cm-main').first();
+      assert.equal(await main.count(), 1, `${r}: a current stop with its main button`);
+      const b = await main.boundingBox();
+      const dockTop = await page.evaluate(() => { const d = document.querySelector('#dock'); const x = d?.getBoundingClientRect(); return x && x.height && getComputedStyle(d).position === 'fixed' ? x.top : window.innerHeight; });
+      assert.ok(b.y >= 0 && b.y + b.height <= dockTop, `${r}: main button ${Math.round(b.y)} to ${Math.round(b.y + b.height)} px, dock from ${Math.round(dockTop)} px`);
+    }
+    assert.deepEqual(await phoneProblems(page), []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('Undo on every step the nurse records (390 px touch): a wrong Done goes back to Arrived, a wrong "Patient asked to cancel" and "Not reached" go back to visit; nothing erased', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/community' });
+  await asRole(page, 'community-nurse');
+  await page.locator('[data-round="round-north"]').tap();
+  await page.waitForSelector('[data-round="round-north"][aria-pressed="true"]');
+  const cur = page.locator('[data-test="current-stop"]');
+  const id = await cur.getAttribute('data-appointment');
+  await cur.locator('[data-test="arrived"]').tap();
+  await waitUntil(page, (a) => { const b = document.querySelector(`[data-appointment="${a}"] [data-test="done"]`); return b && !b.disabled; }, id);
+  await page.locator(`[data-appointment="${id}"] [data-test="done"]`).tap();
+  await page.waitForSelector(`[data-appointment="${id}"][data-stop="done"]`);
+  const undoDone = page.locator(`[data-appointment="${id}"] [data-test="undo"]`);
+  assert.equal(await undoDone.textContent(), 'Undo "Done"');
+  await undoDone.tap();
+  await page.waitForSelector(`[data-appointment="${id}"][data-stop="arrived"]`);
+  assert.deepEqual((await events(page, id)).map((e) => e[0]).slice(-5), ['appointment.arrived', 'appointment.called', 'appointment.finished', 'appointment.step-undone', 'appointment.step-undone']);
+  await waitUntil(page, (a) => { const b = document.querySelector(`[data-appointment="${a}"] [data-test="done"]`); return b && !b.disabled; }, id);
+  await page.locator(`[data-appointment="${id}"] [data-test="done"]`).tap();
+  await page.waitForSelector(`[data-appointment="${id}"][data-stop="done"]`);
+  for (const pick of ['patient-cancelled', 'not-reached']) {
+    const stop = page.locator('[data-test="current-stop"]');
+    const sid = await stop.getAttribute('data-appointment');
+    assert.notEqual(sid, id);
+    if (!(await stop.locator('[data-test="not-visited"][open]').count())) await stop.locator('[data-test="not-visited"] summary').tap();
+    await stop.locator(`[data-pick="${pick}"]`).tap();
+    await waitUntil(page, (a) => { const b = document.querySelector(`[data-appointment="${a}"] [data-test="not-visited-confirm"]`); return b && !b.disabled; }, sid);
+    await stop.locator('[data-test="not-visited-confirm"]').tap();
+    await page.waitForSelector(`[data-appointment="${sid}"][data-stop="not-visited"]`);
+    await page.locator(`[data-appointment="${sid}"] [data-test="undo"]`).tap();
+    await page.waitForSelector(`[data-appointment="${sid}"][data-stop="to-visit"]`);
+    assert.deepEqual((await events(page, sid)).map((e) => e[0]).slice(-2), ['appointment.cancelled', 'appointment.step-undone'], `${pick} undone, both kept`);
+  }
+  assert.deepEqual(await phoneProblems(page), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('no coral on any community screen for any role: coral is for a true alarm only, and nothing here is one', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/community' });
+  for (const [role, screen] of SCREENS) {
+    await asRole(page, role, screen);
+    await page.waitForSelector(`.cm [data-test="${READY[screen]}"]`);
+    for (const d of await page.locator('.cm details').all()) await d.evaluate((x) => { x.open = true; });
+    if (screen === 'round') for (const r of ['round-north', 'round-east']) {
+      await page.locator(`[data-round="${r}"]`).tap();
+      await page.waitForSelector(`[data-round="${r}"][aria-pressed="true"]`);
+      assert.deepEqual(await coralUses(page), [], `${role} ${screen} ${r}`);
+    }
+    assert.deepEqual(await coralUses(page), [], `${role} ${screen}`);
+  }
+  // The offline notice is not an alarm either.
+  await asRole(page, 'community-nurse');
+  await page.evaluate(() => { document.documentElement.dataset.site = 'offline'; });
+  await page.waitForSelector('[data-test="offline"]');
+  assert.deepEqual(await coralUses(page), [], 'offline notice');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

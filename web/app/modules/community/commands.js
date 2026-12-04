@@ -34,7 +34,9 @@ const MANAGER = 'community-manager';
 const WORKS_THE_LIST = [NURSE, COORDINATOR, MANAGER];
 
 export const SESSION_TYPES = [
-  { id: ROUND, word: 'Home-visit round', timed: false, placeTypes: ['site', 'department'], services: ROUNDS, areas: AREAS,
+  // A wrong Done or "could not visit" tapped at the door can be undone (the shared undo, #269), on the
+  // round's own day and until the round is marked held.
+  { id: ROUND, word: 'Home-visit round', timed: false, placeTypes: ['site', 'department'], services: ROUNDS, areas: AREAS, undoFinished: true, undoCancelled: true,
     runByRoles: [NURSE], planRoles: [COORDINATOR, MANAGER], bookRoles: [COORDINATOR, NURSE], stepRoles: [NURSE, COORDINATOR] },
   { id: OUTREACH, word: 'Outreach day', timed: false, placeTypes: ['site', 'department'],
     // The receptionist at an outreach day (walk-ins and arrivals on a tablet) is a later slice: the shared
@@ -121,19 +123,30 @@ function stopOut(st, s, v) {
     actions.notVisited = NOT_VISITED.map((n) => ({ id: n.id, word: n.word,
       ...(n.step ? step(v.id, 'no-show', { reason: n.reason, expectedState: 'booked' }) : { command: 'ospeli_slots_cancel', input: { appointmentId: v.id, by: n.cancel, reason: n.reason, expectedState: 'booked' } }) }));
   }
-  // Undo a slip: Arrived (before Done), or a missed visit, for a few minutes after the tap and on the
-  // round's own day. Nothing is erased: the wrong step and the undo both stay in the log.
-  const undoFrom = v.state === 'arrived' ? v.arrivedAt : v.state === 'no-show' && s.date === st.today ? v.closedAt : null;
-  const until = undoFrom ? Date.parse(undoFrom) + UNDO_MINUTES * MIN : null;
-  if (isToday && until && nowMs <= until) {
-    actions.undo = { word: v.state === 'arrived' ? 'Arrived' : 'Not visited', until: new Date(until).toISOString(),
-      command: 'ospeli_slots_step_correct', input: { appointmentId: v.id, undo: v.state, expectedState: v.state } };
+  // Undo a slip (#269): every step the nurse records. Arrived, Done (back to Arrived), and every
+  // "could not visit" pick (back to visit), on the round's own day while the round is not marked held.
+  // The nurse is offered it for a few minutes after the tap; the clinic coordinator until the round is
+  // held. Nothing is erased: the wrong step and the undo both stay in the log.
+  const fix = (undo) => ({ command: 'ospeli_slots_step_correct', input: { appointmentId: v.id, undo, expectedState: undo } });
+  const onRound = s.sessionType === ROUND;
+  const undoable = !isToday ? null
+    : v.state === 'arrived' ? { word: 'Arrived', from: v.arrivedAt, steps: [fix('arrived')] }
+      : v.state === 'called' ? { word: 'Arrived', from: v.arrivedAt, steps: [fix('called'), fix('arrived')] }
+        : v.state === 'finished' && onRound && !v.noTimes ? { word: 'Done', from: v.finishedAt, steps: [fix('finished'), fix('called')] }
+          : v.state === 'no-show' ? { word: 'Not visited', from: v.closedAt, steps: [fix('no-show')] }
+            : v.state === 'cancelled' && onRound && !v.arrivedAt && !v.rebookedBy && v.cancelReason !== 'Booked in error' ? { word: 'Not visited', from: v.closedAt, steps: [fix('cancelled')] }
+              : null;
+  let undoNote = null;
+  if (undoable) {
+    const until = st.role === COORDINATOR ? null : Date.parse(undoable.from) + UNDO_MINUTES * MIN;
+    if (until == null || nowMs <= until) actions.undo = { word: undoable.word, until: until == null ? null : new Date(until).toISOString(), ...undoable.steps[0], steps: undoable.steps };
+    else undoNote = `Tapped by mistake? The clinic coordinator can undo "${undoable.word}" today, until the round is marked held.`;
   }
   const ss = stopState(v);
   return {
     appointmentId: v.id, code: v.code, label: v.label, order: v.visitOrder, area: v.area, programme: v.programme, programmeWord: PROGRAMMES[v.programme] || null,
     state: v.state, stop: ss.id, stopWord: ss.word, times: { arrived: hhmm(st, v.arrivedAt), done: hhmm(st, v.finishedAt), closed: hhmm(st, v.closedAt) },
-    actions,
+    actions, undoNote,
   };
 }
 function sessionOut(st, s, { stops = true } = {}) {
@@ -154,7 +167,8 @@ const STOP_OUT = { type: 'object', required: ['appointmentId', 'code', 'label', 
   order: NULLABLE('integer'), area: { type: ['string', 'null'], description: 'A zone code such as "North 2", never an address.' }, programme: NULLABLE('string'), programmeWord: NULLABLE('string'),
   state: { type: 'string' }, stop: { type: 'string', enum: ['to-visit', 'arrived', 'done', 'not-visited'] }, stopWord: { type: 'string' },
   times: { type: 'object', description: 'The site\'s own clock (HH:MM): arrived, done, closed; null until then.' },
-  actions: { type: 'object', description: 'The shared commands a person taps: arrived (ospeli_slots_step), done.steps (ospeli_slots_step "called" then "finished", each safe to send again), notVisited (a pick, each one shared command: a no-show with a reason or a cancel), undo (ospeli_slots_step_correct, for a few minutes). null or [] when not offered.' } } };
+  actions: { type: 'object', description: 'The shared commands a person taps: arrived (ospeli_slots_step), done.steps (ospeli_slots_step "called" then "finished", each safe to send again), notVisited (a pick, each one shared command: a no-show with a reason or a cancel), undo (ospeli_slots_step_correct: steps in order; for a few minutes, or for the clinic coordinator until the round is held). null or [] when not offered.' },
+  undoNote: { type: ['string', 'null'], description: 'When Undo is no longer offered to this role: who can still undo the step.' } } };
 const SESSION_OUT = { type: 'object', required: ['sessionId', 'sessionType', 'name', 'date', 'start', 'state', 'counts'], properties: {
   sessionId: { type: 'string' }, sessionType: { type: 'string' }, round: NULLABLE('string'), name: { type: 'string' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' },
   state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'), counts: { type: 'object' }, stops: { type: 'array', items: STOP_OUT } } };
@@ -164,8 +178,8 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   definition: { type: 'string' }, counts: { type: 'string' }, outOf: { type: 'string' }, leavesOut: { type: 'string' }, source: { type: 'string' }, targetText: { type: 'string' } } };
 
 // ---- today's round ----
-async function round(core, input) {
-  const st = await state(core);
+async function round(core, input, role = null) {
+  const st = { ...(await state(core)), role };
   const date = input.date ?? st.today;
   if (!validDate(date)) throw new CommandError('invalid-input', 'date is not a real date. Use YYYY-MM-DD, for example "2026-11-09".');
   let list = st.view.sessions.filter((s) => s.date === date && (!input.round || s.service === input.round))
@@ -268,7 +282,7 @@ export const COMMANDS = [
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, rounds: { type: 'array' }, sessions: { type: 'array', items: SESSION_OUT }, total: TOTAL, truncated: TRUNCATED,
       picks: { type: 'object' }, offlineNote: { type: 'string' }, addressNote: { type: 'string' }, note: { type: 'string' } } },
     wardOf: everyWard,
-    async run(core, input) { return round(core, input); },
+    async run(core, input, ctx = {}) { return round(core, input, ctx.actor?.role ?? null); },
     example: { input: {} },
   },
   {

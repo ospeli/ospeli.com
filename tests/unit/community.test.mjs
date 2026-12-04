@@ -235,6 +235,79 @@ test('the community nurse runs the round with the shared commands: Arrived then 
   for (const e of await core.events({ subject: stops[0].appointmentId })) assert.ok(['clinic-coordinator', 'community-nurse'].includes(e.actorRole));
 });
 
+test('Undo on every step a person records (#269, Critic finding 2): Done, patient asked to cancel, not reached and other; the nurse for a few minutes, then a line names who can; the coordinator until the round is held; nothing erased', async () => {
+  const { core, run, round, stops, sessionId, advance } = await site();
+  let r = await round();
+  await tapAll(run, [r.stops[0].actions.arrived]);
+  advance(10);
+  await tapAll(run, (await round()).stops[0].actions.done.steps);
+  r = await round();
+  assert.equal(r.stops[0].stop, 'done');
+  assert.equal(r.stops[0].actions.undo?.word, 'Done', 'a wrong Done can be undone');
+  assert.equal((await kpi(run, 'visits-completed')).numerator, 1);
+  await tapAll(run, r.stops[0].actions.undo.steps);
+  r = await round();
+  assert.equal(r.stops[0].stop, 'arrived', 'back to Arrived, the arrival time kept');
+  assert.ok(r.stops[0].times.arrived);
+  assert.equal(r.counts.done, 0);
+  assert.equal((await kpi(run, 'visits-completed')).numerator, 0, 'the measure is worked out again');
+  assert.deepEqual((await core.events({ subject: stops[0].appointmentId })).map((e) => e.type),
+    ['appointment.booked', 'appointment.arrived', 'appointment.called', 'appointment.finished', 'appointment.step-undone', 'appointment.step-undone'], 'nothing erased');
+  await tapAll(run, r.stops[0].actions.done.steps);
+  assert.equal((await round()).stops[0].stop, 'done');
+  // Every "could not visit" pick can be undone, back to visit.
+  const events = ['appointment.booked'];
+  for (const pick of ['patient-cancelled', 'not-reached', 'other', 'no-answer']) {
+    r = await round();
+    const p = r.stops[1].actions.notVisited.find((x) => x.id === pick);
+    await tapAll(run, [p]);
+    r = await round();
+    assert.equal(r.stops[1].stop, 'not-visited', pick);
+    assert.equal(r.stops[1].actions.undo?.word, 'Not visited', `${pick} can be undone`);
+    await tapAll(run, r.stops[1].actions.undo.steps);
+    const again = await run(r.stops[1].actions.undo.steps[0].command, r.stops[1].actions.undo.steps[0].input, 'community-nurse');
+    assert.deepEqual(again.events, [], 'a second Undo tap writes nothing');
+    assert.equal((await round()).stops[1].stop, 'to-visit', `${pick} undone`);
+    events.push(p.command === 'ospeli_slots_cancel' ? 'appointment.cancelled' : 'appointment.no-show', 'appointment.step-undone');
+  }
+  assert.deepEqual((await core.events({ subject: stops[1].appointmentId })).map((e) => e.type), events);
+  // After the nurse's few minutes: no Undo for the nurse, a line says who can; the coordinator still can.
+  r = await round();
+  await tapAll(run, [r.stops[1].actions.notVisited.find((x) => x.id === 'not-reached')]);
+  advance(10);
+  r = await round();
+  assert.equal(r.stops[1].actions.undo, null);
+  assert.match(r.stops[1].undoNote, /clinic coordinator can undo/i);
+  assert.match(r.stops[0].undoNote, /clinic coordinator can undo/i);
+  const rc = await round('clinic-coordinator');
+  assert.equal(rc.stops[1].actions.undo?.word, 'Not visited');
+  assert.equal(rc.stops[0].actions.undo?.word, 'Done');
+  await tapAll(run, rc.stops[1].actions.undo.steps, 'clinic-coordinator');
+  assert.equal((await round()).stops[1].stop, 'to-visit');
+  // An agent may not undo (people only); a cancel whose place was given away cannot come back.
+  await tapAll(run, [(await round()).stops[1].actions.notVisited.find((x) => x.id === 'patient-cancelled')]);
+  await assert.rejects(run('ospeli_slots_step_correct', { appointmentId: stops[1].appointmentId, undo: 'cancelled' }, { type: 'agent', role: 'clinic-coordinator', agent: 'community-bot' }), (e) => e instanceof CommandError, 'people only');
+  const { code: c } = await run('ospeli_codes_open', { kind: 'community-programme', service: 'after-hospital', source: 'referral', placeId: 'dept-primary-care', again: true }, 'clinic-coordinator');
+  const { appointmentId: newer } = await run('ospeli_slots_book', { sessionId, visitOrder: 2, area: 'North 2', code: c, slotType: 'home-visit', bookedFrom: 'referral' }, 'clinic-coordinator');
+  await assert.rejects(run('ospeli_slots_step_correct', { appointmentId: stops[1].appointmentId, undo: 'cancelled' }, 'clinic-coordinator'), code('conflict'), 'its place was given to another booking');
+  // Once the round is marked held, steps are final.
+  await run('ospeli_slots_step', { appointmentId: newer, step: 'no-show', reason: 'No answer at the door' }, 'community-nurse');
+  await tapAll(run, [(await round()).stops.find((x) => x.appointmentId === stops[2].appointmentId).actions.notVisited.find((x) => x.id === 'not-reached')]);
+  await run('ospeli_slots_session_change', { sessionId, change: 'held' }, 'clinic-coordinator');
+  const held = await round('clinic-coordinator');
+  assert.equal(held.state, 'held');
+  assert.ok(held.stops.every((x) => x.actions.undo === null), 'no Undo once held');
+  await assert.rejects(run('ospeli_slots_step_correct', { appointmentId: stops[2].appointmentId, undo: 'cancelled' }, 'clinic-coordinator'), code('conflict'));
+});
+
+test('a finished or cancelled clinic visit stays final: only the home-visit round allows those undos', async () => {
+  const { MODULE_PACKS } = await import('../../web/app/core/modules.js');
+  for (const p of MODULE_PACKS) for (const st of p.SESSION_TYPES || []) {
+    if (st.id === 'home-visit-round') assert.deepEqual([st.undoFinished, st.undoCancelled], [true, true]);
+    else if (p.id === 'clinics') assert.ok(!st.undoFinished && !st.undoCancelled, `${st.id} stays final`);
+  }
+});
+
 test('refusals: a stop is not done before Arrived, Arrived only on its day, roles outside the lists, made-up ids', async () => {
   const { run, stops } = await site();
   await assert.rejects(run('ospeli_slots_step', { appointmentId: stops[0].appointmentId, step: 'finished' }, 'community-nurse'), code('conflict'));
