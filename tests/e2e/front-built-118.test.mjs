@@ -10,7 +10,7 @@ import { startApp } from './helpers.mjs';
 let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
-const ROUTES = ['app/#/beds', 'app/#/engineering', 'app/#/process', 'app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy'];
+const ROUTES = ['app/#/beds', 'app/#/engineering', 'app/#/process', 'app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/incidents'];
 
 test('desktop 1280 px: six Built rows, each opening its module in the app; none of them tagged Preview', async () => {
   const context = await env.browser.newContext({ viewport: { width: 1280, height: 860 } });

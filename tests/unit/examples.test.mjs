@@ -37,7 +37,8 @@ test('every published example runs as written on a fresh example hospital, or sa
       // A bed write that happens to run still says the state it needs: the example bed moves on with the clock.
       // The clean of a bed follows the bed, so the same holds for starting and finishing a task.
       // Stock moves through the day too: a stock write that happens to run on today's example stock still says what it needs.
-      if (c.example.needs) assert.ok(c.name.startsWith('ospeli_beds_') || c.name.startsWith('ospeli_stock_') || ['ospeli_tasks_start', 'ospeli_tasks_complete', 'ospeli_tasks_set_priority', 'ospeli_tasks_release'].includes(c.name), `${c.name}: the example runs as written, so it should not say it needs anything`);
+      // So do actions (core/actions.js): the example history's act-00001 may be open, done or dropped (C2, swarm 4 Dec).
+      if (c.example.needs) assert.ok(c.name.startsWith('ospeli_beds_') || c.name.startsWith('ospeli_stock_') || c.name.startsWith('ospeli_actions_') || ['ospeli_tasks_start', 'ospeli_tasks_complete', 'ospeli_tasks_set_priority', 'ospeli_tasks_release'].includes(c.name), `${c.name}: the example runs as written, so it should not say it needs anything`);
     } catch (err) {
       assert.ok(err instanceof CommandError, `${c.name}: ${err.stack}`);
       if (typeof c.example.needs !== 'string' || c.example.needs.length < 30) refused.push(`${c.name}: ${err.code} (${err.message.slice(0, 60)})`);
@@ -187,6 +188,16 @@ async function prepare(core, c) {
     const appointmentId = (await as(book.name, { ...structuredClone(book.example.input), sessionId, code })).appointmentId;
     if (name === 'ospeli_slots_step_correct') await as('ospeli_slots_step', { appointmentId, step: c.example.input.undo });
     return name === 'ospeli_slots_move' ? { appointmentId, sessionId } : { appointmentId };
+  }
+  // The shared action object: a person raises a fresh action from the first declared source (and marks
+  // it done first when the example records whether it worked).
+  if (name.startsWith('ospeli_actions_')) {
+    assert.match(c.example.needs, /ospeli_actions_create/, `${name}: the needs line says how an action is raised`);
+    const create = listCommands().find((x) => x.name === 'ospeli_actions_create');
+    const role = create.roles[0];
+    const { actionId } = await runCommand(core, 'ospeli_actions_create', { ...structuredClone(create.example.input), title: 'Example action for the example test', dueDate: null }, human(role));
+    if (name === 'ospeli_actions_check') await runCommand(core, 'ospeli_actions_status', { actionId, status: 'done' }, human(role));
+    return { actionId };
   }
   // A module's own commands: the module says how to put in place what its example needs.
   const pack = MODULE_PACKS.find((p) => name.startsWith(p.PREFIX));

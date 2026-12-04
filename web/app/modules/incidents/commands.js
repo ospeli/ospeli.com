@@ -260,8 +260,6 @@ function write({ verb, summary, roles, required, properties, check = null, wardO
     example,
   };
 }
-const NEED_INCIDENT = 'A report. inc-00001 is an example id: ospeli_incidents_list lists the reports, and ospeli_incidents_report makes one.';
-const NEED_RISK = 'A risk on the register. rsk-00001 is an example id: ospeli_incidents_risks lists them, and ospeli_incidents_risk_add adds one.';
 
 export const COMMANDS = [
   {
@@ -351,7 +349,7 @@ export const COMMANDS = [
       factors: { type: 'array', minItems: 1, maxItems: 5, uniqueItems: true, items: enumOf(FACTORS), description: `One to five system factors: ${Object.keys(FACTORS).join(', ')}. Never a person.` },
     },
     wardOf: (core, input) => wardOfIncident(core, input.incidentId),
-    example: { input: { incidentId: 'inc-00001', impact: 'minor', factors: ['equipment'] }, needs: NEED_INCIDENT },
+    example: { input: { incidentId: 'inc-00001', impact: 'minor', factors: ['equipment'] } },
   }),
   write({
     verb: 'close',
@@ -359,7 +357,7 @@ export const COMMANDS = [
     roles: LEADS, required: ['incidentId', 'reason'],
     properties: { incidentId: INC_ID, reason: enumOf(CLOSE_REASONS, Object.entries(CLOSE_REASONS).map(([k, v]) => `${k} (${v})`).join(', ')), sameAs: { ...INC_ID, description: 'Only with "duplicate": the earlier report this one is the same as.' } },
     wardOf: (core, input) => wardOfIncident(core, input.incidentId),
-    example: { input: { incidentId: 'inc-00001', reason: 'mistake' }, needs: NEED_INCIDENT },
+    example: { input: { incidentId: 'inc-00001', reason: 'mistake' } },
   }),
   {
     name: 'ospeli_incidents_risks',
@@ -389,7 +387,7 @@ export const COMMANDS = [
     roles: LEADS, required: ['title', 'category', 'ownerRole', 'likelihood', 'impact', 'reviewBy'],
     properties: {
       title: { type: 'string', minLength: 3, maxLength: TITLE_MAX, description: `At most ${TITLE_MAX} characters, for example "Ward elevator breaks down at night". Never who.` },
-      category: enumOf(RISK_CATEGORIES), placeId: { ...PLACE, description: 'Optional: a ward or department id. Leave out for a site-wide risk.' }, ownerRole: OWNER,
+      category: enumOf(RISK_CATEGORIES, `What kind of risk: ${Object.keys(RISK_CATEGORIES).join(', ')}.`), placeId: { ...PLACE, description: 'Optional: a ward or department id. Leave out for a site-wide risk.' }, ownerRole: OWNER,
       likelihood: SCORE('How likely', LIKELIHOOD), impact: SCORE('Impact on the service', RISK_IMPACT), reviewBy: { ...DATE, description: `When to review it next. ${DATE.description}` },
       notAName: NOT_A_NAME,
     },
@@ -403,7 +401,7 @@ export const COMMANDS = [
     roles: LEADS, required: ['riskId', 'likelihood', 'impact', 'reviewBy'],
     properties: { riskId: RSK_ID, likelihood: SCORE('How likely', LIKELIHOOD), impact: SCORE('Impact on the service', RISK_IMPACT), reviewBy: { ...DATE, description: `The next review date, after today. ${DATE.description}` } },
     wardOf: async (core) => OUTSIDE_WARDS,
-    example: { input: { riskId: 'rsk-00001', likelihood: 2, impact: 4, reviewBy: '2099-12-31' }, needs: NEED_RISK },
+    example: { input: { riskId: 'rsk-00001', likelihood: 2, impact: 4, reviewBy: '2099-12-31' } },
   }),
   write({
     verb: 'risk_close',
@@ -411,7 +409,7 @@ export const COMMANDS = [
     roles: LEADS, required: ['riskId', 'reason'],
     properties: { riskId: RSK_ID, reason: enumOf(RISK_CLOSE_REASONS, Object.entries(RISK_CLOSE_REASONS).map(([k, v]) => `${k} (${v})`).join(', ')) },
     wardOf: async () => OUTSIDE_WARDS,
-    example: { input: { riskId: 'rsk-00001', reason: 'controlled' }, needs: NEED_RISK },
+    example: { input: { riskId: 'rsk-00001', reason: 'controlled' } },
   }),
   {
     name: 'ospeli_incidents_overview',
@@ -463,19 +461,6 @@ export const COMMANDS = [
   },
 ];
 
-// Put in place what an example needs, the way a person would on screen.
-export async function prepareExample(core, command, { run }) {
-  if (['ospeli_incidents_review', 'ospeli_incidents_close'].includes(command.name)) {
-    const made = await run('ospeli_incidents_report', { type: 'equipment', nearMiss: true, placeId: 'ward-a1', when: 'today' }, 'ward-nurse');
-    return { incidentId: made.incidentId };
-  }
-  if (['ospeli_incidents_risk_review', 'ospeli_incidents_risk_close'].includes(command.name)) {
-    const made = await run('ospeli_incidents_risk_add', { title: 'Example risk for the example', category: 'other', ownerRole: 'ops-manager', likelihood: 2, impact: 2, reviewBy: '2099-01-01' }, 'ops-manager');
-    return { riskId: made.riskId };
-  }
-  return {};
-}
-
 // ---- synthetic history: entirely fictional, generic patterns only ----
 // About the last 30 days of reports across wards and departments (more near misses than incidents,
 // a few waiting for review, a cluster of three elevator reports at one ward so the guide fires once),
@@ -517,6 +502,7 @@ export function seed({ r, startMs, endMs, days, entities, events = [] }) {
   let actN = Number(nextActionId(events.filter((e) => e.type === 'action.created').map((e) => ({ type: e.type, subject: e.subject }))).slice(4)) - 1;
   const nextAct = () => `act-${String(++actN).padStart(5, '0')}`;
   const incidents = [];
+  let firstAction = actN === 0;
   const report = (t, type, placeId, { nearMiss = r.chance(0.55), hold = false } = {}) => {
     const role = r.pick(REPORTER[type]);
     const occurred = t - r.int(0, 180) * MIN;
@@ -533,6 +519,8 @@ export function seed({ r, startMs, endMs, days, entities, events = [] }) {
   report(endMs - r.int(1, 3) * 3600e3, 'fall', r.pick(places), { nearMiss: true, hold: true });
   incidents.sort((a, b) => a.t - b.t);
   incidents.forEach((x, i) => { x.id = `inc-${String(i + 1).padStart(5, '0')}`; });
+  // The oldest report still waits for review, so the published examples (inc-00001) run as written.
+  if (incidents.length) incidents[0].hold = true;
   for (const x of incidents) {
     push(x.t, EVENT.reported, x.id, x.role, x.data);
     if (x.hold) continue;
@@ -545,11 +533,14 @@ export function seed({ r, startMs, endMs, days, entities, events = [] }) {
       const aid = nextAct();
       const at = reviewedAt + 20 * MIN;
       const due = at + r.pick([7, 14, 21]) * 864e5;
-      push(at, 'action.created', aid, 'ops-manager', { title: r.pick(ACTION_TITLES[x.type]), ownerRole: OWNER_OF[x.type], sourceKind: 'incident', sourceId: x.id, dueDate: day(due), ...(x.placeId.startsWith('ward-') ? { placeId: x.placeId } : {}) });
+      // The first action is the ward's own (the published action examples use act-00001 with any role).
+      const owner = firstAction ? 'ward-nurse' : OWNER_OF[x.type];
+      firstAction = false;
+      push(at, 'action.created', aid, 'ops-manager', { title: r.pick(ACTION_TITLES[x.type]), ownerRole: owner, sourceKind: 'incident', sourceId: x.id, dueDate: day(due), ...(x.placeId.startsWith('ward-') ? { placeId: x.placeId } : {}) });
       const doneAt = due + r.int(-6, 3) * 864e5;
       if (doneAt < endMs - 864e5 && r.chance(0.7)) {
-        push(at + 864e5, 'action.status', aid, OWNER_OF[x.type], { status: 'in-progress' });
-        push(Math.max(at + 2 * 864e5, doneAt), 'action.status', aid, OWNER_OF[x.type], { status: 'done' });
+        push(at + 864e5, 'action.status', aid, owner, { status: 'in-progress' });
+        push(Math.max(at + 2 * 864e5, doneAt), 'action.status', aid, owner, { status: 'done' });
       }
       if (at + 864e5 < endMs) push(at + 2 * 3600e3, EVENT.closed, x.id, 'ops-manager', { reason: 'actions-raised' });
     } else if (reviewedAt + 3600e3 < endMs && (x.nearMiss || impact === 'minor') && r.chance(0.7)) {

@@ -23369,7 +23369,8 @@
                 "enum": [
                   "incident",
                   "other"
-                ]
+                ],
+                "description": "The kind of record: incident, other."
               },
               "id": {
                 "type": "string",
@@ -23688,7 +23689,8 @@
               "in-progress",
               "done",
               "dropped"
-            ]
+            ],
+            "description": "The new status: open, in-progress, done (people only) or dropped (with a reason)."
           },
           "reason": {
             "type": "string",
@@ -23910,7 +23912,8 @@
                 "enum": [
                   "incident",
                   "other"
-                ]
+                ],
+                "description": "The kind of record: incident, other."
               },
               "id": {
                 "type": "string",
@@ -34678,8 +34681,7 @@
           "factors": [
             "equipment"
           ]
-        },
-        "needs": "A report. inc-00001 is an example id: ospeli_incidents_list lists the reports, and ospeli_incidents_report makes one."
+        }
       }
     },
     {
@@ -34770,8 +34772,7 @@
         "input": {
           "incidentId": "inc-00001",
           "reason": "mistake"
-        },
-        "needs": "A report. inc-00001 is an example id: ospeli_incidents_list lists the reports, and ospeli_incidents_report makes one."
+        }
       }
     },
     {
@@ -35021,7 +35022,8 @@
               "cover",
               "process",
               "other"
-            ]
+            ],
+            "description": "What kind of risk: equipment, building, supplies, systems, transport, security, cover, process, other."
           },
           "placeId": {
             "type": "string",
@@ -35237,8 +35239,7 @@
           "likelihood": 2,
           "impact": 4,
           "reviewBy": "2099-12-31"
-        },
-        "needs": "A risk on the register. rsk-00001 is an example id: ospeli_incidents_risks lists them, and ospeli_incidents_risk_add adds one."
+        }
       }
     },
     {
@@ -35323,8 +35324,7 @@
         "input": {
           "riskId": "rsk-00001",
           "reason": "controlled"
-        },
-        "needs": "A risk on the register. rsk-00001 is an example id: ospeli_incidents_risks lists them, and ospeli_incidents_risk_add adds one."
+        }
       }
     },
     {
