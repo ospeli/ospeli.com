@@ -491,8 +491,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_pharmacy_request_step',
-    summary: `Move a request on, by the pharmacy: start (Raised to Started), ready (Checked to Ready; refused until a pharmacist has recorded Checked, so no order of taps records Ready without a check), hold with a reason (${pickList(HOLD_REASONS)}; not once ready), resume (a request held after Checked for stock or supply goes back to Started and needs Checked again), undo (the last step, Started or Ready, within ${UNDO_MINUTES} minutes: a correction event, history is kept; people only), and front or back (pharmacy manager only: move to the front of the queue, shown as moved by the manager). Send expectedState so a double tap saves nothing. The check is ospeli_pharmacy_request_check, collection ospeli_pharmacy_request_collect, a cancel ospeli_pharmacy_request_cancel. An agent's call becomes a proposal for a person.`,
-    kind: 'write', roles: PHARMACY, approval: true,
+    summary: `Move a request on, by the pharmacy: start (Raised to Started), ready (Checked to Ready; refused until a pharmacist has recorded Checked, so no order of taps records Ready without a check), hold with a reason (${pickList(HOLD_REASONS)}; not once ready), resume (a request held after Checked for stock or supply goes back to Started and needs Checked again), undo (the last step, Started or Ready, within ${UNDO_MINUTES} minutes: a correction event, history is kept; people only), and front or back (pharmacy manager only: move to the front of the queue, shown as moved by the manager). Send expectedState so a double tap saves nothing. The check is ospeli_pharmacy_request_check, collection ospeli_pharmacy_request_collect, a cancel ospeli_pharmacy_request_cancel. An agent's call becomes a proposal for a person, except start and ready: people only, a person who was there records it, and an agent's call is refused.`,
+    kind: 'write', roles: PHARMACY, approval: true, witness: { field: 'step', values: ['start', 'ready'] }, // #227: a person who was there records this
     input: { type: 'object', additionalProperties: false, required: ['requestId', 'step'], properties: {
       requestId: REQUEST_ID,
       step: { type: 'string', enum: ['start', 'ready', 'hold', 'resume', 'front', 'back', 'undo'], description: 'start, ready, hold (send reason), resume, front or back (pharmacy manager), undo (people only).' },
@@ -534,8 +534,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_pharmacy_request_collect',
-    summary: `Record that a ready request was collected (Ready to Collected): by the pharmacy, or by the ward when its staff collect. Refused before Ready. Send expectedState so a double tap saves nothing. undo: true takes back a Collected tapped by mistake (within ${UNDO_MINUTES} minutes, while it is the last step; people only). An agent's call becomes a proposal for a person.`,
-    kind: 'write', roles: COLLECTORS, approval: true,
+    summary: `Record that a ready request was collected (Ready to Collected): by the pharmacy, or by the ward when its staff collect. Refused before Ready. Send expectedState so a double tap saves nothing. undo: true takes back a Collected tapped by mistake (within ${UNDO_MINUTES} minutes, while it is the last step; people only). People only: a person who was there records this; an agent's call is refused.`,
+    kind: 'write', roles: COLLECTORS, approval: true, witness: true, // #227: a person who was there records this
     input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId: REQUEST_ID, expectedState: STATE_IN, seenSeq: SEEN_SEQ,
       undo: { type: 'boolean', description: 'true: take back Collected tapped by mistake. Leave out to record the collection.' } } },
     output: WRITE_OUT,

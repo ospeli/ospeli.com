@@ -15,13 +15,14 @@ const ACTION_BY_COMMAND = Object.fromEntries(Object.entries(ACTION_COMMANDS).map
 const canDo = (role, action) => commandByName(ACTION_COMMANDS[action])?.roles.includes(role);
 
 const BOARD_KPIS = ['occupancy', 'bed-turnaround', 'decision-to-bed', 'patient-hours-waiting-bed'];
+// Each filter says in its own words what an empty result means (issue ospeli/ospeli#252).
 const FILTERS = [
-  ['all', 'All beds', () => true],
-  ['available', 'Available', (b) => b.state === 'available'],
-  ['clean', 'To clean', (b) => b.state === 'vacated' || b.state === 'cleaning'],
-  ['going', 'Going home', (b) => b.state === 'expected-discharge'],
-  ['occupied', 'Occupied', (b) => b.state === 'occupied' || b.state === 'expected-discharge'],
-  ['oos', 'Out of service', (b) => b.state === 'out-of-service'],
+  ['all', 'All beds', () => true, 'This ward has no beds set up yet.'],
+  ['available', 'Available', (b) => b.state === 'available', 'No bed on this ward is free now.'],
+  ['clean', 'To clean', (b) => b.state === 'vacated' || b.state === 'cleaning', 'No bed on this ward is waiting to be cleaned.'],
+  ['going', 'Going home', (b) => b.state === 'expected-discharge', 'No patient on this ward is expected to go home.'],
+  ['occupied', 'Occupied', (b) => b.state === 'occupied' || b.state === 'expected-discharge', 'No bed on this ward has a patient in it.'],
+  ['oos', 'Out of service', (b) => b.state === 'out-of-service', 'No bed on this ward is out of service.'],
 ];
 const BED_EVENT = /^(bed\.|patient\.)/;
 const fmtClock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -336,7 +337,7 @@ export async function render(el, ctx) {
   function renderGrid() {
     const ward = wardById.get(ui.ward);
     const now = Date.now();
-    const test = FILTERS.find((f) => f[0] === ui.filter)[2];
+    const [, , test, none] = FILTERS.find((f) => f[0] === ui.filter);
     const picking = !!ui.picking;
     wardHead.textContent = ward.name;
     if (wardCounts) {
@@ -361,7 +362,11 @@ export async function render(el, ctx) {
         h('span', { class: `chip st-${b.state}` }, BED_STATES[b.state].short),
         who ? [' ', h('span', { class: 'bed-who' }, who)] : null,
         info.sideRoom ? [' ', h('span', { class: 'bed-tag' }, 'Single room')] : null);
-    }) : [h('p', { class: 'meta' }, 'No beds in this ward match this filter.')]));
+    }) : [h('div', { class: 'empty-state', 'data-test': 'grid-empty', style: 'grid-column: 1 / -1' },
+      h('p', { style: 'margin: 0 0 10px' }, ui.filter === 'all' ? none : `${none} Pick "All beds" to see every bed again.`),
+      ui.filter === 'all' ? null : h('button', { type: 'button', class: 'btn btn-ghost btn-small', 'data-test': 'show-all-beds',
+        // The button goes once all beds show, so focus moves to the "All beds" chip it pressed.
+        onclick: () => { ui.filter = 'all'; draw(); filterRow.querySelector('[data-filter="all"]')?.focus(); } }, 'Show all beds'))]));
   }
 
   function renderRecent() {
@@ -375,7 +380,7 @@ export async function render(el, ctx) {
       mine.push(h('li', {}, h('span', { class: 'meta' }, fmtClock(e.at)), ' ', bedInfo.get(bedId).name, ': ', e.type.replace(/^[a-z]+\./, '').replace(/-/g, ' '),
         h('span', { class: 'meta' }, ` · ${roleById(e.actorRole)?.name || 'System'}`)));
     }
-    recent.replaceChildren(...(mine.length ? mine : [h('li', { class: 'meta' }, 'No bed changes yet.')]));
+    recent.replaceChildren(...(mine.length ? mine : [h('li', { class: 'empty-state', 'data-test': 'recent-empty' }, 'No bed changes on this ward yet. Each move of a bed shows here, newest first.')]));
   }
 
   async function renderKpis() {

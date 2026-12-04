@@ -7,6 +7,7 @@
     "A proposal is checked before it is queued: the bed, patient, work order or map must exist and be in a state that allows the action, or the call is refused (not-found or conflict). The same call again returns the proposal already waiting (existing: true). One agent may have one open proposal per command for a bed or work order, and at most 20 proposals waiting in all; 20 is an example setting, not a standard.",
     "Agent access is off by default, for the hospital and for each ward (ospeli_agents_set_access, people only).",
     "Only agents on the site's list may call (ospeli_agents_add, people only): each has one role, its wards and an end date of 90 days at most. An agent that is not listed, is past its end date or claims another role is refused. Agents are named, not verified: the browser app has no secret keys; the first version of the site server gives each agent one.",
+    "Witness rule: a command, or a step of one, that records a physical fact (a patient arrived or left, a specimen taken or received, stock counted, handed over or received, a clean or a job done) is people only: a person who was there records this. An agent's call is refused (forbidden) and nothing is queued. Such commands say so in agentBehaviour (witness) or list the steps in witnessSteps.",
     "Anyone on site can stop every agent at once (ospeli_agents_stop_all); only the operations manager or chief operating officer can switch agents on again.",
     "Agent reads, proposals and refusals made through window.ospeli.run are designed to be recorded in the audit trail with actor type \"agent\", the agent name and the role it acts for.",
     "In the browser app these rules are kept by the app's own code and are not a security boundary: a script running in the page can load the app's modules and act as a person, and the trail would then record a person. The first version of the site server (tools/ospeli-server/, run on a site's own computer) checks agent keys and records every call made with a key as that agent, never as a person. A person acts at the server's own window, or from a phone or laptop connected there with a one-time code (recorded as a person in a role from that device, not as a named person); named sign-in is not built yet.",
@@ -56,6 +57,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -309,6 +312,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -452,6 +457,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -874,8 +881,9 @@
         "bed-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "deprecatedName": "bed.mark-vacated",
       "input": {
         "type": "object",
@@ -968,8 +976,9 @@
         "bed-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "deprecatedName": "bed.start-clean",
       "input": {
         "type": "object",
@@ -1061,8 +1070,9 @@
         "bed-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "deprecatedName": "bed.finish-clean",
       "input": {
         "type": "object",
@@ -1351,8 +1361,9 @@
         "bed-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "deprecatedName": "bed.admit",
       "input": {
         "type": "object",
@@ -1673,6 +1684,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -1770,6 +1783,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -1979,6 +1994,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -2157,6 +2174,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -2284,6 +2303,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -2544,6 +2565,8 @@
               "pharmacy-technician",
               "pharmacist",
               "pharmacy-manager",
+              "midwife-in-charge",
+              "neonatal-nic",
               "community-nurse",
               "clinic-coordinator",
               "community-manager"
@@ -2733,6 +2756,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -2811,6 +2836,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -3013,6 +3040,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -3210,6 +3239,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -3412,6 +3443,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -3577,6 +3610,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -4061,8 +4096,9 @@
         "ops-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -4173,6 +4209,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -4551,8 +4589,9 @@
         "estates-tech"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "deprecatedName": "workorder.complete",
       "input": {
         "type": "object",
@@ -4675,6 +4714,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -4833,6 +4874,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -5644,6 +5687,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -6122,6 +6167,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -6268,6 +6315,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -6382,6 +6431,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -6544,6 +6595,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -6712,6 +6765,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -6845,6 +6900,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -6968,6 +7025,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -7082,6 +7141,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -7196,6 +7257,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -7302,6 +7365,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -7415,6 +7480,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -7497,6 +7564,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -7658,6 +7727,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -8284,6 +8355,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -8882,6 +8955,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -9480,6 +9555,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -10078,6 +10155,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -10696,6 +10775,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -11294,6 +11375,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -11898,6 +11981,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -12568,6 +12653,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -13196,6 +13283,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -13794,6 +13883,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -14402,6 +14493,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -15014,6 +15107,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -15612,6 +15707,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -16221,6 +16318,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -16390,6 +16489,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -17324,6 +17425,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -17453,6 +17556,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -17608,6 +17713,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -17736,6 +17843,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -17841,7 +17950,7 @@
     },
     {
       "name": "ospeli_stock_count",
-      "summary": "Record a count of stock at a place: for each line, how many are there and usable now (stock on hold is not counted). Only the lines counted change. Every counted item that is then under its fill-to level, with no request already open, goes on one new request to the store in the same step, for exactly what is short. An agent's call becomes a proposal for a person.",
+      "summary": "Record a count of stock at a place: for each line, how many are there and usable now (stock on hold is not counted). Only the lines counted change. Every counted item that is then under its fill-to level, with no request already open, goes on one new request to the store in the same step, for exactly what is short. People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -17851,8 +17960,9 @@
         "supply-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -18105,14 +18215,15 @@
     },
     {
       "name": "ospeli_stock_issue",
-      "summary": "Issue stock against a request: it leaves the supplying place and arrives at the place that asked. Leave lines out to issue everything still owed in full; send lines to issue part, and the rest stays open. Refused above what was asked or above what the supplier has usable. An agent's call becomes a proposal for a person.",
+      "summary": "Issue stock against a request: it leaves the supplying place and arrives at the place that asked. Leave lines out to issue everything still owed in full; send lines to issue part, and the rest stays open. Refused above what was asked or above what the supplier has usable. People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "storekeeper"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -18303,14 +18414,15 @@
     },
     {
       "name": "ospeli_stock_receive",
-      "summary": "Record stock arriving at a place from outside the site: a purchase delivered, a donation, or a transfer from another organisation. For a batched item give the batch and its expiry date. It records the receipt only: it approves no purchase and keeps no price or supplier. An agent's call becomes a proposal for a person.",
+      "summary": "Record stock arriving at a place from outside the site: a purchase delivered, a donation, or a transfer from another organisation. For a batched item give the batch and its expiry date. It records the receipt only: it approves no purchase and keeps no price or supplier. People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "storekeeper"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -18808,7 +18920,7 @@
     },
     {
       "name": "ospeli_stock_transfer",
-      "summary": "Move stock from one place on the site to another in one step (between wards, between stores, out to a session and back): it leaves the first place and arrives at the second together, so it can never be half done. Refused above what is usable. An agent's call becomes a proposal for a person.",
+      "summary": "Move stock from one place on the site to another in one step (between wards, between stores, out to a session and back): it leaves the first place and arrives at the second together, so it can never be half done. Refused above what is usable. People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "support-supervisor",
@@ -18816,8 +18928,9 @@
         "supply-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -19348,6 +19461,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -19561,6 +19676,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -19876,6 +19993,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -20343,6 +20462,13 @@
       "humanApproval": true,
       "agentsMayCall": true,
       "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "witnessSteps": {
+        "field": "change",
+        "values": [
+          "held"
+        ],
+        "note": "people only: a person who was there records this: an agent's call with change held is refused and nothing is queued."
+      },
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -20922,8 +21048,9 @@
         "clinic-coordinator"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -21489,6 +21616,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -21686,6 +21815,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -21701,9 +21832,10 @@
             "type": "string",
             "enum": [
               "outpatient-referral",
+              "maternity-stay",
               "community-programme"
             ],
-            "description": "Only this kind of episode: outpatient-referral, community-programme."
+            "description": "Only this kind of episode: outpatient-referral, maternity-stay, community-programme."
           },
           "service": {
             "type": "string",
@@ -21712,13 +21844,14 @@
               "diabetes",
               "eye",
               "antenatal",
+              "maternity-care",
               "after-hospital",
               "wound-care",
               "long-term-review",
               "new-baby",
               "home-equipment"
             ],
-            "description": "Only this service: general-medicine, diabetes, eye, antenatal, after-hospital, wound-care, long-term-review, new-baby, home-equipment."
+            "description": "Only this service: general-medicine, diabetes, eye, antenatal, maternity-care, after-hospital, wound-care, long-term-review, new-baby, home-equipment."
           },
           "state": {
             "type": "string",
@@ -21984,6 +22117,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -22277,8 +22412,10 @@
       "summary": "Open a patient code for a new episode: a kind, a service from the list and how it began. Ospeli makes the code (pc-00001, shown as \"Patient P1\"); none can be typed in. A new referral is always a new code: two codes are never matched as one person. It holds no name, no date of birth, no contact and no reason for the visit. The same opening within two minutes asks before making a second code.",
       "kind": "write",
       "roles": [
+        "bed-manager",
         "booking-clerk",
         "outpatient-manager",
+        "midwife-in-charge",
         "clinic-coordinator"
       ],
       "humanApproval": true,
@@ -22297,9 +22434,10 @@
             "type": "string",
             "enum": [
               "outpatient-referral",
+              "maternity-stay",
               "community-programme"
             ],
-            "description": "The kind of episode: outpatient-referral (Outpatient referral), community-programme (Community programme). ospeli_codes_kinds lists each with its services, stages and roles."
+            "description": "The kind of episode: outpatient-referral (Outpatient referral), maternity-stay (Maternity stay), community-programme (Community programme). ospeli_codes_kinds lists each with its services, stages and roles."
           },
           "service": {
             "type": "string",
@@ -22308,13 +22446,14 @@
               "diabetes",
               "eye",
               "antenatal",
+              "maternity-care",
               "after-hospital",
               "wound-care",
               "long-term-review",
               "new-baby",
               "home-equipment"
             ],
-            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), after-hospital (After a hospital stay), wound-care (Wound care visits), long-term-review (Long-term condition review), new-baby (New baby visits), home-equipment (Home equipment check). Each kind of episode has its own list (ospeli_codes_kinds)."
+            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), after-hospital (After a hospital stay), wound-care (Wound care visits), long-term-review (Long-term condition review), new-baby (New baby visits), home-equipment (Home equipment check). Each kind of episode has its own list (ospeli_codes_kinds)."
           },
           "source": {
             "type": "string",
@@ -22401,9 +22540,9 @@
       },
       "example": {
         "input": {
-          "kind": "outpatient-referral",
-          "service": "general-medicine",
-          "source": "referral"
+          "kind": "maternity-stay",
+          "service": "maternity-care",
+          "source": "walk-in"
         }
       }
     },
@@ -22412,6 +22551,8 @@
       "summary": "Mark the stage a patient code has reached. Each kind of episode has its own stages and order; a stage that does not follow the current one is refused, and the answer lists what may come next. Arrived, called and finished are not stages: they are written once, on the appointment (ospeli_slots_step). The same stage sent twice answers done and writes nothing. No clinical step and no outcome is recorded.",
       "kind": "write",
       "roles": [
+        "midwife-in-charge",
+        "bed-manager",
         "booking-clerk",
         "outpatient-manager",
         "community-nurse",
@@ -22437,9 +22578,14 @@
           "stage": {
             "type": "string",
             "enum": [
-              "referral.accepted"
+              "referral.accepted",
+              "assessment",
+              "assessment.back",
+              "birthing-room",
+              "postnatal",
+              "ready-home"
             ],
-            "description": "The stage reached: referral.accepted. Each kind has its own stages and order (ospeli_codes_kinds); ospeli_codes_get lists the stages that may come next for one code."
+            "description": "The stage reached: referral.accepted, assessment, assessment.back, birthing-room, postnatal, ready-home. Each kind has its own stages and order (ospeli_codes_kinds); ospeli_codes_get lists the stages that may come next for one code."
           },
           "placeId": {
             "type": "string",
@@ -22529,9 +22675,9 @@
       "example": {
         "input": {
           "code": "pc-00001",
-          "stage": "referral.accepted"
+          "stage": "assessment.back"
         },
-        "needs": "An open patient code. pc-00001 is an example id: ospeli_codes_list lists the open codes, and ospeli_codes_open makes one. For this example it must be at a stage that \"referral.accepted\" may follow."
+        "needs": "An open patient code. pc-00001 is an example id: ospeli_codes_list lists the open codes, and ospeli_codes_open makes one. For this example it must be at a stage that \"Back in assessment area\" may follow."
       }
     },
     {
@@ -22645,8 +22791,10 @@
       "summary": "Close a patient code when the episode ends, with a reason from the list (\"Opened in error\" for a code made by mistake). Refused while the code still has an appointment open, and the answer lists them, so nobody vanishes from a list. Closed is final: a new referral is a new code. The same close sent twice answers done.",
       "kind": "write",
       "roles": [
+        "bed-manager",
         "booking-clerk",
         "outpatient-manager",
+        "midwife-in-charge",
         "clinic-coordinator"
       ],
       "humanApproval": true,
@@ -22673,9 +22821,10 @@
               "Moved to other care",
               "Left the area",
               "Opened in error",
+              "Went home",
               "Other"
             ],
-            "description": "Pick one: Episode finished, Moved to other care, Left the area, Opened in error, Other."
+            "description": "Pick one: Episode finished, Moved to other care, Left the area, Opened in error, Went home, Other."
           },
           "expectedStage": {
             "type": [
@@ -24289,6 +24438,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -24412,6 +24563,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -24682,6 +24835,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -24980,6 +25135,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -25091,7 +25248,7 @@
     },
     {
       "name": "ospeli_support_meals_record",
-      "summary": "Record the meal count for one ward, day and meal: how many meals were ordered, delivered and returned uneaten (whole numbers, nothing typed). Recording the same ward, day and meal again corrects it: the latest wins and both stay in the log. Counts only: no patient, no diet, no allergy. An agent's call becomes a proposal for a person.",
+      "summary": "Record the meal count for one ward, day and meal: how many meals were ordered, delivered and returned uneaten (whole numbers, nothing typed). Recording the same ward, day and meal again corrects it: the latest wins and both stay in the log. Counts only: no patient, no diet, no allergy. People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -25099,8 +25256,9 @@
         "support-supervisor"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -25310,6 +25468,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -25592,6 +25752,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -25696,7 +25858,7 @@
     },
     {
       "name": "ospeli_stores_order_step",
-      "summary": "Record the next purchasing step of an order: requested (opens an order: items and quantities, no price or supplier), approved, ordered, delivered, or cancelled with a reason from the list (an order part received can have the rest cancelled this way). Steps go in order; \"received\" is recorded by receiving the delivery into stock with ospeli_stock_receive and orderRef, and the order stays open as part received until every line has come. People approve purchases: an agent's approval is refused, and any other step from an agent becomes a proposal for a person.",
+      "summary": "Record the next purchasing step of an order: requested (opens an order: items and quantities, no price or supplier), approved, ordered, delivered, or cancelled with a reason from the list (an order part received can have the rest cancelled this way). Steps go in order; \"received\" is recorded by receiving the delivery into stock with ospeli_stock_receive and orderRef, and the order stays open as part received until every line has come. People approve purchases: an agent's approval is refused. A delivery is recorded by a person who was there (people only): an agent's \"delivered\" is refused too. Any other step from an agent becomes a proposal for a person.",
       "kind": "write",
       "roles": [
         "supply-manager",
@@ -25707,6 +25869,13 @@
       "humanApproval": true,
       "agentsMayCall": true,
       "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "witnessSteps": {
+        "field": "step",
+        "values": [
+          "delivered"
+        ],
+        "note": "people only: a person who was there records this: an agent's call with step delivered is refused and nothing is queued."
+      },
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -26018,6 +26187,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -26403,6 +26574,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -26865,7 +27038,7 @@
     },
     {
       "name": "ospeli_facilities_waste_record",
-      "summary": "Record a waste collection, by picks only (nothing typed): the site, building or department, the stream (general, infectious, sharps, pharmaceutical, chemical, recycling; an example list, not a standard), and either collected with how many containers, or missed with a reason. minutesAgo records a collection noticed a little later. A missed collection stays in the overview's Needs attention until a later collection of the same stream at the same place is recorded; the missed share keeps it. The same picks again within 10 minutes are refused as already saved. Not a waste consignment or tracking record: no weight, no contents, no contractor. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).",
+      "summary": "Record a waste collection, by picks only (nothing typed): the site, building or department, the stream (general, infectious, sharps, pharmaceutical, chemical, recycling; an example list, not a standard), and either collected with how many containers, or missed with a reason. minutesAgo records a collection noticed a little later. A missed collection stays in the overview's Needs attention until a later collection of the same stream at the same place is recorded; the missed share keeps it. The same picks again within 10 minutes are refused as already saved. Not a waste consignment or tracking record: no weight, no contents, no contractor. People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "estates-tech",
@@ -26873,8 +27046,9 @@
         "facilities-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -27172,6 +27346,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -28499,6 +28675,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -28900,6 +29078,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -29365,6 +29545,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -29676,6 +29858,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -30293,7 +30477,7 @@
     },
     {
       "name": "ospeli_diagnostics_specimen_collect",
-      "summary": "Mark a request's specimen collected: the time it was taken, now or a few minutes back (minutesAgo: 0, 5, 10, 15, 30, 60; never in the future). Recorded more than 15 minutes after it was taken, it shows \"entered late\". The \"not arrived\" timer starts here, never at the request. One collection per request (slice 1 has one specimen per request). An agent's call becomes a proposal for a person.",
+      "summary": "Mark a request's specimen collected: the time it was taken, now or a few minutes back (minutesAgo: 0, 5, 10, 15, 30, 60; never in the future). Recorded more than 15 minutes after it was taken, it shows \"entered late\". The \"not arrived\" timer starts here, never at the request. One collection per request (slice 1 has one specimen per request). People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "unit-clerk",
@@ -30301,8 +30485,9 @@
         "ae-nic"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -30454,15 +30639,16 @@
     },
     {
       "name": "ospeli_diagnostics_specimen_receive",
-      "summary": "At specimen reception: mark a specimen received at the lab (outcome \"received\", the time of the call), or rejected with a reason picked by the lab's own acceptance criteria (outcome \"rejected\"). A specimen may be received with no collection recorded; it is counted as \"received with no collection time\". A rejected request is final: a recollection is a new request. A specimen already received may still be rejected by laboratory bench staff (for example clotted or haemolysed (hemolyzed), found later). Receiving twice is refused as already saved. Ospeli records the reason a person picked; it never decides whether a sample is acceptable, and \"received\" is not an identity check. An agent's call becomes a proposal for a person.",
+      "summary": "At specimen reception: mark a specimen received at the lab (outcome \"received\", the time of the call), or rejected with a reason picked by the lab's own acceptance criteria (outcome \"rejected\"). A specimen may be received with no collection recorded; it is counted as \"received with no collection time\". A rejected request is final: a recollection is a new request. A specimen already received may still be rejected by laboratory bench staff (for example clotted or haemolysed (hemolyzed), found later). Receiving twice is refused as already saved. Ospeli records the reason a person picked; it never decides whether a sample is acceptable, and \"received\" is not an identity check. People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "lab-reception",
         "lab-scientist"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -30828,6 +31014,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -31071,6 +31259,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -31438,6 +31628,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -31676,6 +31868,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -31920,6 +32114,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"
@@ -32255,7 +32451,7 @@
     },
     {
       "name": "ospeli_pharmacy_request_step",
-      "summary": "Move a request on, by the pharmacy: start (Raised to Started), ready (Checked to Ready; refused until a pharmacist has recorded Checked, so no order of taps records Ready without a check), hold with a reason (waiting-for-ward (Waiting for the ward), not-in-stock (Item not in stock), waiting-for-supply (Waiting for supply from another store); not once ready), resume (a request held after Checked for stock or supply goes back to Started and needs Checked again), undo (the last step, Started or Ready, within 10 minutes: a correction event, history is kept; people only), and front or back (pharmacy manager only: move to the front of the queue, shown as moved by the manager). Send expectedState so a double tap saves nothing. The check is ospeli_pharmacy_request_check, collection ospeli_pharmacy_request_collect, a cancel ospeli_pharmacy_request_cancel. An agent's call becomes a proposal for a person.",
+      "summary": "Move a request on, by the pharmacy: start (Raised to Started), ready (Checked to Ready; refused until a pharmacist has recorded Checked, so no order of taps records Ready without a check), hold with a reason (waiting-for-ward (Waiting for the ward), not-in-stock (Item not in stock), waiting-for-supply (Waiting for supply from another store); not once ready), resume (a request held after Checked for stock or supply goes back to Started and needs Checked again), undo (the last step, Started or Ready, within 10 minutes: a correction event, history is kept; people only), and front or back (pharmacy manager only: move to the front of the queue, shown as moved by the manager). Send expectedState so a double tap saves nothing. The check is ospeli_pharmacy_request_check, collection ospeli_pharmacy_request_collect, a cancel ospeli_pharmacy_request_cancel. An agent's call becomes a proposal for a person, except start and ready: people only, a person who was there records it, and an agent's call is refused.",
       "kind": "write",
       "roles": [
         "pharmacy-technician",
@@ -32265,6 +32461,14 @@
       "humanApproval": true,
       "agentsMayCall": true,
       "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "witnessSteps": {
+        "field": "step",
+        "values": [
+          "start",
+          "ready"
+        ],
+        "note": "people only: a person who was there records this: an agent's call with step start or ready is refused and nothing is queued."
+      },
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -32454,7 +32658,7 @@
     },
     {
       "name": "ospeli_pharmacy_request_collect",
-      "summary": "Record that a ready request was collected (Ready to Collected): by the pharmacy, or by the ward when its staff collect. Refused before Ready. Send expectedState so a double tap saves nothing. undo: true takes back a Collected tapped by mistake (within 10 minutes, while it is the last step; people only). An agent's call becomes a proposal for a person.",
+      "summary": "Record that a ready request was collected (Ready to Collected): by the pharmacy, or by the ward when its staff collect. Refused before Ready. Send expectedState so a double tap saves nothing. undo: true takes back a Collected tapped by mistake (within 10 minutes, while it is the last step; people only). People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "pharmacy-technician",
@@ -32463,8 +32667,9 @@
         "ward-nurse"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -32656,6 +32861,546 @@
       "kind": "write",
       "roles": [
         "pharmacy-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "true: show the guide's suggestions. false: none."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "on"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "on": false
+        }
+      }
+    },
+    {
+      "name": "ospeli_maternity_board",
+      "summary": "The maternity unit's flow board now: each place (waiting in the assessment area, in a birthing room, in a postnatal bed, ready to go home) with the patients in it by code (\"Patient P5012\", never a name) and how long they have been there; birthing rooms open and in use; neonatal care spaces open, in use and free as last declared; the postnatal ward's beds from the bed board; arrivals and leavings today; three measures with definitions and sources; and the guide's suggestions with their basis (empty while the guide is off). Moves are marked with ospeli_codes_stage, arrivals with ospeli_codes_open, leaving with ospeli_codes_close. Places, times and counts only: no clinical detail. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The maternity unit's ward id, for example ward-c1. Leave out for the first maternity unit of the site. ospeli_maternity_board lists the units."
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "The period for the measures: the last this many days. Default 7."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "short",
+              "detailed"
+            ],
+            "description": "short: counts and measure values only, no patient list and no definitions. detailed (default): with each patient by code and each measure's definition."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "At most this many patients in each place. Default 50, 200 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "unit",
+          "units",
+          "columns",
+          "capacity",
+          "kpis",
+          "guide",
+          "total",
+          "truncated"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "unit": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "units": {
+            "type": "array"
+          },
+          "period": {
+            "type": "object"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "word",
+                "count",
+                "stays"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "word": {
+                  "type": "string"
+                },
+                "short": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "stays": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "label",
+                      "stage",
+                      "since",
+                      "minutes"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "What to call the patient on screen, for example \"Patient P5012\". Never a name."
+                      },
+                      "stage": {
+                        "type": "string"
+                      },
+                      "stageWord": {
+                        "type": "string"
+                      },
+                      "since": {
+                        "type": "string",
+                        "format": "date-time",
+                        "maxLength": 40
+                      },
+                      "sinceClock": {
+                        "type": "string",
+                        "description": "The time the patient came to this place, HH:MM at the site."
+                      },
+                      "minutes": {
+                        "type": "integer",
+                        "description": "Minutes in this place so far."
+                      },
+                      "nextStages": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Stages that may be marked next (ospeli_codes_stage)."
+                      },
+                      "backTo": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The stage that puts the patient back where they were before (an undo, within the undo window), or null."
+                      },
+                      "backWord": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "capacity": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Birthing rooms open (declared) and in use (from the board); neonatal care spaces open, in use and free (declared, with when and by which role); the postnatal ward's beds from the bed board (read only)."
+          },
+          "today": {
+            "type": "object"
+          },
+          "flow": {
+            "type": "object"
+          },
+          "kpis": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "unit",
+                "value"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "null when nothing was counted in the period."
+                },
+                "n": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "waiting": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "notMarked": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "numerator": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "denominator": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "uncountedHours": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "definition": {
+                  "type": "string"
+                },
+                "counts": {
+                  "type": "string"
+                },
+                "outOf": {
+                  "type": "string"
+                },
+                "leavesOut": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "targetText": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "guide": {
+            "type": "object",
+            "required": [
+              "on",
+              "rules",
+              "suggestions"
+            ],
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "rules": {
+                "type": "array"
+              },
+              "suggestions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "rule",
+                    "id",
+                    "text",
+                    "why",
+                    "basis"
+                  ],
+                  "properties": {
+                    "rule": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "why": {
+                      "type": "string"
+                    },
+                    "basis": {
+                      "type": "string"
+                    },
+                    "tell": {
+                      "type": "string",
+                      "description": "The role this is for (a role, never a person)."
+                    },
+                    "tellName": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "picks": {
+            "type": "object"
+          },
+          "planned": {
+            "type": "array"
+          },
+          "notFor": {
+            "type": "string"
+          },
+          "offlineNote": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "format": "short"
+        }
+      }
+    },
+    {
+      "name": "ospeli_maternity_counts_set",
+      "summary": "Declare the unit's counts: birthing rooms open (staffed and usable), neonatal care spaces open (staffed), and neonatal care spaces in use. Numbers only, never names. Send the ones that changed; the others are kept (all three the first time). The same counts again write nothing. Ospeli records the counts; it does not decide whether a baby or a patient is accepted.",
+      "kind": "write",
+      "roles": [
+        "midwife-in-charge",
+        "neonatal-nic",
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The maternity unit's ward id, for example ward-c1. Leave out for the first maternity unit of the site. ospeli_maternity_board lists the units."
+          },
+          "roomsOpen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99,
+            "description": "Birthing rooms open and staffed now."
+          },
+          "spacesOpen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99,
+            "description": "Neonatal care spaces open and staffed now."
+          },
+          "spacesInUse": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99,
+            "description": "Neonatal care spaces with a baby in them now. May be more than open (shown as over)."
+          },
+          "seenAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "Optional: declaredAt of the counts the caller last saw. If they changed since, the command is refused (conflict)."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "unitId": {
+            "type": "string"
+          },
+          "roomsOpen": {
+            "type": "integer"
+          },
+          "spacesOpen": {
+            "type": "integer"
+          },
+          "spacesInUse": {
+            "type": "integer"
+          },
+          "previous": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The counts before this change (for an undo), or null."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "spacesInUse": 6
+        }
+      }
+    },
+    {
+      "name": "ospeli_maternity_guide_set",
+      "summary": "Switch the maternity guide on or off for this site. The guide is three fixed rules (several waiting long in the assessment area, neonatal care spaces nearly full, ready to go home and still here) that suggest; a person decides. With it off everything else works the same. People only.",
+      "kind": "write",
+      "roles": [
+        "bed-manager",
+        "ops-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -33042,6 +33787,8 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
         "community-nurse",
         "clinic-coordinator",
         "community-manager"

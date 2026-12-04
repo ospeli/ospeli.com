@@ -606,8 +606,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_diagnostics_specimen_collect',
-    summary: `Mark a request's specimen collected: the time it was taken, now or a few minutes back (minutesAgo: ${AGO_MINUTES.join(', ')}; never in the future). Recorded more than ${LATE_ENTRY_MINUTES} minutes after it was taken, it shows "entered late". The "not arrived" timer starts here, never at the request. One collection per request (slice 1 has one specimen per request). An agent's call becomes a proposal for a person.`,
-    kind: 'write', roles: COLLECTORS, approval: true,
+    summary: `Mark a request's specimen collected: the time it was taken, now or a few minutes back (minutesAgo: ${AGO_MINUTES.join(', ')}; never in the future). Recorded more than ${LATE_ENTRY_MINUTES} minutes after it was taken, it shows "entered late". The "not arrived" timer starts here, never at the request. One collection per request (slice 1 has one specimen per request). People only: a person who was there records this; an agent's call is refused.`,
+    kind: 'write', roles: COLLECTORS, approval: true, witness: true, // #227: a person who was there records this
     input: { type: 'object', additionalProperties: false, required: ['requestId'], properties: {
       requestId: REQ, minutesAgo: { type: 'integer', enum: AGO_MINUTES, description: 'How many minutes ago it was taken. Leave out for now. For an agent\'s proposal a person accepts, it counts back from when the agent proposed it.' }, seenSeq: SEEN_SEQ } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, requestId: { type: 'string' }, collectedAt: TIME, clock: { type: 'string', description: 'The time it was taken, on the site clock, HH:MM.' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
@@ -650,8 +650,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_diagnostics_specimen_receive',
-    summary: `At specimen reception: mark a specimen received at the lab (outcome "received", the time of the call), or rejected with a reason picked by the lab's own acceptance criteria (outcome "rejected"). A specimen may be received with no collection recorded; it is counted as "received with no collection time". A rejected request is final: a recollection is a new request. A specimen already received may still be rejected by laboratory bench staff (for example clotted or haemolysed (hemolyzed), found later). Receiving twice is refused as already saved. Ospeli records the reason a person picked; it never decides whether a sample is acceptable, and "received" is not an identity check. An agent's call becomes a proposal for a person.`,
-    kind: 'write', roles: LAB, approval: true,
+    summary: `At specimen reception: mark a specimen received at the lab (outcome "received", the time of the call), or rejected with a reason picked by the lab's own acceptance criteria (outcome "rejected"). A specimen may be received with no collection recorded; it is counted as "received with no collection time". A rejected request is final: a recollection is a new request. A specimen already received may still be rejected by laboratory bench staff (for example clotted or haemolysed (hemolyzed), found later). Receiving twice is refused as already saved. Ospeli records the reason a person picked; it never decides whether a sample is acceptable, and "received" is not an identity check. People only: a person who was there records this; an agent's call is refused.`,
+    kind: 'write', roles: LAB, approval: true, witness: true, // #227: a person who was there records this
     input: { type: 'object', additionalProperties: false, required: ['requestId', 'outcome'], properties: {
       requestId: REQ, outcome: { type: 'string', enum: ['received', 'rejected'], description: 'received or rejected.' },
       reason: { type: 'string', enum: Object.keys(REJECT_REASONS), description: `rejected only: ${Object.entries(REJECT_REASONS).map(([k, v]) => `${k} (${v})`).join(', ')}.` }, seenSeq: SEEN_SEQ } },

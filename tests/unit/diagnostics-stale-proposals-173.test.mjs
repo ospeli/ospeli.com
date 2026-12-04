@@ -16,12 +16,14 @@ async function setup() {
 }
 
 test('a proposal to reject a specimen on its way is out of date once the lab has received it', async () => {
+  // Since #227 receiving or rejecting a specimen is people only (a person at reception sees it): an
+  // agent's call is refused, and a proposal queued before the rule is out of date whatever happened since.
   const { core, run, advance } = await setup();
   const id = await newRequest(run);
   await run('ospeli_diagnostics_specimen_collect', { requestId: id }, 'ward-nurse');
-  const p = await run('ospeli_diagnostics_specimen_receive', { requestId: id, outcome: 'rejected', reason: 'unlabelled' }, agent('lab-reception', 'lab-bot'));
-  assert.equal(p.status, 'proposed'); // proposed while the specimen was "collected, on the way"
-  assert.equal(typeof p.proposal.seenSeq, 'number', 'the proposal keeps the newest step on the request the agent saw');
+  const input = { requestId: id, outcome: 'rejected', reason: 'unlabelled' };
+  await assert.rejects(run('ospeli_diagnostics_specimen_receive', input, agent('lab-reception', 'lab-bot')), (e) => e.code === 'forbidden' && e.detail?.peopleOnly === true);
+  const p = { proposal: await core.propose(agent('lab-reception', 'lab-bot'), 'ospeli_diagnostics_specimen_receive', input, {}) };
   advance(10);
   await run('ospeli_diagnostics_specimen_receive', { requestId: id, outcome: 'received' }, 'lab-reception');
   advance(10);
@@ -64,23 +66,26 @@ test('marking an analyser down is people only: an agent\'s call is refused and n
 });
 
 test('a "collected now" proposal accepted three hours later records the time of the proposal, not of the yes', async () => {
+  // Since #227 a collection is people only (the person who took it records it): the agent is refused,
+  // and a proposal queued before the rule records nothing at all, so no late time can reach the log.
   const { core, run, advance } = await setup();
   const id = await newRequest(run);
-  const p = await run('ospeli_diagnostics_specimen_collect', { requestId: id }, agent('unit-clerk'));
-  const proposedAt = Date.parse(p.proposal.at);
+  await assert.rejects(run('ospeli_diagnostics_specimen_collect', { requestId: id }, agent('unit-clerk')), (e) => e.code === 'forbidden' && e.detail?.peopleOnly === true);
+  const p = { proposal: await core.propose(agent('unit-clerk'), 'ospeli_diagnostics_specimen_collect', { requestId: id }, {}) };
   advance(180);
   const res = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'ward-nurse');
-  const r = deriveRequests(await core.events()).get(id);
-  assert.ok(res.status === 'expired' || Date.parse(r.collectedAt) <= proposedAt + MIN,
-    `"now" meant the time of the proposal (${p.proposal.at}); the log says taken at ${r.collectedAt}, so the not-arrived timer starts three hours late`);
+  assert.equal(res.status, 'expired');
+  assert.equal(deriveRequests(await core.events()).get(id).collectedAt ?? null, null, 'nothing was recorded');
 });
 
 test('"collected 10 minutes ago" counts back from the proposal', async () => {
+  // Since #227 people only: the person who took it says how long ago, counted back from their own tap.
   const { core, run, advance } = await setup();
   const id = await newRequest(run);
-  const p = await run('ospeli_diagnostics_specimen_collect', { requestId: id, minutesAgo: 10 }, agent('unit-clerk'));
+  await assert.rejects(run('ospeli_diagnostics_specimen_collect', { requestId: id, minutesAgo: 10 }, agent('unit-clerk')), (e) => e.code === 'forbidden');
+  assert.equal((await core.proposals()).filter((x) => x.status === 'pending').length, 0, 'nothing queued');
   advance(30);
-  const res = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'ward-nurse');
-  assert.equal(res.status, 'accepted');
-  assert.equal(Date.parse(deriveRequests(await core.events()).get(id).collectedAt), Date.parse(p.proposal.at) - 10 * MIN);
+  const before = Date.parse(core.now());
+  await run('ospeli_diagnostics_specimen_collect', { requestId: id, minutesAgo: 10 }, 'ward-nurse');
+  assert.ok(Math.abs(Date.parse(deriveRequests(await core.events()).get(id).collectedAt) - (before - 10 * MIN)) < 2 * MIN);
 });
