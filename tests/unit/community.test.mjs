@@ -12,6 +12,7 @@ import { loadSyntheticHospital, generateHospital } from '../../web/app/core/gene
 import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 import * as pack from '../../web/app/modules/community/commands.js';
+import { ROLES } from '../../web/app/core/model.js';
 import {
   deriveCommunity, visitsCompleted, sessionsHeld, missedWithNextStep, missedHomeVisits, missedQueue, ruleMissedInARow, ruleRoundOverrun, addWorkingDays, guideOn,
 } from '../../web/app/modules/community/logic.js';
@@ -367,6 +368,59 @@ test('the guide switch: people only, the manager only; with the guide off there 
   assert.deepEqual(off.guide.suggestions, []);
   assert.deepEqual(off.kpis.map((k) => [k.id, k.value]), on.kpis.map((k) => [k.id, k.value]), 'the measures are the same with the guide off');
   assert.equal((await run('ospeli_community_round', {}, 'community-nurse')).sessions.length, 1, 'the round works with the guide off');
+});
+
+// The clinics' replay test (tests/unit/clinics.test.mjs) reads only clinic sessions and outpatient-referral
+// codes, so community records are checked here with the same invariants, in the form a round allows:
+// a round visits codes of several programmes, so "same service" becomes "each code is visited on one
+// round only, always in the same zone".
+test('the synthetic history replays cleanly through the shared slot and code objects: every event lands, each code on one round in one zone, one visit per stop, nothing open in the past', () => {
+  const end = '2026-11-10T14:00:00.000Z';
+  const { events: all } = generateHospital({ end });
+  const types = new Set(pack.SESSION_TYPES.map((t) => t.id));
+  const kinds = new Set(pack.CODE_KINDS.map((k) => k.id));
+  const ours = new Set(all.filter((e) => (e.type === 'code.opened' && kinds.has(e.data?.kind)) || (e.type === 'session.planned' && types.has(e.data?.sessionType))).map((e) => e.subject));
+  for (const e of all) if (e.type === 'appointment.booked' && ours.has(e.data?.sessionId)) ours.add(e.subject);
+  const events = all.filter((e) => /^(session|appointment|code|community)\./.test(e.type) && (e.type.startsWith('community.') || ours.has(e.subject)));
+  assert.ok(events.length > 100);
+  const count = (t) => events.filter((e) => e.type === t).length;
+  const v = deriveCommunity(events, { pack, offsetMinutes: OFFSET });
+  const { d, codes: cd } = v;
+  // Every event lands: one record per opening, planning and booking, and every step changed a state.
+  assert.equal(d.sessions.size, count('session.planned'));
+  assert.equal(d.appointments.size, count('appointment.booked'));
+  assert.equal(cd.codes.size, count('code.opened'));
+  const appts = [...d.appointments.values()];
+  assert.equal(appts.filter((a) => a.arrivedAt).length, count('appointment.arrived'));
+  assert.equal(appts.filter((a) => a.calledAt).length, count('appointment.called'));
+  assert.equal(appts.filter((a) => a.finishedAt).length, count('appointment.finished'));
+  assert.equal(appts.filter((a) => a.state === 'no-show').length, count('appointment.no-show'));
+  assert.equal(appts.filter((a) => a.state === 'cancelled').length, count('appointment.cancelled'));
+  assert.equal([...d.sessions.values()].filter((s) => s.state === 'held').length, count('session.held'));
+  assert.equal([...d.sessions.values()].filter((s) => s.state === 'cancelled').length, count('session.cancelled'));
+  assert.ok([...cd.codes.values()].every((c) => kinds.has(c.kind) && c.stage === 'referral.accepted' && Object.hasOwn(pack.PROGRAMMES, c.service)));
+  // Each code is visited on one round only, always in the same zone; one visit per stop; booked after the round was planned.
+  const roundOf = new Map(); const zoneOf = new Map(); const stop = new Set();
+  for (const a of appts) {
+    const s = d.sessions.get(a.sessionId);
+    assert.ok(cd.codes.has(a.code), `${a.id}: a community programme code`);
+    assert.equal(roundOf.get(a.code) ?? s.service, s.service, `${a.code}: one round`); roundOf.set(a.code, s.service);
+    assert.equal(zoneOf.get(a.code) ?? a.area, a.area, `${a.code}: one zone`); zoneOf.set(a.code, a.area);
+    assert.ok(pack.AREAS.includes(a.area), `${a.id}: a zone code`);
+    const k = `${a.sessionId} ${a.visitOrder}`; assert.ok(!stop.has(k), `${k} holds one visit`); stop.add(k);
+    assert.ok(Date.parse(a.bookedAt) > Date.parse(s.plannedAt), 'booked after the round was planned');
+  }
+  // Nothing past: every visit of a past day has a final status.
+  const today = '2026-11-10';
+  assert.ok(appts.filter((a) => d.sessions.get(a.sessionId).date < today).every((a) => !['booked', 'arrived', 'called'].includes(a.state)));
+  // Fictional, by roles only, no personal or clinical field.
+  const roles = new Set(ROLES.map((r) => r.id));
+  for (const e of events) {
+    assert.ok(roles.has(e.actorRole), `${e.type} by a real role`);
+    assert.ok(!JSON.stringify(e.data || {}).match(/"(name|phone|email|address|dob|birth|diagnosis|priority|urgency)"/i), 'no personal or clinical field');
+  }
+  // The same seed gives the same history.
+  assert.deepEqual(generateHospital({ end }).events.filter((e) => /^(session|appointment|code|community)\./.test(e.type) && (e.type.startsWith('community.') || ours.has(e.subject))), events);
 });
 
 test('the synthetic history: rounds most weekdays with stops, a few missed, a code missed twice in a row flagged, the East round running late, one outreach day cancelled; an older hospital gets none', async () => {
