@@ -909,8 +909,23 @@ html[data-site="connect"] .layout { display: block; }
 }
 .btn.walk-main.is-long { font-size: 1.2rem; line-height: 1.15; white-space: normal; padding-block: 8px; text-align: center; }
 .walk-top { display: grid; gap: 0; }
-.walk-leave { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; width: 100%; justify-self: stretch; padding: 0 12px; font-weight: 800; font-size: 1rem; color: var(--navy); text-decoration: none; }
-.walk-leave-mark { width: 10px; height: 10px; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; transform: translateY(-3px) rotate(45deg); flex: none; }
+/* The bar's top row (Adoption lead, 4 Dec, on #201): the way out on the left, "Finish walk" on the right, above the
+   clock and away from Pause and Undo. The clock is one line under it: the "Whole walk" line gave its room. */
+.walk-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.walk-nav .btn { min-height: 44px; padding: 4px 10px; justify-content: center; font-size: 1rem; font-weight: 800; background: var(--surface); }
+.walk-leave { color: var(--navy); text-decoration: none; }
+.walk-nav .walk-finish:disabled { opacity: 1; color: #5B6B7A; border-color: var(--line); background: transparent; cursor: default; }
+.walk-bar .walk-now:not(.is-ready) .walk-meta { display: none; }
+.walk-bar .walk-now:not(.is-ready) { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 10px; }
+/* While a step runs the greyed Finish keeps 60 px from Pause and Undo. */
+.walk.is-step .walk-nav { margin-bottom: 10px; }
+/* A short phone keeps the bar at 300 px or less with the top row in it: tighter gaps, and on a repeat walk
+   (its saved line is in the bar too) side buttons of two short lines. The main button keeps its size. */
+@media (max-height: 720px) {
+  .walk-bar { gap: 4px; padding-top: 4px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .walk-bar > .walk-saved { padding-block: 0; }
+  .walk.is-repeat .walk-side .btn { min-height: 44px; padding-block: 2px; font-size: .9375rem; }
+}
 .walk-resume { margin: 0; text-align: center; font-weight: 800; font-size: 1rem; color: var(--navy); }
 .walk-keep { margin: 0; padding: 8px 10px; border-left: 5px solid #EE9B00; background: #FFF6E5; border-radius: 8px; font-size: 1rem; color: var(--ink); }
 .walk-sheet-head { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
