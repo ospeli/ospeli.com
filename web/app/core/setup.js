@@ -6,7 +6,8 @@
 // A phone's place, department and job are settings of that phone. Only a person changes them, on
 // the Welcome page or under Me. The command built on these rules (ospeli_setup_suggest) only reads.
 import { roleById } from './model.js';
-import { EXAMPLES } from './generator.js';
+// From example-site.js, not generator.js: the first screen loads no module's history (#303).
+import { EXAMPLES } from './example-site.js';
 import { DEPARTMENTS, departmentById, ROLE_GROUPS } from '../modules/departments.js';
 import { MODULES, moduleById, NOT_AT_EXAMPLE, ROLE_MODULES } from '../modules/registry.js';
 
