@@ -28,6 +28,7 @@ const spec = {
     'Say why: send a reason with every write (one short plain sentence, at most 280 characters, for example "Bed has been free longest") and a source saying what produced it ({ kind: rule | model | script | person-forwarded, ruleId, model, version, agentName }). The person deciding sees both on the proposal ("Why: ...", "From: ..."). The reason is checked like any typed text (no personal details, no names) and is never written into the audit trail; the source is. In this release a write without a reason is still queued and the person sees "No reason given"; a later release will refuse it.',
     'Agent access is off by default, for the hospital and for each ward (ospeli_agents_set_access, people only).',
     'Only agents on the site\'s list may call (ospeli_agents_add, people only): each has one role, its wards and an end date of 90 days at most. An agent that is not listed, is past its end date or claims another role is refused. Agents are named, not verified: the browser app has no secret keys; the first version of the site server gives each agent one.',
+    'Witness rule: a command, or a step of one, that records a physical fact (a patient arrived or left, a specimen taken or received, stock counted, handed over or received, a clean or a job done) is people only: a person who was there records this. An agent\'s call is refused (forbidden) and nothing is queued. Such commands say so in agentBehaviour (witness) or list the steps in witnessSteps.',
     'Anyone on site can stop every agent at once (ospeli_agents_stop_all); only the operations manager or chief operating officer can switch agents on again.',
     'Agent reads, proposals and refusals made through window.ospeli.run are designed to be recorded in the audit trail with actor type "agent", the agent name and the role it acts for.',
     'In the browser app these rules are kept by the app\'s own code and are not a security boundary: a script running in the page can load the app\'s modules and act as a person, and the trail would then record a person. The first version of the site server (tools/ospeli-server/, run on a site\'s own computer) checks agent keys and records every call made with a key as that agent, never as a person. A person acts at the server\'s own window, or from a phone or laptop connected there with a one-time code (recorded as a person in a role from that device, not as a named person); named sign-in is not built yet.',
@@ -45,7 +46,7 @@ const spec = {
 };
 const json = `${JSON.stringify(spec, null, 2)}\n`;
 
-const row = (c) => `| \`${c.name}\` | ${c.kind} | ${c.roles.join(', ')} | ${!c.agentsMayCall ? 'people only' : c.kind === 'write' ? 'yes (agents propose)' : 'no'} | ${c.summary} |`;
+const row = (c) => `| \`${c.name}\` | ${c.kind} | ${c.roles.join(', ')} | ${c.witness ? 'people only: a person who was there records this' : !c.agentsMayCall ? 'people only' : c.kind === 'write' ? `yes (agents propose)${c.witnessSteps ? `; people only for ${c.witnessSteps.field} ${c.witnessSteps.values.join(' or ')}: a person who was there records this` : ''}` : 'no'} | ${c.summary} |`;
 const md = `# Ospeli command API
 
 Generated from \`core/commands.js\` by \`scripts/build-commands.mjs\`. Do not edit by hand.

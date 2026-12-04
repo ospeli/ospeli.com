@@ -21,7 +21,6 @@
 .mod-pharmacy .ph-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .mod-pharmacy .notice { margin: 10px 0; }
 .mod-pharmacy .ph-offline { border-left-color: var(--coral); font-weight: 800; }
-.mod-pharmacy .ph-planned { border-left-color: var(--seafoam); font-weight: 700; }
 .mod-pharmacy .section h2, .mod-pharmacy .card h2 { font-size: 1.2rem; margin: 0 0 6px; }
 
 /* counts */

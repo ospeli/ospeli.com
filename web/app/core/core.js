@@ -5,6 +5,7 @@ import { MemoryAdapter } from './db.js';
 import { ENTITY_TYPES, validateEntity, validateEvent, roleById } from './model.js';
 import { makeEntry, verifyChain } from './audit.js';
 import { isIsoTime } from './schema.js';
+import { upgradeExport } from './migrate.js';
 import { personalDetailIn, personNameIn, thingNameReadsAsPerson } from './processmap.js';
 import { CommandError, checkTypedText } from './kit.js';
 
@@ -501,7 +502,11 @@ export class Core {
   async validateImport(data) {
     const errs = [];
     if (!data || data.format !== EXPORT_FORMAT) return ['not an Ospeli export file'];
-    if (data.version !== EXPORT_VERSION) return [`unsupported export version ${data.version}`];
+    // An older known version is brought up to this one first, step by step (core/migrate.js, #226);
+    // a newer or unknown one is refused in plain words. The checks below read the upgraded copy.
+    const up = upgradeExport(data, EXPORT_VERSION);
+    if (up.error) return [up.error];
+    data = up.data;
     if (data.synthetic !== true) return ['This build accepts synthetic data only, and this file is not marked synthetic.'];
     for (const k of ['entities', 'events', 'audit']) if (!Array.isArray(data[k])) errs.push(`${k} must be a list`);
     if (errs.length) return errs;
@@ -560,6 +565,8 @@ export class Core {
       checkActor(actorRole);
       const errs = await this.validateImport(data);
       if (errs.length) throw new Error(`import refused: ${errs.join('; ')}`);
+      const { data: file, from } = upgradeExport(data, EXPORT_VERSION); // the same object at this version
+      data = file;
       const was = await this._agentAccessInUse();
       // All or nothing (ospeli/ospeli#174): the old data stays if any part of this write fails.
       await this._replace({ entities: data.entities, events: data.events, audit: data.audit }, [
@@ -571,6 +578,7 @@ export class Core {
       await this._clearAgentAccess(actorRole, 'import', was);
       await this._audit(actorRole, 'data.imported', null, {
         entities: data.entities.length, events: data.events.length, exportedAt: data.exportedAt ?? null,
+        ...(from !== EXPORT_VERSION ? { upgradedFrom: from } : {}),
         checks: { markedSynthetic: true, identifierFields: 0, identifierValues: 0 },
       });
       this._emit('reset', null);
