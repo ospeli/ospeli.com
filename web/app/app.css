@@ -24,6 +24,8 @@
   --wash: #E6F3EF;
   --mango-tint: #FDF0D9; /* mango at about 15% on white, for notices (issue #62) */
   --danger: #B3261E;
+  --coral-tint: #FBE3DE; /* coral at about 18% on white, behind --coral-ink words (design/navv2-b) */
+  --coral-ink: #8A2412;  /* coral darkened for words, 7:1 and more on --coral-tint or white */
   --radius: 12px;
   --font: 'Nunito', 'Segoe UI', system-ui, sans-serif;
   --top: 60px;

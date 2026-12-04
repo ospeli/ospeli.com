@@ -15,7 +15,7 @@
 .mod-facilities .fac-list > li { background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--sea); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; min-width: 0; }
 .mod-facilities .fac-list > li p { margin: 0; }
 .mod-facilities .fac-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.mod-facilities .chip.fac-hot { background: #FBE3DE; color: #8A2412; box-shadow: inset 0 0 0 1.5px var(--danger); } /* pinned by app-facilities.test.mjs until the shell has --coral-tint and --coral-ink */
+.mod-facilities .chip.fac-hot { background: var(--coral-tint); color: var(--coral-ink); box-shadow: inset 0 0 0 1.5px var(--danger); } /* the shell's coral tint and ink; app-facilities.test.mjs checks the words' colour */
 .mod-facilities .fac-outage, .mod-facilities .fac-missed, .mod-facilities .fac-check.is-overdue, .mod-facilities .fac-reading.is-below { border-left-color: var(--danger) !important; }
 .mod-facilities .fac-check.is-due { border-left-color: var(--mango); }
 .mod-facilities .fac-check.is-problem { border-left-color: var(--danger); }
@@ -103,3 +103,14 @@
 .mod-facilities .fac-choices[data-test="waste-place-tile"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 .mod-facilities .fac-choices[data-test="waste-place-tile"] .fac-choice { min-height: 56px; border-left: 6px solid var(--sea); }
 .mod-facilities [data-test="waste-place"] { margin-top: 4px; }
+
+/* Navigation v2 on a narrow phone (design/navv2-b): the manager's "Needs attention" card is a card
+   of cards, and two sets of side padding made every line wrap, which pushed the open outage's
+   "Outage ended" under the raised Walk at 360 by 740. Less padding under 420 px; same order and words. */
+@media (max-width: 420px) {
+  .mod-facilities .page-head { margin-bottom: 6px; }
+  .mod-facilities .card.fac-attention { padding: 8px 8px 10px; }
+  .mod-facilities .fac-attention .fac-list > li { padding: 8px 10px; gap: 2px; }
+  .mod-facilities .fac-attention .fac-list { gap: 6px; }
+  .mod-facilities .fac-attention > h2 { margin-bottom: 6px; }
+}
