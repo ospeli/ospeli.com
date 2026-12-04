@@ -363,7 +363,7 @@ export function seed({ r, startMs, endMs, entities, events }) {
     if (t >= endMs) break;
     const code = `pc-${String(next++).padStart(5, '0')}`;
     const from = r.weighted([['ed', 4], ['theatres', 3], ['ward', 3], ['other-hospital', 1]]);
-    push(t, 'code.opened', code, r.pick(['cc-nic', 'bed-manager']), { kind: CODE_KIND, service: from, source: from === 'other-hospital' ? 'transfer-in' : 'referral' });
+    push(t, 'code.opened', code, r.pick(['cc-nic', 'cc-manager']), { kind: CODE_KIND, service: from, source: from === 'other-hospital' ? 'transfer-in' : 'referral' });
     push(t + 1000, 'code.stage', code, 'cc-nic', { stage: 'cc.referred' });
     // The bed that frees first (not bed 8 on its closed day).
     const [bedId, freeAt] = [...free.entries()].sort((a, b) => a[1] - b[1])[0];
