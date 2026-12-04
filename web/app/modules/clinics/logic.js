@@ -61,7 +61,7 @@ export const GUIDE_RULES = [
     basis: `${BASIS} Two days and ${OFFER_AT_MOST} offers are examples.` },
   { id: 'arrivals-bunched', name: 'Patients arrive at the start, not at their slot',
     when: `Over the last ${MISSED_LOOKBACK_WEEKS} weeks at least ${Math.round(BUNCHED_SHARE * 100)}% of a clinic's patients arrived ${EARLY_MINUTES} minutes or more before their booked slot (at least ${BUNCHED_MIN_ARRIVED} arrivals).`,
-    suggests: 'A staggered template, or telling each patient their own slot time, with the current arrived-to-called waits beside it. Changing a template is planned, not built yet.',
+    suggests: 'A staggered template, or telling each patient their own slot time, with the current arrived-to-called waits beside it.',
     basis: `${BASIS} ${EARLY_MINUTES} minutes and ${Math.round(BUNCHED_SHARE * 100)}% are examples.` },
 ];
 
@@ -333,7 +333,7 @@ export function ruleArrivalsBunched(d, { now, serviceWords = {} }) {
     const word = sameService(serviceWords[service]);
     out.push({ rule: 'arrivals-bunched', id: `arrivals-bunched:${service}`, service,
       text: `Most patients at the ${word} arrive at the start, not at their slot: consider a staggered template, or telling each patient their own slot time.`,
-      why: `${early} of ${arrived.length} patients (${pct(early / arrived.length)}) arrived ${EARLY_MINUTES} minutes or more before their booked slot over the last ${MISSED_LOOKBACK_WEEKS} weeks. Median wait from arrived to called: ${wait.medianMinutes == null ? 'none yet' : `${Math.round(wait.medianMinutes)} min`} (${wait.n} patients). Changing a template is planned, not built yet.`,
+      why: `${early} of ${arrived.length} patients (${pct(early / arrived.length)}) arrived ${EARLY_MINUTES} minutes or more before their booked slot over the last ${MISSED_LOOKBACK_WEEKS} weeks. Median wait from arrived to called: ${wait.medianMinutes == null ? 'none yet' : `${Math.round(wait.medianMinutes)} min`} (${wait.n} patients).`,
       basis: GUIDE_RULES[2].basis, earlyShare: early / arrived.length, medianWaitMinutes: wait.medianMinutes, action: null, actions: [] });
   }
   return out;

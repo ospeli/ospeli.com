@@ -4,7 +4,7 @@
 // decides, and Accept saves what was proposed. Nothing new is stored. Synthetic site.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, queueOld } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -18,20 +18,27 @@ async function propose(page) {
     await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((id) => [id, true])) }, { type: 'human', role: 'coo' });
     await runCommand(core, 'ospeli_agents_add', { name: 'ward-helper', role: 'ward-nurse', wards, days: 30 }, { type: 'human', role: 'ops-manager' });
     const as = { agent: 'ward-helper', role: 'ward-nurse' };
-    const out = [];
-    out.push(await window.ospeli.run('ospeli_support_meals_record', { wardId: 'ward-a1', meal: 'midday', ordered: 20, delivered: 25, returned: 3 }, as));
-    out.push(await window.ospeli.run('ospeli_support_meals_record', { wardId: 'ward-a1', meal: 'evening', ordered: 20, delivered: 19, returned: 2 }, as));
-    out.push(await window.ospeli.run('ospeli_stock_count', { placeId: 'ward-a1', lines: [{ itemId: 'bed-sheet', qty: 99999 }] }, as));
-    return out.map((o) => o.status);
+    // Since #227 a meal count and a stock count are people only: the agent's call is refused.
+    return window.ospeli.run('ospeli_support_meals_record', { wardId: 'ward-a1', meal: 'midday', ordered: 20, delivered: 25, returned: 3 }, as).then(() => 'queued', (e) => e.code);
   });
+}
+// Proposals queued before #227 still wait on the card with the person's check beside Accept.
+async function queuedBefore(page) {
+  const as = { agent: 'ward-helper', role: 'ward-nurse' };
+  const out = [];
+  out.push(await queueOld(page, 'ospeli_support_meals_record', { wardId: 'ward-a1', date: '2026-11-10', meal: 'midday', ordered: 20, delivered: 25, returned: 3 }, as));
+  out.push(await queueOld(page, 'ospeli_support_meals_record', { wardId: 'ward-a1', date: '2026-11-10', meal: 'evening', ordered: 20, delivered: 19, returned: 2 }, as));
+  out.push(await queueOld(page, 'ospeli_stock_count', { placeId: 'ward-a1', lines: [{ itemId: 'bed-sheet', qty: 99999 }] }, as));
+  return out.map((o) => o.status);
 }
 
 for (const width of [360, 390, 1280]) {
-  test(`#150: an agent's odd meal and linen counts carry the person's check on the card; Accept still saves (${width}px)`, async () => {
+  test(`#150: an agent's odd meal and linen counts carry the person's check on the card; since #227 Accept on one queued before writes nothing (${width}px)`, async () => {
     const { context, page, errors } = await openPage(env, { width, height: 844, touch: width < 500, clock: '2026-11-10T14:00:00Z', path: '#/home' });
     await setRole(page, 'ward-nurse');
     await waitUntil(page, async () => (await window.ospeli.core.getMeta('role')) === 'ward-nurse');
-    assert.deepEqual(await propose(page), ['proposed', 'proposed', 'proposed']);
+    assert.equal(await propose(page), 'forbidden', 'an agent\'s meal count is refused (#227)');
+    assert.deepEqual(await queuedBefore(page), ['proposed', 'proposed', 'proposed']);
     await page.evaluate(() => { location.hash = '#/support/linen'; });
     await page.waitForFunction(() => document.querySelectorAll('[data-test="proposals"] .proposal-item').length === 3, undefined, { timeout: 10000 });
     const items = await page.locator('[data-test="proposals"] .proposal-item').evaluateAll((li) => li.map((x) => ({
@@ -57,8 +64,11 @@ for (const width of [360, 390, 1280]) {
     // The person decides: Accept saves the numbers as proposed.
     await page.locator('[data-test="proposals"] .proposal-item', { hasText: 'midday meal' }).locator('[data-cmd="ospeli_proposals_accept"]').click();
     await page.waitForFunction(() => document.querySelectorAll('[data-test="proposals"] .proposal-item').length === 2, undefined, { timeout: 10000 });
-    const saved = await page.evaluate(async () => (await window.ospeli.core.events({ type: 'support.meals-recorded' })).at(-1).data);
-    assert.deepEqual([saved.ordered, saved.delivered, saved.returned], [20, 25, 3]);
+    // Since #227 the count is people only, so Accept on a proposal queued before writes nothing (expired).
+    const decided = await page.evaluate(async () => (await window.ospeli.core.proposals()).filter((p) => p.command === 'ospeli_support_meals_record' && p.input.meal === 'midday').map((p) => p.status));
+    assert.deepEqual(decided, ['expired']);
+    const saved = await page.evaluate(async () => (await window.ospeli.core.events({ type: 'support.meals-recorded' })).filter((e) => e.data.date === '2026-11-10' && e.data.meal === 'midday' && e.data.delivered === 25).length);
+    assert.equal(saved, 0, 'nothing was saved from the agent\'s count');
     // Nothing new is stored on a proposal.
     const stored = await page.evaluate(async () => { const { runCommand } = await import('./core/commands.js'); return (await runCommand(window.ospeli.core, 'ospeli_proposals_list', { limit: 50 }, { type: 'human', role: 'ops-manager' })).proposals; });
     assert.ok(stored.every((p) => !('warning' in p) && !('check' in p)), 'no new field on stored proposals');

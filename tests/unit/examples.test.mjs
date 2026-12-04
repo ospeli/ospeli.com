@@ -24,7 +24,9 @@ async function freshSite(role) {
   return core;
 }
 // The caller the example is written for: an agent where agents may call, a person otherwise.
-const callerFor = (c, role = c.roles[0]) => (c.agentsMayCall ? { type: 'agent', agent: 'example-runner', role } : human(role));
+// A step only a person who was there may record (#227, witnessSteps) is written for a person too.
+const witnessStep = (c) => !!c.witnessSteps && c.witnessSteps.values.includes(c.example.input?.[c.witnessSteps.field]);
+const callerFor = (c, role = c.roles[0]) => (c.agentsMayCall && !witnessStep(c) ? { type: 'agent', agent: 'example-runner', role } : human(role));
 
 test('every published example runs as written on a fresh example hospital, or says what it needs (issue #101)', async () => {
   const refused = [];
@@ -104,7 +106,8 @@ async function prepare(core, c) {
     const board = await runCommand(core, 'ospeli_beds_board', {}, human('bed-manager'));
     const bed = board.beds.find((b) => b.state === 'occupied');
     await runCommand(core, 'ospeli_agents_add', { name: 'proposer', role: 'ward-nurse', wards: [bed.wardId], days: 30 }, human('coo'));
-    const p = await runCommand(core, 'ospeli_beds_mark_vacated', { bedId: bed.id }, { type: 'agent', agent: 'proposer', role: 'ward-nurse' });
+    // Marking a bed vacated is people only since #227 (a person who was there records it): an expected discharge is still proposed.
+    const p = await runCommand(core, 'ospeli_beds_flag_expected_discharge', { bedId: bed.id }, { type: 'agent', agent: 'proposer', role: 'ward-nurse' });
     return { id: p.proposal.id };
   }
   if (name.startsWith('ospeli_tasks_')) {
@@ -170,7 +173,7 @@ async function prepare(core, c) {
         }
         case 'due_set': { const kind = kinds.find((k) => k.dueBy); return { code: await openCode(kind), dueBy: new Date(Date.parse(core.now()) + 7 * 864e5).toISOString().slice(0, 10) }; }
         case 'link': { const kind = kinds.find((k) => k.links); return { code: await openCode(kind), otherCode: await openCode(kind) }; }
-        default: return { code: await openCode() };
+        default: return { code: await openCode(kinds.find((k) => k.closeRoles.includes(c.roles[0]))) }; // a code the example's caller may close
       }
     }
     assert.match(c.example.needs, /ospeli_slots_/, `${name}: the needs line names the slot command that finds or makes what is needed`);
