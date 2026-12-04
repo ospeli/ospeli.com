@@ -17,6 +17,7 @@ const main = $('#main');
 let cleanup = null;
 let toastTimer = null;
 let routeToken = 0;
+let shownWhileLoading = false; // the page on screen was drawn before the whole log was in
 
 // A short message over the hospital row of the top bar. `ms`: how long it shows (a brief note after
 // a tap on the walk ribbon shows for less, #182 item 12).
@@ -218,6 +219,12 @@ async function route(ctx) {
   // Render off-screen, then swap in only if no newer navigation started meanwhile, so two
   // quick route changes can never stack two pages in <main>.
   const token = ++routeToken;
+  // While the log is still loading (first open speed), a page that waits for it says so in plain
+  // words after a moment, instead of leaving the last page on screen. Now draws at once without it.
+  const drawnWhileLoading = !!ctx.core.logLoading;
+  const waitLine = drawnWhileLoading && ctx.routed ? setTimeout(() => {
+    if (token === routeToken && ctx.core.logLoading) main.replaceChildren(h('p', { class: 'card log-loading', role: 'status', 'data-test': 'log-loading' }, ctx.logWords || 'Loading older records…'));
+  }, 300) : null;
   const page = document.createElement('div');
   page.className = 'page';
   document.title = `${mod.name} · Ospeli`;
@@ -239,11 +246,13 @@ async function route(ctx) {
       page.innerHTML = '<div class="card notice"><h2>Something went wrong</h2><p>This page could not load. Your data is safe. Try again, or go back to <a href="#/home">Now</a>.</p></div>';
     }
   }
+  clearTimeout(waitLine);
   if (token !== routeToken) {
     if (typeof pageCleanup === 'function') { try { pageCleanup(); } catch { /* ignore */ } }
     return;
   }
   cleanup = pageCleanup;
+  shownWhileLoading = drawnWhileLoading;
   main.replaceChildren(...page.childNodes);
   // Which page is on screen now, and how many have been drawn: for the shell's styles and for tests
   // that must wait for a page to be drawn before they act.
@@ -456,8 +465,13 @@ async function showDataLost(core, { then = null } = {}) {
 // read with performance.getEntriesByType('mark'). Nothing is sent anywhere.
 const mark = (name) => { try { performance.mark(`ospeli:${name}`); } catch { /* no marks here */ } };
 
+// A log bigger than this is read in the background after the first page is drawn: about 1.5 s of
+// reading on a slow phone (first open speed). An example setting, not a standard.
+const BIG_LOG = 10000;
+
 async function boot() {
   mark('files-read');
+  let ctxWords = 'Loading older records…';
   if (ON_SITE_SERVER) return bootOnSite();
   // The first page's own file is asked for now, while storage opens and the example site is made,
   // not after (ospeli/ospeli#153). route() below gets the same file from the browser's module map.
@@ -472,24 +486,50 @@ async function boot() {
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
+  // First open speed (issue "First open under 5 s on a cheap phone"): the first page is drawn
+  // before the whole event log is in. On a first open the example hospital's places are saved, the
+  // page is drawn, and then its events are saved in the background; on a device with a big log the
+  // log is read in the background. The core makes every read of the log wait until it is in
+  // (core.waitForLog), so no number is ever worked out from part of it; the page is drawn again then.
+  let drawn;
+  const firstDraw = new Promise((resolve) => { drawn = resolve; });
+  let logIn = null;
   if (unfinished || emptyStore) {
     main.innerHTML = '<p class="loading">Setting up Example General Hospital (synthetic data)…</p>';
     if (unfinished) await core.reset();
-    await loadSyntheticHospital(core, { end: currentHour() });
-    if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
-    if (marker) {
-      await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
-      await core.setMeta('history-replaced', { at: core.now(), by: 'storage-cleared' });
-      await core.setMeta('data-lost', { at: core.now(), lastSeen: marker.lastSeen });
+    // Only when the first page is Now, which is drawn without the log (any other page waits for the
+    // log, which here would wait for that page). A device whose browser cleared its data says so
+    // first (#166 item 8): it is set up in full before drawing, as before.
+    const early = !marker && parseRoute(location.hash).id === 'home';
+    // Should the first page take long all the same, the events are saved after 8 s regardless.
+    if (early) setTimeout(() => drawn(), 8000);
+    let placesIn;
+    const placesStored = new Promise((resolve) => { placesIn = resolve; });
+    logIn = (async () => {
+      await loadSyntheticHospital(core, { end: currentHour(), beforeEvents: early ? () => { placesIn(); return firstDraw; } : null });
+      if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
+      if (marker) {
+        await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
+        await core.setMeta('history-replaced', { at: core.now(), by: 'storage-cleared' });
+        await core.setMeta('data-lost', { at: core.now(), lastSeen: marker.lastSeen });
+      }
+      await core.setMeta('firstRunDone', true);
+    })();
+    await Promise.race([placesStored, logIn]); // a setup that fails before its places are saved stops here, as before
+    if (!early) await logIn;
+    else {
+      core.waitForLog(logIn);
+      ctxWords = 'Saving the example hospital on this device…';
     }
+  } else {
+    await core.setMeta('firstRunDone', true);
+    if (await core.eventCount() > BIG_LOG) logIn = core.readLogInBackground();
   }
-  mark('site-stored');
-  await core.setMeta('firstRunDone', true);
   if (adapter.kind === 'indexeddb') await writeMarker(core.now());
   const saved = await core.getMeta('role');
   const savedDept = await core.getMeta('department');
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
-    roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null };
+    roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null, logWords: ctxWords };
   // The department is a setting of this device. Like a change of role it goes in the audit trail
   // (who works where is not something that happened to a patient, so it is not in the event log).
   ctx.saveDepartment = async (id, from) => {
@@ -529,7 +569,9 @@ async function boot() {
   };
   if (testHookAllowed()) api.core = core;
   Object.defineProperty(window, 'ospeli', { value: Object.freeze(api), writable: false, configurable: false, enumerable: true });
-  await showSynthetic(core);
+  // While the example hospital is still being saved it is not marked synthetic yet: the badge says
+  // "Checking data…" until it is.
+  if (!core.logLoading) await showSynthetic(core);
   core.onChange(({ kind }) => { if (kind === 'reset' || kind === 'entities') showSynthetic(core); });
   core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') showWaiting(ctx); });
 
@@ -544,12 +586,22 @@ async function boot() {
   window.addEventListener('hashchange', () => route(ctx));
   mark('shell-drawn');
   await route(ctx);
-  document.documentElement.dataset.ready = 'true';
-  mark('ready');
+  mark('first-drawn');
+  drawn(); // a first open's events are saved from here on
   // Navigation v2: a first open asks where the person works, not their job title.
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();
   else if (!ctx.department) openDepartments(ctx);
+  if (logIn) {
+    await logIn; // a setup that fails stops the app with its message, as before
+    mark('site-stored');
+    await showSynthetic(core);
+    // The page drawn before the log was in is drawn again with it (unless a newer one has been since).
+    if (shownWhileLoading) await route(ctx);
+  }
+  // "Ready" (and what tests wait for) still means everything is in and drawn.
+  document.documentElement.dataset.ready = 'true';
+  mark('ready');
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });

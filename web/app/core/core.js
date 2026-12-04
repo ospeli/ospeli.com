@@ -90,6 +90,25 @@ export class Core {
     this.listeners = new Set();
     this.lastEvent = null;
     this.lastAudit = null;
+    this._logIn = null; // see waitForLog
+  }
+
+  // ---- first open speed (issue "First open under 5 s on a cheap phone") ----
+  // A big log takes seconds to read, and the example hospital seconds to save, on a cheap phone.
+  // The app draws its first page without the log and lets this run in the background. Until it is
+  // done, every read of the log, the audit trail or the export waits for it, and a checked append
+  // waits before it reads: no answer is ever worked out from part of the log. `logLoading` lets a
+  // page say "Loading older records…" meanwhile. `promise` never makes a read fail.
+  waitForLog(promise) {
+    const p = Promise.resolve(promise).catch(() => {}).finally(() => { if (this._logIn === p) this._logIn = null; });
+    this._logIn = p;
+    return p;
+  }
+  get logLoading() { return !!this._logIn; }
+  async _logReady() { while (this._logIn) await this._logIn; }
+  // Read the whole event log in the background, in pieces, when the storage can (IndexedDB).
+  readLogInBackground() {
+    return typeof this.db.readInPieces === 'function' ? this.waitForLog(this.db.readInPieces('events')) : null;
   }
 
   static async open({ adapter = new MemoryAdapter(), clock = () => new Date() } = {}) {
@@ -276,13 +295,22 @@ export class Core {
     });
   }
 
-  appendEvents(list, actorRole, note = 'bulk events') {
+  // `pieces` (first open speed): save the events in pieces of that many, one storage write each with
+  // a pause between, so the page answers taps while a big batch is saved. Still one audit entry, once
+  // every piece is in. Not all or nothing then: only for the example hospital's setup, which marks
+  // itself unfinished until done and starts again if a reload stops it (core/generator.js).
+  appendEvents(list, actorRole, note = 'bulk events', { pieces = 0 } = {}) {
     return this._serial(async () => {
       checkActor(actorRole);
-      const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
-        let seq = tail ? tail.seq : 0;
-        return list.map((ev) => this._eventRecord(ev, seq++));
-      });
+      const size = pieces > 0 ? pieces : Math.max(list.length, 1);
+      let recs = [];
+      for (let i = 0; i < list.length || i === 0; i += size) {
+        if (i > 0) await new Promise((resolve) => { setTimeout(resolve, 0); });
+        recs = recs.concat(await this._appendLog('events', 'lastEvent', async (tail) => {
+          let seq = tail ? tail.seq : 0;
+          return list.slice(i, i + size).map((ev) => this._eventRecord(ev, seq++));
+        }));
+      }
       await this._audit(actorRole, 'events.loaded', null, { count: recs.length, note });
       this._emit('events', { count: recs.length });
       return recs.length;
@@ -293,6 +321,8 @@ export class Core {
   // storage, so writes from another tab count). `build(events)` returns the events to append
   // or throws to refuse. If another tab writes in between, it runs again on the fresh log.
   appendChecked(build) {
+    // Waits outside the write queue: the log being saved on a first open is itself a queued write.
+    if (this._logIn) return this._logReady().then(() => this.appendChecked(build));
     return this._serial(async () => {
       const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
         const fresh = await this.db.getAll('events');
@@ -306,6 +336,7 @@ export class Core {
   }
 
   async events({ type, subject, since, until } = {}) {
+    if (this._logIn) await this._logReady(); // only when loading: otherwise the read starts at once, as before
     const all = await this.db.getAll('events');
     const types = type == null ? null : new Set([].concat(type));
     return all.filter((e) => (!types || types.has(e.type))
@@ -314,7 +345,7 @@ export class Core {
       && (until == null || e.at < until));
   }
 
-  eventCount() { return this.db.count('events'); }
+  async eventCount() { if (this._logIn) await this._logReady(); return this.db.count('events'); }
 
   // ---- audit log ----
   record(actorRole, action, target = null, detail = null) {
@@ -377,12 +408,13 @@ export class Core {
     });
   }
 
-  auditLog() { return this.db.getAll('audit'); }
-  async verifyAudit() { return verifyChain(await this.db.getAll('audit')); }
+  async auditLog() { if (this._logIn) await this._logReady(); return this.db.getAll('audit'); }
+  async verifyAudit() { if (this._logIn) await this._logReady(); return verifyChain(await this.db.getAll('audit')); }
   // What the Data page and the server console may say about the trail (issue #79): the self-check
   // result, how many entries it covered, and whether the history on this device was replaced by a
   // reset, a fresh copy or an import. A replaced or empty trail is never shown as a clean state.
   async auditCheck() {
+    if (this._logIn) await this._logReady();
     const log = await this.db.getAll('audit');
     const res = await verifyChain(log);
     return { ...res, entries: log.length, replaced: await this.getMeta('history-replaced', null) };
@@ -404,6 +436,7 @@ export class Core {
 
   // ---- export and import ----
   async exportData() {
+    if (this._logIn) await this._logReady();
     return {
       format: EXPORT_FORMAT,
       version: EXPORT_VERSION,

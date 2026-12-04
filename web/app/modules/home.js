@@ -453,12 +453,41 @@ function decisionsCard(dept, waiting, asOf) {
     h('p', { class: 'needs-asof', 'data-test': 'needs-asof', 'data-asof': asOf }, asOfWords(asOf)));
 }
 
+// First open speed (issue "First open under 5 s on a cheap phone"): while the event log is still
+// being read (or the example hospital saved), Now shows what needs no event: the department, its
+// pages and the counts of wards and beds. Every number worked out from the log (the flow, what
+// needs the person, key numbers, events and audit entries) waits, and the page says so in plain
+// words. The app draws Now again, in full, once the log is in. Nothing here is a partial figure.
+async function renderWhileLoading(el, ctx, { role, dept, mine }) {
+  const [beds, wards] = await Promise.all([ctx.core.listEntities('bed'), ctx.core.listEntities('ward')]);
+  el.append(
+    h('div', { class: 'page-head' },
+      h('div', {},
+        h('p', { class: 'eyebrow' }, 'Now'),
+        h('h1', {}, dept ? dept.name : 'Choose your department'),
+        h('p', { 'data-test': 'now-role' }, `${role.name}. Your role is under Me; every page is under Journey.`))),
+    h('p', { class: 'card log-loading', role: 'status', 'data-test': 'log-loading' },
+      `${ctx.logWords || 'Loading older records…'} The flow, what needs you and the key numbers show when that is done.`),
+    h('h2', { class: 'section', style: 'margin-top:0' }, 'Your pages'),
+    h('div', { class: 'grid', 'data-test': 'role-shortcuts' }, mine.map(card)),
+    h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
+      h('h2', { id: 'dev-h' }, 'On this device'),
+      h('div', { class: 'stats' },
+        h('div', { class: 'stat' }, h('b', {}, wards.length), h('span', {}, 'Wards')),
+        h('div', { class: 'stat' }, h('b', {}, beds.length), h('span', {}, 'Beds')),
+        h('div', { class: 'stat' }, h('b', {}, '…'), h('span', {}, 'Events logged')),
+        h('div', { class: 'stat' }, h('b', {}, '…'), h('span', {}, 'Audit entries')))),
+  );
+  return null;
+}
+
 export async function render(el, ctx) {
   const role = roleById(ctx.role);
   const dept = departmentById(ctx.department);
   // The department's pages first, then the role's own; each page once, built pages only.
   const builtPages = (ids) => ids.map(moduleById).filter((m) => m && m.load);
   const mine = dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role);
+  if (ctx.core.logLoading) return renderWhileLoading(el, ctx, { role, dept, mine });
   // KPIs this role owns first, then the rest.
   const kpiIds = [...KPIS.filter((k) => k.owner === ctx.role), ...KPIS.filter((k) => k.owner !== ctx.role)].map((k) => k.id);
   const synthetic = (await ctx.core.getMeta('synthetic', null)) === true;

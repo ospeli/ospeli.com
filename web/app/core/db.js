@@ -137,7 +137,12 @@ const req = (r) => new Promise((resolve, reject) => {
 });
 
 export class IDBAdapter {
-  constructor(db) { this.kind = 'indexeddb'; this.db = db; this._kept = new Map(); this.reads = { kept: 0, storage: 0 }; }
+  constructor(db) {
+    this.kind = 'indexeddb'; this.db = db; this._kept = new Map(); this.reads = { kept: 0, storage: 0 };
+    // First open speed: a whole-store read running in pieces (readInPieces), by store, and a count
+    // that goes up whenever stored records may have been replaced, so such a read is not kept.
+    this._reading = new Map(); this._gen = 0;
+  }
   static open(name = 'ospeli', idb = globalThis.indexedDB) {
     return new Promise((resolve, reject) => {
       if (!idb) { reject(new Error('IndexedDB not available')); return; }
@@ -165,9 +170,66 @@ export class IDBAdapter {
     });
   }
   // Forget what is kept: the next read comes from storage. The core calls this when another tab says it wrote.
-  dropKept(store) { if (store) this._kept.delete(store); else this._kept.clear(); }
+  dropKept(store) { this._gen += 1; if (store) this._kept.delete(store); else this._kept.clear(); }
   async get(store, key) { return req(this._tx(store, 'readonly').get(key)); }
-  getAll(store) {
+  // While a read in pieces is running, a whole read waits for it (and then finds it kept) rather
+  // than reading the whole store a second time beside it.
+  async getAll(store) {
+    if (this._reading.has(store)) await this._reading.get(store);
+    return this._getAll(store);
+  }
+  // First open speed (issue "First open under 5 s on a cheap phone"): read a kept store in pieces of
+  // `size` records, each in its own short transaction, so a write (a setting, an event) is never
+  // held up behind one long read, and the page answers taps between pieces. One last transaction
+  // reads the mark, the count, the last key and anything added after the pieces. The pieces become
+  // the kept answer only if, with what was added, they are exactly as many as the count and end on
+  // the last key, and nothing on this device replaced or cleared the store meanwhile (or heard that
+  // another tab wrote: dropKept). Otherwise nothing is kept and the next read comes from storage in
+  // one go, as before. The logs only ever grow at the end, so these checks are enough. Never fails.
+  readInPieces(store, size = 4000) {
+    if (!KEPT_STORES.includes(store)) return Promise.resolve();
+    if (this._reading.has(store)) return this._reading.get(store);
+    const k = KEYS[store];
+    const gen = this._gen;
+    const piece = (after) => new Promise((resolve, reject) => {
+      const tx = this.db.transaction(store, 'readonly');
+      const r = tx.objectStore(store).getAll(after == null ? null : IDBKeyRange.lowerBound(after, true), size);
+      r.onsuccess = () => resolve(r.result);
+      tx.onabort = () => reject(tx.error || new Error('read failed'));
+    });
+    const end = (after) => new Promise((resolve, reject) => {
+      const tx = this.db.transaction([store, 'meta'], 'readonly');
+      const os = tx.objectStore(store);
+      const out = {};
+      tx.objectStore('meta').get(revId(store)).onsuccess = (e) => { out.rev = e.target.result?.value ?? null; };
+      os.count().onsuccess = (e) => { out.count = e.target.result; };
+      os.openKeyCursor(null, 'prev').onsuccess = (e) => { out.lastKey = e.target.result ? e.target.result.key : null; };
+      os.getAll(after == null ? null : IDBKeyRange.lowerBound(after, true)).onsuccess = (e) => { out.added = e.target.result; };
+      tx.oncomplete = () => resolve(out);
+      tx.onabort = () => reject(tx.error || new Error('read failed'));
+    });
+    const run = (async () => {
+      let records = []; let after = null;
+      for (;;) {
+        const got = await piece(after);
+        got.forEach(deepFreeze);
+        records = records.concat(got);
+        if (got.length < size) break;
+        after = got[got.length - 1][k];
+      }
+      if (records.length) after = records[records.length - 1][k];
+      const last = await end(after);
+      last.added.forEach(deepFreeze);
+      records = records.concat(last.added);
+      const lastKey = records.length ? records[records.length - 1][k] : null;
+      if (gen !== this._gen || last.rev === null || records.length !== last.count || lastKey !== last.lastKey) return;
+      this._kept.set(store, { rev: last.rev, records, lastKey });
+      this.reads.storage += 1;
+    })().catch(() => {}).finally(() => { this._reading.delete(store); });
+    this._reading.set(store, run);
+    return run;
+  }
+  _getAll(store) {
     if (!KEPT_STORES.includes(store)) return req(this._tx(store, 'readonly').getAll());
     return new Promise((resolve, reject) => {
       const tx = this.db.transaction([store, 'meta'], 'readonly');
@@ -270,12 +332,14 @@ export class IDBAdapter {
   }
   async clear(store) {
     if (!KEPT_STORES.includes(store)) { await req(this._tx(store, 'readwrite').clear()); return; }
+    this._gen += 1;
     await this._write(store, (os) => { os.clear(); }, () => []);
   }
   async count(store) { return req(this._tx(store, 'readonly').count()); }
   // One transaction over the replaced stores and meta: a failure anywhere aborts it and the old
   // data stays. The kept answers of the replaced stores are dropped; their marks are renewed.
   replaceAll(sets, meta = []) {
+    this._gen += 1; // a read in pieces running now is not kept
     return new Promise((resolve, reject) => {
       const stores = Object.keys(sets);
       const tx = this.db.transaction([...new Set([...stores, 'meta'])], 'readwrite');

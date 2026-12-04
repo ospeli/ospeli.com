@@ -323,7 +323,9 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
 }
 
 // Load the synthetic hospital into a (normally empty) core.
-export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true } = {}) {
+// `beforeEvents`: awaited once the places are stored and before the events are (first open speed:
+// the app draws its first page there, then the events are saved in the background).
+export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true, beforeEvents = null } = {}) {
   const { entities, events, meta } = generateHospital({ seed, end, days, modules });
   try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
   // Mark setup as unfinished until every event is stored, so a reload mid-way is detected
@@ -331,7 +333,8 @@ export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, da
   await core.setMeta('setup', 'started');
   await core.putEntities(entities, 'system', `${HOSPITAL_NAME}, seed ${seed}`);
   try { performance.mark('ospeli:entities-stored'); } catch { /* no marks here */ }
-  await core.appendEvents(events, 'system', `${days} days of synthetic events, seed ${seed}`);
+  if (beforeEvents) await beforeEvents();
+  await core.appendEvents(events, 'system', `${days} days of synthetic events, seed ${seed}`, { pieces: 2000 });
   await core.setMeta('synthetic', true);
   await core.setMeta('generator', meta);
   await core.setMeta('setup', 'done');

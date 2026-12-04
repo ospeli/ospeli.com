@@ -255,6 +255,7 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 main { padding: 20px max(16px, env(safe-area-inset-right)) calc(var(--dock) + var(--ribbon) + 24px) max(16px, env(safe-area-inset-left)); max-width: 1120px; width: 100%; min-width: 0; }
 main:focus { outline: none; }
 .loading { color: var(--ink-soft); }
+.log-loading { color: var(--ink-soft); }
 
 /* Wide screens: the dock is a left rail with the same five places; the top bar is one row. */
 @media (min-width: 900px) {
