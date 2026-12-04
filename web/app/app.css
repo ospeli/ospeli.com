@@ -425,6 +425,8 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .proposal-item { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
 .proposal-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .proposal-actions select { min-height: 44px; font: inherit; font-size: .9rem; max-width: 100%; }
+.proposal-why { margin: 4px 0 0; font-size: .9375rem; overflow-wrap: anywhere; }
+.proposal-from { margin: 2px 0 0; }
 .audit-check { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .audit-note { margin: 0; font-size: .95rem; color: var(--ink-soft); }
 .audit-what { margin-bottom: 12px; }
