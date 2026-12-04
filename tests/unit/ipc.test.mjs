@@ -195,7 +195,7 @@ test('isolation rooms: a state with time in state, never who; closed needs a pic
   await assert.rejects(run('ospeli_ipc_room_set', { roomId: 'iso-a1-1', state: 'closed' }, 'ward-nurse'), code('invalid-input'), 'closed needs a reason');
   await assert.rejects(run('ospeli_ipc_room_set', { roomId: 'iso-a1-1', state: 'free', reason: 'Repair work' }, 'ward-nurse'), code('invalid-input'), 'a reason only with closed');
   await assert.rejects(run('ospeli_ipc_room_set', { roomId: 'iso-a1-1', state: 'free', expectedState: 'cleaning' }, 'ward-nurse'), code('conflict'), 'someone changed it since');
-  await assert.rejects(run('ospeli_ipc_room_set', { roomId: 'iso-zz-9', state: 'free' }, 'ward-nurse'), code('not-found'));
+  await assert.rejects(run('ospeli_ipc_room_set', { roomId: 'iso-zz-9', state: 'free' }, 'ward-nurse'), code('invalid-input'), 'rooms are a pick list');
   await assert.rejects(run('ospeli_ipc_room_set', { roomId: 'iso-a1-1', state: 'free', patientCode: 'P1' }, 'ward-nurse'), code('invalid-input'));
   await assert.rejects(run('ospeli_ipc_room_set', { roomId: 'iso-a1-1', state: 'free' }, 'porter'), code('forbidden'));
   await run('ospeli_ipc_room_set', { roomId: 'iso-ed-1', state: 'closed', reason: 'Ventilation fault' }, 'ae-nic');
@@ -205,7 +205,7 @@ test('isolation rooms: a state with time in state, never who; closed needs a pic
   assert.deepEqual([r.state, r.stateWord, r.minutesInState], ['in-use', 'In use', 30]);
   assert.equal(b.rooms.find((x) => x.id === 'iso-ed-1').reason, 'Ventilation fault');
   assert.deepEqual([b.availability.numerator, b.availability.denominator, b.availability.closed], [0, 1, 1]);
-  for (const k of Object.keys(r)) assert.doesNotMatch(k, /patient|name$|who|infection|diagnos/i, `room field ${k}`);
+  for (const k of Object.keys(r)) assert.doesNotMatch(k, /patient|person|staff|who|infection|diagnos|occupant/i, `room field ${k}`);
 });
 
 test('a round taken back: people only, with a picked reason, once, within 7 days; it leaves every measure', async () => {
@@ -282,7 +282,7 @@ test('follow-up actions from an audit round use the shared action object: owner 
   const res = await run('ospeli_ipc_results', {}, 'ipc-lead');
   const row = res.rounds.find((x) => x.id === roundId);
   assert.deepEqual([row.actions.total, row.actions.open, row.actions.done], [1, 0, 1]);
-  const list = await run('ospeli_actions_list', { sourceKind: 'audit', sourceId: roundId }, 'ipc-nurse');
+  const list = await run('ospeli_actions_list', { sourceKind: 'audit', sourceId: roundId, status: 'all' }, 'ipc-nurse');
   assert.equal(list.total, 1);
 });
 

@@ -23,14 +23,14 @@ MONTHS = ["Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027", "Mar 2027"]
 # Status in words on every card and page (issue #43):
 #   Built   = runs on the shared core in the app today (beds, engineering work orders, process maps;
 #             first versions of cleaning and transport, stores and supplies, patient feedback, facilities,
-#             transfers and vehicles, outpatient clinics, diagnostics, pharmacy operations).
+#             transfers and vehicles, outpatient clinics, diagnostics, pharmacy operations, infection prevention).
 #   Preview = a clickable demo on fictional data; not yet built on the core.
 #   Planned = designed, nothing to click yet.
-BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6"]
+BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "C3"]
 # Founder, 2 Dec 2026: a first version in the app that has not yet passed its Critic and Expert panel
 # verdicts (docs/MODULE-STATUS.md "awaiting review") is labelled "In review" in public, not "Built".
 # Move an id out of IN_REVIEW when MODULE-STATUS records its "built" verdict.
-IN_REVIEW = ["B3", "B4", "E4", "B2", "B5"]
+IN_REVIEW = ["B3", "B4", "E4", "B2", "B5", "C3"]
 # Areas with something to click today.
 # Issue #45: an area page lists assistant commands only when the area is Built, and the list is
 # read from the app's own registry (web/app/api/commands.json), so the page and the app cannot
@@ -47,6 +47,7 @@ COMMAND_PREFIXES = {
     "A1": ["ospeli_clinics_", "ospeli_slots_", "ospeli_codes_"],
     "A5": ["ospeli_diagnostics_"],
     "A6": ["ospeli_pharmacy_"],
+    "C3": ["ospeli_ipc_", "ospeli_actions_"],
 }
 COMMANDS = ROOT / "app" / "api" / "commands.json"
 
@@ -108,7 +109,7 @@ LIVE = {
     "E4": ("Open the app (patient feedback)", "../../app/#/feedback"),
     "D3": ("Open the IT and digital preview", "../../demo/it-digital/"),
     "D1": ("Open the finance preview", "../../demo/finance/"),
-    "C3": ("Open the infection prevention preview", "../../demo/infection-prevention/"),
+    "C3": ("Open the app (infection prevention)", "../../app/#/ipc"),
     "C4": ("Open the governance preview", "../../demo/governance/"),
     "A8": ("Open the critical care preview", "../../demo/critical-care/"),
     "E2": ("Open the community care preview", "../../demo/community/"),

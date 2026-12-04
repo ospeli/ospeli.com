@@ -1,1 +1,73 @@
-.mod-ipc { display: block; }
+/* Infection prevention operations. Every rule starts with .mod-ipc. Shell colours only (brand kit v3.1).
+   Phone first for the ward nurse: text 15 px or more, every control at least 44 px tall, the two
+   tally buttons large and side by side (Done in sea, Missed in coral outline), and Save full width. */
+.mod-ipc.ipc { font-size: 1rem; }
+.mod-ipc .meta, .mod-ipc .btn-small, .mod-ipc .ipc-hint { font-size: .9375rem; }
+.mod-ipc .page-head { margin-bottom: 8px; }
+.mod-ipc .ipc-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.mod-ipc .ipc-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
+  background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
+.mod-ipc .ipc-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-ipc .ipc-hint { color: var(--ink-soft); margin: 0 0 8px; overflow-wrap: anywhere; }
+.mod-ipc .ipc-label { font-weight: 800; margin: 10px 0 4px; display: block; }
+.mod-ipc .ipc-input { display: block; width: 100%; max-width: 520px; min-height: 48px; font: inherit; font-size: 1rem; padding: 8px 10px; border: 1.5px solid var(--line-strong);
+  border-radius: 10px; background: var(--surface); color: var(--ink); box-sizing: border-box; }
+.mod-ipc .ipc-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.mod-ipc .ipc-choices .btn { min-height: 44px; }
+.mod-ipc .btn.is-on { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-ipc .ipc-kind .btn { flex: 1 1 140px; min-height: 52px; font-size: 1.0625rem; }
+.mod-ipc .ipc-line { font-weight: 700; margin: 6px 0; overflow-wrap: anywhere; }
+.mod-ipc .ipc-empty { font-size: 1.0625rem; font-weight: 700; }
+.mod-ipc .ipc-note { border-left: 4px solid var(--seafoam); padding-left: 10px; max-width: 760px; margin-top: 12px; }
+.mod-ipc .ipc-offline { border-left-color: var(--coral); font-weight: 800; }
+.mod-ipc .ipc-ask { border-left-color: var(--mango); background: var(--mango-tint); font-weight: 700; }
+.mod-ipc .card h2 { font-size: 1.2rem; margin: 0 0 6px; }
+.mod-ipc .ipc-h2 { font-size: 1.2rem; margin: 18px 0 8px; }
+
+/* the tally */
+.mod-ipc .ipc-tally { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 520px; margin: 6px 0; }
+.mod-ipc .ipc-big { min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 1.125rem; font-weight: 800; touch-action: manipulation; }
+.mod-ipc .ipc-big b { font-size: 2rem; line-height: 1; }
+.mod-ipc .ipc-done { background: var(--sea); border-color: var(--sea); color: var(--surface); }
+.mod-ipc .ipc-missed { background: var(--surface); border: 2.5px solid var(--coral); color: var(--navy); }
+.mod-ipc .ipc-save { display: block; width: 100%; max-width: 520px; min-height: 56px; margin: 12px 0 4px; font-size: 1.0625rem; }
+.mod-ipc .ipc-save:disabled { background: var(--surface); color: var(--ink-soft); border: 1.5px dashed var(--line-strong); opacity: 1; }
+
+/* environment items */
+.mod-ipc .ipc-items, .mod-ipc .ipc-rows, .mod-ipc .ipc-sugg { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-width: 760px; }
+.mod-ipc .ipc-item { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.mod-ipc .ipc-item p { margin: 0 0 4px; font-weight: 700; overflow-wrap: anywhere; }
+.mod-ipc .ipc-res.res-met.is-on { background: var(--sea); border-color: var(--sea); }
+.mod-ipc .ipc-res.res-not-met.is-on { background: var(--coral); border-color: var(--coral); color: var(--navy); }
+
+/* the saved round */
+.mod-ipc .ipc-saved { border-left: 6px solid var(--sea); max-width: 760px; }
+.mod-ipc .ipc-score { font-size: 1.35rem; font-weight: 800; margin: 0 0 8px; }
+.mod-ipc .ipc-more summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--sea-ink); }
+
+/* rooms, rounds and actions */
+.mod-ipc .ipc-room, .mod-ipc .ipc-round, .mod-ipc .ipc-act { display: flex; justify-content: space-between; align-items: center; gap: 6px 12px; flex-wrap: wrap; background: var(--surface);
+  border: 1px solid var(--line); border-left: 6px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.mod-ipc .ipc-room.st-free { border-left-color: var(--sea); background: var(--wash); }
+.mod-ipc .ipc-room.st-in-use { border-left-color: var(--navy); }
+.mod-ipc .ipc-room.st-cleaning { border-left-color: var(--mango); }
+.mod-ipc .ipc-room.st-closed { border-left-color: var(--coral); background: var(--sand); }
+.mod-ipc .ipc-act.is-overdue { border-left-color: var(--coral); }
+.mod-ipc .ipc-act.st-done, .mod-ipc .ipc-round.is-voided { background: var(--sand); }
+.mod-ipc .ipc-room-text { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; }
+.mod-ipc .ipc-room-text p { margin: 0; overflow-wrap: anywhere; }
+.mod-ipc .ipc-st { font-weight: 800; }
+
+/* the manager view */
+.mod-ipc .ipc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.mod-ipc .ipc-kpi p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.mod-ipc .ipc-kpi-name { font-weight: 800; }
+.mod-ipc .ipc-kpi-value { font-size: 1.8rem; font-weight: 800; }
+.mod-ipc .ipc-guide { max-width: 960px; }
+.mod-ipc .ipc-table-wrap { overflow-x: auto; max-width: 100%; }
+.mod-ipc .ipc-table { border-collapse: collapse; width: 100%; max-width: 960px; background: var(--surface); }
+.mod-ipc .ipc-table th, .mod-ipc .ipc-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: .9375rem; }
+@media (max-width: 480px) {
+  .mod-ipc .ipc-tabs { margin-bottom: 8px; }
+  .mod-ipc .ipc-big { min-height: 88px; }
+}
