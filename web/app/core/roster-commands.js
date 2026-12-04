@@ -203,7 +203,7 @@ export function rosterCommands(packs = []) {
       const team = teamOf(s.team);
       may(team.recordRoles, role, 'record a late change', team);
       if (s.state !== 'recorded') throw conflict('This shift is not recorded yet. Record who is there first (ospeli_rosters_record).', { state: s.state });
-      if (!s.now[input.staffRole]) throw invalid(`This shift needs: ${s.roles.map((r) => r.staffRole).join(', ')}.`);
+      if (!Object.hasOwn(s.now, input.staffRole)) throw invalid(`This shift needs: ${s.roles.map((r) => r.staffRole).join(', ')}.`);
       if (input.change === 0) throw invalid('change is a number up (1) or down (-1), never 0.');
       const dir = input.change > 0 ? 'up' : 'down';
       if (!LATE_REASONS[dir].includes(input.reason)) throw invalid(`A count ${dir} has one of these reasons: ${LATE_REASONS[dir].join(', ')}.`, { reasons: LATE_REASONS[dir] });

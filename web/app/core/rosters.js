@@ -228,7 +228,7 @@ export function deriveRosters(events, { packs = [], catalogue = null } = {}) {
         let ok = d.roles.length === s.roles.length;
         for (const r of ok ? d.roles : []) {
           const c = coverOf(r);
-          if (!c || !s.roles.some((x) => x.staffRole === r.staffRole) || counts[r.staffRole]) { ok = false; break; }
+          if (!c || !s.roles.some((x) => x.staffRole === r.staffRole) || Object.hasOwn(counts, r.staffRole)) { ok = false; break; }
           counts[r.staffRole] = c;
         }
         if (!ok) break;
@@ -237,7 +237,8 @@ export function deriveRosters(events, { packs = [], catalogue = null } = {}) {
       }
       case 'roster.late-change': {
         const s = shifts.get(e.subject);
-        if (!s || s.state !== 'recorded' || !s.now[d.staffRole] || !COVER_KEYS.includes(d.cover)) break;
+        // Own keys only: a staff role named like a built-in key (constructor, toString) is not on the shift.
+        if (!s || s.state !== 'recorded' || typeof d.staffRole !== 'string' || !Object.hasOwn(s.now, d.staffRole) || !COVER_KEYS.includes(d.cover)) break;
         if (!Number.isInteger(d.change) || d.change === 0 || Math.abs(d.change) > MAX_COUNT || !ALL_LATE_REASONS.includes(d.reason)) break;
         const next = s.now[d.staffRole][d.cover] + d.change;
         if (next < 0 || next > MAX_COUNT) break;
@@ -266,7 +267,7 @@ export const samePattern = (d, { team, placeId, start, end }) => [...d.patterns.
 export function staffingOf(shift, which = 'now') {
   const counts = shift[which];
   return shift.roles.map((r) => {
-    const c = counts?.[r.staffRole] || null;
+    const c = counts && Object.hasOwn(counts, r.staffRole) ? counts[r.staffRole] : null;
     const filled = c ? sumCover(c) : null;
     return { staffRole: r.staffRole, needed: r.needed, filled, notCovered: c ? Math.max(0, r.needed - filled) : null, ...(c || Object.fromEntries(COVER_KEYS.map((k) => [k, null]))) };
   });

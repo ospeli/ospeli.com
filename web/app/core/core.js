@@ -15,18 +15,23 @@ export const EXPORT_FORMAT = 'ospeli-export';
 const IDENTIFIER_KEY = /(name|surname|nhs|mrn|dob|birth|address|postcode|zip|phone|mobile|email|staff|employee|ssn|passport|nationalid|insurance|medicare)/;
 const ENTITY_OWN_KEYS = new Set(['id', 'type', 'name', 'parentId', 'version', 'updatedAt']);
 
+// The shared roster object (core/rosters.js) writes these keys at any depth of a roster.* event's
+// data: a staff role id and a count of the staff pool, never a person. They are exact names, so
+// staffName or staffId in the same event is still refused (adversarial pass, swarm 4 Dec).
+const ROSTER_OWN_KEYS = new Set(['staffRole', 'staffPool']);
+
 export function findIdentifierFields(data) {
   const hits = [];
-  const walk = (v, path, ownKeys = null) => {
+  const walk = (v, path, ownKeys = null, deepKeys = null) => {
     if (hits.length >= 10 || v == null || typeof v !== 'object') return;
     for (const [k, val] of Object.entries(v)) {
       const norm = k.toLowerCase().replace(/[^a-z]/g, '');
-      if (!(ownKeys && ownKeys.has(k)) && IDENTIFIER_KEY.test(norm)) hits.push(`${path}.${k}`);
-      walk(val, `${path}.${k}`);
+      if (!(ownKeys && ownKeys.has(k)) && !(deepKeys && deepKeys.has(k)) && IDENTIFIER_KEY.test(norm)) hits.push(`${path}.${k}`);
+      walk(val, `${path}.${k}`, null, deepKeys);
     }
   };
   (data.entities || []).forEach((e, i) => walk(e, `entities[${i}]`, ENTITY_OWN_KEYS));
-  (data.events || []).forEach((e, i) => walk(e?.data, `events[${i}].data`));
+  (data.events || []).forEach((e, i) => walk(e?.data, `events[${i}].data`, null, typeof e?.type === 'string' && e.type.startsWith('roster.') ? ROSTER_OWN_KEYS : null));
   return hits;
 }
 // The values are read too (issue #19): a neutral key such as note, title, label or an entity's
