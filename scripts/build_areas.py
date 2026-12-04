@@ -23,14 +23,14 @@ MONTHS = ["Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027", "Mar 2027"]
 # Status in words on every card and page (issue #43):
 #   Built   = runs on the shared core in the app today (beds, engineering work orders, process maps;
 #             first versions of cleaning and transport, stores and supplies, patient feedback, facilities,
-#             transfers and vehicles, outpatient clinics, diagnostics, pharmacy operations).
+#             transfers and vehicles, outpatient clinics, diagnostics, pharmacy operations, the playbooks' monthly report).
 #   Preview = a clickable demo on fictional data; not yet built on the core.
 #   Planned = designed, nothing to click yet.
-BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6"]
+BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "X2"]
 # Founder, 2 Dec 2026: a first version in the app that has not yet passed its Critic and Expert panel
 # verdicts (docs/MODULE-STATUS.md "awaiting review") is labelled "In review" in public, not "Built".
 # Move an id out of IN_REVIEW when MODULE-STATUS records its "built" verdict.
-IN_REVIEW = ["B3", "B4", "E4", "B2", "B5"]
+IN_REVIEW = ["B3", "B4", "E4", "B2", "B5", "X2"]
 # Areas with something to click today.
 # Issue #45: an area page lists assistant commands only when the area is Built, and the list is
 # read from the app's own registry (web/app/api/commands.json), so the page and the app cannot
@@ -47,6 +47,7 @@ COMMAND_PREFIXES = {
     "A1": ["ospeli_clinics_", "ospeli_slots_", "ospeli_codes_"],
     "A5": ["ospeli_diagnostics_"],
     "A6": ["ospeli_pharmacy_"],
+    "X2": ["ospeli_playbooks_", "ospeli_actions_"],
 }
 COMMANDS = ROOT / "app" / "api" / "commands.json"
 
@@ -94,7 +95,7 @@ LIVE = {
     "B3": ("Open the app (cleaning and transport)", "../../app/#/support"),
     "C2": ("Open the incidents and actions preview", "../../demo/actions/"),
     "B4": ("Open the app (stores and supplies)", "../../app/#/stores"),
-    "X2": ("Open the daily operations report preview", "../../demo/daily-report/"),
+    "X2": ("Open the app (monthly report)", "../../app/#/playbooks"),
     "D4": ("Open the daily operations report preview", "../../demo/daily-report/"),
     "A4": ("Open the operating rooms preview", "../../demo/theatres/"),
     "A1": ("Open the app (outpatient clinics)", "../../app/#/clinics"),
@@ -339,7 +340,7 @@ def index_page(areas):
     if "Planned" in words:
         legend += ' · <span class="st">Planned</span> designed, nothing to try yet'
     body = f"""<h1 style="margin-top:28px">Every area of the operation</h1>
-<p class="lead">In the app today: the bed board, engineering work orders, process maps, outpatient clinics, diagnostics and pharmacy operations, and the KPI library, with first versions of cleaning and transport, stores and supplies, patient feedback, the facilities utilities log and transfers and vehicles in review, all on one core. Designed on the same core: {more} more areas, each with a preview. Each area page shows who uses it, what it records, how it is measured and what it deliberately does not do.</p>
+<p class="lead">In the app today: the bed board, engineering work orders, process maps, outpatient clinics, diagnostics and pharmacy operations, and the KPI library, with first versions of cleaning and transport, stores and supplies, patient feedback, the facilities utilities log and transfers and vehicles and the playbooks monthly report in review, all on one core. Designed on the same core: {more} more areas, each with a preview. Each area page shows who uses it, what it records, how it is measured and what it deliberately does not do.</p>
 <p class="legend">{legend}</p>
 <div class="groups">{''.join(groups)}</div>"""
     return page("Every area · Ospeli", "What is in the app today and what is in preview across hospital operations, from beds and operating rooms to facilities, stores, staffing, quality and preparedness.", 1, body)

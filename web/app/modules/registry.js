@@ -15,7 +15,7 @@ export const MODULES = [
   { id: 'incidents', name: 'Incidents and actions', week: 3, summary: 'Report, triage and track actions.', soon: 'Report an incident, triage it, and track actions with owners and due dates.' },
   { id: 'sops', name: 'SOP library', week: 3, summary: 'Procedures with review dates.', soon: 'Standard operating procedures with versions, owners, review dates and staff acknowledgement.' },
   { id: 'knowledge', name: 'Knowledge', week: 4, summary: 'What works, with sources.', soon: 'Search operational evidence offline. Every card shows its source, setting and who reviewed it.' },
-  { id: 'playbooks', name: 'Playbooks', week: 4, summary: 'Daily flow report and bottleneck finder.', soon: 'A printable daily flow report and a bottleneck finder that shows the longest waits between steps.' },
+  { id: 'playbooks', name: 'Playbooks', week: 4, summary: 'The one-page monthly report for a department: the longest wait, patients seen and who left unseen, and one action.', commands: ['ospeli_playbooks_', 'ospeli_actions_'], load: () => import('./playbooks/view.js') },
   { id: 'feedback', name: 'Patient feedback', summary: 'Complaints, compliments and feedback cards, with replies and themes.', commands: ['ospeli_experience_'], load: () => import('./feedback/view.js') },
   { id: 'support', name: 'Cleaning and transport', summary: 'Cleans, moves and deliveries as tracked tasks, plus linen counts and meal counts by ward.', commands: ['ospeli_support_', 'ospeli_tasks_'], load: () => import('./support/view.js') },
   { id: 'stores', name: 'Stores and supplies', summary: 'Count ward stock, raise and issue requests, track orders and stock-outs.', commands: ['ospeli_stores_', 'ospeli_stock_'], load: () => import('./stores/view.js') },

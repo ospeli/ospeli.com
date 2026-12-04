@@ -1,0 +1,63 @@
+/* Playbooks (X2): the one-page monthly report. Shell colour tokens only (brand kit v3.1); every rule
+   starts with .mod-playbooks. Phone: text 15 px or more, targets 44 px or more. Print: one page,
+   A4 and Letter (the app prints the sheet alone; see printSheet in view.js). */
+.mod-playbooks { display: grid; gap: 12px; min-width: 0; }
+.mod-playbooks > * { min-width: 0; margin: 0; }
+.mod-playbooks .pb-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.mod-playbooks .pb-field { display: grid; gap: 4px; flex: 1 1 180px; min-width: 0; }
+.mod-playbooks .pb-field label { font-weight: 800; font-size: 1rem; color: var(--ink); }
+.mod-playbooks select, .mod-playbooks input[type="text"], .mod-playbooks input[type="date"] {
+  font: inherit; font-size: 1rem; min-height: 48px; width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 10px;
+  border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.mod-playbooks .btn { min-height: 48px; font-size: 1rem; }
+.mod-playbooks .pb-sheet { display: grid; gap: 10px; }
+.mod-playbooks .pb-sheet h2 { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.mod-playbooks .pb-meta, .mod-playbooks .pb-help, .mod-playbooks .pb-why, .mod-playbooks .pb-rest, .mod-playbooks .pb-notfor { margin: 0; font-size: .9375rem; color: var(--ink-soft); }
+.mod-playbooks .pb-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.mod-playbooks .pb-fig { border: 1.5px solid var(--line); border-left: 6px solid var(--sea); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; background: var(--surface); }
+.mod-playbooks .pb-fig[data-test="fig-longest-wait"] { border-left-color: var(--mango); }
+.mod-playbooks .pb-fig h3 { margin: 0; font-size: 1rem; }
+.mod-playbooks .pb-value { margin: 0; font-size: 1rem; }
+.mod-playbooks .pb-value b { font-size: 1.75rem; color: var(--navy); }
+.mod-playbooks .pb-where, .mod-playbooks .pb-change { margin: 0; font-size: .9375rem; overflow-wrap: anywhere; }
+.mod-playbooks .pb-change { color: var(--ink-soft); }
+.mod-playbooks .pb-h { margin: 6px 0 0; font-size: 1.0625rem; }
+.mod-playbooks .pb-actions { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 1rem; }
+.mod-playbooks .pb-actions li { overflow-wrap: anywhere; }
+.mod-playbooks .pb-none { margin: 0; font-size: 1rem; }
+.mod-playbooks .pb-defs summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; font-size: 1rem; cursor: pointer; color: var(--sea-ink); }
+.mod-playbooks .pb-defs dl { margin: 4px 0; display: grid; gap: 2px; }
+.mod-playbooks .pb-defs dt { font-weight: 800; font-size: .9375rem; margin-top: 6px; }
+.mod-playbooks .pb-defs dd { margin: 0; font-size: .9375rem; overflow-wrap: anywhere; }
+.mod-playbooks .pb-work { display: grid; gap: 12px; grid-template-columns: 1fr; }
+.mod-playbooks .pb-form, .mod-playbooks .pb-guide { display: grid; gap: 10px; }
+.mod-playbooks .pb-form h2, .mod-playbooks .pb-guide h2 { margin: 0; font-size: 1.125rem; }
+.mod-playbooks .pb-guide p { margin: 0; font-size: 1rem; }
+.mod-playbooks .pb-guide .pb-why, .mod-playbooks .pb-guide .pb-help { font-size: .9375rem; }
+.mod-playbooks .pb-sugg { border-left: 4px solid var(--seafoam); padding-left: 10px; display: grid; gap: 6px; }
+.mod-playbooks .pb-sugg .btn, .mod-playbooks .pb-guide > .btn, .mod-playbooks .pb-save { justify-self: start; }
+.mod-playbooks .pb-ask { display: grid; gap: 8px; }
+.mod-playbooks .pb-ask p { margin: 0; font-size: 1rem; }
+.mod-playbooks .pb-who-can { font-size: 1rem; }
+@media (min-width: 1024px) {
+  .mod-playbooks .pb-work { grid-template-columns: 3fr 2fr; align-items: start; }
+  .mod-playbooks .pb-figs { grid-template-columns: repeat(4, 1fr); }
+}
+@media print {
+  .mod-playbooks .pb-noprint { display: none !important; }
+  .mod-playbooks.pb-print { display: block; font-size: 9.5pt; line-height: 1.3; color: #000; }
+  .mod-playbooks.pb-print .pb-sheet { border: 0; box-shadow: none; padding: 0; gap: 5pt; background: #fff; }
+  .mod-playbooks.pb-print .pb-sheet h2 { font-size: 14pt; }
+  .mod-playbooks.pb-print .pb-figs { grid-template-columns: repeat(4, 1fr); gap: 4pt; }
+  .mod-playbooks.pb-print .pb-fig { border: 1pt solid #555; border-left-width: 4pt; padding: 4pt 6pt; break-inside: avoid; gap: 2pt; }
+  .mod-playbooks.pb-print .pb-fig h3, .mod-playbooks.pb-print .pb-h { font-size: 10pt; }
+  .mod-playbooks.pb-print .pb-value, .mod-playbooks.pb-print .pb-where, .mod-playbooks.pb-print .pb-change, .mod-playbooks.pb-print .pb-actions, .mod-playbooks.pb-print .pb-none { font-size: 9pt; }
+  .mod-playbooks.pb-print .pb-value b { font-size: 15pt; }
+  .mod-playbooks.pb-print .pb-defs summary { min-height: 0; font-size: 10pt; color: #000; list-style: none; }
+  .mod-playbooks.pb-print .pb-defs summary::-webkit-details-marker { display: none; }
+  .mod-playbooks.pb-print .pb-defs::details-content { content-visibility: visible; display: block; }
+  .mod-playbooks.pb-print .pb-defs dl { display: block; columns: 2; column-gap: 12pt; }
+  .mod-playbooks.pb-print .pb-defs dd { break-inside: avoid; }
+  .mod-playbooks.pb-print .pb-defs dt { margin-top: 3pt; }
+  .mod-playbooks.pb-print .pb-defs dt, .mod-playbooks.pb-print .pb-defs dd, .mod-playbooks.pb-print .pb-meta, .mod-playbooks.pb-print .pb-rest, .mod-playbooks.pb-print .pb-notfor { font-size: 8pt; color: #000; }
+}
