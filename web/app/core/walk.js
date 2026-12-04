@@ -230,8 +230,10 @@ export function walkAllDone(walk) {
   const last = walk.steps[walk.steps.length - 1];
   if (walk.status !== 'walking' || walk.current || !last || last.interrupted) return false;
   if (walk.plan) return nextPlanIndex(walk) == null;
-  const list = walkList(walk);
-  return !!list && nextListIndex(walk) == null && list.every((p, i) => p.later || timedBefore(walk, i));
+  // A first walk is over once its list offers no further step, as a repeat walk is: a list step left
+  // out behind the furthest one tapped does not keep the walk open, or the screen offered "Step starts"
+  // for a step that does not exist (ospeli/ospeli#258). The step left out can still be tapped on the list.
+  return !!walkList(walk) && nextListIndex(walk) == null;
 }
 // 'paused' while the person has stepped out, 'step' while a step is running, otherwise 'waiting'.
 export const walkState = (walk) => (openPause(walk) ? 'paused' : walk.current ? 'step' : 'waiting');

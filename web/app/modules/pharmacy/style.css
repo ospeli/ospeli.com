@@ -10,18 +10,17 @@
 .mod-pharmacy .ph-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
 .mod-pharmacy .ph-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
-.mod-pharmacy .ph-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-pharmacy .ph-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-pharmacy .ph-hint { color: var(--ink-soft); margin: 0 0 6px; overflow-wrap: anywhere; }
 .mod-pharmacy .ph-note { border-left: 4px solid var(--seafoam); padding-left: 10px; max-width: 760px; margin-top: 10px; }
 .mod-pharmacy .ph-label { font-weight: 800; margin: 8px 0 4px; display: block; }
 .mod-pharmacy .ph-empty { font-size: 1.0625rem; font-weight: 700; }
 .mod-pharmacy .chip { white-space: normal; }
-.mod-pharmacy .chip-btn { min-height: 44px; }
+.mod-pharmacy .chip-btn { min-height: 44px; min-width: 44px; } /* the item-count chips 1 to 6 were 35 px wide */
 .mod-pharmacy .chip-btn:disabled { opacity: 1; color: var(--ink-soft); border-style: dashed; cursor: default; }
 .mod-pharmacy .ph-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .mod-pharmacy .notice { margin: 10px 0; }
 .mod-pharmacy .ph-offline { border-left-color: var(--coral); font-weight: 800; }
-.mod-pharmacy .ph-planned { border-left-color: var(--seafoam); font-weight: 700; }
 .mod-pharmacy .section h2, .mod-pharmacy .card h2 { font-size: 1.2rem; margin: 0 0 6px; }
 
 /* counts */
@@ -51,7 +50,7 @@
 .mod-pharmacy .ph-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .mod-pharmacy .ph-chips:empty { display: none; }
 .mod-pharmacy .chip.ph-urgent { background: var(--mango-tint); color: var(--navy); font-weight: 800; }
-.mod-pharmacy .chip.ph-front { background: var(--navy); color: #fff; }
+.mod-pharmacy .chip.ph-front { background: var(--navy); color: var(--surface); }
 .mod-pharmacy .ph-line { color: var(--ink-soft); }
 .mod-pharmacy .ph-st { font-weight: 800; }
 .mod-pharmacy .ph-st.st-ready { color: var(--sea-ink); }
@@ -62,16 +61,16 @@
 /* the one big button: a different place and look for each step */
 .mod-pharmacy .ph-act { display: grid; gap: 4px; }
 .mod-pharmacy .btn.ph-main { min-height: 56px; font-size: 1.15rem; width: 100%; }
-.mod-pharmacy .ph-start-at .btn { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-pharmacy .ph-start-at .btn { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-pharmacy .ph-check-at { justify-items: end; }
 .mod-pharmacy .ph-check-at .btn { width: 70%; background: var(--mango); border-color: var(--mango); color: var(--navy); border-radius: 999px; }
 .mod-pharmacy .ph-ready-at { justify-items: start; }
-.mod-pharmacy .ph-ready-at .btn { width: 70%; background: var(--sea-ink); border-color: var(--sea-ink); color: #fff; border-radius: 999px; }
+.mod-pharmacy .ph-ready-at .btn { width: 70%; background: var(--sea-ink); border-color: var(--sea-ink); color: var(--surface); border-radius: 999px; }
 .mod-pharmacy .ph-collect-at { justify-items: end; }
 .mod-pharmacy .ph-collect-at .btn, .mod-pharmacy .btn.ph-collect { width: 70%; background: var(--surface); border: 2px solid var(--sea-ink); color: var(--sea-ink); }
 .mod-pharmacy .ph-resume-at .btn { background: var(--surface); border: 2px solid var(--navy); color: var(--navy); }
 .mod-pharmacy .ph-check-at .ph-hint { text-align: right; }
-.mod-pharmacy .btn.ph-main:disabled { background: #E4E4E4; border-color: #B8B8B8; color: #4A5968; border-style: dashed; cursor: default; }
+.mod-pharmacy .btn.ph-main:disabled { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; cursor: default; }
 .mod-pharmacy .ph-more > summary, .mod-pharmacy .ph-def > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 800; color: var(--sea-ink); }
 .mod-pharmacy .ph-more p, .mod-pharmacy .ph-def p { margin: 0 0 6px; }
 .mod-pharmacy .ph-def p { font-size: .9375rem; color: var(--ink-soft); }
@@ -85,7 +84,7 @@
 .mod-pharmacy .ph-urgent-toggle { justify-self: start; margin: 4px 0; }
 .mod-pharmacy .ph-urgent-toggle[aria-pressed="true"] { background: var(--mango); border-color: var(--mango); color: var(--navy); }
 .mod-pharmacy .btn.ph-send { min-height: 52px; margin-top: 6px; width: 100%; max-width: 420px; }
-.mod-pharmacy .btn.ph-send:disabled { background: #E4E4E4; border-color: #B8B8B8; color: #4A5968; border-style: dashed; cursor: default; }
+.mod-pharmacy .btn.ph-send:disabled { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; cursor: default; }
 .mod-pharmacy .ph-more > .ph-choices { margin-top: 4px; }
 .mod-pharmacy .ph-ready-now { font-weight: 800; color: var(--sea-ink); font-size: 1.0625rem; }
 .mod-pharmacy .ph-estimate { font-weight: 700; }

@@ -200,9 +200,14 @@ test('agents: an order step becomes a proposal and changes nothing until a perso
   await assert.rejects(commandByName('ospeli_stores_order_step').run(core, { step: 'approved', orderId: waiting.id }, { actor: { type: 'agent', agent: 'approve-bot', role: 'ops-manager' } }), code('forbidden'));
   await assert.rejects(run('ospeli_stores_guide_set', { on: false }, bot), code('forbidden'));
   await assert.rejects(run('ospeli_stock_level_set', { itemId: 'gloves-m', placeId: 'ward-a1', level: 40 }, bot), code('forbidden'), 'a level is set by a person');
-  // A shared stock write from an agent waits too.
+  // A delivery is recorded by a person who was there (#227): an agent's "delivered" is refused, nothing queued.
+  const ordered = (await run('ospeli_stores_orders', {}, 'coo')).orders.find((o) => o.state === 'ordered');
+  const q = (await core.proposals()).length;
+  await assert.rejects(run('ospeli_stores_order_step', { step: 'delivered', orderId: ordered.id, expectedStep: 'ordered' }, bot), (e) => code('forbidden')(e) && e.detail?.peopleOnly === true);
+  assert.equal((await core.proposals()).length, q, 'no proposal was queued');
+  // A shared stock write from an agent waits too. (A count was the example until #227 made it people only.)
   await run('ospeli_agents_add', { name: 'ward-bot', role: 'ward-nurse', wards: ['ward-a2'], days: 30 }, 'coo');
-  const c = await run('ospeli_stock_count', { placeId: 'ward-a2', lines: [{ itemId: 'gloves-m', qty: 1 }] }, { type: 'agent', agent: 'ward-bot', role: 'ward-nurse' });
+  const c = await run('ospeli_stock_request', { placeId: 'ward-a2', lines: [{ itemId: 'gloves-m', qty: 1 }] }, { type: 'agent', agent: 'ward-bot', role: 'ward-nurse' });
   assert.equal(c.status, 'proposed');
 });
 

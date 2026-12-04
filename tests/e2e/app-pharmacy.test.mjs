@@ -6,7 +6,7 @@
 // Fixed clock; fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, queueOld } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -482,8 +482,12 @@ test('an agent\'s step proposal names the ward and the kind of request on the ca
   assert.ok(r, 'the example has a raised request waiting');
   const p = await page.evaluate(async ([id, st]) => {
     const { runCommand } = await import('/app/core/commands.js');
-    return runCommand(window.ospeli.core, 'ospeli_pharmacy_request_step', { requestId: id, step: 'start', expectedState: st }, { type: 'agent', role: 'pharmacy-technician', agent: 'rx-bot' });
-  }, [r.id, r.state]);
+    return runCommand(window.ospeli.core, 'ospeli_pharmacy_request_step', { requestId: id, step: 'start', expectedState: st }, { type: 'agent', role: 'pharmacy-technician', agent: 'rx-bot' }).then(() => 'queued', (e) => e.code);
+  }, [r.id, r.state]).then((refused) => {
+    // Since #227 Start is people only (a person at the bench records it): refused; one queued before still shows.
+    assert.equal(refused, 'forbidden');
+    return queueOld(page, 'ospeli_pharmacy_request_step', { requestId: r.id, step: 'start', expectedState: r.state }, { agent: 'rx-bot', role: 'pharmacy-technician' });
+  });
   assert.equal(p.status, 'proposed');
   await asRole(page, 'pharmacy-technician', 'queue');
   const item = page.locator(`.proposal-item[data-proposal="${p.proposal.id}"]`);
