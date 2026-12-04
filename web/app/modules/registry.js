@@ -24,12 +24,13 @@ export const MODULES = [
   { id: 'clinics', name: 'Outpatient clinics', summary: 'Today\'s clinic queue with waits, the referral list, and each clinic\'s day in numbers.', commands: ['ospeli_clinics_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./clinics/view.js') },
   { id: 'diagnostics', name: 'Diagnostics', summary: 'Follow each laboratory request from asked to collected, received and done, and see which equipment is down.', commands: ['ospeli_diagnostics_'], load: () => import('./diagnostics/view.js') },
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
+  { id: 'maternity', name: 'Maternity and children\'s flow', summary: 'The maternity unit\'s flow board: waiting in assessment, in a birthing room, in a postnatal bed, ready to go home, with birthing rooms and neonatal care spaces as counts.', commands: ['ospeli_maternity_', 'ospeli_codes_'], load: () => import('./maternity/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
 
 // Pages with nothing to show on an example site of another kind: the Example Polyclinic is
-// outpatients only (no wards, beds, vehicles or standby generator, no laboratory). The page says so
+// outpatients only (no wards, beds, vehicles or standby generator, no laboratory or maternity unit). The page says so
 // instead of an empty board, and every other page works as it does for the hospital.
 export const NOT_AT_EXAMPLE = {
   polyclinic: {
@@ -39,6 +40,7 @@ export const NOT_AT_EXAMPLE = {
     facilities: 'It has no standby generator or utilities building to check.',
     pharmacy: 'Its pharmacy holds stock (Stores and supplies) but takes no dispensing requests from wards.',
     diagnostics: 'It has no laboratory. Its ultrasound room is set up; ultrasound bookings are not built yet.',
+    maternity: 'It has no maternity unit or birthing rooms. Its antenatal clinics are on Outpatient clinics.',
   },
 };
 
@@ -75,6 +77,8 @@ export const ROLE_MODULES = {
   'pharmacy-technician': ['pharmacy'],
   'pharmacist': ['pharmacy'],
   'pharmacy-manager': ['pharmacy'],
+  'midwife-in-charge': ['maternity'],
+  'neonatal-nic': ['maternity'],
 };
 
 export const moduleById = (id) => MODULES.find((m) => m.id === id) || null;

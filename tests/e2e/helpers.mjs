@@ -108,3 +108,22 @@ export async function openMore(page) {
   await page.locator('[data-test="walk-more"]').click();
   await page.waitForSelector('[data-test="walk-more-box"]');
 }
+
+// A proposal an agent queued before its command, or that step, became people only (the witness rule,
+// ospeli/ospeli#227): an agent can no longer queue it, but one queued earlier still shows on its card
+// until a person decides, and Accept then writes nothing (expired). Queued the way the command layer
+// queued it: the ward it names and what the agent saw. who = { agent, role }.
+export async function queueOld(page, name, input, who) {
+  return page.evaluate(async ([n, inp, w]) => {
+    const { commandByName } = await import('/app/core/commands.js');
+    const core = window.ospeli.core;
+    const cmd = commandByName(n);
+    const claimed = cmd.wardOf ? await cmd.wardOf(core, inp) : null;
+    let wardId = null;
+    for (const id of (Array.isArray(claimed) ? claimed : [claimed]).filter((x) => typeof x === 'string')) {
+      if ((await core.getEntity(id))?.type === 'ward') { wardId = id; break; }
+    }
+    const extra = cmd.snapshot ? await cmd.snapshot(core, inp) : {};
+    return { status: 'proposed', proposal: await core.propose({ type: 'agent', ...w }, n, inp, { wardId, ...extra }) };
+  }, [name, input, who]);
+}

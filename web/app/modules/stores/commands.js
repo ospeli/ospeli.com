@@ -281,8 +281,8 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_stores_order_step',
-    summary: 'Record the next purchasing step of an order: requested (opens an order: items and quantities, no price or supplier), approved, ordered, delivered, or cancelled with a reason from the list (an order part received can have the rest cancelled this way). Steps go in order; "received" is recorded by receiving the delivery into stock with ospeli_stock_receive and orderRef, and the order stays open as part received until every line has come. People approve purchases: an agent\'s approval is refused, and any other step from an agent becomes a proposal for a person.',
-    kind: 'write', roles: STEP_WRITERS, approval: true,
+    summary: 'Record the next purchasing step of an order: requested (opens an order: items and quantities, no price or supplier), approved, ordered, delivered, or cancelled with a reason from the list (an order part received can have the rest cancelled this way). Steps go in order; "received" is recorded by receiving the delivery into stock with ospeli_stock_receive and orderRef, and the order stays open as part received until every line has come. People approve purchases: an agent\'s approval is refused. A delivery is recorded by a person who was there (people only): an agent\'s "delivered" is refused too. Any other step from an agent becomes a proposal for a person.',
+    kind: 'write', roles: STEP_WRITERS, approval: true, witness: { field: 'step', values: ['delivered'] }, // #227: a person who was there records this
     input: { type: 'object', additionalProperties: false, required: ['step'], properties: {
       step: { type: 'string', enum: RECORDED_STEPS, description: `The step to record: ${RECORDED_STEPS.join(', ')}. Who records each: ${RECORDED_STEPS.map((s) => `${s} by ${roleList(STEP_ROLES[s])}`).join('; ')}.` },
       orderId: { ...ORDER_ID, description: 'The order, for every step after requested, for example ord-00001 (ospeli_stores_orders lists them).' },

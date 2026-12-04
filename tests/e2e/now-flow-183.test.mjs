@@ -146,7 +146,7 @@ test('(f) the agents\' card takes its place in flow order, never pinned first; w
   await page.evaluate(async () => {
     const { runCommand } = await import('./core/commands.js');
     const bed = (await runCommand(window.ospeli.core, 'ospeli_beds_board', {}, { type: 'human', role: 'coo' })).beds.find((b) => b.state === 'occupied');
-    await window.ospeli.run('ospeli_beds_mark_vacated', { bedId: bed.id }, { agent: 'flow-bot', role: 'bed-manager' });
+    await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: bed.id }, { agent: 'flow-bot', role: 'bed-manager' });
   });
   await page.waitForFunction(() => /\(2\)/.test(document.querySelector('[data-test="decisions-waiting"] h2')?.textContent || ''));
   on = await shape();

@@ -1,0 +1,56 @@
+/* Maternity and children's flow. Every rule starts with .mod-maternity. Shell colours only (brand kit v3.1).
+   Phone first for the charge midwife mid-shift: text 15 px or more, every control at least 44 px tall,
+   one big button for an arrival; the board's places side by side on a wide screen. */
+.mod-maternity.mat { font-size: 1rem; }
+.mod-maternity .meta, .mod-maternity .stat span, .mod-maternity .pill, .mod-maternity .card .meta { font-size: .9375rem; }
+.mod-maternity p { overflow-wrap: anywhere; }
+.mod-maternity .page-head { margin-bottom: 10px; }
+.mod-maternity .mat-sec { margin: 16px 0; }
+.mod-maternity .mat-sec > h2, .mod-maternity .card > h2, .mod-maternity .mat-col > h2 { margin: 0 0 10px; font-size: 1.15rem; }
+.mod-maternity .mat-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-left: 6px solid var(--sea); }
+.mod-maternity .mat-saved.is-error { border-left-color: var(--coral); }
+.mod-maternity .mat-saved p { margin: 0; font-weight: 700; flex: 1 1 200px; }
+.mod-maternity .btn, .mod-maternity .mat-pick, .mod-maternity .mat-who, .mod-maternity summary, .mod-maternity a.mat-link { min-height: 44px; }
+.mod-maternity a.mat-link { display: inline-flex; align-items: center; }
+.mod-maternity .btn.mat-main { min-height: 56px; font-size: 1.15rem; width: 100%; max-width: 720px; margin: 4px 0 12px; }
+.mod-maternity .btn.mat-main-2, .mod-maternity .btn.mat-save { min-height: 52px; font-size: 1.05rem; }
+.mod-maternity .btn[disabled] { opacity: .7; }
+
+/* the board */
+.mod-maternity .mat-cols { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .mod-maternity .mat-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.mod-maternity .mat-col { border-top: 6px solid var(--sea); min-width: 0; }
+.mod-maternity .mat-col-assessment { border-top-color: var(--mango); }
+.mod-maternity .mat-col-ready-home { border-top-color: var(--seafoam); }
+.mod-maternity .mat-n { display: inline-block; min-width: 1.8em; text-align: center; padding: 0 8px; border-radius: 999px; background: var(--wash); color: var(--navy); font-weight: 800; }
+.mod-maternity .mat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-maternity .mat-stay { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.mod-maternity .mat-stay.is-open { border-color: var(--navy); }
+.mod-maternity .mat-who { width: 100%; font: inherit; color: var(--navy); background: none; border: 0; padding: 8px 12px; text-align: left; cursor: pointer; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+.mod-maternity .mat-who span { color: var(--ink-soft); font-size: .9375rem; }
+.mod-maternity .mat-who:focus-visible, .mod-maternity .mat-pick:focus-visible { outline: 3px solid var(--sea); outline-offset: 2px; }
+.mod-maternity .mat-moves { display: grid; gap: 8px; padding: 0 12px 12px; }
+.mod-maternity .mat-move { width: 100%; justify-content: flex-start; text-align: left; }
+
+/* forms: picks only */
+.mod-maternity .mat-form { display: grid; gap: 10px; max-width: 720px; }
+.mod-maternity .mat-q { margin: 0; font-weight: 800; }
+.mod-maternity .mat-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.mod-maternity .mat-pick { font: inherit; font-weight: 700; font-size: 1rem; color: var(--navy); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+.mod-maternity .mat-pick[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-maternity .mat-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.mod-maternity .mat-step { display: grid; grid-template-columns: minmax(0, 1fr) 48px 3ch 48px; align-items: center; gap: 8px; }
+.mod-maternity .mat-step b { text-align: center; font-size: 1.2rem; }
+.mod-maternity .mat-pm { min-width: 48px; padding: 0; font-size: 1.3rem; justify-content: center; }
+.mod-maternity .mat-old { color: var(--ink); background: var(--mango-tint); border-radius: 8px; padding: 6px 10px; }
+
+/* guide and measures */
+.mod-maternity .mat-sugg { border-left: 6px solid var(--mango); background: var(--surface); border-radius: 10px; padding: 8px 12px; }
+.mod-maternity .mat-sugg p { margin: 2px 0; }
+.mod-maternity .mat-kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.mod-maternity .mat-kpi { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.mod-maternity .mat-kpi p { margin: 2px 0; }
+.mod-maternity .mat-kpi-name { font-weight: 800; }
+.mod-maternity .mat-kpi-val { font-size: 1.5rem; font-weight: 800; color: var(--navy); }
+.mod-maternity .mat-def summary { display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--navy); }
+.mod-maternity .mat-note { margin-top: 12px; }
