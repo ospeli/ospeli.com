@@ -403,8 +403,9 @@ export async function render(el, ctx) {
     // Waiting is never shown by colour alone (issue #124): it is hatched, and the legend names each
     // part with its time. A planned or required wait and time not seen each have their own pattern.
     const bar = (label, s, scale, testId, x = { planned: 0, notSeen: 0 }) => {
-      const total = s.work + s.wait + x.notSeen || 1; const width = Math.max(8, (100 * total) / scale);
-      const b = h('div', { class: 'flowbar', role: 'img', style: `width:${width}%`, 'data-test': testId,
+      // True width on the shared scale (#241), 3 px at least so a very short bar still shows.
+      const total = s.work + s.wait + x.notSeen || 1; const width = (100 * total) / scale;
+      const b = h('div', { class: 'flowbar', role: 'img', style: `width:${width}%;min-width:3px`, 'data-test': testId,
         'aria-label': `${label}: of ${T(s.work + s.wait)} of step time, ${T(s.wait)} is waiting${x.planned ? ` (${T(x.planned)} of it planned or required)` : ''} and ${T(s.work)} is hands-on work.${x.notSeen ? ` ${T(x.notSeen)} more was not seen.` : ''}` });
       if (s.wait - x.planned > 0) b.append(h('i', { class: 'w', style: `width:${(100 * (s.wait - x.planned)) / total}%` }));
       if (x.planned) b.append(h('i', { class: 'p', style: `width:${(100 * x.planned) / total}%` }));
@@ -419,7 +420,7 @@ export async function render(el, ctx) {
     // One bar per walk, on one scale: the walks are seen side by side, never averaged.
     const walkBar = (w, max) => {
       const total = w.elapsedSec || 1; const other = w.waitSec - w.plannedWaitSec;
-      const b = h('div', { class: 'flowbar', role: 'img', style: `width:${Math.max(8, (100 * total) / max)}%`, 'data-test': 'bar-walk',
+      const b = h('div', { class: 'flowbar', role: 'img', style: `width:${(100 * total) / max}%;min-width:3px`, 'data-test': 'bar-walk',
         'aria-label': `Walk ${w.n}: ${T(w.waitSec)} waiting${w.plannedWaitSec ? ` (${T(w.plannedWaitSec)} of it planned or required)` : ''} and ${T(w.workSec)} hands-on.${w.notSeenSec ? ` ${T(w.notSeenSec)} more was not seen.` : ''}` });
       if (other > 0) b.append(h('i', { class: 'w', style: `width:${(100 * other) / total}%` }));
       if (w.plannedWaitSec) b.append(h('i', { class: 'p', style: `width:${(100 * w.plannedWaitSec) / total}%` }));
