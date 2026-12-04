@@ -100,3 +100,25 @@ A test runs these five cases on every build.
 `audit` also prints a mark: the number of the newest entry and the first 20 characters of its check code, for example `412 3fa9-c01d-77be-0a1b-22cd`. Write it down or send it somewhere off this computer; Ospeli keeps no copy of it. Later, `audit check 412 3fa9-c01d-77be-0a1b-22cd` answers "The same" if entries 1 to 412 are the ones that were there when the mark was taken, and "NOT THE SAME" if any of them was removed or rewritten, including the four cases the self-check misses. Tests remove and rewrite entries in a data file and check both answers. `backup` and `locked backup` print the mark of the trail as the copy holds it (26 Nov): write it on the copy's label or keep it with the copy, off the computer. If the copy is ever used, start Ospeli on it and type `audit check` and the mark to see whether its trail is still the one that was saved. The mark is not written into the copy, where it could be changed with the trail.
 
 What the mark does not do: nothing is noticed until a person checks a mark, and only as far back as the oldest mark they kept; it says nothing about entries added after the mark, or about the event log; a mark stored on the same computer can be replaced along with the trail. A checkpoint that Ospeli itself sends off the computer on a schedule is in development.
+
+### An agent's reads in the trail (ospeli/ospeli#81)
+One entry per read did not scale: at 120 calls a minute one bot could add about 170,000 entries a day. So the reads one key makes in a fixed five-minute interval are written as one chained entry, `agent.reads`: the key's public id (never the key), the first and last read, how many, how many of each command, and the units the reads could show. The Data page words it, for example "3 reads, 12:00 to 12:04: the bed board (2), what its key may do (1). Units: Ward A1", and the Agents screen counts each read in it.
+- Still one entry each: a read that names a patient (a stay's id `enc-…`, a patient code `pc-…`, or a patient's number to find), a read that failed, and every proposal, refusal and dry run. A person's own actions are not rolled up.
+- The entry is written when its interval has closed (at the key's next read, or within about 30 seconds) and when Ospeli is turned off. Until then the counts are kept in the data file beside the trail, so a crash or power cut loses none: the next start writes them, once.
+- The roll-up is in the chain like any other entry, so the self-check and trail marks cover it; a changed count or command list fails the self-check (test `server-read-rollup-81`). It is written after its reads, so a proposal made inside the interval can stand before it in the trail; its first and last times say when the reads were.
+- What it gives up: the exact time and input of each ordinary read, inside five minutes. The interval is a local default, not a standard, and is set in the code (`READ_ROLLUP_MINUTES`), not yet by the site.
+
+### How long records are kept
+Local defaults; a site may change them. None is a setting yet: a site that needs another period asks for it.
+
+| Record | Where | Kept |
+|---|---|---|
+| Audit trail, every entry (reads rolled up as above) | data file | Until the site decides. Ospeli deletes no entry. Cutting old entries needs a trim that leaves a chained marker saying what was cut and when; that is not built (open point on #81). At most 288 roll-ups a day per key. |
+| Read counts not yet written | data file, beside the trail | Until the interval closes or Ospeli stops, then they are in the trail. |
+| Event log (what happened to beds, jobs, requests) | data file | Until the site decides. Ospeli deletes none. |
+| Proposals and the person's answers | data file | Until the site decides. A retried request is answered from them for 24 hours. |
+| Counts of repeated refusals | data file | 7 days, then dropped (the refusals themselves are in the trail). |
+| Key and device-token hashes | data file | Until the site decides; a replaced key or removed device is marked, not deleted. |
+| A device's retried change, answered again | memory | 10 minutes; a restart forgets it. |
+| A device's one-time code | memory | 30 minutes, used once. |
+| Copies made with `backup` or `locked backup` | where the person saved them | Until the person deletes them. |
