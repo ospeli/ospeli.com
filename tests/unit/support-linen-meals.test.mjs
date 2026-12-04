@@ -172,7 +172,7 @@ test('recording a meal: picks and whole numbers only; returned not above deliver
   assert.equal(await core.eventCount(), m, 'nothing was written');
 });
 
-test('an agent\'s meal record is a proposal that changes nothing until a person accepts; it reads and proposes only for its own wards', async () => {
+test('an agent\'s meal record is refused as people only (#227: a person who was there counts the meals); it reads only its own wards; a person records it', async () => {
   const { core, run } = await site();
   await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a2': true, 'ward-b1': true } }, 'coo');
   await run('ospeli_agents_add', { name: 'meals-bot', role: 'ward-nurse', wards: ['ward-a2'], days: 30 }, 'coo');
@@ -181,16 +181,17 @@ test('an agent\'s meal record is a proposal that changes nothing until a person 
   assert.ok(seen.records.every((x) => x.wardId === 'ward-a2'), 'only its own ward');
   await assert.rejects(run('ospeli_support_meals_list', { wardId: 'ward-b1' }, bot), code('forbidden'));
   const n = await core.eventCount();
-  const p = await run('ospeli_support_meals_record', { wardId: 'ward-a2', meal: 'breakfast', ordered: 19, delivered: 19, returned: 1 }, bot);
-  assert.equal(p.status, 'proposed');
+  const input = { wardId: 'ward-a2', meal: 'breakfast', ordered: 19, delivered: 19, returned: 1 };
+  await assert.rejects(run('ospeli_support_meals_record', input, bot), (err) => err.code === 'forbidden' && err.detail?.peopleOnly === true);
+  await assert.rejects(run('ospeli_support_meals_record', { ...input, wardId: 'ward-b1' }, bot), code('forbidden'), 'not its ward either');
   assert.equal(await core.eventCount(), n, 'nothing changed');
-  await assert.rejects(run('ospeli_support_meals_record', { wardId: 'ward-b1', meal: 'breakfast', ordered: 19, delivered: 19, returned: 1 }, bot), code('forbidden'), 'not its ward');
-  await assert.rejects(run('ospeli_proposals_accept', { id: p.proposal.id }, 'porter'), code('forbidden'), 'a role that cannot record meals cannot accept one');
-  assert.equal((await run('ospeli_proposals_accept', { id: p.proposal.id }, 'cleaner')).status, 'accepted');
+  assert.equal((await core.proposals()).length, 0, 'nothing queued');
+  await assert.rejects(run('ospeli_support_meals_record', input, 'porter'), code('forbidden'), 'a role that cannot record meals cannot record one');
+  assert.equal((await run('ospeli_support_meals_record', input, 'cleaner')).status, 'done');
   const e = (await core.events({ type: 'support.meals-recorded' })).at(-1);
   assert.deepEqual([e.subject, e.actorRole, e.data], ['ward-a2', 'cleaner', { date: '2026-11-06', meal: 'breakfast', ordered: 19, delivered: 19, returned: 1 }]);
   const entry = (await core.auditLog()).filter((a) => a.action === 'support.meals-recorded').at(-1);
-  assert.deepEqual([entry.actorType, entry.actorRole], ['human', 'cleaner'], 'recorded as done by the person who accepted');
+  assert.deepEqual([entry.actorType, entry.actorRole], ['human', 'cleaner'], 'recorded by the person who counted');
 });
 
 test('guide rule "linen under its top-up level twice": offers a top-up for exactly what is short; says so when one is waiting; nothing once topped up', () => {

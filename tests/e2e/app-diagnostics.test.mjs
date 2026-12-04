@@ -7,7 +7,7 @@
 // officer and the diagnostics manager. Fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, queueOld } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -473,8 +473,12 @@ test('an agent\'s "received at lab" proposal names the patient code, test group 
   assert.ok(r, 'the example has a collected request on the way');
   const p = await page.evaluate(async ([id, st]) => {
     const { runCommand } = await import('/app/core/commands.js');
-    return runCommand(window.ospeli.core, 'ospeli_diagnostics_specimen_receive', { requestId: id, outcome: 'received' }, { type: 'agent', role: 'lab-reception', agent: 'lab-bot' });
-  }, [r.id, r.state]);
+    return runCommand(window.ospeli.core, 'ospeli_diagnostics_specimen_receive', { requestId: id, outcome: 'received' }, { type: 'agent', role: 'lab-reception', agent: 'lab-bot' }).then(() => 'queued', (e) => e.code);
+  }, [r.id, r.state]).then((refused) => {
+    // Since #227 a receipt is people only (a person at reception saw it): refused; one queued before still shows.
+    assert.equal(refused, 'forbidden');
+    return queueOld(page, 'ospeli_diagnostics_specimen_receive', { requestId: r.id, outcome: 'received' }, { agent: 'lab-bot', role: 'lab-reception' });
+  });
   assert.equal(p.status, 'proposed');
   await asRole(page, 'lab-reception');
   const item = page.locator(`.proposal-item[data-proposal="${p.proposal.id}"]`);

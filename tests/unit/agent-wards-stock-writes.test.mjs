@@ -12,8 +12,9 @@ test('with agent access off for a ward, no agent write about that ward is queued
   await run('ospeli_stock_receive', { placeId: 'ward-a1', lines: [{ itemId: 'masks', qty: 4 }], source: 'Purchase' }, 'storekeeper');
   const req = await run('ospeli_stock_request', { placeId: 'ward-a1', lines: [{ itemId: 'gloves-m', qty: 2 }] }, 'ward-nurse');
   const bot = await agentsOnA2(run);
-  // The control: the same agents are refused a count on ward-a1.
-  await assert.rejects(run('ospeli_stock_count', { placeId: 'ward-a1', lines: [{ itemId: 'gloves-m', qty: 1 }] }, bot['ward-nurse']), (e) => e.code === 'agents-off');
+  // The control: the same agents are refused a request for ward-a1. (A count was the control until #227
+  // made it people only for every agent: a person who was there counts.)
+  await assert.rejects(run('ospeli_stock_request', { placeId: 'ward-a1', lines: [{ itemId: 'gloves-m', qty: 1 }] }, bot['ward-nurse']), (e) => e.code === 'agents-off');
   const queued = [];
   const attempt = async (what, name, input, who) => { try { const r = await run(name, input, who); if (r.status === 'proposed') queued.push(what); } catch { /* refused: good */ } };
   await attempt('transfer out of ward-a1', 'ospeli_stock_transfer', { fromPlaceId: 'ward-a1', toPlaceId: 'ward-a2', lines: [{ itemId: 'masks', qty: 4 }] }, bot['supply-manager']);
