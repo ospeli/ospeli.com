@@ -1,1 +1,249 @@
-export async function render() { return null; }
+// Maternity and children's flow: the screens. Every read and write goes through ctx.run, the same
+// commands an agent would use, so the page works the same on a site's own server.
+// One page address (#/maternity); the role decides what shows first:
+//   charge midwife (phone): the unit's flow board, one big "New arrival" button, each patient by
+//     code with the moves that may come next, Undo right after a slip; then the counts
+//   neonatal unit charge nurse (phone): the counts first (care spaces open and in use), then the board
+//   patient flow coordinator, operations manager and others: what needs attention (the guide), the
+//     counts, the board side by side at 1280 px, the measures and the guide switch
+// Operations only: places, times and counts. No clinical detail is asked for or shown.
+import { exampleDataNotice } from '../kpi-tiles.js';
+import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
+import { roleById } from '../../core/model.js';
+import { commandByName } from '../../core/commands.js';
+import { proposalsCard } from '../proposals.js';
+
+const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
+const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
+const FRONT_LINE = ['midwife-in-charge', 'neonatal-nic'];
+// What a move is called on its button.
+const MOVE_WORDS = { 'birthing-room': 'To a birthing room', postnatal: 'To a postnatal bed', 'ready-home': 'Ready to go home', 'assessment.back': 'Back to assessment area' };
+const COUNT_WORDS = { roomsOpen: 'Birthing rooms open', spacesOpen: 'Neonatal care spaces open', spacesInUse: 'Neonatal care spaces in use' };
+const pct = (x) => (x == null ? 'Not enough data yet' : `${Math.round(x)}%`);
+const mins = (x) => (x == null ? 'Not enough data yet' : fmtWait(x));
+
+function laterBox(items) {
+  return h('details', { class: 'card later-box', 'data-test': 'page-coming-later' },
+    h('summary', {}, `Coming later (${items.length})`),
+    h('ul', { class: 'later-list' }, items.map((x) => h('li', {}, `${x.name}: ${x.note.replace(/^Planned, not built yet:?\s*/, 'planned, not built yet. ')}`.replace(/\.\s*$/, '.')))));
+}
+
+export async function render(el, ctx) {
+  await moduleStyle('maternity');
+  const role = ctx.role;
+  const manager = !FRONT_LINE.includes(role);
+  const mayOpen = can(role, 'ospeli_codes_open');
+  const mayMove = can(role, 'ospeli_codes_stage');
+  const mayClose = can(role, 'ospeli_codes_close');
+  const mayCount = can(role, 'ospeli_maternity_counts_set');
+  const mayGuide = can(role, 'ospeli_maternity_guide_set');
+
+  const root = h('div', { class: 'mod-maternity mat', 'data-role': role, 'data-view': manager ? 'manager' : 'front-line' });
+  const stale = await exampleDataNotice(ctx.core);
+  if (stale) el.append(stale);
+  el.append(root);
+
+  // What this person opened or picked survives a redraw (after a save, or another tab's change).
+  const ui = { arrival: false, source: null, open: null, leaving: null, reason: null, counting: false, counts: null, busy: false, saved: null, msg: null };
+  let data = null;
+  const props = proposalsCard(ctx, { match: (p) => /^ospeli_(maternity_|codes_)/.test(p.command), describe: (p) => describeProposal(p) });
+
+  const load = async () => {
+    try { data = await ctx.run('ospeli_maternity_board', {}); } catch (err) { data = null; ui.msg = `Could not read the board. ${err.message}`; }
+    draw();
+    await props.load();
+  };
+
+  // Run a command, then read again and draw once. `undo`: what one tap puts back (a new event; nothing is erased).
+  async function act(cmd, input, words, undo = null) {
+    if (ui.busy) return null;
+    ui.busy = true;
+    try {
+      const out = await ctx.run(cmd, input);
+      ui.saved = out.status === 'proposed' ? { text: `Sent for a person to accept: ${words}` } : { text: `Saved: ${words}`, undo: typeof undo === 'function' ? undo(out) : undo, at: Date.now() };
+      ui.msg = null;
+      return out;
+    } catch (err) {
+      ui.msg = `Not saved. ${err.message}`;
+      ctx.toast(ui.msg);
+      return null;
+    } finally {
+      ui.busy = false;
+      ui.justSaved = true;
+      await load();
+    }
+  }
+
+  function describeProposal(p) {
+    const i = p.input || {};
+    if (p.command === 'ospeli_maternity_counts_set') return `Suggested counts: ${Object.entries(COUNT_WORDS).filter(([k]) => i[k] != null).map(([k, w]) => `${w} ${i[k]}`).join(', ')}`;
+    if (p.command === 'ospeli_codes_open') return 'Suggested: a new arrival in the assessment area';
+    if (p.command === 'ospeli_codes_stage') return `Suggested: ${String(i.code || '').replace(/^pc-0*/, 'Patient P')} ${(MOVE_WORDS[i.stage] || i.stage || '').toLowerCase()}`;
+    if (p.command === 'ospeli_codes_close') return `Suggested: ${String(i.code || '').replace(/^pc-0*/, 'Patient P')} left the unit (${i.reason})`;
+    return null;
+  }
+
+  // ---------------------------------------------------------------- pieces
+  const head = () => h('div', { class: 'page-head' }, h('div', {},
+    h('p', { class: 'eyebrow' }, 'Maternity and children\'s flow'),
+    h('h1', {}, data?.unit ? `${data.unit.name}: flow board` : 'Maternity flow board')));
+
+  function savedLine() {
+    if (!ui.saved && !ui.msg) return null;
+    const fresh = ui.saved?.undo && Date.now() - ui.saved.at < (data?.picks?.undoMinutes ?? 10) * 60e3;
+    return h('div', { class: `card mat-saved${ui.msg ? ' is-error' : ''}`, 'data-test': 'saved', tabindex: '-1', role: 'status' },
+      h('p', {}, ui.msg || ui.saved.text),
+      fresh && !ui.msg ? h('button', { class: 'btn btn-ghost mat-undo', type: 'button', 'data-test': 'undo', 'data-cmd': ui.saved.undo.cmd,
+        onclick: () => { const u = ui.saved.undo; ui.saved = null; act(u.cmd, u.input, u.words); } }, 'Undo') : null);
+  }
+
+  // One big button; the arrival form asks the one pick it needs.
+  function arrivalCard() {
+    if (!mayOpen || !data?.unit) return null;
+    if (!ui.arrival) {
+      return h('button', { class: 'btn btn-big mat-main', type: 'button', 'data-test': 'new-arrival', onclick: () => { ui.arrival = true; ui.source = null; draw(); root.querySelector('[data-test="arrival-source"] button')?.focus(); } }, 'New arrival in the assessment area');
+    }
+    const picks = data.picks.sources;
+    return h('div', { class: 'card mat-form', 'data-test': 'arrival-form' },
+      h('h2', { id: 'mat-arr-q' }, 'How did the patient arrive?'),
+      h('div', { class: 'mat-picks', role: 'group', 'aria-labelledby': 'mat-arr-q', 'data-test': 'arrival-source' }, Object.entries(picks).map(([id, word]) =>
+        h('button', { class: 'mat-pick', type: 'button', 'aria-pressed': String(ui.source === id), 'data-value': id, onclick: () => { ui.source = id; draw(); } }, word))),
+      h('p', { class: 'meta' }, 'A code is made for the stay ("Patient P…"). No name, date of birth or record number.'),
+      h('div', { class: 'mat-row' },
+        h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_codes_open', 'data-test': 'arrival-save', disabled: !ui.source || ui.busy,
+          onclick: async () => {
+            const input = { kind: 'maternity-stay', service: 'maternity-care', source: ui.source, placeId: data.unit.id };
+            ui.arrival = false;
+            await act('ospeli_codes_open', input, 'new arrival, waiting in the assessment area', (out) => (out.code ? { cmd: 'ospeli_codes_close', input: { code: out.code, reason: 'Opened in error' }, words: `${out.label} taken back (opened in error)` } : null));
+          } }, ui.source ? 'Save arrival' : 'Pick how they arrived'),
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { ui.arrival = false; draw(); } }, 'Cancel')));
+  }
+
+  function stayRow(col, s) {
+    const open = ui.open === s.code;
+    const leaving = ui.leaving === s.code;
+    const moves = s.nextStages.filter((x) => x !== 'assessment.back' || col.id !== 'assessment');
+    return h('li', { class: `mat-stay${open ? ' is-open' : ''}`, 'data-code': s.code, 'data-test': 'stay' },
+      h('button', { class: 'mat-who', type: 'button', 'aria-expanded': String(open), onclick: () => { ui.open = open ? null : s.code; ui.leaving = null; ui.reason = null; draw(); } },
+        h('b', {}, s.label), h('span', {}, `since ${s.sinceClock} · ${fmtWait(s.minutes)}`)),
+      open && (mayMove || mayClose) ? h('div', { class: 'mat-moves' },
+        mayMove ? moves.map((st) => h('button', { class: 'btn btn-ghost mat-move', type: 'button', 'data-cmd': 'ospeli_codes_stage', 'data-stage': st,
+          onclick: () => {
+            ui.open = null;
+            const back = { assessment: 'assessment.back', 'birthing-room': 'birthing-room', postnatal: 'postnatal', 'ready-home': 'ready-home' }[col.id];
+            act('ospeli_codes_stage', { code: s.code, stage: st, expectedStage: s.stage }, `${s.label} ${MOVE_WORDS[st].toLowerCase()}`,
+              { cmd: 'ospeli_codes_stage', input: { code: s.code, stage: back, expectedStage: st }, words: `${s.label} back to ${col.word.toLowerCase()}` });
+          } }, MOVE_WORDS[st])) : null,
+        mayClose ? (leaving ? leavePanel(s) : h('button', { class: 'btn btn-ghost mat-move', type: 'button', 'data-test': 'leave', onclick: () => { ui.leaving = s.code; ui.reason = null; draw(); } }, 'Left the unit…')) : null) : null);
+  }
+  function leavePanel(s) {
+    return h('div', { class: 'mat-form mat-leave', 'data-test': 'leave-panel' },
+      h('p', { class: 'mat-q', id: `lv-${s.code}` }, 'How did they leave?'),
+      h('div', { class: 'mat-picks', role: 'group', 'aria-labelledby': `lv-${s.code}` }, data.picks.leave.map((r) =>
+        h('button', { class: 'mat-pick', type: 'button', 'aria-pressed': String(ui.reason === r), 'data-value': r, onclick: () => { ui.reason = r; draw(); } }, r))),
+      h('p', { class: 'meta' }, 'Leaving closes the stay\'s code: it cannot be undone. Check before you save.'),
+      h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_codes_close', 'data-test': 'leave-save', disabled: !ui.reason || ui.busy,
+        onclick: () => { const reason = ui.reason; ui.leaving = null; ui.open = null; act('ospeli_codes_close', { code: s.code, reason, expectedStage: s.stage }, `${s.label} left the unit (${reason.toLowerCase()})`); } },
+      ui.reason ? `Save: ${ui.reason.toLowerCase()}` : 'Pick how they left'));
+  }
+
+  function boardSection() {
+    if (!data?.unit) return h('div', { class: 'card notice', 'data-test': 'no-unit' }, data?.note || 'No maternity unit on this site yet.');
+    return h('section', { class: 'mat-sec', 'data-test': 'board', 'aria-label': 'Flow board' },
+      h('div', { class: 'mat-cols' }, data.columns.map((c) => h('div', { class: `card mat-col mat-col-${c.id}`, 'data-col': c.id },
+        h('h2', {}, c.word, ' ', h('span', { class: 'mat-n', 'data-test': `count-${c.id}` }, String(c.count))),
+        c.stays.length ? h('ul', { class: 'mat-list' }, c.stays.map((s) => stayRow(c, s))) : h('p', { class: 'meta' }, 'Nobody here now.')))),
+      h('p', { class: 'meta', 'data-test': 'today' }, `Today: ${data.today.arrived} arrived, ${data.today.wentHome} went home, ${data.today.otherwise} left otherwise.`),
+      !mayMove && !mayOpen ? h('p', { class: 'meta', 'data-test': 'who-can' }, `Arrivals and moves are recorded by: ${roleNames(commandByName('ospeli_codes_stage')?.roles.filter((r) => r !== 'coo') || [])}.`) : null);
+  }
+
+  function countsCard() {
+    const c = data?.capacity;
+    if (!c) return null;
+    const have = c.spacesOpen != null;
+    const stat = (n, label, test) => h('div', { class: 'stat', 'data-test': test }, h('b', {}, n == null ? '–' : String(n)), h('span', {}, label));
+    const body = [
+      h('div', { class: 'stats' },
+        stat(c.roomsOpen, 'Birthing rooms open', 'rooms-open'), stat(c.roomsInUse, 'Birthing rooms in use', 'rooms-in-use'),
+        stat(c.spacesOpen, 'Neonatal care spaces open', 'spaces-open'), stat(c.spacesInUse, 'Neonatal care spaces in use', 'spaces-in-use'),
+        stat(c.spacesFree, c.spacesFree != null && c.spacesFree < 0 ? 'Over: more in use than open' : 'Neonatal care spaces free', 'spaces-free')),
+      h('p', { class: `meta${c.old ? ' mat-old' : ''}`, 'data-test': 'declared' }, have ? `Counts declared at ${c.declaredClock} by ${c.declaredBy || 'a role'}${c.old ? ': more than 12 hours ago, please update' : ''}. Numbers only, never names.` : 'No counts declared yet.'),
+      c.postnatalBeds ? h('p', { class: 'meta', 'data-test': 'postnatal-beds' }, `This ward on the bed board: ${c.postnatalBeds.free} beds free, ${c.postnatalBeds.occupied} occupied, ${c.postnatalBeds.toClean} to clean, of ${c.postnatalBeds.total}. `, h('a', { href: '#/beds', class: 'mat-link' }, 'Open the bed board')) : null,
+    ];
+    if (mayCount) body.push(ui.counting ? countsForm(c) : h('button', { class: 'btn mat-main-2', type: 'button', 'data-test': 'counts-open', onclick: () => { ui.counting = true; ui.counts = { roomsOpen: c.roomsOpen ?? 0, spacesOpen: c.spacesOpen ?? 0, spacesInUse: c.spacesInUse ?? 0 }; draw(); } }, 'Update counts'));
+    else body.push(h('p', { class: 'meta', 'data-test': 'who-can-count' }, `Counts are declared by: ${roleNames(commandByName('ospeli_maternity_counts_set').roles)}.`));
+    return h('section', { class: 'card mat-sec', 'data-test': 'counts' }, h('h2', {}, 'Rooms and neonatal care spaces'), ...body);
+  }
+  function countsForm(c) {
+    const v = ui.counts;
+    const row = (k) => h('div', { class: 'mat-step', 'data-count': k },
+      h('span', { id: `mc-${k}` }, COUNT_WORDS[k]),
+      h('button', { class: 'btn btn-ghost mat-pm', type: 'button', 'aria-label': `${COUNT_WORDS[k]}: one less`, 'data-test': `minus-${k}`, onclick: () => { v[k] = Math.max(0, v[k] - 1); draw(); } }, '−'),
+      h('b', { 'aria-live': 'polite', 'data-test': `value-${k}` }, String(v[k])),
+      h('button', { class: 'btn btn-ghost mat-pm', type: 'button', 'aria-label': `${COUNT_WORDS[k]}: one more`, 'data-test': `plus-${k}`, onclick: () => { v[k] = Math.min(99, v[k] + 1); draw(); } }, '+'));
+    const changed = Object.keys(COUNT_WORDS).filter((k) => v[k] !== c[k]);
+    return h('div', { class: 'mat-form', 'data-test': 'counts-form' },
+      ...Object.keys(COUNT_WORDS).map(row),
+      h('div', { class: 'mat-row' },
+        h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_maternity_counts_set', 'data-test': 'counts-save', disabled: (!changed.length && c.spacesOpen != null) || ui.busy,
+          onclick: () => {
+            const input = c.spacesOpen == null ? { ...v } : Object.fromEntries(changed.map((k) => [k, v[k]]));
+            ui.counting = false;
+            act('ospeli_maternity_counts_set', input, 'counts', (out) => (out.previous ? { cmd: 'ospeli_maternity_counts_set', input: out.previous, words: 'counts put back' } : null));
+          } }, changed.length || c.spacesOpen == null ? 'Save counts' : 'Nothing changed yet'),
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { ui.counting = false; draw(); } }, 'Cancel')));
+  }
+
+  function guideCard() {
+    const g = data?.guide;
+    if (!g) return null;
+    const sw = mayGuide ? h('button', { class: 'btn btn-ghost mat-switch', type: 'button', 'data-cmd': 'ospeli_maternity_guide_set', 'data-test': 'guide-switch', 'aria-pressed': String(g.on),
+      onclick: () => act('ospeli_maternity_guide_set', { on: !g.on }, g.on ? 'guide switched off' : 'guide switched on') }, g.on ? 'Switch the guide off' : 'Switch the guide on') : null;
+    if (!g.on) return h('section', { class: 'card mat-sec', 'data-test': 'guide' }, h('h2', {}, 'Guide'), h('p', { class: 'meta' }, 'The guide is off. Everything else works the same.'), sw);
+    return h('section', { class: 'card mat-sec', 'data-test': 'guide' },
+      h('h2', {}, 'Guide: suggestions'),
+      g.suggestions.length ? h('ul', { class: 'mat-list' }, g.suggestions.map((s) => h('li', { class: 'mat-sugg', 'data-test': 'suggestion', 'data-rule': s.rule },
+        h('p', {}, s.text), h('p', { class: 'meta' }, `For: ${s.tellName}. ${s.why}`), h('p', { class: 'meta' }, s.basis))))
+        : h('p', { class: 'meta' }, 'Nothing to suggest now.'),
+      h('p', { class: 'meta' }, 'Fixed rules, not AI. The guide suggests; a person decides. Ospeli sends nothing.'), sw);
+  }
+
+  function measures() {
+    if (!data?.kpis?.length) return null;
+    const val = (k) => (k.unit === '%' ? pct(k.value) : mins(k.value));
+    const extra = (k) => (k.id === 'assessment-wait' ? `${k.n} left the assessment area; ${k.waiting} waiting there now.`
+      : k.id === 'ready-to-left' ? `${k.n} went home after being marked ready; ${k.notMarked} went home without; ${k.waiting} ready now.`
+        : `${k.numerator} of ${k.denominator} care-space-hours${k.uncountedHours ? `; ${k.uncountedHours} hours before the first count left out` : ''}. Average over the period, so it can differ from the count now.`);
+    return h('section', { class: 'card mat-sec', 'data-test': 'measures' },
+      h('h2', {}, `Measures, last ${data.period.days} days`),
+      h('div', { class: 'mat-kpis' }, data.kpis.map((k) => h('div', { class: 'mat-kpi', 'data-kpi': k.id },
+        h('p', { class: 'mat-kpi-name' }, k.name), h('p', { class: 'mat-kpi-val' }, val(k)), h('p', { class: 'meta' }, extra(k)),
+        h('details', { class: 'mat-def' }, h('summary', {}, 'How it is worked out'),
+          h('p', {}, k.definition), h('p', {}, `Counts: ${k.counts}`), h('p', {}, `Out of: ${k.outOf}`), h('p', {}, `Leaves out: ${k.leavesOut}`), h('p', {}, `Source: ${k.source}. ${k.targetText}`))))),
+      h('p', { class: 'meta' }, 'The unit\'s flow, never a midwife or nurse.'));
+  }
+
+  const footer = () => [
+    laterBox(data?.planned || []),
+    h('p', { class: 'meta mat-note', 'data-test': 'not-for' }, data?.notFor || ''),
+  ];
+
+  // ---------------------------------------------------------------- the page
+  function draw() {
+    if (!data) { setKids(root, head(), savedLine()); return; }
+    if (!manager && role === 'neonatal-nic') setKids(root, head(), props.el, savedLine(), countsCard(), guideCard(), boardSection(), measures(), footer());
+    else if (!manager) setKids(root, head(), props.el, savedLine(), arrivalCard(), boardSection(), countsCard(), guideCard(), measures(), footer());
+    else setKids(root, head(), props.el, savedLine(), guideCard(), countsCard(), arrivalCard(), boardSection(), measures(), footer());
+    if (ui.justSaved) {
+      ui.justSaved = false;
+      const sv = root.querySelector('[data-test="saved"]');
+      sv?.scrollIntoView?.({ block: 'nearest' });
+      sv?.focus({ preventScroll: true });
+    }
+  }
+
+  await load();
+  const off = redrawOnChange(ctx, () => load());
+  const tick = setInterval(() => { if (!ui.busy) load(); }, 60e3); // keep the minutes fresh
+  return () => { off(); clearInterval(tick); };
+}
