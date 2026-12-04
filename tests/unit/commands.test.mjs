@@ -200,7 +200,8 @@ test('agents: off by default, audited as agents, read only allowed wards, and on
   assert.equal(log.at(-1).agent, 'night-helper');
   assert.ok(log.some((e) => e.action === 'agent.read' && e.actorType === 'agent' && e.detail.command === 'ospeli_beds_board'));
   // An agent's role rules still apply, and an agent must name itself.
-  await assert.rejects(runCommand(core, 'ospeli_beds_admit', { bedId: bed.id }, agent('coo', 'coo-helper')), code('forbidden'));
+  // A bed command agents may still propose (#227: admit is people only, so it would be refused on that alone).
+  await assert.rejects(runCommand(core, 'ospeli_beds_flag_expected_discharge', { bedId: bed.id }, agent('coo', 'coo-helper')), (e) => code('forbidden')(e) && !e.detail?.peopleOnly && /role|Chief operating officer|cannot/i.test(e.message));
   await assert.rejects(runCommand(core, 'ospeli_beds_board', {}, { type: 'agent', role: 'coo' }), code('forbidden'));
   assert.deepEqual(await core.verifyAudit(), { ok: true }, 'agent entries keep the chain intact');
   assert.deepEqual(await verifyChain(await core.auditLog()), { ok: true });
