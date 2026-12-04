@@ -66,8 +66,16 @@ export class SqliteAdapter {
   }
   async add(store, record) { return this.addMany(store, [record]); }
   // All or nothing; a key that already exists is refused (log entries are added, never overwritten, through this door).
-  async addMany(store, records) {
+  // With { after }, also refused when the store's last record is not the one the caller built on
+  // (null for an empty store); same rule as the browser's adapters (ospeli/ospeli#174).
+  async addMany(store, records, opts = {}) {
     const s = this._s(store); const k = KEYS[store];
+    if (opts.after !== undefined) {
+      let best;
+      for (const v of s.values()) if (best === undefined || v[k] > best[k]) best = v;
+      const same = best === undefined || opts.after == null ? best === undefined && opts.after == null : JSON.stringify(best) === JSON.stringify(opts.after);
+      if (!same) throw Object.assign(new Error(`${store}: the last record is not the one this write was built on`), { name: 'ConstraintError' });
+    }
     const seen = new Set();
     for (const r of records) {
       if (s.has(r[k]) || seen.has(r[k])) throw constraintError(store, r[k]);

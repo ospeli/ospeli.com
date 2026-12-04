@@ -139,11 +139,15 @@ export class Core {
   // Append to a log without ever overwriting an entry. Another tab on the same device may
   // have written since we last looked: the storage refuses the duplicate key, we re-read
   // the tail and build the record(s) again on top of it (issue #2).
+  // The storage is also told which record these were built on, and refuses them in the same write
+  // if that is no longer its last record: after an import or reset in another tab the old numbers
+  // are free, so the key alone would let an entry built on the replaced history in (#174).
   async _appendLog(store, tailKey, build) {
     for (let attempt = 0; ; attempt++) {
-      const recs = await build(this[tailKey]);
+      const tail = this[tailKey] ?? null;
+      const recs = await build(tail);
       try {
-        await this.db.addMany(store, recs);
+        await this.db.addMany(store, recs, { after: tail });
         if (recs.length) this[tailKey] = recs[recs.length - 1];
         return recs;
       } catch (err) {

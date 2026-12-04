@@ -8,6 +8,10 @@
 // (import and reset, ospeli/ospeli#174).
 // add/addMany refuse a key that already exists (error name 'ConstraintError'); addMany
 // is all or nothing. The logs use them so two tabs can never overwrite each other's entries.
+// addMany(store, records, { after }) also refuses, with the same error and inside the same write,
+// when the store's last record is not `after` (the record the caller built on; null for an empty
+// store). So an entry built on a history that an import or reset has since replaced is never
+// stored, even when its number is free (ospeli/ospeli#174).
 // Records are keyed by `id` (entities) or `seq` (event and audit logs).
 // IndexedDB is used in the browser; MemoryAdapter is the fallback (tests, private
 // windows where IndexedDB is blocked). Modules never touch adapters directly.
@@ -22,6 +26,16 @@ function constraintError(store, key) {
 }
 
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+
+// Is `last` (the store's last record, or null) the record the caller says it built on?
+export const sameRecord = (last, after) => (last == null || after == null
+  ? last == null && after == null
+  : JSON.stringify(last) === JSON.stringify(after));
+function staleError(store) {
+  const e = new Error(`${store}: the last record is not the one this write was built on`);
+  e.name = 'ConstraintError';
+  return e;
+}
 
 // ---- Whole-store reads are kept in memory (ospeli/ospeli#153) ----
 // A page reads the whole event log and the whole list of places several times as it draws.
@@ -81,8 +95,13 @@ export class MemoryAdapter {
   async put(store, record) { this._s(store).set(record[KEYS[store]], clone(record)); }
   async putMany(store, records) { for (const r of records) await this.put(store, r); }
   async add(store, record) { return this.addMany(store, [record]); }
-  async addMany(store, records) {
+  async addMany(store, records, opts = {}) {
     const s = this._s(store); const k = KEYS[store];
+    if (opts.after !== undefined) {
+      let best;
+      for (const v of s.values()) if (best === undefined || v[k] > best[k]) best = v;
+      if (!sameRecord(best ?? null, opts.after)) throw staleError(store);
+    }
     const keys = new Set();
     for (const r of records) {
       if (s.has(r[k]) || keys.has(r[k])) throw constraintError(store, r[k]);
@@ -226,13 +245,23 @@ export class IDBAdapter {
     return this._write(store, (os) => { for (const r of records) os.put(r); }, (base) => mine && merged(base, mine, KEYS[store]));
   }
   add(store, record) { return this.addMany(store, [record]); }
-  addMany(store, records) {
+  addMany(store, records, opts = {}) {
     const mine = this._copies(store, records);
     return this._write(store, (os, tx, fail) => {
-      for (const r of records) {
-        // A duplicate key (ConstraintError) aborts the whole batch: nothing is written.
-        os.add(r).onerror = (e) => { fail(e.target.error); e.preventDefault(); e.stopPropagation(); tx.abort(); };
-      }
+      const addAll = () => {
+        for (const r of records) {
+          // A duplicate key (ConstraintError) aborts the whole batch: nothing is written.
+          os.add(r).onerror = (e) => { fail(e.target.error); e.preventDefault(); e.stopPropagation(); tx.abort(); };
+        }
+      };
+      if (opts.after === undefined) { addAll(); return; }
+      // The store's last record is read inside this same transaction, so nothing can come between
+      // the check and the write. Not the record the caller built on: nothing is written.
+      os.openCursor(null, 'prev').onsuccess = (e) => {
+        const last = e.target.result ? e.target.result.value : null;
+        if (!sameRecord(last, opts.after)) { fail(staleError(store)); tx.abort(); return; }
+        addAll();
+      };
     }, (base) => merged(base, mine || records.map(deepFreeze), KEYS[store])); // a big batch is frozen where it is, once stored
   }
   async last(store) {
