@@ -275,8 +275,14 @@ export function outageHours(outages, { since, until }) {
 // ---- where each scheduled check stands now ----
 // status: done (this period's check is recorded), due (not yet, still in time), overdue (one or more
 // whole periods have passed with no check since the last one).
-export function checkStatus(checks, targets, { now, offsetMinutes = 0 }) {
+// A target with no check at all (ospeli/ospeli#140) starts where the measures start: logStart (the
+// first check in this device's log; a period with no check that began before it is left out, as in
+// plannedChecksDone), or, with an empty log, since(target) (the measure's window: every period that
+// ended inside it counts). With neither given, a never-checked target is only "due".
+export function checkStatus(checks, targets, { now, offsetMinutes = 0, logStart = null, since = null }) {
   const t = ms(now);
+  const toMs = (x) => (typeof x === 'number' ? x : ms(x));
+  const log = logStart == null ? null : toMs(logStart);
   return targets.map((tg) => {
     const mine = checks.filter((c) => c.checkKind === tg.checkKind && c.targetId === tg.targetId && ms(c.at) <= t);
     const last = mine.at(-1) || null;
@@ -288,6 +294,16 @@ export function checkStatus(checks, targets, { now, offsetMinutes = 0 }) {
       const lastK = slotIndex(ms(last.at), tg.everyDays, offsetMinutes);
       missedPeriods = Math.max(0, cur - lastK - 1);
       if (missedPeriods) overdueSince = iso(slotBounds(lastK + 1, tg.everyDays, offsetMinutes).due);
+    } else if (!doneNow) {
+      const s = since == null ? null : (typeof since === 'function' ? since(tg) : since);
+      // First counted period: the first that began at or after the log start, or (empty log) the
+      // first whose due time is at or after the window start.
+      const firstK = log != null ? slotIndex(log - 1, tg.everyDays, offsetMinutes) + 1
+        : s != null ? slotIndex(toMs(s) - 1, tg.everyDays, offsetMinutes) : null;
+      if (firstK != null) {
+        missedPeriods = Math.max(0, cur - firstK);
+        if (missedPeriods) overdueSince = iso(slotBounds(firstK, tg.everyDays, offsetMinutes).due);
+      }
     }
     return { ...tg, status: doneNow ? 'done' : overdueSince ? 'overdue' : 'due', periodStart: iso(start), dueBy: iso(due), last, overdueSince, missedPeriods };
   });
