@@ -358,7 +358,8 @@ export function codeCommands(packs = []) {
   if (stageIds.length) {
     const ex = firstStaged ? [...firstStaged.stages.values()].find((s) => s.id !== firstStaged.openStage) : null;
     list.push(write({
-      verb: 'stage', roles: anyStageRoles, target: (input) => ({ id: input.code, word: 'patient code' }),
+      // The example's own kind's roles first, so the role a reader or a test tries first may mark the example's stage.
+      verb: 'stage', roles: [...new Set([...(firstStaged && ex ? stageRolesOf(firstStaged, ex) : []), ...anyStageRoles])], target: (input) => ({ id: input.code, word: 'patient code' }),
       summary: 'Mark the stage a patient code has reached. Each kind of episode has its own stages and order; a stage that does not follow the current one is refused, and the answer lists what may come next. Arrived, called and finished are not stages: they are written once, on the appointment (ospeli_slots_step). The same stage sent twice answers done and writes nothing. No clinical step and no outcome is recorded.',
       required: ['code', 'stage'],
       properties: { code: CODE, stage: STAGE, placeId: { ...PLACE, description: 'Optional: where the code is now, if the stage is a move.' },

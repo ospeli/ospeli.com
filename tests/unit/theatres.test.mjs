@@ -171,6 +171,10 @@ test('the theatre nurse runs a case end to end with the shared commands: each st
   await assert.rejects(run('ospeli_slots_step', { appointmentId: cases[1].appointmentId, step: 'finished' }, 'theatre-nurse'), code('conflict'));
   // Left recovery cannot come twice, and a stamp on a closed... a stage that does not follow is refused.
   await assert.rejects(run('ospeli_codes_stage', { code: cases[0].code, stage: 'theatre.sent-for' }, 'theatre-nurse'), code('conflict'));
+  // An agent's stamp is refused, not turned into a proposal: a stamp is the time a person saw it happen.
+  const before = await core.eventCount();
+  await assert.rejects(run('ospeli_slots_step', { appointmentId: cases[1].appointmentId, step: 'arrived' }, { type: 'agent', role: 'theatre-nurse', agentId: 'agent-x' }), (e) => e instanceof CommandError);
+  assert.equal(await core.eventCount(), before);
   // A role outside the theatre cannot stamp.
   await assert.rejects(run('ospeli_slots_step', { appointmentId: cases[1].appointmentId, step: 'arrived' }, 'ward-nurse'), code('forbidden'));
   l = await today();
