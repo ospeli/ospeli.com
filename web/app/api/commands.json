@@ -22686,6 +22686,7 @@
                 "category",
                 "ytd",
                 "committedOpen",
+                "available",
                 "overBudget"
               ],
               "properties": {
@@ -22750,6 +22751,10 @@
                       "description": "Variance as a per cent of budget, one decimal, rounded half away from zero. null when the budget is 0."
                     }
                   }
+                },
+                "available": {
+                  "type": "integer",
+                  "description": "The year's budget minus all spend this year minus commitments still open. Worked out when asked, never stored."
                 }
               }
             }
@@ -23117,6 +23122,8 @@
           },
           "months": {
             "type": "array",
+            "minItems": 12,
+            "maxItems": 12,
             "items": {
               "type": "integer",
               "minimum": 0,
@@ -23196,6 +23203,13 @@
       "humanApproval": true,
       "agentsMayCall": true,
       "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "witnessSteps": {
+        "field": "source",
+        "values": [
+          "entered"
+        ],
+        "note": "people only: a person who was there records this: an agent's call with source entered is refused and nothing is queued."
+      },
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -23206,6 +23220,8 @@
         "properties": {
           "entries": {
             "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -23337,7 +23353,8 @@
       ],
       "humanApproval": true,
       "agentsMayCall": false,
-      "agentBehaviour": "refused: people only",
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -23623,6 +23640,75 @@
           "entryId": "be-00002",
           "reason": "Wrong amount",
           "amount": 125000
+        }
+      }
+    },
+    {
+      "name": "ospeli_budgets_close",
+      "summary": "Close a budget line once its financial year is over (on or after the day after the year's last day). After that nothing moves on the line: no budget, spend, commitment, release or correction. A line is closed once. A finance role closes lines. People only.",
+      "kind": "write",
+      "roles": [
+        "finance-officer"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lineId"
+        ],
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "pattern": "^bl-[0-9]{4}-[a-z][a-z0-9-]*$",
+            "maxLength": 120,
+            "description": "A budget line id from ospeli_budgets_list, for example bl-2026-supplies-dept-medicine (year, category, cost centre)."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "maxLength": 3,
+            "description": "Optional check: the site's currency code (three capital letters, ISO 4217). If it is not the site's, nothing is saved."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "closed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "lineId": "bl-2025-supplies-dept-medicine"
         }
       }
     },
