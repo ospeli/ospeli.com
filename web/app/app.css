@@ -287,8 +287,7 @@ main:focus { outline: none; }
 /* content */
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .page-head p { color: var(--ink-soft); margin: 0; }
-/* Issue #236: the eyebrow is page text, not a caption: 15 px at every width (it was 12.16 px from 641 px up). */
-.eyebrow { font-size: .9375rem; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.eyebrow { font-size: .76rem; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft); display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
 .eyebrow::before { content: ""; width: 16px; height: 4px; border-radius: 2px; background: var(--coral); }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
@@ -499,8 +498,6 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 /* ---- Process maps (backlog PM1) ---- */
 .guide-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .guide-switch { min-height: 44px; }
-/* Issue #236: every module's guide switch (a small button or a chip) reads at 15 px at every width; it was 14.08 to 14.4 px from 641 px up. */
-.guide-switch, [data-test="guide-switch"] { font-size: .9375rem; }
 .guide-switch[aria-pressed="false"] { background: var(--surface); color: var(--ink-soft); border-style: dashed; }
 .map-chooser h2 { margin-top: 0; }
 .chooser-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); margin-top: 8px; }
