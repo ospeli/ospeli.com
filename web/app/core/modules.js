@@ -58,8 +58,9 @@ import * as publicHealth from '../modules/public-health/commands.js';
 
 import * as criticalCare from '../modules/critical-care/commands.js';
 import * as reporting from '../modules/reporting/commands.js';
+import * as ed from '../modules/ed/commands.js';
 
-export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, criticalCare, community, publicHealth, reporting];
+export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, criticalCare, community, publicHealth, reporting, ed];
 
 export const MODULE_COMMANDS = MODULE_PACKS.flatMap((p) => p.COMMANDS || []);
 export const packById = (id) => MODULE_PACKS.find((p) => p.id === id) || null;

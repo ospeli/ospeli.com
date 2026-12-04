@@ -31,6 +31,7 @@ export const MODULES = [
   { id: 'community', name: 'Community care', summary: 'Today\'s home-visit round stop by stop (Arrived, Done or why not), the missed-visit queue with a next step a person picks, and how rounds and sessions went.', commands: ['ospeli_community_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./community/view.js') },
   { id: 'public-health', name: 'Public health operations', summary: 'Immunisation sessions recorded from a phone (held or not, vials opened, doses given), fridge and cold box temperatures, and vaccine stock.', commands: ['ospeli_publichealth_', 'ospeli_slots_', 'ospeli_stock_'], load: () => import('./public-health/view.js') },
   { id: 'reporting', name: 'Performance reporting', summary: 'Every measure for a week or a month beside the one before, with its definition, and a one-page flow report to print, export and mark checked.', commands: ['ospeli_reporting_'], load: () => import('./reporting/view.js') },
+  { id: 'ed', name: 'Emergency department board', summary: 'Each attendance from arrival to triage, seen, decision and leaving, by stage, with ambulance handovers, waits for a bed and the escalation level.', commands: ['ospeli_ed_', 'ospeli_codes_'], load: () => import('./ed/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
@@ -58,8 +59,8 @@ export const ROLE_MODULES = {
   'ward-nurse': ['beds', 'stores', 'support', 'transfers', 'engineering', 'incidents', 'sops', 'diagnostics', 'pharmacy'],
   'bed-manager': ['beds', 'ae', 'dashboard', 'playbooks', 'pharmacy'],
   'estates-tech': ['engineering', 'facilities', 'sops', 'incidents'],
-  'ae-nic': ['ae', 'beds', 'transfers', 'incidents', 'sops', 'diagnostics'],
-  'ops-manager': ['dashboard', 'process', 'incidents', 'playbooks', 'reporting'],
+  'ae-nic': ['ed', 'ae', 'beds', 'transfers', 'incidents', 'sops', 'diagnostics'],
+  'ops-manager': ['dashboard', 'ed', 'process', 'incidents', 'playbooks', 'reporting'],
   coo: ['dashboard', 'playbooks', 'incidents', 'knowledge', 'reporting'],
   'patient-liaison': ['feedback'],
   'receptionist': ['feedback'],
