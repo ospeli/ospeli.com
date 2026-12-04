@@ -309,6 +309,9 @@ test('the synthetic history: rounds most weekdays with stops, a few missed, a co
   assert.ok(ruleMissedInARow(v).length >= 1);
   assert.ok(ruleRoundOverrun(v, { now: end }).some((s) => s.round === 'round-east'));
   assert.deepEqual(v.sessions.filter((s) => s.state === 'cancelled').map((s) => s.reason), ['Weather or access']);
+  const programmeCodes = [...v.codes.codes.values()].filter((c) => c.kind === 'community-programme');
+  assert.ok(programmeCodes.length >= 30);
+  assert.ok(programmeCodes.every((c) => c.stage === 'referral.accepted'), 'each code\'s opening stage lands after its opening');
   for (const e of events.filter((x) => x.type.startsWith('community.'))) assert.ok(Date.parse(e.at) <= Date.parse(end));
   // Every closed past round was closed only once each stop had a final status.
   for (const s of rounds.filter((x) => x.state === 'held')) for (const id of s.appointments) assert.ok(!['booked', 'arrived', 'called'].includes(v.visits.get(id).state), `${s.id} held with ${id} open`);

@@ -365,8 +365,7 @@ export function seed({ r, startMs, endMs, entities }) {
   if (!entities.some((e) => e.id === PLACE) || !site) return []; // an older example hospital: no history
   const off = site.utcOffsetMinutes;
   const out = [];
-  let t0 = 0; // keeps events at one moment in a fixed order
-  const push = (t, type, subject, actorRole, data = null) => { out.push({ t: Math.round(t) + (t0++ % 7), type, subject, actorRole, data }); };
+  const push = (t, type, subject, actorRole, data = null) => { out.push({ t: Math.round(t), type, subject, actorRole, data }); };
   const dateOf = (t) => localDate(new Date(t).toISOString(), off);
   const at = (date, h) => localInstant(date, h, off);
   const pad = (n, w = 5) => String(n).padStart(w, '0');
