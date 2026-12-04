@@ -283,7 +283,7 @@ var STORE = 'ospeli.theatres.v1';
 // Times are minutes after midnight on the demo day.
 var MS = [
   { k: 'sent', label: 'Sent for', verb: 'Sent for' },
-  { k: 'anae', label: 'In anaesthetic room', verb: 'In anaesthetic room' },
+  { k: 'anae', label: 'Anaesthesia started', verb: 'Anaesthesia started' },
   { k: 'knife', label: 'Knife to skin', verb: 'Knife to skin' },
   { k: 'out', label: 'Out of theatre', verb: 'Out of theatre' },
   { k: 'rec', label: 'Left recovery', verb: 'Left recovery' }
@@ -396,7 +396,7 @@ function stage(c) {
   if (T.rec != null) return { key: 'done', text: 'Left recovery' };
   if (T.out != null) return { key: 'done', text: 'In recovery' };
   if (T.knife != null) return { key: 'live', text: 'Operation under way' };
-  if (T.anae != null) return { key: 'live', text: 'In anaesthetic room' };
+  if (T.anae != null) return { key: 'live', text: 'Anaesthesia under way' };
   if (T.sent != null) return { key: 'wait', text: 'Sent for' };
   return { key: 'todo', text: 'Waiting on the ward' };
 }
@@ -626,10 +626,10 @@ function renderKpis() {
   } else {
     box.className = 'stats';
     tiles = [
-      ['util', k.utilisationPct == null ? '–' : k.utilisationPct + '%', 'Session use', fmt(k.usedMin) + ' of ' + fmt(k.plannedMinSoFar) + ' so far', 'Session utilisation: time patients are in theatre (in anaesthetic room to out of theatre) within the planned session, divided by planned session time so far today. Released sessions are shown separately. Local definition.', false],
-      ['late', k.lateStarts + ' of ' + k.sessionsHeld, 'Late starts', 'sessions held', 'Sessions where the first patient went into the anaesthetic room more than ' + state.settings.lateWindow + ' min (an example setting) after the session start, out of sessions held so far. Local definition.', k.lateStarts > 0],
+      ['util', k.utilisationPct == null ? '–' : k.utilisationPct + '%', 'Session use', fmt(k.usedMin) + ' of ' + fmt(k.plannedMinSoFar) + ' so far', 'Session utilisation: time patients are in theatre (anaesthesia started, in the operating room or its anaesthetic room where there is one, to out of theatre) within the planned session, divided by planned session time so far today. Released sessions are shown separately. Local definition.', false],
+      ['late', k.lateStarts + ' of ' + k.sessionsHeld, 'Late starts', 'sessions held', 'Sessions where the first patient went into the operating room (or its anaesthetic room, where there is one) more than ' + state.settings.lateWindow + ' min (an example setting) after the session start, out of sessions held so far. Local definition.', k.lateStarts > 0],
       ['cancel', k.cancellationPct + '%', 'Cancelled on the day', k.cancelledOnDay + ' of ' + k.casesListed + ' cases', 'Cases cancelled on the day, divided by cases listed today. Each carries a reason from a fixed list. Local definition.', k.cancelledOnDay > 0],
-      ['turn', k.turnaroundMedianMin == null ? '–' : fmt(k.turnaroundMedianMin), 'Turnaround', 'median of ' + k.turnaroundCount, 'Patient out of theatre to the next patient in the anaesthetic room, median, today. Local definition.', false],
+      ['turn', k.turnaroundMedianMin == null ? '–' : fmt(k.turnaroundMedianMin), 'Turnaround', 'median of ' + k.turnaroundCount, 'Patient out of theatre to anaesthesia start for the next patient (in the operating room, or its anaesthetic room where there is one), median, today. Local definition.', false],
       ['check', k.checklistPct == null ? '–' : k.checklistPct + '%', 'Safety checklist', k.checklistDone + ' of ' + k.casesOut + ' cases', 'Cases with the surgical safety checklist recorded complete, divided by cases out of theatre today. Checklist: WHO Surgical Safety Checklist; this completion measure is a local definition.', k.checklistPct != null && k.checklistPct < 100]
     ];
     document.getElementById('stathint').textContent = 'Today so far, at ' + hhmm(now()) + '. Tap a tile for its definition.';

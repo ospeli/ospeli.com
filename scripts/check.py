@@ -407,7 +407,12 @@ OLD_WORDS = [(re.compile(r"\bbed managers?\b", re.I), "Bed manager", "Patient fl
              (re.compile(r"\bStorekeepers?\b|\bstorekeepers\b|\b(?:the|a|an|and|or|by|of|to|for|each|one) storekeeper\b"), "Storekeeper", "Stores assistant"),
              (re.compile(r"(?<!often called )(?<!availability of )\b[Tt]racer (?:items?|stock|supplies|holdings)\b|\bfixed tracer list\b"), "tracer items", "critical items"),
              (re.compile(r"\btop-up levels?\b", re.I), "top-up level", "fill-to level"),
-             (re.compile(r"\b[Pp]atient liaison\b|\bliaison officers?\b", re.I), "Patient liaison officer", "Patient relations lead")]
+             (re.compile(r"\b[Pp]atient liaison\b|\bliaison officers?\b", re.I), "Patient liaison officer", "Patient relations lead"),
+             # Issue #248 item 4: one health system's name for a feedback board, and a room many systems
+             # do not have (the patient is anaesthetised in the operating room). The room may be named
+             # only as the exception: "(or its anaesthetic room, where there is one)".
+             (re.compile(r"\byou said,? we did\b", re.I), "you said, we did", "what changed after feedback"),
+             (re.compile(r"(?<!or its )\banaesthetic rooms?\b", re.I), "anaesthetic room (alone)", "operating room (or its anaesthetic room, where there is one)")]
 # Issue #104: core/processmap.js holds the words people TYPE that mark a place or a thing (lift,
 # car park), so a typed name is read either way; it is a list to recognise, never shown.
 OLD_WORDS_TYPED_LISTS = {"web/app/core/processmap.js": {"lift", "car park"}}

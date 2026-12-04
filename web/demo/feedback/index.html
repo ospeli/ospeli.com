@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>Patient feedback and complaints demo · Ospeli</title>
-<meta name="description" content="A three-question feedback card for patients and visitors, a themes and 'you said, we did' board for department leads, and a complaints queue with due dates. Fictional example data; runs in your browser.">
+<meta name="description" content="A three-question feedback card for patients and visitors, a themes and 'what changed after feedback' board for department leads, and a complaints queue with due dates. Fictional example data; runs in your browser.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ospeli">
 <meta property="og:title" content="Patient feedback and complaints demo · Ospeli">
-<meta property="og:description" content="A three-question feedback card for patients and visitors, a themes and 'you said, we did' board for department leads, and a complaints queue with due dates. Fictional example data; runs in your browser.">
+<meta property="og:description" content="A three-question feedback card for patients and visitors, a themes and 'what changed after feedback' board for department leads, and a complaints queue with due dates. Fictional example data; runs in your browser.">
 <meta property="og:url" content="https://ospeli.com/demo/feedback/">
 <meta property="og:image" content="https://ospeli.com/og.png">
 <meta property="og:image:width" content="1200">
@@ -503,13 +503,13 @@ function suggest() {
       why: 'The words match the theme’s keywords (' + TH[th].kw.slice(0, 4).join(', ') + '). A keyword rule can be wrong, so a person checks before they are grouped.',
       acts: [{ label: 'Propose grouping', primary: true, fn: function () { propose({ id: 'group-' + gk, kind: 'group', ids: g.map(function (i) { return i.id; }), theme: th, text: 'Group ' + g.length + ' new comment' + (g.length > 1 ? 's' : '') + ' from ' + SVC[sv].short + ' into “' + TH[th].name + '”.' }); } }] });
   }
-  // 3. A closed action with no 'you said, we did' card (department lead)
+  // 3. A closed action with no 'what changed after feedback' card (department lead)
   if (state.role === 'lead') {
     var closedNoCard = state.actions.filter(inScope(scope)).filter(function (a) { return a.closed != null && !state.cards.some(function (c) { return c.action === a.id; }); });
     if (closedNoCard.length) {
       var a = closedNoCard[0];
       out.push({ id: 'card-' + a.id, kind: 'card', title: 'Action done, not yet shown to patients: “' + a.text + '”',
-        text: 'Draft a “You said, we did” card from it. You edit the words and choose whether to publish.',
+        text: 'Draft a “What changed after feedback” card from it. You edit the words and choose whether to publish.',
         why: 'Action ' + a.id + ' was closed on ' + dstr(a.closed) + ' and has no card on this department’s board.',
         acts: [{ label: 'Draft a card to edit', primary: true, fn: function () { draftCard(a, true); } }] });
     }
@@ -562,13 +562,13 @@ function addAction(c, text) {
   var a = { id: 'A-' + (state.seq.a++), svc: c.svc, theme: c.theme, text: text, due: today() + 30, closed: null, from: c.ref, owner: 'Department lead' };
   state.actions.push(a); log('Action ' + a.id + ' agreed from ' + c.ref + ': ' + text + ', due ' + dstr(a.due) + '.'); render(); toast('Action added. Due ' + dstr(a.due) + '.');
 }
-function closeAction(a) { a.closed = today(); log('Action ' + a.id + ' marked done' + (a.closed <= a.due ? ' (on time)' : ' (after its due date)') + ': ' + a.text + '.'); render(); toast('Action done. You can now write a “You said, we did” card.'); }
+function closeAction(a) { a.closed = today(); log('Action ' + a.id + ' marked done' + (a.closed <= a.due ? ' (on time)' : ' (after its due date)') + ': ' + a.text + '.'); render(); toast('Action done. You can now write a “What changed after feedback” card.'); }
 function draftCard(a, byGuide) {
   if (state.cards.some(function (c) { return c.action === a.id; })) return;
   var said = byGuide ? 'You told us about ' + TH[a.theme].name.toLowerCase() + '.' : '';
   var did = byGuide ? 'We ' + a.text.charAt(0).toLowerCase() + a.text.slice(1) + '.' : a.text + '.';
   var c = { id: 'Y-' + (state.seq.y++), svc: a.svc, action: a.id, said: said, did: did, status: 'draft', day: today() };
-  state.cards.push(c); log((byGuide ? 'Guide drafted' : 'Department lead started') + ' a “You said, we did” card from action ' + a.id + ' (draft, not published).');
+  state.cards.push(c); log((byGuide ? 'Guide drafted' : 'Department lead started') + ' a “What changed after feedback” card from action ' + a.id + ' (draft, not published).');
   if (state.role !== 'lead') { state.role = 'lead'; state.dept = a.svc; }
   render(); var t = document.getElementById('said-' + c.id); if (t) { t.focus(); t.scrollIntoView({ block: 'center' }); }
   toast('Draft added to the board. Edit it, then publish.');
@@ -577,7 +577,7 @@ function draftCard(a, byGuide) {
 // ---------- Render ----------
 var HINTS = {
   patient: 'What a patient or visitor sees after scanning the code on a poster in the department. Large text, three questions, works one-handed.',
-  lead: 'What a department lead sees for their own area: themes, the “You said, we did” board and their complaints. Change the department in the demo tools.',
+  lead: 'What a department lead sees for their own area: themes, the “What changed after feedback” board and their complaints. Change the department in the demo tools.',
   manager: 'What the patient experience manager sees for the whole organisation: every complaint and compliment, themes by service, and responses on time.'
 };
 function render() {
@@ -668,28 +668,28 @@ function promise(contact) {
   return el('div', { class: 'promise' }, [el('h3', { text: 'What happens next' }), el('ol', {}, [
     el('li', { text: 'The team for this department reads every card.' }),
     el('li', { text: 'Each month we group comments into themes and agree what to change.' }),
-    el('li', { text: 'We post what we changed on the “You said, we did” board here.' }),
+    el('li', { text: 'We post what we changed on the “What changed after feedback” board here.' }),
     el('li', { text: contact ? 'The patient experience team will contact you within ' + state.settings.ackDays + ' days.' : 'If you want a reply, tick “contact me”, or ask any member of staff how to make a complaint.' })
   ])]);
 }
 function boardForPatients(sv) {
   var cards = state.cards.filter(function (c) { return c.svc === sv.id && c.status === 'published'; }).sort(function (a, b) { return b.day - a.day; });
-  var box = el('div', {}, [el('h3', { class: 'sec', text: 'You said, we did: ' + sv.short })]);
+  var box = el('div', {}, [el('h3', { class: 'sec', text: 'What changed after feedback: ' + sv.short })]);
   if (!cards.length) box.appendChild(el('p', { class: 'empty', text: 'Nothing posted here yet. Changes appear here when the team publishes them.' }));
   else { var g = el('div', { class: 'ysw' }); cards.forEach(function (c) { g.appendChild(ycard(c, false)); }); box.appendChild(g); }
   return box;
 }
 function ycard(c, editable) {
   if (editable && c.status === 'draft') {
-    var said = el('textarea', { id: 'said-' + c.id, maxlength: '160', 'aria-label': 'You said (draft)' }), did = el('textarea', { id: 'did-' + c.id, maxlength: '200', 'aria-label': 'We did (draft)' });
+    var said = el('textarea', { id: 'said-' + c.id, maxlength: '160', 'aria-label': 'What we heard (draft)' }), did = el('textarea', { id: 'did-' + c.id, maxlength: '200', 'aria-label': 'What we changed (draft)' });
     said.value = c.said; did.value = c.did;
     said.addEventListener('input', function () { c.said = said.value; save(); }); did.addEventListener('input', function () { c.did = did.value; save(); });
-    return el('div', { class: 'yc draft' }, [el('div', { class: 'said' }, [el('b', { text: 'You said' }), said]), el('div', { class: 'did' }, [el('b', { text: 'We did' }), did]),
+    return el('div', { class: 'yc draft' }, [el('div', { class: 'said' }, [el('b', { text: 'What we heard' }), said]), el('div', { class: 'did' }, [el('b', { text: 'What we changed' }), did]),
       el('div', { class: 'meta' }, [el('span', { class: 'chip draft', text: 'Draft' }), el('div', { class: 'acts' }, [
-        el('button', { type: 'button', class: 'small primary', id: 'pub-' + c.id, onclick: function () { c.said = tidy(c.said); c.did = tidy(c.did); if (!c.said || !c.did) { toast('Write both parts before publishing.'); return; } c.status = 'published'; c.day = today(); log('Department lead published a “You said, we did” card for ' + SVC[c.svc].short + '.'); render(); toast('Published. Patients see it on the feedback card.'); }, text: 'Publish' }),
+        el('button', { type: 'button', class: 'small primary', id: 'pub-' + c.id, onclick: function () { c.said = tidy(c.said); c.did = tidy(c.did); if (!c.said || !c.did) { toast('Write both parts before publishing.'); return; } c.status = 'published'; c.day = today(); log('Department lead published a “What changed after feedback” card for ' + SVC[c.svc].short + '.'); render(); toast('Published. Patients see it on the feedback card.'); }, text: 'Publish' }),
         el('button', { type: 'button', class: 'small', onclick: function () { state.cards = state.cards.filter(function (x) { return x !== c; }); log('Draft card discarded.'); render(); }, text: 'Discard' })])])]);
   }
-  return el('div', { class: 'yc' }, [el('div', { class: 'said' }, [el('b', { text: 'You said' }), el('p', { text: c.said })]), el('div', { class: 'did' }, [el('b', { text: 'We did' }), el('p', { text: c.did })]),
+  return el('div', { class: 'yc' }, [el('div', { class: 'said' }, [el('b', { text: 'What we heard' }), el('p', { text: c.said })]), el('div', { class: 'did' }, [el('b', { text: 'What we changed' }), el('p', { text: c.did })]),
     el('div', { class: 'meta' }, [el('span', { text: 'Posted ' + dstr(c.day) }), editable ? el('button', { type: 'button', class: 'small', onclick: function () { c.status = 'draft'; log('Card taken down to edit.'); render(); }, text: 'Take down to edit' }) : null])]);
 }
 
@@ -731,7 +731,7 @@ function leadView() {
   });
   frag.appendChild(al);
   var cards = state.cards.filter(inScope(svc)).sort(function (a, b) { return (a.status === 'draft' ? -1 : 0) - (b.status === 'draft' ? -1 : 0) || b.day - a.day; });
-  frag.appendChild(el('h3', { class: 'sec' }, ['You said, we did: board to publish', el('span', { text: cards.filter(function (c) { return c.status === 'published'; }).length + ' published' })]));
+  frag.appendChild(el('h3', { class: 'sec' }, ['What changed after feedback: board to publish', el('span', { text: cards.filter(function (c) { return c.status === 'published'; }).length + ' published' })]));
   if (!cards.length) frag.appendChild(el('p', { class: 'empty', text: 'No cards yet. Close an action, then write a card about it.' }));
   else { var g = el('div', { class: 'ysw', id: 'board' }); cards.forEach(function (c) { g.appendChild(ycard(c, true)); }); frag.appendChild(g); }
   frag.appendChild(el('p', { class: 'fine', text: 'Published cards appear on this department’s feedback card for patients and visitors. Switch to “Patient or visitor” to see them.' }));
@@ -862,7 +862,7 @@ function renderGuide() {
     var acts = sg.acts.map(function (a) { return el('button', { type: 'button', class: 'small' + (a.primary ? ' primary' : ''), disabled: pend && a.primary ? 'disabled' : false, onclick: a.fn, text: pend && a.primary ? 'Proposed' : a.label }); });
     acts.push(el('button', { type: 'button', class: 'small', onclick: function () { state.dismissed[sg.id] = true; render(); toast('Hidden. Reset the example to see it again.'); }, text: 'Not useful' }));
     box.appendChild(el('div', { class: 'sugg', 'data-id': sg.id }, [
-      el('span', { class: 'tag ' + (sg.kind === 'time' ? 'time' : sg.kind === 'ask' ? 'ask' : ''), text: sg.id === 'remind' ? 'Due soon' : sg.kind === 'ask' ? 'Group comments' : sg.kind === 'card' ? 'You said, we did' : 'Theme rising' }),
+      el('span', { class: 'tag ' + (sg.kind === 'time' ? 'time' : sg.kind === 'ask' ? 'ask' : ''), text: sg.id === 'remind' ? 'Due soon' : sg.kind === 'ask' ? 'Group comments' : sg.kind === 'card' ? 'What changed' : 'Theme rising' }),
       el('h3', { text: sg.title }), sg.text ? el('p', { text: sg.text }) : null,
       sg.list ? el('ul', {}, sg.list.map(function (x) { return el('li', { text: x }); })) : null,
       el('p', { class: 'why', text: 'Why: ' + sg.why }), el('div', { class: 'acts' }, acts)
