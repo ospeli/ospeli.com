@@ -12,10 +12,14 @@ import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
+import { codeLabel } from '../../core/codes.js';
+import { CODE_KINDS } from './commands.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
 const FRONT_LINE = ['midwife-in-charge', 'neonatal-nic'];
+// Who may move a maternity stay: the kind's own roles, not every role that may move any kind of code.
+const STAGE_ROLES = CODE_KINDS[0].stageRoles;
 // What a move is called on its button.
 const MOVE_WORDS = { 'birthing-room': 'To a birthing room', postnatal: 'To a postnatal bed', 'ready-home': 'Ready to go home', 'assessment.back': 'Back to assessment area' };
 const COUNT_WORDS = { roomsOpen: 'Birthing rooms open', spacesOpen: 'Neonatal care spaces open', spacesInUse: 'Neonatal care spaces in use' };
@@ -44,7 +48,7 @@ export async function render(el, ctx) {
   el.append(root);
 
   // What this person opened or picked survives a redraw (after a save, or another tab's change).
-  const ui = { arrival: false, source: null, open: null, leaving: null, reason: null, counting: false, counts: null, busy: false, saved: null, msg: null };
+  const ui = { arrival: false, source: null, ask: null, open: null, leaving: null, reason: null, counting: false, counts: null, busy: false, saved: null, msg: null };
   let data = null;
   const props = proposalsCard(ctx, { match: (p) => /^ospeli_(maternity_|codes_)/.test(p.command), describe: (p) => describeProposal(p) });
 
@@ -55,7 +59,8 @@ export async function render(el, ctx) {
   };
 
   // Run a command, then read again and draw once. `undo`: what one tap puts back (a new event; nothing is erased).
-  async function act(cmd, input, words, undo = null) {
+  // `onError(err)`: returns true when the screen handles the refusal itself (a question, not an error).
+  async function act(cmd, input, words, undo = null, { onError } = {}) {
     if (ui.busy) return null;
     ui.busy = true;
     try {
@@ -64,6 +69,7 @@ export async function render(el, ctx) {
       ui.msg = null;
       return out;
     } catch (err) {
+      if (onError?.(err)) { ui.msg = null; return null; }
       ui.msg = `Not saved. ${err.message}`;
       ctx.toast(ui.msg);
       return null;
@@ -101,21 +107,35 @@ export async function render(el, ctx) {
   function arrivalCard() {
     if (!mayOpen || !data?.unit) return null;
     if (!ui.arrival) {
-      return h('button', { class: 'btn btn-big mat-main', type: 'button', 'data-test': 'new-arrival', onclick: () => { ui.arrival = true; ui.source = null; draw(); root.querySelector('[data-test="arrival-source"] button')?.focus(); } }, 'New arrival in the assessment area');
+      return h('button', { class: 'btn btn-big mat-main', type: 'button', 'data-test': 'new-arrival', onclick: () => { ui.arrival = true; ui.source = null; ui.ask = null; draw(); root.querySelector('[data-test="arrival-source"] button')?.focus(); } }, 'New arrival in the assessment area');
     }
     const picks = data.picks.sources;
+    // The same arrival within two minutes is refused as a double tap. Two walk-ins close together are
+    // normal, so the screen asks, and "Yes" sends it again with again: true (Critic, #264, blocker 1).
+    const send = (again = false) => {
+      const source = ui.source;
+      const input = { kind: 'maternity-stay', service: 'maternity-care', source, placeId: data.unit.id, ...(again ? { again: true } : {}) };
+      ui.arrival = false; ui.ask = null;
+      return act('ospeli_codes_open', input, 'new arrival, waiting in the assessment area', (out) => (out.code ? { cmd: 'ospeli_codes_close', input: { code: out.code, reason: 'Opened in error' }, words: `${out.label} taken back (opened in error)` } : null),
+        { onError: (err) => { if (err.detail?.confirm !== 'again') return false; ui.arrival = true; ui.source = source; ui.ask = { label: err.detail.code ? codeLabel(err.detail.code) : 'A patient' }; return true; } });
+    };
+    if (ui.ask) {
+      return h('div', { class: 'card mat-form', 'data-test': 'arrival-form' },
+        h('div', { class: 'mat-ask', role: 'alert', 'data-test': 'again' },
+          h('h2', {}, 'Is this another patient?'),
+          h('p', {}, `${ui.ask.label} arrived the same way (${(picks[ui.source] || ui.source).toLowerCase()}) a moment ago. If this is a different patient, save them too. If you tapped twice, nothing more is needed.`)),
+        h('div', { class: 'mat-row' },
+          h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_codes_open', 'data-test': 'again-yes', disabled: ui.busy, onclick: () => send(true) }, 'Yes, another patient'),
+          h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'again-no', onclick: () => { ui.ask = null; ui.arrival = false; ui.source = null; draw(); } }, 'No, same patient')));
+    }
     return h('div', { class: 'card mat-form', 'data-test': 'arrival-form' },
       h('h2', { id: 'mat-arr-q' }, 'How did the patient arrive?'),
       h('div', { class: 'mat-picks', role: 'group', 'aria-labelledby': 'mat-arr-q', 'data-test': 'arrival-source' }, Object.entries(picks).map(([id, word]) =>
         h('button', { class: 'mat-pick', type: 'button', 'aria-pressed': String(ui.source === id), 'data-value': id, onclick: () => { ui.source = id; draw(); } }, word))),
       h('p', { class: 'meta' }, 'A code is made for the stay ("Patient P…"). No name, date of birth or record number.'),
       h('div', { class: 'mat-row' },
-        h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_codes_open', 'data-test': 'arrival-save', disabled: !ui.source || ui.busy,
-          onclick: async () => {
-            const input = { kind: 'maternity-stay', service: 'maternity-care', source: ui.source, placeId: data.unit.id };
-            ui.arrival = false;
-            await act('ospeli_codes_open', input, 'new arrival, waiting in the assessment area', (out) => (out.code ? { cmd: 'ospeli_codes_close', input: { code: out.code, reason: 'Opened in error' }, words: `${out.label} taken back (opened in error)` } : null));
-          } }, ui.source ? 'Save arrival' : 'Pick how they arrived'),
+        h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_codes_open', 'data-test': 'arrival-save', disabled: !ui.source || ui.busy, onclick: () => send(false) },
+          ui.source ? 'Save arrival' : 'Pick how they arrived'),
         h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { ui.arrival = false; draw(); } }, 'Cancel')));
   }
 
@@ -154,7 +174,7 @@ export async function render(el, ctx) {
         h('h2', {}, c.word, ' ', h('span', { class: 'mat-n', 'data-test': `count-${c.id}` }, String(c.count))),
         c.stays.length ? h('ul', { class: 'mat-list' }, c.stays.map((s) => stayRow(c, s))) : h('p', { class: 'meta' }, 'Nobody here now.')))),
       h('p', { class: 'meta', 'data-test': 'today' }, `Today: ${data.today.arrived} arrived, ${data.today.wentHome} went home, ${data.today.otherwise} left otherwise.`),
-      !mayMove && !mayOpen ? h('p', { class: 'meta', 'data-test': 'who-can' }, `Arrivals and moves are recorded by: ${roleNames(commandByName('ospeli_codes_stage')?.roles.filter((r) => r !== 'coo') || [])}.`) : null);
+      !mayMove && !mayOpen ? h('p', { class: 'meta', 'data-test': 'who-can' }, `Arrivals and moves are recorded by: ${roleNames(STAGE_ROLES.filter((r) => r !== 'coo'))}.`) : null);
   }
 
   function countsCard() {
@@ -213,7 +233,7 @@ export async function render(el, ctx) {
     const val = (k) => (k.unit === '%' ? pct(k.value) : mins(k.value));
     const extra = (k) => (k.id === 'assessment-wait' ? `${k.n} left the assessment area; ${k.waiting} waiting there now.`
       : k.id === 'ready-to-left' ? `${k.n} went home after being marked ready; ${k.notMarked} went home without; ${k.waiting} ready now.`
-        : `${k.numerator} of ${k.denominator} care-space-hours${k.uncountedHours ? `; ${k.uncountedHours} hours before the first count left out` : ''}. Average over the period, so it can differ from the count now.`);
+        : `${Math.round(k.numerator)} of ${Math.round(k.denominator)} care-space-hours${Math.round(k.uncountedHours) ? `; ${Math.round(k.uncountedHours)} hours before the first count left out` : ''}. Average over the period, so it can differ from the count now.`);
     return h('section', { class: 'card mat-sec', 'data-test': 'measures' },
       h('h2', {}, `Measures, last ${data.period.days} days`),
       h('div', { class: 'mat-kpis' }, data.kpis.map((k) => h('div', { class: 'mat-kpi', 'data-kpi': k.id },

@@ -148,6 +148,118 @@ test('first five minutes, manager: the patient flow coordinator on a 390 px phon
   await context.close();
 });
 
+// Critic, 4 Dec (#264), blocker 1: two walk-ins close together are normal. The core refuses the same
+// arrival within two minutes as a double tap; the screen asks "Is this another patient?" and saves
+// it on "Yes", and a "No" writes nothing.
+test('the charge midwife saves two arrivals in a row, and an arrival again after Undo, by saying it is another patient', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, touch: true, clock: CLOCK, path: '#/maternity' });
+  await asRole(page, 'midwife-in-charge');
+  const before = await count(page, 'assessment');
+  const arrive = async () => {
+    await tap(page, '[data-test="new-arrival"]');
+    await tap(page, '[data-test="arrival-source"] [data-value="walk-in"]');
+    await tap(page, '[data-test="arrival-save"]');
+  };
+  const countIs = (n) => page.waitForFunction((x) => Number(document.querySelector('[data-test="count-assessment"]').textContent) === x, n);
+  await arrive();
+  await waitSaved(page, /Saved: new arrival/);
+  await countIs(before + 1);
+  // The next walk-in, a minute later.
+  await arrive();
+  await page.waitForSelector('[data-test="again"]');
+  assert.match(await page.locator('[data-test="again"]').textContent(), /Is this another patient\?/);
+  assert.doesNotMatch(await page.locator('.mat').textContent(), /again: true/, 'no command words on screen');
+  assert.equal(await count(page, 'assessment'), before + 1, 'nothing saved until the person says yes');
+  // "No" writes nothing and closes the question.
+  await tap(page, '[data-test="again-no"]');
+  await page.waitForSelector('[data-test="again"]', { state: 'detached' });
+  assert.equal(await count(page, 'assessment'), before + 1);
+  await arrive();
+  await tap(page, '[data-test="again-yes"]');
+  await waitSaved(page, /Saved: new arrival/);
+  await countIs(before + 2);
+  // A slip taken back with Undo, then recorded again with the same answer.
+  await arrive();
+  await tap(page, '[data-test="again-yes"]');
+  await countIs(before + 3);
+  await tap(page, '[data-test="undo"]');
+  await waitSaved(page, /taken back/);
+  await countIs(before + 2);
+  await arrive();
+  await tap(page, '[data-test="again-yes"]');
+  await waitSaved(page, /Saved: new arrival/);
+  await countIs(before + 3);
+  assert.deepEqual(await phoneProblems(page), []);
+  assert.ok(await noSideways(page) <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Built item 6 (main task in under five minutes on a phone), as the Critic played it: one patient from
+// arrival to "Went home", the counts updated with Undo, then the board offline after the first load.
+test('the charge midwife\'s full task on a 390 px phone takes under five minutes and works offline after the first load', async () => {
+  const started = Date.now();
+  const { context, page, errors } = await openPage(env, { width: 390, touch: true, clock: CLOCK, path: '#/maternity' });
+  await asRole(page, 'midwife-in-charge');
+  const homeBefore = Number((await page.locator('[data-test="today"]').textContent()).match(/(\d+) went home/)[1]);
+  await tap(page, '[data-test="new-arrival"]');
+  await tap(page, '[data-test="arrival-source"] [data-value="transfer-in"]');
+  await tap(page, '[data-test="arrival-save"]');
+  await waitSaved(page, /Saved: new arrival/);
+  const code = await page.locator('.mat-col-assessment [data-test="stay"]').last().getAttribute('data-code');
+  for (const [stage, col] of [['birthing-room', 'birthing-room'], ['postnatal', 'postnatal'], ['ready-home', 'ready-home']]) {
+    await page.locator(`.mat [data-code="${code}"] .mat-who`).tap();
+    await tap(page, `.mat [data-code="${code}"] [data-stage="${stage}"]`);
+    await page.waitForSelector(`.mat-col-${col} [data-code="${code}"]`);
+  }
+  await page.locator(`.mat [data-code="${code}"] .mat-who`).tap();
+  await tap(page, `.mat [data-code="${code}"] [data-test="leave"]`);
+  assert.equal(await page.locator('[data-test="leave-save"]').isDisabled(), true, 'a reason is picked before it saves');
+  await tap(page, '[data-test="leave-panel"] [data-value="Went home"]');
+  await tap(page, '[data-test="leave-save"]');
+  await waitSaved(page, /left the unit \(went home\)/);
+  assert.equal(await page.locator(`.mat [data-code="${code}"]`).count(), 0, 'off the board');
+  await page.waitForFunction((n) => new RegExp(`${n} went home`).test(document.querySelector('[data-test="today"]').textContent), homeBefore + 1);
+  // Counts, with Undo.
+  const rooms = Number(await page.locator('[data-test="rooms-open"] b').textContent());
+  await tap(page, '[data-test="counts-open"]');
+  await tap(page, '[data-test="minus-roomsOpen"]');
+  await tap(page, '[data-test="counts-save"]');
+  await page.waitForFunction((n) => Number(document.querySelector('[data-test="rooms-open"] b').textContent) === n, rooms - 1);
+  await tap(page, '[data-test="undo"]');
+  await page.waitForFunction((n) => Number(document.querySelector('[data-test="rooms-open"] b').textContent) === n, rooms);
+  // Offline after the first load: the board opens and an arrival still saves on the device.
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  await page.reload();
+  await page.waitForSelector('.mat [data-test="new-arrival"]');
+  const n = await count(page, 'assessment');
+  await tap(page, '[data-test="new-arrival"]');
+  await tap(page, '[data-test="arrival-source"] [data-value="referral"]');
+  await tap(page, '[data-test="arrival-save"]');
+  await page.waitForFunction((x) => Number(document.querySelector('[data-test="count-assessment"]').textContent) === x, n + 1);
+  await context.setOffline(false);
+  assert.ok(Date.now() - started < 5 * 60e3, 'under five minutes');
+  assert.deepEqual(await phoneProblems(page), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Critic, 4 Dec (#264), minor: the read-only line names the roles that may move a maternity stay, not
+// every role that may move any kind of code; the occupancy line shows whole hours.
+test('the read-only line names only the maternity stay\'s roles, and the occupancy line shows whole hours', async () => {
+  const { context, page } = await openPage(env, { width: 1280, clock: CLOCK, path: '#/maternity' });
+  await asRole(page, 'ops-manager');
+  const who = await page.locator('[data-test="who-can"]').textContent();
+  assert.match(who, /Charge midwife/);
+  assert.match(who, /Patient flow coordinator/);
+  assert.doesNotMatch(who, /Appointments scheduler|Outpatient manager/);
+  const occ = await kpiText(page, 'care-space-occupancy');
+  assert.match(occ, /^\d+ of \d+ care-space-hours/);
+  assert.doesNotMatch(occ, /\d\.\d/, 'no raw decimals');
+  await context.close();
+});
+
 test('the page says what is coming later and what it is not for', async () => {
   const { context, page } = await openPage(env, { width: 1280, clock: CLOCK, path: '#/maternity' });
   await asRole(page, 'ops-manager');
