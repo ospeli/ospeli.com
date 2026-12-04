@@ -49,7 +49,7 @@ a { color: var(--sea-ink); font-weight: 700; }
   padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
   padding-top: max(10px, env(safe-area-inset-top)); background: var(--surface); border-bottom: 1px solid var(--line); }
 .dept-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; min-width: 0; padding: 8px 14px; border: 0; border-radius: 999px;
-  background: var(--navy); color: #fff; font: inherit; font-weight: 800; font-size: 1rem; cursor: pointer; flex: 0 1 auto; }
+  background: var(--navy); color: var(--surface); font: inherit; font-weight: 800; font-size: 1rem; cursor: pointer; flex: 0 1 auto; }
 .dept-chip #dept-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dept-caret { flex: none; font-size: 1rem; }
 .top-time { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; color: var(--ink-soft); font-weight: 700; font-size: .9375rem; }
@@ -419,6 +419,13 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .label-link { overflow-wrap: anywhere; font-size: .85rem; }
 .wo-dialog .field { display: grid; gap: 4px; margin: 0 0 12px; }
 .wo-dialog .field label { font-weight: 700; }
+/* Navigation-v2 conformance (ospeli/ospeli#288): on a phone the fault report's three choices sit wholly
+   above the dock on the first screen (the Fault list was left 3 px under it at 360 px). The
+   technician's do-next page keeps its own spacing. */
+@media (max-width: 640px) {
+  .eng:not(.eng-next) .page-head { margin-bottom: 12px; }
+  .report-form .field { margin-bottom: 4px; }
+}
 
 /* Agent proposals waiting for a person (issue #17) */
 .proposals { border-left: 5px solid var(--sea); margin: 12px 0; }
@@ -494,6 +501,18 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
   .board-summary .stat span { font-size: .76rem; }
   .waiting-item { flex-wrap: nowrap; font-size: .92rem; }
   .waiting-item .btn { flex: none; }
+}
+/* Navigation-v2 conformance (ospeli/ospeli#288): on a phone the five bed numbers take less of the first
+   screen, so the first "Find a bed" buttons are not left half under the dock. Under 380 px each number
+   sits beside its words, two to a row; from 380 px the three-across tiles are a little tighter. */
+@media (max-width: 379px) {
+  .board-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board-summary .stat { display: flex; align-items: baseline; gap: 8px; min-height: 44px; }
+  .board-summary .stat b { display: inline; font-size: 1.3rem; }
+}
+@media (min-width: 380px) and (max-width: 640px) {
+  .board-summary .stat { padding: 6px 10px; }
+  .board-summary .stat b { font-size: 1.3rem; }
 }
 @media (max-width: 640px) { .ward-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
