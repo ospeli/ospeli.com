@@ -6,6 +6,7 @@
 //   #/clinics/templates   Templates, read-only (changing them is under Coming later)
 // Booking, moving, cancelling, steps, sessions and codes are the shared ospeli_slots_* and
 // ospeli_codes_* commands. Measures clinics and waits, never a clinician. A patient is a code.
+import { roundPercent } from '../../core/percent.js';
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
@@ -25,7 +26,7 @@ const LONG_WAIT_DAYS = 21; // a long wait on the list is marked (example setting
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const offline = () => document.documentElement.dataset.site === 'offline';
-const fmtKpi = (k) => (k.value == null ? (k.tooFew ? 'Too few to show' : 'None yet') : k.unit === '%' ? `${Math.round(k.value * 100)}%` : k.unit === 'days' ? `${Math.round(k.value)} days` : `${Math.round(k.value)} min`);
+const fmtKpi = (k) => (k.value == null ? (k.tooFew ? 'Too few to show' : 'None yet') : k.unit === '%' ? `${roundPercent(k.value * 100, k.numerator, k.denominator)}%` : k.unit === 'days' ? `${Math.round(k.value)} days` : `${Math.round(k.value)} min`);
 
 // Panels a person opened stay open when the page is drawn again (after a save here or on another device).
 const openPanels = new Set();

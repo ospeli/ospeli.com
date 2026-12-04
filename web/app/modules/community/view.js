@@ -11,6 +11,7 @@ import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
+import { roundPercent } from '../../core/percent.js';
 
 const TITLES = { round: 'Today\'s round', missed: 'Missed visits', summary: 'Summary' };
 function screensFor(role) {
@@ -26,7 +27,8 @@ const LOCK_MS = 3e3; // after a tap, that stop's buttons wait this long: a secon
 const ROUND_KEY = 'ospeli-community-round';
 const remembered = () => { try { return localStorage.getItem(ROUND_KEY); } catch { return null; } };
 const remember = (id) => { try { localStorage.setItem(ROUND_KEY, id); } catch { /* private window: not remembered */ } };
-const pct = (x) => (x == null ? 'None yet' : `${Math.round(x * 100)}%`);
+// #192: kept true at both ends (never 100% while some are missing, never 0% while some are there).
+const pct = (k) => (k.value == null ? 'None yet' : `${roundPercent(k.value * 100, k.numerator, k.denominator)}%`);
 const openPanels = new Set();
 const detailsBox = (label, test, key, ...kids) => h('details', { class: 'cm-more', 'data-test': test, open: openPanels.has(key),
   ontoggle: (e) => { if (e.currentTarget.open) openPanels.add(key); else openPanels.delete(key); } }, h('summary', {}, label), ...kids);
@@ -243,7 +245,7 @@ function summaryScreen(ctx) {
           h('b', {}, `${s.name} ${s.start} to ${s.end}`), ` ${s.stateName}: ${s.counts.done} of ${s.counts.stops} done, ${s.counts.notVisited} not visited, ${s.counts.toVisit} to visit.${s.reason ? ` ${s.reason}.` : ''}`))) : h('p', {}, 'No round or outreach day today.'),
         h('p', { 'data-test': 'queue-line' }, `Missed queue: ${data.missedQueue.open} waiting for a next step${data.missedQueue.oldestDays != null ? `, the oldest for ${data.missedQueue.oldestDays} days` : ''}.`)),
       h('div', { class: 'cm-kpis' }, data.kpis.map((k) => h('section', { class: 'card cm-kpi', 'data-kpi': k.id },
-        h('p', { class: 'cm-kpi-name' }, k.name), h('p', { class: 'cm-kpi-value' }, pct(k.value)), h('p', { class: 'meta' }, besideWords(k)),
+        h('p', { class: 'cm-kpi-name' }, k.name), h('p', { class: 'cm-kpi-value' }, pct(k)), h('p', { class: 'meta' }, besideWords(k)),
         detailsBox('What it counts', `def-${k.id}`, `def:${k.id}`, h('p', {}, k.definition), h('p', { class: 'meta' }, `Leaves out: ${k.leavesOut}`), h('p', { class: 'meta' }, `Source: ${k.source}`), h('p', { class: 'meta' }, k.targetText))))),
       h('section', { class: 'card cm-guide', 'data-test': 'guide' },
         h('h2', {}, 'Guide'),

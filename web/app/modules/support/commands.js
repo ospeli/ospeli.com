@@ -7,6 +7,7 @@
 // Its own commands are the cleaning audit, the overview (KPIs, team counts, the guide) and the
 // guide's off switch. Nothing here calls a model.
 
+import { roundPercent, percentOf } from '../../core/percent.js';
 import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS,
   placeOrNull, wardOfPlace, isSynthetic, sameMoment, DAY, HOUR, MIN,
@@ -298,7 +299,7 @@ export const COMMANDS = [
         const list = all.filter((a) => a.locationId === pid);
         const [prev, last] = list.length > 1 ? list.slice(-2) : [null, list[0]];
         areas.push({ locationId: pid, locationName: nameOf(map, pid), riskCategory: last.riskCategory, riskName: RISK_NAME[last.riskCategory], audits: list.length,
-          last: { id: last.id, at: last.at, score: Math.round(last.score * 10) / 10 }, belowPassMark: last.score < PASS_MARK,
+          last: { id: last.id, at: last.at, score: roundPercent(last.score, null, null, 1) }, belowPassMark: last.score < PASS_MARK,
           failedTwice: !!prev && prev.score < PASS_MARK && last.score < PASS_MARK });
       }
       areas.sort((a, b) => (a.locationName < b.locationName ? -1 : 1));
@@ -337,7 +338,7 @@ export const COMMANDS = [
           data: { auditId, riskCategory: input.riskCategory, passed: [...(input.passed || [])], failed: [...(input.failed || [])] } }];
       });
       const passed = (input.passed || []).length; const audited = passed + (input.failed || []).length;
-      const score = Math.round((1000 * passed) / audited) / 10;
+      const score = percentOf(passed, audited, 1);
       await core.recordAs(actor, 'support.audit-recorded', auditId, { locationId: input.locationId, riskCategory: input.riskCategory, audited, passed });
       return { status: 'done', auditId, score, audited, passed, failed: (input.failed || []).map((x) => ({ id: x, name: ELEMENT_NAME[x] })), belowPassMark: score < PASS_MARK, events: recs.map((r) => r.seq) };
     },

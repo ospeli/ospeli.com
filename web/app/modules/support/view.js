@@ -7,6 +7,7 @@
 //   #/support/linen  Linen and meals (cleaner, ward: count linen, ask for a top-up, record meals;
 //                    supervisor: what is under level, at zero, waiting, and meal waste by ward)
 // The role decides which screens it has and which opens first. Measures jobs and waits, never people.
+import { roundPercent, percentOf } from '../../core/percent.js';
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
@@ -21,7 +22,7 @@ const TEAM_OF_ROLE = { porter: 'transport', cleaner: 'cleaning' };
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'];
 const ordinal = (n) => ORDINAL[n - 1] || `Number ${n}`;
 const minsSince = (iso, now) => Math.max(0, Math.round((Date.parse(now) - Date.parse(iso)) / 60000));
-const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? `${Math.round(k.value)}%` : `${Math.round(k.value)} min`);
+const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? `${roundPercent(k.value, k.numerator, k.denominator)}%` : `${Math.round(k.value)} min`);
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const UNDO_MS = 10e3; // "Undo" stays on the confirmation line this long after a start
 const LOCK_MS = 5e3; // the done button cannot be tapped this long after a start (a second tap is not a finish)
@@ -383,7 +384,7 @@ function splitLine(k) {
 function overLimitLine(o) {
   if (!o || !o.n) return null;
   return h('p', { class: 'meta', 'data-test': 'over-limit' }, o.share != null
-    ? `Over ${o.limitMinutes} min from asked for to delivered: ${o.over} of ${o.n} (${Math.round(o.share * 100)}%). ${o.limitMinutes} min is an example limit, not a standard.`
+    ? `Over ${o.limitMinutes} min from asked for to delivered: ${o.over} of ${o.n} (${percentOf(o.over, o.n)}%). ${o.limitMinutes} min is an example limit, not a standard.`
     : `Longest from asked for to delivered: ${mins(o.longest)}. Fewer than 10 jobs, so no share over the example limit is shown.`);
 }
 
@@ -611,7 +612,7 @@ function auditScreen(ctx, { places, names }) {
         onclick: () => { if (marks.get(e.id) === m) marks.delete(e.id); else marks.set(e.id, m); drawForm(); elBox.querySelector(`[data-element="${e.id}"] [data-mark="${m}"]`)?.focus(); },
       }, m === 'pass' ? 'Pass' : 'Fail'))))));
     const passed = [...marks.values()].filter((m) => m === 'pass').length;
-    score.textContent = marks.size ? `${passed} of ${marks.size} items passed: ${Math.round((100 * passed) / marks.size)}%` : 'Nothing marked yet. Leave out what you did not check.';
+    score.textContent = marks.size ? `${passed} of ${marks.size} items passed: ${percentOf(passed, marks.size)}%` : 'Nothing marked yet. Leave out what you did not check.';
     // A shortcut for the items that passed, only after the auditor says every one was checked.
     const left = c.elements.filter((e) => !marks.has(e.id)).length;
     setKids(restBox, !left || !marks.size ? null : pick.askRest
@@ -631,7 +632,7 @@ function auditScreen(ctx, { places, names }) {
       const ids = (m) => [...marks].filter(([, v]) => v === m).map(([k]) => k);
       const out = await ctx.run('ospeli_support_audit_record', { locationId: where.value, riskCategory: pick.risk, passed: ids('pass'), failed: ids('fail') });
       setKids(status, h('div', { class: `card sup-result${out.belowPassMark ? ' is-below' : ''}` },
-        h('p', {}, h('b', {}, `Saved: ${names.get(where.value)}, ${Math.round(out.score)}%`), ` (${out.passed} of ${out.audited} items passed${out.belowPassMark ? `, under the ${data.audits.checklist.passMarkText} pass mark` : ''}).`),
+        h('p', {}, h('b', {}, `Saved: ${names.get(where.value)}, ${roundPercent(out.score, out.passed, out.audited)}%`), ` (${out.passed} of ${out.audited} items passed${out.belowPassMark ? `, under the ${data.audits.checklist.passMarkText} pass mark` : ''}).`),
         out.failed.length ? [h('p', {}, h('b', {}, 'Needs action:')), h('ul', {}, out.failed.map((f) => h('li', {}, f.name)))] : h('p', {}, 'No item failed.')));
       ctx.toast('Audit saved');
       marks.clear();
@@ -654,11 +655,11 @@ function auditScreen(ctx, { places, names }) {
         return h('li', { 'data-area': a.locationId },
           h('details', {}, h('summary', {},
             h('span', { class: 'sup-area-name' }, a.locationName),
-            h('span', { class: `chip${a.belowPassMark ? ' sup-below' : ' sup-ok'}` }, `${Math.round(a.last.score)}%`),
+            h('span', { class: `chip${a.belowPassMark ? ' sup-below' : ' sup-ok'}` }, `${roundPercent(a.last.score)}%`),
             a.failedTwice ? h('span', { class: 'chip sup-below' }, 'Under the pass mark twice') : null,
             h('span', { class: 'meta' }, `${a.riskName} · ${a.audits} audits · last ${day(a.last.at)}`)),
           h('ul', { class: 'sup-audit-list' }, here.slice(0, 5).map((x) => h('li', {},
-            h('b', {}, `${day(x.at)}: ${Math.round(x.score)}%`), h('span', { 'data-test': 'aud-checked' }, ` (${x.passed} passed; ${x.audited} of ${data.audits.checklist.elements.length} items checked)`),
+            h('b', {}, `${day(x.at)}: ${roundPercent(x.score, x.passed, x.audited)}%`), h('span', { 'data-test': 'aud-checked' }, ` (${x.passed} passed; ${x.audited} of ${data.audits.checklist.elements.length} items checked)`),
             x.failed.length ? h('span', { class: 'meta' }, ` Needs action: ${x.failed.map((f) => f.name).join('; ')}`) : null)))));
       })) : h('p', { class: 'sup-empty', 'data-test': 'aud-empty' }, 'No cleaning audit has been recorded on this device yet.'));
   }
@@ -694,8 +695,8 @@ const ISSUED_RECENT_HOURS = 4; // an issue this recent may still be on its way (
 const MEAL_DAY = { today: 'Today', yesterday: 'Yesterday' };
 const already = (err) => err?.code === 'conflict' && (err.detail?.already === true || err.detail?.confirm === 'again');
 const hrsAgo = (iso, now) => Math.max(0, (Date.parse(now) - Date.parse(iso)) / 36e5);
-const pct = (n, d) => (d ? `${Math.round((100 * n) / d)}%` : '–');
-const fmtPct = (v) => (v == null ? 'None yet' : `${Math.round(v)}%`);
+const pct = (n, d) => (d ? `${percentOf(n, d)}%` : '–');
+const fmtPct = (v, n, d) => (v == null ? 'None yet' : `${roundPercent(v, n, d)}%`);
 // Real elapsed time: "just now" under a minute, then minutes, then hours (the module's wait words).
 const sinceWords = (iso, now) => { const m = Math.floor((Date.parse(now) - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : `${fmtWait(m)} ago`; };
 const forWords = (iso, now) => { const m = Math.floor((Date.parse(now) - Date.parse(iso)) / 60000); return m < 1 ? 'under a minute' : fmtWait(m); };
@@ -1020,7 +1021,7 @@ function linenScreen(ctx, { places, names }) {
         h('div', { class: 'stat', 'data-stat': 'under' }, h('span', {}, 'Linen under level'), h('b', {}, String(under.reduce((n, [, r]) => n + r.length, 0))), h('span', {}, `items in ${under.length} ${under.length === 1 ? 'area' : 'areas'}`)),
         h('div', { class: 'stat', 'data-stat': 'zero' }, h('span', {}, 'Linen at zero now'), h('b', {}, String(atZero.length)), h('span', {}, `${data.outs.stockOuts.length} declared`)),
         h('div', { class: 'stat', 'data-stat': 'waiting' }, h('span', {}, 'Top-ups waiting'), h('b', {}, String(waiting.length)), h('span', {}, waiting.length ? `oldest asked for ${sinceWords(waiting[0].raisedAt, now)}` : 'none waiting')),
-        h('div', { class: 'stat', 'data-stat': 'meal-waste' }, h('span', {}, 'Meals returned uneaten'), h('b', {}, fmtPct(meal.value)), h('span', {}, `${meal.numerator} of ${meal.denominator} delivered, ${data.ov.period.days} days`),
+        h('div', { class: 'stat', 'data-stat': 'meal-waste' }, h('span', {}, 'Meals returned uneaten'), h('b', {}, fmtPct(meal.value, meal.numerator, meal.denominator)), h('span', {}, `${meal.numerator} of ${meal.denominator} delivered, ${data.ov.period.days} days`),
           h('button', { class: 'linkish sup-link', type: 'button', 'data-test': 'to-meal-waste', onclick: () => box.querySelector('#lin-meal-h')?.scrollIntoView({ block: 'start' }) }, 'See by ward and meal'))),
       h('p', { class: 'meta', 'data-test': 'levels-note' }, LEVELS_NOTE),
       // The guide: the linen and meal rules, each with its basis; a prefilled button a person taps.
@@ -1066,13 +1067,13 @@ function linenScreen(ctx, { places, names }) {
       h('section', { class: 'section', 'aria-labelledby': 'lin-meal-h' }, h('h3', { id: 'lin-meal-h' }, `Meal waste by ward and meal, last ${data.ov.period.days} days`),
         h('p', { class: 'meta' }, `Meals returned uneaten / meals delivered. A meal with no record is left out, never counted as zero. The guide's usual level is ${data.meals.settings.usualPercent}% (example setting, not a standard; no published figure for whole meals returned).`),
         meal.byWard?.length ? h('ul', { class: 'sup-meal-waste', 'data-test': 'meal-waste' }, meal.byWard.map((w) => h('li', { 'data-ward': w.id },
-          h('p', { class: 'sup-mw-head' }, h('b', {}, w.name), h('span', {}, `${fmtPct(w.value)} (${w.numerator} of ${w.denominator})`)),
+          h('p', { class: 'sup-mw-head' }, h('b', {}, w.name), h('span', {}, `${fmtPct(w.value, w.numerator, w.denominator)} (${w.numerator} of ${w.denominator})`)),
           h('p', { class: 'sup-mw-meals' }, w.byMeal.map((x) => h('span', { class: `chip${x.value != null && x.value > data.meals.settings.usualPercent ? ' sup-below' : ''}`, 'data-meal': x.id }, `${x.name}: ${fmtPct(x.value)}`))))))
           : h('p', { class: 'meta', 'data-test': 'meal-waste-empty' }, 'No meal has been counted in these days.')),
       h('div', { class: 'sup-kpis', 'data-test': 'linen-kpis' }, [lin, meal].map((x) => h('div', { class: 'card sup-kpi', 'data-kpi': x.id, 'data-n': x.n },
         h('p', { class: 'sup-kpi-name' }, x.name), h('p', { class: 'sup-kpi-value' }, fmtPct(x.value)),
         x.id === 'linen-stock-outs' ? [h('p', { class: 'meta' }, `${x.numerator} of ${x.denominator} area-shifts with a linen item at zero`),
-          h('p', { class: 'meta', 'data-test': 'by-shift' }, x.byShift.map((b) => `${b.name}: ${fmtPct(b.value)} (${b.numerator} of ${b.denominator})`).join(' · ')),
+          h('p', { class: 'meta', 'data-test': 'by-shift' }, x.byShift.map((b) => `${b.name}: ${fmtPct(b.value, b.numerator, b.denominator)} (${b.numerator} of ${b.denominator})`).join(' · ')),
           h('p', { class: 'meta', 'data-test': 'uncounted' }, `${x.uncounted} area-shifts had no count: each keeps the last count and the top-ups issued since, so an uncounted shift may hide a stock-out. A top-up counts as arrived when the store issues it. So this figure can read low.`)]
           : h('p', { class: 'meta' }, `${x.numerator} of ${x.denominator} meals delivered came back uneaten`),
         h('details', { class: 'sup-def' }, h('summary', {}, 'How it is counted'),

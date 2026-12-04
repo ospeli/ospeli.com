@@ -427,7 +427,7 @@ function requestsScreen(ctx, shared) {
           h('ul', { class: 'sto-req-list', 'data-test': 'requests-waiting-stock' }, stuck.map((q) => card(q, false)))) : null,
       ] : h('p', { class: 'card sto-empty', 'data-test': 'requests-empty' }, 'No request is waiting. New requests show here by themselves when a ward saves a count.'),
       h('p', { class: 'meta sto-measure', 'data-test': 'req-measure', 'data-n': wait?.n ?? 0, 'data-fill': fill?.numerator ?? 0 },
-        `Last 30 days: requests waited ${wait?.value == null ? 'no full issue yet' : `a median of ${hoursText(wait.value)}`} from raised to issued from the store in full (${plural(wait?.n ?? 0, 'request')}); fill rate ${fill?.value == null ? 'none yet' : `${Math.round(fill.value)}%`} of request lines issued in full in the end (after any part issues).`));
+        `Last 30 days: requests waited ${wait?.value == null ? 'no full issue yet' : `a median of ${hoursText(wait.value)}`} from raised to issued from the store in full (${plural(wait?.n ?? 0, 'request')}); fill rate ${fill?.value == null ? 'none yet' : percentText(fill.value, fill.numerator, fill.denominator)} of request lines issued in full in the end (after any part issues).`));
   }
   return { el: box, load };
 }
