@@ -60,6 +60,7 @@ COMMAND_PREFIXES = {
     "E2": ["ospeli_community_", "ospeli_slots_", "ospeli_codes_"],
     "E3": ["ospeli_publichealth_"],
     "D4": ["ospeli_reporting_"],
+    "A2": ["ospeli_ed_"],
 }
 COMMANDS = ROOT / "app" / "api" / "commands.json"
 # Each area in the app and its route (app/#/<route>); scripts/public_status.py checks every public page
