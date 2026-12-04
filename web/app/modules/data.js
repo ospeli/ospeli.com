@@ -312,7 +312,7 @@ export async function render(el, ctx) {
   } },
   h('label', { for: 'import-passphrase' }, 'This file is locked. Passphrase'), openPass,
   h('div', { class: 'actions' }, openBtn));
-  const file = h('input', { type: 'file', accept: 'application/json,.json,.ospeli-locked', id: 'import-file', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' }); // reached through the button below (#216 point 8)
+  const file = h('input', { type: 'file', accept: 'application/json,.json,.ospeli-locked', id: 'import-file', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', hidden: true }); // reached through the button below (#216 point 8); hidden, so no 1 px control is left on the page (design audit 4 Dec)
   file.addEventListener('change', async () => {
     const f = file.files[0];
     file.value = '';

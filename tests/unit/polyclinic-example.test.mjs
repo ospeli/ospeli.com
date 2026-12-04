@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { generateHospital, loadSyntheticHospital, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../../web/app/core/generator.js';
 import { validateEntity, validateEvent, ROLES } from '../../web/app/core/model.js';
 import { MODULE_PACKS } from '../../web/app/core/modules.js';
+import { NOT_AT_EXAMPLE, moduleById } from '../../web/app/modules/registry.js';
 import { stockCatalogue, deriveStock } from '../../web/app/core/stock.js';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
@@ -102,4 +103,21 @@ test('loading it stores the polyclinic and says which example it is', async () =
   assert.equal((await core.listEntities('site')).length, 2);
   assert.equal((await core.getMeta('generator')).example, 'polyclinic');
   assert.equal(await core.getMeta('synthetic'), true);
+});
+
+// Merge with main of 4 Dec (ospeli/ospeli#271): Maternity and Critical care arrived on main after the
+// polyclinic was built. A module whose seed writes its own history for the hospital but none for the
+// polyclinic has nothing to show there, so its page must say why (registry.js NOT_AT_EXAMPLE) instead
+// of an empty board that reads as a hospital's. The one exception is a page that is still useful empty
+// at the polyclinic: Cleaning and transport, where its front desk asks for a room clean.
+test('every module with no history at the polyclinic says on its page that the polyclinic does not use it', () => {
+  const USED_EMPTY = ['support'];
+  const hospital = generateHospital({ end: END, days: 7 });
+  const own = (gen, p) => gen.events.filter((e) => e.type.startsWith(p.EVENT_PREFIX)).length;
+  const missing = MODULE_PACKS.filter((p) => own(hospital, p) > 0 && own(g, p) === 0 && !USED_EMPTY.includes(p.id) && !NOT_AT_EXAMPLE.polyclinic[p.id]).map((p) => p.id);
+  assert.deepEqual(missing, [], 'pages that would show an empty hospital board on Example Polyclinic');
+  for (const [id, why] of Object.entries(NOT_AT_EXAMPLE.polyclinic)) {
+    assert.ok(moduleById(id), `${id} is a page`);
+    assert.match(why, /^It(s)? /, `${id}: a plain sentence about the polyclinic`);
+  }
 });

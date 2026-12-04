@@ -80,8 +80,12 @@ test('Example Polyclinic loaded: every module page, as its own role, and its lin
     }
   }
   // A page of a kind of unit the polyclinic does not have says so in plain words (registry.js NOT_AT_EXAMPLE).
-  await open(page, '#/maternity');
-  assert.match(await page.innerText('main'), /Example Polyclinic does not use this page\. It has no maternity unit/);
+  for (const [hash, why] of [['#/maternity', /It has no maternity unit/], ['#/critical-care', /It has no critical care unit/]]) {
+    await open(page, hash);
+    const text = await page.innerText('main');
+    assert.match(text, /Example Polyclinic does not use this page\./, hash);
+    assert.match(text, why, hash);
+  }
   assert.ok(seen.size >= MODULES.length, `opened ${seen.size} pages`);
   assert.deepEqual(broken, [], 'pages that broke with Example Polyclinic loaded');
   await context.close();
