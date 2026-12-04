@@ -2,7 +2,7 @@
 // an agent would use, so the page works the same on a site's own server. One page address
 // (#/diagnostics); the role decides what shows first:
 //   laboratory reception officer (phone or shared tablet at specimen reception): specimens on the way, one
-//     big "Received" button each, "Reject" on the other side with a picked reason; the count of
+//     big "Mark request received" button each, "Reject" on the other side with a picked reason; the count of
 //     specimens received today with no collection time under the queue
 //   laboratory scientist: the same specimen reception list, then specimens waiting for their result to be released
 //   unit clerk, ward nurse, emergency department nurse in charge: the request tracker for the ward
@@ -209,7 +209,7 @@ export async function render(el, ctx) {
     } else if (mayReceive) {
       actions = h('div', { class: 'dx-row-actions' },
         h('button', { class: 'btn btn-big dx-main', type: 'button', 'data-cmd': 'ospeli_diagnostics_specimen_receive', 'data-test': 'receive',
-          onclick: () => receive(r) }, 'Received'),
+          onclick: () => receive(r) }, 'Mark request received'),
         h('button', { class: 'btn btn-ghost dx-reject', type: 'button', 'data-test': 'reject', 'aria-expanded': String(opened), onclick: () => { ui.open = opened ? null : `reject:${r.id}`; ui.openPicks = {}; fresh(); draw(); } }, 'Reject'));
     }
     return h('li', { class: `dx-row${r.notArrived ? ' is-late' : ''}${r.urgency === 'urgent' ? ' is-urgent' : ''}${opened ? ' is-open' : ''}`, 'data-request': r.id, 'data-test': 'reception-row' },

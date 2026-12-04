@@ -37,7 +37,10 @@ async function setup(role, wards) {
 }
 const attempt = async (core, name, input, bot) => { try { return { out: await runCommand(core, name, input, bot) }; } catch (err) { return { err }; } };
 
-for (const [name, role] of CALLS) {
+// A waste collection is people only for every agent since #227 (a person who was there records it),
+// so it is refused before any ward is looked at; tests/unit/agent-witness-rule-227.test.mjs covers it.
+const AGENT_CALLS = CALLS.filter(([name]) => commandByName(name).witness !== true);
+for (const [name, role] of AGENT_CALLS) {
   for (const [label, wards] of [['one ward', ['ward-a1']], ['no ward', []]]) {
     test(`${name}: an agent given ${label} cannot queue it, and the refusal is recorded`, async () => {
       const { core, bot } = await setup(role, wards);

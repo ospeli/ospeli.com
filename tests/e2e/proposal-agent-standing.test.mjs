@@ -4,7 +4,7 @@
 // A proposal whose agent still stands carries no such line. Phone and desktop. Synthetic site.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, queueOld } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -15,18 +15,21 @@ for (const width of [360, 1280]) {
     const { context, page, errors } = await openPage(env, { width, height: 844, touch: width < 500, clock: '2026-11-10T14:00:00Z', path: '#/home' });
     await setRole(page, 'ward-nurse');
     await waitUntil(page, async () => (await window.ospeli.core.getMeta('role')) === 'ward-nurse');
-    const made = await page.evaluate(async () => {
+    await page.evaluate(async () => {
       const { runCommand } = await import('./core/commands.js');
       const core = window.ospeli.core;
       const coo = { type: 'human', role: 'coo' };
       await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true } }, coo);
       await runCommand(core, 'ospeli_agents_add', { name: 'ward-helper', role: 'ward-nurse', wards: ['ward-a1', 'ward-a2'], days: 30 }, coo);
-      const as = { agent: 'ward-helper', role: 'ward-nurse' };
-      const out = [];
-      for (const wardId of ['ward-a1', 'ward-a2']) out.push((await window.ospeli.run('ospeli_support_meals_record', { wardId, meal: 'midday', ordered: 20, delivered: 19, returned: 2 }, as)).status);
-      // The person in charge takes ward-a1 away from the agent; its proposal for ward-a1 still waits.
-      await runCommand(core, 'ospeli_agents_add', { name: 'ward-helper', role: 'ward-nurse', wards: ['ward-a2'], days: 30 }, coo);
-      return out;
+    });
+    // Meal counts queued by the agent before #227 made them people only (a person who was there counts);
+    // they still wait on the Linen and meals card.
+    const made = [];
+    for (const wardId of ['ward-a1', 'ward-a2']) made.push((await queueOld(page, 'ospeli_support_meals_record', { wardId, date: '2026-11-10', meal: 'midday', ordered: 20, delivered: 19, returned: 2 }, { agent: 'ward-helper', role: 'ward-nurse' })).status);
+    // The person in charge takes ward-a1 away from the agent; its proposal for ward-a1 still waits.
+    await page.evaluate(async () => {
+      const { runCommand } = await import('./core/commands.js');
+      await runCommand(window.ospeli.core, 'ospeli_agents_add', { name: 'ward-helper', role: 'ward-nurse', wards: ['ward-a2'], days: 30 }, { type: 'human', role: 'coo' });
     });
     assert.deepEqual(made, ['proposed', 'proposed']);
     await page.evaluate(() => { location.hash = '#/support/linen'; });
