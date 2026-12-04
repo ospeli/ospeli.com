@@ -111,7 +111,7 @@ export function usedSlots(d, { since, until, service = null }) {
 // 3. Referral to first appointment: days from referral accepted to the first finished visit,
 //    median, by service; with the referrals still waiting beside it. Helper stageToFirstAttended.
 export const referralToFirst = (codesD, index, { since, until, minGroup = MIN_GROUP }) => stageToFirstAttended(codesD, index, { stage: ACCEPTED, since, until, kind: CODE_KIND, minGroup });
-// 4. Wait to be seen (modules/visit-words.js): arrived to called, median minutes. Helper waitInClinic.
+// 4. Wait to be seen (core/visit-words.js): arrived to called, median minutes. Helper waitInClinic.
 export const clinicWait = (d, { since, until, service = null }) => waitInClinic(clinicView(d, service), { since, until, sessionType: SESSION_TYPE });
 //    Beside it (#185): called against the later of arrival and the booked time. Helper waitPastBooked.
 export const clinicWaitPastBooked = (d, { since, until, service = null }) => waitPastBooked(clinicView(d, service), { since, until, sessionType: SESSION_TYPE });

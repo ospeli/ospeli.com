@@ -16,7 +16,7 @@ import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, EVENT_SEQS, isSynthetic, MIN, HOUR, DAY, everyWardOrOutside,
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
-import { WAIT_TO_BE_SEEN } from '../visit-words.js';
+import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -79,7 +79,7 @@ export const KPIS = [
     outOf: 'None (a median).',
     leavesOut: `Referrals with no finished visit yet: they are counted as "still waiting" beside the median, never hidden. A service with fewer than ${MIN_GROUP} codes shows no median (small-number rule, an example setting).`,
     source: 'local definition (shared helpers firstAttendedAfter and stageToFirstAttended, core/codes.js)', target: null, targetText: NO_TARGET },
-  { id: 'clinic-wait', name: WAIT_TO_BE_SEEN, unit: 'minutes', // modules/visit-words.js: the same words as a walk's Result
+  { id: 'clinic-wait', name: WAIT_TO_BE_SEEN, unit: 'minutes', // core/visit-words.js: the same words as a walk's Result
     definition: 'Minutes between "Arrived" and "Called in", median, in all and by clinic, for patients called in the period. This is the headline: the time patients spend in the clinic. Beside it, the wait past the booked time: minutes from the later of "Arrived" and the booked time to "Called in", median, for the same patients, so an early arrival does not count as the clinic running late.',
     counts: 'Clinic appointments called in the period that were marked arrived first.',
     outOf: 'None (a median).', leavesOut: `Patients not called yet (shown live on the queue), and patients closed as "Seen, no times" with no call time (their number is shown beside it). A clinic with fewer than ${MIN_GROUP} patients called shows no median (small-number rule, an example setting).`,

@@ -16,7 +16,7 @@ import { renderWalk } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
-import { visitWordsBlock } from './visit-words.js';
+import { visitWordsBlock } from '../core/visit-words.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
 import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 

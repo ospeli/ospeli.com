@@ -2,7 +2,7 @@
 // Example General Hospital (still the default). The top bar names it; Outpatient clinics shows the
 // day's clinics at both its sites; the bed board says the polyclinic does not use it. And the two
 // visit times, "Wait to be seen" and "Door to door", read the same on a walk's Result and on
-// Outpatient clinics, from one shared file (modules/visit-words.js). Synthetic data only.
+// Outpatient clinics, from one shared file (core/visit-words.js). Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, setRole } from './helpers.mjs';

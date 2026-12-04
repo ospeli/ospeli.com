@@ -1,5 +1,5 @@
 // The two visit times, named and defined once (swarm 4 Dec, pilot pack): the walk's Result
-// (process.js) and Outpatient clinics (clinics/) both say them with these words. Plain data only,
+// (modules/process.js) and Outpatient clinics (modules/clinics/) both say them with these words. Plain data only,
 // so the clinics pack can read it in the browser, in tests and on a site's own server.
 export const WAIT_TO_BE_SEEN = 'Wait to be seen';
 export const DOOR_TO_DOOR = 'Door to door';
