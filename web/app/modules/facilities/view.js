@@ -13,7 +13,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { CHECK_KINDS, RESULTS, RUN_MINUTES, LEVELS, GAS_BANDS, UTILITIES, CAUSES, AGO_MINUTES, LEVEL_PICKS, runText, agoText,
-  LOADS, LOAD_WORDS, LOAD_TEST_DAYS, WASTE_STREAMS, WASTE_CONTAINERS, WASTE_OUTCOMES, WASTE_REASONS, containersText, containersPick, totalContainersText, GAS_LOW_BANDS, timeText } from './logic.js';
+  LOADS, LOAD_WORDS, LOAD_TEST_DAYS, WASTE_STREAMS, WASTE_CONTAINERS, WASTE_OUTCOMES, WASTE_REASONS, containersText, containersPick, totalContainersText, GAS_LOW_BANDS, timeText, CHECK_UNDO_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
@@ -29,6 +29,10 @@ const agoLater = (m) => (m < 60 ? `${m} min` : m === 60 ? '1 hour' : `${m / 60} 
 // Outage time as people say it, "15 min" or "1 h 30 min" (#140: "0.3 h + 0.3 h" under "0.5 h" did not add up).
 const hoursText = (mins) => (mins == null ? 'None' : fmtWait(mins));
 const pctText = (x) => (x == null ? 'Nothing due yet' : `${Math.round(x)}%`);
+// #216 point 2: after a check is saved, Undo stays on the Saved card for as long as the command
+// allows it, locked for the first moment so a second tap "to check it worked" never undoes it.
+const UNDO_LOCK_MS = 2500;
+const UNDO_MS = CHECK_UNDO_MINUTES * 60e3;
 
 // One closed "Coming later (n)" for this page's planned parts (styled by the shell: .later-box).
 // Each text is set as text, never as HTML. Nothing planned: no box.
@@ -65,6 +69,7 @@ export async function render(el, ctx) {
   const mayLevels = can(role, 'ospeli_facilities_levels_set');
   const mayGuide = can(role, 'ospeli_facilities_guide_set');
   const mayWaste = can(role, 'ospeli_facilities_waste_record');
+  const mayUndo = can(role, 'ospeli_facilities_check_undo');
   const logs = mayCheck.length > 0 || mayOutage;
 
   const root = h('div', { class: 'mod-facilities fac', 'data-role': role, 'data-view': manager ? 'manager' : 'front-line' });
@@ -288,16 +293,32 @@ export async function render(el, ctx) {
     const target = data.names.get(p.target);
     await act('ospeli_facilities_check_record', input, `Saved: ${k.name.toLowerCase()}`, Object.assign((out) => {
       ui.form = null; ui.picks = {};
+      const t0 = Date.now();
       ui.saved = { text: `Saved: ${k.name}, ${target}: ${out.words}.`, failed: input.result === 'fail', id: out.checkId,
-        gasLow: input.checkKind === 'gas-check' && GAS_LOW_BANDS.includes(input.levelBand) };
+        gasLow: input.checkKind === 'gas-check' && GAS_LOW_BANDS.includes(input.levelBand),
+        undo: mayUndo ? { checkId: out.checkId, name: k.name, target, words: out.words, lockUntil: t0 + UNDO_LOCK_MS, until: t0 + UNDO_MS } : null };
+      setTimeout(() => draw(), UNDO_LOCK_MS + 50); setTimeout(() => draw(), UNDO_MS + 50);
       ui.fault = out.reportFault ? { ...out.reportFault.input, assetName: target, priority: null, done: null } : null;
     }, { onError: (err) => { ui.msg = err.code === 'conflict' && err.detail?.existing ? `Already saved: the same ${k.name.toLowerCase()} was saved a few minutes ago. Nothing new was saved.` : `Not saved. ${err.message}`; } }));
   }
 
+  // Undo a check saved by a slip (#216): a command of its own, people only; the check stays in the log.
+  function undoCheck(u) {
+    return act('ospeli_facilities_check_undo', { checkId: u.checkId, reason: 'Tapped by mistake' }, `Undone: ${u.name.toLowerCase()}`, Object.assign(() => {
+      ui.fault = null;
+      ui.saved = { text: `Undone: ${u.name}, ${u.target}: ${u.words}. It stays in the log, marked undone; the check before it counts again.`, undone: true };
+    }, { onError: (err) => { ui.msg = `Not undone. ${err.message}`; if (ui.saved) ui.saved.undo = null; } }));
+  }
+  function undoButton(u) {
+    if (!u || Date.now() >= u.until) return null;
+    const locked = Date.now() < u.lockUntil;
+    return h('button', { class: 'btn btn-ghost fac-undo', type: 'button', 'data-cmd': 'ospeli_facilities_check_undo', 'data-test': 'check-undo', disabled: locked, 'aria-disabled': String(locked),
+      'aria-label': `Undo: ${u.name}, ${u.target}: ${u.words}`, onclick: (e) => { e.currentTarget.disabled = true; undoCheck(u); } }, 'Undo');
+  }
   function savedCard() {
     if (!ui.saved && !ui.msg) return null;
-    return h('div', { tabindex: '-1', class: `card fac-saved${ui.saved?.failed ? ' is-fail' : ''}${ui.msg && !ui.saved ? ' is-msg' : ''}`, role: 'status', 'data-test': 'saved' },
-      ui.saved ? h('p', {}, h('b', {}, ui.saved.text)) : null,
+    return h('div', { tabindex: '-1', class: `card fac-saved${ui.saved?.failed ? ' is-fail' : ''}${ui.msg && !ui.saved ? ' is-msg' : ''}`, role: 'status', 'data-test': 'saved', ...(ui.saved?.undone ? { 'data-undone': 'true' } : {}) },
+      ui.saved ? h('div', { class: 'fac-saved-line' }, h('p', {}, h('b', {}, ui.saved.text)), undoButton(ui.saved.undo)) : null,
       ui.msg ? h('p', { 'data-test': 'msg' }, ui.msg) : null,
       ui.fault ? faultPanel() : null,
       ui.saved?.failed && !ui.fault ? h('p', { class: 'meta' }, 'A failed check opens no work order by itself.') : null,

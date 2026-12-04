@@ -97,12 +97,26 @@ export function scheduleTargets(schedule, { assets, places }) {
 const CHECK_ID = /^chk-(\d{5,})$/;
 const OUTAGE_ID = /^out-(\d{5,})$/;
 const WASTE_ID = /^wst-(\d{5,})$/;
+// A check saved by a slip (a fuel level picked at 60 instead of 70) may be undone by a person this
+// long after it was saved (ospeli/ospeli#216 point 2). Example setting, not a standard.
+export const CHECK_UNDO_MINUTES = 5;
+export const CHECK_UNDO_REASONS = ['Tapped by mistake', 'Wrong reading picked', 'Wrong place or generator'];
+
 // facilities.check-recorded, subject = check id: { checkKind, assetId or placeId, result, runMinutes, levelPct, levelBand }.
+// facilities.check-undone, subject = check id: { reason } (#216): that check is taken back. It stays
+// in the log as it was; every read here leaves it out (withUndone: keep it, marked undone). An undo
+// that comes before its check, or names no check, changes nothing.
 // Anything that does not fit the fixed lists (an edited import) is left out.
-export function deriveChecks(events) {
+export function deriveChecks(events, { withUndone = false } = {}) {
   const out = [];
   const seen = new Set();
+  const byId = new Map();
   for (const e of events) {
+    if (e.type === 'facilities.check-undone') {
+      const c = byId.get(e.subject);
+      if (c && !c.undone) c.undone = { at: e.at, byRole: e.actorRole, reason: CHECK_UNDO_REASONS.includes(e.data?.reason) ? e.data.reason : null };
+      continue;
+    }
     if (e.type !== 'facilities.check-recorded' || !CHECK_ID.test(e.subject) || seen.has(e.subject)) continue;
     const d = e.data || {};
     const kind = CHECK_KINDS[d.checkKind];
@@ -116,9 +130,10 @@ export function deriveChecks(events) {
     if (kind.needs.includes('levelBand')) { if (!GAS_BANDS[d.levelBand]) continue; c.levelBand = d.levelBand; }
     if (d.load != null) { if (d.checkKind !== 'generator-test' || !LOADS[d.load]) continue; c.load = d.load; }
     seen.add(e.subject);
+    byId.set(e.subject, c);
     out.push(c);
   }
-  return out.sort((a, b) => ms(a.at) - ms(b.at));
+  return (withUndone ? out : out.filter((c) => !c.undone)).sort((a, b) => ms(a.at) - ms(b.at));
 }
 
 export const nextId = (prefix, events, type) => {

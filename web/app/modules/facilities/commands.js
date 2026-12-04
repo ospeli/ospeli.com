@@ -21,6 +21,7 @@ import {
   plannedChecksDone, outageHours, checkStatus, latestReadings, ruleLowLevel, ruleRepeatFaults, ruleRepeatFailedTests, problemChecks, checkProblem, runText, agoText, everyText,
   whenText, dueDayText, dayText, monthBounds, slotIndex, slotBounds,
   LOADS, LOAD_WORDS, LOAD_NOT_RECORDED, scheduleChecks, scheduleKindName, loadTestsDone, LOAD_TEST_DAYS, measureStart,
+  CHECK_UNDO_MINUTES, CHECK_UNDO_REASONS,
   WASTE_STREAMS, WASTE_CONTAINERS, WASTE_OUTCOMES, WASTE_REASONS, deriveWaste, nextWasteId, wasteWords, wasteMissedWaiting, wasteMissedShare, wasteContainers, containersText,
 } from './logic.js';
 
@@ -112,7 +113,9 @@ function checkWords(c, showNoLoad = true) {
 const checkOut = (c, info) => ({
   id: c.id, kind: 'check', checkKind: c.checkKind, checkName: CHECK_KINDS[c.checkKind].name, targetId: info.idOf(c.targetId), targetName: info.nameOf(c.targetId),
   at: c.at, byRole: c.byRole, ...(c.result ? { result: c.result } : {}), ...(c.runMinutes ? { runMinutes: c.runMinutes } : {}),
-  ...(c.levelPct != null ? { levelPct: c.levelPct } : {}), ...(c.levelBand ? { levelBand: c.levelBand } : {}), ...(c.load ? { load: c.load } : {}), words: checkWords(c),
+  ...(c.levelPct != null ? { levelPct: c.levelPct } : {}), ...(c.levelBand ? { levelBand: c.levelBand } : {}), ...(c.load ? { load: c.load } : {}),
+  // An undone check stays in the log, said so (#216); no read of the newest reading or the measures uses it.
+  words: c.undone ? `${checkWords(c)} (undone)` : checkWords(c), ...(c.undone ? { undone: true, undoneAt: c.undone.at, undoneByRole: c.undone.byRole, undoReason: c.undone.reason } : {}),
 });
 const wasteOut = (w, info) => ({
   id: w.id, kind: 'waste', stream: w.stream, streamName: WASTE_STREAMS[w.stream], placeId: info.idOf(w.placeId), placeName: info.nameOf(w.placeId), outcome: w.outcome,
@@ -153,12 +156,27 @@ async function checkCheck(core, input, actor, events, info) {
     if (!need && input[f] != null) throw new CommandError('invalid-input', `A ${kind.name.toLowerCase()} takes ${kind.needs.join(', ')} only, not ${f}.`, { needs: kind.needs });
   }
   if (input.load != null && input.checkKind !== 'generator-test') throw new CommandError('invalid-input', `load is for a generator test only (${Object.keys(LOADS).join(' or ')}); a ${kind.name.toLowerCase()} takes ${kind.needs.join(', ')} only.`, { needs: kind.needs });
-  const evs = events ?? await core.events({ type: 'facilities.check-recorded' });
+  const evs = events ?? await core.events({ type: ['facilities.check-recorded', 'facilities.check-undone'] }); // an undone check is no double tap (#216)
   const target = input.assetId || input.placeId;
   const recent = deriveChecks(evs).filter((c) => c.checkKind === input.checkKind && c.targetId === target && Math.abs(Date.parse(core.now()) - Date.parse(c.at)) < DOUBLE_TAP).at(-1); // either side of now: a clock put back must not make every later check a repeat
   if (recent && ['result', 'runMinutes', 'levelPct', 'levelBand', 'load'].every((f) => (recent[f] ?? null) === (input[f] ?? null))) {
     throw new CommandError('conflict', `${recent.id} with the same picks was saved a few minutes ago. No second check was saved.`, { existing: recent.id });
   }
+}
+
+// An undo (#216): the check is there and not undone yet, this role may record its kind, and it was
+// saved less than CHECK_UNDO_MINUTES ago (either side of now: a clock put back never opens an old one).
+async function checkUndo(core, input, actor, events) {
+  const evs = events ?? await core.events({ type: ['facilities.check-recorded', 'facilities.check-undone'] });
+  const c = deriveChecks(evs, { withUndone: true }).find((x) => x.id === input.checkId);
+  if (!c) throw new CommandError('not-found', 'No check with that id. ospeli_facilities_log_list with { "kind": "checks" } lists the checks.');
+  const kind = CHECK_KINDS[c.checkKind];
+  if (!kind.roles.includes(actor.role)) throw new CommandError('forbidden', `A ${kind.name.toLowerCase()} is recorded, and undone, by: ${kind.roles.join(', ')}.`, { roles: kind.roles });
+  if (c.undone) throw new CommandError('conflict', `${c.id} is already undone. Nothing changed.`, { existing: c.id });
+  if (Math.abs(Date.parse(core.now()) - Date.parse(c.at)) >= CHECK_UNDO_MINUTES * MIN) {
+    throw new CommandError('conflict', `A check can be undone for ${CHECK_UNDO_MINUTES} minutes only (an example setting). Log a new check instead: the newest one is the one that counts.`, { minutes: CHECK_UNDO_MINUTES });
+  }
+  return c;
 }
 
 // Where these commands act: a site, a building or a department, never a ward. An agent's call goes
@@ -431,7 +449,7 @@ export const COMMANDS = [
       const kind = input.kind || 'all';
       const since = sameMoment(input.since);
       let list = [];
-      if (kind === 'all' || kind === 'checks') list.push(...deriveChecks(events).filter((c) => !input.checkKind || c.checkKind === input.checkKind).map((c) => checkOut(c, info)));
+      if (kind === 'all' || kind === 'checks') list.push(...deriveChecks(events, { withUndone: true }).filter((c) => !input.checkKind || c.checkKind === input.checkKind).map((c) => checkOut(c, info)));
       if ((kind === 'all' || kind === 'outages') && !input.checkKind) list.push(...[...deriveOutages(events).values()].map((o) => outageOut(o, info, now)));
       if ((kind === 'all' || kind === 'waste') && !input.checkKind) list.push(...deriveWaste(events).map((w) => wasteOut(w, info)));
       list = list.filter((x) => !since || x.at >= since).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : (a.id < b.id ? 1 : -1)));
@@ -480,6 +498,31 @@ export const COMMANDS = [
       return { status: 'done', checkId, checkName: CHECK_KINDS[input.checkKind].name, words: checkWords(c, false), reportFault, events: recs.map((r) => r.seq) };
     },
     example: { input: { checkKind: 'generator-test', assetId: 'asset-generator-1', result: 'pass', runMinutes: 30, load: 'on-load' } },
+  },
+  // ospeli/ospeli#216 point 2: a reading saved by a slip stayed the newest until someone logged
+  // another. A person may undo a check for a few minutes; the undo is an event of its own and the
+  // check stays in the log as it was. People only: an agent did not see the gauge.
+  {
+    name: 'ospeli_facilities_check_undo',
+    summary: `Undo a check saved by a slip (a wrong reading, the wrong generator or place, a tap by mistake), within ${CHECK_UNDO_MINUTES} minutes of saving it (an example setting), with a reason from the list. The newest reading, the schedule, the guide and the measures then read the log without it; the check and the undo both stay in the log (the log list shows it marked undone) and nothing is edited in place. Undone by a role that may record that kind of check. After the time, log a new check instead. People only: an agent's call is refused and nothing is queued.`,
+    kind: 'write', roles: LOGGERS, approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['checkId', 'reason'], properties: {
+      checkId: { ...CHECK_ID, description: 'The check to undo, for example chk-00042: the checkId that ospeli_facilities_check_record returned.' },
+      reason: { type: 'string', enum: CHECK_UNDO_REASONS, description: `Why it is undone: ${CHECK_UNDO_REASONS.join(', ')}.` } } },
+    output: { type: 'object', required: ['status'], properties: {
+      status: WRITE_STATUS, checkId: CHECK_ID, checkName: { type: 'string' }, words: { type: 'string', description: 'What the undone check said.' }, events: EVENT_SEQS } },
+    target: (input) => ({ id: input.checkId, word: 'check' }),
+    async precheck(core, input, { actor }) { await checkUndo(core, input, actor); },
+    async run(core, input, { actor }) {
+      let c = null;
+      const recs = await core.appendChecked(async (events) => {
+        c = await checkUndo(core, input, actor, events);
+        return [{ type: 'facilities.check-undone', subject: c.id, actorRole: actor.role, at: core.now(), data: { reason: input.reason } }];
+      });
+      await core.recordAs(actor, 'facilities.check-undone', c.id, { checkKind: c.checkKind, targetId: c.targetId, reason: input.reason });
+      return { status: 'done', checkId: c.id, checkName: CHECK_KINDS[c.checkKind].name, words: checkWords(c, false), events: recs.map((r) => r.seq) };
+    },
+    example: { input: { checkId: 'chk-00001', reason: CHECK_UNDO_REASONS[0] }, needs: `A check saved in the last ${CHECK_UNDO_MINUTES} minutes. chk-00001 is an example id: ospeli_facilities_check_record returns the checkId of a new check.` },
   },
   {
     name: 'ospeli_facilities_outage_start',
@@ -617,6 +660,10 @@ export async function prepareExample(core, command, { run }) {
   if (command.name === 'ospeli_facilities_outage_end') {
     const made = await run('ospeli_facilities_outage_start', { utility: 'power', placeId: 'bld-main-a', cause: 'not-known' }, 'estates-tech');
     return { outageId: made.outageId };
+  }
+  if (command.name === 'ospeli_facilities_check_undo') { // #216: a check saved a moment ago
+    const made = await run('ospeli_facilities_check_record', { checkKind: 'fuel-level', assetId: 'asset-generator-2', levelPct: 40 }, 'estates-tech');
+    return { checkId: made.checkId };
   }
   return {};
 }
