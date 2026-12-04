@@ -317,7 +317,8 @@ export async function prepareExample(core, command, { run }) {
   if (n === 'ospeli_critcare_reopen_bed') { await run('ospeli_critcare_close_bed', { bedId: 'ccu-bed-08', reason: 'equipment' }, 'cc-nic').catch(() => {}); return { bedId: 'ccu-bed-08' }; }
   if (n === 'ospeli_critcare_undo') { const out = await run('ospeli_critcare_set_staffed', { bedId: 'ccu-bed-07', staffed: !(await bedStaffed(core, 'ccu-bed-07')) }, 'cc-nic'); return { seq: out.events[0] }; }
   const { code } = await run('ospeli_codes_open', { kind: CODE_KIND, service: 'ed', source: 'referral' }, 'cc-nic');
-  if (n === 'ospeli_critcare_admit' || n === 'ospeli_critcare_end_referral') {
+  if (n === 'ospeli_critcare_end_referral') return { code };
+  if (n === 'ospeli_critcare_admit') {
     const board = await run('ospeli_critcare_board', {}, 'cc-nic');
     const free = board.beds.find((b) => !b.closed && !b.code);
     if (!free) return { code, bedId: null };
