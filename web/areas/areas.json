@@ -1566,7 +1566,7 @@
     "numerator": "Generator test periods with a test recorded inside them, settled in the period.",
     "denominator": "Generator test periods settled in the period: done, or ended with no test.",
     "statistic": "Share (%), per period",
-    "exclusions": "The current period while it is still open and no test has been recorded; periods that ended before the first check in this device's log (weeks from before the log began are not counted as missed; with no check recorded at all, every period in the window counts).",
+    "exclusions": "The current period while it is still open and no test has been recorded; periods that ended before the first check in this device's log, and periods with no test that began before it (only part of them was watched; they are counted apart). Weeks from before the log began are not counted as missed; with no check recorded at all, every period in the window counts.",
     "source": "Editable default (no published standard found). Evidence: weak. No study of routine generator testing, or of how often standby power fails, was found; the nearest are a trade article and case reports of both the mains and the standby supply failing (O'Hara 1992, PMID 1597040). This counts tests carried out; it does not show that testing makes a site safer."
    },
    {
