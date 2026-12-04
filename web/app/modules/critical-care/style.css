@@ -1,1 +1,53 @@
-.mod-critical-care { display: block; }
+/* Critical care capacity. Every rule starts with .mod-critical-care. Shell colours only (brand kit v3.1).
+   Phone first for the charge nurse: text 15 px or more, every control at least 44 px tall. */
+.mod-critical-care.cc { font-size: 1rem; }
+.mod-critical-care .meta, .mod-critical-care .chip-btn, .mod-critical-care .stat span, .mod-critical-care .btn-small { font-size: .9375rem; }
+.mod-critical-care .page-head { margin-bottom: 8px; }
+.mod-critical-care .cc-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.mod-critical-care .cc-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
+  background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
+.mod-critical-care .cc-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-critical-care .cc-decides { border-left: 4px solid var(--seafoam); padding-left: 10px; margin: 0 0 8px; font-weight: 700; }
+.mod-critical-care .cc-counts-line { font-weight: 800; margin: 0 0 10px; overflow-wrap: anywhere; }
+.mod-critical-care .section h2, .mod-critical-care .card h2 { font-size: 1.2rem; margin: 0 0 6px; }
+.mod-critical-care .btn, .mod-critical-care .chip-btn { min-height: 44px; }
+.mod-critical-care .chip-btn { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--navy); font-weight: 700; font-family: var(--font); cursor: pointer; }
+.mod-critical-care .chip-btn.picked { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-critical-care .cc-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.mod-critical-care .cc-label { font-weight: 800; margin: 8px 0 4px; }
+.mod-critical-care .cc-form { display: grid; gap: 6px; margin-top: 8px; }
+.mod-critical-care .cc-rows, .mod-critical-care .cc-beds, .mod-critical-care .cc-kpis, .mod-critical-care .cc-glance { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-critical-care .cc-beds { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.mod-critical-care .cc-row, .mod-critical-care .cc-bed { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+.mod-critical-care .cc-row-head, .mod-critical-care .cc-bed-head { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-critical-care .cc-state { color: var(--ink-soft); font-weight: 700; }
+.mod-critical-care .cc-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mod-critical-care .cc-staffed.cc-yes { background: var(--sea); border-color: var(--sea); color: #fff; }
+.mod-critical-care .cc-staffed.cc-no { background: var(--mango-tint); border-color: var(--mango); color: var(--navy); }
+.mod-critical-care .cc-closed { background: var(--sand); }
+.mod-critical-care .cc-warn { border-left: 4px solid var(--mango); }
+.mod-critical-care .cc-warn-line { color: var(--navy); background: var(--mango-tint); font-weight: 800; padding: 2px 8px; border-radius: 6px; margin: 0 0 6px; display: inline-block; }
+.mod-critical-care .cc-ready-line { font-weight: 700; color: var(--sea-ink); margin: 0 0 6px; }
+.mod-critical-care .cc-over { border-left: 4px solid var(--coral); }
+.mod-critical-care .cc-over-pill { background: var(--coral); color: #fff; }
+.mod-critical-care .cc-coral { color: var(--danger); font-weight: 800; }
+.mod-critical-care .cc-planned, .mod-critical-care .cc-offline { margin: 10px 0; }
+.mod-critical-care .cc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; }
+.mod-critical-care .cc-stats .stat { padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
+.mod-critical-care .cc-stats .stat span { display: block; }
+.mod-critical-care .cc-stats .stat b { font-size: 1.45rem; }
+.mod-critical-care .cc-kpis { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.mod-critical-care .cc-kpi { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+.mod-critical-care .cc-kpi-name { font-weight: 800; margin: 0; }
+.mod-critical-care .cc-kpi-value { font-size: 1.6rem; font-weight: 800; margin: 2px 0; }
+.mod-critical-care .cc-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--sea-ink); }
+.mod-critical-care .cc-sugg { border-left: 4px solid var(--mango); padding-left: 10px; margin: 8px 0; }
+.mod-critical-care .cc-glance { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.mod-critical-care .cc-glance-bed { display: grid; gap: 2px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: .9375rem; }
+.mod-critical-care .cc-glance-bed.cc-closed { background: var(--sand); }
+.mod-critical-care .cc-note { max-width: 760px; }
+@media (max-width: 480px) {
+  .mod-critical-care .cc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mod-critical-care .cc-beds { grid-template-columns: 1fr; }
+  .mod-critical-care .cc-acts .btn { flex: 1 1 auto; }
+}
