@@ -55,7 +55,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -305,7 +307,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -445,7 +449,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1663,7 +1669,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1757,7 +1765,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1963,7 +1973,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2138,7 +2150,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2262,7 +2276,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": false,
@@ -2519,7 +2535,9 @@
               "diagnostics-manager",
               "pharmacy-technician",
               "pharmacist",
-              "pharmacy-manager"
+              "pharmacy-manager",
+              "outreach-worker",
+              "immunisation-manager"
             ],
             "description": "The one role this agent works for. It is refused if it claims another."
           },
@@ -2705,7 +2723,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -2780,7 +2800,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2979,7 +3001,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3173,7 +3197,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3372,7 +3398,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3534,7 +3562,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4127,7 +4157,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4626,7 +4658,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4781,7 +4815,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -5589,7 +5625,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6064,7 +6102,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6207,7 +6247,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6318,7 +6360,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6477,7 +6521,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6642,7 +6688,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6772,7 +6820,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6892,7 +6942,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7003,7 +7055,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7114,7 +7168,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7217,7 +7273,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7327,7 +7385,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7406,7 +7466,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -7564,7 +7626,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8187,7 +8251,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8782,7 +8848,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -9377,7 +9445,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -9972,7 +10042,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10587,7 +10659,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11182,7 +11256,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11783,7 +11859,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -12450,7 +12528,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13075,7 +13155,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13670,7 +13752,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -14275,7 +14359,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -14884,7 +14970,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15479,7 +15567,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -16085,7 +16175,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -16251,7 +16343,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17182,7 +17276,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17196,9 +17292,10 @@
             "type": "string",
             "enum": [
               "linen",
-              "supplies"
+              "supplies",
+              "vaccines"
             ],
-            "description": "Only items of this category: linen, supplies. Leave out for every category."
+            "description": "Only items of this category: linen, supplies, vaccines. Leave out for every category."
           },
           "coldChain": {
             "type": "boolean",
@@ -17308,7 +17405,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17334,9 +17433,10 @@
             "type": "string",
             "enum": [
               "linen",
-              "supplies"
+              "supplies",
+              "vaccines"
             ],
-            "description": "Only items of this category: linen, supplies. Leave out for every category."
+            "description": "Only items of this category: linen, supplies, vaccines. Leave out for every category."
           },
           "coldChain": {
             "type": "boolean",
@@ -17460,7 +17560,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17585,7 +17687,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17611,9 +17715,10 @@
             "type": "string",
             "enum": [
               "linen",
-              "supplies"
+              "supplies",
+              "vaccines"
             ],
-            "description": "Only items of this category: linen, supplies. Leave out for every category."
+            "description": "Only items of this category: linen, supplies, vaccines. Leave out for every category."
           },
           "state": {
             "type": "string",
@@ -17695,7 +17800,9 @@
         "cleaner",
         "support-supervisor",
         "storekeeper",
-        "supply-manager"
+        "supply-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -18069,7 +18176,9 @@
         "cleaner",
         "support-supervisor",
         "storekeeper",
-        "supply-manager"
+        "supply-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -18153,7 +18262,8 @@
       "summary": "Record stock arriving at a place from outside the site: a purchase delivered, a donation, or a transfer from another organisation. For a batched item give the batch and its expiry date. It records the receipt only: it approves no purchase and keeps no price or supplier. An agent's call becomes a proposal for a person.",
       "kind": "write",
       "roles": [
-        "storekeeper"
+        "storekeeper",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -18289,7 +18399,8 @@
       "roles": [
         "support-supervisor",
         "storekeeper",
-        "supply-manager"
+        "supply-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -18421,7 +18532,8 @@
       "kind": "write",
       "roles": [
         "support-supervisor",
-        "supply-manager"
+        "supply-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -18546,7 +18658,8 @@
       "kind": "write",
       "roles": [
         "support-supervisor",
-        "supply-manager"
+        "supply-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -18660,7 +18773,8 @@
       "roles": [
         "support-supervisor",
         "storekeeper",
-        "supply-manager"
+        "supply-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -18805,7 +18919,9 @@
         "cleaner",
         "support-supervisor",
         "storekeeper",
-        "supply-manager"
+        "supply-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -18892,7 +19008,9 @@
         "cleaner",
         "support-supervisor",
         "storekeeper",
-        "supply-manager"
+        "supply-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -18963,7 +19081,8 @@
       "kind": "write",
       "roles": [
         "support-supervisor",
-        "supply-manager"
+        "supply-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -19058,7 +19177,8 @@
       "kind": "write",
       "roles": [
         "support-supervisor",
-        "supply-manager"
+        "supply-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -19088,9 +19208,10 @@
             "type": "string",
             "enum": [
               "linen",
-              "supplies"
+              "supplies",
+              "vaccines"
             ],
-            "description": "The category it belongs to: linen, supplies."
+            "description": "The category it belongs to: linen, supplies, vaccines."
           },
           "tracer": {
             "type": "boolean",
@@ -19194,7 +19315,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19404,7 +19527,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19428,9 +19553,10 @@
           "sessionType": {
             "type": "string",
             "enum": [
-              "clinic"
+              "clinic",
+              "immunisation"
             ],
-            "description": "Only this type of session: clinic. Leave out for every type."
+            "description": "Only this type of session: clinic, immunisation. Leave out for every type."
           },
           "placeId": {
             "type": "string",
@@ -19444,9 +19570,13 @@
               "general-medicine",
               "diabetes",
               "eye",
-              "antenatal"
+              "antenatal",
+              "fixed",
+              "point-north",
+              "point-hill",
+              "point-river"
             ],
-            "description": "Only sessions held for this service: general-medicine, diabetes, eye, antenatal."
+            "description": "Only sessions held for this service: general-medicine, diabetes, eye, antenatal, fixed, point-north, point-hill, point-river."
           },
           "state": {
             "type": "string",
@@ -19712,7 +19842,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19982,7 +20114,8 @@
       "summary": "Plan one session: a type, a place, a date and who runs it (a role, never a person). From a template (send templateId) it takes the template's start, length and slots as they stand on that date; a later change to the template never rewrites it. Without a template, send start and minutes, and slotMinutes for timed slots or capacity for a visit order. The same session planned twice answers with the first.",
       "kind": "write",
       "roles": [
-        "outpatient-manager"
+        "outpatient-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -19999,9 +20132,10 @@
           "sessionType": {
             "type": "string",
             "enum": [
-              "clinic"
+              "clinic",
+              "immunisation"
             ],
-            "description": "The type of session: clinic (Clinic). ospeli_slots_types lists each with who may plan, book and mark steps."
+            "description": "The type of session: clinic (Clinic), immunisation (Immunisation session). ospeli_slots_types lists each with who may plan, book and mark steps."
           },
           "service": {
             "type": "string",
@@ -20009,9 +20143,13 @@
               "general-medicine",
               "diabetes",
               "eye",
-              "antenatal"
+              "antenatal",
+              "fixed",
+              "point-north",
+              "point-hill",
+              "point-river"
             ],
-            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
+            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), fixed (Fixed session at the clinic), point-north (Outreach point North), point-hill (Outreach point Hill), point-river (Outreach point River). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
           },
           "placeId": {
             "type": "string",
@@ -20071,7 +20209,8 @@
           "runByRole": {
             "type": "string",
             "enum": [
-              "clinic-nurse"
+              "clinic-nurse",
+              "outreach-worker"
             ],
             "description": "The role that runs the session, one of the type's runByRoles (ospeli_slots_types). A role, never a person."
           },
@@ -20160,7 +20299,8 @@
       "summary": "Change a planned session: \"held\" records that it ran (on or after its day; refused while any patient has no final status, and the answer lists each one with what can be done), \"reduced\" makes it smaller with a reason (a smaller capacity, or free slots taken out; never below what is booked), \"cancelled\" ends it with a reason, \"released\" opens a session planned from a not-released template for booking. Cancel is refused while any booking is still open, and the answer lists them, so nobody vanishes from a list. Held and cancelled are final.",
       "kind": "write",
       "roles": [
-        "outpatient-manager"
+        "outpatient-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20305,7 +20445,8 @@
       "kind": "write",
       "roles": [
         "booking-clerk",
-        "outpatient-manager"
+        "outpatient-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20475,7 +20616,8 @@
       "kind": "write",
       "roles": [
         "booking-clerk",
-        "outpatient-manager"
+        "outpatient-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20601,8 +20743,10 @@
       "roles": [
         "booking-clerk",
         "outpatient-manager",
+        "immunisation-manager",
         "clinic-receptionist",
-        "clinic-nurse"
+        "clinic-nurse",
+        "outreach-worker"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20731,7 +20875,8 @@
       "roles": [
         "clinic-receptionist",
         "clinic-nurse",
-        "outpatient-manager"
+        "outpatient-manager",
+        "outreach-worker"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20858,7 +21003,8 @@
       "roles": [
         "clinic-receptionist",
         "clinic-nurse",
-        "outpatient-manager"
+        "outpatient-manager",
+        "outreach-worker"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -20981,7 +21127,8 @@
       "kind": "write",
       "roles": [
         "booking-clerk",
-        "outpatient-manager"
+        "outpatient-manager",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -21122,9 +21269,13 @@
               "general-medicine",
               "diabetes",
               "eye",
-              "antenatal"
+              "antenatal",
+              "fixed",
+              "point-north",
+              "point-hill",
+              "point-river"
             ],
-            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
+            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), fixed (Fixed session at the clinic), point-north (Outreach point North), point-hill (Outreach point Hill), point-river (Outreach point River). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
           },
           "placeId": {
             "type": "string",
@@ -21292,7 +21443,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21486,7 +21639,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21775,7 +21930,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -23961,7 +24118,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24081,7 +24240,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24348,7 +24509,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24643,7 +24806,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24970,7 +25135,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25249,7 +25416,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25672,7 +25841,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26054,7 +26225,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26820,7 +26993,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -28144,7 +28319,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -28542,7 +28719,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29004,7 +29183,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29312,7 +29493,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -30461,7 +30644,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -30701,7 +30886,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31065,7 +31252,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31300,7 +31489,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31541,7 +31732,9 @@
         "diagnostics-manager",
         "pharmacy-technician",
         "pharmacist",
-        "pharmacy-manager"
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32275,6 +32468,952 @@
       "kind": "write",
       "roles": [
         "pharmacy-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "true: show the guide's suggestions. false: none."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "on"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "on": false
+        }
+      }
+    },
+    {
+      "name": "ospeli_publichealth_today",
+      "summary": "Today's immunisation sessions (a fixed session at the clinic, outreach points) with what was recorded for each (held or not, vials opened and doses given per vaccine), earlier sessions in the last week still waiting for a report, each fridge and cold box with its latest temperature and any excursion still open, and the guide's suggestions. Counts for the session, never a person. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "maxLength": 10,
+            "description": "The day to list. Default: today. As YYYY-MM-DD on the site's own calendar."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "At most this many sessions. Default 20, 50 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "date",
+          "sessions",
+          "total",
+          "truncated",
+          "waiting",
+          "devices",
+          "guide",
+          "picks"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "date": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "sessionId",
+                "place",
+                "date",
+                "start",
+                "outcome",
+                "mayReport"
+              ],
+              "properties": {
+                "sessionId": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "place": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "expected": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                },
+                "stateName": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "held",
+                    "not-held",
+                    null
+                  ]
+                },
+                "cancelReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "report": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "What the outreach worker recorded: outcome, reason (not held), lines per vaccine (vials opened, doses given, doses in the vials), totals, clock and role."
+                },
+                "mayReport": {
+                  "type": "boolean",
+                  "description": "true: on or after its day, not cancelled, nothing recorded yet."
+                },
+                "undo": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "For 30 minutes after a report: the command and input that undo it."
+                }
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "sessionId",
+                "place",
+                "date",
+                "start",
+                "outcome",
+                "mayReport"
+              ],
+              "properties": {
+                "sessionId": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "place": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "expected": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                },
+                "stateName": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "held",
+                    "not-held",
+                    null
+                  ]
+                },
+                "cancelReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "report": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "What the outreach worker recorded: outcome, reason (not held), lines per vaccine (vials opened, doses given, doses in the vials), totals, clock and role."
+                },
+                "mayReport": {
+                  "type": "boolean",
+                  "description": "true: on or after its day, not cancelled, nothing recorded yet."
+                },
+                "undo": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "For 30 minutes after a report: the command and input that undo it."
+                }
+              }
+            },
+            "description": "Sessions of the last seven days with nothing recorded yet."
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "deviceId",
+                "name",
+                "last"
+              ],
+              "properties": {
+                "deviceId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "where": {
+                  "type": "string"
+                },
+                "last": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The latest reading: celsius, clock, date, inRange, the role that read it."
+                },
+                "readingsToday": {
+                  "type": "array"
+                },
+                "openExcursion": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "undo": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "guide": {
+            "type": "object"
+          },
+          "picks": {
+            "type": "object"
+          },
+          "offlineNote": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {}
+      }
+    },
+    {
+      "name": "ospeli_publichealth_review",
+      "summary": "The programme review: the three measures (sessions held as planned, open vial wastage, cold chain excursion time) with definitions and sources, each session of the period with what was recorded, the cold chain excursions, and the guide's rules and suggestions (empty while the guide is off). Sessions and devices, never a person. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "The period: the last this many days. Default 28."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "short",
+              "detailed"
+            ],
+            "description": "short: figures only. detailed (default): with definitions, sources, pick lists and what is coming later."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 400,
+            "description": "At most this many sessions. Default 40, 400 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "period",
+          "sessions",
+          "kpis",
+          "guide",
+          "total",
+          "truncated"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "period": {
+            "type": "object"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "sessionId",
+                "place",
+                "date",
+                "start",
+                "outcome",
+                "mayReport"
+              ],
+              "properties": {
+                "sessionId": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "place": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "expected": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string"
+                },
+                "stateName": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "held",
+                    "not-held",
+                    null
+                  ]
+                },
+                "cancelReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "report": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "What the outreach worker recorded: outcome, reason (not held), lines per vaccine (vials opened, doses given, doses in the vials), totals, clock and role."
+                },
+                "mayReport": {
+                  "type": "boolean",
+                  "description": "true: on or after its day, not cancelled, nothing recorded yet."
+                },
+                "undo": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "For 30 minutes after a report: the command and input that undo it."
+                }
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          },
+          "kpis": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "unit",
+                "value"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "null when nothing was counted in the period."
+                },
+                "numerator": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "denominator": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "beside": {
+                  "type": "object"
+                },
+                "definition": {
+                  "type": "string"
+                },
+                "counts": {
+                  "type": "string"
+                },
+                "outOf": {
+                  "type": "string"
+                },
+                "leavesOut": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "targetText": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "excursions": {
+            "type": "array"
+          },
+          "guide": {
+            "type": "object",
+            "required": [
+              "on",
+              "rules",
+              "suggestions"
+            ],
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "rules": {
+                "type": "array"
+              },
+              "suggestions": {
+                "type": "array"
+              }
+            }
+          },
+          "comingLater": {
+            "type": "array"
+          },
+          "picks": {
+            "type": "object"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "format": "short"
+        }
+      }
+    },
+    {
+      "name": "ospeli_publichealth_session_report",
+      "summary": "Record what happened at an immunisation session, on its day or after: \"held\" with one line per vaccine (vials opened and doses given, as counts for the whole session), or \"not held\" with a reason picked from a list. Doses given can never be more than the doses in the vials opened. The same report sent twice writes nothing; a different one is refused until the first is undone (ospeli_publichealth_undo, within 30 minutes). Counts only: no person, no individual record.",
+      "kind": "write",
+      "roles": [
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId",
+          "outcome"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "An immunisation session id, for example ses-07001. ospeli_publichealth_today lists today's sessions with their ids."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "held",
+              "not-held"
+            ],
+            "description": "held: it ran. not-held: it did not run."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Staff not available",
+              "Vehicle not available",
+              "Vaccine not available",
+              "Weather or access",
+              "Community not told in time",
+              "Other"
+            ],
+            "description": "Only for not-held: Staff not available, Vehicle not available, Vaccine not available, Weather or access, Community not told in time, Other."
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Only for held: one line per vaccine used.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "itemId",
+                "vialsOpened",
+                "dosesGiven"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string",
+                  "enum": [
+                    "vac-bcg",
+                    "vac-opv",
+                    "vac-penta",
+                    "vac-mr",
+                    "vac-td"
+                  ],
+                  "description": "The vaccine: vac-bcg (BCG vaccine, 20 doses per vial), vac-opv (Oral polio vaccine, 20 doses per vial), vac-penta (Pentavalent vaccine, 1 dose per vial), vac-mr (Measles-rubella vaccine, 10 doses per vial), vac-td (Tetanus-diphtheria vaccine, 10 doses per vial)."
+                },
+                "vialsOpened": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 500,
+                  "description": "Vials opened at the session."
+                },
+                "dosesGiven": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2000,
+                  "description": "Doses given at the session, a count for the session."
+                }
+              }
+            }
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "sessionId": "ses-07001",
+          "outcome": "held",
+          "lines": [
+            {
+              "itemId": "vac-mr",
+              "vialsOpened": 3,
+              "dosesGiven": 24
+            }
+          ]
+        },
+        "needs": "An immunisation session today or earlier with nothing recorded: ospeli_publichealth_today lists them (mayReport)."
+      }
+    },
+    {
+      "name": "ospeli_publichealth_temperature_record",
+      "summary": "Record a fridge or cold box temperature in °C, read from its thermometer. A reading outside 2 to 8 °C starts an excursion; the next reading back inside ends it. The same reading again within two minutes is a double tap and writes nothing (send again: true for a real second reading). Ospeli does not decide whether vaccine is fit to use.",
+      "kind": "write",
+      "roles": [
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "deviceId",
+          "celsius"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "enum": [
+              "fridge-1",
+              "fridge-2",
+              "coldbox-1",
+              "coldbox-2"
+            ],
+            "description": "The fridge or cold box: fridge-1 (Vaccine fridge 1), fridge-2 (Vaccine fridge 2), coldbox-1 (Cold box 1), coldbox-2 (Cold box 2)."
+          },
+          "celsius": {
+            "type": "number",
+            "minimum": -40,
+            "maximum": 60,
+            "description": "The temperature in °C, for example 4.5. Rounded to one decimal. From -40 to 60."
+          },
+          "again": {
+            "type": "boolean",
+            "description": "true: a real second reading of the same value within two minutes."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "deviceId": "fridge-1",
+          "celsius": 4.5
+        }
+      }
+    },
+    {
+      "name": "ospeli_publichealth_undo",
+      "summary": "Undo a slip within 30 minutes: send sessionId to undo that session's report (it can then be recorded again), or deviceId to undo that device's latest reading. Nothing is erased: the slip and the undo both stay in the log. People only.",
+      "kind": "write",
+      "roles": [
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "An immunisation session id, for example ses-07001. ospeli_publichealth_today lists today's sessions with their ids."
+          },
+          "deviceId": {
+            "type": "string",
+            "enum": [
+              "fridge-1",
+              "fridge-2",
+              "coldbox-1",
+              "coldbox-2"
+            ],
+            "description": "The fridge or cold box: fridge-1 (Vaccine fridge 1), fridge-2 (Vaccine fridge 2), coldbox-1 (Cold box 1), coldbox-2 (Cold box 2)."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Recorded by mistake"
+            ],
+            "description": "Optional: Recorded by mistake."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "deviceId": "fridge-1"
+        },
+        "needs": "A reading of fridge-1 recorded in the last 30 minutes: ospeli_publichealth_temperature_record makes one."
+      }
+    },
+    {
+      "name": "ospeli_publichealth_guide_set",
+      "summary": "Switch the public health guide on or off for this site. The guide is three fixed rules (a fridge or cold box out of 2 to 8 °C; a fridge with no recent reading; a session with nothing recorded) that suggest; a person decides. With it off everything else works the same. People only.",
+      "kind": "write",
+      "roles": [
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,

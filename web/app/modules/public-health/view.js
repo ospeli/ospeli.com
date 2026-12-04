@@ -200,9 +200,9 @@ function todayScreen(ctx) {
     const todo = data.sessions.filter((s) => s.mayReport).length;
     setKids(box,
       h('p', { class: 'meta', 'data-test': 'day-line' }, `${data.date}: ${data.total} session${data.total === 1 ? '' : 's'}, ${todo} to record.`),
-      offline() ? h('p', { class: 'card notice ph-offline', role: 'status' }, data.offlineNote) : null,
+      offline() ? h('p', { class: 'card notice ph-offline', role: 'status', 'data-test': 'offline' }, data.offlineNote) : null,
       mayReport ? null : h('p', { class: 'ph-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the sessions and readings. Recording them is for: ${roleNames('ospeli_publichealth_session_report')}.`),
-      data.sessions.length ? data.sessions.map((s) => sessionCard(s)) : h('p', { class: 'card ph-empty', 'data-test': 'no-session' }, 'No immunisation session today.'),
+      data.sessions.length ? [...data.sessions].sort((a, b) => Number(b.mayReport) - Number(a.mayReport)).map((s) => sessionCard(s)) : h('p', { class: 'card ph-empty', 'data-test': 'no-session' }, 'No immunisation session today.'),
       data.waiting.length ? h('h2', { class: 'ph-h2' }, 'Earlier sessions with nothing recorded') : null,
       data.waiting.map((s) => sessionCard(s, 'waiting')),
       h('h2', { class: 'ph-h2' }, 'Fridges and cold boxes'),
