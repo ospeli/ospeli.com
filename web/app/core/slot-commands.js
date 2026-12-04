@@ -471,6 +471,14 @@ export function slotCommands(packs = []) {
       output: WRITE_OUT,
       ...(target ? { target } : {}),
       wardOf: everyWard,
+      // Where an agent's proposal belongs (#194): the session's own place (or its piece of
+      // equipment), not a ward picked by the every-ward gate. Read when the proposal is queued.
+      async placeOf(core, input) {
+        const c = await ctx(core);
+        const s = c.d.sessions.get(input.sessionId ?? c.d.appointments.get(input.appointmentId)?.sessionId);
+        const t = input.templateId ? c.d.templates?.get(input.templateId) : null;
+        return s?.placeId ?? s?.assetId ?? t?.placeId ?? input.placeId ?? input.assetId ?? null;
+      },
       async snapshot(core, input) {
         const c = await ctx(core);
         return { seenState: input.expectedState ?? c.d.appointments.get(input.appointmentId)?.state ?? c.d.sessions.get(input.sessionId)?.state ?? null };

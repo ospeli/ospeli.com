@@ -400,6 +400,29 @@ test('agents: an agent\'s write through the shared commands is a proposal that c
   await assert.rejects(run('ospeli_clinics_queue', {}, { type: 'agent', role: 'clinic-nurse', agent: 'one-ward-bot' }), (err) => err instanceof CommandError);
 });
 
+test('an agent\'s clinic proposal records the clinic\'s own place, not a ward that has nothing to do with it (#194 item 2)', async () => {
+  const { core, run } = await site([], { modules: true, end: TUE });
+  const wards = (await core.listEntities('ward')).map((w) => w.id);
+  await run('ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, 'coo');
+  await run('ospeli_agents_add', { name: 'clinic-bot', role: 'clinic-receptionist', wards, days: 30 }, 'coo');
+  const bot = { type: 'agent', role: 'clinic-receptionist', agent: 'clinic-bot' };
+  const q = await run('ospeli_clinics_queue', {}, bot);
+  const ses = (await run('ospeli_slots_sessions', { from: q.clinic.date ?? TUE.slice(0, 10), to: q.clinic.date ?? TUE.slice(0, 10), limit: 50 }, 'outpatient-manager')).sessions.find((s) => s.id === q.sessionId);
+  assert.ok(ses?.placeId, 'the clinic is held at a place');
+  assert.notEqual((await core.getEntity(ses.placeId))?.type, 'ward', 'the example clinic is not on a ward');
+  const booked = q.patients.find((p) => p.state === 'booked');
+  assert.ok(booked, 'a booked patient to mark arrived');
+  const p = await run('ospeli_slots_step', { appointmentId: booked.appointmentId, step: 'arrived' }, bot);
+  assert.equal(p.status, 'proposed');
+  assert.equal(p.proposal.placeId, ses.placeId, 'the proposal names the clinic\'s place');
+  assert.equal(p.proposal.wardId, null, 'no ward is recorded for a clinic outside a ward');
+  // The same in the list people read, and the answer matches its schema.
+  const list = await run('ospeli_proposals_list', { status: 'pending' }, 'clinic-receptionist');
+  out('ospeli_proposals_list', list);
+  const mine = list.proposals.find((x) => x.id === p.proposal.id);
+  assert.deepEqual([mine.placeId, mine.wardId], [ses.placeId, null]);
+});
+
 test('a clinic with bookings is cancelled only after each booking is moved or cancelled; the day summary shows it with the reason', async () => {
   const { run } = await site([], { modules: true, end: TUE });
   // A clinic later this week with bookings in it.
