@@ -1,7 +1,7 @@
 // Bed board: live bed state by ward, derived from the event log, with flow KPIs.
 // Every tap runs a named command (core/commands.js), the same one an agent would call; the
 // command re-checks the bed against the stored log before it appends anything (issue #9).
-import { h } from './ui.js';
+import { h, clockOf } from './ui.js';
 import { roleById } from '../core/model.js';
 import { kpiContext, kpiTiles } from './kpi-tiles.js';
 import {
@@ -25,7 +25,7 @@ const FILTERS = [
   ['oos', 'Out of service', (b) => b.state === 'out-of-service', 'No bed on this ward is out of service.'],
 ];
 const BED_EVENT = /^(bed\.|patient\.)/;
-const fmtClock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const fmtClock = clockOf; // the top bar's clock style (#260 item 5)
 const shortWard = (w) => w.name.replace(/\s*\(.*\)$/, '');
 
 export async function render(el, ctx) {

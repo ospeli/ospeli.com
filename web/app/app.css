@@ -71,6 +71,10 @@ a { color: var(--sea-ink); font-weight: 700; }
 :root { --dock: 96px; --ribbon: 0px; }
 /* --ribbon is the walk ribbon's height and gap while a walk runs (modules/ribbon.js measures it). */
 html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
+/* With a walk running, a control brought into view keeps 24 px clear above the ribbon (ospeli/ospeli#260 item 4):
+   on a phone the ribbon sits 6 px above the dock's room, so 22 px here; on a wide screen 8 px already gives 24. */
+:root { --ribbon-clear: 22px; }
+html:has(#walk-ribbon:not([hidden])) { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + var(--ribbon-clear)); }
 .layout { display: block; min-height: calc(100vh - var(--top)); }
 /* The dock: a rounded white bar, 68 px tall, 12 px from the screen edges, with five places in words.
    The chosen place has a short navy bar above its word. Walk is a raised navy square with the symbol. */
@@ -258,7 +262,7 @@ main:focus { outline: none; }
 
 /* Wide screens: the dock is a left rail with the same five places; the top bar is one row. */
 @media (min-width: 900px) {
-  :root { --dock: 24px; --top: 65px; }
+  :root { --dock: 24px; --top: 65px; --ribbon-clear: 8px; }
   .layout { display: grid; grid-template-columns: 112px minmax(0, 1fr); }
   main { grid-column: 2; grid-row: 1; }
   .dock { grid-column: 1; grid-row: 1; position: sticky; top: var(--top); left: auto; right: auto; bottom: auto; align-self: start; height: calc(100vh - var(--top));

@@ -8,9 +8,10 @@ import { renderSoon } from './modules/soon.js';
 import { loadSyntheticHospital, currentHour, setupUnfinished } from './core/generator.js';
 import { runCommand, listCommands, describeCommand, commandByName, CommandError } from './core/commands.js';
 import { waitingDecisions, proposalWords } from './modules/proposals.js';
-import { installDialogTapGuard, h } from './modules/ui.js';
+import { installDialogTapGuard, h, clockOf } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
+import { walkNowWords } from './core/walk.js';
 
 const $ = (sel) => document.querySelector(sel);
 const main = $('#main');
@@ -74,7 +75,7 @@ async function showWaiting(ctx) {
 
 // The role (job title) is set under Me (modules/me.js calls this). The same role chosen again
 // changes nothing: no event, and the page is not drawn again under the person's hands (issue #95).
-async function setRole(ctx, to, { why = null, say = null } = {}) {
+async function setRole(ctx, to, { why = null, say = null, quiet = false } = {}) {
   // A role a person chose (not one a department gave) is theirs: a department chosen later keeps it (#177 item 6).
   if (why !== 'department' && roleById(to)) ctx.roleChosen = true;
   if (!roleById(to) || to === ctx.role || ctx.site) return;
@@ -83,7 +84,7 @@ async function setRole(ctx, to, { why = null, say = null } = {}) {
   document.documentElement.dataset.role = to;
   await ctx.core.setMeta('role', to);
   await ctx.core.record(to, 'role.changed', null, why ? { from, to, why } : { from, to });
-  toast(say || `Role: ${roleById(to).name}`);
+  if (!quiet) toast(say || `Role: ${roleById(to).name}`);
   route(ctx);
 }
 
@@ -109,12 +110,14 @@ async function setDepartment(ctx, id, { walk = false } = {}) {
     ctx.department = id;
     showDepartment(ctx);
     await ctx.saveDepartment(id, from);
-    toast(said);
+    // On the walk route no message is shown (#260 item 3): it covered the "Before you walk" heading,
+    // and the chip at the top already names the department. The role is changed under Me.
+    if (!walk) toast(said);
   }
   // A device where nobody has chosen a role yet starts with the department's usual one, so an
   // imaging department does not open as a ward nurse (UX review 22 Nov, finding 1). It is changed under Me.
   ctx.roleChosen = true;
-  if (firstRole && d.role !== ctx.role) { await setRole(ctx, d.role, { why: 'department', say: said }); return; }
+  if (firstRole && d.role !== ctx.role) { await setRole(ctx, d.role, { why: 'department', say: said, quiet: walk }); return; }
   if (firstRole) await ctx.core.setMeta('role', ctx.role);
   if (id !== from || walk) route(ctx);
 }
@@ -127,7 +130,7 @@ function openDepartments(ctx) {
   const offerWalk = !ctx.department && parseRoute(location.hash).id !== 'process';
   $('#dept-sheet').classList.toggle('has-walk', offerWalk);
   $('#dept-why').textContent = offerWalk
-    ? 'Tap your department to see its pages. Or tap "Walk a visit now" beside it to time one patient\'s visit straight away. You can change the department at any time at the top of the screen.'
+    ? 'Tap your department to see its pages. Or tap the walk button beside it to time one patient\'s visit, sample or prescription straight away. You can change the department at any time at the top of the screen.'
     : 'Ospeli shows your department\'s pages and words first. You can change this at any time at the top of the screen.';
   $('#dept-list').replaceChildren(...DEPARTMENTS.map((d) => {
     const pick = h('button', { type: 'button', class: `dept-opt${d.id === ctx.department ? ' is-on' : ''}`, 'data-dept': d.id,
@@ -135,9 +138,11 @@ function openDepartments(ctx) {
     h('span', { class: 'dept-opt-name' }, d.name), h('span', { class: 'dept-opt-hint' }, d.hint),
     d.id === ctx.department ? h('span', { class: 'dept-opt-on' }, 'Chosen') : null);
     if (!offerWalk) return pick;
+    // The words follow what the department's walk follows: a sample, a prescription or a visit (#260 item 1).
+    const go = walkNowWords(d.id).button;
     return h('div', { class: 'dept-row' }, pick,
-      h('button', { type: 'button', class: 'dept-walk', 'data-dept-walk': d.id, 'aria-label': `Walk a visit now, in ${d.name}`,
-        onclick: () => { sheet.close(); setDepartment(ctx, d.id, { walk: true }); } }, 'Walk a visit now'));
+      h('button', { type: 'button', class: 'dept-walk', 'data-dept-walk': d.id, 'aria-label': `${go}, in ${d.name}`,
+        onclick: () => { sheet.close(); setDepartment(ctx, d.id, { walk: true }); } }, go));
   }));
   if (!sheet.open) sheet.showModal();
 }
@@ -150,7 +155,7 @@ function buildShell(ctx) {
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
     const now = new Date();
-    const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const time = clockOf(now);
     $('#top-time').replaceChildren(h('span', { class: 'top-day' }, `${now.toLocaleDateString(undefined, { weekday: 'short' })} `),
       h('span', { class: 'top-date' }, now.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })), ' · ', h('span', { class: 'top-clock' }, time));
   };
@@ -367,7 +372,7 @@ async function bootOnSite() {
   bar.setAttribute('role', 'status');
   bar.dataset.test = 'site-status';
   $('.topbar').append(bar); // in the top bar, which stays on screen while the page scrolls
-  const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const hhmm = clockOf;
   const showLink = ({ connected, reason } = { connected: link.connected }) => {
     if (reason === 'needs-code') { location.reload(); return; }
     document.documentElement.dataset.site = connected ? 'connected' : 'offline';

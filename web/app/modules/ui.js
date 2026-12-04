@@ -53,7 +53,11 @@ export function redrawOnChange(ctx, reload, { kinds = ['event', 'events', 'reset
   return () => { off(); clearTimeout(t); };
 }
 
-export const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+// One clock style for the whole app (ospeli/ospeli#260 item 5): hours and minutes in the device's own
+// language, always on the 24-hour clock the top bar shows ("14:21", never "02:21 PM"). A browser cannot
+// read whether the device itself is set to 12 or 24 hours, so this one place decides it for every page.
+export const clockOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' });
 
 // A module's own stylesheet (modules/<id>/style.css), added to the page once, the first time the
 // module is opened. Its rules must all start with the module's own class (.mod-<id>), so one

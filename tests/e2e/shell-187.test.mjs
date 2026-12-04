@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { startApp, openPage, setRole } from './helpers.mjs';
 import { MODULES, ROLE_MODULES } from '../../web/app/modules/registry.js';
 import { DEPARTMENTS } from '../../web/app/modules/departments.js';
+import { walkNowWords } from '../../web/app/core/walk.js';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -44,7 +45,8 @@ for (const [width, height] of SIZES) {
       w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, f: parseFloat(getComputedStyle(e).fontSize), tag: e.tagName })));
     assert.deepEqual(walks.map((x) => x.id), DEPARTMENTS.map((d) => d.id));
     for (const x of walks) {
-      assert.equal(x.text, 'Walk a visit now');
+      // A sample or a prescription is walked, not a visit (#260 item 1): the words follow the department.
+      assert.equal(x.text, walkNowWords(x.id).button);
       assert.equal(x.tag, 'BUTTON');
       assert.ok(x.w >= 44 && x.h >= 44, `${x.id}: a ${x.w}x${x.h} px target`);
       assert.ok(x.f >= 15, `${x.id}: ${x.f} px words`);

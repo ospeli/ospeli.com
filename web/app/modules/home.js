@@ -2,14 +2,14 @@
 // strip, what needs the person in flow order, the latest finding from a walk, then the pages.
 // Every number here is read from what the modules already store on this device, through their
 // read commands; a stage with no honest count shows "–" and says "not counted yet".
-import { h, setKids } from './ui.js';
+import { h, setKids, clockOf } from './ui.js';
 import { shortcutsFor, moduleById, ROLE_MODULES } from './registry.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES } from './departments.js';
 import { roleById } from '../core/model.js';
 import { loadSyntheticHospital, currentHour } from '../core/generator.js';
 import { kpiContext, kpiTiles } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
-import { fmtWholeMin } from '../core/walk.js';
+import { fmtWholeMin, walkNowWords } from '../core/walk.js';
 import { waitingDecisions, proposalWords } from './proposals.js';
 import { longestWalks, NO_LONG_WAIT } from './result-words.js';
 
@@ -368,7 +368,7 @@ export async function latestWalk(run, core = null) {
 // Numbers older than this read as old, in words (ospeli/ospeli#183 item 2). An example setting,
 // not a standard: the screen says so wherever it shows it.
 export const STALE_MINUTES = 15;
-const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const hhmm = clockOf;
 const asOfWords = (iso) => (iso ? `As of ${hhmm(iso)}` : 'Time not known');
 const unitWord = (s, n) => (s.unit ? (n === 1 ? s.unit : `${s.unit}s`) : '');
 
@@ -548,8 +548,8 @@ export async function render(el, ctx) {
     walkLine
       ? h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-line' }, walkLine.sentence),
         h('a', { href: `#/process/${walkLine.id}`, class: 'now-walk-link', 'data-test': 'now-walk-map' }, 'See map'))
-      : h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-none' }, 'No walk yet. Follow one patient\'s visit and tap as each step starts; the longest wait shows here.'),
-        h('a', { href: '#/process/walk', class: 'btn now-walk-start', 'data-test': 'now-walk-start' }, 'Walk a visit now'))) : null;
+      : h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-none' }, `No walk yet. Follow ${walkNowWords(dept?.id).what} and tap as each step starts; the longest wait shows here.`),
+        h('a', { href: '#/process/walk', class: 'btn now-walk-start', 'data-test': 'now-walk-start' }, walkNowWords(dept?.id).button))) : null;
 
   // Element.append would print a null child as the word "null" (issue #7), so drop them.
   el.append(...[

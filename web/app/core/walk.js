@@ -934,10 +934,19 @@ export const WALK_VOCAB = {
     lists: { takeHome: { title: 'Medicines to take home', roles: ['Ward staff', 'Transport assistant', 'Pharmacy assistant', 'Pharmacy technician', 'Pharmacist', 'Counter staff'],
       taps: { Collected: 'Collected by the ward' },
       steps: [['Handed in', 'Ward staff', 'moment'], ['Screened', 'Pharmacist'], ['Dispensed', 'Pharmacy technician'], ['Final check', 'Pharmacist'], ['Ready for the ward', 'Pharmacist', 'moment'], ['Collected', 'Ward staff', 'moment']] } } },
+  // "Sent" is one tap, a moment (ospeli/ospeli#260 item 2, design audit 4 Dec 2026): nobody works on a
+  //   sample in a transport bag, so the time until "Received in lab" counts as waiting, never as hands-on.
+  //   It keeps the transport role: a moment has no hands-on time for that role to gain.
   laboratory: { follows: 'one sample', thing: 'sample', ready: 'Tap when the sample is taken.',
-    steps: [['Sample taken', 'Sample taker', 'moment'], ['Labelled', 'Sample taker'], ['Sent', 'Transport assistant'], ['Received in lab', 'Lab reception', 'moment'], ['Booked in', 'Lab reception'], ['Prepared', 'Lab assistant'], ['Analysed', 'Lab scientist'], ['Result checked', 'Lab scientist'], ['Result released', 'Lab scientist', 'moment']],
+    steps: [['Sample taken', 'Sample taker', 'moment'], ['Labelled', 'Sample taker'], ['Sent', 'Transport assistant', 'moment'], ['Received in lab', 'Lab reception', 'moment'], ['Booked in', 'Lab reception'], ['Prepared', 'Lab assistant'], ['Analysed', 'Lab scientist'], ['Result checked', 'Lab scientist'], ['Result released', 'Lab scientist', 'moment']],
     later: [], roles: ['Sample taker', 'Transport assistant', 'Lab reception', 'Lab assistant', 'Lab scientist'], titles: ['Routine sample from a clinic', 'Urgent sample'] },
 };
+// The words for "Walk a visit now" on the first-open sheet (ospeli/ospeli#260 item 1): a department
+// whose walk follows a sample or a prescription says so; every other one walks a patient's visit.
+export function walkNowWords(department) {
+  const thing = WALK_VOCAB[department]?.thing;
+  return thing && thing !== 'patient' ? { button: `Walk a ${thing} now`, what: `one ${thing}` } : { button: 'Walk a visit now', what: 'one patient\'s visit' };
+}
 // Departments a walk can be started from. Wards and the whole hospital have no one visit order,
 // so they keep the short general lists above and nothing is offered as "next".
 export const WALK_DEPARTMENTS = ['imaging', 'outpatients', 'emergency', 'pharmacy', 'laboratory', 'wards', 'whole-hospital'];

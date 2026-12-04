@@ -9,7 +9,7 @@
 // the one-screen answer with the bars, the step table and Print, Copy, CSV and Share
 // (modules/result-view.js); and Edit map (#/process/<mapId>/edit), the step list, the guide and
 // Today / Proposed. A map typed by hand has no tabs.
-import { h } from './ui.js';
+import { h, clockOf } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
 import { WALK_VOCAB, stepsInSeconds, longestWaits, wholeWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
 import { renderWalk } from './walk.js';
@@ -182,7 +182,7 @@ export async function render(el, ctx) {
     const measuredView = walked && ui.version === 'today';
     // The device's own date and time format (issue #41), like the rest of the app.
     const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-    const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const clock = clockOf; // the top bar's clock style (#260 item 5)
     // A walk's day and start time, or nothing when the record has no start time (an imported or older one, #242).
     const whenOf = (iso) => (Number.isFinite(Date.parse(iso)) ? `${day(iso)}, ${clock(iso)}` : '');
     const statsOf = (part) => (walked ? part.statsSec : part.stats);

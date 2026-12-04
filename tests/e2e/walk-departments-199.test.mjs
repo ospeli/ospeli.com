@@ -157,8 +157,9 @@ for (const [department, ready, first, second, thing] of [
     assert.equal(Math.round((Date.parse(w.current.startAt) - Date.parse(w.steps[0].endAt)) / 1000), 180, 'the wait runs from the first tap, not from "Start the walk"');
     if (department === 'laboratory') {
       // The sample's last list step is a moment too: afterwards the line never speaks of a patient.
-      await page.clock.fastForward(60 * 1000); await page.tap(main); await drawnAs(page, 'Sent starts');
-      for (const [name, moment, next] of [['Sent', false, 'Received in lab'], ['Received in lab', true, 'Booked in starts'], ['Booked in', false, 'Prepared starts'], ['Prepared', false, 'Analysed starts'],
+      // "Sent" is one tap since #260 item 2: the sample's time in the transport bag is waiting.
+      await page.clock.fastForward(60 * 1000); await page.tap(main); await drawnAs(page, 'Sent');
+      for (const [name, moment, next] of [['Sent', true, 'Received in lab'], ['Received in lab', true, 'Booked in starts'], ['Booked in', false, 'Prepared starts'], ['Prepared', false, 'Analysed starts'],
         ['Analysed', false, 'Result checked starts'], ['Result checked', false, 'Result released'], ['Result released', true, 'Finish walk']]) {
         await page.clock.fastForward(20 * 1000); await page.tap(main);
         if (!moment) { await drawnAs(page, `${name} done`); await page.clock.fastForward(20 * 1000); await page.tap(main); await drawnAs(page, next); }
@@ -166,7 +167,7 @@ for (const [department, ready, first, second, thing] of [
       }
       assert.match(await text(page, '[data-test="walk-all-done"]'), /^That was the last step\. Finish/);
       const [done] = await stored(page);
-      assert.deepEqual(done.steps.filter((x) => x.moment).map((x) => x.name), ['Sample taken', 'Received in lab', 'Result released']);
+      assert.deepEqual(done.steps.filter((x) => x.moment).map((x) => x.name), ['Sample taken', 'Sent', 'Received in lab', 'Result released']);
       await easy('all done'); await shot(page, 'laboratory-done-360');
     }
     assert.deepEqual(errors, []);

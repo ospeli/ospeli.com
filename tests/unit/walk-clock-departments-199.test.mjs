@@ -4,7 +4,7 @@
 // moment, starts its clock at that tap: the time between "Start the walk" and it is in no figure.
 //   outpatients: "Arrived" first and "Left" last, both moments with no role (staff do not do them);
 //   pharmacy:    "Handed in" is the moment that starts the clock; "Handed over" stays a timed step;
-//   laboratory:  "Sample taken", "Received in lab" and "Result released" are moments.
+//   laboratory:  "Sample taken", "Sent" (#260 item 2), "Received in lab" and "Result released" are moments.
 // Which steps are moments is an example setting, not a standard. Every figure is recomputed here
 // from the stored tap times. Synthetic taps; the clock is moved by hand.
 import { test } from 'node:test';
@@ -28,7 +28,8 @@ async function setup() {
 const sec = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 1000);
 const ok = (name, out) => assert.deepEqual(validate(commandByName(name).output, out, 'output'), []);
 // Imaging since 2 Dec 2026: the last department ("Arrived" and "Left", with the role Patient kept from its list).
-const MOMENTS = { outpatients: ['Arrived', 'Left'], imaging: ['Arrived', 'Left'], pharmacy: ['Handed in'], laboratory: ['Sample taken', 'Received in lab', 'Result released'] };
+const MOMENTS = { outpatients: ['Arrived', 'Left'], imaging: ['Arrived', 'Left'], pharmacy: ['Handed in'], laboratory: ['Sample taken', 'Sent', 'Received in lab', 'Result released'] };
+// #260 item 2 (design audit 4 Dec 2026): "Sent" became a moment, so the sample's time in the transport bag is waiting.
 
 // The whole list, in order: `ready` seconds before the first tap, then 90 s of waiting before each
 // step and 120 s of work on each timed step.
