@@ -41,7 +41,7 @@ export const KPIS = [
     outOf: 'Attendances that left the department in the period.', leavesOut: 'Codes closed as opened in error. Patients still in the department (shown live on the board).',
     source: `local definition; interval names as in ${WELCH}`, target: null, targetText: `${SETTINGS.inDepartmentHours} hours: ${LOCAL}` },
   { id: 'ed-time-to-triage', name: 'ED time to triage', unit: 'minutes',
-    definition: 'Minutes from "Arrived" to "Triaged", median, for attendances triaged in the period. Only the time is recorded: no triage category is kept.',
+    definition: 'Minutes between "Arrived" and "Triaged", median, for attendances triaged in the period. Only the time is recorded: no triage category is kept.',
     counts: 'Attendances triaged in the period.', outOf: 'None (a median).', leavesOut: 'Attendances that left with no triage recorded (seen straight away, or left before triage): their number is shown beside it.',
     source: `local definition; interval named as in ${WELCH}`, target: null, targetText: 'No target set: track the trend.' },
   { id: 'decision-to-departure', name: 'Decision to admit to departure', unit: 'hours',
