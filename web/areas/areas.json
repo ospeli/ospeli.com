@@ -1714,11 +1714,11 @@
    },
    {
     "name": "Cleaning audit by eye: items passed",
-    "definition": "Items passed divided by items checked, for each type of area and for all audits. A check by eye shows what looks clean. It does not show that a surface is free of germs.",
+    "definition": "Items passed divided by items checked, for each type of area and for all audits by eye. A check by eye shows what looks clean. It does not show that a surface is free of germs. Audits by marker gel or ATP swab are scored apart, each on its own line, and never added to this figure.",
     "kind": "ratio",
     "numerator": "Items marked pass.",
     "denominator": "Items marked pass or fail in the audits recorded in the period.",
-    "statistic": "Share (%), for each type of area and for all audits",
+    "statistic": "Share (%), for each type of area and for all audits by eye; marker gel and ATP swab apart",
     "exclusions": "Items not checked in an audit.",
     "source": "Your site's cleanliness standard (set locally). The list of items and the types of area here are an example set, not a standard."
    },

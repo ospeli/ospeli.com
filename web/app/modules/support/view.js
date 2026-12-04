@@ -408,6 +408,9 @@ function kpiSection(ov) {
       extra(k),
       k.itemsLeftOut?.of ? h('p', { class: 'meta', 'data-test': 'aud-left-out' }, auditsLeftOutWords(k.itemsLeftOut)) : null,
       k.breakdown?.length ? h('ul', { class: 'sup-breakdown' }, k.breakdown.filter((b) => b.n).map((b) => h('li', {}, `${b.name}: ${fmtKpi({ ...b, unit: k.unit })} (${b.n})`))) : null,
+      // #209 item 1: audits by marker gel or ATP swab, each on its own line, never added to the by-eye figure.
+      k.byMethod?.some((m) => m.id !== 'eye' && m.n) ? [h('p', { class: 'meta' }, 'Other methods, scored apart:'),
+        h('ul', { class: 'sup-breakdown', 'data-test': 'aud-by-method' }, k.byMethod.filter((m) => m.id !== 'eye' && m.n).map((m) => h('li', {}, `${m.name}: ${fmtKpi({ ...m, unit: k.unit })} (${m.n})`)))] : null,
       h('details', { class: 'sup-def' }, h('summary', {}, 'How it is counted'),
         h('p', {}, k.definition), h('p', {}, `Counts: ${k.counts}`), h('p', {}, `Leaves out: ${k.leavesOut}`), h('p', {}, `Source: ${k.source}`), h('p', {}, `Target: ${k.targetText}`))))),
     ov.planned.length ? h('ul', { class: 'sup-planned' }, ov.planned.map((p) => h('li', { class: 'meta' }, `${p.name}: ${p.note}`))) : null);
@@ -578,7 +581,7 @@ function auditScreen(ctx, { places, names }) {
   const box = h('div', { class: 'sup-audit' });
   const mayRecord = can(ctx.role, 'ospeli_support_audit_record');
   const marks = new Map(); // item id -> 'pass' | 'fail'; left out = not checked
-  const pick = { risk: null, askRest: false };
+  const pick = { risk: null, method: 'eye', askRest: false };
   const props = proposalsCard(ctx, { match: (p) => shownOn(p).includes('audit'), describe: (p) => describeProposal(p, null, names) });
   const where = placeSelect('aud-where', places, { blank: 'Choose the area' });
   const status = h('div', { role: 'status', 'data-test': 'aud-result' });
@@ -593,6 +596,7 @@ function auditScreen(ctx, { places, names }) {
 
   const form = h('form', { class: 'card sup-form', 'aria-labelledby': 'aud-h', 'data-test': 'aud-form' });
   const riskBox = h('div', { class: 'sup-choices', role: 'group', 'aria-labelledby': 'aud-risk-l' });
+  const methodBox = h('div', { class: 'sup-choices', role: 'group', 'aria-labelledby': 'aud-method-l', 'data-test': 'aud-method' });
   const elBox = h('ul', { class: 'sup-elements' });
   const score = h('p', { class: 'sup-score', 'data-test': 'aud-score' });
   const restBox = h('div', { class: 'sup-rest' });
@@ -602,6 +606,8 @@ function auditScreen(ctx, { places, names }) {
     const c = data.audits.checklist;
     riskBox.replaceChildren(...c.categories.map((r) => h('button', { class: 'chip-btn sup-choice', type: 'button', 'aria-pressed': String(pick.risk === r.id), 'data-risk': r.id, title: r.examples,
       onclick: () => { pick.risk = r.id; drawForm(); riskBox.querySelector(`[data-risk="${r.id}"]`)?.focus(); } }, r.name)));
+    methodBox.replaceChildren(...c.methods.map((m) => h('button', { class: 'chip-btn sup-choice', type: 'button', 'aria-pressed': String(pick.method === m.id), 'data-method': m.id,
+      onclick: () => { pick.method = m.id; drawForm(); methodBox.querySelector(`[data-method="${m.id}"]`)?.focus(); } }, m.name)));
     elBox.replaceChildren(...c.elements.map((e) => h('li', { 'data-element': e.id, class: marks.get(e.id) ? `is-${marks.get(e.id)}` : null },
       h('span', { class: 'sup-el-name', id: `el-${e.id}` }, e.name),
       h('span', { class: 'sup-pf', role: 'group', 'aria-labelledby': `el-${e.id}` }, ['pass', 'fail'].map((m) => h('button', {
@@ -627,12 +633,14 @@ function auditScreen(ctx, { places, names }) {
     busy = true; save.disabled = true;
     try {
       const ids = (m) => [...marks].filter(([, v]) => v === m).map(([k]) => k);
-      const out = await ctx.run('ospeli_support_audit_record', { locationId: where.value, riskCategory: pick.risk, passed: ids('pass'), failed: ids('fail') });
+      const out = await ctx.run('ospeli_support_audit_record', { locationId: where.value, riskCategory: pick.risk, method: pick.method, passed: ids('pass'), failed: ids('fail') });
+      const how = { eye: 'by eye', 'marker-gel': 'by marker gel', atp: 'by ATP swab' }[out.method] || 'by eye';
       setKids(status, h('div', { class: `card sup-result${out.belowPassMark ? ' is-below' : ''}` },
-        h('p', {}, h('b', {}, `Saved: ${names.get(where.value)}, ${Math.round(out.score)}%`), ` (${out.passed} of ${out.audited} items passed${out.belowPassMark ? `, under the ${data.audits.checklist.passMarkText} pass mark` : ''}).`),
+        h('p', {}, h('b', {}, `Saved: ${names.get(where.value)}, ${Math.round(out.score)}% ${how}`), ` (${out.passed} of ${out.audited} items passed${out.belowPassMark ? `, under the ${data.audits.checklist.passMarkText} pass mark` : ''}).`),
         out.failed.length ? [h('p', {}, h('b', {}, 'Needs action:')), h('ul', {}, out.failed.map((f) => h('li', {}, f.name)))] : h('p', {}, 'No item failed.')));
       ctx.toast('Audit saved');
       marks.clear();
+      pick.method = 'eye'; // picked once per audit: the next starts by eye again
       await load();
     } catch (err) {
       setKids(status, h('p', { class: 'sup-status' }, `Not saved. ${err.message}`));
@@ -654,9 +662,9 @@ function auditScreen(ctx, { places, names }) {
             h('span', { class: 'sup-area-name' }, a.locationName),
             h('span', { class: `chip${a.belowPassMark ? ' sup-below' : ' sup-ok'}` }, `${Math.round(a.last.score)}%`),
             a.failedTwice ? h('span', { class: 'chip sup-below' }, 'Under the pass mark twice') : null,
-            h('span', { class: 'meta' }, `${a.riskName} · ${a.audits} audits · last ${day(a.last.at)}`)),
+            h('span', { class: 'meta' }, `${a.riskName} · ${a.audits} audits · last ${day(a.last.at)}${a.last.method === 'eye' ? '' : `, ${a.last.methodName}`}`)),
           h('ul', { class: 'sup-audit-list' }, here.slice(0, 5).map((x) => h('li', {},
-            h('b', {}, `${day(x.at)}: ${Math.round(x.score)}%`), h('span', { 'data-test': 'aud-checked' }, ` (${x.passed} passed; ${x.audited} of ${data.audits.checklist.elements.length} items checked)`),
+            h('b', {}, `${day(x.at)}: ${Math.round(x.score)}%`), h('span', { 'data-test': 'aud-how' }, ` · ${x.methodName}`), h('span', { 'data-test': 'aud-checked' }, ` (${x.passed} passed; ${x.audited} of ${data.audits.checklist.elements.length} items checked)`),
             x.failed.length ? h('span', { class: 'meta' }, ` Needs action: ${x.failed.map((f) => f.name).join('; ')}`) : null)))));
       })) : h('p', { class: 'sup-empty', 'data-test': 'aud-empty' }, 'No cleaning audit has been recorded on this device yet.'));
   }
@@ -667,6 +675,8 @@ function auditScreen(ctx, { places, names }) {
       form.append(h('h2', { id: 'aud-h' }, 'Record an audit'),
         h('div', { class: 'field' }, h('label', { for: 'aud-where' }, 'Area'), where),
         h('div', { class: 'field' }, h('span', { id: 'aud-risk-l', class: 'label' }, 'Type of area'), riskBox),
+        h('div', { class: 'field' }, h('span', { id: 'aud-method-l', class: 'label' }, 'How was it checked?'), methodBox,
+          h('p', { class: 'meta' }, 'Scores by eye, marker gel and ATP swab are kept apart.')),
         h('div', { class: 'field' }, h('span', { class: 'label' }, 'Each item: tap Pass or Fail'), elBox),
         score, restBox, save, status);
     }

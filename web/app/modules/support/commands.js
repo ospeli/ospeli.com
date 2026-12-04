@@ -15,7 +15,7 @@ import { currentWords } from '../../core/model.js';
 import { deriveTasks, taskTimes, BED_CLEAN } from '../../core/tasks.js';
 import { deriveBoard } from '../../core/beds.js';
 import {
-  TEAMS, KINDS, TEAM_OF, TEAM_NAMES, RISK_CATEGORIES, RISK_NAME, AUDIT_ELEMENTS, ELEMENT_NAME, AUDIT_PLACE_TYPES, AUDIT_SET_NOTE, PASS_MARK,
+  TEAMS, KINDS, TEAM_OF, TEAM_NAMES, RISK_CATEGORIES, RISK_NAME, AUDIT_ELEMENTS, ELEMENT_NAME, AUDIT_PLACE_TYPES, AUDIT_SET_NOTE, PASS_MARK, AUDIT_METHODS, METHOD_NAME,
   BED_TURNAROUND_TARGET, TRANSPORT_LIMIT_MINUTES, SHARE_FROM, GUIDE_RULES, deriveAudits, nextAuditId, guideOn, queueMarks, bedTurnaround, porterRequestToDone, auditScore,
   ruleCleansFirst, ruleTeamBusy, ruleAuditFailedTwice,
   STOCK_CATEGORIES, STOCK_ITEMS, LINEN, deriveLinen, linenStockOuts, SHIFT_NOTE, localDate, addDays, MEALS, MEAL_NAME, MEAL_MAX, MEAL_BACK_DAYS, MEALS_NOTE,
@@ -46,7 +46,7 @@ export const KPIS = [
     leavesOut: 'Cancelled jobs and jobs still open. A job delivered without On my way is left out of the two parts (counted apart).',
     source: 'local definition. The share over a limit follows a study of in-hospital patient transport that reported it beside the completion time (Sun 2025, doi:10.1093/jamia/ocaf081); its limit is not copied.', target: null, targetText: 'No target set: track the trend.' },
   { id: 'cleanliness-audit-score', name: 'Cleaning audit by eye: items passed', unit: '%',
-    definition: 'Items passed divided by items checked, for each type of area and for all audits. A check by eye shows what looks clean. It does not show that a surface is free of germs.',
+    definition: 'Items passed divided by items checked, for each type of area and for all audits by eye. A check by eye shows what looks clean. It does not show that a surface is free of germs. Audits by marker gel or ATP swab are scored apart, each on its own line, and never added to this figure.',
     counts: 'Items marked pass.', outOf: 'Items marked pass or fail in the audits recorded in the period.',
     leavesOut: 'Items not checked in an audit.',
     source: 'Your site\'s cleanliness standard (set locally). The list of items and the types of area here are an example set, not a standard.',
@@ -85,6 +85,7 @@ const synth = (core) => isSynthetic(core);
 const ELEMENT = { type: 'string', enum: AUDIT_ELEMENTS.map((e) => e.id) };
 const RISK = { type: 'string', enum: RISK_CATEGORIES.map((c) => c.id), description: 'The risk category of the area, from the site\'s list (this example: very-high, high, moderate, low).' };
 const AUDIT_ID = { type: 'string', pattern: '^aud-[0-9]{5,}$', maxLength: 20 };
+const METHOD = { type: 'string', enum: AUDIT_METHODS.map((m) => m.id), description: 'How the audit was done: eye (by eye, the default), marker-gel or atp (ATP swab). Scores by method are kept apart.' };
 const DOUBLE_TAP = 10 * MIN; // the same audit of the same area within this time is a repeat, not a new audit
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -99,14 +100,14 @@ async function checkAudit(core, input, events) {
   if (both.length) throw new CommandError('invalid-input', `An element is either passed or failed, not both: ${both.join(', ')}.`);
   const evs = events ?? await core.events({ type: 'support.audit-recorded' });
   const recent = deriveAudits(evs).filter((a) => a.locationId === input.locationId && Date.parse(core.now()) - Date.parse(a.at) < DOUBLE_TAP).at(-1);
-  if (recent && recent.riskCategory === input.riskCategory && sameSet(recent.passed, passed) && sameSet(recent.failed, failed)) {
+  if (recent && recent.riskCategory === input.riskCategory && recent.method === (input.method || 'eye') && sameSet(recent.passed, passed) && sameSet(recent.failed, failed)) {
     throw new CommandError('conflict', `${recent.id} with the same results was saved for this area a few minutes ago. No second audit was saved.`, { existing: recent.id });
   }
 }
 
 const auditOut = (a, map) => ({
   id: a.id, locationId: a.locationId, locationName: nameOf(map, a.locationId), riskCategory: a.riskCategory, riskName: RISK_NAME[a.riskCategory],
-  at: a.at, byRole: a.byRole, audited: a.audited, passed: a.passed.length, score: Math.round(a.score * 10) / 10,
+  method: a.method, methodName: METHOD_NAME[a.method], at: a.at, byRole: a.byRole, audited: a.audited, passed: a.passed.length, score: Math.round(a.score * 10) / 10,
   failed: a.failed.map((x) => ({ id: x, name: ELEMENT_NAME[x] })), belowPassMark: a.score < PASS_MARK,
 });
 
@@ -172,7 +173,7 @@ async function overview(core, input, wards) {
       : k.id === 'meal-waste' ? { byWard: v.byWard.map((w) => ({ ...w, name: nameOf(map, w.id), byMeal: w.byMeal.map((m) => ({ ...m, name: MEAL_NAME[m.id] })) })), dates: { from: addDays(today, -(days - 1)), to: today } } : {};
     if (k.id === 'linen-stock-outs') base.uncounted = v.uncounted;
     return input.format === 'short' ? base : { ...base, breakdown: k.id === 'linen-stock-outs' ? v.breakdown.map((b) => ({ ...b, name: nameOf(map, b.id) })) : v.breakdown, ...linenMore,
-      ...(v.byPriority ? { byPriority: v.byPriority } : {}), ...(v.leftOut ? { leftOut: v.leftOut } : {}), ...(v.itemsLeftOut ? { itemsLeftOut: v.itemsLeftOut } : {}),
+      ...(v.byPriority ? { byPriority: v.byPriority } : {}), ...(v.leftOut ? { leftOut: v.leftOut } : {}), ...(v.itemsLeftOut ? { itemsLeftOut: v.itemsLeftOut } : {}), ...(v.byMethod ? { byMethod: v.byMethod } : {}),
       ...(v.split ? { split: v.split } : {}), ...(v.overLimit ? { overLimit: v.overLimit } : {}),
       definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
@@ -296,9 +297,10 @@ export const COMMANDS = [
       const areas = [];
       for (const pid of [...new Set(all.map((a) => a.locationId))]) {
         const list = all.filter((a) => a.locationId === pid);
-        const [prev, last] = list.length > 1 ? list.slice(-2) : [null, list[0]];
+        const last = list.at(-1);
+        const prev = list.slice(0, -1).filter((x) => x.method === last.method).at(-1); // never compare two methods (#209 item 1)
         areas.push({ locationId: pid, locationName: nameOf(map, pid), riskCategory: last.riskCategory, riskName: RISK_NAME[last.riskCategory], audits: list.length,
-          last: { id: last.id, at: last.at, score: Math.round(last.score * 10) / 10 }, belowPassMark: last.score < PASS_MARK,
+          last: { id: last.id, at: last.at, score: Math.round(last.score * 10) / 10, method: last.method, methodName: METHOD_NAME[last.method] }, belowPassMark: last.score < PASS_MARK,
           failedTwice: !!prev && prev.score < PASS_MARK && last.score < PASS_MARK });
       }
       areas.sort((a, b) => (a.locationName < b.locationName ? -1 : 1));
@@ -309,37 +311,39 @@ export const COMMANDS = [
         asOf: core.now(), synthetic: await synth(core), total: cut.total, truncated: cut.truncated,
         audits: cut.items.map((a) => auditOut(a, map)), areas,
         ...(input.format === 'short' ? {} : { checklist: { note: AUDIT_SET_NOTE, passMark: PASS_MARK, passMarkText: `${PASS_MARK}% (example setting, not a standard)`,
-          categories: RISK_CATEGORIES.map((c) => ({ ...c })), elements: AUDIT_ELEMENTS.map((e) => ({ ...e })), placeTypes: [...AUDIT_PLACE_TYPES] } }),
+          categories: RISK_CATEGORIES.map((c) => ({ ...c })), methods: AUDIT_METHODS.map((m) => ({ ...m })), elements: AUDIT_ELEMENTS.map((e) => ({ ...e })), placeTypes: [...AUDIT_PLACE_TYPES] } }),
       };
     },
     example: { input: { locationId: 'ward-a1', limit: 5 } },
   },
   {
     name: 'ospeli_support_audit_record',
-    summary: 'Record a cleaning audit of a ward or department: its risk category and each element checked, pass or fail (pick lists only, nothing typed). The score is elements passed / elements audited; failed elements are listed as needing action. The checklist is an example set, set locally, not a standard: ospeli_support_audits_list returns it. A check by eye shows what looks clean, not that a surface is free of germs. People only: an audit is something a person looked at, so an agent\'s call is refused and nothing is queued.',
+    summary: 'Record a cleaning audit of a ward or department: its risk category, how it was done (by eye, the default, marker gel or ATP swab) and each element checked, pass or fail (pick lists only, nothing typed). The score is elements passed / elements audited; failed elements are listed as needing action. The checklist is an example set, set locally, not a standard: ospeli_support_audits_list returns it. A check by eye shows what looks clean, not that a surface is free of germs. People only: an audit is something a person looked at, so an agent\'s call is refused and nothing is queued.',
     kind: 'write', roles: ['support-supervisor'], approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['locationId', 'riskCategory'], properties: {
-      locationId: { ...ID, description: 'The ward or department audited, for example ward-a1.' }, riskCategory: RISK,
+      locationId: { ...ID, description: 'The ward or department audited, for example ward-a1.' }, riskCategory: RISK, method: METHOD,
       passed: { type: 'array', items: ELEMENT, maxItems: AUDIT_ELEMENTS.length, description: 'Element ids that passed. Leave an element out of both lists if it was not checked.' },
       failed: { type: 'array', items: ELEMENT, maxItems: AUDIT_ELEMENTS.length, description: 'Element ids that failed and need action.' } } },
     output: { type: 'object', required: ['status'], properties: {
-      status: WRITE_STATUS, auditId: AUDIT_ID, score: { type: 'number' }, audited: { type: 'integer' }, passed: { type: 'integer' },
+      status: WRITE_STATUS, auditId: AUDIT_ID, method: METHOD, score: { type: 'number' }, audited: { type: 'integer' }, passed: { type: 'integer' },
       failed: { type: 'array' }, belowPassMark: { type: 'boolean' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.locationId, word: 'area' }),
     wardOf: (core, input) => wardOfPlace(core, input.locationId),
     async precheck(core, input) { await checkAudit(core, input); },
     async run(core, input, { actor }) {
       let auditId = null;
+      const method = input.method || 'eye';
       const recs = await core.appendChecked(async (events) => {
         await checkAudit(core, input, events);
         auditId = nextAuditId(events);
         return [{ type: 'support.audit-recorded', subject: input.locationId, actorRole: actor.role, at: core.now(),
-          data: { auditId, riskCategory: input.riskCategory, passed: [...(input.passed || [])], failed: [...(input.failed || [])] } }];
+          // By eye is stored as no method, the same as every audit stored before the method was asked (#209 item 1).
+          data: { auditId, riskCategory: input.riskCategory, ...(method === 'eye' ? {} : { method }), passed: [...(input.passed || [])], failed: [...(input.failed || [])] } }];
       });
       const passed = (input.passed || []).length; const audited = passed + (input.failed || []).length;
       const score = Math.round((1000 * passed) / audited) / 10;
-      await core.recordAs(actor, 'support.audit-recorded', auditId, { locationId: input.locationId, riskCategory: input.riskCategory, audited, passed });
-      return { status: 'done', auditId, score, audited, passed, failed: (input.failed || []).map((x) => ({ id: x, name: ELEMENT_NAME[x] })), belowPassMark: score < PASS_MARK, events: recs.map((r) => r.seq) };
+      await core.recordAs(actor, 'support.audit-recorded', auditId, { locationId: input.locationId, riskCategory: input.riskCategory, ...(method === 'eye' ? {} : { method }), audited, passed });
+      return { status: 'done', auditId, method, score, audited, passed, failed: (input.failed || []).map((x) => ({ id: x, name: ELEMENT_NAME[x] })), belowPassMark: score < PASS_MARK, events: recs.map((r) => r.seq) };
     },
     example: { input: { locationId: 'ward-a1', riskCategory: 'high', passed: ['floor', 'bed-frame', 'bedside', 'high-touch', 'hand-wash', 'toilet', 'bins', 'curtains', 'dispensers'], failed: ['high-surfaces'] } },
   },

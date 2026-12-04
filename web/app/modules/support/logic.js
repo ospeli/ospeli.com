@@ -58,6 +58,15 @@ export const AUDIT_ELEMENTS = [
   { id: 'dispensers', name: 'Soap and hand gel dispensers filled' },
 ];
 export const AUDIT_PLACE_TYPES = ['ward', 'department'];
+// #209 item 1: how the audit was done, picked once per audit. Scores by method are never pooled.
+// An audit stored with no method (all audits before this list, and every audit by eye) was by eye.
+export const AUDIT_METHODS = [
+  { id: 'eye', name: 'By eye' },
+  { id: 'marker-gel', name: 'Marker gel' },
+  { id: 'atp', name: 'ATP swab' },
+];
+export const METHOD_NAME = Object.fromEntries(AUDIT_METHODS.map((m) => [m.id, m.name]));
+const BY_METHOD = { eye: '', 'marker-gel': ' by marker gel', atp: ' by ATP swab' }; // by eye is the default, unnamed
 export const ELEMENT_NAME = Object.fromEntries(AUDIT_ELEMENTS.map((e) => [e.id, e.name]));
 export const RISK_NAME = Object.fromEntries(RISK_CATEGORIES.map((c) => [c.id, c.name]));
 export const AUDIT_SET_NOTE = 'The list of items and the types of area are an example set, set locally, not a standard. Your site uses its own cleanliness standard.';
@@ -82,14 +91,15 @@ export function deriveAudits(events) {
   for (const e of events) {
     if (e.type !== 'support.audit-recorded') continue;
     const d = e.data || {};
-    if (!AUDIT_ID.test(d.auditId) || seen.has(d.auditId) || !RISK_NAME[d.riskCategory]) continue;
+    const method = d.method ?? 'eye';
+    if (!AUDIT_ID.test(d.auditId) || seen.has(d.auditId) || !RISK_NAME[d.riskCategory] || !METHOD_NAME[method]) continue;
     seen.add(d.auditId);
     const pick = (list) => [...new Set((Array.isArray(list) ? list : []).filter((x) => ELEMENT_NAME[x]))];
     const failed = pick(d.failed);
     const passed = pick(d.passed).filter((x) => !failed.includes(x));
     const audited = passed.length + failed.length;
     if (!audited) continue;
-    out.push({ id: d.auditId, locationId: e.subject, riskCategory: d.riskCategory, at: e.at, byRole: e.actorRole, passed, failed, audited, score: (100 * passed.length) / audited });
+    out.push({ id: d.auditId, locationId: e.subject, riskCategory: d.riskCategory, method, at: e.at, byRole: e.actorRole, passed, failed, audited, score: (100 * passed.length) / audited });
   }
   return out;
 }
@@ -195,14 +205,21 @@ export function porterRequestToDone(events, { since, until, tasks = null }) {
   };
 }
 
-// Cleanliness audit score: elements passed / elements audited, for each risk category and in all,
-// over the audits recorded in the period. Elements not checked are left out.
+// Cleaning audit by eye: elements passed / elements audited, for each risk category and in all,
+// over the audits by eye recorded in the period. Elements not checked are left out. Audits by another
+// method are scored apart in byMethod and never added to the value (#209 item 1).
 export function auditScore(events, { since, until, audits = null }) {
-  const list = (audits ?? deriveAudits(events)).filter((a) => inPeriod(a.at, since, until));
+  const all = (audits ?? deriveAudits(events)).filter((a) => inPeriod(a.at, since, until));
+  const list = all.filter((a) => a.method === 'eye');
   const sum = (xs) => xs.reduce((s, a) => [s[0] + a.passed.length, s[1] + a.audited], [0, 0]);
   const pct = ([p, n]) => (n ? (100 * p) / n : null);
   const total = sum(list);
   return {
+    byMethod: AUDIT_METHODS.map((m) => {
+      const mine = all.filter((a) => a.method === m.id);
+      const s = sum(mine);
+      return { id: m.id, name: m.name, value: pct(s), numerator: s[0], denominator: s[1], n: mine.length };
+    }),
     value: pct(total), numerator: total[0], denominator: total[1], n: list.length,
     // #244: how many of these audits had items left out (not marked pass or fail), from the same audits.
     itemsLeftOut: { audits: list.filter((a) => a.audited < AUDIT_ELEMENTS.length).length, of: list.length },
@@ -227,7 +244,7 @@ export const GUIDE_RULES = [
   { id: 'team-busy', name: 'A team is busier than usual',
     basis: `Example setting, not a standard: the usual level is set locally (here up to ${TEAM_LEVELS.transport.waiting} jobs waiting and ${TEAM_LEVELS.transport.longestMinutes} min for transport, ${TEAM_LEVELS.cleaning.waiting} and ${TEAM_LEVELS.cleaning.longestMinutes} min for cleaning). Advice only.` },
   { id: 'audit-failed-twice', name: 'An area failed its audit twice',
-    basis: `Example setting, not a standard: the last two audits of an area both scored under the example pass mark of ${PASS_MARK}%, set locally. The suggested re-audit date is ${REAUDIT_DAYS} days after the last audit, also an example setting. Advice only.` },
+    basis: `Example setting, not a standard: the last two audits of an area done the same way (by eye, marker gel or ATP swab) both scored under the example pass mark of ${PASS_MARK}%, set locally. The suggested re-audit date is ${REAUDIT_DAYS} days after the last audit, also an example setting. Advice only.` },
 ];
 const BASIS = Object.fromEntries(GUIDE_RULES.map((r) => [r.id, r.basis]));
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -283,14 +300,17 @@ export function ruleAuditFailedTwice(audits, placeName) {
   for (const a of audits) byPlace.set(a.locationId, [...(byPlace.get(a.locationId) || []), a]);
   const out = [];
   for (const [place, list] of byPlace) {
-    const [a, b] = list.slice(-2);
-    if (!b || a.score >= PASS_MARK || b.score >= PASS_MARK) continue;
+    // The last audit and the one before it done the same way: methods are never compared (#209 item 1).
+    const how = (x) => x.method ?? 'eye';
+    const b = list.at(-1);
+    const a = list.slice(0, -1).filter((x) => how(x) === how(b)).at(-1);
+    if (!a || a.score >= PASS_MARK || b.score >= PASS_MARK) continue;
     const both = b.failed.filter((x) => a.failed.includes(x)).map((x) => ELEMENT_NAME[x]);
     const by = Date.parse(b.at) + REAUDIT_DAYS * 864e5;
     out.push({
       rule: 'audit-failed-twice', id: `audit-failed-twice:${place}:${b.id}`, reauditBy: new Date(by).toISOString().slice(0, 10),
       text: `Re-audit ${placeName(place)} by ${dayText(by)}.`,
-      why: `The last two audits scored ${Math.round(a.score)}% and ${Math.round(b.score)}%, under the example pass mark of ${PASS_MARK}%.${both.length ? ` Failed both times: ${both.join("; ")}.` : ''}`,
+      why: `The last two audits${BY_METHOD[how(b)]} scored ${Math.round(a.score)}% and ${Math.round(b.score)}%, under the example pass mark of ${PASS_MARK}%.${both.length ? ` Failed both times: ${both.join("; ")}.` : ''}`,
       basis: BASIS['audit-failed-twice'], action: null,
     });
   }
