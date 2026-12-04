@@ -5,7 +5,7 @@
 import { h } from './ui.js';
 import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart } from './result-words.js';
 import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, rowCellWords, CLOCK_START, secWords, walkWaitSec } from './result-data.js';
-import { waitReasonText } from '../core/walk.js';
+import { waitReasonText, infoWords } from '../core/walk.js';
 
 export const PHONE_COLUMNS = 3;
 export const PRINT_COLUMNS = 6;
@@ -32,9 +32,10 @@ export async function recordsOf(core, m) {
 
 // The wait before the step: the time the step stood still once started is not part of it (#180 point 2).
 // A longest wait under 5 minutes keeps its seconds ("2 min 30 s"), as the headline says it.
-const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.waitBeforeSec) : waitWords(x.waitBeforeSec));
+// A wait read whole (#219 point 2) says the whole time, as the headline does.
+const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.wholeWaitSec ?? x.waitBeforeSec) : waitWords(x.wholeWaitSec ?? x.waitBeforeSec));
 // "Note the time" during that wait (#219): " (1 time noted during this wait)".
-const placeOf = (x) => `before “${x.name}”${notedPart({ notedInWait: x.noted })}`;
+const placeOf = (x) => `before “${x.name}”${notedPart({ notedInWait: x.noted })}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
 
 // The words under a walk's bar for its longest wait.
 export function longestLine(items, pos, { usable = true } = {}) {
@@ -62,10 +63,18 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     const info = rg.walks[i] || {};
     const usable = !r.clockMoved && info.usable !== false;
     const pos = !usable ? [] : oneWalkTop ? items.filter((x) => x.onList && oneWalkTop.includes(x.stepId)).map((x) => x.p) : longestPositions(items, lo ? lo.walks[i].longest : info.longest);
+    const inside = [];
+    // A longest wait that holds a call, message or form inside it: the line under the bar says the whole wait.
+    for (const l of (lo ? lo.walks[i].longest : []).filter((y) => y.info > 0)) {
+      const x = items.find((y) => pos.includes(y.p) && (y.stepId || `off:${y.name}`) === l.key);
+      if (x) Object.assign(x, { wholeWaitSec: l.waitSec, infoIn: l.info, infoSec: l.infoSec });
+      // The steps inside that wait (the ones just before it): the bar outlines the whole wait, not its last part.
+      if (x) { const k = items.indexOf(x); for (const y of items.slice(Math.max(0, k - l.info), k)) inside.push(y.p); }
+    }
     const sum = (k) => items.reduce((n, x) => n + x[k], 0);
     const elapsed = sum('waitSec') + sum('workSec') + sum('waitNotSeenSec') + sum('workNotSeenSec');
     // waitWords: the walk's waiting in the words the totals use for it ("at least", rounded down, when paused during a wait).
-    return { n: i + 1, rec: r, items, pos, usable, elapsed, wait: sum('waitSec'), work: sum('workSec'), notSeen: sum('waitNotSeenSec') + sum('workNotSeenSec'), waitWords: walkWaitSec(sum('waitSec'), sum('waitNotSeenSec')),
+    return { n: i + 1, rec: r, items, pos, inside, usable, elapsed, wait: sum('waitSec'), work: sum('workSec'), notSeen: sum('waitNotSeenSec') + sum('workNotSeenSec'), waitWords: walkWaitSec(sum('waitSec'), sum('waitNotSeenSec')),
       when: r.startedAt ? `${day(r.startedAt)}, ${clock(r.startedAt)}` : '', note: r.clockMoved ? ' (may be wrong)' : r.stoppedEarly ? ' (stopped early)' : '',
       longest: longestLine(items, pos, { usable }), again: againLines(list, [r]),
       after: later.length ? `After the visit: ${later.map((x) => `${x.name} started ${secWords(x.waitSec)} after the visit ended and took ${secWords(x.workSec)}`).join('; ')}. Not in the bar or the totals.` : '' };
@@ -127,7 +136,9 @@ export function barsCard(model, change = null, read = null) {
         // stood still once started is waiting too, so it is striped, after the hands-on (#180 point 2).
         // A step done again: its hands-on has its own pattern (AGAIN_STYLE) and data-again.
         const redo = x.marked || x.again;
-        const parts = [[x.planned ? 'p' : 'w', x.waitBeforeSec, hot], ['n', x.waitNotSeenSec], ['k', x.workSec, false, redo], ['w', x.stoppedSec], ['n', x.workNotSeenSec]].filter((s) => s[1] > 0);
+        // A call, message or form inside the longest wait (#219 point 2) is outlined with it, wait and length both.
+        const inner = !!w.inside?.includes(x.p);
+        const parts = [[x.planned ? 'p' : 'w', x.waitBeforeSec, hot || inner], ['n', x.waitNotSeenSec], ['k', x.workSec, inner, redo], ['w', x.stoppedSec], ['n', x.workNotSeenSec]].filter((s) => s[1] > 0);
         // data-w: the step's own width in seconds, so where two numbers would touch the wider step keeps its number.
         const wide = parts.reduce((n, p) => n + p[1], 0);
         nums.append(h('span', { class: `rnum${hot ? ' is-longest' : ''}`, 'data-test': 'bar-num', 'data-w': String(wide), ...(hot ? { 'data-longest': 'true' } : {}), style: `left:${(100 * at) / total}%` }, x.num));

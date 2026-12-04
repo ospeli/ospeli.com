@@ -31,6 +31,13 @@
 //     end of the visit's last step before it, and is in none of the visit's figures: not in start to
 //     finish, waiting, hands-on, the share of waiting or the longest wait. Start to finish ends at the
 //     visit's last step. Where a walk timed nothing but such steps, they are ordinary steps;
+//   information only, inside a wait = a step the person walking added themselves (it was not taken
+//     from a step list) and marked "Only a call, message or form". The patient or item did not move
+//     while it happened, so for one question only, which wait was the longest, the wait before
+//     it, its own length and the wait after it are read as one wait before the next step, and the
+//     step itself is never named as the place of the longest wait. Nothing else changes: its row,
+//     its own times and every total stay as they were timed. A step taken from a list is never
+//     folded in. Local definition, in the manner of value stream mapping; not a standard (#219);
 //   planned or required wait = a wait a person marked on the map as needed by the process itself.
 //     It still counts as waiting; it is only left out of "longest wait". Ospeli holds no list of
 //     such waits: the mark records what staff said.
@@ -548,6 +555,23 @@ export function clockMoved(walk) {
   return false;
 }
 
+// Name the step that is running, while it runs (#219 point 3): only a step the person started as
+// their own ("+ Another step": not a list step, and not one carried on after an interruption, which
+// nameLast names). The name, role and tick are then on the step when it ends, so nothing is asked
+// afterwards and no time is spent typing while the next wait runs.
+export function canNameRunning(walk) {
+  const c = walk.current;
+  return !!c && c.planIndex == null && c.listN == null && !c.gaps?.length;
+}
+export function nameRunning(walk, { name, role, msg, typed, roleFrom = null }) {
+  if (!canNameRunning(walk)) throw new Error('No step of your own is running.');
+  const c = walk.current;
+  if (name != null) { c.name = name; if (typed) { c.typed = true; c.nameFrom = 'typed'; } else { delete c.typed; c.nameFrom = 'chosen'; } }
+  if (role != null) { c.role = role; if (roleFrom) c.roleFrom = roleFrom; else delete c.roleFrom; }
+  if (msg != null) c.msg = !!msg;
+  return walk;
+}
+
 // Name the step that just ended. nextStarted: the next step began the moment this one ended
 // (a hand-over with no wait), so it starts at this step's end time, not at the time of this tap.
 // While a step that carried on after an interruption is running, the name is for that step: the
@@ -657,6 +681,9 @@ export function walkSteps(walk) {
       ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(stopReasonOf(s) ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
       ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(after ? { afterVisit: true } : {}),
       ...(s.moment ? { moment: true } : {}), ...(s.listN != null ? { listN: s.listN } : {}),
+      // Marked "only a call, message or form" by the person, and not a step from a list: read as
+      // inside the wait when the longest wait is picked (#219 point 2; wholeWaits below).
+      ...(s.msg && !s.moment && s.planIndex == null && s.listN == null ? { inWait: true } : {}),
       // How many times something was noted during the wait before this step (#219): a count, never words.
       ...(s.waitNotes?.length ? { notedInWait: s.waitNotes.length } : {}),
     };
@@ -694,7 +721,7 @@ export function mapStepsFromWalk(walk, mapId) {
     ...(s.interruptedWaitSec ? { interruptedWaitSec: s.interruptedWaitSec } : {}), ...(s.interruptions ? { interruptions: s.interruptions } : {}),
     ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
     ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
-    ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
+    ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...(s.inWait ? { inWait: true } : {}),
   }));
 }
 
@@ -745,6 +772,37 @@ export const interruptedWords = (x) => (x.interruptedWaitSec ? ` (${fmtSeconds(x
 // time is still waiting, and stays in the step's and the walk's waiting totals; it is only never
 // ranked or named as "the wait before" the step (#180 point 2). x.wait or x.waitSec, in seconds.
 export const waitBeforeOf = (x) => Math.max(0, (x.wait ?? x.waitSec ?? 0) - (x.interruptedWaitSec || 0));
+// Waits read whole, for picking the longest wait only (#219 point 2; the definition is at the top
+// of this file). steps: one walk's steps in the order they happened, times in seconds (wait and
+// work, or waitSec and workSec). isInfo(s): the step is information only and inside a wait.
+// isLater(s): the step is after the visit. Each run of information-only steps is taken out and its
+// time (the wait before each, and each one's own length) is added to the wait before the next
+// step, which then says infoInWait (how many), infoSec (their own length together) and ownWaitSec
+// (its wait before the step as timed). Never across the line to the steps after the visit; a run
+// with no visit step after it stays as it was timed. The steps handed in are not changed.
+export const isInfoInWait = (s) => !!s.inWait && s.msg !== false;
+export function wholeWaits(steps, isInfo = isInfoInWait, isLater = (s) => !!s.afterVisit) {
+  const out = []; let held = [];
+  const lenOf = (x, k) => x[k] ?? x[`${k}Sec`] ?? 0;
+  for (const s of steps) {
+    if (isLater(s)) { out.push(...held, s); held = []; continue; }
+    if (isInfo(s)) { held.push(s); continue; }
+    if (!held.length) { out.push(s); continue; }
+    const infoSec = held.reduce((n, x) => n + lenOf(x, 'work'), 0);
+    const add = infoSec + held.reduce((n, x) => n + lenOf(x, 'wait'), 0);
+    const notSeen = held.reduce((n, x) => n + (x.waitNotSeenSec || 0) + (x.workNotSeenSec || 0), 0);
+    const noted = held.reduce((n, x) => n + (x.notedInWait || 0), 0);
+    out.push({ ...s, ...(s.wait != null ? { wait: s.wait + add } : {}), ...(s.waitSec != null ? { waitSec: s.waitSec + add } : {}),
+      ownWaitSec: waitBeforeOf(s), infoInWait: held.length, infoSec,
+      ...(notSeen ? { waitNotSeenSec: (s.waitNotSeenSec || 0) + notSeen } : {}), ...(noted ? { notedInWait: (s.notedInWait || 0) + noted } : {}) });
+    held = [];
+  }
+  out.push(...held);
+  return out;
+}
+// Beside a wait that was read whole: " (includes a 20 s call, message or form)"; two or more:
+// " (includes 2 calls, messages or forms, 45 s)". The length is the steps' own, so the rows add up to the wait.
+export const infoWords = (x) => (x?.infoInWait > 0 ? (x.infoInWait === 1 ? ` (includes a ${fmtSeconds(x.infoSec || 0)} call, message or form)` : ` (includes ${x.infoInWait} calls, messages or forms, ${fmtSeconds(x.infoSec || 0)})`) : '');
 // Each step returned is a copy whose wait is the wait before it; stoodSec is what it stood still.
 export function longestWaits(stepsSec) {
   const open = stepsSec.filter(waitCanBeNamed).map((x) => (x.interruptedWaitSec ? { ...x, wait: waitBeforeOf(x), stoodSec: x.interruptedWaitSec, interruptedWaitSec: 0 } : x));
@@ -762,12 +820,13 @@ export const WALK_BASIS = {
   planned: 'Local definition: a planned or required wait is one a person marked as needed by the process itself. It counts as waiting and is left out of the longest wait. Ospeli keeps no list of such waits.',
   afterVisit: 'Local definition: a step that happens after the patient or item has left is timed from the end of the visit\'s last step and is in none of the visit\'s figures.',
   interrupted: 'Local definition, in the manner of value stream mapping practice (not a standard): a step that was interrupted and carried on is one step. The time it stood still counts as waiting, inside that step, and the step says how many times it was interrupted. It is not part of the wait before the step, so it is never named as the longest wait.',
+  infoInWait: 'Local definition, in the manner of value stream mapping (not a standard): a step the person walking added and marked as only a call, message or form is read as inside the wait when the longest wait is picked, because the patient or item did not move. Its own row and every total stay as timed.',
   notSeen: 'Local definition: time between Pause and I am back is not seen. It is neither waiting nor hands-on. A wait that was partly not seen is compared by the part that was seen and named as "at least" that long.',
 };
 export function suggestWalk(list, { clockMoved: moved = false } = {}) {
   const out = [];
   const inSec = stepsInSeconds(list);
-  const top = longestWaits(inSec);
+  const top = longestWaits(wholeWaits(inSec));
   const left = inSec.some((x) => !waitCanBeNamed(x));
   const stoodAny = inSec.some((x) => x.interruptedWaitSec);
   if (moved) {
@@ -778,10 +837,10 @@ export function suggestWalk(list, { clockMoved: moved = false } = {}) {
   } else if (top.length) {
     const t = fmtSeconds(top[0].wait);
     out.push({ id: `walk-wait-${top[0].id}`, kind: 'ask', stepId: top[0].id,
-      title: top.length === 1 ? `Longest wait on this walk: ${waitWords(top[0])} ${waitPlace(top[0])}${notSeenWords(top[0])}`
-        : `Longest wait on this walk, tied: ${t} each${top.some((x) => x.waitNotSeenSec) ? ' or more' : ''}, ${top.map((x) => waitPlace(x)).join(' and ')}`,
+      title: top.length === 1 ? `Longest wait on this walk: ${waitWords(top[0])} ${waitPlace(top[0])}${notSeenWords(top[0])}${infoWords(top[0])}`
+        : `Longest wait on this walk, tied: ${t} each${top.some((x) => x.waitNotSeenSec) ? ' or more' : ''}, ${top.map((x) => `${waitPlace(x)}${infoWords(x)}`).join(' and ')}`,
       text: 'Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next. Then walk it again on another day or at another time before changing anything.',
-      why: `Calculated from the tap times of this one walk.${left ? ' Waits marked planned or required are left out.' : ''}${stoodAny ? ' Time a step stood still after an interruption is not part of the wait before it.' : ''}${top.some((x) => x.waitNotSeenSec) ? ' Part of this wait was not seen, so it was at least this long.' : ''}`, basis: WALK_BASIS.longestWait });
+      why: `Calculated from the tap times of this one walk.${left ? ' Waits marked planned or required are left out.' : ''}${stoodAny ? ' Time a step stood still after an interruption is not part of the wait before it.' : ''}${top.some((x) => x.waitNotSeenSec) ? ' Part of this wait was not seen, so it was at least this long.' : ''}${top.some((x) => x.infoInWait) ? ' A step marked as only a call, message or form is read as part of the wait it happened in; its own row and the totals are unchanged.' : ''}`, basis: top.some((x) => x.infoInWait) ? `${WALK_BASIS.longestWait} ${WALK_BASIS.infoInWait}` : WALK_BASIS.longestWait });
   }
   const planned = inSec.filter((x) => x.plannedWait);
   if (planned.length) {
@@ -957,7 +1016,9 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
       waitSec: s.waitSec, workSec: s.workSec, ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}),
       ...(s.interrupted ? { interrupted: true } : {}), ...(s.interruptedWaitSec ? { interruptedWaitSec: s.interruptedWaitSec } : {}), ...(s.interruptions ? { interruptions: s.interruptions } : {}),
       ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
-      ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}), ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}) })),
+      ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}), ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
+      // A step not on the list says itself whether it only passed on information; a list step's own tick is on the list.
+      ...(walk.plan && s.planIndex == null && s.msg ? { msg: true } : {}), ...(s.inWait ? { inWait: true } : {}) })),
     ...(walk.plan ? { didNotHappen: [...(walk.skipped || []).map((i) => ids[i]), ...(leftover === 'did-not-happen' ? left : [])] } : {}),
     // List steps left when the walk was finished and not said to be missing: the person stopped early.
     ...(walk.plan && left.length && leftover !== 'did-not-happen' ? { stoppedEarly: true, notTimed: left } : {}),
@@ -1002,6 +1063,9 @@ export function walkRanges(list, records) {
   const planned = new Set(list.filter((s) => s.plannedWait).map((s) => s.id));
   const laterIds = new Set(list.filter((s) => s.afterVisit).map((s) => s.id));
   const nameOf = (id) => list.find((s) => s.id === id)?.name;
+  // A list step's own marks decide for every walk of the map; a step not on the list says it itself (#219 point 2).
+  const infoIds = new Set(list.filter(isInfoInWait).map((s) => s.id));
+  const isInfo = (s) => (s.stepId ? infoIds.has(s.stepId) : !!s.inWait);
   const walks = records.map((r, i) => {
     // Steps after the visit are in none of the walk's figures; afterVisit says what they were.
     // (marked on the walk, or by a person on the map's step afterwards; a walk of nothing else keeps them in.)
@@ -1012,10 +1076,10 @@ export function walkRanges(list, records) {
     const waitSec = sum('waitSec'); const workSec = sum('workSec'); const notSeenSec = sum('waitNotSeenSec') + sum('workNotSeenSec');
     const usable = !r.clockMoved; const complete = usable && !r.stoppedEarly;
     // This walk's own longest wait: by the seen part, 30 s or more, planned waits left out, ties all named.
-    const open = visit.map((s, p) => ({ ...s, p })).filter((s) => !(s.stepId && planned.has(s.stepId)) && (!s.stepId || order.includes(s.stepId)));
+    const open = wholeWaits(visit.map((s, p) => ({ ...s, p })), isInfo, () => false).filter((s) => !(s.stepId && planned.has(s.stepId)) && (!s.stepId || order.includes(s.stepId)));
     // The wait before the step: time it stood still after an interruption is not ranked (#180 point 2).
     const max = Math.max(0, ...open.map(waitBeforeOf));
-    const longest = usable && max >= MIN_LONGEST_WAIT_SEC ? open.filter((s) => waitBeforeOf(s) === max).map((s) => ({ key: s.stepId || `off:${s.name}`, name: s.stepId ? nameOf(s.stepId) : s.name, waitSec: waitBeforeOf(s), ...(s.waitNotSeenSec ? { atLeast: true } : {}) })) : [];
+    const longest = usable && max >= MIN_LONGEST_WAIT_SEC ? open.filter((s) => waitBeforeOf(s) === max).map((s) => ({ key: s.stepId || `off:${s.name}`, name: s.stepId ? nameOf(s.stepId) : s.name, waitSec: waitBeforeOf(s), ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(s.infoInWait ? { info: s.infoInWait, infoSec: s.infoSec, ownWaitSec: s.ownWaitSec } : {}) })) : [];
     return { n: i + 1, id: r.id, startedAt: r.startedAt, finishedAt: r.finishedAt, usable, complete, ...(r.clockMoved ? { clockMoved: true } : {}), ...(r.stoppedEarly ? { stoppedEarly: true } : {}),
       guidanceSeen: r.guidanceSeen, elapsedSec: waitSec + workSec + notSeenSec, waitSec, workSec, notSeenSec, waitNotSeenSec: sum('waitNotSeenSec'), workNotSeenSec: sum('workNotSeenSec'),
       plannedWaitSec: visit.reduce((n, s) => n + (s.stepId && planned.has(s.stepId) ? s.waitSec : 0), 0),

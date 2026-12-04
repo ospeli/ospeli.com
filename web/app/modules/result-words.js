@@ -2,7 +2,7 @@
 // only where that walk was paused during that time, "the same" only within 10%, and the walk
 // counts said as "1 of 2 walks", never "all 1 walks". Pure functions over the numbers the core
 // gives (core/walk.js); nothing here changes a number, it only says it.
-import { MIN_LONGEST_WAIT_SEC, waitPlace, longestWaits } from '../core/walk.js';
+import { MIN_LONGEST_WAIT_SEC, waitPlace, longestWaits, wholeWaits, infoWords } from '../core/walk.js';
 
 // Local definition, an example setting and not a standard: two walks' times are called "the same"
 // only when the shorter is within 10% of the longer.
@@ -151,10 +151,10 @@ export function rangeWords(r, { of = null, fine = false } = {}) {
 // One walk: top is core/walk.js longestWaits(steps in seconds). Null when no wait reaches the floor.
 export function longestOneWalk(top) {
   if (!top.length) return null;
-  const whole = (x) => `${longestAmount(x)} ${waitPlace(x)}${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}`;
+  const whole = (x) => `${longestAmount(x)} ${waitPlace(x)}${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${infoWords(x)}`;
   if (top.length === 1) return { lead: 'Longest wait: ', text: whole(top[0]) };
   // Tied: one time when none of them was paused, interrupted or noted, otherwise each said in full.
-  const plain = top.every((x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0));
+  const plain = top.every((x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0) && !(x.infoInWait > 0));
   return { lead: 'Longest waits, tied: ', text: plain ? `${waitWords(top[0].wait)} before ${top.map((x) => `“${x.name}”`).join(' and ')}` : top.map(whole).join(' and ') };
 }
 export const NO_LONG_WAIT = (several) => `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on ${several ? 'these walks' : 'this walk'}.`;
@@ -196,15 +196,22 @@ export function longestWalks(rg, records = null) {
     if (!said.length) return '';
     return l.walks.length === 1 ? ` (${notedWords(said[0][1])})` : ` (${said.map(([n, c]) => `${notedWords(c)} on walk ${n}`).join('; ')})`;
   };
+  // A step that was only a call, message or form, read as inside that wait (#219 point 2), with its walk when there are two or more.
+  const info = (l) => {
+    const said = l.walks.map((n) => [n, valOf(l, n)]).filter((x) => x[1]?.info > 0);
+    if (!said.length) return '';
+    const words = (v) => infoWords({ infoInWait: v.info, infoSec: v.infoSec }).slice(2, -1).replace(/^includes /, 'with ');
+    return l.walks.length === 1 ? ` (${words(said[0][1])})` : ` (${said.map(([n, v]) => `${words(v)} on walk ${n}`).join('; ')})`;
+  };
   // Every walk's longest wait at one step: one sentence.
-  if (lo.length === 1) return { lead: 'Longest wait: ', text: `${one(lo[0])}, ${where(lo[0])}${noted(lo[0])}` };
+  if (lo.length === 1) return { lead: 'Longest wait: ', text: `${one(lo[0])}, ${where(lo[0])}${noted(lo[0])}${info(lo[0])}` };
   // It moved: walk by walk.
   if (lo.every((l) => l.walks.length === 1)) {
     const byWalk = lo.map((l) => [l.walks[0], l]).sort((a, b) => a[0] - b[0]);
-    return { lead: 'Longest wait moved: ', text: byWalk.map(([n, l]) => `walk ${n}, ${one(l)}${noted(l)}`).join('; ') };
+    return { lead: 'Longest wait moved: ', text: byWalk.map(([n, l]) => `walk ${n}, ${one(l)}${noted(l)}${info(l)}`).join('; ') };
   }
   const [first, ...rest] = lo;
-  return { lead: 'Longest wait: ', text: `${one(first)}, ${where(first)}${noted(first)}; ${rest.map((l) => `walk ${l.walks.join(' and ')}, ${one(l)}${noted(l)}`).join('; ')}` };
+  return { lead: 'Longest wait: ', text: `${one(first)}, ${where(first)}${noted(first)}${info(first)}; ${rest.map((l) => `walk ${l.walks.join(' and ')}, ${one(l)}${noted(l)}${info(l)}`).join('; ')}` };
 }
 
 // The guide's title for where the longest wait fell, in the same words (core/walk.js
@@ -233,11 +240,11 @@ export function guideTitle(sg, steps, rg = null, records = null) {
   if (rg) return sg.title;
   if (sg.id.startsWith('walk-wait-')) {
     // The core's own pick (the wait before a step; time a step stood still is not ranked: #180 point 2).
-    const tied = longestWaits(steps);
+    const tied = longestWaits(wholeWaits(steps));
     const max = tied[0]?.wait || 0;
     const w = longestOneWalk(tied);
     if (!w) return sg.title;
-    return tied.length === 1 ? `Longest wait on this walk: ${w.text}` : `Longest wait on this walk, tied: ${waitWords(max)} each, ${tied.map((x) => waitPlace(x)).join(' and ')}${tied.some((x) => x.waitNotSeenSec > 0) ? ' · partly not seen' : ''}`;
+    return tied.length === 1 ? `Longest wait on this walk: ${w.text}` : `Longest wait on this walk, tied: ${waitWords(max)} each, ${tied.map((x) => `${waitPlace(x)}${infoWords(x)}`).join(' and ')}${tied.some((x) => x.waitNotSeenSec > 0) ? ' · partly not seen' : ''}`;
   }
   if (sg.id === 'walk-planned') {
     const p = steps.filter((x) => x.plannedWait);

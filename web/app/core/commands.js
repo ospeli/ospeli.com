@@ -28,7 +28,7 @@ import {
   EXAMPLES as MAP_EXAMPLES, VERSIONS as MAP_VERSIONS, MAX_STEPS, MAX_MINUTES, newMap, analyse, suggest, applyChange, personalDetailIn, personNameIn, possibleNameIn, nameQuestion, NAME_ADVICE,
 } from './processmap.js';
 import {
-  MAX_WALK_STEPS, WALK_STEP_CHIPS, WALK_ROLE_CHIPS, newWalk, walkState, walkReady, walkAllDone, sinceAt, stepStart, stepDone, isDoubleTap, clockMoved, nameLast, undoLast, walkSteps, walkTotals, stoodSoFar,
+  MAX_WALK_STEPS, WALK_STEP_CHIPS, WALK_ROLE_CHIPS, newWalk, walkState, walkReady, walkAllDone, sinceAt, stepStart, stepDone, isDoubleTap, clockMoved, nameLast, nameRunning, canNameRunning, undoLast, walkSteps, walkTotals, stoodSoFar,
   walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, waitShareOf, WALK_BEFORE, walkBefore, PLANNED_WAIT_RULE,
   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
@@ -1071,6 +1071,7 @@ const MAP_STEP = {
     workNotSeenSec: { type: 'integer', minimum: 1, description: 'On a map made from a walk: seconds inside this step that were not seen (the walk was paused). Not part of workSec.' },
     interruptedWaitSec: { type: 'integer', minimum: 1, description: 'On a map made from a walk: seconds this step stood still between "Step interrupted" and carrying on. It is waiting, inside the step: part of waitSec, not of workSec. Local definition, not a standard.' },
     interruptions: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the work on this step stopped before it was finished.' },
+    inWait: { type: 'boolean', description: 'On a map made from a walk: the person walking added this step themselves (it was not taken from a step list) and marked it as only a call, message or form. While msg is also true, the step is read as inside the wait it happened in when the longest wait is picked: the wait before it, its own length and the wait after it are one wait before the next step. Its own times and every total are unchanged. Local definition, not a standard.' },
     notedInWait: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard).' },
     nameFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the step name came from. list means it was the step an example list offered next and the person walking did not change it: NOT confirmed by the observer. confirmed: it came from the list and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     roleFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the role came from. list means it only came with the list step: do not use it to say who does what. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
@@ -1268,7 +1269,7 @@ COMMAND_LIST.push(
             n: { type: 'integer' }, id: { type: 'string' }, startedAt: TIME, finishedAt: TIME, usable: { type: 'boolean' }, complete: { type: 'boolean' }, clockMoved: { type: 'boolean' }, stoppedEarly: { type: 'boolean', description: 'List steps were left when the walk was finished and were not said to be missing: left out of the totals.' },
             guidanceSeen: { type: 'boolean' }, elapsedSec: { type: 'integer' }, waitSec: { type: 'integer' }, workSec: { type: 'integer' }, notSeenSec: { type: 'integer' }, plannedWaitSec: { type: 'integer' },
             steps: { type: 'integer' }, offList: { type: 'integer', description: 'Steps timed on this walk that are not on the saved list.' },
-            longest: { type: 'array', description: 'This walk\'s own longest wait or waits (ties).', items: { type: 'object', properties: { key: { type: 'string' }, name: { type: 'string' }, waitSec: { type: 'integer' }, atLeast: { type: 'boolean' } } } } } } },
+            longest: { type: 'array', description: 'This walk\'s own longest wait or waits (ties).', items: { type: 'object', properties: { key: { type: 'string' }, name: { type: 'string' }, waitSec: { type: 'integer', description: 'The wait before the step. Where info is set it holds the whole wait: ownWaitSec plus the information-only steps inside it and the waits before them.' }, atLeast: { type: 'boolean' }, info: { type: 'integer', description: 'How many steps marked as only a call, message or form are read as inside this wait.' }, infoSec: { type: 'integer', description: 'Their own length together, in seconds.' }, ownWaitSec: { type: 'integer', description: 'The wait before the step as timed, without them.' } } } } } } },
           totals: { type: 'object', description: 'Lowest and highest, in seconds, over n complete walks.', properties: { elapsed: { type: 'object' }, wait: { type: 'object' }, work: { type: 'object' } } },
           steps: { type: 'array', items: { type: 'object', required: ['stepId', 'happened', 'of'], properties: { stepId: STEP_ID, happened: { type: 'integer', description: 'Usable walks on which the step was timed.' }, of: { type: 'integer' }, didNotHappen: { type: 'integer' }, again: { type: 'integer', description: 'Walks on which the step was done more than once.' },
             work: { type: 'object', description: '{ min, max, n } in seconds.' }, wait: { type: 'object', description: '{ min, max, n, atLeast } in seconds; n is the number of walks the wait could be compared on.' } } } },
@@ -1597,6 +1598,7 @@ const WALK_VIEW = {
       workNotSeenSec: { type: 'integer', description: 'Seconds inside this step that were not seen (paused). Not part of workSec.' },
       interruptedWaitSec: { type: 'integer', description: 'Seconds the step stood still between "Step interrupted" and carrying on: waiting, inside the step. Part of waitSec, not of workSec.' },
       interruptions: { type: 'integer', description: 'How many times the work on this step stopped before it was finished.' },
+      inWait: { type: 'boolean', description: 'The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged.' },
       notedInWait: { type: 'integer', minimum: 1, description: 'How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait.' },
       waitReason: REASON_ID_WAIT, stopReason: REASON_ID_STOP,
       typed: { type: 'boolean', description: 'true when the step name was typed by the person, not chosen from the words offered.' },
@@ -1650,6 +1652,8 @@ function walkView(w, now) {
     askReason: w.status === 'walking' ? reasonAsk(w) : null, fromList: fromListCount(w),
     ...(repeat ? { repeat } : {}), ...(w.status === 'walking' && listView(w, steps) ? { list: listView(w, steps) } : {}),
     // The step being timed now, when it was named as it started (a list step).
+    // The running step is the person's own (not from a list, not carried on): it can be named while it runs (#219 point 3).
+    ...(canNameRunning(w) ? { ownRunning: { named: !!(w.current.name && w.current.role), ...(w.current.role ? { role: w.current.role } : {}), msg: !!w.current.msg } } : {}),
     ...(w.current?.name || w.current?.planIndex != null ? { running: { name: w.current.name || w.plan?.[w.current.planIndex]?.name || null, ...(w.current.again ? { again: true } : {}) } } : {}),
     steps, totals: walkTotals(w, now) };
 }
@@ -1862,8 +1866,17 @@ COMMAND_LIST.push(
       nextStarted: { type: 'boolean', description: 'The next step started the moment this one ended.' },
       step: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'First walk only: name this ended step (its number, from 1) and not the one that ended last, for example at "Check the names" before finishing. Send name or role (or both) with nameFrom or roleFrom; nothing else.' },
       listStep: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'Repeat walk only: the step that just ended was this step of the saved list (its place, from 1) and not the one offered: a step done again, or one out of order. It takes that step\'s name and role.' },
-      offList: { type: 'boolean', description: 'Repeat walk only: the step that just ended is not on the saved list. Name it with name and role, now or in a second call.' }, notAName: NOT_A_NAME },
+      offList: { type: 'boolean', description: 'Repeat walk only: the step that just ended is not on the saved list. Name it with name and role, now or in a second call.' },
+      running: { type: 'boolean', description: 'true: name the step that is running now, not the one that ended last. Only for a step that is not from a step list (started with no listStep, or with offList) and has not been interrupted. Send name, role, msg, typed and roleFrom; nothing else. The step keeps them when it ends.' }, notAName: NOT_A_NAME },
     mutate: (w, input) => {
+      if (input.running) {
+        if (input.step != null || input.listStep != null || input.offList || input.nextStarted || input.again != null || input.nameFrom != null) throw new CommandError('conflict', 'With running, send only name, role, msg, typed and roleFrom.');
+        if (input.name == null && input.role == null && input.msg == null) throw new CommandError('conflict', 'Send a name, a role or msg for the running step.');
+        if (walkState(w) === 'paused') throw new CommandError('conflict', PAUSED_FIRST, { state: 'paused' });
+        if (!canNameRunning(w)) throw new CommandError('conflict', 'No step of your own is running. A list step keeps the list\'s name; a step that ended is named without running.', { state: walkState(w) });
+        nameRunning(w, { name: input.name, role: input.role, typed: input.typed === true, roleFrom: input.roleFrom || null, msg: typeof input.msg === 'boolean' ? input.msg : undefined });
+        return { audit: { running: true } };
+      }
       if (!w.steps.length) throw new CommandError('conflict', 'No step has ended yet. Start a step and mark it done first.', { state: walkState(w) });
       if (input.step != null) {
         if (input.listStep != null || input.offList || input.nextStarted || input.again != null || input.msg != null) throw new CommandError('conflict', 'With step, send only name, role, typed, nameFrom and roleFrom.');

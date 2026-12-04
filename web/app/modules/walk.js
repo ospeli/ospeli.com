@@ -84,13 +84,13 @@ export async function renderWalk(box, ctx, againOf = null) {
     } catch (err) {
       if (err.detail?.confirm === 'notAName') ui.question = { looks: err.detail.looksLike, retry: () => tap(name, { ...input, notAName: true }).then((o) => { if (o) afterNamed(); }) };
       // While the naming sheet is open the reason shows inside it, under the fields, and stays.
-      else if (ui.sheet && name === 'ospeli_walks_step_name') ui.error = /names a person/.test(err.message) ? 'That looks like a person\'s name. Use a role instead, like Doctor or Nurse.' : err.message;
+      else if ((ui.sheet || ui.extra) && name === 'ospeli_walks_step_name') ui.error = /names a person/.test(err.message) ? 'That looks like a person\'s name. Use a role instead, like Doctor or Nurse.' : err.message;
       else ctx.toast(`Not saved. ${err.message}`);
       return null;
     } finally { ui.busy = false; }
   }
   const showUndo = () => { ui.undoUntil = Date.now() + UNDO_MS; clearTimeout(undoTimer); undoTimer = setTimeout(() => { if (!stopped) draw(); }, UNDO_MS + 50); };
-  const resetSheet = () => { box.querySelectorAll('#wk-name, #wk-role').forEach((i) => { i.value = ''; }); ui.sheet = false; ui.roleOnly = false; ui.more = false; ui.name = ''; ui.role = ''; ui.picked = { name: false, role: false }; ui.from = { name: null, role: null }; ui.typed = false; ui.again = null; ui.askAgain = null; ui.msg = false; ui.next = false; ui.question = null; ui.error = ''; };
+  const resetSheet = () => { box.querySelectorAll('#wk-name, #wk-role').forEach((i) => { i.value = ''; }); ui.sheet = false; ui.roleOnly = false; ui.more = false; ui.name = ''; ui.role = ''; ui.picked = { name: false, role: false }; ui.from = { name: null, role: null }; ui.typed = false; ui.again = null; ui.askAgain = null; ui.msg = false; ui.next = false; ui.question = null; ui.error = ''; ui.extra = false; ui.xname = ''; ui.xrole = ''; };
   // Open the naming sheet for the step that just ended. In a department with a step list the
   // usual next step and its usual role are offered already chosen (an example setting): one tap
   // on another chip changes either, and nothing is saved until the person's next tap.
@@ -211,7 +211,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('div', { class: 'field' },
           h('label', { for: 'wk-role' }, 'Which role did it? (a role, never a name)'),
           h('input', { id: 'wk-role', maxlength: '60', placeholder: 'Say which role', value: data.roleChips.includes(ui.role) ? '' : ui.role, autocomplete: 'off', oninput: (e) => typing('role', e.target.value) })),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-msg', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'It only passed on information (a call, message or form)'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-msg', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-again', 'data-test': 'walk-again-tick', checked: (ui.again ?? !!last.again) ? true : null, onchange: (e) => { ui.again = e.target.checked; } }), 'This step was done again on this visit'),
         w.state === 'waiting' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-next', checked: ui.next ? true : null, onchange: (e) => { ui.next = e.target.checked; } }), 'The next step has already started') : null) : null,
       ui.question ? h('div', { class: 'name-question', role: 'alert', 'data-test': 'name-question' },
@@ -228,6 +228,59 @@ export async function renderWalk(box, ctx, againOf = null) {
           onclick: async () => { if (ui.next && data.walk.state === 'waiting') await tap('ospeli_walks_step_name', { nextStarted: true }); resetSheet(); draw(); } }, 'Name it later'),
         // Asked for the role only: a tap on a role saves, so there is no second dark button beside the main one (Adoption lead, 1 Dec 2026).
         ui.roleOnly && !ui.more ? null : h('button', { type: 'button', class: 'btn', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-save', onclick: saveName }, 'Save step')));
+  }
+
+  // A step of the person's own ("+ Another step"), while it runs (#219 point 3). The clock started at
+  // the tap, so typing loses no time; the name, the role and the one tick are asked now and kept by
+  // the step when it ends. The tick sits above the buttons. Nothing here has to be answered: "Name it
+  // later" closes it and the step is named when it ends, as before. The field is not focused, so the
+  // keyboard never covers "Step done" unasked (Adoption lead, 4 Dec 2026).
+  const extraWords = () => ({ name: box.querySelector('#wk-xname')?.value.trim() ?? ui.xname ?? '', role: ui.xrole || '' });
+  async function saveExtra({ quiet = false } = {}) {
+    const { name, role } = extraWords();
+    ui.xname = name;
+    if (quiet && (!name || !role)) {
+      // "Step done" with the sheet half answered: what was given goes with the step, and the rest is asked when it ends.
+      if (!name && !role && !ui.msg) return true;
+      const part = await tap('ospeli_walks_step_name', { running: true, ...(name ? { name, typed: !data.stepChips.includes(name) } : {}), ...(role ? { role, roleFrom: 'chosen' } : {}), msg: ui.msg });
+      if (!part && ui.question) ui.question.retry = () => { ui.question = null; draw(); };
+      return !!part;
+    }
+    if (!name || !role) {
+      ui.error = !name ? 'Say what happened, or tap “Name it later”.' : 'Tap the role that did it, or tap “Name it later”.'; draw(); return false;
+    }
+    ui.error = '';
+    const keep = { name, role, msg: ui.msg };
+    const out = await tap('ospeli_walks_step_name', { running: true, name, role, typed: !data.stepChips.includes(name), roleFrom: 'chosen', msg: ui.msg });
+    if (!out) { if (ui.question) ui.question.retry = () => tap('ospeli_walks_step_name', { running: true, name: keep.name, role: keep.role, typed: true, roleFrom: 'chosen', msg: keep.msg, notAName: true }).then((o) => { if (o) { resetSheet(); say(`Named: ${keep.name}, ${keep.role}. Still timing.`); draw(); } }); if (!quiet) draw(); return false; }
+    resetSheet(); say(`Named: ${name}, ${role}. Still timing.`);
+    if (!quiet) draw();
+    return true;
+  }
+  function extraSheet() {
+    // The question about a person's name is the whole sheet while it is asked, so it is never under the buttons.
+    if (ui.question) return h('section', { class: 'walk-sheet walk-extra', 'data-test': 'walk-extra', 'aria-label': 'Extra step' },
+      h('div', { class: 'name-question', role: 'alert', 'data-test': 'name-question' },
+        h('p', {}, h('b', {}, `Is “${ui.question.looks}” a person's name?`)),
+        h('p', {}, 'Ospeli times steps, never people. Use a role instead, for example Doctor, Nurse or Pharmacy.'),
+        h('div', { class: 'form-actions' },
+          h('button', { type: 'button', class: 'btn', 'data-test': 'name-change', onclick: () => { ui.question = null; draw(); } }, 'Change the wording'),
+          h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => { const q = ui.question; ui.question = null; q.retry(); } }, 'Not a name. Save it'))));
+    return h('section', { class: 'walk-sheet walk-extra', 'data-test': 'walk-extra', 'aria-labelledby': 'wk-extra-h' },
+      h('div', { class: 'walk-sheet-head' },
+        h('h2', { id: 'wk-extra-h' }, 'Extra step: timing now')),
+      ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : null,
+      h('div', { class: 'field' },
+        h('label', { for: 'wk-xname' }, 'What happened?'),
+        h('input', { id: 'wk-xname', maxlength: '140', placeholder: 'Example: phoned the ward', value: ui.xname || '', autocomplete: 'off', oninput: (e) => { ui.xname = e.target.value.trim(); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } } })),
+      h('div', { class: 'walk-chips is-row', role: 'group', 'aria-label': 'Which role did it? A role, never a name', 'data-test': 'walk-extra-roles' },
+        h('span', { class: 'walk-row-word', 'aria-hidden': 'true' }, 'Role'),
+        data.roleChips.map((c) => h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-chip': 'xrole', 'aria-pressed': String(ui.xrole === c),
+          onclick: (e) => { ui.xrole = c; ui.xname = extraWords().name; for (const b of box.querySelectorAll('[data-chip="xrole"]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } } }, c))),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-xmsg', 'data-test': 'walk-extra-info', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
+      h('div', { class: 'walk-sheet-foot' },
+        h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-extra-later', onclick: () => { resetSheet(); draw(); } }, 'Name it later'),
+        h('button', { type: 'button', class: 'btn', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-extra-save', onclick: () => saveExtra() }, 'Save step')));
   }
 
   // "Waiting for what?" (#180 point 1): after a wait of two minutes or more, and after "Step
@@ -565,13 +618,20 @@ export async function renderWalk(box, ctx, againOf = null) {
       // A new step: the tap is stamped first, then what was chosen is saved for the step before it.
       if ((!resume || fresh) && p) await savePending(p);
       else if (resume && !fresh) { resetSheet(); }
-      say(resume && !fresh ? 'The same step carries on. Hands-on.' : 'Step started. Hands-on.');
+      // A step of the person's own is named while it runs: the sheet opens at once (#219 point 3).
+      // Not while the step before is still being named in its own sheet: that sheet stays, as before.
+      const own = fresh && !which.listStep && !!out.walk.ownRunning && !out.walk.ownRunning.named && ui.sheet !== true;
+      if (own) { resetSheet(); ui.flash = null; ui.extra = true; }
+      say(resume && !fresh ? 'The same step carries on. Hands-on.' : own ? 'Extra step started. Timing now. Name it now or later.' : 'Step started. Hands-on.');
       ui.confirm = false; showUndo(); draw();
     };
     const doneNow = async () => {
         // A half-answered sheet belongs to the step before: keep what was chosen before moving on.
         const p = pending();
         if (p) await tap('ospeli_walks_step_name', p);
+        // The extra step's sheet, answered in full and not yet saved: its words go with the step.
+        // Words that are refused keep the sheet open and the step running.
+        if (ui.extra && data.walk.ownRunning && !(await saveExtra({ quiet: true }))) { draw(); return; }
         const out = await tap('ospeli_walks_step_done');
         if (!out) return;
         const done = out.walk.steps[out.walk.steps.length - 1];
@@ -701,7 +761,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       // Pinned to the bottom of the screen: the naming sheet (or the line that says what was saved),
       // then Pause, Undo and the one other choice, then the main button. It never scrolls away.
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
-        ui.askAgain ? againBox() : ui.confirm ? confirmBox() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
+        ui.askAgain ? againBox() : ui.confirm ? confirmBox() : ui.extra && step && w.ownRunning ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
           : ui.flash ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
             // A list step: one short line (Adoption lead, 27 Nov), which says at the moment of saving what
             // was the list's and not the person's (#170). Any other step keeps the full line.

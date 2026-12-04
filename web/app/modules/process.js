@@ -11,7 +11,7 @@
 // Today / Proposed. A map typed by hand has no tabs.
 import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
-import { WALK_VOCAB, stepsInSeconds, longestWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
+import { WALK_VOCAB, stepsInSeconds, longestWaits, wholeWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
 import { renderWalk } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
@@ -195,7 +195,7 @@ export async function render(el, ctx) {
     const isP = ui.version === 'proposed';
     walkedNow = walked;
     const moved = walked && !!m.walk.clockMoved;
-    const top = walked && !moved ? longestWaits(steps) : [];
+    const top = walked && !moved ? longestWaits(wholeWaits(steps)) : [];
     hotIds = walked ? top.map((x) => x.id) : null;
     const rangeView = multi && measuredView;
     rangeOf = rangeView ? new Map(rg.steps.map((x) => [x.stepId, x])) : null; rangeNow = rangeView ? rg : null;
@@ -361,7 +361,7 @@ export async function render(el, ctx) {
         ]);
     }
     // One walk: the longest wait by the wait before the step (#180 point 2); the time a step stood still is on its row.
-    const topBefore = walked && !moved ? longestWaits(steps.map((x) => ({ ...x, wait: waitBeforeOf({ waitSec: x.wait, interruptedWaitSec: x.interruptedWaitSec }), interruptedWaitSec: 0 }))) : [];
+    const topBefore = walked && !moved ? longestWaits(wholeWaits(steps).map((x) => ({ ...x, wait: waitBeforeOf({ waitSec: x.wait, interruptedWaitSec: x.interruptedWaitSec }), interruptedWaitSec: 0 }))) : [];
     const lw1 = measuredView && !rangeView && !moved ? longestOneWalk(topBefore) : null;
     const reason1 = lw1 && topBefore.length === 1 && records?.length === 1 && rg?.walks ? walksLongest(m.today.steps, records, rg).reason : null;
     // The answer's totals (#218): seconds under a minute, as the walk screen says them.

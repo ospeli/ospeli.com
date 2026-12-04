@@ -5016,10 +5016,23 @@
                             "type": "string"
                           },
                           "waitSec": {
-                            "type": "integer"
+                            "type": "integer",
+                            "description": "The wait before the step. Where info is set it holds the whole wait: ownWaitSec plus the information-only steps inside it and the waits before them."
                           },
                           "atLeast": {
                             "type": "boolean"
+                          },
+                          "info": {
+                            "type": "integer",
+                            "description": "How many steps marked as only a call, message or form are read as inside this wait."
+                          },
+                          "infoSec": {
+                            "type": "integer",
+                            "description": "Their own length together, in seconds."
+                          },
+                          "ownWaitSec": {
+                            "type": "integer",
+                            "description": "The wait before the step as timed, without them."
                           }
                         }
                       }
@@ -5280,6 +5293,10 @@
                       "minimum": 1,
                       "description": "On a map made from a walk: how many times the work on this step stopped before it was finished."
                     },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "On a map made from a walk: the person walking added this step themselves (it was not taken from a step list) and marked it as only a call, message or form. While msg is also true, the step is read as inside the wait it happened in when the longest wait is picked: the wait before it, its own length and the wait after it are one wait before the next step. Its own times and every total are unchanged. Local definition, not a standard."
+                    },
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
@@ -5484,6 +5501,10 @@
                       "type": "integer",
                       "minimum": 1,
                       "description": "On a map made from a walk: how many times the work on this step stopped before it was finished."
+                    },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "On a map made from a walk: the person walking added this step themselves (it was not taken from a step list) and marked it as only a call, message or form. While msg is also true, the step is read as inside the wait it happened in when the longest wait is picked: the wait before it, its own length and the wait after it are one wait before the next step. Its own times and every total are unchanged. Local definition, not a standard."
                     },
                     "notedInWait": {
                       "type": "integer",
@@ -7902,6 +7923,10 @@
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
                     },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
+                    },
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
@@ -8495,6 +8520,10 @@
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
                     },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
+                    },
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
@@ -9086,6 +9115,10 @@
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
                     },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
+                    },
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
@@ -9676,6 +9709,10 @@
                     "interruptions": {
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
+                    },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
                     },
                     "notedInWait": {
                       "type": "integer",
@@ -10286,6 +10323,10 @@
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
                     },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
+                    },
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
@@ -10878,6 +10919,10 @@
                     "interruptions": {
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
+                    },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
                     },
                     "notedInWait": {
                       "type": "integer",
@@ -11474,6 +11519,10 @@
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
                     },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
+                    },
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
@@ -11811,6 +11860,10 @@
             "type": "boolean",
             "description": "Repeat walk only: the step that just ended is not on the saved list. Name it with name and role, now or in a second call."
           },
+          "running": {
+            "type": "boolean",
+            "description": "true: name the step that is running now, not the one that ended last. Only for a step that is not from a step list (started with no listStep, or with offList) and has not been interrupted. Send name, role, msg, typed and roleFrom; nothing else. The step keeps them when it ends."
+          },
           "notAName": {
             "type": "boolean",
             "description": "Send true only after the command asked whether the text holds a person's name and it does not (for example \"Yellow Sticker\"). Maps are shared; never use it to keep a real name."
@@ -12131,6 +12184,10 @@
                     "interruptions": {
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
+                    },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
                     },
                     "notedInWait": {
                       "type": "integer",
@@ -12753,6 +12810,10 @@
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
                     },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
+                    },
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
@@ -13346,6 +13407,10 @@
                     "interruptions": {
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
+                    },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
                     },
                     "notedInWait": {
                       "type": "integer",
@@ -13945,6 +14010,10 @@
                     "interruptions": {
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
+                    },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
                     },
                     "notedInWait": {
                       "type": "integer",
@@ -14551,6 +14620,10 @@
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
                     },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
+                    },
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
@@ -15143,6 +15216,10 @@
                     "interruptions": {
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
+                    },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
                     },
                     "notedInWait": {
                       "type": "integer",
@@ -15745,6 +15822,10 @@
                     "interruptions": {
                       "type": "integer",
                       "description": "How many times the work on this step stopped before it was finished."
+                    },
+                    "inWait": {
+                      "type": "boolean",
+                      "description": "The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged."
                     },
                     "notedInWait": {
                       "type": "integer",

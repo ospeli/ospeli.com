@@ -1289,3 +1289,10 @@ div.walk-rowbtn.is-own { cursor: default; }
 .now-walk-start { margin-top: 4px; }
 .page-not-saved .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; }
 .now-walks-first { margin-bottom: 18px; }
+
+/* The extra step's sheet with the keyboard open on a short screen (ospeli/ospeli#219 point 3): the
+   buttons no longer sit over the field being typed in, and the row of Pause and Undo gives its room. */
+@media (max-height: 420px) {
+  .walk-bar > .walk-extra .walk-sheet-foot { position: static; }
+  .walk-bar:has(#wk-xname:focus) .walk-side { display: none; }
+}
