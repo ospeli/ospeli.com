@@ -143,16 +143,17 @@ export async function flowCounts(run, dept) {
     const q = await read('ospeli_pharmacy_queue_list', { format: 'short', limit: 500 });
     if (q) {
       // Issue #240: the count is the read's own (counts, before its limit of 500 rows), not the rows
-      // it sent. A held request counts at the stage it is held at; the read counts the held ones
-      // apart, so their stages come from the rows when every held one is among them. When the rows
-      // are cut before the held ones, each tile shows its stage's count and the first tile says how
-      // many more are on hold, as the overview's counts do below, so the strip still adds up.
+      // it sent. A held request counts at the stage it is held at, from the read's heldByStage (also
+      // before the limit). A reader without heldByStage takes the held ones' stages from the rows when
+      // every held one is among them; when they are cut, each tile shows its stage's count and the
+      // first tile says how many more are on hold, as the overview's counts do below.
       const heldRows = q.requests.filter((r) => r.held);
       const heldAll = q.counts ? q.counts['on-hold'] || 0 : heldRows.length;
-      const heldKnown = heldRows.length === heldAll;
+      const byStage = q.counts && q.heldByStage ? q.heldByStage : null;
+      const heldKnown = !!byStage || heldRows.length === heldAll;
       TILES.forEach(([stage, tile, words, show], i) => {
         const here = q.requests.filter((r) => r.stage === stage);
-        const held = heldKnown ? here.filter((r) => r.held).length : 0;
+        const held = byStage ? byStage[stage] || 0 : heldKnown ? here.filter((r) => r.held).length : 0;
         put(tile, q.counts ? (q.counts[stage] || 0) + held : here.length, words, show);
         if (held) c[tile].also = `${held} on hold`;
         timed([tile, TILES[i + 1]?.[1] || tile], here, (r) => r.sinceStepMinutes, 'since the last step', 'request', 'with no step time', undefined, tile);
