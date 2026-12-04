@@ -101,7 +101,8 @@ export function actionCommands(packs = []) {
     if (value < from) throw invalid(`${field} is before the day the action was raised (${from}).`, { raisedOn: from });
     return value;
   }
-  const normTitle = (t) => t.trim().replace(/\s+/g, ' ');
+  // Invisible format characters (zero-width spaces and the like) are dropped, so they cannot pad a title.
+  const normTitle = (t) => t.replace(/\p{Cf}/gu, '').trim().replace(/\s+/g, ' ');
   // The title is checked before it is kept or queued: a personal detail is refused; text that may
   // hold a name is asked about once (send it again with notAName: true if it is not a name).
   function checkTitle(input) {
@@ -111,6 +112,8 @@ export function actionCommands(packs = []) {
       if (err.detail?.confirm !== 'notAName') throw err;
       throw invalid(`The title may hold a person's name ("${err.detail.looksLike}"). An action says what is to be done, never who: the owner is a role. If it is not a name, send the same input again with "notAName": true.`, err.detail);
     }
+    // minLength is on the text as typed: padding must not carry a shorter title past it.
+    if (typeof input.title === 'string' && normTitle(input.title).length < 3) throw invalid('title needs at least 3 characters, not counting spaces.');
   }
 
   // ---- what each write decides: refuse (throw), or { out, events, audit } ----

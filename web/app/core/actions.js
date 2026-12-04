@@ -19,6 +19,8 @@
 //   action.source-linked  { kind, id }  one more record this action answers (an audit and an incident)
 //   action.checked        { result: worked | partly | did-not }   only on a done action, by a person
 
+import { roleById } from './model.js';
+
 export const ACTION_STATES = {
   open: { name: 'Open' },
   'in-progress': { name: 'In progress' },
@@ -52,6 +54,8 @@ export const ACTION_EVENT_TYPES = ['action.created', 'action.updated', 'action.s
 const ACTION_ID = new RegExp(ACTION_ID_PATTERN);
 const DATE = new RegExp(DATE_PATTERN);
 const PLAIN_ID = /^[a-z0-9][a-z0-9-]*$/;
+// The owner is a role on this build's list, never a person (an edited file may say otherwise).
+const roleOrNull = (r) => (typeof r === 'string' && roleById(r) ? r : null);
 const isPlainId = (x) => typeof x === 'string' && x.length <= 64 && PLAIN_ID.test(x);
 const DAY_MS = 864e5;
 
@@ -109,7 +113,7 @@ export function deriveActions(events) {
     if (e.type === 'action.created') {
       if (!ACTION_ID.test(e.subject) || byId.has(e.subject)) continue;
       const a = {
-        id: e.subject, title: typeof d.title === 'string' ? d.title.slice(0, TITLE_MAX) : '', ownerRole: typeof d.ownerRole === 'string' ? d.ownerRole : null,
+        id: e.subject, title: typeof d.title === 'string' ? d.title.slice(0, TITLE_MAX) : '', ownerRole: roleOrNull(d.ownerRole),
         status: 'open', dropReason: null, dueDate: validDate(d.dueDate) ? d.dueDate : null, placeId: isPlainId(d.placeId) ? d.placeId : null,
         checkBy: validDate(d.checkBy) ? d.checkBy : null,
         sources: Object.hasOwn(SOURCE_KINDS, d.sourceKind) && isPlainId(d.sourceId) ? [{ kind: d.sourceKind, id: d.sourceId }] : [],
@@ -123,8 +127,9 @@ export function deriveActions(events) {
     if (!a) continue;
     switch (e.type) {
       case 'action.updated':
+        if (!OPEN_STATES.includes(a.status)) break; // the commands change only an open action
         if (typeof d.title === 'string' && d.title.trim()) a.title = d.title.slice(0, TITLE_MAX);
-        if (typeof d.ownerRole === 'string') a.ownerRole = d.ownerRole;
+        if (roleOrNull(d.ownerRole)) a.ownerRole = d.ownerRole;
         if ('placeId' in d && (d.placeId === null || isPlainId(d.placeId))) a.placeId = d.placeId;
         if ('checkBy' in d && (d.checkBy === null || validDate(d.checkBy))) a.checkBy = d.checkBy;
         a.updatedAt = e.at;
@@ -132,15 +137,20 @@ export function deriveActions(events) {
       case 'action.status': {
         if (!Object.hasOwn(ACTION_STATES, d.status)) break;
         const to = d.status;
+        // Only the steps the commands allow (a merged copy or an edited file may hold others): the
+        // same status again, leaving done or dropped other than by reopening, reopening a checked
+        // action, and a drop without a listed reason are left out.
+        if (to === a.status || ((a.status === 'done' || a.status === 'dropped') && to !== 'open') || (a.status === 'done' && a.checkResult)
+          || (to === 'dropped' && !DROP_REASONS.includes(d.reason))) break;
         a.status = to; a.updatedAt = e.at;
         if (to === 'in-progress' && !a.startedAt) a.startedAt = e.at;
         if (to === 'done') Object.assign(a, { doneAt: e.at, doneByRole: e.actorRole, dropReason: null, droppedAt: null });
-        if (to === 'dropped') Object.assign(a, { droppedAt: e.at, dropReason: DROP_REASONS.includes(d.reason) ? d.reason : null, doneAt: null, doneByRole: null });
+        if (to === 'dropped') Object.assign(a, { droppedAt: e.at, dropReason: d.reason, doneAt: null, doneByRole: null });
         if (to === 'open') Object.assign(a, { doneAt: null, doneByRole: null, droppedAt: null, dropReason: null });
         break;
       }
       case 'action.due-set':
-        if (d.dueDate === null || validDate(d.dueDate)) { a.dueDate = d.dueDate; a.updatedAt = e.at; }
+        if (OPEN_STATES.includes(a.status) && (d.dueDate === null || validDate(d.dueDate))) { a.dueDate = d.dueDate; a.updatedAt = e.at; }
         break;
       case 'action.source-linked':
         if (Object.hasOwn(SOURCE_KINDS, d.kind) && isPlainId(d.id) && !a.sources.some((s) => s.kind === d.kind && s.id === d.id) && a.sources.length < MAX_SOURCES) {
