@@ -38,10 +38,12 @@ export class MirrorAdapter {
   // The site's data goes. With { all: true } (the server says this device is not connected,
   // issue #109) everything goes: the device's name and role and its own settings too. A server
   // restart or a broken sync keeps the device's own settings.
+  // One write: all of it goes or none of it, so a failure part way never leaves an emptied copy
+  // whose sync state still says it holds the site's history (ospeli/ospeli#225, from #174).
   async wipe({ all = false } = {}) {
-    for (const s of SITE_STORES) await this.inner.clear(s);
-    if (all) await this.inner.clear('meta');
-    else await this.inner.putMany('meta', [...SITE_META, SYNC_STATE].map((id) => ({ id, value: null })));
+    const empty = Object.fromEntries(SITE_STORES.map((s) => [s, []]));
+    if (all) await this.inner.replaceAll({ meta: [], ...empty });
+    else await this.inner.replaceAll(empty, [...SITE_META, SYNC_STATE].map((id) => ({ id, value: null })));
   }
   async _carriesOn(answer, state) {
     const run = (list, after) => Array.isArray(list) && list.every((x, i) => x && x.seq === after + i + 1);
@@ -63,7 +65,14 @@ export class MirrorAdapter {
       // A different history on the server (it restarted, or its data was replaced). An answer
       // that is not a full one cannot be put on top of the old copy: ask again from nothing.
       if (!answer.full) { await this.wipe(); return 'again'; }
-      for (const s of SITE_STORES) await this.inner.clear(s);
+      // The old copy is swapped for the new one in one write: a failure part way leaves the old
+      // copy whole, never half old and half new (ospeli/ospeli#225, from #174).
+      const lastSeq = (list) => list.reduce((n, r) => Math.max(n, r.seq), 0);
+      await this.inner.replaceAll({ entities: answer.entities, events: answer.events, audit: answer.audit }, [
+        ...SITE_META.map((id) => ({ id, value: answer.meta?.[id] ?? null })),
+        { id: SYNC_STATE, value: { epoch: answer.epoch, rev: answer.rev, events: lastSeq(answer.events), audit: lastSeq(answer.audit), at } },
+      ]);
+      return 'reset';
     } else if (!(await this._carriesOn(answer, state))) {
       // An answer that is not a full one must carry on exactly where this copy ends: the next
       // event, the next audit entry, linked to the last one held. An older answer sent again,
@@ -78,7 +87,7 @@ export class MirrorAdapter {
     await this.inner.putMany('meta', SITE_META.map((id) => ({ id, value: answer.meta?.[id] ?? null })));
     const lastOf = async (s) => (await this.inner.last(s))?.seq || 0;
     await this.inner.put('meta', { id: SYNC_STATE, value: { epoch: answer.epoch, rev: answer.rev, events: await lastOf('events'), audit: await lastOf('audit'), at } });
-    return full ? 'reset' : 'events';
+    return 'events';
   }
 }
 
