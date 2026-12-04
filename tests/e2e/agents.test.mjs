@@ -428,6 +428,8 @@ for (const width of [360, 390, 1280]) {
     assert.equal(c.heading, 'Waiting for your decision (2)');
     assert.deepEqual(c.links.map((l) => l.slice(0, 2)), [['#/engineering', 'Engineering: 1 proposal'], ['#/process', 'Process maps: 1 proposal']]);
     // The dock redraws on its own after the role changes; wait for it as for the first count above.
+    // (4 Dec, fix/227-2: without this wait the dock still showed the ward nurse's 3 in 4 of 9 runs on a
+    // busy machine. The card above settles with its own wait; the dock had none, so the read was a race.)
     await waitUntil(page, () => document.querySelector('#dock [data-dock="journey"] .nav-count')?.textContent.trim() === '2', undefined, { timeout: 10000 });
     assert.deepEqual((await dockCount())?.n, '2');
     assert.deepEqual(Object.keys(await journeyCounts()), ['engineering', 'process']);
