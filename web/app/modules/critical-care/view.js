@@ -21,6 +21,16 @@ const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
 const offline = () => document.documentElement.dataset.site === 'offline';
 const hhmm = (iso, off) => new Date(Date.parse(iso) + off * 60e3).toISOString().slice(11, 16);
+// A time from an earlier day says so: "since 18:40" at 13:00 reads as later today.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function whenSince(iso, now, off) {
+  const local = (t) => new Date(Date.parse(t) + off * 60e3);
+  const a = local(iso); const n = local(now);
+  const days = Math.round((Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) - Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate())) / 864e5);
+  if (days <= 0) return hhmm(iso, off);
+  if (days === 1) return `yesterday ${hhmm(iso, off)}`;
+  return `${a.getUTCDate()} ${MONTHS[a.getUTCMonth()]} ${hhmm(iso, off)}`;
+}
 const pct = (v) => (v == null ? 'None yet' : `${Math.round(v * 100)}%`);
 const hrs = (v) => (v == null ? 'None yet' : `${v.toFixed(1)} h`);
 const DECIDES = 'The clinical team decides; Ospeli records the time.';
@@ -101,15 +111,15 @@ const redraw = (e) => e.currentTarget.dispatchEvent(new CustomEvent('cc-redraw',
 function choices(key, picks, onPick) {
   return h('div', { class: 'cc-choices', role: 'group' }, Object.entries(picks).map(([id, word]) => chip(word, ui.picks[key] === id, (e) => { ui.picks[key] = id; onPick?.(id); redraw(e); }, `pick-${id}`)));
 }
-const countsLine = (c, readyN) => h('p', { class: 'cc-counts-line', 'data-test': 'counts-line' },
-  `Open ${c.open} · Staffed ${c.staffed} · Occupied ${c.occupied} · Free and staffed ${c.staffedFree}${c.occupiedNotStaffed ? ` · Occupied, not staffed ${c.occupiedNotStaffed}` : ''} · Ready to step down ${readyN}`);
+const countsLine = (c, readyN, waitingN) => h('p', { class: 'cc-counts-line', 'data-test': 'counts-line' },
+  `Open ${c.open} · Staffed ${c.staffed} · Occupied ${c.occupied} · Free and staffed ${c.staffedFree}${c.occupiedNotStaffed ? ` · Occupied, not staffed ${c.occupiedNotStaffed}` : ''} · Waiting for a bed ${waitingN} · Ready to step down ${readyN}`);
 const undoBtn = (u, act, what) => (u ? btn(`Undo: ${what}`, 'ospeli_critcare_undo', () => act('ospeli_critcare_undo', { seq: u.seq }, 'Undone. The step and the undo both stay in the record.'), { cls: 'btn btn-ghost btn-small', test: 'undo' }) : null);
 const UNDO_WHAT = { 'critcare.bed-staffed': 'staffed', 'critcare.bed-unstaffed': 'not staffed', 'critcare.bed-closed': 'closed', 'critcare.bed-reopened': 'reopened', 'critcare.admitted': 'in this bed',
   'critcare.ready': 'ready', 'critcare.ready-withdrawn': 'ready withdrawn', 'critcare.ward-bed-asked': 'ward bed asked', 'critcare.left': 'left the unit', 'critcare.referral-ended': 'ended' };
 
 // ---------------------------------------------------------------- Update unit (phone)
 function unitScreen(ctx, b, act) {
-  const out = [h('p', { class: 'cc-decides' }, DECIDES), countsLine(b.counts, b.ready.length)];
+  const out = [h('p', { class: 'cc-decides' }, DECIDES), countsLine(b.counts, b.ready.length, b.referrals.length)];
   const mayBed = can(ctx.role, 'ospeli_critcare_set_staffed');
   const mayAdmit = can(ctx.role, 'ospeli_critcare_admit');
   if (!mayBed && !mayAdmit) out.push(h('p', { class: 'card notice' }, `Read only for your role. ${roleNames('ospeli_critcare_admit')} update the unit.`));
@@ -151,18 +161,19 @@ function unitScreen(ctx, b, act) {
   const recent = b.recent.filter((r) => r.undo);
   const rec = recent.length ? h('section', { class: 'section', 'data-test': 'recent' }, h('h2', {}, 'Just saved'),
     h('ul', { class: 'cc-rows' }, recent.map((r) => h('li', { class: 'card cc-row' }, h('p', {}, `${r.label}: ${r.state === 'left' ? `left the unit (${(r.destinationWord || '').toLowerCase()})` : (r.reasonWord || 'ended').toLowerCase()}`), undoBtn(r.undo, act, UNDO_WHAT[r.undo.type]))))) : null;
-  out.push(beds, refs, ...(rec ? [rec] : []), h('p', { class: 'card notice cc-planned' }, 'Admissions expected today: coming later. This hospital\'s bed board has no critical care unit yet, so the unit\'s beds are kept on this page.'));
+  // Who is waiting for a bed comes first: a waiting patient must not sit below eight bed cards.
+  out.push(refs, beds, ...(rec ? [rec] : []), h('p', { class: 'card notice cc-planned' }, 'Admissions expected today: coming later. This hospital\'s bed board has no critical care unit yet, so the unit\'s beds are kept on this page.'));
   return out;
 }
 
 function bedCard(ctx, b, x, act) {
   const off = b.offsetMinutes;
-  const state = x.closed ? `Closed: ${x.reasonWord}` : x.code ? `${x.label} · since ${hhmm(x.since, off)}` : 'Free';
+  const state = x.closed ? `Closed: ${x.reasonWord}` : x.code ? `${x.label} · since ${whenSince(x.since, b.asOf, off)}` : 'Free';
   const warn = x.code && !x.staffed;
   const li = h('li', { class: `card cc-bed${x.closed ? ' cc-closed' : ''}${warn ? ' cc-warn' : ''}`, 'data-bed': x.id },
     h('p', { class: 'cc-bed-head' }, h('b', {}, x.word), h('span', { class: 'cc-state' }, state)),
     warn ? h('p', { class: 'cc-warn-line' }, 'Occupied, not staffed') : null);
-  if (x.readyAt) li.append(h('p', { class: 'cc-ready-line' }, `Ready to step down since ${hhmm(x.readyAt, off)}${x.wardId ? ` · ward bed asked: ${(b.wards.find((w) => w.id === x.wardId)?.name) || x.wardId}` : ''}`));
+  if (x.readyAt) li.append(h('p', { class: 'cc-ready-line' }, `Ready to step down since ${whenSince(x.readyAt, b.asOf, off)}${x.wardId ? ` · ward bed asked: ${(b.wards.find((w) => w.id === x.wardId)?.name) || x.wardId}` : ''}`));
   const mine = (cmd) => can(ctx.role, cmd);
   const acts = h('div', { class: 'cc-acts' });
   if (!x.closed && mine('ospeli_critcare_set_staffed')) {
@@ -215,7 +226,7 @@ function stepdownScreen(ctx, b, act) {
     const ward = r.wardId ? b.wards.find((w) => w.id === r.wardId)?.name || r.wardId : null;
     const li = h('li', { class: `card cc-row${r.overLimit ? ' cc-over' : ''}`, 'data-code': r.code },
       h('p', { class: 'cc-row-head' }, h('b', {}, r.label), ` · ${r.bedWord} · waiting ${fmtWait(r.waitMinutes)}`, r.overLimit ? h('span', { class: 'pill cc-over-pill' }, `Over ${lim} h`) : null),
-      h('p', { class: 'meta' }, ward ? `Ward bed asked for: ${ward} at ${hhmm(r.wardAskedAt, b.offsetMinutes)}` : 'No ward bed asked for yet'));
+      h('p', { class: 'meta' }, ward ? `Ward bed asked for: ${ward} at ${whenSince(r.wardAskedAt, b.asOf, b.offsetMinutes)}` : 'No ward bed asked for yet'));
     if (can(ctx.role, 'ospeli_critcare_ward_bed_asked')) li.append(askWard(b, { code: r.code, wardId: r.wardId }, act));
     list.append(li);
   }
