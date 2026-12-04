@@ -132,7 +132,7 @@ export function roleGroups(roleIds, chosen) {
 export const JOURNEY = [
   { id: 'arrive', name: 'Arrive and book', modules: ['clinics', 'feedback'] },
   { id: 'test', name: 'Test and treat', modules: ['diagnostics', 'pharmacy'] },
-  { id: 'stay', name: 'Stay', modules: ['beds'] },
+  { id: 'stay', name: 'Stay', modules: ['beds', 'maternity', 'critical-care'] },
   { id: 'leave', name: 'Leave and move', modules: ['transfers'], forward: true },
 ];
 export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering'];
