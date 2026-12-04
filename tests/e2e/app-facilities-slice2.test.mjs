@@ -8,7 +8,7 @@
 // sees the figures; the technician's on-load test turns the on-load row Done. Fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, queueOld } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -205,7 +205,8 @@ test('a role with no rights sees no waste button and one line saying who can; an
   await go(page, 'ops-manager');
   assert.equal(await page.locator('[data-test="attention"] [data-test="waste-late"]').count(), 0, 'no late-collection button for the operations manager');
   assert.ok(await page.locator('[data-test="attention"] [data-test="waste-missed"]').count() >= 1);
-  // An agent proposes a collection: nothing changes until the manager accepts.
+  // An agent cannot record a collection since #227 (a person who was there records it): refused,
+  // nothing queued. One queued before the rule still shows on the card; Accept writes nothing.
   // Every ward: a building is outside any ward, and only an agent allowed on every ward may propose there (#126, 3 Dec).
   await cmd(page, 'ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true, 'ward-a3': true, 'ward-b1': true, 'ward-b2': true, 'ward-c1': true } }, 'coo');
   await cmd(page, 'ospeli_agents_add', { name: 'waste-bot', role: 'facilities-assistant', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
@@ -214,7 +215,10 @@ test('a role with no rights sees no waste button and one line saying who can; an
   const c0 = kpi(await overview(page), 'waste-containers').value;
   const p = await page.evaluate(async () => {
     const { runCommand } = await import('/app/core/commands.js');
-    return runCommand(window.ospeli.core, 'ospeli_facilities_waste_record', { placeId: 'bld-north-1', stream: 'general', outcome: 'collected', containers: 5 }, { type: 'agent', role: 'facilities-assistant', agent: 'waste-bot' });
+    return runCommand(window.ospeli.core, 'ospeli_facilities_waste_record', { placeId: 'bld-north-1', stream: 'general', outcome: 'collected', containers: 5 }, { type: 'agent', role: 'facilities-assistant', agent: 'waste-bot' }).then(() => 'queued', (e) => e.code);
+  }).then((refused) => {
+    assert.equal(refused, 'forbidden');
+    return queueOld(page, 'ospeli_facilities_waste_record', { placeId: 'bld-north-1', stream: 'general', outcome: 'collected', containers: 5 }, { agent: 'waste-bot', role: 'facilities-assistant' });
   });
   assert.equal(p.status, 'proposed');
   await page.waitForSelector('[data-test="proposals"] [data-proposal]');
@@ -222,6 +226,11 @@ test('a role with no rights sees no waste button and one line saying who can; an
   assert.equal(await page.evaluate(() => window.ospeli.core.eventCount()), n, 'nothing changed');
   assert.equal(await page.locator('[data-test="attention"] [data-test="waste-missed"][data-place="bld-north-1"]').count(), 1, 'the miss is still waiting');
   await page.locator('[data-test="proposals"] [data-cmd="ospeli_proposals_accept"]').click();
+  await waitUntil(page, async (id) => (await window.ospeli.core.proposals()).find((x) => x.id === id)?.status === 'expired', p.proposal.id);
+  assert.equal(await page.evaluate(() => window.ospeli.core.eventCount()), n, 'Accept on an out-of-date proposal writes nothing');
+  assert.equal(await page.locator('[data-test="attention"] [data-test="waste-missed"][data-place="bld-north-1"]').count(), 1, 'the miss is still waiting');
+  // The person who was there records the collection.
+  await cmd(page, 'ospeli_facilities_waste_record', { placeId: 'bld-north-1', stream: 'general', outcome: 'collected', containers: 5 }, 'facilities-manager');
   await page.waitForFunction(() => !document.querySelector('[data-test="attention"] [data-test="waste-missed"][data-place="bld-north-1"]'));
   assert.equal(kpi(await overview(page), 'waste-containers').value, c0 + 5);
   // Guide off: the waste log works the same.
