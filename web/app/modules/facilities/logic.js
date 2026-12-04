@@ -223,20 +223,24 @@ export function targetSlots(checks, target, { from, until, offsetMinutes = 0 }) 
 // slot still open at `until` with no check is not counted yet. A failed check counts as done; the
 // slots with a failed check are counted beside it. A late check counts for the slot it falls in.
 // (events or checks, { since, until (ISO), targets, offsetMinutes, checkKind }) -> { value, numerator, denominator, failed, missed, n }
-export function plannedChecksDone(checks, { since, until, targets, offsetMinutes = 0, checkKind = null }) {
-  const s = ms(since); const u = ms(until);
-  let due = 0; let done = 0; let failed = 0;
+// logStart (the first check in this device's log, ospeli/ospeli#248): a period with no check that
+// began before it was only partly watched, so it is left out and counted in beforeLog; a period that
+// began before it with a check inside still counts as done (that check was seen).
+export function plannedChecksDone(checks, { since, until, targets, offsetMinutes = 0, checkKind = null, logStart = null }) {
+  const s = ms(since); const u = ms(until); const log = logStart == null ? null : ms(logStart);
+  let due = 0; let done = 0; let failed = 0; let beforeLog = 0;
   const missed = [];
   for (const t of targets.filter((x) => !checkKind || x.checkKind === checkKind)) {
     for (const slot of targetSlots(checks, t, { from: s - t.everyDays * DAY, until: u, offsetMinutes })) {
       const settled = slot.doneAt ?? slot.due;
       if (slot.doneAt == null && slot.due > u) continue; // still open
       if (settled < s || settled >= u) continue;
+      if (slot.doneAt == null && log != null && slot.start < log) { beforeLog += 1; continue; }
       due += 1;
       if (slot.doneAt != null) { done += 1; if (slot.failed) failed += 1; } else missed.push({ checkKind: t.checkKind, targetId: t.targetId, start: iso(slot.start), due: iso(slot.due) });
     }
   }
-  return { value: due ? (100 * done) / due : null, numerator: done, denominator: due, n: due, failed, missed };
+  return { value: due ? (100 * done) / due : null, numerator: done, denominator: due, n: due, failed, missed, beforeLog };
 }
 
 // Where a checks measure starts (ospeli/ospeli#140): the start of its window, but never before the
@@ -416,8 +420,8 @@ export function ruleRepeatFailedTests(checks, { now, nameOf, offsetMinutes = 0 }
 // on load falls inside it. Off-load runs and tests with no load recorded never fill one. A failed
 // on-load test counts as done, with the failures counted beside it.
 export const LOAD_TEST_DAYS = 84; // three periods of four weeks
-export function loadTestsDone(checks, { since, until, targets, offsetMinutes = 0 }) {
-  return plannedChecksDone(scheduleChecks(checks), { since, until, targets, offsetMinutes, checkKind: 'generator-load-test' });
+export function loadTestsDone(checks, { since, until, targets, offsetMinutes = 0, logStart = null }) {
+  return plannedChecksDone(scheduleChecks(checks), { since, until, targets, offsetMinutes, checkKind: 'generator-load-test', logStart });
 }
 
 // ---- the waste log (slice 2): collections and missed collections, picks only ----

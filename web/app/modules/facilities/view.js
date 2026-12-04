@@ -417,6 +417,9 @@ export async function render(el, ctx) {
 
   function measures() {
     const [gen, out, load, missedShare, cont] = data.ov.kpis;
+    // A period with no test that began before the first check in the log is left out (#248): said once.
+    const beforeLogLine = (n, unit) => (n ? h('p', { class: 'meta', 'data-test': 'before-log' },
+      `Not counted: ${n} ${unit}${n === 1 ? '' : 's'} with no test that began before this device's log, so only part of ${n === 1 ? 'it was' : 'them were'} watched.`) : null);
     const def = (k) => h('details', { class: 'fac-def' }, h('summary', {}, 'How it is counted'),
       h('p', {}, k.definition), h('p', {}, `Counts: ${k.counts}`), h('p', {}, `Out of: ${k.outOf}`), h('p', {}, `Leaves out: ${k.leavesOut}`), h('p', {}, `Source: ${k.source}`), h('p', {}, `Target: ${k.targetText}`));
     return h('section', { class: 'section fac-sec', 'aria-labelledby': 'fac-kpi-h', 'data-test': 'measures' },
@@ -428,6 +431,7 @@ export async function render(el, ctx) {
           h('p', { class: 'fac-kpi-value' }, pctText(gen.value)),
           h('p', { class: 'meta' }, `${gen.numerator} of ${gen.denominator} tests done by their due date.`),
           gen.period.startsText ? h('p', { class: 'meta', 'data-test': 'gen-window' }, `Counted from ${gen.period.startsText}, the first check in this device's log.`) : null,
+          beforeLogLine(gen.period.beforeLog, 'week'),
           gen.passed != null ? h('p', { class: 'fac-kpi-passed', 'data-test': 'passed' }, `Passed: ${gen.passed} of ${gen.numerator} tests carried out${gen.failed ? ` (${gen.failed} failed)` : ''}.`) : null,
           gen.missed?.length ? h('p', { class: 'meta' }, `Missed: ${gen.missed.map((m) => `${m.targetName}, week to ${m.dueText}`).join('; ')}.`) : null,
           gen.evidence ? h('p', { class: 'meta', 'data-test': 'evidence' }, gen.evidence) : null,
@@ -448,6 +452,7 @@ export async function render(el, ctx) {
           h('p', { class: 'meta', 'data-test': 'load-window' }, load.period.days < LOAD_TEST_DAYS
             ? `Counted from ${load.period.startsText}, the first check in this device's log. Once the log is ${LOAD_TEST_DAYS} days old: the last ${LOAD_TEST_DAYS} days, three 4-week periods for each generator.`
             : `The last ${LOAD_TEST_DAYS} days: three 4-week periods for each generator.`),
+          beforeLogLine(load.period.beforeLog, '4-week period'),
           load.missed?.length ? h('p', { class: 'meta' }, `Missed: ${load.missed.map((m) => `${m.targetName}, 4 weeks to ${m.dueText}`).join('; ')}.`) : null,
           load.evidence ? h('p', { class: 'meta', 'data-test': 'evidence' }, load.evidence) : null,
           def(load)) : null,
