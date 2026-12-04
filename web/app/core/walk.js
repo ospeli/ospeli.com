@@ -786,7 +786,9 @@ export const waitBeforeOf = (x) => Math.max(0, (x.wait ?? x.waitSec ?? 0) - (x.i
 // with no visit step after it stays as it was timed, each step of it a copy that says afterOf
 // ({ stepId, name } of the visit step before the run, #246 point 1), so it is named "after" that
 // step, never by itself. The steps handed in are not changed.
-export const isInfoInWait = (s) => !!s.inWait && s.msg !== false;
+// A step whose own wait a person marked planned or required is never read as inside a wait (#246
+// point 2): that wait is left out of the longest wait, and the mark covers that wait only.
+export const isInfoInWait = (s) => !!s.inWait && s.msg !== false && !s.plannedWait;
 export function wholeWaits(steps, isInfo = isInfoInWait, isLater = (s) => !!s.afterVisit) {
   const out = []; let held = []; let prev = null;
   const lenOf = (x, k) => x[k] ?? x[`${k}Sec`] ?? 0;
