@@ -147,3 +147,43 @@ for (const width of [360, 390, 1280]) {
     await context.close();
   });
 }
+
+// Issue #250 (split from #84 item 2): the diagnostics manager's released-results list (turnaround
+// by test group) and the equipment list were bare bold lines. A site with no module history and no
+// analyser or scanner in its places: both lists are empty, and each says what that means and when
+// something will show, on the same dashed card.
+const DX_EMPTY_LISTS = [
+  ['tat-empty', /^No result released in the last \d+ days\. A test group shows here with its times once a result is released\.$/],
+  ['equipment-empty', 'No analyser or scanner on this site yet. Each one shows here, with whether it is working, once it is added to the site.'],
+];
+for (const width of [360, 390, 1280]) {
+  test(`diagnostics: released results and equipment, empty, say what empty means on the empty-state card (${width}px)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height: 800, clock: CLOCK, touch: width < 500 });
+    await page.evaluate(async () => {
+      const { generateHospital, currentHour } = await import('./core/generator.js');
+      const { isEquipment } = await import('./modules/diagnostics/logic.js');
+      const core = window.ospeli.core; await core.reset();
+      const { entities, events } = generateHospital({ end: currentHour(Date.parse(core.now())), modules: false });
+      const gone = new Set(entities.filter(isEquipment).map((e) => e.id));
+      await core.putEntities(entities.filter((e) => !gone.has(e.id)), 'system', 'example site, no analyser or scanner');
+      await core.appendEvents(events.filter((ev) => !gone.has(ev.subject) && !gone.has(ev.data?.assetId)), 'system', 'example events');
+      await core.setMeta('synthetic', true); await core.setMeta('setup', 'done');
+    });
+    await setRole(page, 'diagnostics-manager');
+    await page.evaluate(() => { location.hash = '#/diagnostics'; });
+    for (const [id, words] of DX_EMPTY_LISTS) {
+      const empty = page.locator(`#main .mod-diagnostics [data-test="${id}"]`);
+      await empty.waitFor();
+      const text = await empty.textContent();
+      if (words instanceof RegExp) assert.match(text, words, id); else assert.equal(text, words, id);
+      const r = await empty.evaluate((e) => {
+        const b = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+        return { card: e.classList.contains('empty-state'), dashed: cs.borderTopStyle, right: b.right, px: parseFloat(cs.fontSize), seen: b.height > 0 && cs.visibility !== 'hidden' };
+      });
+      assert.ok(r.card && r.dashed === 'dashed' && r.seen && r.right <= width && r.px >= 15, `${id}: ${JSON.stringify(r)}`);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

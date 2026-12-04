@@ -525,7 +525,7 @@ export async function render(el, ctx) {
     return h('section', { class: 'section dx-sec', 'aria-labelledby': 'dx-eq-h', 'data-test': 'equipment-status' },
       h('h2', { id: 'dx-eq-h', tabindex: '-1' }, 'Equipment status'),
       role === 'radiographer' || manager ? savedCard() : null,
-      list.length ? h('ul', { class: 'dx-list' }, list.map(eqCard)) : h('p', { class: 'dx-empty' }, 'No analyser or scanner on this site yet.'),
+      list.length ? h('ul', { class: 'dx-list' }, list.map(eqCard)) : h('p', { class: 'empty-state', 'data-test': 'equipment-empty' }, 'No analyser or scanner on this site yet. Each one shows here, with whether it is working, once it is added to the site.'),
       h('p', { class: 'meta', 'data-test': 'fault-note' }, data.eq.faultNote),
       anyRights ? null : h('p', { class: 'meta', 'data-test': 'eq-read-only' }, `Analysers are marked down and back by ${roleNames(['lab-scientist', 'diagnostics-manager'])}; scanners by ${roleNames(['radiographer', 'diagnostics-manager'])}.`));
   }
@@ -585,7 +585,7 @@ export async function render(el, ctx) {
           tat.byGroup.length ? h('ul', { class: 'dx-tat', 'data-test': 'tat-by-group' }, tat.byGroup.map((g) => h('li', { 'data-group': g.testGroup },
             h('p', { class: 'dx-tat-name' }, g.name, g.note ? h('span', { class: 'meta' }, ` (${g.note})`) : null),
             ['urgent', 'routine'].map((u) => h('p', { 'data-urgency': u }, h('b', {}, `${u === 'urgent' ? 'Urgent' : 'Routine'}: `),
-              g[u].n ? tatLine(g[u]) : 'no results'))))) : h('p', { class: 'dx-empty' }, 'No result released in the period.'),
+              g[u].n ? tatLine(g[u]) : 'no results'))))) : h('p', { class: 'empty-state', 'data-test': 'tat-empty' }, `No result released in the last ${days} days. A test group shows here with its times once a result is released.`),
           tat.beforeLab ? h('div', { 'data-test': 'tat-before-lab' },
             h('p', { class: 'dx-sub' }, 'Before the lab'),
             h('ul', { class: 'dx-tat' }, tat.beforeLab.legs.map((x) => h('li', { 'data-leg': x.id },
