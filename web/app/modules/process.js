@@ -16,6 +16,7 @@ import { renderWalk } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
+import { visitWordsBlock } from './visit-words.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
 import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
@@ -514,6 +515,7 @@ export async function render(el, ctx) {
         actionsRow({ ctx, model, list: m.today.steps, records: records || [], department: dept, again: multi ? againBtn : null, text: summary }),
         !records ? h('p', { class: 'card meta', 'data-test': 'result-table' }, 'The walks\' step times could not be read on this device.')
           : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model)),
+        visitWordsBlock(h),
         h('p', { class: 'print-only print-foot', 'data-test': 'print-foot' }, `${synthetic ? 'Synthetic demo data · no real patients or sites · ' : ''}Printed `, h('span', { class: 'print-date' }, new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })))].filter(Boolean));
       body.replaceChildren(head, panel);
       return;

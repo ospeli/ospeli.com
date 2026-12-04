@@ -12,6 +12,7 @@ import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES } from './commands.js';
+import { visitWordsBlock } from '../visit-words.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -658,6 +659,7 @@ function summaryScreen(ctx) {
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       guideCard(ctx, data.guide, act),
       kpiSection(data),
+      visitWordsBlock(h),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
   }
   return { el: box, load, draw };

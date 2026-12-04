@@ -28,6 +28,20 @@ export const MODULES = [
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
 
+// Pages with nothing to show on an example site of another kind: the Example Polyclinic is
+// outpatients only (no wards, beds, vehicles or standby generator, no laboratory). The page says so
+// instead of an empty board, and every other page works as it does for the hospital.
+export const NOT_AT_EXAMPLE = {
+  polyclinic: {
+    beds: 'It has no wards or beds.',
+    ae: 'It has no emergency department.',
+    transfers: 'It has no vehicles of its own.',
+    facilities: 'It has no standby generator or utilities building to check.',
+    pharmacy: 'Its pharmacy holds stock (Stores and supplies) but takes no dispensing requests from wards.',
+    diagnostics: 'It has no laboratory. Its ultrasound room is set up; ultrasound bookings are not built yet.',
+  },
+};
+
 // Which modules each role uses most, in order. Shown first on the Today page.
 export const ROLE_MODULES = {
   'ward-nurse': ['beds', 'stores', 'support', 'transfers', 'engineering', 'incidents', 'sops', 'diagnostics', 'pharmacy'],
