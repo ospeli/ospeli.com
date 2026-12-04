@@ -55,7 +55,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await shot(page, `note-before-${width}`);
     await page.tap(note);
     await page.waitForSelector('[data-test="walk-wait-noted"]');
-    assert.equal(await text(page, note), 'Noted: 1');
+    // #259 point 1: the count is words beside the button, never on it.
+    assert.equal(await text(page, note), 'Note the time'); assert.equal(await text(page, '[data-test="walk-wait-noted"]'), 'Noted 1 time');
     assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting', 'still waiting');
     assert.equal(await text(page, main), 'Picked starts', 'the next step is still the next step');
     assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0, 'nothing to name or type');
@@ -66,9 +67,9 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await shot(page, `note-after-${width}`);
     // A slip of the thumb: a second note, taken back with Undo.
     await page.tap(note);
-    await page.waitForFunction(() => /Noted: 2/.test(document.querySelector('[data-test="walk-wait-note"]')?.textContent || ''));
+    await page.waitForFunction(() => /Noted 2 times/.test(document.querySelector('[data-test="walk-wait-noted"]')?.textContent || ''));
     await page.tap('[data-test="walk-undo"]');
-    await page.waitForFunction(() => /Noted: 1/.test(document.querySelector('[data-test="walk-wait-note"]')?.textContent || ''));
+    await page.waitForFunction(() => /Noted 1 time/.test(document.querySelector('[data-test="walk-wait-noted"]')?.textContent || ''));
     await page.clock.fastForward(62 * 1000);
     await page.tap(main); await drawnAs(page, 'Picked done');
     await page.clock.fastForward(90 * 1000); await page.tap(main);
