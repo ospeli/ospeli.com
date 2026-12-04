@@ -140,7 +140,7 @@ test('#199, a list that ends on a timed step (pharmacy): after it only Finish is
   const m = await x.tap('ospeli_maps_get', { mapId: fin.mapId });
   assert.equal(m.today.statsSec.startToFinish, before, 'the map says the same as the walk screen did');
 });
-test('#199: a walk is not over while a list step is untimed, a step runs, or the last step was interrupted', async () => {
+test('#199: a walk is not over while a step runs or the last step was interrupted; a list step left out behind does not keep it open (#258)', async () => {
   const x = await setup();
   let out = await x.tap('ospeli_walks_start', { department: 'pharmacy', guidanceSeen: true });
   const n = out.walk.list.length;
@@ -150,7 +150,10 @@ test('#199: a walk is not over while a list step is untimed, a step runs, or the
     x.tick(30); out = await x.tap('ospeli_walks_step_start', { listStep: i, ...(i === 4 ? { picked: true } : {}) });
     if (out.walk.state === 'step') { assert.equal(out.walk.allDone, false, 'never while a step runs'); x.tick(40); out = await x.tap('ospeli_walks_step_done'); }
   }
-  assert.equal(out.walk.allDone, false, 'a list step was not timed: the walk does not claim the list is done');
+  // Changed by ospeli/ospeli#258 (design audit 4 Dec 2026): a list step left out behind the last one tapped
+  // no longer keeps a first walk open (the screen offered "Step starts" for a step that does not exist).
+  // The walk is over, as a repeat walk is; the step left out can still be timed from its row, below.
+  assert.equal(out.walk.allDone, true, 'the list offers no further step: the walk is over even with "Picked" untimed');
   x.tick(30); out = await x.tap('ospeli_walks_step_start', { listStep: 3, picked: true }); x.tick(20);
   out = await x.tap('ospeli_walks_step_done', { interrupted: true });
   assert.equal(out.walk.allDone, false, 'an interrupted step may carry on');
