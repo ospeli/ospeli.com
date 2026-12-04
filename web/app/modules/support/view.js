@@ -25,6 +25,7 @@ const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? `${Math.r
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const UNDO_MS = 10e3; // "Undo" stays on the confirmation line this long after a start
 const LOCK_MS = 5e3; // the done button cannot be tapped this long after a start (a second tap is not a finish)
+const HOLD_MS = 2e3; // a redraw waits at most this long for a press on the big button to lift
 
 // Remembered on this device only (a task id or a place id, kept in this browser, never sent, never
 // about a person): the job this phone took, so its card stays on top when the app is opened again,
@@ -139,6 +140,8 @@ function jobsScreen(ctx) {
   const ui = { confirm: null }; // the waiting job this person asked to take instead, waiting for "Yes"
   let data = null;
   let timer = null;
+  let pressedAt = 0; // when a finger or pointer went down on the big button (0: none)
+  let heldDraw = false; // a redraw waits for it to lift, at most HOLD_MS
   const load = async () => {
     const [list, kinds, ov] = await Promise.all([
       ctx.run('ospeli_tasks_list', { team, limit: 200 }), ctx.run('ospeli_tasks_kinds', {}), ctx.run('ospeli_support_overview', { days: 7, format: 'short' })]);
@@ -152,6 +155,9 @@ function jobsScreen(ctx) {
 
   function draw() {
     clearTimeout(timer);
+    const pressed = pressedAt ? Date.now() - pressedAt : HOLD_MS;
+    if (pressed < HOLD_MS && box.querySelector('[data-test="main-action"]')) { heldDraw = true; timer = setTimeout(draw, HOLD_MS - pressed + 10); return; }
+    heldDraw = false;
     const { list, ov } = data;
     const now = list.asOf;
     const info = { marks: ov.marks, demand: demandMap(ov) };
@@ -176,7 +182,7 @@ function jobsScreen(ctx) {
         moveCheck(current),
         h('p', { class: 'sup-hint' }, `Tap ${current.doneLabel} when it is done.`),
         h('button', { class: 'btn btn-big sup-main sup-done', type: 'button', 'data-task': current.id, 'data-test': 'main-action', 'data-cmd': 'ospeli_tasks_complete',
-          disabled: locked, 'aria-disabled': String(locked),
+          disabled: locked, 'aria-disabled': String(locked), onpointerdown: press,
           onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_tasks_complete', current, {}, current.doneLabel, release); } },
         doneText(current, since)),
         handBack(current, data.releaseReasons, act, { onDone: release }));
@@ -187,7 +193,7 @@ function jobsScreen(ctx) {
         moveCheck(next),
         mayDo(next) ? [
           h('p', { class: 'sup-hint' }, `Tap ${next.startLabel} to take this job.`),
-          h('button', { class: 'btn btn-big sup-main', type: 'button', 'data-task': next.id, 'data-test': 'main-action', 'data-cmd': 'ospeli_tasks_start',
+          h('button', { class: 'btn btn-big sup-main', type: 'button', 'data-task': next.id, 'data-test': 'main-action', 'data-cmd': 'ospeli_tasks_start', onpointerdown: press,
             onclick: (e) => { e.currentTarget.disabled = true; take(next); } }, next.startLabel),
         ] : h('p', { class: 'meta' }, `Done by: ${roleNames(data.kinds.get(next.kind)?.doRoles || [])}`),
         h('p', { class: 'sup-pos' }, `First of ${waiting.length} ${waiting.length === 1 ? 'job' : 'jobs'}.`));
@@ -236,7 +242,17 @@ function jobsScreen(ctx) {
     if (since >= UNDO_MS) card.querySelector('[data-test="confirm"]')?.remove();
     else timer = setTimeout(() => tick(card), 1000);
   }
-  return { el: box, load, stop: () => clearTimeout(timer) };
+  // A press on the big button holds the redraw until the finger lifts, then the screen is drawn
+  // just after the tap: a button taken away under a finger loses the tap (ospeli/ospeli#132).
+  function press() { pressedAt = Date.now(); }
+  function lift() {
+    if (!pressedAt) return;
+    pressedAt = 0;
+    if (heldDraw) { heldDraw = false; clearTimeout(timer); setTimeout(draw, 0); }
+  }
+  window.addEventListener('pointerup', lift, true);
+  window.addEventListener('pointercancel', lift, true);
+  return { el: box, load, stop: () => { clearTimeout(timer); window.removeEventListener('pointerup', lift, true); window.removeEventListener('pointercancel', lift, true); } };
 }
 
 // ---------------------------------------------------------------- Task board
