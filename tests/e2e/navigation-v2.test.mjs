@@ -6,7 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, chooseDepartment, setRole } from './helpers.mjs';
 import { MODULES } from '../../web/app/modules/registry.js';
-import { DEPARTMENTS, ME_PAGES } from '../../web/app/modules/departments.js';
+import { DEPARTMENTS, ME_PAGES, JOURNEY } from '../../web/app/modules/departments.js';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -124,12 +124,12 @@ test('Journey: the spine, the two boxes, the department\'s module marked in word
   for (const t of await page.locator('.j-chip[data-planned]').allTextContents()) assert.match(t, /Planned$/);
   // Search narrows the page to what matches, and says so when nothing does.
   await page.fill('[data-test="journey-search"]', 'bed');
-  assert.deepEqual(await page.locator('.j-spine .j-chip:visible').evaluateAll((els) => els.map((e) => e.dataset.module)), ['beds']);
+  assert.deepEqual(await page.locator('.j-spine .j-chip:visible').evaluateAll((els) => els.map((e) => e.dataset.module)), ['beds', 'maternity', 'critical-care']); // maternity's and critical care's beds match "bed" too (swarm 4 Dec)
   await page.fill('[data-test="journey-search"]', 'zzzz');
   assert.equal(await page.locator('.j-chip:visible').count(), 0);
   assert.equal(await page.locator('[data-test="journey-none"]').isVisible(), true);
   await page.fill('[data-test="journey-search"]', '');
-  assert.equal(await page.locator('.j-spine .j-chip:visible').count(), 7); // theatres joined Test and treat (#263)
+  assert.equal(await page.locator('.j-spine .j-chip:visible').count(), JOURNEY.flatMap((s) => s.modules).length); // every spine module (6 before maternity, swarm 4 Dec)
   // Search in the top bar opens the Journey page with the box ready to type in.
   await page.evaluate(() => { location.hash = '#/home'; });
   await page.waitForFunction(() => document.documentElement.dataset.route === '#/home');

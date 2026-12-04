@@ -182,7 +182,7 @@ async function prepare(core, c) {
         }
         case 'due_set': { const kind = kinds.find((k) => k.dueBy); return { code: await openCode(kind), dueBy: new Date(Date.parse(core.now()) + 7 * 864e5).toISOString().slice(0, 10) }; }
         case 'link': { const kind = kinds.find((k) => k.links); return { code: await openCode(kind), otherCode: await openCode(kind) }; }
-        default: return { code: await openCode() };
+        default: return { code: await openCode(kinds.find((k) => k.closeRoles.includes(c.roles[0]))) }; // a code the example's caller may close
       }
     }
     assert.match(c.example.needs, /ospeli_slots_/, `${name}: the needs line names the slot command that finds or makes what is needed`);
