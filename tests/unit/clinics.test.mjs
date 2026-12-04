@@ -425,7 +425,12 @@ test('a clinic with bookings is cancelled only after each booking is moved or ca
 });
 
 test('the synthetic history replays cleanly through the shared slot and code objects, with a live queue at the end time', () => {
-  const { events, entities } = generateHospital({ end: NOW });
+  const { events: all, entities } = generateHospital({ end: NOW });
+  // The shared slot and code objects also hold other modules' sessions and kinds of episode (operating
+  // lists and theatre cases, A4): this test is about the clinics' own.
+  const others = new Set(all.filter((e) => (e.type === 'code.opened' && e.data?.kind !== 'outpatient-referral') || (e.type === 'session.planned' && e.data?.sessionType !== 'clinic')).map((e) => e.subject));
+  for (const e of all) if (e.type === 'appointment.booked' && (others.has(e.data?.sessionId) || others.has(e.data?.code))) others.add(e.subject);
+  const events = all.filter((e) => !(/^(slot|session|appointment|code)\./.test(e.type) && others.has(e.subject)));
   const mine = events.filter((e) => /^(slot|session|appointment|code|clinics)\./.test(e.type));
   const count = (t) => mine.filter((e) => e.type === t).length;
   const d = derive(events);
@@ -471,7 +476,7 @@ test('the synthetic history replays cleanly through the shared slot and code obj
   }
   assert.ok(entities.some((x) => x.id === 'dept-outpatients'));
   // The same seed gives the same history.
-  assert.deepEqual(generateHospital({ end: NOW }).events.filter((e) => /^(slot|session|appointment|code|clinics)\./.test(e.type)), mine);
+  assert.deepEqual(generateHospital({ end: NOW }).events.filter((e) => /^(slot|session|appointment|code|clinics)\./.test(e.type) && !others.has(e.subject)), mine);
 });
 
 test('an older example hospital with no outpatients department gets no clinic history, and the reads answer honestly empty', async () => {
