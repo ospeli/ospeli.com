@@ -25,6 +25,8 @@ export const MODULES = [
   { id: 'diagnostics', name: 'Diagnostics', summary: 'Follow each laboratory request from asked to collected, received and done, and see which equipment is down.', commands: ['ospeli_diagnostics_'], load: () => import('./diagnostics/view.js') },
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
   { id: 'ed', name: 'Emergency department board', summary: 'Each attendance from arrival to triage, seen, decision and leaving, by stage, with ambulance handovers, waits for a bed and the escalation level.', commands: ['ospeli_ed_', 'ospeli_codes_'], load: () => import('./ed/view.js') },
+  { id: 'maternity', name: 'Maternity and children\'s flow', summary: 'The maternity unit\'s flow board: waiting in assessment, in a birthing room, in a postnatal bed, ready to go home, with birthing rooms and neonatal care spaces as counts.', commands: ['ospeli_maternity_', 'ospeli_codes_'], load: () => import('./maternity/view.js') },
+  { id: 'critical-care', name: 'Critical care capacity', summary: 'The unit\'s beds open, staffed and occupied, referrals waiting for a bed, and patients ready to step down waiting for a ward bed.', commands: ['ospeli_critcare_'], load: () => import('./critical-care/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
@@ -62,6 +64,10 @@ export const ROLE_MODULES = {
   'pharmacy-technician': ['pharmacy'],
   'pharmacist': ['pharmacy'],
   'pharmacy-manager': ['pharmacy'],
+  'midwife-in-charge': ['maternity'],
+  'neonatal-nic': ['maternity'],
+  'cc-nic': ['critical-care'],
+  'cc-manager': ['critical-care'],
 };
 
 export const moduleById = (id) => MODULES.find((m) => m.id === id) || null;

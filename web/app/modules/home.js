@@ -4,7 +4,7 @@
 // read commands; a stage with no honest count shows "–" and says "not counted yet".
 import { h, setKids } from './ui.js';
 import { shortcutsFor, moduleById, ROLE_MODULES } from './registry.js';
-import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES } from './departments.js';
+import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
 import { loadSyntheticHospital, currentHour } from '../core/generator.js';
 import { kpiContext, kpiTiles } from './kpi-tiles.js';
@@ -13,9 +13,10 @@ import { fmtWholeMin } from '../core/walk.js';
 import { waitingDecisions, proposalWords } from './proposals.js';
 import { longestWalks, NO_LONG_WAIT } from './result-words.js';
 
-const card = (m) => h('a', { class: `card${m.load ? '' : ' is-soon'}`, href: `#/${m.id}` },
+// The card's line is in the department's own words where it has them (#166).
+const card = (m, dept) => h('a', { class: `card${m.load ? '' : ' is-soon'}`, href: `#/${m.id}` },
   h('h3', {}, m.name, m.load ? null : h('span', { class: 'pill pill-soon' }, 'Planned')),
-  h('p', { class: 'meta' }, m.summary));
+  h('p', { class: 'meta' }, pageSummary(dept, m)));
 const pageName = (id) => CHIP_NAMES[id] || moduleById(id)?.name || id;
 // Key numbers are the bed board's and the work orders' numbers, counted over the whole hospital:
 // shown only for the departments they describe (#166 item 1), from `keyNumbers` in departments.js.
@@ -462,8 +463,11 @@ export async function render(el, ctx) {
   // KPIs this role owns first, then the rest.
   const kpiIds = [...KPIS.filter((k) => k.owner === ctx.role), ...KPIS.filter((k) => k.owner !== ctx.role)].map((k) => k.id);
   const synthetic = (await ctx.core.getMeta('synthetic', null)) === true;
-  const [beds, wards, eventCount, auditCount] = await Promise.all([
-    ctx.core.listEntities('bed'), ctx.core.listEntities('ward'), ctx.core.eventCount(), ctx.core.db.count('audit'),
+  // "On this device" counts what the department has (#166: Imaging counts its scanners, not wards).
+  const counted = deviceCounts(dept);
+  const [beds, eventCount, auditCount, ...ownCounts] = await Promise.all([
+    ctx.core.listEntities('bed'), ctx.core.eventCount(), ctx.core.db.count('audit'),
+    ...counted.map(async (c) => (await ctx.core.listEntities(c.type)).filter((e) => !c.place || e.parentId === c.place).length),
   ]);
   const nowIso = () => (typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString());
 
@@ -480,7 +484,7 @@ export async function render(el, ctx) {
     kpiTiles(kpiIds, await kpiContext(ctx.core))) : null;
   const shortcuts = [
     h('h2', { class: 'section', style: !keysFirst ? 'margin-top:0' : null }, 'Your pages'),
-    h('div', { class: 'grid', 'data-test': 'role-shortcuts' }, mine.map(card)),
+    h('div', { class: 'grid', 'data-test': 'role-shortcuts' }, mine.map((m) => card(m, dept))),
   ];
 
   // "Needs you, in flow order" (#183 item 5): the agents' card (issue #52: one tap to where it is
@@ -566,8 +570,7 @@ export async function render(el, ctx) {
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },
-        h('div', { class: 'stat' }, h('b', {}, wards.length), h('span', {}, 'Wards')),
-        h('div', { class: 'stat' }, h('b', {}, beds.length), h('span', {}, 'Beds')),
+        ...counted.map((c, i) => h('div', { class: 'stat' }, h('b', {}, ownCounts[i]), h('span', {}, c.label))),
         h('div', { class: 'stat' }, h('b', {}, eventCount), h('span', {}, 'Events logged')),
         h('div', { class: 'stat' }, h('b', {}, auditCount), h('span', {}, 'Audit entries'))),
       beds.length ? null : h('div', { class: 'card notice section' },
