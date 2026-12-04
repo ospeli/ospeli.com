@@ -339,15 +339,17 @@ export async function render(el, ctx) {
   // The roles that work the queue (the technician, and the operations manager who oversees it and
   // may assign) see it first; a label link, even an unknown one, opens on the form (issue #112).
   const queueFirst = ['estates-tech', 'ops-manager'].includes(ctx.role) && !deepAsset && !unknownLabel;
+  const controls = h('div', { class: 'wo-controls' }, sortRow, filterRow);
   const rules = h('p', { class: 'meta', 'data-test': 'queue-rules' }, 'Grouped by priority, the most late first. "Late" is time past the target. Targets: urgent 4 h, high 24 h, routine 72 h (examples; set locally). A repeat fault is the same fault on the same asset that came back within 30 days of being closed as Fixed. Not counted: "No fault found", a different fault, and a second report of a fault that is still open.');
   // data-role lets a test (and a browser agent) see which role this queue was drawn for.
   const queue = h('section', { class: 'section wo-queue', 'aria-labelledby': 'queue-h', 'data-test': 'wo-queue', 'data-role': ctx.role },
     h('h2', { id: 'queue-h' }, 'Work-order queue'),
-    counts,
-    doNext ? card : rules,
-    h('div', { class: 'wo-controls' }, sortRow, filterRow),
-    list,
-    doNext ? rules : null);
+    // On a phone the dock floats over the foot of the first screen, so the sort and filter rows must
+    // not end there half covered (ospeli/ospeli#256). The technician's card, the counts and the
+    // rules fill the first screen and the rows come under it; for the other roles the rows come
+    // straight under the heading, on the first screen, with the counts and the rules after them.
+    doNext ? [counts, card, rules, controls] : [controls, counts, rules],
+    list);
   const reportSection = canReport ? h('section', { class: 'section' }, form)
     : h('p', { class: 'meta' }, `${roleById(ctx.role).name} can see the queue but not report faults here.`);
   el.append(h('div', { class: `eng${doNext ? ' eng-next' : ''}` },
