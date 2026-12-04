@@ -65,6 +65,7 @@ BEHAVIOUR = {
     "runs and is audited as an agent read": "Read",
     "recorded as a proposal for a person to accept or decline; nothing changes until they do": "Waits for a person",
     "refused: people only": "People only",
+    "refused: people only: a person who was there records this": "People only",
 }
 
 
