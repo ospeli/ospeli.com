@@ -5022,6 +5022,10 @@
                           "name": {
                             "type": "string"
                           },
+                          "after": {
+                            "type": "string",
+                            "description": "Set when the step is only a call, message or form with no visit step after it: the wait is named after this step (the one before it), never by the call itself."
+                          },
                           "waitSec": {
                             "type": "integer",
                             "description": "The wait before the step. Where info is set it holds the whole wait: ownWaitSec plus the information-only steps inside it and the waits before them."

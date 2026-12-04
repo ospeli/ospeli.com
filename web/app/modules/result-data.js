@@ -3,7 +3,7 @@
 // number; it lays the records out by step, walk by walk, for the table, the bars, the CSV and the
 // plain-text summary. Steps and roles only: no person is named, timed or ranked.
 import { minWords, atLeastWords, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait, shareOfShown, shareShort, notedWords } from './result-words.js';
-import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait } from '../core/walk.js';
+import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName } from '../core/walk.js';
 
 // A time on one walk's result (#218): under a minute in seconds ("21 s"), the unit the walk screen
 // uses, otherwise whole minutes ("27 min", "1 h 49 min"). The same rule as the time a step stood
@@ -172,11 +172,11 @@ export function walksLongest(list, records, rg, only = null) {
       && !momentOf(s, s.p, list.find((x) => x.id === s.stepId)).clockStart);
     const max = Math.max(0, ...open.map(waitBeforeOf));
     const longest = inSet[k] && max >= MIN_LONGEST_WAIT_SEC ? open.filter((s) => waitBeforeOf(s) === max).map((s) => ({ key: s.stepId || `off:${s.name}`, name: s.stepId ? nameOf(s.stepId) : s.name,
-      waitSec: max, before: true, ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(s.notedInWait ? { noted: s.notedInWait } : {}), ...(s.infoInWait ? { info: s.infoInWait, infoSec: s.infoSec, ownWaitSec: s.ownWaitSec } : {}), ...(waitReasonText(s.waitReason) ? { reason: waitReasonText(s.waitReason) } : {}) })) : [];
+      ...afterName(s, nameOf), waitSec: max, before: true, ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(s.notedInWait ? { noted: s.notedInWait } : {}), ...(s.infoInWait ? { info: s.infoInWait, infoSec: s.infoSec, ownWaitSec: s.ownWaitSec } : {}), ...(waitReasonText(s.waitReason) ? { reason: waitReasonText(s.waitReason) } : {}) })) : [];
     return { n: k + 1, usable: inSet[k], longest };
   });
   const tally = new Map();
-  for (const w of walks) for (const l of w.longest) { const t = tally.get(l.key) || { stepId: l.key.startsWith('off:') ? null : l.key, name: l.name, walks: [] }; t.walks.push(w.n); tally.set(l.key, t); }
+  for (const w of walks) for (const l of w.longest) { const t = tally.get(l.key) || { stepId: l.key.startsWith('off:') ? null : l.key, name: l.name, ...(l.after ? { after: l.after } : {}), walks: [] }; t.walks.push(w.n); tally.set(l.key, t); }
   const longest = [...tally.values()].sort((a, b) => b.walks.length - a.walks.length);
   const steps = list.map((st) => ({ stepId: st.id, happened: records.filter((r, k) => inSet[k] && r.steps.some((s) => s.stepId === st.id)).length }));
   const used = inSet.filter(Boolean).length;
@@ -215,7 +215,7 @@ export function changeHeadline({ list, records, rg, afterWalk }) {
   if (!lwB) before = `Before the change, no wait was ${MIN_LONGEST_WAIT_SEC} seconds or more (${sides}).`;
   else if (loB.longest.length === 1) {
     const l = loB.longest[0];
-    before = `Before the change, the longest wait was ${longestTimeOf(loB, l)} before “${l.name}” (${l.walks.length < bk.length ? `on ${l.walks.length} of ${sides}` : sides}).`;
+    before = `Before the change, the longest wait was ${longestTimeOf(loB, l)} ${l.after ? `after “${l.after}”` : `before “${l.name}”`} (${l.walks.length < bk.length ? `on ${l.walks.length} of ${sides}` : sides}).`;
   } else before = lwB.lead.startsWith('Longest wait moved') ? `Before the change, the longest wait moved: ${lwB.text}.` : `Before the change, the longest wait was ${lwB.text}.`;
   if (!lw) return { lead: '', text: `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on the ${ak.length === 1 ? 'walk' : 'walks'} after the change.`, none: true, before, same: null, reason: null };
   const top = lo.longest[0];
