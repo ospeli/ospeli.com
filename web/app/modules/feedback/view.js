@@ -37,15 +37,16 @@ const svg = (tag, attrs = {}, ...kids) => {
   el.append(...kids);
   return el;
 };
-const FACE_FILL = ['', '#E0583E', '#EE9B00', '#F6F1E7', '#94D2BD', '#0A9396'];
+// Paint comes from the module's style sheet (the shell's colour variables): .fbf-bg-<n> is the face,
+// .fbf-ink the eyes and mouth.
 const MOUTH = ['', 'M15 35 Q24 25 33 35', 'M16 33 Q24 28.5 32 33', 'M16 32 H32', 'M16 29.5 Q24 36 32 29.5', 'M14 28 Q24 41 34 28 Z'];
 function faceSvg(n) {
-  const line = { fill: 'none', stroke: '#0B2F4E', 'stroke-width': 3.2, 'stroke-linecap': 'round' };
-  return svg('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true', focusable: 'false' },
-    svg('circle', { cx: 24, cy: 24, r: 22, fill: FACE_FILL[n], stroke: '#0B2F4E', 'stroke-width': n === 3 ? 2 : 0 }),
+  const line = { class: 'fbf-line', fill: 'none', 'stroke-width': 3.2, 'stroke-linecap': 'round' };
+  return svg('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true', focusable: 'false', class: 'fbf' },
+    svg('circle', { cx: 24, cy: 24, r: 22, class: `fbf-bg fbf-bg-${n}`, 'stroke-width': n === 3 ? 2 : 0 }),
     n === 1 ? svg('path', { d: 'M13 15 L20 17.5 M35 15 L28 17.5', ...line, 'stroke-width': 2.6 }) : '',
-    svg('circle', { cx: 17, cy: 21, r: 2.8, fill: '#0B2F4E' }), svg('circle', { cx: 31, cy: 21, r: 2.8, fill: '#0B2F4E' }),
-    svg('path', n === 5 ? { d: MOUTH[n], fill: '#0B2F4E', stroke: '#0B2F4E', 'stroke-width': 2, 'stroke-linejoin': 'round' } : { d: MOUTH[n], ...line }));
+    svg('circle', { cx: 17, cy: 21, r: 2.8, class: 'fbf-ink' }), svg('circle', { cx: 31, cy: 21, r: 2.8, class: 'fbf-ink' }),
+    svg('path', n === 5 ? { d: MOUTH[n], class: 'fbf-ink fbf-line', 'stroke-width': 2, 'stroke-linejoin': 'round' } : { d: MOUTH[n], ...line }));
 }
 
 export async function render(el, ctx) {
@@ -339,8 +340,8 @@ function feedbackCard(ctx, opt, serviceOf) {
       : h('button', { class: 'linkish fbc-staff', type: 'button', 'data-test': 'card-exit', onclick: () => { s.leaving = true; s.holdNote = ''; draw(); } }, 'Staff: back to the staff screen');
     if (s.sent) {
       setKids(dlg, h('div', { class: 'fbc-in fbc-thanks', 'data-test': 'card-thanks' },
-        svg('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true', class: 'fbc-tick' }, svg('circle', { cx: 32, cy: 32, r: 30, fill: '#0A9396' }),
-          svg('path', { d: 'M19 33 L28 42 L46 23', fill: 'none', stroke: '#FFFFFF', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })),
+        svg('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true', class: 'fbc-tick' }, svg('circle', { cx: 32, cy: 32, r: 30, class: 'fbc-tick-bg' }),
+          svg('path', { d: 'M19 33 L28 42 L46 23', class: 'fbc-tick-mark', fill: 'none', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })),
         h('h2', { id: 'fbc-h', tabindex: '-1' }, 'Thank you'),
         h('p', {}, 'We have your card. Cards are read by the team.'),
         h('p', {}, 'If you would like a reply, please ask at the desk.'),
@@ -663,14 +664,14 @@ async function themesScreen(box, ctx, { opt, base }) {
         h('ul', { class: 'fb-faces-bars', 'data-test': 'ratings' }, opt.faces.map((f, i) => h('li', {}, faceSvg(f.rating), h('span', { class: 'fb-fname' }, f.name),
           h('span', { class: 'fb-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.round((100 * t.ratings[i]) / maxR)}%` })), h('b', {}, t.ratings[i]))))),
       h('section', { class: 'section', 'aria-labelledby': 'fb-th-h' }, h('h2', { id: 'fb-th-h' }, 'By theme'),
-        themeRows.length || t.themeNotGiven.cards ? h('div', { class: 'table-wrap' }, h('table', { 'data-test': 'by-theme' },
+        themeRows.length || t.themeNotGiven.cards ? h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'fb-th-h' }, h('table', { 'data-test': 'by-theme' },
           h('thead', {}, h('tr', {}, ['Theme', 'Complaints', 'Concerns', 'Compliments', 'Cards (very poor or poor)', 'Actions agreed', 'Actions closed'].map((c) => h('th', { scope: 'col' }, c)))),
           h('tbody', {}, themeRows.map((r) => h('tr', { 'data-theme': r.theme }, h('th', { scope: 'row' }, r.themeName.replace(/ \(.*\)$/, '')), num(r.complaints), num(r.concerns), num(r.compliments),
             h('td', { class: 'fb-n' }, r.cards ? `${r.cards} (${r.cardsPoor})` : '·'), num(r.actionsAgreed), num(r.actionsClosed))),
           t.themeNotGiven.cards ? h('tr', {}, h('th', { scope: 'row' }, 'Card, no theme picked'), num(0), num(0), num(0), h('td', { class: 'fb-n' }, `${t.themeNotGiven.cards} (${t.themeNotGiven.cardsPoor})`), num(0), num(0)) : null)))
           : h('p', { class: 'fb-none' }, 'No feedback in this period.')),
       t.byService?.length ? h('section', { class: 'section', 'aria-labelledby': 'fb-sv-h' }, h('h2', { id: 'fb-sv-h' }, 'By service'),
-        h('div', { class: 'table-wrap' }, h('table', { 'data-test': 'by-service' },
+        h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'fb-sv-h' }, h('table', { 'data-test': 'by-service' },
           h('thead', {}, h('tr', {}, ['Service', 'Complaints', 'Concerns', 'Compliments', 'Cards', 'Good or very good'].map((c) => h('th', { scope: 'col' }, c)))),
           h('tbody', {}, t.byService.map((r) => h('tr', { 'data-service': r.serviceId }, h('th', { scope: 'row' }, r.serviceName), num(r.complaints), num(r.concerns), num(r.compliments), num(r.cards),
             h('td', { class: 'fb-n' }, r.cards ? `${r.cardsGood} of ${r.cards}` : '·'))))))) : null,
