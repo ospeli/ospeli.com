@@ -339,6 +339,45 @@ test('the unit clerk taps "Save: collected" twice on the same spot: one collecti
   await context.close();
 });
 
+test('#234: after a collection Undo the row reads "Not collected" at once and never "Collected, on the way"', async () => {
+  for (const width of [360, 390, 1280]) {
+    const { context, page, errors } = await openPage(env, { width, height: 844, touch: true, clock: CLOCK, path: '' });
+    await openHome(page, 'unit-clerk');
+    await page.selectOption('[data-test="ward"]', 'ward-a2');
+    await page.waitForSelector('[data-test="new-request"]');
+    await cmd(page, 'ospeli_diagnostics_request_record', { sourceId: 'ward-a2', testGroup: 'urine', urgency: 'routine', again: true }, 'unit-clerk');
+    await page.waitForSelector('[data-test="request-row"][data-state="requested"] [data-test="collect"]');
+    const row = page.locator('[data-test="request-row"][data-state="requested"]').first();
+    const id = await row.getAttribute('data-request');
+    await row.locator('[data-test="collect"]').click();
+    await page.locator('[data-test="collect-ago"] [data-value="0"]').click();
+    await page.locator('[data-test="collect-save"]').click();
+    const pinned = page.locator(`[data-test="pinned-row"][data-request="${id}"]`);
+    await pinned.locator('[data-test="collect-undo"]').waitFor();
+    // Every text the row shows from the Undo tap on is written down, frame by frame and on every change.
+    await page.evaluate((rid) => {
+      window.__seen = [];
+      const look = () => { const li = document.querySelector(`.dx [data-request="${rid}"]`); window.__seen.push(li ? li.textContent : '(gone)'); };
+      new MutationObserver(look).observe(document.querySelector('.dx'), { subtree: true, childList: true, characterData: true, attributes: true });
+      const frame = () => { look(); if (window.__seen.length < 5000) requestAnimationFrame(frame); };
+      document.addEventListener('click', (e) => { if (e.target.closest?.('[data-test="collect-undo"]')) { window.__seen = []; requestAnimationFrame(frame); } }, true);
+    }, id);
+    await pinned.locator('[data-test="collect-undo"]').click();
+    // Same frame as the tap: no wait beyond the click's own promise.
+    const now = await page.evaluate((rid) => document.querySelector(`.dx [data-request="${rid}"]`)?.textContent || '(gone)', id);
+    assert.match(now, /Not collected/, `${width} px: the row reads Not collected straight after Undo (saw "${now}")`);
+    await waitSaved(page, /Undone: .* is not collected/);
+    await page.waitForSelector(`[data-test="request-row"][data-request="${id}"][data-state="requested"]`);
+    await page.waitForTimeout(1200);
+    const seen = await page.evaluate(() => window.__seen);
+    assert.ok(seen.length > 0);
+    assert.deepEqual(seen.filter((t) => /Collected, on the way|Collected \d\d:\d\d/.test(t)), [], `${width} px: never "Collected" after Undo`);
+    assert.equal(await page.evaluate(async (rid) => (await window.ospeli.core.events({ subject: rid })).at(-1).type, id), 'diagnostics.collection-undone');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 test('the laboratory scientist undoes a "Result released" tapped by mistake', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/diagnostics' });
   await asRole(page, 'lab-scientist');
