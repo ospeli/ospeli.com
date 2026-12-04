@@ -1,7 +1,7 @@
 // The Ospeli core: hospital model, event log (no update or delete command), audit log with chained check codes,
 // JSON export and import. Modules are thin views over this object.
 
-import { MemoryAdapter } from './db.js';
+import { MemoryAdapter, sameRecord, deepFreeze } from './db.js';
 import { ENTITY_TYPES, validateEntity, validateEvent, roleById } from './model.js';
 import { makeEntry, verifyChain } from './audit.js';
 import { isIsoTime } from './schema.js';
@@ -9,6 +9,11 @@ import { upgradeExport } from './migrate.js';
 import { personalDetailIn, personNameIn, thingNameReadsAsPerson } from './processmap.js';
 
 export const EXPORT_FORMAT = 'ospeli-export';
+// A log of at least this many events opens in two steps (Core.openRecent): its last RECENT_DAYS
+// first, the rest after the first screen is drawn. A smaller log is read whole at once, as before.
+export const RECENT_DAYS = 7;
+export const RECENT_MIN_EVENTS = 50000;
+const RECENT_PACK = 'recent-pack';
 
 // Rule 1: this build holds synthetic data only. Keys that look like they carry a person's
 // identity are refused on import, wherever they appear (issue #5). An entity's own `name`
@@ -112,6 +117,9 @@ export class Core {
       if (msg?.data?.kind === 'replacing') { this._hold(); return; }
       this._release?.();
       await this._serial(() => this._loadTails());
+      // Still answering from the recent part: read it again, so another tab's change shows here too.
+      const r = this._recent;
+      if (r) { const list = await this.db.eventsSince(r.since); if (this._recent === r) r.list = list; }
       this._emitLocal('events', { from: 'another tab' });
     };
   }
@@ -127,6 +135,8 @@ export class Core {
   // Replace the three stores and put the meta records in one storage write, telling other tabs
   // before it starts and after it ends (whether it worked or not). Then read the tails again.
   async _replace(sets, meta) {
+    this._endRecent(); // the log is being replaced: its recent part no longer describes it
+    meta = [...meta, { id: RECENT_PACK, value: null }];
     this._post('replacing');
     try { await this.db.replaceAll(sets, meta); } catch (err) { this._post('replace-failed'); throw err; }
     await this._loadTails();
@@ -270,6 +280,7 @@ export class Core {
 
   appendEvent(ev) {
     return this._serial(async () => {
+      if (this._recent) await this.loadHistory(); // never written on part of the history
       const [rec] = await this._appendLog('events', 'lastEvent',
         async (tail) => [this._eventRecord(ev, tail ? tail.seq : 0)]);
       this._emit('event', rec);
@@ -279,6 +290,7 @@ export class Core {
 
   appendEvents(list, actorRole, note = 'bulk events') {
     return this._serial(async () => {
+      if (this._recent) await this.loadHistory(); // never written on part of the history
       checkActor(actorRole);
       const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
         let seq = tail ? tail.seq : 0;
@@ -295,6 +307,7 @@ export class Core {
   // or throws to refuse. If another tab writes in between, it runs again on the fresh log.
   appendChecked(build) {
     return this._serial(async () => {
+      if (this._recent) await this.loadHistory(); // never written on part of the history
       const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
         const fresh = await this.db.getAll('events');
         const list = await build(fresh);
@@ -306,8 +319,67 @@ export class Core {
     });
   }
 
-  async events({ type, subject, since, until } = {}) {
+  // ---- first open on a cheap phone (swarm 4 Dec) ----
+  // Reading a long event log out of the browser's storage, and working out every page from all of
+  // it, takes most of a minute on a cheap phone with 90 days of records. So a big log is opened in
+  // two steps: openRecent() reads only its last `days`, and the first screen is drawn from them;
+  // loadHistory(), after the first screen is drawn, reads the whole log, and from then on every
+  // answer comes from all of it (the shell draws the page again). Until then events() answers from
+  // the recent part only, and nothing is written: fullHistory() is what a change waits for
+  // (core/commands.js runCommand), so nothing is ever checked or saved against part of the history.
+  async openRecent({ days = RECENT_DAYS, minEvents = RECENT_MIN_EVENTS } = {}) {
+    if (typeof this.db.eventsSince !== 'function' || this._recent) return false;
+    if ((await this.db.count('events')) < minEvents) return false;
+    const since = new Date(Date.parse(this.now()) - days * 864e5).toISOString();
+    const list = (await this._fromPack(since)) || await this.db.eventsSince(since);
+    let done;
+    this._full = new Promise((resolve) => { done = resolve; });
+    this._recent = { since, days, list, done };
+    return true;
+  }
+  // The recent part of the log is also kept as one piece of text (meta 'recent-pack'), written after
+  // the whole history was read: the browser reads one piece of text many times faster than thousands
+  // of records. It holds the events from its `since` up to event `toSeq`; the events written after
+  // that are read as records. It is used only when it starts early enough and its last event is still
+  // the log's event `toSeq` (an import or a reset replaces the log and drops it, see _replace).
+  async _fromPack(since) {
+    try {
+      const pack = await this.getMeta(RECENT_PACK, null);
+      if (!pack || typeof pack.json !== 'string' || !(pack.since <= since) || typeof this.db.eventsAfter !== 'function') return null;
+      if (!sameRecord(await this.db.get('events', pack.toSeq), pack.last)) return null;
+      const head = JSON.parse(pack.json);
+      const tail = await this.db.eventsAfter(pack.toSeq);
+      return head.filter((e) => e.at >= since).map(deepFreeze).concat(tail.filter((e) => e.at >= since));
+    } catch { return null; }
+  }
+  // Write the pack from the whole log, with a week to spare, so it still serves an open a few days later.
+  async saveRecentPack({ days = RECENT_DAYS, minEvents = RECENT_MIN_EVENTS } = {}) {
+    if (this._recent) return false;
     const all = await this.db.getAll('events');
+    if (all.length < minEvents) { if (await this.getMeta(RECENT_PACK, null)) await this.setMeta(RECENT_PACK, null); return false; }
+    const since = new Date(Date.parse(this.now()) - (days + 7) * 864e5).toISOString();
+    const last = all[all.length - 1];
+    await this.setMeta(RECENT_PACK, { since, toSeq: last.seq, last, json: JSON.stringify(all.filter((e) => e.at >= since)) });
+    return true;
+  }
+  get historyPartial() { return !!this._recent; }
+  fullHistory() { return this._recent ? this._full : Promise.resolve(); }
+  // Read the whole log (it is then kept in memory, core/db.js) and stop answering from the recent part.
+  async loadHistory() {
+    const r = this._recent;
+    if (!r) return false;
+    if (!r.loading) {
+      r.loading = this.db.getAll('events').then(() => {
+        if (this._recent === r) { this._recent = null; r.done(); }
+      }, () => { if (this._recent === r) { this._recent = null; r.done(); } });
+    }
+    await r.loading;
+    return true;
+  }
+  _endRecent() { const r = this._recent; if (r) { this._recent = null; r.done(); } }
+
+  async events({ type, subject, since, until } = {}) {
+    const all = this._recent ? this._recent.list : await this.db.getAll('events');
     const types = type == null ? null : new Set([].concat(type));
     return all.filter((e) => (!types || types.has(e.type))
       && (subject == null || e.subject === subject)

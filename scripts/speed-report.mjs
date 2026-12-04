@@ -24,7 +24,7 @@ const PROFILE = { width: 360, height: 780, cpu: 4, downKbps: 1600, upKbps: 750, 
 
 // A static host compresses text files; the local server does not. With gzip: true the files pass
 // through gzip on the way out, as they do from the public host, so the download is like for like.
-function compressing(inner) {
+export function compressing(inner) {
   return http.createServer((req, res) => {
     http.get({ host: '127.0.0.1', port: inner.address().port, path: req.url }, (up) => {
       const type = String(up.headers['content-type'] || '');

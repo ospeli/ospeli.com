@@ -204,7 +204,8 @@ function notSaved(page, mod, ctx) {
     h('p', { class: 'actions' }, again, ' ', h('a', { class: 'btn btn-ghost', href: '#/home' }, 'Go to Now'))));
 }
 
-async function route(ctx) {
+// keepPlace: the same page drawn again (readOlderHistory): the focus and the scroll stay where they are.
+async function route(ctx, { keepPlace = false } = {}) {
   if (newRelease) { location.reload(); return; }
   const { id, rest } = parseRoute(location.hash);
   const mod = moduleById(id);
@@ -215,6 +216,7 @@ async function route(ctx) {
   }
   if (typeof cleanup === 'function') { try { cleanup(); } catch { /* ignore */ } }
   cleanup = null;
+  ctx.editing = false; // set by a person typing or choosing on this page (readOlderHistory)
   // Render off-screen, then swap in only if no newer navigation started meanwhile, so two
   // quick route changes can never stack two pages in <main>.
   const token = ++routeToken;
@@ -251,6 +253,7 @@ async function route(ctx) {
   document.documentElement.dataset.drawn = String(Number(document.documentElement.dataset.drawn || 0) + 1);
   showWaiting(ctx);
   ctx.ribbon?.refresh();
+  if (keepPlace) return;
   if (ctx.routed) main.focus({ preventScroll: true });
   ctx.routed = true;
   window.scrollTo(0, 0);
@@ -484,6 +487,12 @@ async function boot() {
     }
   }
   mark('site-stored');
+  // A big log that was already on this device opens in two steps: its last 7 days now, the rest
+  // once the first screen is drawn (first open on a cheap phone, swarm 4 Dec; Core.openRecent).
+  if (!unfinished && !emptyStore && await core.openRecent()) {
+    document.documentElement.dataset.history = 'recent';
+    mark('recent-read');
+  }
   await core.setMeta('firstRunDone', true);
   if (adapter.kind === 'indexeddb') await writeMarker(core.now());
   const saved = await core.getMeta('role');
@@ -542,6 +551,7 @@ async function boot() {
   const lostShown = await showDataLost(core, { then: () => { if (!ctx.department) openDepartments(ctx); } });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
+  main.addEventListener('input', () => { ctx.editing = true; });
   mark('shell-drawn');
   await route(ctx);
   document.documentElement.dataset.ready = 'true';
@@ -554,6 +564,36 @@ async function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });
   }
+  if (core.historyPartial) readOlderHistory(ctx);
+}
+
+// The rest of a big log is read once the first screen is drawn and the browser has a quiet moment.
+// Then the page on screen is drawn again from the whole history, so every number on it is the same
+// as if all of it had been read first. A page a person has started typing on, or with a dialog
+// open, is not drawn again under their hands: it is drawn again from the whole history at the next
+// change of page, and its own redraws (modules/ui.js redrawOnChange) are told the events changed.
+function readOlderHistory(ctx) {
+  const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200));
+  // Said in the top bar while it lasts, so a number that changes when it ends is not a surprise.
+  const note = document.createElement('p');
+  note.className = 'site-bar history-note';
+  note.setAttribute('role', 'status');
+  note.dataset.test = 'history-note';
+  note.textContent = 'Showing the last 7 days. Reading older records on this device; the numbers may change when that is done.';
+  $('.topbar').append(note);
+  document.documentElement.style.setProperty('--top', `${$('.topbar').offsetHeight}px`);
+  idle(async () => {
+    await ctx.core.loadHistory();
+    mark('history-read');
+    if (ctx.editing || document.querySelector('dialog[open]')) ctx.core._emitLocal('events', { from: 'history' });
+    else await route(ctx, { keepPlace: true });
+    document.documentElement.dataset.history = 'full'; // the page on screen is drawn from the whole history
+    note.remove();
+    if (!document.querySelector('.topbar .site-bar')) document.documentElement.style.removeProperty('--top');
+    mark('history-drawn');
+    // Kept for the next open: the recent part as one piece of text (Core.saveRecentPack).
+    idle(() => { ctx.core.saveRecentPack().catch(() => { /* the next open reads the records instead */ }); });
+  });
 }
 
 boot().catch((err) => {

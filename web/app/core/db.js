@@ -128,6 +128,8 @@ export class MemoryAdapter {
     for (const s of Object.keys(sets)) this.data[s] = staged[s];
     for (const [k, v] of staged.meta) this.data.meta.set(k, v);
   }
+  async eventsSince(since) { return (await this.getAll('events')).filter((e) => e.at >= since); }
+  async eventsAfter(seq) { return (await this.getAll('events')).filter((e) => e.seq > seq); }
   async close() {}
 }
 
@@ -267,6 +269,29 @@ export class IDBAdapter {
   async last(store) {
     const r = await req(this._tx(store, 'readonly').openCursor(null, 'prev'));
     return r ? r.value : null;
+  }
+  // The events from `since` (a time stamp) on, read without reading the older ones (first open on a
+  // cheap phone, swarm 4 Dec): reading a 90-day log takes many seconds, its last 7 days a tenth of it.
+  // The log is written in time order, so the first event at or after `since` is found by halving the
+  // range of event numbers, and every event from that number on is read in one go (an event written
+  // later with an earlier time comes along with them). From the kept answer when it is current.
+  async eventsSince(since) {
+    const kept = this._kept.get('events');
+    if (kept && kept.rev === (await this.get('meta', revId('events')))?.value) return kept.records.filter((e) => e.at >= since);
+    const last = await this.last('events');
+    if (!last) return [];
+    let lo = 1; let hi = last.seq;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const rec = await this.get('events', mid);
+      if (!rec || rec.at < since) lo = mid + 1; else hi = mid;
+    }
+    const out = await req(this._tx('events', 'readonly').getAll(IDBKeyRange.lowerBound(lo)));
+    return out.filter((e) => e.at >= since).map(deepFreeze);
+  }
+  // The events numbered after `seq`, without reading the ones before.
+  async eventsAfter(seq) {
+    return (await req(this._tx('events', 'readonly').getAll(IDBKeyRange.lowerBound(seq, true)))).map(deepFreeze);
   }
   async clear(store) {
     if (!KEPT_STORES.includes(store)) { await req(this._tx(store, 'readwrite').clear()); return; }

@@ -2314,6 +2314,10 @@ function oneAtATime(core, fn) {
   return run;
 }
 export async function runCommand(core, name, input = {}, actor, opts = {}) {
+  // A big log opens in two steps (Core.openRecent). Until the whole history is read, only a person's
+  // reads answer (from the recent part, for the first screen); a change, and anything an agent asks,
+  // waits for the whole history, so it is never checked or saved against part of it.
+  if (core.historyPartial && (actor?.type === 'agent' || commandByName(name)?.kind !== 'read')) await core.loadHistory();
   if (actor?.type !== 'agent') return runChecked(core, name, input, actor, opts);
   const checked = () => runChecked(core, name, input, actor, opts);
   try {
