@@ -1296,3 +1296,10 @@ div.walk-rowbtn.is-own { cursor: default; }
   .walk-bar > .walk-extra .walk-sheet-foot { position: static; }
   .walk-bar:has(#wk-xname:focus) .walk-side { display: none; }
 }
+
+/* The shared visit words (core/visit-words.js): a short list of two terms. On a walk's Result they
+   sit in "How to read this"; the one printed page keeps the walk's own caveats and leaves them out. */
+.visit-words dl { margin: .25rem 0 0; }
+.visit-words dt { font-weight: 700; }
+.visit-words dd { margin: 0 0 .5rem; }
+@media print { .read-this .visit-words { display: none; } }

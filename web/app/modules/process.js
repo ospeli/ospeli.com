@@ -288,7 +288,8 @@ export async function render(el, ctx) {
     const anyPartly = (sp) => sp && (sp.partly || sp.maxAtLeast);
     const readThis = (items) => h('details', { class: 'read-this', 'data-test': 'read-this' },
       h('summary', {}, 'How to read this'),
-      h('ul', {}, items.filter(Boolean).map((x) => (typeof x === 'string' ? h('li', {}, x) : x))));
+      h('ul', {}, items.filter(Boolean).map((x) => (typeof x === 'string' ? h('li', {}, x) : x))),
+      visitWordsBlock(h));
     // Steps after the visit are timed, on their own clock: the note says so where the map has one (Domain lead, 28 Nov).
     const lastWords = (m.today?.steps || []).some((x) => x.afterVisit) ? 'Steps after the visit are timed apart and are not in the totals. Nothing after them is recorded.' : 'Time after the last step is not recorded.';
     const walkNoteText = rangeView
@@ -515,7 +516,6 @@ export async function render(el, ctx) {
         actionsRow({ ctx, model, list: m.today.steps, records: records || [], department: dept, again: multi ? againBtn : null, text: summary }),
         !records ? h('p', { class: 'card meta', 'data-test': 'result-table' }, 'The walks\' step times could not be read on this device.')
           : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model)),
-        visitWordsBlock(h),
         h('p', { class: 'print-only print-foot', 'data-test': 'print-foot' }, `${synthetic ? 'Synthetic demo data · no real patients or sites · ' : ''}Printed `, h('span', { class: 'print-date' }, new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })))].filter(Boolean));
       body.replaceChildren(head, panel);
       return;

@@ -10,6 +10,7 @@ export const VISIT_WORDS = [
 export const VISIT_WORDS_TITLE = 'Visit times, in the same words on every page';
 
 // The block both pages show, built with the page's own h() (modules/ui.js), so this file stays plain data.
-export const visitWordsBlock = (h) => h('details', { class: 'card visit-words', 'data-test': 'visit-words' },
-  h('summary', {}, h('b', {}, VISIT_WORDS_TITLE)),
+// On a walk's Result it sits inside "How to read this", with every other definition; on Clinics, under the measures.
+export const visitWordsBlock = (h, { card = false } = {}) => h('div', { class: `visit-words${card ? ' card' : ''}`, 'data-test': 'visit-words' },
+  h('p', {}, h('b', {}, VISIT_WORDS_TITLE)),
   h('dl', {}, VISIT_WORDS.flatMap((w) => [h('dt', { 'data-word': w.id }, w.label), h('dd', {}, w.means)])));

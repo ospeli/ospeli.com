@@ -659,7 +659,7 @@ function summaryScreen(ctx) {
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       guideCard(ctx, data.guide, act),
       kpiSection(data),
-      visitWordsBlock(h),
+      visitWordsBlock(h, { card: true }),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
   }
   return { el: box, load, draw };
