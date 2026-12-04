@@ -56,7 +56,19 @@ export async function renderWalk(box, ctx, againOf = null) {
   const refocus = (key) => { if (key) (box.querySelector(key) || box.querySelector('[data-test="walk-main"]'))?.focus({ preventScroll: true }); };
 
   const nowMs = () => Date.now() - offset;
-  const secsSince = (iso) => Math.max(0, (nowMs() - Date.parse(iso)) / 1000);
+  // While the finish question or "Check the names" is open the clock stands at the Finish tap (#181 point 3).
+  const secsSince = (iso) => Math.max(0, ((ui.finishAt || nowMs()) - Date.parse(iso)) / 1000);
+  // The Finish tap is kept on this phone until the walk is finished or the person keeps walking, so a
+  // reload (a phone that locked) brings back the same question, never the walk running on (#181 point 3).
+  const FINISH_KEY = 'ospeli-walk-finish';
+  const keptFinish = { get() { try { return JSON.parse(localStorage.getItem(FINISH_KEY) || 'null'); } catch { return null; } },
+    set(v) { try { if (v) localStorage.setItem(FINISH_KEY, JSON.stringify(v)); else localStorage.removeItem(FINISH_KEY); } catch { /* blocked: a reload shows the walk, as before */ } } };
+  function syncFinish() {
+    const w = data?.walk;
+    const asking = !!w && w.status === 'walking' && (ui.confirm || ui.check);
+    if (!asking) { if (ui.finishAt) { ui.finishAt = null; keptFinish.set(null); } return; }
+    if (!ui.finishAt) { ui.finishAt = nowMs(); keptFinish.set({ walk: w.id, at: ui.finishAt, kind: ui.check ? 'check' : 'confirm' }); }
+  }
   // The big timer: the present wait or step without any time not seen; while paused, the pause itself.
   // Before the first step tap nothing is timed: the visit's clock starts at that tap (#199).
   const shown = (w) => (w.state === 'paused' ? secsSince(w.since) : w.ready ? 0 : Math.max(0, secsSince(w.presentSince || w.since) - (w.sinceNotSeenSec || 0) - (w.sinceStoodSec || 0)));
@@ -483,6 +495,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     // A row of chips slid sideways stays where the person left it.
     const slid = Object.fromEntries([...box.querySelectorAll('.walk-chips.is-row')].map((r) => [r.dataset.test, r.scrollLeft]));
     paint();
+    syncFinish();
     for (const r of box.querySelectorAll('.walk-chips.is-row')) if (slid[r.dataset.test] && !r.querySelector('[aria-pressed="true"]')) r.scrollLeft = slid[r.dataset.test];
     // The pinned bar covers the bottom of the page: the page keeps that much room under the walk.
     const bar = box.querySelector('.walk-bar');
@@ -796,6 +809,16 @@ export async function renderWalk(box, ctx, againOf = null) {
   // A step that ended with no name yet (a reload in the middle): offer the sheet again.
   const w0 = data.walk;
   if (w0 && w0.steps.length && !w0.steps[w0.steps.length - 1].named && w0.state === 'waiting') openSheet(w0);
+  // Finish was tapped before a reload: the same question comes back, the clock standing at that tap,
+  // unless the walk moved on since (a tap from the ribbon or another tab).
+  const fin = keptFinish.get();
+  if (fin && w0?.status === 'walking' && fin.walk === w0.id && w0.state === 'waiting' && w0.steps.length && !(Date.parse(w0.presentSince || w0.since) > fin.at)) {
+    if (ui.sheet === true) resetSheet();
+    ui.finishAt = fin.at; if (fin.kind === 'check' && !w0.repeat) ui.check = true; else ui.confirm = true;
+  } else if (fin) keptFinish.set(null);
+  // Coming back to the walk (from another page, or after a reload): the last tap can still be taken
+  // back, for as long as after a tap (#181 point 3).
+  if (w0?.status === 'walking' && w0.state !== 'paused') showUndo();
   draw();
   timer = setInterval(tick, 500);
   return () => {
