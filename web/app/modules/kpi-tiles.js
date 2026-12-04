@@ -48,7 +48,7 @@ export async function exampleDataNotice(core) {
 }
 
 function definitionDialog(kpi, res, kctx) {
-  const pointInTime = ['occupancy', 'open-work-orders', 'overdue-work-orders'].includes(kpi.id);
+  const pointInTime = ['occupancy', 'open-work-orders', 'overdue-work-orders', 'late-responses'].includes(kpi.id);
   const row = (label, text) => h('div', { class: 'def-row' }, h('dt', {}, label), h('dd', {}, text));
   const close = h('button', { class: 'btn btn-ghost', type: 'button', 'data-close': '' }, 'Close');
   const dlg = h('dialog', { class: 'kpi-dialog', 'aria-labelledby': `kpi-${kpi.id}-title` },

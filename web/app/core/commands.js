@@ -936,7 +936,7 @@ COMMAND_LIST.push(
     kind: 'write', roles: ['ward-nurse', 'bed-manager', 'ae-nic', 'estates-tech', 'ops-manager', 'facilities-assistant', 'facilities-manager', 'driver', 'fleet-supervisor'], approval: true,
     input: { type: 'object', additionalProperties: false, required: ['assetId', 'fault', 'priority'], properties: {
       assetId: { ...ID, description: 'The asset\'s id, for example asset-a1-sink-1. ospeli_assets_list gives the assets with their ids and the faults each can have.' }, fault: { type: 'string', enum: ALL_FAULTS, description: 'Pick from the asset\'s faults (ospeli_assets_list). No free text, so no personal details.' },
-      priority: { type: 'string', enum: Object.keys(PRIORITIES), description: `How soon it must be answered: ${Object.keys(PRIORITIES).join(', ')}. Each has its own response time (ospeli_kpi_list, late work orders).` } } },
+      priority: { type: 'string', enum: Object.keys(PRIORITIES), description: `How soon it must be answered: ${Object.keys(PRIORITIES).join(', ')}. Each has its own response target (until someone starts the job) and fix target (until it is closed); ospeli_kpi_list: late responses, late work orders.` } } },
     output: WO_WRITE_OUTPUT,
     wardOf: (core, input) => wardOfAsset(core, input.assetId),
     // The checks a person's report passes, before an agent's proposal is queued or a dry run answers.

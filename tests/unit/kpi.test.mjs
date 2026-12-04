@@ -28,7 +28,7 @@ const opts = { since: '2026-11-01T00:00:00.000Z', until: '2026-11-05T20:00:00.00
 const val = (id, o = opts, events = E) => computeKpi(id, events, o).value;
 
 test('every KPI has a full definition', () => {
-  assert.equal(KPIS.length, 8); // issue #32: patient-hours waiting for a bed added
+  assert.equal(KPIS.length, 9); // issue #32: patient-hours waiting for a bed added; #33: late responses (work orders)
   for (const k of KPIS) {
     for (const f of ['id', 'name', 'unit', 'numerator', 'denominator', 'exclusions', 'source', 'owner', 'targetText']) {
       assert.ok(k[f], `${k.id} is missing ${f}`);

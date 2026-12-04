@@ -1785,6 +1785,7 @@
               "bed-turnaround",
               "open-work-orders",
               "overdue-work-orders",
+              "late-responses",
               "discharge-timing"
             ],
             "description": "The KPI id, for example occupancy. ospeli_kpi_list gives every id with its name and definition."
@@ -3860,7 +3861,7 @@
               "high",
               "routine"
             ],
-            "description": "How soon it must be answered: urgent, high, routine. Each has its own response time (ospeli_kpi_list, late work orders)."
+            "description": "How soon it must be answered: urgent, high, routine. Each has its own response target (until someone starts the job) and fix target (until it is closed); ospeli_kpi_list: late responses, late work orders."
           }
         }
       },

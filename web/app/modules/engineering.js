@@ -326,7 +326,7 @@ export async function render(el, ctx) {
   }
 
   async function renderKpis() {
-    kpiBox.replaceChildren(kpiTiles(['open-work-orders', 'overdue-work-orders'], await kpiContext(core)));
+    kpiBox.replaceChildren(kpiTiles(['open-work-orders', 'late-responses', 'overdue-work-orders'], await kpiContext(core)));
   }
 
   const props = proposalsCard(ctx, {

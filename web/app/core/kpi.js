@@ -9,6 +9,10 @@ const MIN = 60e3;
 // job being closed (rectification), not to someone attending (response). Example values, set locally
 // (issue #33).
 export const WORK_ORDER_SLA_HOURS = { urgent: 4, high: 24, routine: 72 };
+// Response targets (issue #33, second pass): the clock runs from the fault report until someone starts
+// the job (workorder.started). Assigning a job to a team is not attending it. Ospeli's own example
+// setting, not a standard; set locally.
+export const WORK_ORDER_RESPONSE_HOURS = { urgent: 1, high: 4, routine: 24 };
 
 export const KPIS = [
   {
@@ -65,7 +69,16 @@ export const KPIS = [
     numerator: 'Open work orders past their fix target: urgent 4 h, high 24 h, routine 72 h, counted from the fault report until the job is closed. This is a fix (rectification) clock, not a response clock: someone attending does not stop it.',
     denominator: 'None (a count).',
     exclusions: 'Completed work orders.',
-    source: 'No published standard; Ospeli definition. Fix targets are examples, set locally. A separate response target (time until someone attends) is not measured yet.',
+    source: 'No published standard; Ospeli definition. The fix targets are Ospeli\'s own example setting, not a standard; set them locally. The response target (time until someone starts the job) is measured apart, in Late responses (work orders).',
+    owner: 'estates-tech', target: 0, targetText: 'None late',
+  },
+  {
+    // Issue #33: the response clock, kept apart from the fix clock above.
+    id: 'late-responses', name: 'Late responses (work orders)', unit: 'count', decimals: 0, direction: 'lower',
+    numerator: 'Open work orders that nobody has started yet and that are past their response target: urgent 1 h, high 4 h, routine 24 h, counted from the fault report until someone starts the job. Assigning a job to a team does not stop it; a job handed on after someone started it still counts as answered. This is a response clock, not a fix clock: the job closing is measured in Late work orders.',
+    denominator: 'None (a count).',
+    exclusions: 'Completed work orders, and work orders someone has started.',
+    source: 'No published standard; Ospeli definition. The response targets are Ospeli\'s own example setting, not a standard; set them locally.',
     owner: 'estates-tech', target: 0, targetText: 'None late',
   },
   {
@@ -73,7 +86,7 @@ export const KPIS = [
     // target, not a tile, and flagged so an agent is told not to aim at it (agents.md rule 8).
     id: 'discharge-timing', name: 'Discharge timing (diagnostic)', unit: '%', decimals: 0, direction: 'higher',
     diagnostic: true, evidence: 'contested',
-    numerator: 'Discharges in each hour of the day, local time; the share before 12:00 is the figure given as the value.',
+    numerator: 'Discharges in each hour of the day, in site time; the share before 12:00 site time is the figure given as the value. Site time is the fixed offset from UTC stored on the site, so it does not follow daylight saving, and a device in another time zone may show different clock times.',
     denominator: 'All discharges in the period.',
     exclusions: 'Deaths, transfers out and self-discharges should be left out, but discharges do not record how the patient left yet, so for now they are counted. Off for a site without overnight beds.',
     source: 'Local convention; one national patient-flow bundle (NHS England) includes early discharge; evidence for outcomes is mixed. See decision record (9 Nov 2026): Kausar et al. 2023, PMID 37845151, doi:10.1016/j.jcjq.2023.09.004; Rachoin et al. 2020, PMID 32835466, doi:10.37765/ajmc.2020.44074.',
@@ -199,6 +212,12 @@ const CALC = {
       .filter((w) => now - w.reportedAt > (WORK_ORDER_SLA_HOURS[w.priority] ?? WORK_ORDER_SLA_HOURS.routine) * HOUR);
     return { numerator: overdue.length, denominator: null, value: overdue.length };
   },
+  'late-responses'(events, opts) {
+    const now = ms(opts.until);
+    const late = openWorkOrders(events, opts.until)
+      .filter((w) => w.startedAt == null && now - w.reportedAt > (WORK_ORDER_RESPONSE_HOURS[w.priority] ?? WORK_ORDER_RESPONSE_HOURS.routine) * HOUR);
+    return { numerator: late.length, denominator: null, value: late.length };
+  },
 };
 
 export function openWorkOrders(events, until) {
@@ -206,7 +225,11 @@ export function openWorkOrders(events, until) {
   for (const e of events) {
     if (e.at >= until) break;
     if (e.type === 'asset.fault-reported' && e.data?.workOrder) {
-      open.set(e.data.workOrder, { id: e.data.workOrder, asset: e.subject, priority: e.data.priority, title: e.data.title, reportedAt: ms(e.at) });
+      open.set(e.data.workOrder, { id: e.data.workOrder, asset: e.subject, priority: e.data.priority, title: e.data.title, reportedAt: ms(e.at), startedAt: null });
+    } else if (e.type === 'workorder.started') {
+      // The first start answers the report (issue #33); a later re-assignment does not undo that.
+      const w = open.get(e.subject);
+      if (w && w.startedAt == null) w.startedAt = ms(e.at);
     } else if (e.type === 'workorder.completed') open.delete(e.subject);
   }
   return [...open.values()];
