@@ -36,7 +36,9 @@ import * as diagnostics from '../modules/diagnostics/commands.js';
 import * as pharmacy from '../modules/pharmacy/commands.js';
 import * as maternity from '../modules/maternity/commands.js';
 
-export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity];
+import * as criticalCare from '../modules/critical-care/commands.js';
+
+export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, criticalCare];
 
 export const MODULE_COMMANDS = MODULE_PACKS.flatMap((p) => p.COMMANDS || []);
 export const packById = (id) => MODULE_PACKS.find((p) => p.id === id) || null;
