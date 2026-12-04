@@ -13,6 +13,7 @@ export const EXPORT_FORMAT = 'ospeli-export';
 // identity are refused on import, wherever they appear (issue #5). An entity's own `name`
 // (a ward, a bed) is allowed; a person-name key such as patientName is not.
 const IDENTIFIER_KEY = /(name|surname|nhs|mrn|dob|birth|address|postcode|zip|phone|mobile|email|staff|employee|ssn|passport|nationalid|insurance|medicare)/;
+const ROSTER_KEYS = new Set(['staffrole', 'staffpool']);
 const ENTITY_OWN_KEYS = new Set(['id', 'type', 'name', 'parentId', 'version', 'updatedAt']);
 
 export function findIdentifierFields(data) {
@@ -21,7 +22,10 @@ export function findIdentifierFields(data) {
     if (hits.length >= 10 || v == null || typeof v !== 'object') return;
     for (const [k, val] of Object.entries(v)) {
       const norm = k.toLowerCase().replace(/[^a-z]/g, '');
-      if (!(ownKeys && ownKeys.has(k)) && IDENTIFIER_KEY.test(norm)) hits.push(`${path}.${k}`);
+      // The shared roster's own keys (core/rosters.js): staffRole is a role pick (registered-nurse)
+      // and staffPool a count of people covered by the staff pool, never a person; rosters.js keeps
+      // only known role ids and counts from them. Only these two exact keys are let through.
+      if (!(ownKeys && ownKeys.has(k)) && !ROSTER_KEYS.has(norm) && IDENTIFIER_KEY.test(norm)) hits.push(`${path}.${k}`);
       walk(val, `${path}.${k}`);
     }
   };

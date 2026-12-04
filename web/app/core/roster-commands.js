@@ -380,7 +380,7 @@ export function rosterCommands(packs = []) {
         if (!seenBy(c, allowed)(s)) throw new CommandError('not-found', 'No shift with that id has been planned. ospeli_rosters_list lists them.');
         return { asOf: c.now, synthetic: await isSynthetic(core), shift: shiftOut(c, s, { full: true }) };
       },
-      example: { input: { shiftId: 'shift-00001' }, needs: 'A planned shift. shift-00001 is an example id: ospeli_rosters_list lists them.' },
+      example: { input: { shiftId: 'shift-00001' } },
     },
     {
       name: 'ospeli_rosters_kpis',
@@ -438,7 +438,7 @@ export function rosterCommands(packs = []) {
       properties: { patternId: PATTERN_ID, from: { ...DATE, description: 'First day, YYYY-MM-DD on the site\'s own calendar. Not in the past.' }, to: { ...DATE, description: `Last day, included. At most ${MAX_PLAN_DAYS} days from the first.` } },
       wardOf: async (core, input) => { const p = (await ctx(core)).d.patterns.get(input.patternId); return p ? gateOfPlace(core, p.placeId) : null; },
       target: (input) => ({ id: input.patternId, word: 'shift pattern' }),
-      example: { input: { patternId: 'spat-00001', from: '2026-12-07', to: '2026-12-20' }, needs: 'A shift pattern. spat-00001 is an example id: ospeli_rosters_patterns lists them. from must be today or later.' },
+      example: { input: { patternId: 'spat-00001', from: '2026-12-07', to: '2026-12-20' } },
     }),
     write({
       verb: 'record', roles: union('recordRoles'), people: true,
@@ -451,7 +451,7 @@ export function rosterCommands(packs = []) {
       },
       wardOf: wardOfShift,
       target: (input) => ({ id: input.shiftId, word: 'shift' }),
-      example: { input: { shiftId: 'shift-00001', roles: [{ staffRole: Object.keys(first.staffRoles)[0], own: 3, staffPool: 1 }] }, needs: 'A planned shift that starts within the hour or has started, with every one of its staff roles: ospeli_rosters_get lists them.' },
+      example: { input: { shiftId: 'shift-00001', roles: Object.keys(first.staffRoles).slice(0, 2).map((staffRole, i) => (i ? { staffRole, own: 2 } : { staffRole, own: 3, staffPool: 1 })) }, needs: 'A planned shift that starts within the hour or has started, with every one of its staff roles: ospeli_rosters_get lists them.' },
     }),
     write({
       verb: 'late_change', roles: union('recordRoles'), people: true,

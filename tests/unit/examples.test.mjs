@@ -143,6 +143,24 @@ async function prepare(core, c) {
       default: assert.fail(`${name}: add what this stock example needs to the test`);
     }
   }
+  // The shared roster: a pattern that starts now on the first team's first kind of place, planned
+  // for today, so who is there can be counted (and, for a late change, has been).
+  if (name === 'ospeli_rosters_record' || name === 'ospeli_rosters_late_change') {
+    assert.match(c.example.needs, /ospeli_rosters_/, `${name}: the needs line names the roster command that finds or makes what is needed`);
+    const as = (n, input, role) => runCommand(core, n, input, human(role));
+    const { teams } = await as('ospeli_rosters_teams', {}, 'coo');
+    const team = teams[0];
+    const offset = (await core.listEntities()).find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+    const local = new Date(Date.parse(core.now()) + offset * 60e3).toISOString();
+    const [date, start] = [local.slice(0, 10), local.slice(11, 16)];
+    const end = `${String((Number(start.slice(0, 2)) + 8) % 24).padStart(2, '0')}${start.slice(2)}`;
+    const place = (await core.listEntities(team.placeTypes[0]))[0].id;
+    const roles = team.staffRoles.slice(0, 2).map((r, i) => ({ staffRole: r.id, needed: i ? 2 : 4 }));
+    const { patternId } = await as('ospeli_rosters_pattern_set', { team: team.id, placeId: place, start, end, roles }, team.planRoles[0]);
+    const { shiftIds: [shiftId] } = await as('ospeli_rosters_plan', { patternId, from: date, to: date }, team.planRoles[0]);
+    if (name === 'ospeli_rosters_late_change') await as('ospeli_rosters_record', { shiftId, roles: roles.map((r) => ({ staffRole: r.staffRole, own: r.needed })) }, team.recordRoles[0]);
+    return { shiftId };
+  }
   // The shared patient code and slot objects: a person's own steps make what the example needs.
   if (name.startsWith('ospeli_codes_') || name.startsWith('ospeli_slots_')) {
     const cmd = (n) => listCommands().find((x) => x.name === n);
