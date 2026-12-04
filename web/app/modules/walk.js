@@ -323,7 +323,8 @@ export async function renderWalk(box, ctx, againOf = null) {
     return h('p', { class: 'walk-saved', 'data-test': 'walk-saved' },
       // The number is the step's place on the saved list, the same number the list and "Next" use (#181 point 3).
       h('span', {}, `Step ${last.listStep || last.n} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : fmtSeconds(last.workSec))),
-      h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-change', onclick: () => { ui.sheet = 'pick'; draw(); } }, 'Change'));
+      // After the list's last step the one action is Finish (#203): the name can still be changed on the map.
+      w.allDone ? null : h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-change', onclick: () => { ui.sheet = 'pick'; draw(); } }, 'Change'));
   }
   // Repeat walk: the list step that comes next (or is running), above the timer.
   function nextLine(w) {
@@ -777,12 +778,13 @@ export async function renderWalk(box, ctx, againOf = null) {
             // A second tap on a timed step may be a slip, or an ordinary second time: one tap takes the mark away.
             ui.flash.again ? h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-not-again', 'data-cmd': 'ospeli_walks_step_name',
               onclick: async () => { const out = await tap('ospeli_walks_step_name', { again: false }); if (out) { ui.flash = { ...ui.flash, again: false }; say('Not marked as done again.'); } draw(); } }, 'Not again') : null,
-            h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-flash-change',
+            // After the visit's last step the one action is Finish (#203): names are checked at "Check the names" and on the map.
+            allDone ? null : h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-flash-change',
               onclick: () => { const f = ui.flash; resetSheet(); ui.sheet = true; ui.name = f.name || ''; ui.role = f.role || ''; ui.picked = { name: true, role: true }; ui.from = { name: f.nameFrom || null, role: f.roleFrom || null }; ui.typed = !!f.name && !data.stepChips.includes(f.name); ui.flash = null; draw(); } }, 'Change')) : null,
         // Never beside the naming sheet or the finish question: those come first.
         !ui.confirm && !showSheet ? (w.askReason ? reasonRow(w) : reasonLine(w)) : null,
         // Never out of sight (Adoption lead): the way to a step that is not on the list, while waiting.
-        listed && !step && !ui.confirm && !showSheet && !w.askReason ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true, list: {} }) }, '+ Another step, not on the list') : null,
+        listed && !step && !allDone && !ui.confirm && !showSheet && !w.askReason ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true, list: {} }) }, '+ Another step, not on the list') : null,
         // While something waits (#219): one tap beside the clock notes that something happened in this wait (a call,
         // a query). A time only, no words; the wait is not ended or split. Offered once a step is saved: before
         // that the screen keeps to its few words, and what waits is mostly the observer.
@@ -797,7 +799,9 @@ export async function renderWalk(box, ctx, againOf = null) {
         // a surprise, and its row on the list still times it.
         allDone && !ui.confirm && !rp && w.list ? ((left) => (left.length ? h('p', { class: 'walk-def', 'data-test': 'walk-not-tapped' },
           `${left.map((p) => `“${p.name}”`).join(', ')} ${left.length === 1 ? 'was' : 'were'} not tapped, so ${left.length === 1 ? 'it is' : 'they are'} not on the map. If ${left.length === 1 ? 'it' : 'one'} happened, tap it on the list.`) : null))(w.list.filter((p) => p.state === 'later' && !p.afterVisit)) : null,
-        side(pauseBtn, undo, third || (finishInBar && !ui.confirm ? finishBtn : null)),
+        // Pause only while a clock runs (#203): not on Ready, before the first tap, and not once the visit's
+        // last step has ended and the clock stands at its end. There is nothing to pause then.
+        side(w.ready || allDone ? null : pauseBtn, undo, third || (finishInBar && !ui.confirm ? finishBtn : null)),
         main)));
   }
 
