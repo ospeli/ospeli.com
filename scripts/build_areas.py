@@ -47,6 +47,7 @@ COMMAND_PREFIXES = {
     "A1": ["ospeli_clinics_", "ospeli_slots_", "ospeli_codes_"],
     "A5": ["ospeli_diagnostics_"],
     "A6": ["ospeli_pharmacy_"],
+    "D4": ["ospeli_reporting_"],  # area page lists them once D4 is in BUILT
 }
 COMMANDS = ROOT / "app" / "api" / "commands.json"
 
