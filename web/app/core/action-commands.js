@@ -50,7 +50,7 @@ export function actionCommands(packs = []) {
   const SOURCE_IN = {
     type: 'object', additionalProperties: false, required: ['kind', 'id'],
     description: `The record this action answers: kind (${kinds.join(', ')}) and that record's id, for example { "kind": "${firstKind}", "id": "${firstKind.slice(0, 3)}-00001" }.`,
-    properties: { kind: { type: 'string', enum: kinds }, id: { ...ID, description: 'The source record\'s id: a short prefix and digits. Never a name.' } },
+    properties: { kind: { type: 'string', enum: kinds, description: `The kind of record: ${kinds.join(', ')}.` }, id: { ...ID, description: 'The source record\'s id: a short prefix and digits. Never a name.' } },
   };
   const PLACE = { ...ID, description: 'Optional: where the action is, a site, building, department, ward or bed id, for example ward-a1. Leave out for a site-wide action.' };
   const TITLE = { type: 'string', minLength: 3, maxLength: TITLE_MAX, description: `What is to be done, in a few words (at most ${TITLE_MAX} characters), for example "Move the drip stands out of the corridor". Never who: no names.` };
@@ -403,7 +403,7 @@ export function actionCommands(packs = []) {
       verb: 'status',
       summary: 'Move an action along: open, in-progress, done, or dropped (with a reason from the list). "done" is for people only: an agent may propose in-progress or dropped, never done. A done action can be opened again until its "did it work" check is recorded; a dropped one can be opened again. The same status again changes nothing.',
       roles: ALL_ROLES, required: ['actionId', 'status'],
-      properties: { actionId: ACTION_ID, status: STATE,
+      properties: { actionId: ACTION_ID, status: { ...STATE, description: 'The new status: open, in-progress, done or dropped (dropped needs a reason). Marking done is for people only.' },
         reason: { type: 'string', enum: DROP_REASONS, description: `Only with "dropped": ${DROP_REASONS.join(', ')}.` },
         expectedState: { ...STATE, description: 'The status the caller last saw. If the action has changed since, the command is refused (conflict). The same status sent twice still answers done.' } },
       example: { input: { actionId: 'act-00001', status: 'in-progress' }, needs: NEED_ACTION },

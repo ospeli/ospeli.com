@@ -23367,7 +23367,8 @@
                 "type": "string",
                 "enum": [
                   "report"
-                ]
+                ],
+                "description": "The kind of record: report."
               },
               "id": {
                 "type": "string",
@@ -23687,7 +23688,8 @@
               "in-progress",
               "done",
               "dropped"
-            ]
+            ],
+            "description": "The new status: open, in-progress, done or dropped (dropped needs a reason). Marking done is for people only."
           },
           "reason": {
             "type": "string",
@@ -23910,7 +23912,8 @@
                 "type": "string",
                 "enum": [
                   "report"
-                ]
+                ],
+                "description": "The kind of record: report."
               },
               "id": {
                 "type": "string",
