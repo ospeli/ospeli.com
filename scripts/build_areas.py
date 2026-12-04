@@ -240,7 +240,7 @@ def page(title, desc, depth, body):
 <header><div class="wrap"><a href="{up}" aria-label="Ospeli home">{LOGO}</a><nav><a href="{up}areas/">All areas</a><a href="{up}demo/">Demos</a></nav></div></header>
 <main class="wrap">
 {body}
-<p class="foot">Ospeli is in development and launches in the first quarter of 2027. Demos use a fictional hospital and invented data. People decide; Ospeli suggests. Nothing here is clinical advice.<span class="privacy">Privacy: this page loads nothing from other sites, not even fonts.</span></p>
+<p class="foot">Ospeli is in development and launches in the first quarter of 2027. Demos use a fictional hospital and invented data. People decide; Ospeli suggests. Nothing here is clinical advice. <a href="{up}what-ospeli-is-for.html">What Ospeli is for</a><span class="privacy">Privacy: this page loads nothing from other sites, not even fonts.</span></p>
 </main>
 </body>
 </html>

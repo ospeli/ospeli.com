@@ -564,6 +564,30 @@ _known = ROOT.parent / "tests" / "premerge-known.json"
 if not _known.exists():
     errors.append("tests/premerge-known.json: missing (the browser checklist's list of faults already in the app)")
 
+# Issue #267 (ospeli/ospeli): the intended-purpose statement is public and every site page links to
+# it from its footer as "What Ospeli is for". The site pages are the homepage, the overview, the
+# statement itself and the area pages (their footer is <p class="foot">, from scripts/build_areas.py);
+# any other public page that has a <footer> must carry the link too. The demo previews have no footer.
+PURPOSE = "what-ospeli-is-for.html"
+PURPOSE_TEXT = "What Ospeli is for"
+if not (ROOT / PURPOSE).exists():
+    errors.append(f"{PURPOSE}: missing; the intended-purpose statement must be on the site (issue #267)")
+_must_foot = {"index.html", "overview.html", PURPOSE} | {p.relative_to(ROOT).as_posix() for p in (ROOT / "areas").rglob("*.html")}
+for page in pages:
+    rel = page.relative_to(ROOT).as_posix()
+    if rel.startswith("app/"):
+        continue
+    html = page.read_text(encoding="utf-8")
+    foot = re.search(r"<footer\b.*?</footer>", html, re.S) or re.search(r'<p class="foot">.*?</p>', html, re.S)
+    if not foot:
+        if rel in _must_foot:
+            errors.append(f"{rel}: no footer found, so it cannot link to \"{PURPOSE_TEXT}\" (issue #267)")
+        continue
+    links = re.findall(r'<a\b[^>]*href="([^"]*)"[^>]*>\s*([^<]*?)\s*</a>', foot.group(0))
+    good = [h for h, t in links if t == PURPOSE_TEXT and (page.parent / h.split("#")[0]).resolve() == (ROOT / PURPOSE).resolve()]
+    if not good:
+        errors.append(f"{rel}: the footer has no \"{PURPOSE_TEXT}\" link to {PURPOSE} (issue #267)")
+
 for e in errors:
     print("FAIL", e)
 print(f"Checked {len(pages)} pages, {len(errors)} problems")
