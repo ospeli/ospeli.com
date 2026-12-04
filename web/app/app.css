@@ -1216,6 +1216,15 @@ div.walk-rowbtn.is-own { cursor: default; }
 .result-read .read-this summary::before { content: '▸'; color: var(--sea); font-size: 1.1rem; }
 .result-read .read-this[open] summary::before { content: '▾'; }
 .result-read .read-this ul { margin: 4px 0 8px; padding-left: 20px; display: grid; gap: 6px; font-size: 1rem; color: var(--ink); }
+/* A module list printed alone (it sets data-print-alone on its own element): one A4 page, portrait, without the app's
+   bars, dock, ribbon or page title. The module's own sheet styles the rest of its page. */
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  body:has([data-print-alone]) { background: #fff; min-height: 0; }
+  body:has([data-print-alone]) :is(.skip, .topbar, .dock, .walk-ribbon, .toast, .proposals, .page-head) { display: none !important; }
+  body:has([data-print-alone]) main { padding: 0; max-width: none; }
+  body:has([data-print-alone]) .layout { min-height: 0; display: block; }
+}
 .print-only { display: none; }
 /* One A4 page, portrait: no dock, tabs, buttons or ribbon; hatching and the outline survive black and white. */
 @media print {

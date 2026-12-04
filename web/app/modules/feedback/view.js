@@ -423,10 +423,11 @@ const QUEUE_EMPTY = {
   open: 'All clear: no complaint or concern is open.',
   overdue: 'Nothing is overdue: every open complaint and concern is within its due date.',
   clinical: 'No open complaint or concern is marked as passed to clinical review.',
+  age: 'All clear: no complaint or concern is open.',
   closed: 'No complaint or concern has been closed yet.',
   compliments: 'No compliment or feedback card is recorded yet.',
 };
-const VIEWS = [['mine', 'Mine'], ['open', 'All open'], ['overdue', 'Overdue'], ['clinical', 'Clinical review'], ['closed', 'Closed'], ['compliments', 'Compliments and cards']];
+const VIEWS = [['mine', 'Mine'], ['open', 'All open'], ['overdue', 'Overdue'], ['clinical', 'Clinical review'], ['age', 'By total age'], ['closed', 'Closed'], ['compliments', 'Compliments and cards']];
 function dueText(r) {
   // Marked for clinical review: the reply clock does not stop (ospeli/ospeli#221), so a late one says so.
   if (r.clinical && r.stage !== 'closed' && !r.repliedAt && r.daysToReplyDue != null) {
@@ -441,14 +442,15 @@ function dueText(r) {
   return r.daysToReplyDue < 0 ? `Reply ${d === 0 ? 'less than a day' : plural(d, 'day')} late` : `Reply due in ${d === 0 ? 'less than a day' : plural(d, 'day')}`;
 }
 const daysAgo = (n) => (n === 0 ? 'today' : `${plural(n, 'day')} ago`);
-function recordRow(r) {
+function recordRow(r, age = false) {
   const cls = r.overdue ? 'fb-row is-over' : r.dueSoon ? 'fb-row is-soon' : r.clinical ? 'fb-row is-clinical' : 'fb-row';
   return h('li', {}, h('a', { class: cls, href: `#/feedback/record/${r.id}`, 'data-record': r.id, 'data-cmd': C.get },
     h('span', { class: 'fb-row-top' }, h('b', {}, `${ref(r.id)} · ${r.kindName}`), h('span', { class: `chip fb-st-${r.stage}` }, r.stageName)),
     h('span', { class: 'fb-row-what' }, `${r.serviceName}${r.themeName ? ` · ${r.themeName.replace(/ \(.*\)$/, '')}` : ''}`),
     h('span', { class: 'fb-row-owner' }, r.ownerText ? `Owner: ${r.ownerText}` : `Received ${day(r.receivedAt)}`),
     h('span', { class: 'fb-row-due' }, dueText(r)),
-    r.clinicalDays != null ? h('span', { class: 'fb-row-owner', 'data-test': 'clinical-days' }, `Marked ${daysAgo(r.clinicalDays)} · received ${daysAgo(r.receivedDays)}`) : null));
+    r.clinicalDays != null ? h('span', { class: 'fb-row-owner', 'data-test': 'clinical-days' }, `Marked ${daysAgo(r.clinicalDays)} · received ${daysAgo(r.receivedDays)}`) : null,
+    age ? h('span', { class: 'fb-row-age', 'data-test': 'total-age' }, `Open ${plural(r.receivedDays, 'day')} · received ${day(r.receivedAt)}`) : null));
 }
 
 async function queueScreen(box, ctx, { opt }) {
@@ -482,8 +484,13 @@ async function queueScreen(box, ctx, { opt }) {
     setKids(counts, 'Whole site: ', h('b', { 'data-test': 'count-open' }, c.open), ' open · ', h('b', { 'data-test': 'count-overdue' }, c.overdue), ' overdue · ',
       h('b', {}, c.dueSoon), ' due soon · ', h('b', {}, c.clinicalReview), ' at clinical review',
       c.clinicalOldestDays != null ? h('span', { 'data-test': 'clinical-oldest' }, ` (longest marked ${daysAgo(c.clinicalOldestDays)})`) : null);
-    setKids(list, q.records.length
-      ? h('ul', { class: 'fb-rows' }, q.records.map(recordRow))
+    // By total age (ospeli/ospeli#221 item 8): the list to print for a meeting, on one page.
+    const age = ui.view === 'age';
+    setKids(list, age ? h('div', { class: 'fb-age-head' },
+      h('p', { class: 'fb-age-title', 'data-test': 'age-title' }, `Open complaints and concerns by total age, oldest first: ${q.records.length}${q.truncated ? ` of ${q.total}` : ''} · ${day(q.asOf)}`),
+      q.records.length ? h('button', { type: 'button', class: 'btn btn-ghost fb-print', 'data-test': 'print-age', onclick: () => window.print() }, 'Print this list') : null) : null,
+    q.records.length
+      ? h('ul', { class: 'fb-rows', 'data-test': age ? 'age-list' : null, 'data-print-alone': age ? '' : null }, q.records.map((r) => recordRow(r, age)))
       : h('p', { class: 'fb-none empty-state', 'data-test': 'queue-empty' }, ui.view === 'mine' ? `All clear: nothing open is owned by ${mineWho} now.` : QUEUE_EMPTY[ui.view]),
     q.truncated ? h('p', { class: 'meta' }, `Showing ${q.records.length} of ${q.total}.`) : null,
     h('p', { class: 'meta fb-settings' }, `Due dates: ${q.settings} A record marked for clinical review keeps both due dates: the reply clock does not stop for clinical review.`));
@@ -608,7 +615,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       h('p', {}, h('a', { class: 'fb-back', href: '#/feedback/queue' }, '‹ Complaints queue')),
       h('section', { class: 'card' },
         h('h2', {}, `${ref(r.id)} · ${r.kindName}`, ' ', h('span', { class: `chip fb-st-${r.stage}`, 'data-test': 'stage' }, r.stageName)),
-        r.clinical ? h('p', { class: 'fb-clinical-note', 'data-test': 'clinical-note' }, `Marked as passed to clinical review ${daysAgo(r.clinicalDays)} (${day(r.clinicalSince)}); received ${daysAgo(r.receivedDays)}. Ospeli records only the mark; nothing about the care is kept here. Both due dates stay as they were: the reply clock does not stop for clinical review.`) : null,
+        r.clinical ? h('p', { class: 'fb-clinical-note', 'data-test': 'clinical-note' }, `Marked as passed to clinical review (your site's own route) ${daysAgo(r.clinicalDays)} (${day(r.clinicalSince)}); received ${daysAgo(r.receivedDays)}. Ospeli records only the mark; nothing about the care is kept here. Both due dates stay as they were: the reply clock does not stop for clinical review.`) : null,
         h('dl', { class: 'fb-facts' },
           row('Owner', r.ownerText), row('About', r.themeName), row('Came in by', r.channelName), row('Rating', r.ratingName),
           row('Received', fmtTime(r.receivedAt)), row('Outcome', r.outcome ? opt.outcomes.find((o) => o.id === r.outcome)?.name : null)),
@@ -633,7 +640,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
   await load();
   return { refresh: load };
 }
-const STEP_DONE = { acknowledge: 'acknowledged', reply: 'reply recorded', close: 'closed', 'set-owner': 'owner changed', 'clinical-review': 'passed to clinical review', 'clinical-return': 'back from clinical review', share: 'shared with the service' };
+const STEP_DONE = { acknowledge: 'acknowledged', reply: 'reply recorded', close: 'closed', 'set-owner': 'owner changed', 'clinical-review': 'marked as passed to clinical review (your site\'s own route)', 'clinical-return': 'back from clinical review', share: 'shared with the service' };
 
 // ---------------------------------------------------------------- themes board
 async function themesScreen(box, ctx, { opt, base }) {
