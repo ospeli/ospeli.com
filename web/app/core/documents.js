@@ -171,8 +171,13 @@ export function deriveDocuments(events) {
         break;
       }
       case 'document.superseded': {
+        // Only an approval puts a newer version in force, and the approval retires the old one
+        // itself. A superseded event naming a version that is missing or not yet approved (one no
+        // approval follows: a cut or bent import) retires nothing, so a document is never left
+        // with nothing in force and no way to draft again.
         const d = live(e.subject); const v = d && version(d, x.version);
-        if (v && v.status === 'approved' && Number.isInteger(x.by) && x.by > v.version) {
+        const by = d && Number.isInteger(x.by) ? version(d, x.by) : null;
+        if (v && v.status === 'approved' && by && by.status === 'approved' && x.by > v.version) {
           Object.assign(v, { status: 'retired', retiredAt: e.at, supersededBy: x.by });
           if (d.inForce === v.version) d.inForce = null;
         }
