@@ -43,8 +43,11 @@ export async function render(el, ctx) {
   el.append(root);
   await view.load();
   const off = redrawOnChange(ctx, () => view.load());
+  // A device that loses or gets back its connection to its site server redraws (taps need one).
+  const watch = new MutationObserver(() => view.draw());
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-site'] });
   const tick = setInterval(() => view.load(), 60e3);
-  return () => { off(); clearInterval(tick); };
+  return () => { off(); clearInterval(tick); watch.disconnect(); };
 }
 
 // Commands for a person, safely: a second tap while the first runs does nothing; the steps run in
@@ -134,7 +137,7 @@ function roundScreen(ctx) {
     const mine = rounds.filter((s) => s.round === ui.round);
     const others = data.sessions.filter((s) => s.sessionType !== 'home-visit-round');
     setKids(box,
-      h('div', { class: 'cm-pick', role: 'group', 'aria-label': 'Round' }, data.rounds.map((r) => h('button', { class: `btn btn-small cm-chip${r.id === ui.round ? ' is-on' : ''}`, type: 'button', 'data-round': r.id,
+      h('div', { class: 'cm-pick', role: 'group', 'aria-label': 'Round' }, data.rounds.map((r) => h('button', { class: `btn btn-small cm-chip${r.id === ui.round ? ' is-on' : ' btn-ghost'}`, type: 'button', 'data-round': r.id,
         'aria-pressed': String(r.id === ui.round), onclick: () => { ui.round = r.id; remember(r.id); draw(); } }, r.word))),
       offline() ? h('p', { class: 'card notice cm-offline', role: 'status', 'data-test': 'offline' }, data.offlineNote) : null,
       mayStep ? null : h('p', { class: 'cm-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the round. Arrived and Done are for: ${roleNames('ospeli_slots_step')}.`),
@@ -153,7 +156,7 @@ function roundScreen(ctx) {
       others.length ? h('section', { class: 'card cm-other' }, h('h2', {}, 'Also today'), h('ul', {}, others.map((s) => h('li', {}, `${s.name} ${s.start} to ${s.end}: ${s.stateName}${s.reason ? `, ${s.reason}` : ''}`)))) : null,
       h('p', { class: 'meta cm-note' }, data.addressNote, ' ', data.note));
   }
-  return { el: box, load };
+  return { el: box, load, draw };
 }
 
 // ---------------------------------------------------------------- Missed queue (clinic coordinator)
@@ -197,7 +200,7 @@ function missedScreen(ctx) {
       props ? props.el : null,
       h('p', { class: 'meta cm-note' }, data.note));
   }
-  return { el: box, load };
+  return { el: box, load, draw };
 }
 
 // ---------------------------------------------------------------- Summary (manager)
@@ -238,5 +241,5 @@ function summaryScreen(ctx) {
         h('ul', { class: 'later-list' }, data.comingLater.map((x) => h('li', { 'data-later': x.id }, x.name)))) : null,
       h('p', { class: 'meta cm-note' }, 'Rounds and visits are kept in the shared session and booking record, so other pages can read them. ', data.note));
   }
-  return { el: box, load };
+  return { el: box, load, draw };
 }
