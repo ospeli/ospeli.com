@@ -7,6 +7,8 @@
 // People decide, Ospeli suggests. An agent may read, and may propose adding a document, drafting
 // a new version or setting a review date: each waits for a person and is checked again when the
 // person accepts. Sending for review, approving, retiring and linking are for people only.
+// They are decisions, not physical facts a person saw, so no command here carries the witness
+// flag (ospeli/ospeli#227): nothing in the register is recorded by being there.
 // Not a clinical record and not file storage: a title, picks, dates and an optional short summary.
 // Typed text is checked for personal details before it is kept. The owner is a role, never a person.
 // The same step sent again (a double tap, a resend after a lost answer) answers done and writes nothing.
@@ -393,8 +395,8 @@ export function documentCommands(packs = []) {
       required: ['documentId', 'version'], properties: { documentId: DOC_ID, version: VERSION },
       example: { input: { documentId: 'doc-00001', version: 1 }, needs: `${NEED_DOC} The version must be a draft.` },
     }),
-    // TODO(#227): approve and retire are refused to agents per command (agents: false) until the
-    // witness rule on fix/227-2 lands; then move them onto it.
+    // Approve and retire are people-only DECISIONS (agents: false), not physical facts someone saw,
+    // so they do not carry the witness flag of #227 (decided 4 Dec; document-witness-227.test.mjs).
     write({
       verb: 'approve', roles: union('approveRoles'), people: true, target: (input) => ({ id: input.documentId, word: 'document' }),
       summary: 'Approve a version that is in review, so it is in force. People only; an agent can never approve. Only one version is in force: the one before is retired, and the answer says which. Refused when the review-by date has passed. The same approval sent twice answers done and writes nothing.',
