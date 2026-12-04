@@ -112,11 +112,17 @@ test('first-time user at 360 by 640: a second walk with a step that did not happ
   assert.match(await text(page, '[data-test="walk-saved"]'), /^Step 2 saved as Seen by a nurse · 2 min/);
 
   // Something that is not on the list: "+ Another step". It is named after, or later on the map.
+  // Its time is checked to the second (2 min 30 s), so the page's clock stands still from here to
+  // the tap that ends it: real time spent between the two taps (a busy machine) is not added to the
+  // step (#133: it read "2 min 31 s" with the unit suite running beside it). Taps and redraws do not
+  // need the clock to run; only fastForward moves it.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.clock.fastForward(90 * 1000); await tap('[data-test="walk-list-other"]'); await state(page, 'step');
   assert.equal(await text(page, '[data-test="walk-other-now"]'), 'Timing now');
   assert.match(await text(page, '[data-test="walk-next"]'), /A step not on the list/);
   await page.clock.fastForward(150 * 1000); await tap(main);
   await page.waitForSelector('[data-test="walk-sheet"]');
+  await page.clock.resume();
   await tap('[data-test="walk-later"]');
   await page.waitForFunction(() => !document.querySelector('[data-test="walk-sheet"]'));
   assert.equal(await page.locator('[data-test="walk-list-own"]').count(), 1, 'the step of one\'s own is in the list, so nothing tapped seems lost');

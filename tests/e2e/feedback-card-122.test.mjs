@@ -13,6 +13,11 @@ async function openCard(width) {
   const { context, page, errors } = await openPage(env, { width, touch: width < 500, clock: '2026-11-10T14:00:00Z' });
   await setRole(page, 'receptionist');
   await page.evaluate(() => { location.hash = '#/feedback/quick'; });
+  // The receptionist's own page (#/feedback) is already the quick screen, with its own "Hand over"
+  // button. Wait until the shell has put #/feedback/quick in place (#133): on a busy machine the
+  // test tapped the old page's button, its card opened, and then the new page replaced it with a
+  // closed card, so the next wait or tap on the card timed out.
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/feedback/quick');
   await page.waitForSelector('[data-test="hand-over"]');
   await page.locator('[data-test="hand-over"]').click();
   await page.waitForFunction(() => document.querySelector('dialog[data-test="card"]').open);
@@ -54,10 +59,19 @@ test('keyboard: holding Enter for two seconds returns to staff; a short press do
   await page.keyboard.press('Enter');
   await page.waitForTimeout(2500);
   assert.equal(await isOpen(page), true);
+  // Hold Enter down until the card has closed, then let go (#133: letting go at a fixed 2.3 s of real
+  // time failed about 1 run in 3 on a busy machine, where the page's 2-second timer ran late and the
+  // key-up came first). Still proven: the card is open one second into the hold, and it closes only
+  // after 2 seconds of the page's own time.
+  const t0 = await page.evaluate(() => Date.now());
   await page.keyboard.down('Enter');
-  await page.waitForTimeout(2300);
+  await page.waitForTimeout(1000);
+  assert.equal(await isOpen(page), true, 'one second into the hold the card is still open');
+  assert.match(await dlg.locator('[data-test="card-hold-note"]').textContent(), /Keep holding/);
+  await page.waitForFunction(() => !document.querySelector('dialog[data-test="card"]').open, null, { timeout: 15000 });
+  const held = (await page.evaluate(() => Date.now())) - t0;
   await page.keyboard.up('Enter');
-  await page.waitForFunction(() => !document.querySelector('dialog[data-test="card"]').open);
+  assert.ok(held >= 2000, `the card closed after ${held} ms of holding, not before 2 s`);
   assert.deepEqual(errors, []);
   await context.close();
 });
