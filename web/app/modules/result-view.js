@@ -216,7 +216,8 @@ export function tableCard(model, after = null) {
         h('th', { scope: 'row', role: 'rowheader' },
           h('b', r.marked ? { 'data-test': 'row-again' } : {}, r.kind === 'extra' ? `+ ${r.name}` : `${r.order}. ${r.name}${r.marked ? ', done again' : ''}`),
           h('span', { class: 'rt-role' }, ` · ${r.role}`),
-          r.afterVisit && r.kind !== 'extra' ? h('span', { class: 'rt-only', 'data-test': 'after-visit-row' }, 'After the visit. Not in the totals.') : null,
+          // A step after the visit, on the list or not (#245): on its own clock, in none of the totals.
+          r.afterVisit ? h('span', { class: 'rt-only', 'data-test': 'after-visit-row' }, 'After the visit. Not in the totals.') : null,
           r.kind === 'extra' ? h('span', { class: 'rt-only', 'data-test': 'only-on' }, `Not on the list · Only on walk ${r.walk}`) : null,
           nameLink(model, r)),
         r.cells.map((c, k) => h('td', { role: 'cell', class: colCls(k), 'data-status': c.status, ...(c.status === 'timed' ? { 'data-sec': `${c.waitSec},${c.workSec}`, ...(c.stoppedSec ? { 'data-stood': String(c.stoppedSec) } : {}) } : {}) },
@@ -360,7 +361,7 @@ export function summaryOf({ model, headLines, headline, totals, read }) {
     head: headLines, headline, totals, count: model.walks.length,
     walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${secWords(w.elapsed)} start to finish${w.note} · waiting ${w.waitWords} · hands-on ${secWords(w.work)}${w.notSeen ? ` · ${secWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}`),
     columns: model.walks.map((w) => `walk ${w.n}`),
-    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${r.role}, not on the list${r.moment ? ', a moment' : ''})` : `${r.order}. ${r.name} (${r.role}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, cells: r.cells.map((c) => cellOfRow(r, c)) })),
+    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${r.role}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${r.role}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, cells: r.cells.map((c) => cellOfRow(r, c)) })),
     read,
     notes: [model.againAll, model.namesFrom, model.namesChecked],
     compare: compareLines(model),
