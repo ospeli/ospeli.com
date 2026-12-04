@@ -464,9 +464,7 @@ function summaryScreen(ctx) {
   function guideCard() {
     const g = data.guide;
     return h('section', { class: 'card ph-guide', 'data-test': 'guide', 'data-on': String(g.on), 'aria-labelledby': 'ph-guide-h' },
-      h('div', { class: 'ph-guide-head' }, h('h2', { id: 'ph-guide-h' }, 'Guide'),
-        manager ? h('button', { class: 'btn btn-ghost btn-small ph-switch', type: 'button', 'aria-pressed': String(g.on), 'data-cmd': 'ospeli_pharmacy_guide_set', 'data-test': 'guide-switch', disabled: offline() || locked('guide'),
-          onclick: (e) => { e.currentTarget.disabled = true; lock('guide'); act('ospeli_pharmacy_guide_set', { on: !g.on }, `Guide ${g.on ? 'off' : 'on'}`); } }, g.on ? 'Guide on: switch off' : 'Guide off: switch on') : null),
+      h('div', { class: 'ph-guide-head' }, h('h2', { id: 'ph-guide-h' }, 'Guide')),
       g.on ? [
         h('p', { class: 'ph-hint' }, 'Fixed rules, not AI. They suggest; people decide. They point at requests and wards, never at a person.'),
         g.suggestions.length ? h('ul', { class: 'ph-sugg' }, g.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-test': 'suggestion' },
@@ -474,7 +472,11 @@ function summaryScreen(ctx) {
           h('details', { class: 'ph-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis)))))
           : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
       ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. The queue, the ward\'s view and the measures work the same.'),
-      manager ? null : h('p', { class: 'ph-hint' }, `${roleNames('ospeli_pharmacy_guide_set')} can switch the guide on or off.`));
+      // The switch sits at the foot of the card, under what the guide says (#254): in the head it
+      // landed under the phone's floating dock at 390 by 844; at the foot it is below the first screen.
+      manager ? h('button', { class: 'btn btn-ghost btn-small ph-switch', type: 'button', 'aria-pressed': String(g.on), 'data-cmd': 'ospeli_pharmacy_guide_set', 'data-test': 'guide-switch', disabled: offline() || locked('guide'),
+        onclick: (e) => { e.currentTarget.disabled = true; lock('guide'); act('ospeli_pharmacy_guide_set', { on: !g.on }, `Guide ${g.on ? 'off' : 'on'}`); } }, g.on ? 'Guide on: switch off' : 'Guide off: switch on')
+        : h('p', { class: 'ph-hint' }, `${roleNames('ospeli_pharmacy_guide_set')} can switch the guide on or off.`));
   }
   function oldestCard() {
     const mayFront = can(ctx.role, 'ospeli_pharmacy_request_step') && ctx.role === 'pharmacy-manager';

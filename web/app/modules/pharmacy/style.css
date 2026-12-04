@@ -101,6 +101,7 @@
 .mod-pharmacy .ph-bars li.is-longest .ph-bar > span { background: var(--mango); }
 .mod-pharmacy .ph-bars li.is-longest .ph-bar-label { font-weight: 800; }
 .mod-pharmacy .ph-guide-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mod-pharmacy .ph-guide > .ph-switch { margin-top: 10px; }
 .mod-pharmacy .ph-sugg li { border-left: 4px solid var(--mango); padding-left: 10px; }
 .mod-pharmacy .ph-sugg p { margin: 0 0 4px; overflow-wrap: anywhere; }
 .mod-pharmacy .ph-ward-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
