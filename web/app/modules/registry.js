@@ -24,13 +24,14 @@ export const MODULES = [
   { id: 'clinics', name: 'Outpatient clinics', summary: 'Today\'s clinic queue with waits, the referral list, and each clinic\'s day in numbers.', commands: ['ospeli_clinics_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./clinics/view.js') },
   { id: 'diagnostics', name: 'Diagnostics', summary: 'Follow each laboratory request from asked to collected, received and done, and see which equipment is down.', commands: ['ospeli_diagnostics_'], load: () => import('./diagnostics/view.js') },
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
+  { id: 'ipc', name: 'Infection prevention', summary: 'Hand hygiene and environment audit rounds on a phone, isolation rooms free or not, and the follow-up actions from each audit.', commands: ['ospeli_ipc_', 'ospeli_actions_'], load: () => import('./ipc/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
 
 // Which modules each role uses most, in order. Shown first on the Today page.
 export const ROLE_MODULES = {
-  'ward-nurse': ['beds', 'stores', 'support', 'transfers', 'engineering', 'incidents', 'sops', 'diagnostics', 'pharmacy'],
+  'ward-nurse': ['beds', 'stores', 'support', 'transfers', 'engineering', 'incidents', 'sops', 'diagnostics', 'pharmacy', 'ipc'],
   'bed-manager': ['beds', 'ae', 'dashboard', 'playbooks', 'pharmacy'],
   'estates-tech': ['engineering', 'facilities', 'sops', 'incidents'],
   'ae-nic': ['ae', 'beds', 'transfers', 'incidents', 'sops', 'diagnostics'],
@@ -61,6 +62,8 @@ export const ROLE_MODULES = {
   'pharmacy-technician': ['pharmacy'],
   'pharmacist': ['pharmacy'],
   'pharmacy-manager': ['pharmacy'],
+  'ipc-nurse': ['ipc'],
+  'ipc-lead': ['ipc'],
 };
 
 export const moduleById = (id) => MODULES.find((m) => m.id === id) || null;
