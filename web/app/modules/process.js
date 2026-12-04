@@ -17,7 +17,7 @@ import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, 
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
-import { recordFromSteps, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, oneWalkShare, oneWalkTotals } from './result-data.js';
+import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
 const SOURCE_TEXT = {
@@ -183,6 +183,8 @@ export async function render(el, ctx) {
     // The device's own date and time format (issue #41), like the rest of the app.
     const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
     const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    // A walk's day and start time, or nothing when the record has no start time (an imported or older one, #242).
+    const whenOf = (iso) => (Number.isFinite(Date.parse(iso)) ? `${day(iso)}, ${clock(iso)}` : '');
     const statsOf = (part) => (walked ? part.statsSec : part.stats);
     const inView = (list) => (walked ? stepsInSeconds(list) : list);
     todayView = inView(m.today.steps);
@@ -230,10 +232,8 @@ export async function render(el, ctx) {
     const dates = (() => {
       if (!walked) return '';
       if (!multi) return `Walked ${day(m.walk.startedAt)}, started ${clock(m.walk.startedAt)}`;
-      const ts = rg.walks.map((w) => new Date(w.startedAt)).filter((d) => !Number.isNaN(+d));
-      const f = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-      const a = new Date(Math.min(...ts)); const b = new Date(Math.max(...ts));
-      try { return f.formatRange(a, b); } catch { return f.format(a) === f.format(b) ? f.format(a) : `${f.format(a)} to ${f.format(b)}`; }
+      // First to last start; a walk with no start time is left out, and with none nothing is said (#242).
+      return walksDatesText(rg.walks);
     })();
     const tabs = walked ? tabList(m.id) : null;
     const head = tab === 'result' ? h('div', { class: 'map-head result-head' },
@@ -242,7 +242,7 @@ export async function render(el, ctx) {
         h('h2', { id: 'map-h', 'data-test': 'map-title' }, m.title),
         h('p', { class: 'walk-when', 'data-test': 'result-header' },
           h('span', { class: 'chip walk-badge', 'data-test': 'walk-badge' }, multi ? `${rg.count} walks` : byHand ? 'One walk, changed by hand' : 'Measured on one walk'),
-          dept ? h('span', { class: 'rh-bit', 'data-test': 'result-dept' }, ` ${dept} ·`) : null, ` ${dates}`)),
+          dept ? h('span', { class: 'rh-bit', 'data-test': 'result-dept' }, ` ${dept}${dates ? ' ·' : ''}`) : null, dates ? ` ${dates}` : null)),
       tabs) : h('div', { class: 'map-head' },
       h('div', {},
         h('a', { href: '#/process', class: 'back' }, '← All maps'),
@@ -270,7 +270,7 @@ export async function render(el, ctx) {
     // start to finish and waiting, then the main button; every caveat and definition is gathered
     // in one "How to read this", one tap away. Whole minutes (modules/result-words.js); the exact
     // seconds stay in data-sec.
-    const walkWord = (w) => `Walk ${w.n}: ${day(w.startedAt)}, ${clock(w.startedAt)}${w.clockMoved ? ' · the phone\'s clock changed, left out' : w.stoppedEarly ? ' · stopped early, left out of the totals' : ''}`;
+    const walkWord = (w) => `Walk ${w.n}${whenOf(w.startedAt) ? `: ${whenOf(w.startedAt)}` : ''}${w.clockMoved ? ' · the phone\'s clock changed, left out' : w.stoppedEarly ? ' · stopped early, left out of the totals' : ''}`;
     const partOf = (r) => (r.n < rg.count ? ` (${r.n} of ${rg.count} walks)` : '');
     // The reason a person recorded on the walk for that wait follows it, in its own words (#189 night 5 item 4).
     const headline = (w, none, sec = null, reason = null) => h('p', { class: 'wa-head', 'data-test': 'walk-longest', ...(w ? {} : { 'data-none': 'true' }), ...(w && sec != null ? { 'data-sec': String(sec) } : {}) },
@@ -426,7 +426,7 @@ export async function render(el, ctx) {
       if (w.plannedWaitSec) b.append(h('i', { class: 'p', style: `width:${(100 * w.plannedWaitSec) / total}%` }));
       if (w.workSec) b.append(h('i', { class: 'k', style: `width:${(100 * w.workSec) / total}%` }));
       if (w.notSeenSec) b.append(h('i', { class: 'n', style: `width:${(100 * w.notSeenSec) / total}%` }));
-      return h('div', { class: 'bar-row' }, h('span', { class: 'bar-label' }, `Walk ${w.n} · ${day(w.startedAt)}, ${clock(w.startedAt)} · ${T(w.elapsedSec)}${w.clockMoved ? ' (may be wrong)' : w.stoppedEarly ? ' (stopped early)' : ''}`), b);
+      return h('div', { class: 'bar-row' }, h('span', { class: 'bar-label' }, `Walk ${w.n} · ${whenOf(w.startedAt) ? `${whenOf(w.startedAt)} · ` : ''}${T(w.elapsedSec)}${w.clockMoved ? ' (may be wrong)' : w.stoppedEarly ? ' (stopped early)' : ''}`), b);
     };
     const walkBars = rangeView ? h('section', { class: 'card bars', 'aria-labelledby': 'bars-h', 'data-test': 'walk-bars' },
       h('h3', { id: 'bars-h' }, 'Where the time went'),
@@ -494,7 +494,7 @@ export async function render(el, ctx) {
       const read = readBox ? h('div', { class: 'result-read' }, readBox) : null;
       const textOf = (sel) => (panel.querySelector(sel)?.innerText || panel.querySelector(sel)?.textContent || '').replace(/\s+/g, ' ').trim();
       const summary = () => summaryOf({ model,
-        headLines: [m.title, `${multi ? `${rg.count} walks` : 'Measured on one walk'}${dept ? ` · ${dept}` : ''} · ${dates}`],
+        headLines: [m.title, `${multi ? `${rg.count} walks` : 'Measured on one walk'}${dept ? ` · ${dept}` : ''}${dates ? ` · ${dates}` : ''}`],
         headline: textOf('[data-test="walk-longest"]') || textOf('[data-test="walk-clock"]'),
         totals: [...panel.querySelectorAll('.walk-answer .wa-big, .walk-answer .wa-line')].map((p) => p.textContent.replace(/\s+/g, ' ').trim()),
         read: `Times are whole minutes from the taps on one phone. Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. Waiting is not always waste. No average is given.${momentWords ? ` ${momentWords}` : ''}` });

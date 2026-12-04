@@ -596,6 +596,16 @@ export function confirmedLine(list, records) {
 // A department's id from its id or its name ("Imaging" -> "imaging"), for the list check above.
 const deptIdOf = (d) => (walkVocab(d) ? d : walkVocab(String(d || '').toLowerCase()) ? String(d).toLowerCase() : null);
 
+// The Result header's dates for two or more walks (#242): first to last start, as a range in the
+// device's own format. A walk with no start time (an imported or older record) is left out; with
+// none left, nothing is said, never "Invalid Date" or a throw.
+export function walksDatesText(walks, f = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) {
+  const ts = (walks || []).map((w) => Date.parse(w?.startedAt)).filter((t) => Number.isFinite(t));
+  if (!ts.length) return '';
+  const a = new Date(Math.min(...ts)); const b = new Date(Math.max(...ts));
+  try { return f.formatRange(a, b); } catch { return f.format(a) === f.format(b) ? f.format(a) : `${f.format(a)} to ${f.format(b)}`; }
+}
+
 // Which walks show as table columns: the newest `max`, oldest first. Returns walk indexes (from 0).
 export function newestWalks(count, max) {
   const from = Math.max(0, count - max);
