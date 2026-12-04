@@ -115,3 +115,22 @@ test('issue #108 part 3: a new cache version holds the new files even when the h
   assert.equal(saved, 'new file', 'what cache v999 holds for modules/data.js');
   await context.close(); await site.close();
 });
+
+// Issue #108 part 2 (audit of 15 Nov, test 4): a cache named VERSION is never changed after it is
+// filled. Two files that depend on each other change on the host with no new VERSION; the device
+// keeps serving the whole set it saved, so the Data page (not opened before) still loads.
+test('issue #108 part 2: a release without a new cache version does not leave new and old files mixed on the next visits', async () => {
+  const site = await host();
+  const { context, page } = await openControlled(site);
+  // The release: ui.js renames what the Data page uses; both files change together.
+  site.swap.set('/app/modules/ui.js', (await src('app/modules/ui.js')).replace('export const fmtTime', 'export const fmtWhen'));
+  site.swap.set('/app/modules/data.js', (await src('app/modules/data.js')).replaceAll('fmtTime', 'fmtWhen'));
+  for (let visit = 0; visit < 2; visit += 1) {
+    await page.goto(`${site.appUrl}#/home`);
+    await page.reload();
+    await page.waitForSelector('html[data-ready="true"]');
+    await page.waitForTimeout(800);
+  }
+  assert.equal(await dataPageOpens(page), 'Your data stays on this device');
+  await context.close(); await site.close();
+});
