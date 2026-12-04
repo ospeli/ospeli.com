@@ -339,8 +339,7 @@ export async function render(el, ctx) {
   const NUDGE_DAYS = 7;
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
     // Record the export first, so the file carries its own audit entry.
-    const [entities, events] = await Promise.all([core.listEntities(), core.events()]);
-    await core.record(ctx.role, 'data.exported', null, { entities: entities.length, events: events.length });
+    await core.recordExport(ctx.role);
     const data = await core.exportData();
     download(`ospeli-export-${data.exportedAt.slice(0, 10)}.json`, JSON.stringify(data, null, 2));
     ctx.toast('Export downloaded');
@@ -365,8 +364,7 @@ export async function render(el, ctx) {
     sheetBox.hidden = true; sheetBox.replaceChildren();
     try {
       // Record the export first, so the file carries its own audit entry (as a plain export does).
-      const [entities, events] = await Promise.all([core.listEntities(), core.events()]);
-      await core.record(ctx.role, 'data.exported', null, { entities: entities.length, events: events.length, locked: true });
+      await core.recordExport(ctx.role, { locked: true });
       const data = await core.exportData();
       const bytes = await sealChecked(JSON.stringify(data), pass1.value);
       download(`ospeli-export-${data.exportedAt.slice(0, 10)}.ospeli-locked`, bytes, 'application/octet-stream');
