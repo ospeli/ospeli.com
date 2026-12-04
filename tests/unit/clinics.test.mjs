@@ -445,7 +445,8 @@ test('the synthetic history replays cleanly through the shared slot and code obj
   assert.equal([...d.sessions.values()].filter((s) => s.state === 'held').length, count('session.held'));
   assert.equal([...d.sessions.values()].filter((s) => s.state === 'cancelled').length, count('session.cancelled'));
   assert.equal([...cd.codes.values()].filter((c) => c.state === 'closed').length, count('code.closed'));
-  assert.ok([...cd.codes.values()].every((c) => c.stage === 'referral.accepted'));
+  const referrals = [...cd.codes.values()].filter((c) => c.kind === 'outpatient-referral'); // the emergency department's codes have stages of their own
+  assert.ok(referrals.length && referrals.every((c) => c.stage === 'referral.accepted'));
   // Every booking is into a session of the code's own service, no slot holds two, and no code was closed with a booking open.
   const index = appointmentsByCode(d);
   const seen = new Set();

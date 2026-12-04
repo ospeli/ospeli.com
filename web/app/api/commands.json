@@ -22207,9 +22207,9 @@
       },
       "example": {
         "input": {
-          "kind": "outpatient-referral",
-          "service": "general-medicine",
-          "source": "referral"
+          "kind": "ed-attendance",
+          "service": "emergency",
+          "source": "walk-in"
         }
       }
     },

@@ -43,7 +43,6 @@ export function codeCommands(packs = []) {
   const stageRolesOf = (k, s) => s?.roles || k.stageRoles;
   const anyStageRoles = ALL_ROLES.filter((r) => all.some((k) => k.stageRoles.includes(r) || [...k.stages.values()].some((s) => s.roles?.includes(r))));
   const first = all[0];
-  const firstService = Object.keys(first.services)[0];
   const firstStaged = all.find((k) => [...k.stages.values()].some((s) => s.id !== k.openStage)) || null;
   const dueKinds = all.filter((k) => k.dueBy);
   const linkKinds = all.filter((k) => k.links);
@@ -352,7 +351,8 @@ export function codeCommands(packs = []) {
       required: ['kind', 'service', 'source'],
       properties: { kind: KIND, service: SERVICE, source: SOURCE, placeId: PLACE,
         again: { type: 'boolean', description: 'Send true only after the command asked whether this is really another patient (the same kind, service and source was opened a moment ago), and it is.' } },
-      example: { input: { kind: first.id, service: firstService, source: first.sources[0] } },
+      // The example is for the command's first role, so it names a kind that role may open.
+      example: (({ id, services, sources }) => ({ input: { kind: id, service: Object.keys(services)[0], source: sources[0] } }))(all.find((k) => k.openRoles.includes(union('openRoles')[0]))),
     }),
   ];
   if (stageIds.length) {
