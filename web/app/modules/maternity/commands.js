@@ -3,10 +3,10 @@
 // and on a site's own server.
 //
 // A stay on the maternity unit is a shared patient code with a stage timeline (core/codes.js,
-// ospeli_codes_*): opened on arrival in the assessment area, moved to a labour room, a postnatal
+// ospeli_codes_*): opened on arrival in the assessment area, moved to a birthing room, a postnatal
 // bed and "Ready to go home", and closed when the patient leaves. This module writes no code
-// command of its own. Its own commands: the flow board (a read), the unit's counts (labour rooms
-// open, neonatal cots open and in use: counts a person declares) and the guide switch.
+// command of its own. Its own commands: the flow board (a read), the unit's counts (birthing rooms
+// open, neonatal care spaces open and in use: counts a person declares) and the guide switch.
 //
 // Operations only: stages, places, times and counts. No clinical observation, no obstetric
 // decision, no partograph, no dose, no risk score, no priority. A patient is a code ("Patient
@@ -21,7 +21,7 @@ import { CODE_EVENT_TYPES, deriveCodes, codeLabel, nextStages, localDate } from 
 import { deriveBoard, countStates } from '../../core/beds.js';
 import {
   CODE_KIND, SERVICE, GUIDE_SUBJECT, CAPACITY_EVENT, GUIDE_EVENT, WENT_HOME, OPENED_IN_ERROR, COLUMNS, STAGES, BACK_TO, UNDO_MINUTES, COUNT_KEYS, COUNTS_OLD_HOURS, GUIDE_RULES,
-  guideOn, isMaternityUnit, countsAt, boardOf, assessmentWait, readyToLeft, cotOccupancy, flowCounts, guideSuggestions,
+  guideOn, isMaternityUnit, countsAt, boardOf, assessmentWait, readyToLeft, careSpaceOccupancy, flowCounts, guideSuggestions,
 } from './logic.js';
 
 export const id = 'maternity';
@@ -41,7 +41,7 @@ export const CODE_KINDS = [
 const NO_TARGET = 'No target set: track the trend.';
 export const KPIS = [
   { id: 'assessment-wait', name: 'Wait in the assessment area', unit: 'minutes',
-    definition: 'Minutes from arrival (the stay opened in the assessment area) to leaving the assessment area (moved to a labour room or a postnatal bed, ready to go home, or left the unit), median, for stays that left the assessment area in the period. Shown with the number still waiting there now.',
+    definition: 'Minutes from arrival (the stay opened in the assessment area) to leaving the assessment area (moved to a birthing room or a postnatal bed, ready to go home, or left the unit), median, for stays that left the assessment area in the period. Shown with the number still waiting there now.',
     counts: 'Stays on the unit that left the assessment area in the period.', outOf: 'None (a median).',
     leavesOut: `Stays opened in error; a move taken back within ${UNDO_MINUTES} minutes (a correction: the time stays with the place before); patients still waiting (counted beside the median).`,
     source: 'local definition', target: null, targetText: NO_TARGET },
@@ -50,9 +50,9 @@ export const KPIS = [
     counts: 'Stays closed as "Went home" in the period that were marked ready to go home first.', outOf: 'None (a median).',
     leavesOut: 'Stays that went home without being marked ready (counted beside it), stays that moved to other care, and patients still ready to go home (counted beside it).',
     source: 'local definition', target: null, targetText: NO_TARGET },
-  { id: 'cot-occupancy', name: 'Neonatal cot occupancy, average over the period', unit: '%',
-    definition: 'Cot-hours in use divided by cot-hours open and staffed, from the counts the neonatal unit declares (each count holds until the next). An average over the period, so it can differ from the count now; it can pass 100% when more cots are in use than open.',
-    counts: 'Cot-hours in use, as declared.', outOf: 'Cot-hours open and staffed, as declared.',
+  { id: 'care-space-occupancy', name: 'Neonatal care space occupancy, average over the period', unit: '%',
+    definition: 'Care-space-hours in use divided by care-space-hours open and staffed, from the counts the neonatal unit declares (each count holds until the next). An average over the period, so it can differ from the count now; it can pass 100% when more care spaces are in use than open.',
+    counts: 'Care-space-hours in use, as declared.', outOf: 'Care-space-hours open and staffed, as declared.',
     leavesOut: 'The part of the period before the first declared count (its hours are shown).',
     source: 'local definition', target: null, targetText: NO_TARGET },
 ];
@@ -139,7 +139,7 @@ async function board(core, input) {
   });
   // Counts declared by a person, and the postnatal ward's beds from the bed board (read only).
   const counts = countsAt(st.events, unit.id);
-  const inLabour = cols.find((c) => c.id === 'labour-room').stays.length;
+  const inLabour = cols.find((c) => c.id === 'birthing-room').stays.length;
   const beds = st.ents.filter((e) => e.type === 'bed' && e.parentId === unit.id);
   let bedCounts = null;
   if (beds.length) {
@@ -149,16 +149,16 @@ async function board(core, input) {
   }
   const ageHours = counts ? (Date.parse(st.now) - Date.parse(counts.at)) / HOUR : null;
   const capacity = {
-    labourRoomsOpen: counts?.labourRoomsOpen ?? null, labourRoomsInUse: inLabour, cotsOpen: counts?.cotsOpen ?? null, cotsInUse: counts?.cotsInUse ?? null,
-    cotsFree: counts ? counts.cotsOpen - counts.cotsInUse : null, declaredAt: counts?.at ?? null, declaredClock: hhmm(st, counts?.at), declaredBy: counts ? (roleById(counts.byRole)?.name || null) : null,
+    roomsOpen: counts?.roomsOpen ?? null, roomsInUse: inLabour, spacesOpen: counts?.spacesOpen ?? null, spacesInUse: counts?.spacesInUse ?? null,
+    spacesFree: counts ? counts.spacesOpen - counts.spacesInUse : null, declaredAt: counts?.at ?? null, declaredClock: hhmm(st, counts?.at), declaredBy: counts ? (roleById(counts.byRole)?.name || null) : null,
     old: counts ? ageHours >= COUNTS_OLD_HOURS : null, postnatalBeds: bedCounts };
   const p = { since, until, unitId: unit.id };
-  const aw = assessmentWait(st.d, p); const rl = readyToLeft(st.d, p); const co = cotOccupancy(st.events, p);
+  const aw = assessmentWait(st.d, p); const rl = readyToLeft(st.d, p); const co = careSpaceOccupancy(st.events, p);
   const kpiDef = (k) => { const x = KPIS.find((y) => y.id === k); return short ? {} : { definition: x.definition, counts: x.counts, outOf: x.outOf, leavesOut: x.leavesOut, source: x.source, targetText: x.targetText }; };
   const kpis = [
     { id: 'assessment-wait', name: KPIS[0].name, unit: 'minutes', value: aw.value, n: aw.n, waiting: aw.waiting, ...kpiDef('assessment-wait') },
     { id: 'ready-to-left', name: KPIS[1].name, unit: 'minutes', value: rl.value, n: rl.n, notMarked: rl.notMarked, waiting: rl.waiting, ...kpiDef('ready-to-left') },
-    { id: 'cot-occupancy', name: KPIS[2].name, unit: '%', value: co.value == null ? null : Math.round(co.value * 1000) / 10, numerator: co.numerator, denominator: co.denominator, uncountedHours: co.uncountedHours, ...kpiDef('cot-occupancy') },
+    { id: 'care-space-occupancy', name: KPIS[2].name, unit: '%', value: co.value == null ? null : Math.round(co.value * 1000) / 10, numerator: co.numerator, denominator: co.denominator, uncountedHours: co.uncountedHours, ...kpiDef('care-space-occupancy') },
   ];
   const suggestions = on ? guideSuggestions({ board: cols, counts, nowMs: Date.parse(st.now) }).map((s) => ({ ...s, tellName: roleById(s.tell)?.name || s.tell })) : [];
   const today = localDate(st.now, st.offsetMinutes);
@@ -172,11 +172,11 @@ async function board(core, input) {
   };
 }
 
-// ---- the counts: labour rooms open, neonatal cots open and in use ----
+// ---- the counts: birthing rooms open, neonatal care spaces open and in use ----
 function decideCounts(st, input) {
   const unit = unitOr(st, input.unitId, { need: true });
   const given = COUNT_KEYS.filter((k) => input[k] !== undefined);
-  if (!given.length) throw new CommandError('invalid-input', `Send at least one count: ${COUNT_KEYS.join(', ')}. For example { "cotsInUse": 6 }.`);
+  if (!given.length) throw new CommandError('invalid-input', `Send at least one count: ${COUNT_KEYS.join(', ')}. For example { "spacesInUse": 6 }.`);
   const cur = countsAt(st.events, unit.id);
   if (!cur && given.length < COUNT_KEYS.length) throw new CommandError('invalid-input', `This unit has no counts yet, so send all three the first time: ${COUNT_KEYS.join(', ')}.`, { missing: COUNT_KEYS.filter((k) => input[k] === undefined) });
   if (input.seenAt !== undefined && (cur?.at ?? null) !== input.seenAt) throw new CommandError('conflict', 'The counts changed since you opened them. Read them again (ospeli_maternity_board).', { declaredAt: cur?.at ?? null });
@@ -190,7 +190,7 @@ const ev = (type, subject, actor, core, data) => ({ type, subject, actorRole: ac
 export const COMMANDS = [
   {
     name: 'ospeli_maternity_board',
-    summary: 'The maternity unit\'s flow board now: each place (waiting in the assessment area, in a labour room, in a postnatal bed, ready to go home) with the patients in it by code ("Patient P5012", never a name) and how long they have been there; labour rooms open and in use; neonatal cots open, in use and free as last declared; the postnatal ward\'s beds from the bed board; arrivals and leavings today; three measures with definitions and sources; and the guide\'s suggestions with their basis (empty while the guide is off). Moves are marked with ospeli_codes_stage, arrivals with ospeli_codes_open, leaving with ospeli_codes_close. Places, times and counts only: no clinical detail. Read-only.',
+    summary: 'The maternity unit\'s flow board now: each place (waiting in the assessment area, in a birthing room, in a postnatal bed, ready to go home) with the patients in it by code ("Patient P5012", never a name) and how long they have been there; birthing rooms open and in use; neonatal care spaces open, in use and free as last declared; the postnatal ward\'s beds from the bed board; arrivals and leavings today; three measures with definitions and sources; and the guide\'s suggestions with their basis (empty while the guide is off). Moves are marked with ospeli_codes_stage, arrivals with ospeli_codes_open, leaving with ospeli_codes_close. Places, times and counts only: no clinical detail. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       unitId: UNIT,
@@ -200,7 +200,7 @@ export const COMMANDS = [
     output: { type: 'object', required: ['asOf', 'synthetic', 'unit', 'units', 'columns', 'capacity', 'kpis', 'guide', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, unit: { type: ['object', 'null'] }, units: { type: 'array' }, period: { type: 'object' },
       columns: { type: 'array', items: { type: 'object', required: ['id', 'word', 'count', 'stays'], properties: { id: { type: 'string' }, word: { type: 'string' }, short: { type: 'string' }, count: { type: 'integer' }, stays: { type: 'array', items: STAY_OUT } } } },
-      capacity: { type: ['object', 'null'], description: 'Labour rooms open (declared) and in use (from the board); neonatal cots open, in use and free (declared, with when and by which role); the postnatal ward\'s beds from the bed board (read only).' },
+      capacity: { type: ['object', 'null'], description: 'Birthing rooms open (declared) and in use (from the board); neonatal care spaces open, in use and free (declared, with when and by which role); the postnatal ward\'s beds from the bed board (read only).' },
       today: { type: 'object' }, flow: { type: 'object' }, kpis: { type: 'array', items: KPI_OUT },
       guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: SUGGESTION } } },
       picks: { type: 'object' }, planned: { type: 'array' }, notFor: { type: 'string' }, offlineNote: { type: 'string' }, note: { type: 'string' }, total: TOTAL, truncated: TRUNCATED } },
@@ -210,15 +210,15 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_maternity_counts_set',
-    summary: 'Declare the unit\'s counts: labour rooms open (staffed and usable), neonatal cots open (staffed), and neonatal cots in use. Numbers only, never names. Send the ones that changed; the others are kept (all three the first time). The same counts again write nothing. Ospeli records the counts; it does not decide whether a baby or a patient is accepted.',
+    summary: 'Declare the unit\'s counts: birthing rooms open (staffed and usable), neonatal care spaces open (staffed), and neonatal care spaces in use. Numbers only, never names. Send the ones that changed; the others are kept (all three the first time). The same counts again write nothing. Ospeli records the counts; it does not decide whether a baby or a patient is accepted.',
     kind: 'write', roles: COUNT_ROLES, approval: true,
     input: { type: 'object', additionalProperties: false, properties: {
       unitId: UNIT,
-      labourRoomsOpen: COUNT('Labour rooms open and staffed now.'),
-      cotsOpen: COUNT('Neonatal cots open and staffed now.'),
-      cotsInUse: COUNT('Neonatal cots with a baby in them now. May be more than open (shown as over).'),
+      roomsOpen: COUNT('Birthing rooms open and staffed now.'),
+      spacesOpen: COUNT('Neonatal care spaces open and staffed now.'),
+      spacesInUse: COUNT('Neonatal care spaces with a baby in them now. May be more than open (shown as over).'),
       seenAt: { ...TIME, description: 'Optional: declaredAt of the counts the caller last saw. If they changed since, the command is refused (conflict).' } } },
-    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, unitId: { type: 'string' }, labourRoomsOpen: { type: 'integer' }, cotsOpen: { type: 'integer' }, cotsInUse: { type: 'integer' },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, unitId: { type: 'string' }, roomsOpen: { type: 'integer' }, spacesOpen: { type: 'integer' }, spacesInUse: { type: 'integer' },
       previous: { type: ['object', 'null'], description: 'The counts before this change (for an undo), or null.' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     wardOf: defaultUnitId,
     target: (input) => ({ id: `counts-${input.unitId || 'unit'}`, word: 'counts' }),
@@ -234,11 +234,11 @@ export const COMMANDS = [
       if (recs.length) await core.recordAs(actor, CAPACITY_EVENT, res.unit.id, res.next);
       return { status: 'done', unitId: res.unit.id, ...res.next, previous: prev ? Object.fromEntries(COUNT_KEYS.map((k) => [k, prev[k]])) : null, events: recs.map((r) => r.seq) };
     },
-    example: { input: { cotsInUse: 6 } },
+    example: { input: { spacesInUse: 6 } },
   },
   {
     name: 'ospeli_maternity_guide_set',
-    summary: 'Switch the maternity guide on or off for this site. The guide is three fixed rules (several waiting long in the assessment area, neonatal cots nearly full, ready to go home and still here) that suggest; a person decides. With it off everything else works the same. People only.',
+    summary: 'Switch the maternity guide on or off for this site. The guide is three fixed rules (several waiting long in the assessment area, neonatal care spaces nearly full, ready to go home and still here) that suggest; a person decides. With it off everything else works the same. People only.',
     kind: 'write', roles: GUIDE_ROLES, approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['on'], properties: { on: { type: 'boolean', description: 'true: show the guide\'s suggestions. false: none.' } } },
     output: { type: 'object', required: ['status', 'on'], properties: { status: WRITE_STATUS, on: { type: 'boolean' }, events: EVENT_SEQS } },
@@ -260,10 +260,10 @@ export async function prepareExample() { return {}; }
 
 // ---- synthetic history: thirty days of Example General Hospital's maternity unit ----
 // Entirely fictional, generic patterns only: arrivals through the day and night in the assessment
-// area; most move to a labour room then a postnatal bed, some go home from assessment, some go to
-// a postnatal bed without a labour room; "Ready to go home" some hours before leaving; now and then
+// area; most move to a birthing room then a postnatal bed, some go home from assessment, some go to
+// a postnatal bed without a birthing room; "Ready to go home" some hours before leaving; now and then
 // a move taken back a moment later (a correction). Counts declared at each shift change by the
-// midwife in charge (labour rooms) and the neonatal unit nurse in charge (cots).
+// midwife in charge (birthing rooms) and the neonatal unit nurse in charge (care spaces).
 export function seed({ r, startMs, endMs, entities, events = [] }) {
   const unit = entities.filter(isMaternityUnit).sort((a, b) => (a.id < b.id ? -1 : 1))[0];
   const site = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null);
@@ -277,17 +277,17 @@ export function seed({ r, startMs, endMs, entities, events = [] }) {
 
   // Counts at each shift change (07:30 and 19:30 at the site), by role.
   const off = site.utcOffsetMinutes;
-  let rooms = 4; let cotsOpen = 10; let inUse = 6;
+  let rooms = 4; let spacesOpen = 10; let inUse = 6;
   const firstDay = Math.floor((startMs + off * MIN) / DAY) * DAY - off * MIN;
   for (let day = firstDay; day < endMs; day += DAY) {
     for (const hh of [7.5, 19.5]) {
       const t = day + hh * HOUR;
       if (t < startMs + 10 * MIN) continue;
       rooms = r.weighted([[4, 6], [3, 2], [5, 2]]);
-      cotsOpen = r.weighted([[10, 6], [9, 2], [8, 2]]);
-      inUse = Math.max(3, Math.min(cotsOpen, inUse + r.int(inUse > 7 ? -2 : -1, inUse < 6 ? 2 : 1)));
-      push(t, CAPACITY_EVENT, unit.id, 'midwife-in-charge', { labourRoomsOpen: rooms, cotsOpen, cotsInUse: inUse });
-      push(t + 20 * MIN, CAPACITY_EVENT, unit.id, 'neonatal-nic', { labourRoomsOpen: rooms, cotsOpen, cotsInUse: Math.min(cotsOpen, inUse + r.int(0, 1)) });
+      spacesOpen = r.weighted([[10, 6], [9, 2], [8, 2]]);
+      inUse = Math.max(3, Math.min(spacesOpen, inUse + r.int(inUse > 7 ? -2 : -1, inUse < 6 ? 2 : 1)));
+      push(t, CAPACITY_EVENT, unit.id, 'midwife-in-charge', { roomsOpen: rooms, spacesOpen, spacesInUse: inUse });
+      push(t + 20 * MIN, CAPACITY_EVENT, unit.id, 'neonatal-nic', { roomsOpen: rooms, spacesOpen, spacesInUse: Math.min(spacesOpen, inUse + r.int(0, 1)) });
     }
   }
 
@@ -301,18 +301,18 @@ export function seed({ r, startMs, endMs, entities, events = [] }) {
     push(t, 'code.opened', code, role, { kind: CODE_KIND, service: SERVICE, source, placeId: unit.id });
     push(t, 'code.stage', code, role, { stage: 'assessment', placeId: unit.id });
     let at = t + Math.min(6 * HOUR, r.lognormal(45, 0.7) * MIN);
-    const path = r.weighted([[['labour-room', 'postnatal', 'ready-home'], 55], [['ready-home'], 20], [['postnatal', 'ready-home'], 25]]);
+    const path = r.weighted([[['birthing-room', 'postnatal', 'ready-home'], 55], [['ready-home'], 20], [['postnatal', 'ready-home'], 25]]);
     const stay = { labour: () => r.lognormal(6, 0.5) * HOUR, postnatal: () => r.lognormal(28, 0.5) * HOUR, ready: () => r.lognormal(2.5, 0.6) * HOUR };
     let last = 'assessment'; let lastAt = t;
     for (const stage of path) {
       // Now and then a move is taken back a moment later (a correction), then made properly.
-      if (r.chance(0.03) && stage !== 'labour-room' && last !== 'labour-room' && at - 15 * MIN > lastAt + MIN) {
-        push(at - 15 * MIN, 'code.stage', code, 'midwife-in-charge', { stage: 'labour-room', placeId: unit.id });
+      if (r.chance(0.03) && stage !== 'birthing-room' && last !== 'birthing-room' && at - 15 * MIN > lastAt + MIN) {
+        push(at - 15 * MIN, 'code.stage', code, 'midwife-in-charge', { stage: 'birthing-room', placeId: unit.id });
         push(at - 13 * MIN, 'code.stage', code, 'midwife-in-charge', { stage: BACK_TO[last], placeId: unit.id });
       }
       push(at, 'code.stage', code, 'midwife-in-charge', { stage, placeId: unit.id });
       last = stage; lastAt = at;
-      at += stage === 'labour-room' ? stay.labour() : stage === 'postnatal' ? stay.postnatal() : stay.ready();
+      at += stage === 'birthing-room' ? stay.labour() : stage === 'postnatal' ? stay.postnatal() : stay.ready();
     }
     push(at, 'code.closed', code, 'midwife-in-charge', { reason: r.chance(0.95) ? WENT_HOME : 'Moved to other care' });
   }

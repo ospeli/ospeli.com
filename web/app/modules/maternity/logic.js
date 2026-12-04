@@ -4,7 +4,7 @@
 // The unit's flow is read from the shared patient code with a stage timeline (core/codes.js):
 // one code per stay on the unit ("Patient P5012", never a name), opened on arrival in the
 // assessment area, moved through the places of the unit, and closed when the patient leaves.
-// Labour rooms and neonatal cots are counts a person declares (maternity.capacity-declared);
+// Birthing rooms and neonatal care spaces are counts a person declares (maternity.capacity-declared);
 // postnatal ward beds are the bed board's own, read only (core/beds.js).
 //
 // Operations only: stages, places, times and counts. No clinical observation, no obstetric
@@ -28,7 +28,7 @@ export const OPENED_IN_ERROR = 'Opened in error';
 // its own id and is shown in the same column.
 export const COLUMNS = [
   { id: 'assessment', word: 'Waiting in assessment area', short: 'Assessment', stages: ['assessment', 'assessment.back'] },
-  { id: 'labour-room', word: 'In a labour room', short: 'Labour room', stages: ['labour-room'] },
+  { id: 'birthing-room', word: 'In a birthing room', short: 'Birthing room', stages: ['birthing-room'] },
   { id: 'postnatal', word: 'In a postnatal bed', short: 'Postnatal', stages: ['postnatal'] },
   { id: 'ready-home', word: 'Ready to go home', short: 'Ready to go home', stages: ['ready-home'] },
 ];
@@ -38,19 +38,19 @@ export const columnOf = (stage) => STAGE_COLUMN[stage] ?? null;
 const A = ['assessment', 'assessment.back'];
 export const STAGES = [
   { id: 'assessment', word: 'Waiting in assessment area', after: [] },
-  { id: 'assessment.back', word: 'Back in assessment area', after: ['labour-room', 'postnatal', 'ready-home'] },
-  { id: 'labour-room', word: 'In a labour room', after: [...A, 'postnatal'] },
-  { id: 'postnatal', word: 'In a postnatal bed', after: [...A, 'labour-room', 'ready-home'] },
-  { id: 'ready-home', word: 'Ready to go home', after: [...A, 'labour-room', 'postnatal'] },
+  { id: 'assessment.back', word: 'Back in assessment area', after: ['birthing-room', 'postnatal', 'ready-home'] },
+  { id: 'birthing-room', word: 'In a birthing room', after: [...A, 'postnatal'] },
+  { id: 'postnatal', word: 'In a postnatal bed', after: [...A, 'birthing-room', 'ready-home'] },
+  { id: 'ready-home', word: 'Ready to go home', after: [...A, 'birthing-room', 'postnatal'] },
 ];
 // The stage that puts a patient back in a column (an undo marks this).
-export const BACK_TO = { assessment: 'assessment.back', 'labour-room': 'labour-room', postnatal: 'postnatal', 'ready-home': 'ready-home' };
+export const BACK_TO = { assessment: 'assessment.back', 'birthing-room': 'birthing-room', postnatal: 'postnatal', 'ready-home': 'ready-home' };
 
 // Example settings, not standards. A site sets its own.
 export const UNDO_MINUTES = 10;            // a move back to the place before within this time is read as a correction
 export const ASSESSMENT_LONG_MINUTES = 60;  // guide rule 1: a wait in the assessment area this long
 export const ASSESSMENT_LONG_COUNT = 3;     // guide rule 1: this many waiting that long
-export const COTS_FREE_AT_MOST = 1;         // guide rule 2: free cots at or below this
+export const SPACES_FREE_AT_MOST = 1;         // guide rule 2: free care spaces at or below this
 export const READY_LONG_HOURS = 4;          // guide rule 3: ready to go home this long
 export const COUNTS_OLD_HOURS = 12;         // the counts are shown as old after this long
 
@@ -58,12 +58,12 @@ const BASIS = 'Example setting, not a standard: a site sets its own level. Fixed
 export const GUIDE_RULES = [
   { id: 'assessment-queue', name: 'Several waiting long in the assessment area',
     when: `${ASSESSMENT_LONG_COUNT} or more patients have waited in the assessment area for ${ASSESSMENT_LONG_MINUTES} minutes or more.`,
-    suggests: 'Look at what holds the assessment area: a free labour room or postnatal bed, or a pair of hands. Ospeli does not judge who should be seen first.',
+    suggests: 'Look at what holds the assessment area: a free birthing room or postnatal bed, or a pair of hands. Ospeli does not judge who should be seen first.',
     basis: `${BASIS} ${ASSESSMENT_LONG_COUNT} patients and ${ASSESSMENT_LONG_MINUTES} minutes are examples.` },
-  { id: 'cots-short', name: 'Neonatal cots nearly full',
-    when: `The neonatal unit's free cots (open and staffed, less in use, as last declared) are ${COTS_FREE_AT_MOST} or fewer.`,
+  { id: 'spaces-short', name: 'Neonatal care spaces nearly full',
+    when: `The neonatal unit's free care spaces (open and staffed, less in use, as last declared) are ${SPACES_FREE_AT_MOST} or fewer.`,
     suggests: 'Tell the patient flow coordinator early, citing these counts. Whether a baby is accepted or moved is the clinical team\'s decision.',
-    basis: `${BASIS} ${COTS_FREE_AT_MOST} free cot is an example.` },
+    basis: `${BASIS} ${SPACES_FREE_AT_MOST} free care space is an example.` },
   { id: 'ready-home-wait', name: 'Ready to go home, still here',
     when: `A patient has been ready to go home for ${READY_LONG_HOURS} hours or more.`,
     suggests: 'Check what holds the going home: paperwork, medicines to take home, or transport. A reminder only; Ospeli sends nothing.',
@@ -81,17 +81,17 @@ export function guideOn(events) {
 export const isMaternityUnit = (w) => w?.type === 'ward' && (w.unitType === 'maternity' || (w.unitType == null && /maternity/i.test(String(w.specialty || ''))));
 
 // ---- counts declared by a person ----
-export const COUNT_KEYS = ['labourRoomsOpen', 'cotsOpen', 'cotsInUse'];
+export const COUNT_KEYS = ['roomsOpen', 'spacesOpen', 'spacesInUse'];
 const isCount = (n) => Number.isInteger(n) && n >= 0 && n <= 99;
 // The counts for one unit in force at `atMs` (default: the latest), or null when none declared.
-//   { labourRoomsOpen, cotsOpen, cotsInUse, at, byRole }
+//   { roomsOpen, spacesOpen, spacesInUse, at, byRole }
 export function countsAt(events, unitId, atMs = Infinity) {
   let cur = null;
   for (const e of events) {
     if (e.type !== CAPACITY_EVENT || e.subject !== unitId || Date.parse(e.at) > atMs) continue;
     const d = e.data || {};
     if (!COUNT_KEYS.every((k) => isCount(d[k]))) continue;
-    cur = { labourRoomsOpen: d.labourRoomsOpen, cotsOpen: d.cotsOpen, cotsInUse: d.cotsInUse, at: e.at, byRole: e.actorRole };
+    cur = { roomsOpen: d.roomsOpen, spacesOpen: d.spacesOpen, spacesInUse: d.spacesInUse, at: e.at, byRole: e.actorRole };
   }
   return cur;
 }
@@ -199,15 +199,15 @@ export function readyToLeft(d, { since, until, unitId = null } = {}) {
   return { value: median(xs), n: xs.length, notMarked, waiting };
 }
 
-// KPI 3. Neonatal cot occupancy, average over the period: cot-hours in use divided by cot-hours
+// KPI 3. Neonatal care space occupancy, average over the period: care-space-hours in use divided by care-space-hours
 // open and staffed, from the counts declared by a person (each count holds until the next one).
 // The part of the period before the first count is left out (uncounted hours shown). Can pass
-// 100% when more cots are in use than open. Local definition.
-//   { value, numerator (cot-hours in use), denominator (cot-hours open), uncountedHours }
-export function cotOccupancy(events, { since, until, unitId }) {
+// 100% when more care spaces are in use than open. Local definition.
+//   { value, numerator (care-space-hours in use), denominator (care-space-hours open), uncountedHours }
+export function careSpaceOccupancy(events, { since, until, unitId }) {
   const lo = Date.parse(since); const hi = Date.parse(until);
   const decl = events.filter((e) => e.type === CAPACITY_EVENT && e.subject === unitId && COUNT_KEYS.every((k) => isCount(e.data?.[k])))
-    .map((e) => ({ ms: Date.parse(e.at), open: e.data.cotsOpen, used: e.data.cotsInUse })).sort((a, b) => a.ms - b.ms);
+    .map((e) => ({ ms: Date.parse(e.at), open: e.data.spacesOpen, used: e.data.spacesInUse })).sort((a, b) => a.ms - b.ms);
   let used = 0; let open = 0; let uncounted = 0;
   let cur = null; let t = lo;
   for (const x of decl) {
@@ -247,11 +247,11 @@ export function guideSuggestions({ board, counts, nowMs }) {
       why: `Longest wait ${Math.max(...a.map((s) => s.minutes))} minutes, from the board.`, basis: GUIDE_RULES[0].basis });
   }
   if (counts) {
-    const free = counts.cotsOpen - counts.cotsInUse;
+    const free = counts.spacesOpen - counts.spacesInUse;
     const ageH = (nowMs - Date.parse(counts.at)) / HOUR;
-    if (free <= COTS_FREE_AT_MOST) {
-      out.push({ rule: 'cots-short', id: 'cots-short', tell: 'bed-manager',
-        text: `${free <= 0 ? 'No neonatal cot is free' : `${free} neonatal cot free`}: ${counts.cotsInUse} in use of ${counts.cotsOpen} open. ${GUIDE_RULES[1].suggests}`,
+    if (free <= SPACES_FREE_AT_MOST) {
+      out.push({ rule: 'spaces-short', id: 'spaces-short', tell: 'bed-manager',
+        text: `${free <= 0 ? 'No neonatal care space is free' : `${free} neonatal care space free`}: ${counts.spacesInUse} in use of ${counts.spacesOpen} open. ${GUIDE_RULES[1].suggests}`,
         why: `Counts declared ${Math.round(ageH)} hours ago.`, basis: GUIDE_RULES[1].basis });
     }
   }
