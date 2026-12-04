@@ -245,3 +245,104 @@ test('month helpers', () => {
   assert.equal(logic.changeWords(5, 8, 'min'), 'Down 3 from 8 min');
   assert.ok(commandByName('ospeli_playbooks_report'));
 });
+
+// ---- Expert panel (lane B run 4) B2, B3, B4, N1, N2 and the Critic's first blocker (ospeli/ospeli#289) ----
+
+// A log that starts in the middle of a month: the site's first clinic and feedback records are on
+// 4 Nov (14:00 site time, 18:00Z), as on the example site.
+function midMonthEvents({ called = 3 } = {}) {
+  const ev = [];
+  const e = (at, type, subject, data = null, role = 'clinic-receptionist') => ev.push({ at, type, subject, actorRole: role, data });
+  e('2026-11-04T18:00:00Z', 'session.planned', 'ses-00011', { sessionType: 'clinic', service: 'eye', placeId: 'dept-outpatients', date: '2026-11-10', start: '09:00', minutes: 480, slotMinutes: 15, runByRole: 'clinic-nurse', released: true }, 'outpatient-manager');
+  for (let i = 0; i < called; i++) {
+    const id = `apt-${String(100 + i).padStart(5, '0')}`;
+    const t0 = Date.parse('2026-11-10T13:00:00Z') + i * 60e3;
+    e('2026-11-04T19:00:00Z', 'appointment.booked', id, { sessionId: 'ses-00011', sessionType: 'clinic', slotTime: '09:00', code: `pc-${String(100 + i).padStart(5, '0')}`, slotType: 'new' }, 'booking-clerk');
+    e(new Date(t0).toISOString(), 'appointment.arrived', id);
+    e(new Date(t0 + (10 + i) * 60e3).toISOString(), 'appointment.called', id);
+    e(new Date(t0 + (20 + i) * 60e3).toISOString(), 'appointment.finished', id);
+  }
+  e('2026-11-05T15:00:00Z', 'feedback.logged', 'fb-00011', { kind: 'complaint', channel: 'in-person', serviceId: 'dept-outpatients' }, 'patient-liaison');
+  return ev;
+}
+async function midMonthSite(opts) {
+  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(END) });
+  await loadSyntheticHospital(core, { end: END, modules: false });
+  await core.appendEvents(midMonthEvents(opts), 'system', 'test log');
+  return core;
+}
+
+test('B2: a log that starts in the middle of November is never compared with a period it does not cover', async () => {
+  const core = await midMonthSite();
+  const r = await report(core);
+  assert.equal(r.period.recordsFrom, '2026-11-04T18:00:00.000Z', 'the first clinic or feedback record');
+  assert.match(r.period.label, /^November 2026 \(records from 4 November\)$/, 'the label says the records start on 4 November');
+  assert.equal(r.period.previous.covered, false);
+  for (const f of r.figures) {
+    assert.equal(f.before, null, `${f.id}: no figure before the records start`);
+    assert.equal(f.change, 'No records before 4 November: no fair comparison', f.id);
+    assert.doesNotMatch(f.change, /from 0/);
+  }
+  assert.equal(fig(r, 'patients-seen').value, 3, 'this period still counts what was recorded');
+  // December so far against 1 to 4 November: the records start on 4 November, so no fair comparison either.
+  const dec = await report(core, { month: '2026-12' });
+  assert.equal(dec.period.previous.covered, false);
+  assert.ok(dec.figures.every((f) => f.before == null && f.change === 'No records before 4 November: no fair comparison'));
+  assert.match(dec.period.label, /^December 2026, 1 to 4 December \(month so far\)$/, 'December is wholly covered');
+  // October: no records at all, so no figure and no comparison.
+  const oct = await report(core, { month: '2026-10' });
+  assert.ok(oct.figures.every((f) => f.value == null && f.before == null), 'October has no records');
+  assert.match(oct.period.label, /no records: they start on 4 November/);
+  // The pure function says the same.
+  assert.equal(logic.changeWords(3, null, 'patients', { noRecordsBefore: '4 November' }), 'No records before 4 November: no fair comparison');
+});
+
+test('B2: a log that starts on the first day of the month before is a fair comparison (the hand-checked log)', async () => {
+  const { core } = await site();
+  const r = await report(core);
+  assert.equal(r.period.previous.covered, true);
+  assert.equal(r.period.label, 'November 2026');
+  assert.equal(fig(r, 'patients-seen').before, 2);
+});
+
+test('N2 (Critic 1): a department with no booked clinic sessions says so, never "0 patients, the same as before"', async () => {
+  const core = await midMonthSite();
+  const r = await report(core, { departmentId: 'dept-emergency' });
+  for (const id of ['patients-seen', 'left-unseen']) {
+    assert.equal(fig(r, id).value, null, id);
+    assert.equal(fig(r, id).change, 'Not counted here: no booked clinic sessions', id);
+  }
+});
+
+test('B3: a report resting on few waits says so, on the sheet and in the answer', async () => {
+  const thin = await report(await midMonthSite({ called: 3 }));
+  assert.equal(thin.care.flag, true);
+  assert.equal(thin.care.setting, 20);
+  assert.match(thin.care.text, /^Few records this month: read with care\./);
+  assert.match(thin.care.text, /3 waits/);
+  assert.match(thin.care.basis, /example setting, not a standard/i);
+  const full = await report(await midMonthSite({ called: 20 }));
+  assert.equal(full.completeness.now.patientsCalled, 20);
+  assert.equal(full.care.flag, false);
+  assert.equal(logic.careFlag({ patientsCalled: 19, walks: 0 }).flag, true);
+  assert.equal(logic.careFlag({ patientsCalled: 19, walks: 1 }).flag, false);
+});
+
+test('B4 and N1: the example site has patients who left before being seen, and the figure is counted from the log', async () => {
+  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(END) });
+  await loadSyntheticHospital(core, { end: END });
+  const r = await report(core);
+  const left = fig(r, 'left-unseen').value;
+  assert.ok(left > 0, `November's Outpatients report shows patients who left before being seen (${left})`);
+  // Each one arrived, was never called in, and was closed by the patient as "Left before being seen".
+  const ev = await core.events();
+  const gone = ev.filter((e) => e.type === 'appointment.cancelled' && e.data?.reason === 'Left before being seen');
+  assert.ok(gone.length >= left);
+  for (const e of gone) {
+    assert.equal(e.data.by, 'patient');
+    const mine = ev.filter((x) => x.subject === e.subject).map((x) => x.type);
+    assert.ok(mine.includes('appointment.arrived') && !mine.includes('appointment.called'), `${e.subject}: arrived, then left before the call`);
+  }
+  // N1: the source no longer names a shared helper that counts a different way.
+  assert.doesNotMatch(logic.kpiById('left-unseen').source, /leftBeforeSeen/);
+});
