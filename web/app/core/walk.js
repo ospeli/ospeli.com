@@ -50,6 +50,11 @@ export const ROLE_NOT_SET = 'Not set';
 export const MIN_STEP_MS = 1000;
 // Waits shorter than this are not named as the longest wait (a stated local definition, not a standard).
 export const MIN_LONGEST_WAIT_SEC = 30;
+// #102: a clock set forward during a wait reads as a long wait, and tap times cannot tell the two
+// apart. A longest wait at least this long and this many times the rest of the walk carries a note
+// to check the phone's time. Example settings, not a standard; the times are kept as tapped.
+export const PACE_CHECK_MIN_SEC = 1800;
+export const PACE_CHECK_TIMES = 10;
 
 // Whole seconds a stopwatch started with the walk would show at a tap. Every recorded time on a
 // walk is a difference of two of these, so waiting, hands-on and not seen always add up to start
@@ -821,8 +826,19 @@ export const WALK_BASIS = {
   afterVisit: 'Local definition: a step that happens after the patient or item has left is timed from the end of the visit\'s last step and is in none of the visit\'s figures.',
   interrupted: 'Local definition, in the manner of value stream mapping practice (not a standard): a step that was interrupted and carried on is one step. The time it stood still counts as waiting, inside that step, and the step says how many times it was interrupted. It is not part of the wait before the step, so it is never named as the longest wait.',
   infoInWait: 'Local definition, in the manner of value stream mapping (not a standard): a step the person walking added and marked as only a call, message or form is read as inside the wait when the longest wait is picked, because the patient or item did not move. Its own row and every total stay as timed.',
+  pace: `Example setting, not a standard: a longest wait of ${PACE_CHECK_MIN_SEC / 60} minutes or more that is at least ${PACE_CHECK_TIMES} times the rest of the walk carries a note to check the phone's time. Its time is kept as tapped.`,
   notSeen: 'Local definition: time between Pause and I am back is not seen. It is neither waiting nor hands-on. A wait that was partly not seen is compared by the part that was seen and named as "at least" that long.',
 };
+// True when the walk's longest wait is far longer than everything else on the walk put together
+// (#102): the one sign left of a clock set forward. A note only; nothing is changed or left out.
+export function waitBeyondPace(list) {
+  const inSec = stepsInSeconds(list).filter((x) => !x.afterVisit);
+  const top = longestWaits(wholeWaits(inSec))[0];
+  if (!top || top.wait < PACE_CHECK_MIN_SEC) return false;
+  const all = inSec.reduce((n, x) => n + x.wait + x.work + (x.waitNotSeenSec || 0) + (x.workNotSeenSec || 0), 0);
+  return top.wait >= PACE_CHECK_TIMES * (all - top.wait);
+}
+export const PACE_CHECK_WORDS = 'Check the phone\'s time: this wait is far longer than the rest of the walk. A clock set forward during a wait reads as a long wait, and the taps cannot tell the two apart. If the phone\'s time was right, the wait is real.';
 export function suggestWalk(list, { clockMoved: moved = false } = {}) {
   const out = [];
   const inSec = stepsInSeconds(list);
@@ -836,11 +852,12 @@ export function suggestWalk(list, { clockMoved: moved = false } = {}) {
       why: 'One tap was stamped earlier than the tap before it.', basis: WALK_BASIS.clock });
   } else if (top.length) {
     const t = fmtSeconds(top[0].wait);
-    out.push({ id: `walk-wait-${top[0].id}`, kind: 'ask', stepId: top[0].id,
+    const pace = waitBeyondPace(list);
+    out.push({ id: `walk-wait-${top[0].id}`, kind: 'ask', stepId: top[0].id, ...(pace ? { checkClock: true } : {}),
       title: top.length === 1 ? `Longest wait on this walk: ${waitWords(top[0])} ${waitPlace(top[0])}${notSeenWords(top[0])}${infoWords(top[0])}`
         : `Longest wait on this walk, tied: ${t} each${top.some((x) => x.waitNotSeenSec) ? ' or more' : ''}, ${top.map((x) => `${waitPlace(x)}${infoWords(x)}`).join(' and ')}`,
-      text: 'Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next. Then walk it again on another day or at another time before changing anything.',
-      why: `Calculated from the tap times of this one walk.${left ? ' Waits marked planned or required are left out.' : ''}${stoodAny ? ' Time a step stood still after an interruption is not part of the wait before it.' : ''}${top.some((x) => x.waitNotSeenSec) ? ' Part of this wait was not seen, so it was at least this long.' : ''}${top.some((x) => x.infoInWait) ? ' A step marked as only a call, message or form is read as part of the wait it happened in; its own row and the totals are unchanged.' : ''}`, basis: top.some((x) => x.infoInWait) ? `${WALK_BASIS.longestWait} ${WALK_BASIS.infoInWait}` : WALK_BASIS.longestWait });
+      text: `${pace ? `${PACE_CHECK_WORDS} ` : ''}Ask what it was waiting for: a person, information, a room, equipment or supplies, transport, a decision, or a queue. A wait belongs to the process, not to the role that comes next. Then walk it again on another day or at another time before changing anything.`,
+      why: `Calculated from the tap times of this one walk.${left ? ' Waits marked planned or required are left out.' : ''}${stoodAny ? ' Time a step stood still after an interruption is not part of the wait before it.' : ''}${top.some((x) => x.waitNotSeenSec) ? ' Part of this wait was not seen, so it was at least this long.' : ''}${top.some((x) => x.infoInWait) ? ' A step marked as only a call, message or form is read as part of the wait it happened in; its own row and the totals are unchanged.' : ''}`, basis: `${top.some((x) => x.infoInWait) ? `${WALK_BASIS.longestWait} ${WALK_BASIS.infoInWait}` : WALK_BASIS.longestWait}${pace ? ` ${WALK_BASIS.pace}` : ''}` });
   }
   const planned = inSec.filter((x) => x.plannedWait);
   if (planned.length) {

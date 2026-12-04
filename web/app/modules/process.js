@@ -11,7 +11,7 @@
 // Today / Proposed. A map typed by hand has no tabs.
 import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
-import { WALK_VOCAB, stepsInSeconds, longestWaits, wholeWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
+import { WALK_VOCAB, stepsInSeconds, longestWaits, wholeWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS, waitBeyondPace, PACE_CHECK_WORDS } from '../core/walk.js';
 import { renderWalk } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
@@ -369,6 +369,8 @@ export async function render(el, ctx) {
     const answer = rangeView ? rangeAnswer : measuredView ? h('section', { class: `card walk-answer${moved ? ' is-warn' : ''}`, 'data-test': 'walk-answer', 'aria-label': 'What this walk showed' },
       moved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ` The times on this map may be wrong. Walk the next ${nextWord(m.walk?.department)} to get times you can use.`) : null,
       moved ? null : headline(lw1, NO_LONG_WAIT(false), topBefore[0]?.wait, reason1),
+      // #102: a wait far beyond the walk's own pace may be a clock set forward. A note; the time is kept.
+      lw1 && waitBeyondPace(m.today.steps) ? h('p', { class: 'wa-line', 'data-test': 'walk-clock-check' }, PACE_CHECK_WORDS) : null,
       h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, tot.startToFinish), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),
       h('p', { class: 'wa-line', 'data-test': 'walk-totals', 'data-share': tot.share == null ? '' : String(tot.share) }, h('b', {}, tot.waiting), tot.shareText, tot.handsOn),
       tot.plannedLine ? h('p', { class: 'wa-line', 'data-test': 'walk-planned' }, tot.plannedLine) : null,
@@ -383,6 +385,7 @@ export async function render(el, ctx) {
         'Times are in whole minutes, or in seconds under a minute, from the taps on this phone. Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way.',
         `Waiting share: waiting divided by ${extra.notSeen ? 'the time seen (start to finish less the time not seen)' : 'start to finish'}, as a whole percent. Local definition.`,
         WALK_BASIS.longestWait,
+        lw1 && waitBeyondPace(m.today.steps) ? WALK_BASIS.pace : null,
         extra.planned ? `${WALK_BASIS.planned}` : null,
         extra.notSeen ? `${WALK_BASIS.notSeen} “At least” is said only of a wait the walk was paused during.` : null,
         `A handover is a step done by a different role from the step before. Local definition.`,
