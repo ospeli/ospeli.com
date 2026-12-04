@@ -107,7 +107,7 @@ export const ROLE_GROUPS = {
   pharmacy: ['pharmacy-technician', 'pharmacist', 'pharmacy-manager'],
   laboratory: ['lab-reception', 'lab-scientist', 'diagnostics-manager'],
   wards: ['ward-nurse', 'bed-manager', 'unit-clerk'],
-  'whole-hospital': ['ops-manager', 'coo', 'quality-lead', 'patient-liaison', 'receptionist'],
+  'whole-hospital': ['ops-manager', 'coo', 'quality-lead', 'safety-lead', 'patient-liaison', 'receptionist'],
 };
 export const SUPPORT_GROUP = 'Support services';
 // [{ label, ids }]: the chosen department's group first, then the departments in their order, then
@@ -136,8 +136,8 @@ export const JOURNEY = [
   { id: 'leave', name: 'Leave and move', modules: ['transfers'], forward: true },
 ];
 export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering'];
-export const SEE_AND_IMPROVE = ['process'];
+export const SEE_AND_IMPROVE = ['process', 'incidents'];
 // Pages reached from Me, not from the Journey page.
 export const ME_PAGES = ['agents', 'data'];
 // Shorter words on a Journey chip where the module's full name is long.
-export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy' };
+export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy', incidents: 'Incidents' };

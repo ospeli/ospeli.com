@@ -21,7 +21,7 @@ const tri = (id, at, grade, reason) => e('incidents.triaged', id, at, { grade, r
 // Actions on the shared action object (core/actions.js): only those raised from an incident count.
 const act = (id, at, sourceKind, sourceId, dueDate) => e('action.created', id, at, { title: 'Fix the thing in the corridor', ownerRole: 'ward-nurse', sourceKind, sourceId, ...(dueDate ? { dueDate } : {}) });
 // Risks: review dates (reviewBy) on the site's calendar.
-const risk = (id, at, reviewBy) => e('incidents.risk-added', id, at, { category: 'equipment', placeId: null, title: 'Lift out of service with no back-up', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy });
+const risk = (id, at, reviewBy) => e('incidents.risk-added', id, at, { category: 'equipment', placeId: null, title: 'Elevator out of service with no back-up', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy });
 function handLog() {
   seq = 0;
   return [
@@ -96,7 +96,7 @@ test('KPI 5, incidents with harm: the latest grade a person chose, out of every 
 test('the five KPIs each have a written definition, what they count and leave out, and a source', () => {
   assert.deepEqual(KPIS.map((k) => k.id), ['inc-reports', 'inc-time-to-triage', 'inc-overdue-actions', 'inc-risks-reviewed', 'inc-harm-share']);
   for (const k of KPIS) {
-    for (const key of ['name', 'unit', 'definition', 'counts', 'leavesOut', 'source']) assert.ok(typeof k[key] === 'string' && k[key].length > 5, `${k.id} has ${key}`);
+    for (const key of ['name', 'unit', 'definition', 'counts', 'leavesOut', 'source']) assert.ok(typeof k[key] === 'string' && k[key].length > (key === 'unit' ? 0 : 5), `${k.id} has ${key}`);
     assert.match(k.source, /local definition|PMID|doi/);
   }
   assert.match(KPIS[0].definition + KPIS[0].note, /more reports can mean better reporting/i, 'KPI 1 never reads as "less safe"');

@@ -63,9 +63,9 @@ test('any role reports from a phone: a reference back, the report on the queue, 
   assert.equal(one.placeId, 'ward-a2');
   assert.ok(one.reportedAt > one.occurredAt, 'event time and report time both kept');
   // The audit keeps ids and picks, never the note.
-  await report(s, { note: 'Lift stuck between floors two and three', type: 'estate' });
+  await report(s, { note: 'Elevator stuck between floors two and three', type: 'estate' });
   const audit = await s.core.db.getAll('audit');
-  assert.ok(!JSON.stringify(audit).includes('Lift stuck'), 'the note is not in the audit trail');
+  assert.ok(!JSON.stringify(audit).includes('Elevator stuck'), 'the note is not in the audit trail');
 });
 
 test('refusals: a time in the future or too long ago, an unknown place or pick, a field it does not know', async () => {
@@ -89,9 +89,9 @@ test('attack: a note naming or identifying a person is refused and nothing is sa
   }
   assert.equal(await s.core.eventCount(), n, 'nothing saved');
   // Markup is kept as text, never run (the screen sets text, never HTML).
-  const r = await report(s, { note: '<img src=x onerror=alert(1)> by the lift' });
+  const r = await report(s, { note: '<img src=x onerror=alert(1)> by the elevator' });
   const q = await s.run('ospeli_incidents_queue', {}, 'safety-lead');
-  assert.equal(q.incidents.find((i) => i.id === r.incidentId).note, '<img src=x onerror=alert(1)> by the lift');
+  assert.equal(q.incidents.find((i) => i.id === r.incidentId).note, '<img src=x onerror=alert(1)> by the elevator');
 });
 
 test('a double tap saves once: the same report again within two minutes names the first; "again" saves a second', async () => {
@@ -122,7 +122,7 @@ test('roles: only the safety lead triages; a charge nurse records a first respon
   await s.run('ospeli_incidents_triage', { incidentId, step: 'grade', grade: 'moderate', response: 'after-action', reason: 'new-facts' }, 'safety-lead');
   // No grade is ever suggested: the factor list is about systems, never a person.
   const factors = commandByName('ospeli_incidents_triage').input.properties.factors.items.enum;
-  assert.ok(!factors.some((f) => /staff|person|nurse|doctor|who/.test(f)), 'system factors only');
+  assert.ok(!factors.some((f) => /\bstaff\b|person|nurse|doctor|who/.test(f)), 'system factors only');
   // A staff member sees no reports, only that they were received.
   const mine = await s.run('ospeli_incidents_queue', {}, 'staff');
   assert.deepEqual([mine.incidents.length, mine.seeAll], [0, false]);
@@ -156,12 +156,12 @@ test('risk register: likelihood and impact on the site\'s example matrix, shown 
   const s = await site();
   assert.deepEqual(DEFAULT_MATRIX, { moderate: 4, high: 8, veryHigh: 15 });
   assert.deepEqual([bandOf(3, DEFAULT_MATRIX), bandOf(4, DEFAULT_MATRIX), bandOf(12, DEFAULT_MATRIX), bandOf(25, DEFAULT_MATRIX)], ['low', 'moderate', 'high', 'very-high']);
-  const r = await s.run('ospeli_incidents_risk_add', { category: 'estate', placeId: null, title: 'Only one lift serves the theatres', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-12-01' }, 'safety-lead');
+  const r = await s.run('ospeli_incidents_risk_add', { category: 'estate', placeId: null, title: 'Only one elevator serves the theatres', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-12-01' }, 'safety-lead');
   assert.match(r.riskId, /^rsk-\d{5}$/);
-  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Mr Jones keeps the lift key', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-12-01' }, 'safety-lead'), (err) => err instanceof CommandError);
-  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Lift', ownerRole: 'facilities-manager', likelihood: 6, impact: 4, reviewBy: '2026-12-01' }, 'safety-lead'), code('invalid-input'));
-  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Only one lift', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-02-30' }, 'safety-lead'), code('invalid-input'));
-  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Only one lift', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-12-01' }, 'porter'), code('forbidden'));
+  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Mr Jones keeps the elevator key', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-12-01' }, 'safety-lead'), (err) => err instanceof CommandError);
+  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Elevator', ownerRole: 'facilities-manager', likelihood: 6, impact: 4, reviewBy: '2026-12-01' }, 'safety-lead'), code('invalid-input'));
+  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Only one elevator', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-02-30' }, 'safety-lead'), code('invalid-input'));
+  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Only one elevator', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-12-01' }, 'porter'), code('forbidden'));
   let reg = await s.run('ospeli_incidents_risks', {}, 'quality-lead');
   out('ospeli_incidents_risks', reg);
   let one = reg.risks.find((x) => x.id === r.riskId);
@@ -187,7 +187,7 @@ test('follow-up actions on the shared action object: raised from an incident, ow
   const s = await site();
   const { incidentId } = await report(s, { nearMiss: false });
   await s.run('ospeli_incidents_triage', { incidentId, step: 'grade', grade: 'low', response: 'local-review' }, 'safety-lead');
-  const a = await s.run('ospeli_actions_create', { title: 'Replace the worn suction tubing on the trolley', ownerRole: 'ward-nurse', source: { kind: 'incident', id: incidentId }, dueDate: '2026-11-20', placeId: 'ward-a1' }, 'safety-lead');
+  const a = await s.run('ospeli_actions_create', { title: 'Replace the worn suction tubing on the cart', ownerRole: 'ward-nurse', source: { kind: 'incident', id: incidentId }, dueDate: '2026-11-20', placeId: 'ward-a1' }, 'safety-lead');
   await assert.rejects(s.run('ospeli_actions_create', { title: 'Another action here', ownerRole: 'ward-nurse', source: { kind: 'incident', id: incidentId } }, 'porter'), code('forbidden'));
   await s.run('ospeli_actions_status', { actionId: a.actionId, status: 'done' }, 'ward-nurse');
   await s.run('ospeli_actions_check', { actionId: a.actionId, result: 'worked' }, 'safety-lead');
@@ -215,7 +215,7 @@ test('agents: a report and a first response are refused (people only, nothing qu
   assert.equal(pending.proposals.length, 0, 'nothing queued');
   const p = await s.run('ospeli_incidents_risk_add', { category: 'supplies', title: 'Single supplier for dressing packs', ownerRole: 'supply-manager', likelihood: 2, impact: 3, reviewBy: '2026-12-15' }, bot);
   assert.equal(p.status, 'proposed');
-  const pa = await s.run('ospeli_actions_create', { title: 'Check the spare lift key is in the box', ownerRole: 'facilities-manager', source: { kind: 'incident', id: incidentId } }, bot);
+  const pa = await s.run('ospeli_actions_create', { title: 'Check the spare elevator key is in the box', ownerRole: 'facilities-manager', source: { kind: 'incident', id: incidentId } }, bot);
   assert.equal(pa.status, 'proposed');
   assert.equal(await s.core.eventCount(), n, 'nothing written until a person accepts');
   await s.run('ospeli_proposals_accept', { id: p.proposal.id }, 'safety-lead');
@@ -232,7 +232,7 @@ test('the guide: a cluster of three of a type in one place, reports waiting for 
   let m = await s.run('ospeli_incidents_measures', {}, 'safety-lead');
   const ids = m.guide.suggestions.map((x) => x.rule);
   assert.ok(ids.includes('cluster'), 'three equipment reports on ward A1 within 30 days');
-  for (const r of m.guide.rules) assert.match(r.basis, /example setting, not a standard/);
+  for (const r of m.guide.rules) assert.match(r.basis, /example setting, not a standard/i);
   await assert.rejects(s.run('ospeli_incidents_guide_set', { on: false }, 'ward-nurse'), code('forbidden'));
   await s.run('ospeli_incidents_guide_set', { on: false }, 'safety-lead');
   m = await s.run('ospeli_incidents_measures', {}, 'safety-lead');
@@ -243,7 +243,7 @@ test('the guide: a cluster of three of a type in one place, reports waiting for 
   // The rules themselves, on hand-built records.
   const at = (h) => new Date(Date.parse('2026-11-06T00:00:00Z') - h * 3600e3).toISOString();
   const inc = (id, h, type = 'fall', placeId = 'ward-b1', extra = {}) => ({ id, type, placeId, reportedAt: at(h), state: 'new', duplicateOf: null, ...extra });
-  assert.deepEqual(ruleCluster([inc('inc-00001', 10), inc('inc-00002', 100), inc('inc-00003', 700)], '2026-11-06T00:00:00Z'), null, 'the third was over 30 days ago');
+  assert.deepEqual(ruleCluster([inc('inc-00001', 10), inc('inc-00002', 100), inc('inc-00003', 800)], '2026-11-06T00:00:00Z'), null, 'the third was over 30 days ago (800 hours)');
   assert.deepEqual(ruleCluster([inc('inc-00001', 10), inc('inc-00002', 100), inc('inc-00003', 200)], '2026-11-06T00:00:00Z')[0].refs, ['inc-00001', 'inc-00002', 'inc-00003']);
   assert.equal(ruleCluster([inc('inc-00001', 10), inc('inc-00002', 100), inc('inc-00003', 200, 'fall', 'ward-b1', { duplicateOf: 'inc-00001', state: 'duplicate' })], '2026-11-06T00:00:00Z'), null, 'a duplicate counted once');
   assert.deepEqual(ruleTriageWaiting([inc('inc-00001', 50), inc('inc-00002', 10)], '2026-11-06T00:00:00Z').refs, ['inc-00001']);

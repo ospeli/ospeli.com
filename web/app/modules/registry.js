@@ -12,7 +12,6 @@ export const MODULES = [
   { id: 'ae', name: 'Emergency department flow', week: 2, summary: 'Arrival to decision timeline and pressure level.', soon: 'Follow each attendance from arrival to triage, seen, decision and bed, with the department pressure level and action cards.' },
   { id: 'process', name: 'Process maps', week: 3, summary: 'See where time goes, and try a change safely.', load: () => import('./process.js') },
   { id: 'dashboard', name: 'Operations dashboard', week: 3, summary: 'Top KPIs, flow today and run charts.', soon: 'Top-row KPIs, flow today, discharges by hour and run charts with control limits.' },
-  { id: 'incidents', name: 'Incidents and actions', week: 3, summary: 'Report, triage and track actions.', soon: 'Report an incident, triage it, and track actions with owners and due dates.' },
   { id: 'sops', name: 'SOP library', week: 3, summary: 'Procedures with review dates.', soon: 'Standard operating procedures with versions, owners, review dates and staff acknowledgement.' },
   { id: 'knowledge', name: 'Knowledge', week: 4, summary: 'What works, with sources.', soon: 'Search operational evidence offline. Every card shows its source, setting and who reviewed it.' },
   { id: 'playbooks', name: 'Playbooks', week: 4, summary: 'Daily flow report and bottleneck finder.', soon: 'A printable daily flow report and a bottleneck finder that shows the longest waits between steps.' },
@@ -26,6 +25,7 @@ export const MODULES = [
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
   { id: 'maternity', name: 'Maternity and children\'s flow', summary: 'The maternity unit\'s flow board: waiting in assessment, in a birthing room, in a postnatal bed, ready to go home, with birthing rooms and neonatal care spaces as counts.', commands: ['ospeli_maternity_', 'ospeli_codes_'], load: () => import('./maternity/view.js') },
   { id: 'critical-care', name: 'Critical care capacity', summary: 'The unit\'s beds open, staffed and occupied, referrals waiting for a bed, and patients ready to step down waiting for a ward bed.', commands: ['ospeli_critcare_'], load: () => import('./critical-care/view.js') },
+  { id: 'incidents', name: 'Incidents, risk and actions', summary: 'Report an incident or near miss from a phone, triage it, follow up actions to done, and keep a risk register. Operational only: no names, no blame.', commands: ['ospeli_incidents_', 'ospeli_actions_'], load: () => import('./incidents/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
@@ -40,7 +40,7 @@ export const ROLE_MODULES = {
   coo: ['dashboard', 'playbooks', 'incidents', 'knowledge'],
   'patient-liaison': ['feedback'],
   'receptionist': ['feedback'],
-  'quality-lead': ['feedback'],
+  'quality-lead': ['feedback', 'incidents'],
   'porter': ['support'],
   'cleaner': ['support'],
   'support-supervisor': ['support'],
@@ -67,6 +67,8 @@ export const ROLE_MODULES = {
   'neonatal-nic': ['maternity'],
   'cc-nic': ['critical-care'],
   'cc-manager': ['critical-care'],
+  'staff': ['incidents'],
+  'safety-lead': ['incidents'],
 };
 
 export const moduleById = (id) => MODULES.find((m) => m.id === id) || null;
