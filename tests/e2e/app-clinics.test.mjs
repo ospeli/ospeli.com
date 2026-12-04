@@ -11,7 +11,7 @@
 // queue opens offline. Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, queueOld } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -360,7 +360,12 @@ test('an agent\'s arrived proposal shows the patient\'s label, booked time and c
   const bot = { type: 'agent', role: 'clinic-receptionist', agent: 'clinic-bot' };
   const q = await run(page, 'ospeli_clinics_queue', {}, null, bot);
   const pt = q.patients.find((x) => x.state === 'booked');
-  const p = await run(page, 'ospeli_slots_step', { appointmentId: pt.appointmentId, step: 'arrived' }, null, bot);
+  // Since #227 an arrival is people only (a person who was there records it): the agent is refused, and
+  // a proposal queued before the rule still shows on the card in these words.
+  const refused = await run(page, 'ospeli_slots_step', { appointmentId: pt.appointmentId, step: 'arrived' }, null, bot);
+  assert.equal(refused.error, 'forbidden', JSON.stringify(refused));
+  assert.match(refused.message, /a person who was there records this/);
+  const p = await queueOld(page, 'ospeli_slots_step', { appointmentId: pt.appointmentId, step: 'arrived' }, { agent: 'clinic-bot', role: 'clinic-receptionist' });
   assert.equal(p.status, 'proposed');
   await asRole(page, 'clinic-receptionist', 'queue');
   const item = page.locator(`[data-test="proposals"] .proposal-item[data-proposal="${p.proposal.id}"]`);
