@@ -334,7 +334,7 @@ export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, da
   await core.putEntities(entities, 'system', `${HOSPITAL_NAME}, seed ${seed}`);
   try { performance.mark('ospeli:entities-stored'); } catch { /* no marks here */ }
   if (beforeEvents) await beforeEvents();
-  await core.appendEvents(events, 'system', `${days} days of synthetic events, seed ${seed}`, { pieces: 2000 });
+  await core.appendEvents(events, 'system', `${days} days of synthetic events, seed ${seed}`, { pieces: 1000 });
   await core.setMeta('synthetic', true);
   await core.setMeta('generator', meta);
   await core.setMeta('setup', 'done');

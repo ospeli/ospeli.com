@@ -186,7 +186,7 @@ export class IDBAdapter {
   // the last key, and nothing on this device replaced or cleared the store meanwhile (or heard that
   // another tab wrote: dropKept). Otherwise nothing is kept and the next read comes from storage in
   // one go, as before. The logs only ever grow at the end, so these checks are enough. Never fails.
-  readInPieces(store, size = 4000) {
+  readInPieces(store, size = 10000) {
     if (!KEPT_STORES.includes(store)) return Promise.resolve();
     if (this._reading.has(store)) return this._reading.get(store);
     const k = KEYS[store];

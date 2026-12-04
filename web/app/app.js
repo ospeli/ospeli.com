@@ -205,7 +205,9 @@ function notSaved(page, mod, ctx) {
     h('p', { class: 'actions' }, again, ' ', h('a', { class: 'btn btn-ghost', href: '#/home' }, 'Go to Now'))));
 }
 
-async function route(ctx) {
+// `redraw`: the same page drawn again once the whole log is in (first open speed): not a change of
+// page, so the focus and the scroll stay where they are.
+async function route(ctx, { redraw = false } = {}) {
   if (newRelease) { location.reload(); return; }
   const { id, rest } = parseRoute(location.hash);
   const mod = moduleById(id);
@@ -221,14 +223,15 @@ async function route(ctx) {
   const token = ++routeToken;
   // While the log is still loading (first open speed), a page that waits for it says so in plain
   // words after a moment, instead of leaving the last page on screen. Now draws at once without it.
-  const drawnWhileLoading = !!ctx.core.logLoading;
-  const waitLine = drawnWhileLoading && ctx.routed ? setTimeout(() => {
+  const waitLine = ctx.core.logLoading && ctx.routed ? setTimeout(() => {
     if (token === routeToken && ctx.core.logLoading) main.replaceChildren(h('p', { class: 'card log-loading', role: 'status', 'data-test': 'log-loading' }, ctx.logWords || 'Loading older records…'));
   }, 300) : null;
   const page = document.createElement('div');
   page.className = 'page';
   document.title = `${mod.name} · Ospeli`;
   let pageCleanup = null;
+  // Any page but Now waits for the whole log, so the log is read (or saved) from now on (first open speed).
+  if (id !== 'home') ctx.logNeeded?.();
   try {
     if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
@@ -252,7 +255,9 @@ async function route(ctx) {
     return;
   }
   cleanup = pageCleanup;
-  shownWhileLoading = drawnWhileLoading;
+  // Finished before the log was in: drawn without it (Now), so it is drawn again once it is in.
+  // A page that read the log waited for all of it and is not drawn twice.
+  shownWhileLoading = !!ctx.core.logLoading;
   main.replaceChildren(...page.childNodes);
   // Which page is on screen now, and how many have been drawn: for the shell's styles and for tests
   // that must wait for a page to be drawn before they act.
@@ -260,6 +265,7 @@ async function route(ctx) {
   document.documentElement.dataset.drawn = String(Number(document.documentElement.dataset.drawn || 0) + 1);
   showWaiting(ctx);
   ctx.ribbon?.refresh();
+  if (redraw) return;
   if (ctx.routed) main.focus({ preventScroll: true });
   ctx.routed = true;
   window.scrollTo(0, 0);
@@ -491,18 +497,19 @@ async function boot() {
   // page is drawn, and then its events are saved in the background; on a device with a big log the
   // log is read in the background. The core makes every read of the log wait until it is in
   // (core.waitForLog), so no number is ever worked out from part of it; the page is drawn again then.
+  // The log is read (or the example hospital's events saved) once Now is first drawn, or at once
+  // when a page that needs the log opens first (route() calls logNeeded), whichever comes first;
+  // and after 8 s in any case.
   let drawn;
   const firstDraw = new Promise((resolve) => { drawn = resolve; });
+  setTimeout(() => drawn(), 8000);
   let logIn = null;
   if (unfinished || emptyStore) {
     main.innerHTML = '<p class="loading">Setting up Example General Hospital (synthetic data)…</p>';
     if (unfinished) await core.reset();
-    // Only when the first page is Now, which is drawn without the log (any other page waits for the
-    // log, which here would wait for that page). A device whose browser cleared its data says so
-    // first (#166 item 8): it is set up in full before drawing, as before.
-    const early = !marker && parseRoute(location.hash).id === 'home';
-    // Should the first page take long all the same, the events are saved after 8 s regardless.
-    if (early) setTimeout(() => drawn(), 8000);
+    // A device whose browser cleared its data says so first (#166 item 8): it is set up in full
+    // before drawing, as before.
+    const early = !marker;
     let placesIn;
     const placesStored = new Promise((resolve) => { placesIn = resolve; });
     logIn = (async () => {
@@ -523,13 +530,16 @@ async function boot() {
     }
   } else {
     await core.setMeta('firstRunDone', true);
-    if (await core.eventCount() > BIG_LOG) logIn = core.readLogInBackground();
+    // Read after Now is drawn, so its own small reads do not queue behind the log's.
+    if (typeof adapter.readInPieces === 'function' && await core.eventCount() > BIG_LOG) {
+      logIn = core.waitForLog(firstDraw.then(() => core.readLogInBackground()));
+    }
   }
   if (adapter.kind === 'indexeddb') await writeMarker(core.now());
   const saved = await core.getMeta('role');
   const savedDept = await core.getMeta('department');
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
-    roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null, logWords: ctxWords };
+    roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null, logWords: ctxWords, logNeeded: drawn };
   // The department is a setting of this device. Like a change of role it goes in the audit trail
   // (who works where is not something that happened to a patient, so it is not in the event log).
   ctx.saveDepartment = async (id, from) => {
@@ -597,7 +607,7 @@ async function boot() {
     mark('site-stored');
     await showSynthetic(core);
     // The page drawn before the log was in is drawn again with it (unless a newer one has been since).
-    if (shownWhileLoading) await route(ctx);
+    if (shownWhileLoading) await route(ctx, { redraw: true });
   }
   // "Ready" (and what tests wait for) still means everything is in and drawn.
   document.documentElement.dataset.ready = 'true';
