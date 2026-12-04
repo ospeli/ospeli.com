@@ -24,6 +24,7 @@ export const MODULES = [
   { id: 'clinics', name: 'Outpatient clinics', summary: 'Today\'s clinic queue with waits, the referral list, and each clinic\'s day in numbers.', commands: ['ospeli_clinics_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./clinics/view.js') },
   { id: 'diagnostics', name: 'Diagnostics', summary: 'Follow each laboratory request from asked to collected, received and done, and see which equipment is down.', commands: ['ospeli_diagnostics_'], load: () => import('./diagnostics/view.js') },
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
+  { id: 'theatres', name: 'Operating rooms (theatres)', summary: 'Today\'s operating lists case by case, cancellations on the day with reasons, and each session\'s start, use and turnaround.', commands: ['ospeli_theatres_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./theatres/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
@@ -61,6 +62,9 @@ export const ROLE_MODULES = {
   'pharmacy-technician': ['pharmacy'],
   'pharmacist': ['pharmacy'],
   'pharmacy-manager': ['pharmacy'],
+  'theatre-coordinator': ['theatres'],
+  'theatre-nurse': ['theatres'],
+  'theatre-manager': ['theatres'],
 };
 
 export const moduleById = (id) => MODULES.find((m) => m.id === id) || null;
