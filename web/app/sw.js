@@ -19,6 +19,7 @@ const PRECACHE = [
   'core/generator.js',
   'core/example-site.js',
   'core/kpi.js',
+  'core/percent.js',
   'core/model.js',
   'core/beds.js',
   'core/schema.js',

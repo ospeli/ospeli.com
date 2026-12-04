@@ -7,6 +7,7 @@
 // Operations only: the clinical team decides admission and readiness; Ospeli records the time.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
+import { roundPercent } from '../../core/percent.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { CODE_KIND } from './logic.js';
@@ -32,7 +33,7 @@ function whenSince(iso, now, off) {
   if (days === 1) return `yesterday ${hhmm(iso, off)}`;
   return `${a.getUTCDate()} ${MONTHS[a.getUTCMonth()]} ${hhmm(iso, off)}`;
 }
-const pct = (v) => (v == null ? 'None yet' : `${Math.round(v * 100)}%`);
+const pct = (v, n, d) => (v == null ? 'None yet' : `${roundPercent(v * 100, n, d)}%`);
 const hrs = (v) => (v == null ? 'None yet' : `${v.toFixed(1)} h`);
 const DECIDES = 'The clinical team decides; Ospeli records the time.';
 
@@ -315,8 +316,8 @@ function boardScreen(ctx, b, m, act) {
   out.push(h('section', { class: 'section' }, h('h2', {}, 'Measures, last 30 days'), h('ul', { class: 'cc-kpis', 'data-test': 'kpis' },
     tile(occ, pct(occ.value), h('span', { class: occ.staffedValue > 1 ? 'cc-coral' : '' }, `Over staffed beds: ${pct(occ.staffedValue)}${occ.staffedValue > 1 ? '. Over 100% means patients were in beds without staff.' : ''}`)),
     tile(sd, hrs(sd.value), `${sd.n} moves to a ward timed; ${sd.overLimit} over ${b.picks.stepDownLimitHours} h; ${sd.noReady} with no "ready" recorded (left out).`),
-    tile(oh, pct(oh.value), `${oh.numerator} of ${oh.denominator} moves to a ward.`),
-    tile(ta, pct(ta.value), `${ta.numerator} turned away of ${ta.denominator}. Transfers out for no bed or no staff: ${ta.transfersOut}.`),
+    tile(oh, pct(oh.value, oh.numerator, oh.denominator), `${oh.numerator} of ${oh.denominator} moves to a ward.`),
+    tile(ta, pct(ta.value, ta.numerator, ta.denominator), `${ta.numerator} turned away of ${ta.denominator}. Transfers out for no bed or no staff: ${ta.transfersOut}.`),
     tile(bw, hrs(bw.value), `${bw.n} admissions.`))));
   // Guide.
   const g = b.guide;

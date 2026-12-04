@@ -6,6 +6,7 @@
 // themes - counts by theme and by service, compliments beside complaints, and the four KPIs.
 // The role decides which part opens first. Every read and write is a command (ctx.run), the same
 // one an agent would call. Typed text is always set as text.
+import { percentOf } from '../../core/percent.js';
 import { h, setKids, fmtTime, moduleStyle } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
@@ -266,7 +267,7 @@ async function quickScreen(box, ctx, { opt }) {
     setKids(nums, h('h2', { id: 'fb-num-h' }, `${serviceNames(opt).get(svcSel.value)}: last 30 days`),
       h('div', { class: 'stats fb-stats' },
         h('div', { class: 'stat', 'data-n': 'cards' }, h('b', {}, x.cards), h('span', {}, 'Feedback cards')),
-        h('div', { class: 'stat', 'data-n': 'good' }, h('b', {}, x.cards ? `${Math.round((100 * x.cardsGood) / x.cards)}%` : '–'), h('span', {}, `Good or very good (${x.cardsGood} of ${x.cards})`)),
+        h('div', { class: 'stat', 'data-n': 'good' }, h('b', {}, x.cards ? `${percentOf(x.cardsGood, x.cards)}%` : '–'), h('span', {}, `Good or very good (${x.cardsGood} of ${x.cards})`)),
         h('div', { class: 'stat', 'data-n': 'compliments' }, h('b', {}, x.compliments), h('span', {}, 'Compliments')),
         h('div', { class: 'stat', 'data-n': 'complaints' }, h('b', {}, x.complaints + x.concerns), h('span', {}, 'Complaints and concerns'))),
       h('p', { class: 'fb-hint' }, 'Counts of what was recorded, not a score of the service or of anyone in it.'));

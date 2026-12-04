@@ -7,6 +7,7 @@
 //     open outages), the guide, this week's checks, outage hours, measures, the faults card, levels
 // Building and plant faults are Engineering's work orders: this page shows the next one only and
 // links there. Not a building management or control system: it switches nothing.
+import { roundPercent } from '../../core/percent.js';
 import { exampleDataNotice } from '../kpi-tiles.js';
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
@@ -32,7 +33,7 @@ const hoursText = (mins) => (mins == null ? 'None' : fmtWait(mins));
 // #152 facilities 1: power hours with no supply apart from hours on standby.
 const standbyText = (s) => [['carriedMinutes', 'on standby'], ['noSupplyMinutes', 'no supply'], ['partlyMinutes', 'standby partly'], ['notSaidMinutes', 'standby not said']]
   .filter(([k]) => s[k]).map(([k, w]) => `${hoursText(s[k])} ${w}`).join(', ');
-const pctText = (x) => (x == null ? 'Nothing due yet' : `${Math.round(x)}%`);
+const pctText = (x, n, d) => (x == null ? 'Nothing due yet' : `${roundPercent(x, n, d)}%`);
 // #216 point 2: after a check is saved, Undo stays on the Saved card for as long as the command
 // allows it, locked for the first moment so a second tap "to check it worked" never undoes it.
 const UNDO_LOCK_MS = 2500;
@@ -455,7 +456,7 @@ export async function render(el, ctx) {
       h('div', { class: 'fac-kpis' },
         h('div', { class: 'card fac-kpi', 'data-kpi': gen.id, 'data-value': gen.value == null ? '' : String(Math.round(gen.value * 10) / 10), 'data-n': `${gen.numerator}/${gen.denominator}` },
           h('p', { class: 'fac-kpi-name' }, `${gen.name}, last ${gen.period.days} days`),
-          h('p', { class: 'fac-kpi-value' }, pctText(gen.value)),
+          h('p', { class: 'fac-kpi-value' }, pctText(gen.value, gen.numerator, gen.denominator)),
           h('p', { class: 'meta' }, `${gen.numerator} of ${gen.denominator} tests done by their due date.`),
           gen.period.startsText ? h('p', { class: 'meta', 'data-test': 'gen-window' }, `Counted from ${gen.period.startsText}, the first check in this device's log.`) : null,
           beforeLogLine(gen.period.beforeLog, 'week'),
@@ -474,7 +475,7 @@ export async function render(el, ctx) {
           def(out)),
         load ? h('div', { class: 'card fac-kpi', 'data-kpi': load.id, 'data-value': load.value == null ? '' : String(Math.round(load.value * 10) / 10), 'data-n': `${load.numerator}/${load.denominator}` },
           h('p', { class: 'fac-kpi-name' }, `${load.name}, since ${load.period.startsText}`),
-          h('p', { class: 'fac-kpi-value' }, pctText(load.value)),
+          h('p', { class: 'fac-kpi-value' }, pctText(load.value, load.numerator, load.denominator)),
           h('p', { class: 'meta' }, `${load.numerator} of ${load.denominator} on-load periods done by their due date.`),
           load.passed != null ? h('p', { class: 'fac-kpi-passed', 'data-test': 'passed' }, `Passed: ${load.passed} of ${load.numerator} on-load tests carried out${load.failed ? ` (${load.failed} failed)` : ''}.`) : null,
           h('p', { class: 'meta', 'data-test': 'load-window' }, load.period.days < LOAD_TEST_DAYS
@@ -486,7 +487,7 @@ export async function render(el, ctx) {
           def(load)) : null,
         missedShare ? h('div', { class: 'card fac-kpi', 'data-kpi': missedShare.id, 'data-value': missedShare.value == null ? '' : String(Math.round(missedShare.value * 10) / 10), 'data-n': `${missedShare.numerator}/${missedShare.denominator}` },
           h('p', { class: 'fac-kpi-name' }, `${missedShare.name}, ${missedShare.period.month}`),
-          h('p', { class: 'fac-kpi-value' }, missedShare.value == null ? 'None recorded yet' : `${Math.round(missedShare.value)}%`),
+          h('p', { class: 'fac-kpi-value' }, missedShare.value == null ? 'None recorded yet' : `${roundPercent(missedShare.value, missedShare.numerator, missedShare.denominator)}%`),
           h('p', { class: 'meta' }, `${missedShare.numerator} of ${missedShare.denominator} collections recorded were missed.`),
           missedShare.byStream?.some((x) => x.missed) ? h('ul', { class: 'fac-hours' }, missedShare.byStream.filter((x) => x.missed).map((x) => h('li', { 'data-stream': x.id }, `${x.name}: ${x.missed} of ${x.recorded}`))) : null,
           def(missedShare)) : null,

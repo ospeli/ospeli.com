@@ -12,6 +12,7 @@
 //   issue #64). This closes the front door to a page script; it is not a security boundary.
 // - Nothing leaves the device: commands run against the local core only.
 
+import { percentOf } from './percent.js';
 import { validate } from './schema.js';
 import { checkProposalWhy, REASON_REQUIRED } from './core.js';
 import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint, OUTSIDE_WARDS, OMITTED, OMITTED_NOTE, omittedOut, narrowed } from './kit.js';
@@ -1373,7 +1374,7 @@ COMMAND_LIST.push(
       const t = stats(map.today); const p = stats(map.proposed); const mine = version === 'today' ? t : p;
       const tops = map.walk ? topsOf(map[version]) : [];
       const worst = mine.biggestWaitStepId ? map[version].find((s) => s.id === mine.biggestWaitStepId) : null;
-      const share = (w) => (map.walk ? (mine.elapsedSec ? Math.round((100 * (w.waitSec ?? w.wait * 60)) / mine.elapsedSec) : null) : (mine.elapsed ? Math.round((100 * w.wait) / mine.elapsed) : null));
+      const share = (w) => (map.walk ? percentOf(w.waitSec ?? w.wait * 60, mine.elapsedSec) : percentOf(w.wait, mine.elapsed));
       const guideOn = store.guideOn !== false;
       const all = guideOn ? visibleSuggestions(map, map[version]) : [];
       return {

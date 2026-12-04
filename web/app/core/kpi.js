@@ -2,6 +2,8 @@
 // calculated only from the event log, so every number can be recomputed and checked.
 // Calculations are pure functions: (events, options) -> result.
 
+import { roundPercent } from './percent.js';
+
 const HOUR = 3600e3;
 const MIN = 60e3;
 
@@ -230,7 +232,7 @@ function isSorted(events) {
 export function formatKpi(kpi, value) {
   if (value == null) return 'No data';
   const n = value.toFixed(kpi.decimals);
-  return kpi.unit === '%' ? `${n}%` : kpi.unit === 'count' ? n : `${n} ${kpi.unit === 'minutes' ? 'min' : kpi.unit === 'hours' ? 'h' : kpi.unit}`;
+  return kpi.unit === '%' ? `${roundPercent(value, null, null, kpi.decimals).toFixed(kpi.decimals)}%` : kpi.unit === 'count' ? n : `${n} ${kpi.unit === 'minutes' ? 'min' : kpi.unit === 'hours' ? 'h' : kpi.unit}`;
 }
 
 // Is the value on the right side of its target? null when there is no target or no value.

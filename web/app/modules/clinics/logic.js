@@ -8,6 +8,7 @@
 // Operations only. A clinic is a service at a place, never a person: no figure here names, times
 // or ranks a clinician. A patient is a code ("Patient P12"); two codes are never matched.
 
+import { roundPercent } from '../../core/percent.js';
 import {
   utilisation, noShowRate, waitInClinic, waitPastBooked, firstCalledVsStart, overrun, sessionFill, appointmentsOf, holdsPlace, slotTimes, placeTaken, dueMs, localInstant, localDate, addDays, weekdayOf,
 } from '../../core/slots.js';
@@ -295,7 +296,7 @@ export const daysWords = (n) => (n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} da
 export const waitedWords = (n) => (n <= 0 ? 'added today' : `waiting ${daysWords(n)}`);
 
 // ---- guide rules: fixed, checkable rules. A rule suggests; a person decides. ----
-const pct = (x) => `${Math.round(x * 100)}%`;
+const pct = (x, n, d) => `${roundPercent(x * 100, n, d)}%`;
 const dayWord = (date) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][weekdayOf(date) - 1];
 const shortDate = (date) => `${dayWord(date)} ${Number(date.slice(8))} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(date.slice(5, 7)) - 1]}`;
 export const slotWords = (date, hhmm) => `${shortDate(date)}, ${hhmm}`;
@@ -315,7 +316,7 @@ export function ruleMissedHigh(d, { now, serviceWords = {} }) {
     if (all.denominator < MISSED_MIN_DUE || !(all.value > MISSED_ABOVE)) continue;
     const word = sameService(serviceWords[service]);
     out.push({ rule: 'missed-high', id: `missed-high:${service}`, service,
-      text: `Review how the ${word} books: ${pct(all.value)} of appointments were missed over the last ${MISSED_LOOKBACK_WEEKS} weeks.`,
+      text: `Review how the ${word} books: ${pct(all.value, all.numerator, all.denominator)} of appointments were missed over the last ${MISSED_LOOKBACK_WEEKS} weeks.`,
       why: `${all.numerator} of ${all.denominator} appointments due were missed (the usual level set here is ${pct(MISSED_ABOVE)}, an example setting). Week by week, oldest first: ${weeks.map((x) => `${x.numerator} of ${x.denominator}`).join('; ')}.`,
       basis: GUIDE_RULES[0].basis, weeks: weeks.map((x) => ({ until: x.until, missed: x.numerator, due: x.denominator })), action: null, actions: [] });
   }
@@ -368,7 +369,7 @@ export function ruleArrivalsBunched(d, { now, serviceWords = {} }) {
     const word = sameService(serviceWords[service]);
     out.push({ rule: 'arrivals-bunched', id: `arrivals-bunched:${service}`, service,
       text: `Most patients at the ${word} arrive at the start, not at their slot: consider a staggered template, or telling each patient their own slot time.`,
-      why: `${early} of ${arrived.length} patients (${pct(early / arrived.length)}) arrived ${EARLY_MINUTES} minutes or more before their booked slot over the last ${MISSED_LOOKBACK_WEEKS} weeks. Median wait from arrived to called: ${wait.medianMinutes == null ? 'none yet' : `${Math.round(wait.medianMinutes)} min`} (${wait.n} patients).`,
+      why: `${early} of ${arrived.length} patients (${pct(early / arrived.length, early, arrived.length)}) arrived ${EARLY_MINUTES} minutes or more before their booked slot over the last ${MISSED_LOOKBACK_WEEKS} weeks. Median wait from arrived to called: ${wait.medianMinutes == null ? 'none yet' : `${Math.round(wait.medianMinutes)} min`} (${wait.n} patients).`,
       basis: GUIDE_RULES[2].basis, earlyShare: early / arrived.length, medianWaitMinutes: wait.medianMinutes, action: null, actions: [] });
   }
   return out;

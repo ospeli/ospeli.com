@@ -6,6 +6,7 @@
 // Measure flows, never people: every number is about jobs and waits. A task records the role
 // that did it, never a person, and nothing here counts or ranks a member of staff.
 
+import { percentOf, roundPercent } from '../../core/percent.js';
 import { deriveTasks, completionStats, BED_CLEAN } from '../../core/tasks.js';
 import { stockCatalogue, deriveStock, zeroIntervals, openRequestFor, usableOf, holdingOf, validDate } from '../../core/stock.js';
 import { ALL_ROLES, median } from '../../core/kit.js';
@@ -290,7 +291,7 @@ export function ruleAuditFailedTwice(audits, placeName) {
     out.push({
       rule: 'audit-failed-twice', id: `audit-failed-twice:${place}:${b.id}`, reauditBy: new Date(by).toISOString().slice(0, 10),
       text: `Re-audit ${placeName(place)} by ${dayText(by)}.`,
-      why: `The last two audits scored ${Math.round(a.score)}% and ${Math.round(b.score)}%, under the example pass mark of ${PASS_MARK}%.${both.length ? ` Failed both times: ${both.join("; ")}.` : ''}`,
+      why: `The last two audits scored ${roundPercent(a.score, a.passed, a.audited)}% and ${roundPercent(b.score, b.passed, b.audited)}%, under the example pass mark of ${PASS_MARK}%.${both.length ? ` Failed both times: ${both.join("; ")}.` : ''}`,
       basis: BASIS['audit-failed-twice'], action: null,
     });
   }
@@ -529,7 +530,7 @@ export function ruleMealsReturned(records, { toDate, see = () => true, placeName
     const name = MEAL_NAME[meal].toLowerCase();
     out.push({ rule: 'meals-returned', id: `meals-returned:${wardId}:${meal}`,
       text: `Check the ${name} numbers ordered for ${placeName(wardId)} with the ward. Uneaten meals can also mean patients are not eating: tell the charge nurse, and do not cut the order on this figure alone.`,
-      why: `${Math.round((100 * t.r) / t.d)}% came back uneaten over the last ${MEAL_DAYS} days (${t.r} of ${t.d} delivered, ${plural(list.length, 'day')} recorded), above the usual level of ${MEAL_USUAL_PCT}% set here (example setting, not a standard). On average ${Math.round(t.o / list.length)} ordered and ${Math.round(t.d / list.length)} delivered a day.`,
+      why: `${percentOf(t.r, t.d)}% came back uneaten over the last ${MEAL_DAYS} days (${t.r} of ${t.d} delivered, ${plural(list.length, 'day')} recorded), above the usual level of ${MEAL_USUAL_PCT}% set here (example setting, not a standard). On average ${Math.round(t.o / list.length)} ordered and ${Math.round(t.d / list.length)} delivered a day.`,
       basis: BASIS['meals-returned'], action: null });
   }
   return out;

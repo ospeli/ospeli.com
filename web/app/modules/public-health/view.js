@@ -7,6 +7,7 @@
 //                             measures with definitions, sessions, excursions, vaccine stock, the guide
 // Counts for the session, never a person. Ospeli does not decide whether vaccine is fit to use.
 import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
+import { roundPercent } from '../../core/percent.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
@@ -19,8 +20,9 @@ function screensFor(role) {
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
 const offline = () => document.documentElement.dataset.site === 'offline';
-const pct = (x) => (x == null ? 'None yet' : `${Math.round(x * 100)}%`);
-const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? pct(k.value) : `${Math.round(k.value * 10) / 10} h`);
+// #192: kept true at both ends (never 100 while some are missing, never 0 while some are there).
+const pct = (x, n, d) => (x == null ? 'None yet' : `${roundPercent(x * 100, n, d)}%`);
+const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? pct(k.value, k.numerator, k.denominator) : `${Math.round(k.value * 10) / 10} h`);
 const whole = (s) => (/^\d{1,4}$/.test(String(s).trim()) ? Number(s) : null);
 const openPanels = new Set();
 // Reports saved on this device since the page was opened (ospeli/ospeli#270, Critic point 1). Their Undo

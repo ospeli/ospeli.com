@@ -11,6 +11,7 @@
 //   patient flow coordinator, operations manager and others: what needs attention (the guide), the
 //     counts, the board side by side at 1280 px, the measures and the guide switch
 // Operations only: places, times and counts. No clinical detail is asked for or shown.
+import { roundPercent } from '../../core/percent.js';
 import { exampleDataNotice } from '../kpi-tiles.js';
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
@@ -27,7 +28,7 @@ const STAGE_ROLES = CODE_KINDS[0].stageRoles;
 // What a move is called on its button.
 const MOVE_WORDS = { 'birthing-room': 'To a birthing room', postnatal: 'To a postnatal bed', 'ready-home': 'Ready to go home', 'assessment.back': 'Back to assessment area' };
 const COUNT_WORDS = { roomsOpen: 'Birthing rooms open', spacesOpen: 'Neonatal care spaces open', spacesInUse: 'Neonatal care spaces in use' };
-const pct = (x) => (x == null ? 'Not enough data yet' : `${Math.round(x)}%`);
+const pct = (x, n, d) => (x == null ? 'Not enough data yet' : `${roundPercent(x, n, d)}%`);
 const mins = (x) => (x == null ? 'Not enough data yet' : fmtWait(x));
 
 function laterBox(items) {
@@ -356,7 +357,7 @@ export async function render(el, ctx) {
 
   function measures() {
     if (!data?.kpis?.length) return null;
-    const val = (k) => (k.unit === '%' ? pct(k.value) : mins(k.value));
+    const val = (k) => (k.unit === '%' ? pct(k.value, k.numerator, k.denominator) : mins(k.value));
     const extra = (k) => (k.id === 'assessment-wait' ? `${k.n} left the assessment area; ${k.waiting} waiting there now.`
       : k.id === 'ready-to-left' ? `${k.n} went home after being marked ready; ${k.notMarked} went home without; ${k.waiting} ready now.`
         : `${Math.round(k.numerator)} of ${Math.round(k.denominator)} care-space-hours${Math.round(k.uncountedHours) ? `; ${Math.round(k.uncountedHours)} hours before the first count left out` : ''}. Average over the period, so it can differ from the count now.`);

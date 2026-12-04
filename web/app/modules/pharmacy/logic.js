@@ -294,9 +294,11 @@ export function urgentByWard(all, { since, until }) {
   }
   return out;
 }
+// A share kept true at the ends (#192): 1 of 400 is not 0%, 399 of 400 is not 100%.
+const urgentPercent = (part, all) => { const r = Math.round((100 * part) / all); return r >= 100 && part < all ? 99 : r <= 0 && part > 0 ? 1 : r; };
 export function urgentText(x, { from = URGENT_SHARE_FROM } = {}) {
   if (!x || !x.n) return 'No requests raised';
-  return `${x.urgent} of ${x.n} urgent${x.n >= from ? ` (${Math.round((100 * x.urgent) / x.n)}%)` : ''}`;
+  return `${x.urgent} of ${x.n} urgent${x.n >= from ? ` (${urgentPercent(x.urgent, x.n)}%)` : ''}`;
 }
 
 // KPI 2. Time by stage: raised → started, started → checked, checked → ready, median minutes each
