@@ -402,7 +402,7 @@
     "name": "Discharge timing (diagnostic)",
     "definition": "discharges in each hour of the day, with the share before 12:00; shown to understand the pattern of the day, never as a target",
     "kind": "ratio",
-    "numerator": "Discharges in each hour of the day, local time; the share before 12:00 is the figure given as the value.",
+    "numerator": "Discharges in each hour of the day, in site time; the share before 12:00 site time is the figure given as the value. Site time is the fixed offset from UTC stored on the site, so it does not follow daylight saving, and a device in another time zone may show different clock times.",
     "denominator": "All discharges in the period.",
     "statistic": "Share before 12:00 (%) and the count in each hour, per period; a diagnostic with no target",
     "exclusions": "Deaths, transfers out and self-discharges should be left out, but discharges do not record how the patient left yet, so for now they are counted. Off for a site without overnight beds.",
