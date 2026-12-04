@@ -218,24 +218,22 @@ test('waste: the same picks within 10 minutes are "already saved"; after 10 minu
   assert.equal(Date.parse(b.at) - Date.parse(c.at) > 119 * MIN, true, 'two hours back');
 });
 
-test('waste: an agent\'s record becomes a proposal and changes nothing until a person accepts; one open proposal per stream and place', async () => {
+test('waste: an agent\'s record is refused as people only (#227: a person who was there records a collection); nothing is queued; a person records it', async () => {
   const { core, run } = await site();
-  // Every ward: a building or a department is outside any ward, and only an agent allowed on every ward may propose there (#126, 3 Dec).
+  // Every ward, so the only reason left to refuse is that a person must have been there.
   await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true, 'ward-a3': true, 'ward-b1': true, 'ward-b2': true, 'ward-c1': true } }, 'coo');
   await run('ospeli_agents_add', { name: 'fac-bot', role: 'facilities-assistant', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
   const bot = agent('facilities-assistant');
   const n = await core.eventCount();
   const before = (await run('ospeli_facilities_overview', {}, 'facilities-manager')).kpis[4].value;
-  const p = await run('ospeli_facilities_waste_record', { placeId: 'bld-main-b', stream: 'infectious', outcome: 'collected', containers: 2 }, bot);
-  out('ospeli_facilities_waste_record', p);
-  assert.equal(p.status, 'proposed');
+  const input = { placeId: 'bld-main-b', stream: 'infectious', outcome: 'collected', containers: 2 };
+  await assert.rejects(run('ospeli_facilities_waste_record', input, bot), (e) => e.code === 'forbidden' && e.detail?.peopleOnly === true);
   assert.equal(await core.eventCount(), n, 'nothing changed');
-  assert.equal((await run('ospeli_facilities_overview', {}, 'facilities-manager')).kpis[4].value, before, 'the measure is the same until a person accepts');
-  await assert.rejects(run('ospeli_facilities_waste_record', { placeId: 'bld-main-b', stream: 'infectious', outcome: 'collected', containers: 3 }, bot), (e) => e instanceof CommandError, 'one open proposal per stream and place');
-  await assert.rejects(run('ospeli_facilities_waste_record', { placeId: 'bld-made-up', stream: 'general', outcome: 'collected', containers: 2 }, bot), (e) => e instanceof CommandError, 'a proposal is checked before it queues');
-  await assert.rejects(run('ospeli_facilities_waste_record', { placeId: 'bld-main-b', stream: 'general', outcome: 'missed', reason: 'not-known', containers: 1 }, bot), (e) => e instanceof CommandError);
-  const acc = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'facilities-manager');
-  assert.equal(acc.status, 'accepted');
+  assert.equal((await core.proposals()).length, 0, 'nothing queued');
+  assert.equal((await run('ospeli_facilities_overview', {}, 'facilities-manager')).kpis[4].value, before, 'the measure is the same');
+  const done = await run('ospeli_facilities_waste_record', input, 'facilities-manager');
+  out('ospeli_facilities_waste_record', done);
+  assert.equal(done.status, 'done');
   const last = (await core.events({ type: 'facilities.waste-recorded' })).at(-1);
   assert.deepEqual([last.data.placeId, last.data.stream, last.data.containers, last.actorRole], ['bld-main-b', 'infectious', 2, 'facilities-manager']);
   assert.equal((await run('ospeli_facilities_overview', {}, 'facilities-manager')).kpis[4].value, before + 2);

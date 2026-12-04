@@ -788,6 +788,10 @@ export async function renderWalk(box, ctx, againOf = null) {
           w.waitNotes ? h('span', { 'data-test': 'walk-wait-noted' }, `Noted: ${w.waitNotes}`) : 'Note the time') : null),
         resume ? h('p', { class: 'walk-resume', 'data-test': 'walk-resume' }, `${last.named ? `“${last.name}”` : `Step ${last.n}`} was interrupted. Same step again?`) : null,
         allDone && !ui.confirm ? h('p', { class: 'walk-resume', 'data-test': 'walk-all-done' }, `${last?.moment && (!data.thing || data.thing === 'patient') ? 'The patient has left.' : 'That was the last step.'}${rp ? '' : ' '}${rp ? '' : (w.fromList?.names || w.fromList?.roles) ? 'Finish, then check the names.' : 'Finish to see the map.'}`) : null,
+        // A first walk can end with an example step left out (#258): one line names it, so Finish is not
+        // a surprise, and its row on the list still times it.
+        allDone && !ui.confirm && !rp && w.list ? ((left) => (left.length ? h('p', { class: 'walk-def', 'data-test': 'walk-not-tapped' },
+          `${left.map((p) => `“${p.name}”`).join(', ')} ${left.length === 1 ? 'was' : 'were'} not tapped, so ${left.length === 1 ? 'it is' : 'they are'} not on the map. If ${left.length === 1 ? 'it' : 'one'} happened, tap it on the list.`) : null))(w.list.filter((p) => p.state === 'later' && !p.afterVisit)) : null,
         side(pauseBtn, undo, third || (finishInBar && !ui.confirm ? finishBtn : null)),
         main)));
   }
