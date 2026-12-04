@@ -280,7 +280,8 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-xmsg', 'data-test': 'walk-extra-info', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
       h('div', { class: 'walk-sheet-foot' },
         h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-extra-later', onclick: () => { resetSheet(); draw(); } }, 'Name it later'),
-        h('button', { type: 'button', class: 'btn', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-extra-save', onclick: () => saveExtra() }, 'Save step')));
+        // Outlined: "Step done" stays the one dark button in the bar (the 1 Dec rule; #246 point 5).
+        h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-extra-save', onclick: () => saveExtra() }, 'Save step')));
   }
 
   // "Waiting for what?" (#180 point 1): after a wait of two minutes or more, and after "Step
