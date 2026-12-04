@@ -1,2 +1,68 @@
-/* Emergency department flow. Every rule starts with .mod-ed. */
-.mod-ed { font-size: 1rem; }
+/* Emergency department flow. Every rule starts with .mod-ed. Shell colours only (brand kit v3.1).
+   Phone first for the charge nurse: text 15 px or more, every control at least 44 px tall, the
+   card's next-stage button 56 px. A tapped stage is held with Undo in another look, so a second tap
+   never lands on the next stage. */
+.mod-ed.ed { font-size: 1rem; }
+.mod-ed .meta, .mod-ed .chip-btn, .mod-ed .stat span, .mod-ed .btn-small, .mod-ed .ed-hint, .mod-ed .ed-facts { font-size: .9375rem; }
+.mod-ed .card .meta.notice { font-size: 1rem; }
+.mod-ed .page-head { margin-bottom: 8px; }
+.mod-ed .ed-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.mod-ed .ed-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
+  background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
+.mod-ed .ed-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-ed .ed-hint { color: var(--ink-soft); margin: 4px 0 6px; overflow-wrap: anywhere; }
+.mod-ed .ed-label { font-weight: 800; margin: 8px 0 4px; }
+.mod-ed .ed-empty { font-size: 1.0625rem; font-weight: 700; }
+.mod-ed .ed-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.mod-ed .chip-btn, .mod-ed .btn, .mod-ed summary { min-height: 44px; }
+.mod-ed summary { display: flex; align-items: center; cursor: pointer; font-weight: 800; }
+.mod-ed .btn.ed-main { min-height: 56px; font-size: 1.125rem; flex: 1 1 140px; }
+.mod-ed .ed-new { width: 100%; max-width: 760px; margin: 0 0 8px; }
+.mod-ed .ed-arrival { max-width: 760px; }
+.mod-ed .ed-arrival h2, .mod-ed .ed-esc h2, .mod-ed .ed-guide h2 { margin: 0 0 4px; font-size: 1.2rem; }
+
+.mod-ed .ed-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0; max-width: 760px; }
+.mod-ed .ed-counts .stat { padding: 6px 10px; min-width: 0; overflow-wrap: anywhere; }
+.mod-ed .ed-counts .stat span { display: block; }
+.mod-ed .ed-counts .stat b { font-size: 1.4rem; }
+.mod-ed .ed-counts .stat.is-alert { border-color: var(--coral); }
+@media (max-width: 480px) {
+  .mod-ed .ed-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .mod-ed .ed-counts .stat { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding: 4px 8px; }
+}
+
+.mod-ed .ed-cards, .mod-ed .ed-list, .mod-ed .ed-sugg, .mod-ed .ed-triggers { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-ed .ed-card { background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; min-width: 0; max-width: 760px; }
+.mod-ed .ed-card.st-arrived { border-left-color: var(--mango); }
+.mod-ed .ed-card.st-triaged, .mod-ed .ed-card.st-seen { border-left-color: var(--sea); }
+.mod-ed .ed-card.st-decision-admit, .mod-ed .ed-card.st-bed-asked { border-left-color: var(--coral); }
+.mod-ed .ed-card.st-decision-home { border-left-color: var(--seafoam); }
+.mod-ed .ed-card.is-alert { border-color: var(--coral); }
+.mod-ed .ed-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.mod-ed .ed-who { font-size: 1.125rem; }
+.mod-ed .ed-time { font-size: 1.125rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.mod-ed .ed-facts { margin: 2px 0 8px; overflow-wrap: anywhere; }
+.mod-ed .ed-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.mod-ed .btn.ed-handover { min-height: 56px; flex: 1 1 140px; background: var(--surface); color: var(--navy); border: 2px solid var(--mango); }
+.mod-ed .ed-held { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--sand); border: 2px dashed var(--mango); border-radius: 10px; padding: 6px 10px; }
+.mod-ed .ed-held p { margin: 0; flex: 1 1 160px; }
+.mod-ed .btn.ed-undo { min-height: 48px; background: var(--surface); color: var(--navy); border: 2px solid var(--navy); }
+.mod-ed .ed-more { margin-top: 6px; }
+.mod-ed .ed-list li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; max-width: 760px; overflow-wrap: anywhere; }
+.mod-ed .ed-list li.is-over { border-left: 6px solid var(--coral); }
+
+.mod-ed .ed-esc, .mod-ed .ed-guide, .mod-ed .ed-later { max-width: 760px; margin: 12px 0; }
+.mod-ed .ed-level { font-size: 1.25rem; font-weight: 800; margin: 2px 0; }
+.mod-ed .ed-level.lv-3, .mod-ed .ed-level.lv-4 { color: #8A2412; }
+.mod-ed .ed-triggers { margin: 6px 0; gap: 4px; }
+.mod-ed .ed-triggers li[data-met="true"] { font-weight: 800; }
+.mod-ed .ed-guide-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mod-ed .ed-sugg li { border-top: 1px solid var(--line); padding-top: 6px; }
+.mod-ed .ed-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.mod-ed .ed-kpi-name { font-weight: 800; margin: 0; }
+.mod-ed .ed-kpi-value { font-size: 1.6rem; font-weight: 800; margin: 2px 0; }
+.mod-ed .ed-def p { overflow-wrap: anywhere; }
+@media (min-width: 1024px) {
+  .mod-ed .ed-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
+  .mod-ed .ed-overview > .section, .mod-ed .ed-overview > .ed-counts, .mod-ed .ed-overview > .notice, .mod-ed .ed-overview > .ed-later, .mod-ed .ed-overview > [data-test="proposals"] { grid-column: 1 / -1; }
+}
