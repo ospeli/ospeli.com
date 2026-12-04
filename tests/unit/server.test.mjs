@@ -187,10 +187,15 @@ test('journey over HTTP: find a bed, propose it, a person accepts at the console
   // The agent reads what happened to its own proposal.
   const mine = await cmd(key, 'ospeli_proposals_list', {});
   assert.equal(mine.json.result.proposals[0].status, 'accepted');
+  // The two reads are rolled up into one entry when their interval closes (ospeli/ospeli#81 point 2).
+  await site.flushReads({ all: true });
   const log = (await audit()).slice(from);
   const pick = (action) => log.filter((e) => e.action === action);
-  assert.equal(pick('agent.read').length, 2);
-  assert.ok(pick('agent.read').every((e) => e.actorType === 'agent' && e.agent === 'night-helper' && e.via === 'api' && e.actorRole === 'bed-manager'));
+  assert.equal(pick('agent.read').length, 0);
+  assert.equal(pick('agent.reads').length, 1);
+  assert.ok(pick('agent.reads').every((e) => e.actorType === 'agent' && e.agent === 'night-helper' && e.via === 'api' && e.actorRole === 'bed-manager'));
+  assert.equal(pick('agent.reads')[0].detail.count, 2);
+  assert.deepEqual(pick('agent.reads')[0].detail.commands, { ospeli_beds_find_free: 1, ospeli_proposals_list: 1 });
   assert.equal(pick('agent.proposed').length, 1); assert.equal(pick('agent.proposed')[0].via, 'api');
   const accepted = pick('agent.proposal-accepted');
   assert.equal(accepted.length, 1);

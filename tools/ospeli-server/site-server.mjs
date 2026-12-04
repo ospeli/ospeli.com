@@ -150,7 +150,7 @@ export async function startServer({
   ownerOnly(file);
   const core = await Core.open({ adapter, clock });
   // Reads counted but not yet written when Ospeli last stopped without closing (a crash, a power
-  // cut) are written now, once: a roll-up already in the trail with the very same detail (it was
+  // failure) are written now, once: a roll-up already in the trail with the very same detail (it was
   // written, then the stop came before the counts were cleared) is not written again (#81 point 2).
   const leftOver = (await core.getMeta(PENDING_READS, [])) || [];
   for (const w of leftOver) {

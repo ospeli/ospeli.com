@@ -11,8 +11,8 @@ Six lines from a real session with the made-up hospital: a bot asked to hold a b
     Nothing changes until you say so. Type: accept NUMBER  or  decline NUMBER  or  decline all NAME
     > accept 1
     Done. Proposal 1 was accepted and the change is made.
-    7  2026-11-08 17:10  agent night-helper (over the API)  agent.proposed ospeli_beds_allocate
-    8  2026-11-08 17:10  person, Patient flow coordinator (at this console)  agent.proposal-accepted ospeli_beds_allocate
+    6  2026-11-08 17:10  agent night-helper (over the API)  agent.proposed ospeli_beds_allocate
+    7  2026-11-08 17:10  person, Patient flow coordinator (at this console)  agent.proposal-accepted ospeli_beds_allocate
 
 The last two lines are from `audit`: the bot's request and the person's yes, each under its own name.
 
@@ -104,7 +104,7 @@ What the mark does not do: nothing is noticed until a person checks a mark, and 
 ### An agent's reads in the trail (ospeli/ospeli#81)
 One entry per read did not scale: at 120 calls a minute one bot could add about 170,000 entries a day. So the reads one key makes in a fixed five-minute interval are written as one chained entry, `agent.reads`: the key's public id (never the key), the first and last read, how many, how many of each command, and the units the reads could show. The Data page words it, for example "3 reads, 12:00 to 12:04: the bed board (2), what its key may do (1). Units: Ward A1", and the Agents screen counts each read in it.
 - Still one entry each: a read that names a patient (a stay's id `enc-…`, a patient code `pc-…`, or a patient's number to find), a read that failed, and every proposal, refusal and dry run. A person's own actions are not rolled up.
-- The entry is written when its interval has closed (at the key's next read, or within about 30 seconds) and when Ospeli is turned off. Until then the counts are kept in the data file beside the trail, so a crash or power cut loses none: the next start writes them, once.
+- The entry is written when its interval has closed (at the key's next read, or within about 30 seconds) and when Ospeli is turned off. Until then the counts are kept in the data file beside the trail, so a crash or power failure loses none: the next start writes them, once.
 - The roll-up is in the chain like any other entry, so the self-check and trail marks cover it; a changed count or command list fails the self-check (test `server-read-rollup-81`). It is written after its reads, so a proposal made inside the interval can stand before it in the trail; its first and last times say when the reads were.
 - What it gives up: the exact time and input of each ordinary read, inside five minutes. The interval is a local default, not a standard, and is set in the code (`READ_ROLLUP_MINUTES`), not yet by the site.
 
