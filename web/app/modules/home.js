@@ -141,13 +141,22 @@ export async function flowCounts(run, dept) {
       ['checked', 'checked', 'checked, not ready yet', 'checked, not ready'], ['ready', 'collected', 'ready, waiting to be collected', 'ready to collect']];
     const q = await read('ospeli_pharmacy_queue_list', { format: 'short', limit: 500 });
     if (q) {
+      // Issue #240: the count is the read's own (counts, before its limit of 500 rows), not the rows
+      // it sent. A held request counts at the stage it is held at; the read counts the held ones
+      // apart, so their stages come from the rows when every held one is among them. When the rows
+      // are cut before the held ones, each tile shows its stage's count and the first tile says how
+      // many more are on hold, as the overview's counts do below, so the strip still adds up.
+      const heldRows = q.requests.filter((r) => r.held);
+      const heldAll = q.counts ? q.counts['on-hold'] || 0 : heldRows.length;
+      const heldKnown = heldRows.length === heldAll;
       TILES.forEach(([stage, tile, words, show], i) => {
         const here = q.requests.filter((r) => r.stage === stage);
-        put(tile, here.length, words, show);
-        const held = here.filter((r) => r.held).length;
+        const held = heldKnown ? here.filter((r) => r.held).length : 0;
+        put(tile, q.counts ? (q.counts[stage] || 0) + held : here.length, words, show);
         if (held) c[tile].also = `${held} on hold`;
         timed([tile, TILES[i + 1]?.[1] || tile], here, (r) => r.sinceStepMinutes, 'since the last step', 'request', 'with no step time', undefined, tile);
       });
+      if (!heldKnown && heldAll) c.received.also = `${heldAll} more on hold`;
       mergeUntimed(untimed);
     } else {
       // The overview's counts only: a held request has no step there, so it is said on the first tile.
@@ -161,9 +170,11 @@ export async function flowCounts(run, dept) {
     const r = await read('ospeli_diagnostics_requests_list', { stage: 'current', limit: 500 });
     if (r) {
       const at = (s) => r.requests.filter((x) => x.state === s);
-      put('asked', at('requested').length, 'not collected'); put('collected', at('collected').length, 'on the way');
-      put('received', at('received').length, 'in the lab');
-      put('done', at('released').length, 'released in the last 24 h', 'released');
+      // Issue #240: the list's own counts by state (before its limit of 500 rows), not the rows it sent.
+      const n = (s) => (r.counts ? r.counts[s] || 0 : at(s).length);
+      put('asked', n('requested'), 'not collected'); put('collected', n('collected'), 'on the way');
+      put('received', n('received'), 'in the lab');
+      put('done', n('released'), 'released in the last 24 h', 'released');
       const after = { requested: [['asked', 'collected'], 'to be collected', 'asked'], collected: [['collected', 'received'], 'to reach the lab', 'collected'], received: [['received', 'done'], 'for a result', 'received'] };
       for (const [state, [between, words, tile]] of Object.entries(after)) timed(between, at(state), (x) => x.minutesInStep, words, 'request', 'with no step time', undefined, tile);
       mergeUntimed(untimed);
@@ -178,7 +189,9 @@ export async function flowCounts(run, dept) {
     }
     if (lab) {
       const open = lab.requests.filter((x) => ['requested', 'collected', 'received'].includes(x.state));
-      put('test', open.length, 'open in the laboratory', 'open in the lab');
+      // Issue #240: the list's own counts (before its limit of 500 rows), not the rows it sent.
+      const openN = lab.counts ? ['requested', 'collected', 'received'].reduce((m, s) => m + (lab.counts[s] || 0), 0) : open.length;
+      put('test', openN, 'open in the laboratory', 'open in the lab');
       const words = { requested: 'to be collected', collected: 'to reach the lab', received: 'for a result' };
       for (const st of Object.keys(words)) timed(['test', 'stay'], open.filter((x) => x.state === st), (x) => x.minutesInStep, words[st], 'request', 'with no step time', undefined, 'test');
       mergeUntimed(untimed);
