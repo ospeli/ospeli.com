@@ -41,8 +41,8 @@ export async function render(el, ctx) {
       home?.load ? h('p', { class: 'me-home' }, h('a', { href: `#/${home.id}`, 'data-test': 'me-role-home' }, `Open ${home.name}`)) : null),
     h('section', { class: 'card', 'aria-labelledby': 'me-look-h', 'data-test': 'me-appearance' },
       h('h2', { id: 'me-look-h' }, 'Appearance'),
-      h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.'),
-      h('p', { class: 'meta' }, 'A dark theme is planned, not built yet.')),
+      // A planned feature is named only under "Coming later" (design audit 4 Dec), so the planned dark theme is not promised here.
+      h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.')),
     row('#/agents', 'AI helpers', `${aiOn == null ? '' : `Now: ${aiOn ? 'on, suggest only' : 'off'}. `}AI helpers (agents) can read and suggest; a person decides each time. Off until you turn it on. Open it: the off switch is first on the page.`, 'me-agents'),
     row('#/data', 'Data and audit', 'Export, import, reset and the audit trail.', 'me-data'),
     row('#/journey', `Coming later (${planned})`, 'Pages that are planned and not built yet. They are listed at the end of the Journey page.', 'me-later'),
