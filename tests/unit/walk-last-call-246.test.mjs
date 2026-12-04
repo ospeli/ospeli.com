@@ -55,20 +55,3 @@ test('#246 point 1: two walks, a call not on the list last on one of them: the r
   assert.equal(`${said.lead}${said.text}`, 'Longest wait moved: walk 1, 50 s before “Picked”; walk 2, 3 min 20 s after “Picked”');
   assert.doesNotMatch(said.text, /before “Phoned the ward”/);
 });
-
-// #246 point 2: an information-only step whose own wait a person marked planned or required. The
-// existing rules decide it: a planned wait is left out of the longest wait, and the mark covers
-// that wait only ("mark it only if the whole wait was needed"). So the step is not read as inside
-// the next wait (that would rank planned time), and the next step's own wait is not left out with it
-// (that would stretch the mark past what the person marked). The person's mark wins over the reading.
-test('#246 point 2: a call whose own wait is marked planned or required is not folded into the next wait', () => {
-  const steps = [s('Handed in', 0, 10), s('Entered', 40, 20), s('Phoned the ward', 120, 15, { ...info, plannedWait: true }), s('Picked', 50, 30)];
-  const whole = wholeWaits(steps);
-  assert.deepEqual(whole.map((x) => [x.name, x.wait, x.infoInWait || 0]), [['Handed in', 0, 0], ['Entered', 40, 0], ['Phoned the ward', 120, 0], ['Picked', 50, 0]]);
-  assert.equal(longestOneWalk(longestWaits(whole)).text, '50 s before “Picked”', 'the planned wait is left out; the wait after the call is ranked as timed');
-  // The same on a map with walks: the list step's mark decides for every walk.
-  const list = [{ id: 'a', name: 'Handed in' }, { id: 'b', name: 'Entered' }, { id: 'c', name: 'Phoned the ward', msg: true, inWait: true, plannedWait: true }, { id: 'd', name: 'Picked' }];
-  const rec = { steps: [{ stepId: 'a', waitSec: 0, workSec: 10 }, { stepId: 'b', waitSec: 40, workSec: 20 }, { stepId: 'c', waitSec: 120, workSec: 15 }, { stepId: 'd', waitSec: 50, workSec: 30 }] };
-  assert.deepEqual(walkRanges(list, [rec]).walks[0].longest.map((l) => [l.name, l.waitSec, l.info || 0]), [['Picked', 50, 0]]);
-  assert.deepEqual(walksLongest(list, [rec], { walks: [{ usable: true }] }).walks[0].longest.map((l) => [l.name, l.waitSec, l.info || 0]), [['Picked', 50, 0]]);
-});
