@@ -20,6 +20,13 @@
 //                stages in order, the roles that open, mark stages and close), for the shared
 //                patient code with a stage timeline (core/codes.js); also CODE_CLOSE_REASONS
 //                (extra reasons to pick from). The module writes no code command of its own.
+//   BUDGET_CATEGORIES optional: { category: { roles: { read, spend, commit } } } for the shared budget
+//                line (core/budgets.js): the roles that read the lines, record actual spend, and record
+//                and release commitments, for a category on the core's pick list (staff-pay,
+//                extra-staff-cover, supplies, medicines, equipment-repairs, utilities,
+//                services-contracts, other). A module adds no category and writes no budget command;
+//                setting a budget stays with the finance role. It points a cost at a line with
+//                ospeli_budgets_actual_record or _commitment_record and a ref { module, id }.
 //   KPIS         optional: [{ id, name, unit, definition, source, ... }] with a calculation each
 //   seed         optional: (ctx) => [{ t, type, subject, actorRole, data }] synthetic events for
 //                the example hospital; ctx = { r, startMs, endMs, days, entities, events }

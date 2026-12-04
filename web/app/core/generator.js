@@ -6,6 +6,7 @@
 
 import { ROLES } from './model.js';
 import { MODULE_PACKS } from './modules.js';
+import { seedBudgets } from './budgets.js';
 import { SLOT_EVENT_TYPES } from './slots.js';
 import { CODE_EVENT_TYPES } from './codes.js';
 
@@ -315,6 +316,12 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
       if (!ok) throw new Error(`module ${p.id}: a seed may only write ${p.EVENT_PREFIX}* events${p.TASK_KINDS?.length ? ' and task.* events' : ''}${stock ? ' and stock.* events' : ''}${sessions ? ' and slot.*, session.* and appointment.* events' : ''}${codes ? ' and code.* events' : ''}, not ${e?.type}`);
       push(e.t, e.type, e.subject, e.actorRole, e.data ?? null);
     }
+  }
+  // The shared budget line (core/budgets.js) brings its own example history, on its own random
+  // stream, with the modules' history: an object tested on its own starts from an empty log.
+  if (modules) {
+    const offsetMinutes = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+    for (const e of seedBudgets({ r: rng((seed ^ hashOf('budgets')) >>> 0), startMs, endMs, offsetMinutes })) push(e.t, e.type, e.subject, e.actorRole, e.data ?? null);
   }
 
   raw.sort((a, b) => a.t - b.t || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) || (a.subject < b.subject ? -1 : 1));
