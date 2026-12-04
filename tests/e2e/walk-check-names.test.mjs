@@ -6,7 +6,7 @@
 // The clock is the page's own, moved forward by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -64,7 +64,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const l = await look(page);
     assert.ok(l.buttons.every(([, h, w]) => h >= 44 && w >= 44), `every button is 44 px or more (${JSON.stringify(l.buttons.filter(([, h, w]) => h < 44 || w < 44))})`);
     assert.deepEqual(l.small, [], 'no text under 15 px');
-    assert.ok(l.ok <= l.vh && l.later <= l.vh, 'both ways to finish are on the screen without scrolling');
+    for (const sel of ['walk-check-ok', 'walk-check-later']) await assertPinnedOnScreen(page.locator(`[data-test="${sel}"]`), `${sel}: both ways to finish are pinned on the screen, nothing to scroll`);
     assert.ok(l.firstRowTop < l.barTop, 'the first step is in sight above the buttons');
     assert.equal(l.typing, false); assert.equal(l.inputs, 0, 'nothing to type on this screen');
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');

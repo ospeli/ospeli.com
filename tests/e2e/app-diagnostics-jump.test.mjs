@@ -5,7 +5,7 @@
 // Fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, fitsFirstScreen, assertShownInView } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -35,14 +35,14 @@ for (const width of [360, 390]) {
     const link = page.getByRole('link', { name: 'Jump to equipment' });
     assert.equal(await link.count(), 1, 'one "Jump to equipment" link');
     const box = await link.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height, font: parseFloat(getComputedStyle(el).fontSize) }; });
-    assert.ok(box.top >= 0 && box.bottom <= 844, `the link is in the first screen (top ${Math.round(box.top)}, bottom ${Math.round(box.bottom)})`);
+    assert.ok(box.top >= 0 && fitsFirstScreen(box.bottom, 844), `the link is in the first screen (top ${Math.round(box.top)}, bottom ${Math.round(box.bottom)})`);
     assert.ok(box.height >= 44, `the link is at least 44 px tall (${box.height})`);
     assert.ok(box.font >= 15, `the link text is at least 15 px (${box.font})`);
 
     await link.tap();
     await page.waitForFunction(() => document.activeElement?.id === 'dx-eq-h', null, { timeout: 5000 });
-    const after = await page.evaluate(() => { const r = document.getElementById('dx-eq-h').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, hash: location.hash }; });
-    assert.ok(after.top >= 0 && after.bottom <= 844, `the equipment heading is in view after the tap (top ${Math.round(after.top)})`);
+    const after = await page.evaluate(() => ({ hash: location.hash }));
+    await assertShownInView(page.locator('#dx-eq-h'), 'the equipment heading, in view after the tap');
     assert.equal(after.hash, '#/diagnostics', 'the page does not change');
     assert.equal(await page.evaluate(() => document.querySelector('.dx')?.dataset.role), 'diagnostics-manager');
     assert.deepEqual(errors, []);

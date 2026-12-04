@@ -12,7 +12,7 @@
 // The clock is the page's own, moved forward by the test. Synthetic walk only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen, pinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -24,12 +24,12 @@ const row = (n) => `[data-test="walk-list-row"][data-n="${n}"]`;
 const main = '[data-test="walk-main"]';
 const text = async (page, sel) => (await page.textContent(sel)).trim();
 const drawnAs = (page, want) => page.waitForFunction((w) => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === w, want);
-const bar = (page) => page.evaluate(() => {
-  const b = document.querySelector('[data-test="walk-bar"]'); const m = document.querySelector('[data-test="walk-main"]').getBoundingClientRect();
+const bar = async (page) => ({ ...await page.evaluate(() => {
+  const b = document.querySelector('[data-test="walk-bar"]');
   const a = document.activeElement;
-  return { buttons: [...b.querySelectorAll('button, a')].map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]), mainOn: m.top >= 0 && m.bottom <= window.innerHeight,
+  return { buttons: [...b.querySelectorAll('button, a')].map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]),
     typing: !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'), sheet: !!document.querySelector('[data-test="walk-sheet"]') };
-});
+}), mainPinned: await pinnedOnScreen(page.locator('[data-test="walk-main"]')) });
 async function begin({ width = 360, height = 640, title = null } = {}) {
   const o = await openPage(env, { width, height, path: '#/process/walk', touch: true, department: 'emergency', clock: '2026-11-19T09:00:00' });
   await o.page.waitForSelector('[data-test="walk-before"]');
@@ -45,7 +45,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const tap = async (sel) => { await page.tap(sel); taps += 1; };
     const easy = async (when) => {
       const l = await bar(page);
-      assert.ok(l.mainOn, `${when}: the main button is on the screen`);
+      assert.equal(l.mainPinned, '', `${when}: the main button is pinned in the walk bar, on the screen`);
       assert.ok(l.buttons.every(([, h]) => h >= 44), `${when}: every control in the bar is 44 px high or more (${JSON.stringify(l.buttons)})`);
       assert.equal(l.typing, false, `${when}: nothing is being typed`); assert.equal(l.sheet, false, `${when}: no naming sheet`);
       assert.ok(await noSideways(page) <= 0, `${when}: no sideways scroll`);

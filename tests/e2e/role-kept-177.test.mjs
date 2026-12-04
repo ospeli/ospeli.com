@@ -3,7 +3,7 @@
 // just chose (it only gives a first role to a device where nobody has chosen one).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, chooseDepartment } from './helpers.mjs';
+import { startApp, openPage, chooseDepartment, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -49,7 +49,8 @@ test('#177 item 7: "Rename this walk" with a person\'s name asks the question un
   assert.notEqual((await stored(page))[0].title, 'S. Jones clinic', 'nothing saved yet');
   // Both answers are on the screen and nothing (the walk's pinned bar) lies over them; no second save beside them.
   for (const sel of ['[data-test="name-keep"]', '[data-test="name-question"] .btn:not(.btn-ghost)']) {
-    const onTop = await page.evaluate((q) => { const e = document.querySelector(`[data-test="walk-rename-form"] ${q}`); const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }, sel);
+    await assertPinnedOnScreen(page.locator(`[data-test="walk-rename-form"] ${sel}`), `${sel}, pinned in the walk bar`);
+    const onTop = await page.evaluate((q) => { const e = document.querySelector(`[data-test="walk-rename-form"] ${q}`); const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }, sel);
     assert.ok(onTop, `${sel} can be tapped at 360 by 640 with the question showing`);
   }
   assert.equal(await page.locator('[data-test="walk-rename-save"]').count(), 0, 'no "Save name" beside the two answers');

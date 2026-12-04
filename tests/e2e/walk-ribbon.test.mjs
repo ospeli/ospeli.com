@@ -4,7 +4,7 @@
 // Synthetic hospital; the page's clock is moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -158,7 +158,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) test(`${width}x${height}
     const d = document.querySelector('#dock').getBoundingClientRect(); const w = document.querySelector('#dock .dock-walk').getBoundingClientRect();
     return { top: b.top, bottom: b.bottom, x: b.left + b.width / 2, y: b.top + b.height / 2, dockTop: Math.min(d.top, w.top), hit: !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-test="walk-again"]') };
   });
-  assert.ok(r.bottom <= r.dockTop, `the button (to ${r.bottom}) ends above the dock (from ${r.dockTop})`);
+  assert.ok(fitsFirstScreen(r.bottom, r.dockTop), `the button (to ${r.bottom}) ends above the dock (from ${r.dockTop})`);
   assert.equal(r.hit, true, 'a tap on the button reaches it');
   assert.deepEqual(errors, []);
   await context.close();

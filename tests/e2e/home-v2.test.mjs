@@ -6,7 +6,7 @@
 // body text 17 px on a phone; example figures say "Example data"; no "Try the demo" text.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp } from './helpers.mjs';
+import { startApp, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -46,7 +46,7 @@ for (const [width, height] of [[1440, 900], [1280, 800]]) {
     assert.ok(m.closed, 'every row starts closed');
     // Founder, 28 Nov: the first screen is only the headline, the button and the line under it;
     // the visit bar and its chip sit below it.
-    assert.ok(m.first <= height, `headline, button and line end at ${m.first} px`);
+    assert.ok(fitsFirstScreen(m.first, height), `headline, button and line end at ${m.first} px, 30 px clear of the foot (${height})`);
     assert.ok(m.visit >= height, `visit bar starts at ${m.visit} px, inside the first screen`);
     assert.ok(m.page <= 2 * 900 + 100, `page is ${m.page} px with rows closed`);
     assert.deepEqual(errors, []);

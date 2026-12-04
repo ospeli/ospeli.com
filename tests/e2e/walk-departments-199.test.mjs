@@ -8,7 +8,7 @@
 // The clock is the page's own, moved forward by the test. Synthetic walks only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen, pinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -21,14 +21,14 @@ const main = '[data-test="walk-main"]';
 const text = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
 const drawnAs = (page, want) => page.waitForFunction((w) => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === w, want);
 const shot = async (page, name) => { if (process.env.OSPELI_SHOTS) await page.screenshot({ path: `${process.env.OSPELI_SHOTS}/${name}.png` }); };
-const bar = (page) => page.evaluate(() => {
+const bar = async (page) => ({ ...await page.evaluate(() => {
   const b = document.querySelector('[data-test="walk-bar"]'); const m = document.querySelector('[data-test="walk-main"]').getBoundingClientRect();
   const a = document.activeElement;
   const small = [...b.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize));
-  return { buttons: [...b.querySelectorAll('button, a')].map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]), mainOn: m.top >= 0 && m.bottom <= window.innerHeight,
+  return { buttons: [...b.querySelectorAll('button, a')].map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]),
     mainFits: document.querySelector('[data-test="walk-main"]').scrollWidth <= Math.ceil(m.width), minText: Math.min(...small),
     typing: !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'), sheet: !!document.querySelector('[data-test="walk-sheet"]') };
-});
+}), mainPinned: await pinnedOnScreen(page.locator('[data-test="walk-main"]')) });
 async function begin(department, { width = 360, height = 640 } = {}) {
   const o = await openPage(env, { width, height, path: '#/process/walk', touch: true, department, clock: '2026-12-01T09:00:00' });
   await o.page.waitForSelector('[data-test="walk-before"]');
@@ -36,7 +36,7 @@ async function begin(department, { width = 360, height = 640 } = {}) {
 }
 const easyAt = (page) => async (when) => {
   const l = await bar(page);
-  assert.ok(l.mainOn, `${when}: the main button is on the screen`);
+  assert.equal(l.mainPinned, '', `${when}: the main button is pinned in the walk bar, on the screen`);
   assert.ok(l.mainFits, `${when}: the main button's words fit it`);
   assert.ok(l.buttons.every(([, h]) => h >= 44), `${when}: every control in the bar is 44 px high or more (${JSON.stringify(l.buttons)})`);
   assert.ok(l.minText >= 15, `${when}: text in the bar is 15 px or more (${l.minText})`);

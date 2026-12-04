@@ -6,7 +6,7 @@
 // the guide and Proposed are read on the Edit map tab.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, fitsFirstScreen, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -69,7 +69,8 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
   });
   assert.equal(look.next, 'Next: step 1 of 3 · Reception Checked in at reception');
   assert.match(look.sub, /Walk 2 of 3/);
-  assert.ok(look.scrollY === 0 && look.nextTop > 0 && look.mainBottom <= 640 && look.skipBottom <= 640 && look.pauseBottom <= 640, `main ${look.mainBottom}, did not happen ${look.skipBottom}, pause ${look.pauseBottom} on a 640 px screen`);
+  assert.ok(look.scrollY === 0 && look.nextTop > 0, `nothing scrolled, the next step in sight (${look.nextTop})`);
+  for (const t of ['walk-main', 'walk-skip', 'walk-pause']) await assertPinnedOnScreen(page.locator(`[data-test="${t}"]`), `${t}, pinned in the walk bar on a 640 px screen`);
   assert.ok(look.mainH >= 72 && look.timerPx >= 56, `main button ${look.mainH}px, timer ${look.timerPx}px`);
   assert.ok(look.smallest >= 15, `smallest text ${look.smallest}px`);
   assert.ok(look.targets.every((x) => x >= 44), `tap targets ${look.targets}`);
@@ -88,8 +89,7 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
     assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0);
     assert.match(await text(page, '[data-test="walk-saved"]'), new RegExp(`Step ${i + 1} saved as ${FIRST[i][0]}`));
     if (i === 0) {
-      const saved = await page.evaluate(() => { const b = document.querySelector('[data-test="walk-main"]').getBoundingClientRect(); const u = document.querySelector('[data-test="walk-undo"]').getBoundingClientRect(); return { main: b.bottom, undo: u.bottom }; });
-      assert.ok(saved.main <= 640 && saved.undo <= 640, `after a step the main button (${saved.main}) and Undo (${saved.undo}) are still on the first screen`);
+      for (const t of ['walk-main', 'walk-undo']) await assertPinnedOnScreen(page.locator(`[data-test="${t}"]`), `after a step, ${t} is still pinned on the screen`);
     }
   }
   assert.match(await text(page, '[data-test="walk-next"]'), /End of the list/);
@@ -118,7 +118,7 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
   await page.setViewportSize({ width: 360, height: 640 });
   await page.evaluate(() => window.scrollTo(0, 0));
   const fold = await page.evaluate(() => ['walk-range', 'walk-range-parts', 'walk-longest'].map((t) => Math.round(document.querySelector(`[data-test="${t}"]`).getBoundingClientRect().bottom)));
-  assert.ok(fold.every((y) => y <= 640), `range, parts and longest wait end at ${fold} on a 640 px screen`);
+  assert.ok(fold.every((y) => fitsFirstScreen(y, 640)), `range, parts and longest wait end at ${fold} on a 640 px screen, 30 px clear of its foot`);
   await page.setViewportSize({ width: 360, height: 780 });
   // One bar per walk, and each step with its own range.
   assert.equal(await page.locator('[data-test="bar-walk"]').count(), 2);

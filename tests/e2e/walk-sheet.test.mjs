@@ -8,7 +8,7 @@
 // The clock is the page's own, moved forward by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, pinnedOnScreen, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -38,7 +38,7 @@ const look = (page) => page.evaluate(() => {
 });
 async function easy(page, when) {
   const l = await look(page);
-  assert.ok(l.main.top >= 0 && l.main.bottom <= l.vh, `${when}: the main button is on the screen`);
+  await assertPinnedOnScreen(page.locator('[data-test="walk-main"]'), `${when}: the main button, pinned in the walk bar`);
   assert.ok(l.barButtons.every(([, h]) => h >= 44), `${when}: every button in the bar is 44 px high or more (${JSON.stringify(l.barButtons)})`);
   assert.ok(l.rows.length >= 9 && l.rows.every((h) => h >= 44), `${when}: every list row is 44 px high or more (${l.rows})`);
   assert.equal(l.typing, false, `${when}: nothing is being typed, so no keyboard`);
@@ -179,13 +179,12 @@ test('360x640, done again: a list step timed a second time is its own step with 
 test('360x640, a step not on the list: its button is on the screen while waiting, and the step is named after it ends with nothing chosen for the person', async () => {
   const { context, page, errors } = await begin(env);
   await startWalk(page);
-  const onScreen = (when) => page.evaluate((w) => {
+  const onScreen = async (when) => { const why = await pinnedOnScreen(page.locator('[data-test="walk-other"]')); return why ? `${when}: ${why}` : page.evaluate((w) => {
     const e = document.querySelector('[data-test="walk-other"]'); if (!e) return `${w}: no button`;
     const b = e.getBoundingClientRect();
-    if (!(b.top >= 0 && b.bottom <= window.innerHeight && b.left >= 0 && b.right <= window.innerWidth)) return `${w}: off the screen (${b.top} to ${b.bottom})`;
     if (!e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))) return `${w}: something lies over it`;
     return b.height >= 44 ? null : `${w}: ${b.height} px high`;
-  }, when);
+  }, when); };
   assert.equal(await onScreen('before any step'), null);
   await page.clock.fastForward(30 * 1000);
   // "Arrived" is a one-tap moment since 2 Dec 2026 (#199 point 1): the clock starts there.

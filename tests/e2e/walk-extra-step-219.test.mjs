@@ -7,7 +7,7 @@
 // The clock is the page's own, moved forward by the test. Synthetic walks only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -23,11 +23,11 @@ const shot = async (page, name) => { if (process.env.OSPELI_SHOTS) await page.sc
 // The extra step's sheet as a thumb meets it: sizes, order, and what is on the screen.
 const sheetLook = (page) => page.evaluate(() => {
   const s = document.querySelector('[data-test="walk-extra"]'); const box = (e) => e.getBoundingClientRect();
-  const m = box(document.querySelector('[data-test="walk-main"]')); const tick = box(s.querySelector('.check')); const save = box(s.querySelector('[data-test="walk-extra-save"]'));
+  const tick = box(s.querySelector('.check')); const save = box(s.querySelector('[data-test="walk-extra-save"]'));
   const small = [...s.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize));
   return { controls: [...s.querySelectorAll('button, input:not([type="checkbox"]), label.check')].map((e) => [e.dataset.test || e.id || e.textContent.trim(), Math.round(box(e).height), Math.round(box(e).width)]),
-    minText: Math.min(...small), tickAboveSave: tick.bottom <= save.top + 1, tickOn: tick.top >= 0 && tick.bottom <= window.innerHeight, saveOn: save.top >= 0 && save.bottom <= window.innerHeight,
-    mainOn: m.top >= 0 && m.bottom <= window.innerHeight, focused: document.activeElement?.id || '', scrollsInside: s.scrollHeight > s.clientHeight + 1 };
+    minText: Math.min(...small), tickAboveSave: tick.bottom <= save.top + 1,
+    focused: document.activeElement?.id || '', scrollsInside: s.scrollHeight > s.clientHeight + 1 };
 });
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
@@ -50,7 +50,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(await text(page, '#wk-extra-h'), 'Extra step: timing now');
     const look = await sheetLook(page);
     assert.ok(look.tickAboveSave, 'the tick is above the buttons');
-    assert.ok(look.tickOn && look.saveOn && look.mainOn && !look.scrollsInside, `the tick, Save and the main button are on the screen with nothing to slide (${JSON.stringify(look)})`);
+    for (const [sel, what] of [['[data-test="walk-extra"] .check', 'the tick'], ['[data-test="walk-extra-save"]', 'Save'], ['[data-test="walk-main"]', 'the main button']]) await assertPinnedOnScreen(page.locator(sel), `${what}, pinned in the walk bar`);
+    assert.ok(!look.scrollsInside, `nothing to slide in the sheet (${JSON.stringify(look)})`);
     assert.ok(look.controls.every(([, h, wd]) => h >= 44 && wd >= 44), `every control is 44 px or more (${JSON.stringify(look.controls)})`);
     assert.ok(look.minText >= 15, `text is 15 px or more (${look.minText})`);
     assert.notEqual(look.focused, 'wk-xname', 'the keyboard is not opened unasked');
@@ -149,8 +150,10 @@ test('360x640: "Step done" with the extra step\'s sheet half answered keeps what
   await page.waitForSelector('[data-test="walk-extra"] [data-test="name-question"]');
   const q = await page.evaluate(() => { const keep = document.querySelector('[data-test="name-keep"]').getBoundingClientRect(); const change = document.querySelector('[data-test="name-change"]').getBoundingClientRect();
     const top = (r) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.dataset.test;
-    return { on: keep.top >= 0 && keep.bottom <= window.innerHeight && change.top >= 0, hit: [top(keep), top(change)], field: !!document.querySelector('#wk-xname'), state: document.querySelector('[data-test="walk"]').dataset.state }; });
-  assert.deepEqual(q, { on: true, hit: ['name-keep', 'name-change'], field: false, state: 'step' }, 'both answers can be seen and tapped; the step still runs');
+    return { hit: [top(keep), top(change)], field: !!document.querySelector('#wk-xname'), state: document.querySelector('[data-test="walk"]').dataset.state }; });
+  await assertPinnedOnScreen(page.locator('[data-test="name-keep"]'), 'Keep, pinned in the walk bar');
+  assert.ok(await page.locator('[data-test="name-change"]').evaluate((e) => e.getBoundingClientRect().top >= 0), 'Change starts on the screen');
+  assert.deepEqual(q, { hit: ['name-keep', 'name-change'], field: false, state: 'step' }, 'both answers can be seen and tapped; the step still runs');
   await page.tap('[data-test="name-change"]');
   await page.waitForSelector('#wk-xname');
   assert.equal(await page.inputValue('#wk-xname'), 'Asked Mary Jones', 'the words are still there to change');

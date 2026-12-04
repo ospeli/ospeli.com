@@ -3,7 +3,7 @@
 // nothing typed. The others cover a reload in the middle, mistakes, names, and no connection.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, openMore } from './helpers.mjs';
+import { startApp, openPage, openMore, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -73,7 +73,7 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
   assert.equal(look.main, 'Step starts');
   assert.ok(look.mainH >= 72, `the main button is ${look.mainH}px high`);
   assert.ok(look.mainW >= 280 && look.mainW >= look.cardW - 36, `the main button is as wide as the walk (${look.mainW} of ${look.cardW})`);
-  assert.ok(look.mainBottom <= 780, `the main button is on the first screen (${look.mainBottom})`);
+  await assertPinnedOnScreen(page.locator('[data-test="walk-main"]'), 'the main button, pinned in the walk bar');
   assert.ok(look.timerPx >= 56, `the timer is the biggest thing (${look.timerPx}px)`);
   assert.ok(look.smallest >= 15, `smallest text ${look.smallest}px`);
   assert.ok(look.targets.every((x) => x >= 44), `tap targets ${look.targets}`);

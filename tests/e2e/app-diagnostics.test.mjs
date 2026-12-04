@@ -7,7 +7,7 @@
 // officer and the diagnostics manager. Fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil, queueOld } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, queueOld, fitsFirstScreen } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 import { departmentById, departmentForRole } from '../../web/app/modules/departments.js';
@@ -167,13 +167,13 @@ test('front line: the laboratory reception officer on a 390 px touch phone, with
   // First screen: what is on its way, the first Received button and the no-collection count.
   const first = page.locator('[data-test="reception-row"]').first();
   const btn = await first.locator('[data-test="receive"]').boundingBox();
-  assert.ok(btn.y + btn.height <= 844, `the first Received button is on the first screen (bottom at ${Math.round(btn.y + btn.height)} px)`);
+  assert.ok(fitsFirstScreen(btn, 844), `the first Received button is on the first screen (bottom at ${Math.round(btn.y + btn.height)} px)`);
   assert.ok(btn.height >= 56, 'Received is 56 px or more');
   const rejectBox = await first.locator('[data-test="reject"]').boundingBox();
   assert.ok(rejectBox.x > btn.x + btn.width, 'Reject is on the other side, not in the same place');
   assert.match(await page.locator('[data-test="no-collection-count"]').textContent(), /Received with no collection time: \d+ today/);
   const count = await page.locator('[data-test="no-collection-count"]').boundingBox();
-  assert.ok(count.y + count.height <= 844, `the no-collection count is on the first screen (bottom at ${Math.round(count.y + count.height)} px)`);
+  assert.ok(fitsFirstScreen(count, 844), `the no-collection count is on the first screen (bottom at ${Math.round(count.y + count.height)} px)`);
   assert.match(await page.locator('[data-test="not-arrived"]').textContent(), /Not arrived/);
   assert.deepEqual(await phoneProblems(page), []);
   const k0 = (await overview(page)).kpis[1];
@@ -238,7 +238,7 @@ test('manager: the diagnostics manager on a 390 px touch phone sees turnaround, 
   await openHome(page, 'diagnostics-manager');
   assert.equal(await page.evaluate(() => location.hash), '#/diagnostics', 'one tap from Now opens the module');
   const sum = await page.locator('[data-test="summary"]').boundingBox();
-  assert.ok(sum.y + sum.height <= 844, 'turnaround and rejections on the first screen');
+  assert.ok(fitsFirstScreen(sum, 844), 'turnaround and rejections on the first screen');
   assert.equal(await page.locator('[data-test="summary"] [data-kpi="lab-turnaround"]').count(), 0, 'no blended turnaround tile');
   assert.match(await page.locator('[data-test="tat-by-group"] [data-group="blood-count"] [data-urgency="urgent"]').textContent(), /^Urgent: .+; 9 in 10 within .+ \(\d+ results?\)$/, 'turnaround by test group, urgent and routine apart');
   assert.match(await page.locator('[data-test="tat-by-group"] [data-group="culture"]').textContent(), /first report, not final/);

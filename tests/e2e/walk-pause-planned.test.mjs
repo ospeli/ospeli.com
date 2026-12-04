@@ -6,7 +6,7 @@
 // "Edit map" tab. The tab taps are not counted: the two taps to mark a wait start on the Edit map tab.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -55,7 +55,7 @@ test('Pause at 360 px: one tap out, one tap back, the paused time is "not seen" 
   });
   assert.equal(look.border, 'dashed', 'paused is told apart by its outline as well as its colour');
   assert.ok(look.targets.every((x) => x >= 44), `tap targets ${look.targets}`);
-  assert.ok(look.mainBottom <= 640, `"I am back" is on the first screen (${look.mainBottom})`);
+  await assertPinnedOnScreen(page.locator('[data-test="walk-main"]'), '"I am back", pinned in the walk bar');
   await page.clock.fastForward(300 * 1000);
   // A reload while paused loses nothing: still paused, from the same moment.
   await page.reload(); await page.waitForSelector('html[data-ready="true"]');

@@ -9,7 +9,7 @@
 // Synthetic times only; the page's clock is moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -59,15 +59,14 @@ test('first-time user at 360 by 640: a second walk with a step that did not happ
     const l = await page.evaluate(() => {
       const walk = document.querySelector('[data-test="walk"]');
       const px = (e) => parseFloat(getComputedStyle(e).fontSize);
-      const m = document.querySelector('[data-test="walk-main"]').getBoundingClientRect();
       return { targets: [...walk.querySelectorAll('button:not([disabled]), a')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height)),
         smallest: Math.min(...[...walk.querySelectorAll('h1, h2, p, span, b, button')].filter((e) => e.textContent.trim() && e.offsetParent).map(px)),
-        mainOn: m.top >= 0 && m.bottom <= window.innerHeight, bar: Math.round(document.querySelector('[data-test="walk-bar"]').getBoundingClientRect().height),
+        bar: Math.round(document.querySelector('[data-test="walk-bar"]').getBoundingClientRect().height),
         inputs: [...walk.querySelectorAll('input, select, textarea')].filter((e) => e.offsetParent).length };
     });
     assert.ok(l.targets.every((x) => x >= 44), `${when}: every control is 44 px high or more (${l.targets})`);
     assert.ok(l.smallest >= 15, `${when}: smallest text ${l.smallest}px`);
-    assert.ok(l.mainOn, `${when}: the main button is on the screen`);
+    await assertPinnedOnScreen(page.locator('[data-test="walk-main"]'), `${when}: the main button, pinned in the walk bar`);
     assert.ok(l.bar <= 300, `${when}: the bar is ${l.bar}px high (limit 300)`);
     assert.equal(l.inputs, 0, `${when}: nothing to type`);
     assert.ok(await noSideways(page) <= 0, `${when}: no sideways scroll`);

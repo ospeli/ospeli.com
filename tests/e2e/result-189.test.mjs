@@ -5,7 +5,7 @@
 // Synthetic imaging visit (result-seed.mjs); the page's clock is pinned and moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, fitsFirstScreen } from './helpers.mjs';
 import { twoWalkMap, threeWalkNine } from './result-seed.mjs';
 
 let env;
@@ -148,7 +148,7 @@ for (const width of [360, 390]) {
         btn: { text: btn.textContent.trim(), label: btn.getAttribute('aria-label'), h: Math.round(b.height), w: Math.round(b.width), mid: Math.round((b.top + b.bottom) / 2), right: Math.round(b.right) }, name: { top: Math.round(name.top), bottom: Math.round(name.bottom), right: Math.round(name.right) } };
     });
     assert.ok(at.list < at.bars && at.list < at.guide, `the step list comes first (list ${at.list}, bars ${at.bars}, guide ${at.guide})`);
-    assert.ok(at.firstRow <= at.vh - 96, `the first step's name and Change are on the first screen (${at.firstRow} of ${at.vh - 96})`);
+    assert.ok(fitsFirstScreen(at.firstRow, at.vh - 96), `the first step's name and Change are on the first screen (${at.firstRow} of ${at.vh - 96})`);
     assert.equal(at.btn.text, '✎ Change');
     assert.equal(at.btn.label, 'Change step 5');
     assert.ok(at.btn.h >= 44 && at.btn.w >= 44, `target ${at.btn.w} by ${at.btn.h}`);
@@ -158,7 +158,7 @@ for (const width of [360, 390]) {
     await page.waitForSelector('[data-step="map-001-s5"] [data-test="step-form"]');
     assert.equal(await page.inputValue('#st-name'), 'Scan');
     const box = await page.locator('#st-name').boundingBox();
-    assert.ok(box.y >= 0 && box.y + box.height <= 640, 'the name field is on the screen');
+    assert.ok(box.y >= 0 && fitsFirstScreen(box, 640), 'the name field is on the screen');
     assert.equal(await page.locator('[data-test="step-form"]').count(), 1, 'one form');
     assert.deepEqual(errors, []);
     await context.close();

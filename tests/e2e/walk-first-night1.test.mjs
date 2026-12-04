@@ -9,7 +9,7 @@
 // and the guide are read on the Edit map tab (a tap after the walk, so not in the walk's count).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, openMore } from './helpers.mjs';
+import { startApp, openPage, openMore, fitsFirstScreen, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -32,7 +32,7 @@ const look = (page) => page.evaluate(() => {
 // The acceptance line: the main button (and the clock) are on the screen, whole, with nothing over them.
 async function mainOnScreen(page, when) {
   const l = await look(page);
-  assert.ok(l.main.top >= 0 && l.main.bottom <= l.vh && l.main.left >= 0 && l.main.right <= l.vw, `${when}: the main button is on the screen (${Math.round(l.main.top)} to ${Math.round(l.main.bottom)} of ${l.vh})`);
+  await assertPinnedOnScreen(page.locator('[data-test="walk-main"]'), `${when}: the main button, pinned in the walk bar`);
   assert.ok(l.onTop, `${when}: nothing lies over the main button`);
   assert.ok(l.main.h >= 72, `${when}: the main button is ${l.main.h} px high`);
   assert.ok(l.timer.top >= 0 && l.timer.bottom <= l.main.top, `${when}: the clock is on the screen, above the button`);
@@ -104,7 +104,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // Finish is on the screen beside Pause and Undo, with nothing to scroll, and keeps what is chosen for the last step.
     const fin = await page.locator('[data-test="walk-finish"]').boundingBox();
     assert.equal(await page.locator('[data-test="walk-finish"]').count(), 1);
-    assert.ok(fin.y >= 0 && fin.y + fin.height <= height && fin.height >= 44, `Finish walk is on the first screen (${fin.y} to ${fin.y + fin.height} of ${height})`);
+    await assertPinnedOnScreen(page.locator('[data-test="walk-finish"]'), 'Finish walk, pinned in the walk bar');
+    assert.ok(fin.height >= 44, `Finish walk is a 44 px target (${fin.height})`);
     await tap('[data-test="walk-finish"]');
     // Since 28 Nov a first walk that kept the list's names finishes on "Check the names" (#170 point 3):
     // the walk's main button gives way to that screen's answers, which must all be on the screen.
@@ -112,7 +113,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.waitForSelector('[data-test="walk-check"]');
     for (const sel of ['walk-check-ok', 'walk-check-back', 'walk-check-later']) {
       const b = await page.locator(`[data-test="${sel}"]`).boundingBox();
-      assert.ok(b.y >= 0 && b.y + b.height <= height && b.height >= 44, `${sel} is on the screen (${b.y} to ${b.y + b.height} of ${height})`);
+      await assertPinnedOnScreen(page.locator(`[data-test="${sel}"]`), `${sel}, pinned in the walk bar`);
+      assert.ok(b.height >= 44, `${sel} is a 44 px target (${b.height})`);
     }
     await tap('[data-test="walk-check-later"]');
     await page.waitForSelector('[data-test="pm-stats"]');
@@ -152,7 +154,7 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
   await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
   await page.clock.fastForward(30 * 1000);
   // A step that is not on the list: its button is in the bar, in sight, and the step is named after it ends.
-  { const o = await page.locator('[data-test="walk-other"]').boundingBox(); assert.ok(o.y >= 0 && o.y + o.height <= 640 && o.height >= 44, `"+ Another step" is on the screen (${o.y} to ${o.y + o.height})`); }
+  { const o = await page.locator('[data-test="walk-other"]').boundingBox(); await assertPinnedOnScreen(page.locator('[data-test="walk-other"]'), '"+ Another step", pinned in the walk bar'); assert.ok(o.height >= 44, `"+ Another step" is a 44 px target (${o.height})`); }
   await page.tap('[data-test="walk-other"]'); await state(page, 'step');
   assert.equal(await page.textContent('[data-test="walk-main"]'), 'Step done');
   assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1);

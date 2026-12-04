@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { startApp, openPage, setRole, chooseDepartment, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, waitUntil, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -306,7 +306,7 @@ test('Now: Your pages come before Key numbers on phones (360 and 390 px) and aft
     const y = await page.evaluate(() => ({ shortcuts: document.querySelector('[data-test="role-shortcuts"] a').getBoundingClientRect(), kpi: document.querySelector('#kpi-h').getBoundingClientRect().top }));
     if (width < 1000) {
       assert.ok(y.shortcuts.top < y.kpi, `${width}: shortcuts above Key numbers`);
-      assert.ok(y.shortcuts.bottom <= height, `${width}: the first shortcut is on the first screen (ends at ${Math.round(y.shortcuts.bottom)})`);
+      assert.ok(fitsFirstScreen(y.shortcuts, height), `${width}: the first shortcut is on the first screen (ends at ${Math.round(y.shortcuts.bottom)})`);
     } else assert.ok(y.kpi < y.shortcuts.top, 'desktop: Key numbers first, as before');
     assert.deepEqual(errors, []);
     await context.close();

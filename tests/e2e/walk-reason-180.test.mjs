@@ -4,7 +4,7 @@
 // beside the longest wait, as recorded on the walk.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen, pinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -12,17 +12,17 @@ after(async () => { await env.close(); });
 
 const state = (page, want) => page.waitForFunction((w) => document.querySelector('[data-test="walk"]')?.dataset.state === w, want);
 const stored = (page) => page.evaluate(async () => (await window.ospeli.core.getMeta('process-walks'))?.walks || []);
-const fits = (page) => page.evaluate(() => {
+const fits = async (page) => ({ ...await page.evaluate(() => {
   const b = (sel) => document.querySelector(sel)?.getBoundingClientRect();
   const main = b('[data-test="walk-main"]'); const row = b('[data-test="walk-reason"]');
   const el = document.querySelector('[data-test="walk-main"]');
-  return { mainOn: main.top >= 0 && main.bottom <= window.innerHeight, mainTop: Math.round(main.top), mainH: Math.round(main.height),
+  return { mainTop: Math.round(main.top), mainH: Math.round(main.height),
     onTop: el.contains(document.elementFromPoint(main.left + main.width / 2, main.top + main.height / 2)),
     rowAbove: row ? row.bottom <= main.top && row.top >= 0 : null,
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     side: [...document.querySelectorAll('.walk-side > *')].map((e) => Math.round(e.getBoundingClientRect().left)),
     chips: [...document.querySelectorAll('[data-test="walk-reason"] button')].map((e) => Math.round(e.getBoundingClientRect().height)) };
-});
+}), mainPinned: await pinnedOnScreen(page.locator('[data-test="walk-main"]')) });
 const main = (page) => page.locator('[data-test="walk-main"]').tap();
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
@@ -48,7 +48,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(await page.locator('[data-test="walk-reason"]').getAttribute('aria-label'), 'What did the patient seem to be waiting for? You can leave this.');
     assert.deepEqual(await page.locator('[data-reason]').allTextContents(), ['Others ahead in line', 'Staff busy elsewhere', 'Room or equipment', 'A result, information or paperwork', 'An approval or answer', 'Transport or moving', 'Could not tell']);
     let f = await fits(page);
-    assert.ok(f.mainOn && f.onTop && f.rowAbove, `the main button is on the screen with the row above it (${JSON.stringify(f)})`);
+    assert.ok(f.mainPinned === '' && f.onTop && f.rowAbove, `the main button is on the screen with the row above it (${JSON.stringify(f)})`);
     assert.equal(f.mainH, before.mainH, 'the main button keeps its size');
     assert.deepEqual(f.side, before.side, 'Pause, Undo and the third place do not move sideways');
     assert.ok(f.sideways <= 0 && f.chips.every((h) => h >= 44), `44 px targets, no sideways scroll of the page (${f.chips})`);
@@ -69,7 +69,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal((await stored(page))[0].current.waitReason, undefined);
     await page.locator('[data-reason="room-equipment"]').tap();
     await page.waitForSelector('[data-test="walk-reason-line"]');
-    f = await fits(page); assert.ok(f.mainOn && f.onTop);
+    f = await fits(page); assert.ok(f.mainPinned === '' && f.onTop);
     // The step is interrupted. Since the tap-through sheet (27 Nov) a list step was named as it started,
     // so there is no naming sheet and the question shows at once. (The sheet-first rule is checked on
     // step 3 below, a step not on the list.)
@@ -78,7 +78,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0, 'a step named from the list is not asked for a name');
     await page.waitForSelector('[data-test="walk-reason"][data-of="stop"]');
     assert.equal(await page.locator('.walk-reason-word').textContent(), 'What stopped it?');
-    f = await fits(page); assert.ok(f.mainOn && f.onTop && f.rowAbove, JSON.stringify(f));
+    f = await fits(page); assert.ok(f.mainPinned === '' && f.onTop && f.rowAbove, JSON.stringify(f));
     // Left alone: the same step carries on and nothing is kept for the interruption.
     await page.clock.fastForward(3 * 60 * 1000); await main(page); await state(page, 'step');
     assert.equal(await page.locator('[data-test="walk-reason"]').count(), 0, 'carrying on is not a new wait');
@@ -99,7 +99,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(await page.locator('[data-test="walk-reason"]').count(), 0, 'never beside the naming sheet');
     await page.locator('[data-test="walk-later"]').tap();
     await page.waitForSelector('[data-test="walk-reason"][data-of="stop"]');
-    f = await fits(page); assert.ok(f.mainOn && f.onTop && f.rowAbove, JSON.stringify(f));
+    f = await fits(page); assert.ok(f.mainPinned === '' && f.onTop && f.rowAbove, JSON.stringify(f));
     await page.clock.fastForward(20 * 1000); await main(page); await state(page, 'step');
     await page.clock.fastForward(10 * 1000); await main(page); await state(page, 'waiting');
     assert.equal(await page.locator('[data-test="walk-reason"], [data-test="walk-reason-line"]').count(), 0);

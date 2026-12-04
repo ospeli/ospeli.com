@@ -2,7 +2,7 @@
 // app gets it: no test hook, so every change goes through the screen and window.ospeli.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, assertShownInView } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -67,17 +67,16 @@ test('first-time user at 360 px: an operations manager turns agents on in 2 taps
   assert.match(await page.textContent('[data-test="agents-wards"] summary'), /1 of 6 wards on/);
   await c.tap('[data-test="agents-add"]');
   // Errors appear under the Name field, in view, in plain words.
-  const errInView = () => page.evaluate(() => { const r = document.querySelector('.ag-err').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; });
   await c.tap('[data-cmd="ospeli_agents_add"]');
   await page.waitForFunction(() => /Give the agent a name/.test(document.querySelector('.ag-err')?.textContent || ''));
-  assert.equal(await errInView(), true, 'the empty-name error is visible');
+  await assertShownInView(page.locator('.ag-err'), 'the empty-name error, shown where the person is');
   await page.fill('#ag-name', 'Bed helper!');
   await c.tap('[data-cmd="ospeli_agents_add"]');
   await page.waitForFunction(() => /Use 2 to 41 letters/.test(document.querySelector('.ag-err')?.textContent || ''));
   await page.fill('#ag-name', 'Dr Sarah Jones');
   await c.tap('[data-cmd="ospeli_agents_add"]');
   await page.waitForFunction(() => /person's name/.test(document.querySelector('.ag-err')?.textContent || ''));
-  assert.equal(await errInView(), true);
+  await assertShownInView(page.locator('.ag-err'), 'the bad-name error, shown where the person is');
   await page.fill('#ag-name', 'night-flow-helper');
   await page.selectOption('#ag-role', 'bed-manager');
   await c.tap('.ag-tick input[value="ward-a1"]');

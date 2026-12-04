@@ -4,7 +4,7 @@
 // from a cold open Walk is one tap from every screen, and any module is at most two taps away.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, chooseDepartment, setRole } from './helpers.mjs';
+import { startApp, openPage, chooseDepartment, setRole, assertPinnedOnScreen } from './helpers.mjs';
 import { MODULES } from '../../web/app/modules/registry.js';
 import { DEPARTMENTS, ME_PAGES, JOURNEY } from '../../web/app/modules/departments.js';
 
@@ -67,7 +67,7 @@ for (const width of [360, 390]) {
       await page.evaluate((h) => { location.hash = h; }, `#/${id}`);
       await page.waitForFunction((h) => document.documentElement.dataset.route === h, `#/${id}`);
       const w = await box(page, '#dock .dock-walk');
-      assert.ok(w && w.y >= 0 && w.bottom <= 740 && w.x >= 0 && w.right <= width, `${id}: Walk is on screen`);
+      await assertPinnedOnScreen(page.locator('#dock .dock-walk'), `${id}: Walk, pinned in the dock`);
       assert.equal(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.dock-walk'), [w.x + w.w / 2, w.y + w.h / 2]), true, `${id}: nothing covers Walk`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${id}: the page is not wider than the phone`);
       await page.locator('#dock .dock-walk').tap();

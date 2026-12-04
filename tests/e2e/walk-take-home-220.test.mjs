@@ -6,7 +6,7 @@
 // The clock is the page's own, moved forward by the test. Synthetic walks only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -28,7 +28,7 @@ const layout = (page) => page.evaluate(() => {
   const lines = new Set([...range.getClientRects()].map((x) => Math.round(x.top))).size;
   const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
   const walk = document.querySelector('[data-test="walk"]');
-  return { mainLines: lines, mainFits: m.scrollWidth <= Math.ceil(r.width) + 1, mainOn: r.top >= 0 && r.bottom <= window.innerHeight, lineH,
+  return { mainLines: lines, mainFits: m.scrollWidth <= Math.ceil(r.width) + 1, lineH,
     buttons: [...walk.querySelectorAll('button, a')].filter(seen).map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.trim().slice(0, 40), Math.round(b.height), Math.round(b.width)]; }),
     minText: Math.min(...[...walk.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && seen(e) && !e.classList.contains('sr-only')).map((e) => parseFloat(getComputedStyle(e).fontSize))),
     words: walk.innerText };
@@ -45,7 +45,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
       assert.ok(l.buttons.every(([, h, w]) => h >= 44 && w >= 44), `${when}: every control is 44 px or more (${JSON.stringify(l.buttons.filter(([, h, w]) => h < 44 || w < 44))})`);
       assert.ok(l.minText >= 15, `${when}: text is 15 px or more (${l.minText})`);
       assert.ok(l.mainLines <= 2 && l.mainFits, `${when}: the main button's words fit in two lines or fewer (${l.mainLines})`);
-      assert.ok(l.mainOn, `${when}: the main button is on the screen`);
+      await assertPinnedOnScreen(page.locator('[data-test="walk-main"]'), `${when}: the main button, pinned in the walk bar`);
       assert.ok(await noSideways(page) <= 0, `${when}: no sideways scroll`);
       assert.doesNotMatch(l.words, /\bpatients?\b/i, `${when}: a prescription walk never says "patient"`);
       return l;

@@ -5,7 +5,7 @@
 // The clock is the page's own, moved forward by the test. Synthetic walks only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen, pinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -19,13 +19,13 @@ const note = '[data-test="walk-wait-note"]';
 const text = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
 const drawnAs = (page, want) => page.waitForFunction((w) => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === w, want);
 const shot = async (page, name) => { if (process.env.OSPELI_SHOTS) await page.screenshot({ path: `${process.env.OSPELI_SHOTS}/${name}.png` }); };
-const bar = (page) => page.evaluate(() => {
-  const b = document.querySelector('[data-test="walk-bar"]'); const m = document.querySelector('[data-test="walk-main"]').getBoundingClientRect();
+const bar = async (page) => ({ ...await page.evaluate(() => {
+  const b = document.querySelector('[data-test="walk-bar"]');
   const small = [...b.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize));
   const next = document.querySelector('[data-test="walk-list-row"].is-next')?.getBoundingClientRect() || null;
   return { buttons: [...b.querySelectorAll('button, a')].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim(), Math.round(r.height), Math.round(r.width), e.scrollWidth <= Math.ceil(r.width) + 1]; }),
-    mainOn: m.top >= 0 && m.bottom <= window.innerHeight, minText: Math.min(...small), barTop: b.getBoundingClientRect().top, barH: Math.round(b.getBoundingClientRect().height), nextTop: next ? next.top : null, vh: window.innerHeight };
-});
+    minText: Math.min(...small), barTop: b.getBoundingClientRect().top, barH: Math.round(b.getBoundingClientRect().height), nextTop: next ? next.top : null, vh: window.innerHeight };
+}), mainPinned: await pinnedOnScreen(page.locator('[data-test="walk-main"]')) });
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
   test(`${width}x${height}, pharmacy: "Note the time" in the middle of a wait is one tap, the wait stays one wait, and the result names it as the longest`, async () => {
@@ -49,7 +49,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.ok(l.buttons.every(([, h, w]) => h >= 44 && w >= 44), `every control in the bar is 44 px or more (${JSON.stringify(l.buttons)})`);
     assert.ok(l.buttons.every((b) => b[3]), `every control's words fit it (${JSON.stringify(l.buttons.filter((b) => !b[3]))})`);
     assert.ok(l.minText >= 15, `text in the bar is 15 px or more (${l.minText})`);
-    assert.ok(l.mainOn, 'the main button is on the screen');
+    assert.equal(l.mainPinned, '', 'the main button is pinned in the walk bar, on the screen');
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
     assert.match(await page.getAttribute(note, 'aria-label'), /^Note the time: something happened during this wait, for example a call or a query\. The wait carries on\.$/);
     await shot(page, `note-before-${width}`);
@@ -63,7 +63,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     let [w] = await stored(page);
     assert.deepEqual([w.steps.length, w.current, w.waitNotes.length], [2, null, 1], 'no step was made: a time was kept');
     const l2 = await bar(page);
-    assert.ok(l2.buttons.every(([, h, w2]) => h >= 44 && w2 >= 44) && l2.buttons.every((b) => b[3]) && l2.mainOn && (l2.barH <= 300 || height > 640) && await noSideways(page) <= 0, `with the count shown, everything still fits (${JSON.stringify(l2.buttons)})`);
+    assert.ok(l2.buttons.every(([, h, w2]) => h >= 44 && w2 >= 44) && l2.buttons.every((b) => b[3]) && l2.mainPinned === '' && (l2.barH <= 300 || height > 640) && await noSideways(page) <= 0, `with the count shown, everything still fits (${JSON.stringify(l2.buttons)})`);
     await shot(page, `note-after-${width}`);
     // A slip of the thumb: a second note, taken back with Undo.
     await page.tap(note);

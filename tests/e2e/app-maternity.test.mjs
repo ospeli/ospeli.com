@@ -6,7 +6,7 @@
 // and on. A role with no rights sees no action button. Fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, fitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -81,7 +81,7 @@ test('first five minutes, front line: the charge midwife on a 390 px phone recor
   assert.equal(await page.evaluate(() => location.hash), '#/maternity', 'the charge midwife lands on the flow board');
   await page.waitForSelector('.mat [data-test="new-arrival"]');
   const box = await page.locator('[data-test="new-arrival"]').boundingBox();
-  assert.ok(box.y + box.height <= 900, 'the main button is on the first screen');
+  assert.ok(fitsFirstScreen(box, 900), 'the main button is on the first screen');
   const before = await count(page, 'assessment');
   await tap(page, '[data-test="new-arrival"]');
   assert.equal(await page.locator('[data-test="arrival-save"]').isDisabled(), true, 'nothing is chosen in advance');

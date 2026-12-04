@@ -6,7 +6,7 @@
 // (result-seed.mjs); the page's clock is pinned and moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, fitsFirstScreen } from './helpers.mjs';
 import { walkIt, twoWalkMap, WALK1 } from './result-seed.mjs';
 
 let env;
@@ -60,7 +60,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // The headline and the line before it are on the first screen.
     await page.evaluate(() => window.scrollTo(0, 0));
     const y = await page.evaluate(() => Math.round(document.querySelector('[data-test="walk-before-change"]').getBoundingClientRect().bottom));
-    assert.ok(y <= height - DOCK, `the before line ends at ${y}, above the dock at ${height - DOCK}`);
+    assert.ok(fitsFirstScreen(y, height - DOCK), `the before line ends at ${y}, above the dock at ${height - DOCK}`);
     // Item 4: the reason recorded on walk 3 for its scan wait is on the scan's row; item 5: the time the prep step stood still is apart.
     assert.equal(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s5"] [data-test="row-reason"]')), 'Reason recorded on walk 3: Room or equipment');
     const prep = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] tr[data-row="map-001-s4"] td')].map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
