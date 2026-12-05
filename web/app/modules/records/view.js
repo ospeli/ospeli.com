@@ -67,7 +67,16 @@ export async function render(el, ctx) {
   // Save a step. No "busy" guard on purpose: a second quick tap reaches the command, which saves once
   // and answers "already saved". After the redraw the buttons wait a moment before they take a tap,
   // so a second tap never lands on a button that now means something else.
-  async function act(cmd, input, words) {
+  // Taps are answered in the order they came: the second waits for the first. Otherwise the second
+  // tap's "already saved" (nothing to write, so quick) comes back before the first tap's "Saved"
+  // and is overwritten by it, and the person never learns the second tap saved nothing.
+  let inOrder = Promise.resolve();
+  function act(cmd, input, words) {
+    const done = inOrder.then(() => actNow(cmd, input, words));
+    inOrder = done.catch(() => {});
+    return done;
+  }
+  async function actNow(cmd, input, words) {
     try {
       const out = await ctx.run(cmd, input);
       ui.open = null; ui.picks = {};
