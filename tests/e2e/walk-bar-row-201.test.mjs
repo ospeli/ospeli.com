@@ -88,7 +88,9 @@ function checkPauseRow(r, when) {
 const underDock = (page, { walk }) => page.evaluate(async (onWalk) => {
   window.scrollTo(0, document.documentElement.scrollHeight);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const vis = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  // Shown to a person: not hidden, and not inside a closed <details> (its rows keep boxes in Chromium).
+  const vis = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && e.checkVisibility({ visibilityProperty: true })
+    && !(e.closest('details:not([open])') && !e.closest('details:not([open]) > summary'));
   const covers = (onWalk ? [document.querySelector('[data-test="walk-bar"]')] : [document.querySelector('#dock'), document.querySelector('#walk-ribbon')]).filter((e) => e && !e.hidden && vis(e));
   const top = Math.min(innerHeight, ...covers.map((e) => e.getBoundingClientRect().top));
   const scope = onWalk ? document.querySelector('[data-test="walk"]') : document.querySelector('#main');
@@ -103,10 +105,11 @@ const underDock = (page, { walk }) => page.evaluate(async (onWalk) => {
 for (const [width, height] of [[360, 640], [390, 844]]) {
   test(`${width}x${height}: Finish walk sits above the clock, away from Pause and Undo, and "‹ Other pages" at the bottom leaves the walk timing, with a module 2 taps away (#201 items 2 and 3)`, async () => {
     const { context, page, errors } = await begin(width, height);
-    checkBar(await layout(page), 'ready', { finish: false });
+    const ready = await layout(page);
     await twoSteps(page);
     // The mis-tap of the 4 Dec walk retest first: Finish is not in Pause's row.
     checkPauseRow(await pauseRow(page), 'waiting, Undo offered');
+    checkBar(ready, 'ready', { finish: false });
     let l = await layout(page);
     checkBar(l, 'waiting, Undo offered');
     if (height <= 640) assert.deepEqual(await underDock(page, { walk: true }), [], 'waiting: nothing under the bar at 360 by 640');
