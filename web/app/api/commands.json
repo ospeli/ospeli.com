@@ -32284,6 +32284,10 @@
           "oldest": {
             "type": "array"
           },
+          "heldByStage": {
+            "type": "object",
+            "description": "The requests on hold (counts[\"on-hold\"]) by the stage they are held at: raised, started, checked, as the queue read gives them."
+          },
           "kpis": {
             "type": "array",
             "items": {
