@@ -7,8 +7,9 @@
 // (ospeli_codes_*); the code's service is the programme. Arrived, Done and "could not visit" are the
 // shared step, cancel and undo commands (see logic.js for which is which). This module writes no
 // booking, step or code command of its own. Its own commands: three reads (today's round; the missed
-// queue; the summary with the measures and the guide), the next step for a missed visit, and the
-// guide switch.
+// queue; the summary with the measures and the guide), the next step for a missed visit and its Undo,
+// and the guide switch. Re-planning a missed visit onto its round's next day is the shared booking
+// (ospeli_slots_book with requestRef), offered on the queue; its Undo is the shared cancel.
 //
 // Operations only: no name, address, route, phone number, diagnosis or clinical note; it never
 // decides who needs a visit, how often, or whether a code is closed. Measures rounds and sessions,
@@ -20,7 +21,8 @@ import {
 import { APPOINTMENT_ID_PATTERN, DATE_PATTERN, validDate, localDate, localInstant, addDays, weekdayOf, sessionFill } from '../../core/slots.js';
 import {
   CODE_KIND, GUIDE_SUBJECT, ROUND, OUTREACH, PROGRAMMES, ROUNDS, AREAS, NOT_VISITED, NEXT_STEPS, GUIDE_RULES, READ_TYPES, UNDO_MINUTES, NEXT_STEP_WORKING_DAYS,
-  guideOn, deriveCommunity, stopState, isMissed, missedReason, missedQueue, lastNextStep, visitsCompleted, sessionsHeld, missedWithNextStep, missedHomeVisits, ruleMissedInARow, ruleRoundOverrun,
+  guideOn, deriveCommunity, stopState, isMissed, missedReason, missedQueue, lastNextStep, visitsCompleted, sessionsHeld, missedWithNextStep, missedHomeVisits, replannedDone, ruleMissedInARow, ruleRoundOverrun,
+  REPLAN_MODULE, BOOKED_IN_ERROR, dayWord,
 } from './logic.js';
 
 export const id = 'community';
@@ -81,6 +83,12 @@ export const KPIS = [
     outOf: 'Home visits on rounds that started in the period, not counting those cancelled before their day.',
     leavesOut: 'Clinic sessions and outreach days; visits cancelled before their day.',
     source: 'local definition (shared helper noShowRate, core/slots.js, filtered to rounds, plus the not reached)', target: null, targetText: NO_TARGET },
+  { id: 'replanned-done', name: 'Re-planned visits done', unit: '%',
+    definition: 'Missed home visits re-planned from the missed queue onto a later day of their round, marked Done on that day, divided by re-planned visits whose round has run. A re-plan that was undone is left out. Rounds still running or to come are left out and counted beside.',
+    counts: 'Re-planned visits marked Done on their round\'s own day (site calendar).',
+    outOf: 'Re-planned visits on rounds that started in the period and have run (held, cancelled, or past their planned end).',
+    leavesOut: 'Re-plans undone; re-planned visits on rounds still running or to come (their number is shown beside it).',
+    source: 'local definition (spec, area E2: "follow-up due and attended or missed, to drive recalls")', target: null, targetText: NO_TARGET },
 ];
 const COMING_LATER = [
   { id: 'register', name: 'Follow-up register: open codes by programme, overdue first, with recall state' },
@@ -109,6 +117,10 @@ const DATE = (what) => ({ type: 'string', pattern: DATE_PATTERN, maxLength: 10, 
 const NULLABLE = (t) => ({ type: [t, 'null'] });
 const step = (appointmentId, s, extra = {}) => ({ command: 'ospeli_slots_step', input: { appointmentId, step: s, ...extra } });
 
+const replannedFrom = (st, v) => {
+  const date = v.replanOf ? st.view.visits.get(v.replanOf)?.date ?? null : null;
+  return { replannedFrom: date, replannedFromWord: date ? `Re-planned from the missed visit of ${dayWord(date)}` : null };
+};
 // One stop of a round, with the shared commands a person taps for it.
 function stopOut(st, s, v) {
   const nowMs = Date.parse(st.now);
@@ -146,19 +158,20 @@ function stopOut(st, s, v) {
   return {
     appointmentId: v.id, code: v.code, label: v.label, order: v.visitOrder, area: v.area, programme: v.programme, programmeWord: PROGRAMMES[v.programme] || null,
     state: v.state, stop: ss.id, stopWord: ss.word, times: { arrived: hhmm(st, v.arrivedAt), done: hhmm(st, v.finishedAt), closed: hhmm(st, v.closedAt) },
-    actions, undoNote,
+    actions, undoNote, ...replannedFrom(st, v),
   };
 }
 function sessionOut(st, s, { stops = true } = {}) {
   const vs = s.appointments.map((x) => st.view.visits.get(x)).filter(Boolean).sort((a, b) => (a.visitOrder ?? 0) - (b.visitOrder ?? 0));
-  const counted = vs.filter((v) => !(v.state === 'cancelled' && v.cancelReason === 'Booked in error'));
+  // A booking made in error (a re-plan undone, for example) is not a stop: the nurse never sees it.
+  const counted = vs.filter((v) => !(v.state === 'cancelled' && v.cancelReason === BOOKED_IN_ERROR));
   const fill = sessionFill(st.view.d, s.id);
   return {
     sessionId: s.id, sessionType: s.sessionType, round: s.service, name: sessionName(s), date: s.date, start: s.start, end: hhmm(st, new Date(s.endMs).toISOString()),
     state: s.state, stateName: { planned: 'Planned', reduced: 'Reduced', held: 'Held', cancelled: 'Cancelled' }[s.state] || s.state, reason: s.reason,
     counts: { stops: counted.length, done: counted.filter((v) => v.state === 'finished').length, notVisited: counted.filter((v) => v.state === 'no-show' || v.state === 'cancelled').length,
       toVisit: counted.filter((v) => v.state === 'booked' || v.state === 'arrived' || v.state === 'called').length, capacity: fill.capacity, booked: fill.booked },
-    ...(stops ? { stops: vs.map((v) => stopOut(st, s, v)) } : {}),
+    ...(stops ? { stops: counted.map((v) => stopOut(st, s, v)) } : {}),
   };
 }
 
@@ -168,7 +181,9 @@ const STOP_OUT = { type: 'object', required: ['appointmentId', 'code', 'label', 
   state: { type: 'string' }, stop: { type: 'string', enum: ['to-visit', 'arrived', 'done', 'not-visited'] }, stopWord: { type: 'string' },
   times: { type: 'object', description: 'The site\'s own clock (HH:MM): arrived, done, closed; null until then.' },
   actions: { type: 'object', description: 'The shared commands a person taps: arrived (ospeli_slots_step), done.steps (ospeli_slots_step "called" then "finished", each safe to send again), notVisited (a pick, each one shared command: a no-show with a reason or a cancel), undo (ospeli_slots_step_correct: steps in order; for a few minutes, or for the clinic coordinator until the round is held). null or [] when not offered.' },
-  undoNote: { type: ['string', 'null'], description: 'When Undo is no longer offered to this role: who can still undo the step.' } } };
+  undoNote: { type: ['string', 'null'], description: 'When Undo is no longer offered to this role: who can still undo the step.' },
+  replannedFrom: { type: ['string', 'null'], description: 'For a visit re-planned from the missed queue: the day (YYYY-MM-DD) it was missed.' },
+  replannedFromWord: { type: ['string', 'null'], description: 'The same, in words for the screen.' } } };
 const SESSION_OUT = { type: 'object', required: ['sessionId', 'sessionType', 'name', 'date', 'start', 'state', 'counts'], properties: {
   sessionId: { type: 'string' }, sessionType: { type: 'string' }, round: NULLABLE('string'), name: { type: 'string' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' },
   state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'), counts: { type: 'object' }, stops: { type: 'array', items: STOP_OUT } } };
@@ -195,7 +210,40 @@ async function round(core, input, role = null) {
 }
 
 // ---- the missed queue ----
-async function missed(core, input) {
+// The next planned day of the missed visit's own round (after today, released, with room, and the code
+// not already on it), for a re-plan: the shared booking at the end of that day's list, same zone.
+const REPLAN_DAYS_AHEAD = 14;
+function replanFor(st, v) {
+  if (v.sessionType !== ROUND || !v.area) return null;
+  const lastDay = addDays(st.today, REPLAN_DAYS_AHEAD);
+  const options = st.view.sessions.filter((s) => s.sessionType === ROUND && s.service === v.round && s.date > st.today && s.date > v.date && s.date <= lastDay
+    && (s.state === 'planned' || s.state === 'reduced') && s.released).sort((a, b) => a.startMs - b.startMs);
+  for (const s of options) {
+    const apts = s.appointments.map((x) => st.view.d.appointments.get(x)).filter((a) => a && a.sessionId === s.id);
+    const open = apts.filter((a) => a.state === 'booked' || a.state === 'arrived' || a.state === 'called');
+    if (open.some((a) => a.code === v.code)) continue;
+    const fill = sessionFill(st.view.d, s.id);
+    if (fill.capacity != null && fill.booked >= fill.capacity) continue;
+    const visitOrder = Math.max(0, ...apts.map((a) => a.visitOrder ?? 0)) + 1;
+    return { sessionId: s.id, round: s.service, date: s.date, area: v.area, visitOrder, word: `${ROUNDS[s.service]}, ${dayWord(s.date)}, ${v.area}`,
+      command: 'ospeli_slots_book', input: { sessionId: s.id, visitOrder, area: v.area, code: v.code, slotType: v.slotType || 'home-visit', bookedFrom: 'referral', requestRef: { module: REPLAN_MODULE, id: v.id } } };
+  }
+  return null;
+}
+const mayBook = (role) => SESSION_TYPES[0].bookRoles.includes(role);
+const mayPick = (role) => [COORDINATOR, MANAGER].includes(role);
+// The Undo for the next step shown now: the module's own undo for a pick; the shared cancel "booked in
+// error" for a re-plan while its round has not started. null when this role cannot take it back.
+function nextStepUndo(st, v, last, role) {
+  if (!last) return null;
+  if (last.pick) return mayPick(role) ? { word: last.step, command: 'ospeli_community_missed_next_step_undo', input: { appointmentId: v.id, step: last.step } } : null;
+  if (!last.replan || !mayBook(role)) return null;
+  const a = st.view.d.appointments.get(last.replan);
+  const s = a && st.view.d.sessions.get(a.sessionId);
+  if (!a || a.state !== 'booked' || !s || !(s.state === 'planned' || s.state === 'reduced') || s.startMs <= Date.parse(st.now)) return null;
+  return { word: 'Re-plan', command: 'ospeli_slots_cancel', input: { appointmentId: a.id, by: 'site', reason: BOOKED_IN_ERROR, expectedState: 'booked' } };
+}
+async function missed(core, input, role = null) {
   const st = await state(core);
   const on = guideOn(st.events);
   const flagged = new Set(on ? ruleMissedInARow(st.view).map((s) => s.appointmentId) : []);
@@ -210,7 +258,10 @@ async function missed(core, input) {
     return { appointmentId: v.id, code: v.code, label: v.label, programme: v.programme, programmeWord: PROGRAMMES[v.programme] || null, area: v.area,
       session: sessionName(s), date: v.date, reason: missedReason(v), missedAt: v.closedAt, daysWaiting: Math.max(0, Math.floor((nowMs - Date.parse(v.closedAt)) / DAY)),
       missedInARow: v.missedInARow, flagged: flagged.has(v.id), suggest: flagged.has(v.id) ? 'Return to the clinician to decide' : null,
-      nextStep: last ? { step: last.step, at: last.at, clock: hhmm(st, last.at), byRole: last.byRole } : null };
+      nextStep: last ? { step: last.step, at: last.at, clock: hhmm(st, last.at), byRole: last.byRole } : null,
+      replan: !last && mayBook(role) ? replanFor(st, v) : null,
+      replanNote: !last && mayBook(role) && v.sessionType === ROUND && !replanFor(st, v) ? `No planned day of the ${ROUNDS[v.round] || 'round'} in the next ${REPLAN_DAYS_AHEAD} days has room for it. Plan one, or pick a next step.` : null,
+      undo: nextStepUndo(st, v, last, role) };
   };
   return {
     asOf: st.now, synthetic: await isSynthetic(core),
@@ -228,6 +279,7 @@ function kpisOut(st, p, short) {
     'sessions-held': sessionsHeld(st.view, p),
     'missed-with-next-step': missedWithNextStep(st.view, p),
     'missed-home-visits': missedHomeVisits(st.view, p),
+    'replanned-done': replannedDone(st.view, p),
   };
   return KPIS.map((x) => {
     const v = values[x.id];
@@ -259,6 +311,18 @@ const everyWard = everyWardOrOutside; // rounds and visits are site-wide, as in 
 const ev = (type, subject, role, at, data) => ({ type, subject, actorRole: role, at, data });
 const conflict = (why, detail = null) => new CommandError('conflict', why, detail);
 
+function decideNextStepUndo(st, input, role) {
+  const v = st.view.visits.get(input.appointmentId);
+  if (!v) throw new CommandError('not-found', 'No visit with that id on a round or outreach day. ospeli_community_missed lists each missed visit with its id.');
+  const last = (st.view.nextSteps.get(v.id) || []).at(-1);
+  if (last?.step === input.step) {
+    return { events: [ev('community.missed-next-step-undone', v.id, role, st.now, { step: input.step })], audit: ['community.missed-next-step-undone', v.id, { step: input.step }] };
+  }
+  const was = st.view.lastPickEvent.get(v.id);
+  if (was?.undone && was.step === input.step) return { events: [] }; // already undone: a second tap writes nothing
+  throw conflict(last ? `The next step shown now is "${last.step}": only that one can be undone.` : 'This visit has no next step to undo.', { step: last?.step ?? null });
+}
+
 function decideNextStep(st, input, role) {
   const v = st.view.visits.get(input.appointmentId);
   if (!v) throw new CommandError('not-found', 'No visit with that id on a round or outreach day. ospeli_community_missed lists each missed visit with its id.');
@@ -287,19 +351,19 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_community_missed',
-    summary: `The missed queue: every missed home visit or outreach visit (no answer at the door, another miss, or not reached because the round ran out of time) with no next step yet, oldest first, with how many visits that code missed in a row. With the guide on, a code missed twice or more in a row goes to the top with the suggestion "Return to the clinician to decide"; nothing is ever closed by a rule. Also the next steps recorded in the last seven days. The window for a next step is ${NEXT_STEP_WORKING_DAYS} working days (example setting). Read-only.`,
+    summary: `The missed queue: every missed home visit or outreach visit (no answer at the door, another miss, or not reached because the round ran out of time) with no next step yet, oldest first, with how many visits that code missed in a row. With the guide on, a code missed twice or more in a row goes to the top with the suggestion "Return to the clinician to decide"; nothing is ever closed by a rule. For a role that books, each item offers a re-plan: the shared booking onto the next planned day of its round, same zone, at the end of the list. Also the next steps recorded in the last seven days, each with its Undo. The window for a next step is ${NEXT_STEP_WORKING_DAYS} working days (example setting). Read-only.`,
     kind: 'read', roles: [COORDINATOR, MANAGER], approval: false,
     input: { type: 'object', additionalProperties: false, properties: { limit: LIMIT(30, 200, 'missed visits') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'items', 'total', 'truncated', 'picks', 'guide'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, items: { type: 'array' }, total: TOTAL, truncated: TRUNCATED, recent: { type: 'array' }, picks: { type: 'object' },
       windowWorkingDays: { type: 'integer' }, guide: { type: 'object' }, note: { type: 'string' } } },
     wardOf: everyWard,
-    async run(core, input) { return missed(core, input); },
+    async run(core, input, ctx = {}) { return missed(core, input, ctx.actor?.role ?? null); },
     example: { input: { limit: 10 } },
   },
   {
     name: 'ospeli_community_summary',
-    summary: 'How community care is going: today\'s rounds and outreach days with stops done and not visited, the missed queue size and age, the four measures (visits completed as planned, sessions held as planned, missed visits with a next step, missed home visits) with definitions and sources, and the guide\'s suggestions with their basis (empty while the guide is off). Rounds and sessions, never a person. Read-only.',
+    summary: 'How community care is going: today\'s rounds and outreach days with stops done and not visited, the missed queue size and age, the five measures (visits completed as planned, sessions held as planned, missed visits with a next step, missed home visits, re-planned visits done) with definitions and sources, and the guide\'s suggestions with their basis (empty while the guide is off). Rounds and sessions, never a person. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       days: { type: 'integer', minimum: 1, maximum: 90, description: 'The period: the last this many days. Default 28.' },
@@ -314,7 +378,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_community_missed_next_step',
-    summary: `Record what happens next after a missed visit, picked from a list: ${NEXT_STEPS.join('; ')}. A person picks; Ospeli never closes or drops a patient for missing visits, and "Closed by the clinician" only records a decision the clinician made outside Ospeli. Booking the visit again is the shared booking (ospeli_slots_book with rebookOf), which also counts as a next step. A different pick later replaces the shown step; the same pick again writes nothing.`,
+    summary: `Record what happens next after a missed visit, picked from a list: ${NEXT_STEPS.join('; ')}. A person picks; Ospeli never closes or drops a patient for missing visits, and "Closed by the clinician" only records a decision the clinician made outside Ospeli. Re-planning the visit onto its round's next day is the shared booking (ospeli_slots_book with requestRef { module: "community", id }), offered on ospeli_community_missed as the item's replan; it also counts as a next step. A wrong pick is undone with ospeli_community_missed_next_step_undo. A different pick later replaces the shown step; the same pick again writes nothing.`,
     kind: 'write', roles: [COORDINATOR, MANAGER], approval: true,
     input: { type: 'object', additionalProperties: false, required: ['appointmentId', 'step'], properties: {
       appointmentId: APPOINTMENT, step: { type: 'string', enum: NEXT_STEPS, description: `Pick one: ${NEXT_STEPS.join('; ')}.` } } },
@@ -329,6 +393,24 @@ export const COMMANDS = [
       return { status: 'done', events: recs.map((r) => r.seq) };
     },
     example: { input: { appointmentId: 'apt-70001', step: 'Return to the clinician to decide' }, needs: 'A missed visit: ospeli_community_missed lists each one with its id.' },
+  },
+  {
+    name: 'ospeli_community_missed_next_step_undo',
+    summary: 'Undo the next step picked for a missed visit (a slip on the queue): it takes back the step shown now, and the visit goes back on the missed queue if it has no other next step. Nothing is erased: the pick and the undo both stay in the log. The same undo again writes nothing. A re-plan is undone with the shared cancel "Booked in error" (ospeli_community_missed lists it as the item\'s undo).',
+    kind: 'write', roles: [COORDINATOR, MANAGER], approval: true,
+    input: { type: 'object', additionalProperties: false, required: ['appointmentId', 'step'], properties: {
+      appointmentId: APPOINTMENT, step: { type: 'string', enum: NEXT_STEPS, description: 'The step shown now for this visit (ospeli_community_missed, recent[].nextStep.step).' } } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, events: EVENT_SEQS, proposal: { type: 'object' } } },
+    target: (input) => ({ id: input.appointmentId, word: 'missed visit' }),
+    wardOf: everyWard,
+    async precheck(core, input, { actor } = {}) { decideNextStepUndo(await state(core), input, actor?.role); },
+    async run(core, input, { actor }) {
+      let res = null;
+      const recs = await core.appendChecked(async (evs) => { res = decideNextStepUndo(await state(core, evs), input, actor.role); return res.events; });
+      if (res.audit && recs.length) await core.recordAs(actor, ...res.audit);
+      return { status: 'done', events: recs.map((r) => r.seq) };
+    },
+    example: { input: { appointmentId: 'apt-70001', step: 'Return to the clinician to decide' }, needs: 'A missed visit with a next step: ospeli_community_missed lists each one under recent.' },
   },
   {
     name: 'ospeli_community_guide_set',
@@ -353,7 +435,7 @@ export const COMMANDS = [
 // a code, books it as the first stop and records "no answer at the door".
 const PLACE = 'dept-primary-care';
 export async function prepareExample(core, command, { run }) {
-  if (command.name !== 'ospeli_community_missed_next_step') return {};
+  if (command.name !== 'ospeli_community_missed_next_step' && command.name !== 'ospeli_community_missed_next_step_undo') return {};
   const st = await state(core);
   const local = Date.parse(st.now) + st.offsetMinutes * MIN;
   const startLocal = Math.max(Math.floor(local / DAY) * DAY, local - HOUR);
@@ -364,6 +446,7 @@ export async function prepareExample(core, command, { run }) {
   const { code } = await run('ospeli_codes_open', { kind: CODE_KIND, service: 'after-hospital', source: 'referral', placeId }, COORDINATOR);
   const { appointmentId } = await run('ospeli_slots_book', { sessionId: plan.sessionId, visitOrder: 1, area: 'East 1', code, slotType: 'home-visit', bookedFrom: 'referral' }, COORDINATOR);
   await run('ospeli_slots_step', { appointmentId, step: 'no-show', reason: 'No answer at the door' }, NURSE);
+  if (command.name === 'ospeli_community_missed_next_step_undo') await run('ospeli_community_missed_next_step', { appointmentId, step: 'Return to the clinician to decide' }, COORDINATOR);
   return { appointmentId };
 }
 
@@ -477,5 +560,13 @@ export function seed({ r, startMs, endMs, entities }) {
     if (i === 1) push(startAt - 18 * HOUR, 'session.cancelled', ses, COORDINATOR, { reason: 'Weather or access' });
     else push(startAt + 5 * HOUR, 'session.held', ses, COORDINATOR);
   });
+  // The next working day's two rounds are already planned (no stops yet), so a missed visit can be
+  // re-planned onto them from the queue (slice 2). No draw from the random stream.
+  let next = addDays(last, 1);
+  while (weekdayOf(next) > 5) next = addDays(next, 1);
+  for (const [rid, cfg] of Object.entries(RND)) {
+    const plannedAt = Math.max(startMs + 2 * HOUR, at(next, cfg.start) - 3 * DAY);
+    if (plannedAt < endMs) push(plannedAt, 'session.planned', `ses-${pad(++nSes)}`, COORDINATOR, { sessionType: ROUND, service: rid, placeId: PLACE, date: next, start: cfg.start, minutes: cfg.minutes, capacity: 10, runByRole: NURSE, released: true });
+  }
   return out.filter((e) => e.t >= startMs && e.t <= endMs).sort((x, y) => x.t - y.t);
 }

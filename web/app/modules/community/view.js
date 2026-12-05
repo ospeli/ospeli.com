@@ -74,6 +74,7 @@ function runner(ctx, reload) {
 const proposalWords = (p) => {
   const i = p.input || {};
   if (p.command === 'ospeli_community_missed_next_step') return `Next step for missed visit ${i.appointmentId}: ${i.step}`;
+  if (p.command === 'ospeli_community_missed_next_step_undo') return `Undo the next step for missed visit ${i.appointmentId}: ${i.step}`;
   if (p.command === 'ospeli_slots_step') return `Visit ${i.appointmentId}: ${i.step}${i.reason ? ` (${i.reason})` : ''}`;
   if (p.command === 'ospeli_slots_cancel') return `Visit ${i.appointmentId} not visited: ${i.reason}`;
   return null;
@@ -123,6 +124,7 @@ function roundScreen(ctx) {
       h('div', { class: 'cm-stop-text' },
         h('p', { class: 'cm-who' }, h('b', {}, `${s.order}. ${s.label}`), h('span', { class: 'cm-st' }, s.stopWord)),
         where ? h('p', { class: 'meta' }, where) : null,
+        s.replannedFromWord ? h('p', { class: 'meta', 'data-test': 'replan-origin' }, s.replannedFromWord) : null,
         t.arrived || t.done ? h('p', { class: 'meta cm-times' }, [t.arrived ? `Arrived ${t.arrived}` : null, t.done ? `Done ${t.done}` : null].filter(Boolean).join(' · ')) : null),
       mayStep && (a.arrived || a.done || a.undo) ? h('div', { class: 'cm-act' },
         a.arrived ? bigButton(s, 'arrived', 'Arrived', [a.arrived], current, `${s.label}: arrived`) : null,
@@ -200,7 +202,8 @@ function roundScreen(ctx) {
 // ---------------------------------------------------------------- Missed queue (clinic coordinator)
 function missedScreen(ctx) {
   const box = h('div', { class: 'cm-missed' });
-  const ui = { for: null, pick: null };
+  const ui = { for: null, pick: null, last: null };
+  const REPLAN = 'replan';
   const mayPick = can(ctx.role, 'ospeli_community_missed_next_step');
   const props = mayPick ? proposals(ctx) : null;
   let data = null;
@@ -219,11 +222,29 @@ function missedScreen(ctx) {
       m.flagged ? h('p', { class: 'cm-suggest', 'data-test': 'suggestion' }, `Guide suggests: ${m.suggest}. A person decides.`) : null,
       mayPick ? h('div', { class: 'cm-next' },
         h('p', { class: 'cm-hint' }, 'What happens next? Pick one.'),
-        h('div', { class: 'cm-choices' }, data.picks.nextSteps.map((st) => h('button', { class: `btn btn-small btn-ghost${chosen === st ? ' is-on' : ''}`, type: 'button', 'aria-pressed': String(chosen === st), 'data-pick': st,
-          onclick: () => { ui.for = m.appointmentId; ui.pick = st; draw(); } }, st))),
-        h('button', { class: 'btn cm-confirm', type: 'button', 'data-cmd': 'ospeli_community_missed_next_step', 'data-test': 'next-step-confirm', disabled: !chosen || offline(),
-          onclick: (e) => { e.currentTarget.disabled = true; ui.for = null; ui.pick = null; act([{ command: 'ospeli_community_missed_next_step', input: { appointmentId: m.appointmentId, step: chosen } }], `${m.label}: ${chosen}`); } },
-        chosen ? `Save: ${chosen}` : 'Pick a next step first')) : null);
+        m.replanNote ? h('p', { class: 'meta', 'data-test': 'replan-none' }, m.replanNote) : null,
+        h('div', { class: 'cm-choices' },
+          // Slice 2: put the visit on its round's next planned day (the shared booking), for a role that books.
+          m.replan ? h('button', { class: `btn btn-small btn-ghost cm-replan${chosen === REPLAN ? ' is-on' : ''}`, type: 'button', 'aria-pressed': String(chosen === REPLAN), 'data-pick': REPLAN, 'data-test': 'replan',
+            onclick: () => { ui.for = m.appointmentId; ui.pick = REPLAN; draw(); } }, `Re-plan: ${m.replan.word}`) : null,
+          data.picks.nextSteps.map((st) => h('button', { class: `btn btn-small btn-ghost${chosen === st ? ' is-on' : ''}`, type: 'button', 'aria-pressed': String(chosen === st), 'data-pick': st,
+            onclick: () => { ui.for = m.appointmentId; ui.pick = st; draw(); } }, st))),
+        h('button', { class: 'btn cm-confirm', type: 'button', 'data-cmd': chosen === REPLAN ? m.replan.command : 'ospeli_community_missed_next_step', 'data-test': 'next-step-confirm', disabled: !chosen || offline(),
+          onclick: (e) => {
+            e.currentTarget.disabled = true; ui.for = null; ui.pick = null; ui.last = m.appointmentId;
+            if (chosen === REPLAN) act([{ command: m.replan.command, input: m.replan.input }], `${m.label}: re-planned on ${m.replan.word}`);
+            else act([{ command: 'ospeli_community_missed_next_step', input: { appointmentId: m.appointmentId, step: chosen } }], `${m.label}: ${chosen}`);
+          } },
+        chosen === REPLAN ? `Save: re-plan on ${m.replan.word}` : chosen ? `Save: ${chosen}` : 'Pick a next step first')) : null);
+  }
+  // Undo of the next step shown now (a pick, or a re-plan before its round starts), #269 slice 2.
+  const undoButton = (m) => (m.undo ? h('button', { class: 'btn btn-ghost btn-small cm-undo', type: 'button', 'data-cmd': m.undo.command, 'data-test': 'next-step-undo', disabled: offline(),
+    onclick: (e) => { e.currentTarget.disabled = true; if (ui.last === m.appointmentId) ui.last = null; act([{ command: m.undo.command, input: m.undo.input }], `${m.label}: "${m.undo.word}" undone, back on the queue`); } }, `Undo "${m.undo.word}"`) : null);
+  function lastSaved() {
+    const m = ui.last && data.recent.find((x) => x.appointmentId === ui.last);
+    if (!m || !m.undo) return null;
+    return h('div', { class: 'card cm-saved', 'data-test': 'last-saved', 'data-appointment': m.appointmentId },
+      h('p', {}, `Saved: ${m.label}, ${m.nextStep.step}.`), undoButton(m));
   }
   function draw() {
     if (!data) return;
@@ -231,10 +252,11 @@ function missedScreen(ctx) {
       h('p', { class: 'meta', 'data-test': 'missed-line' }, `${data.total} missed visit${data.total === 1 ? '' : 's'} with no next step yet. Aim: a next step within ${data.windowWorkingDays} working days (example setting, not a standard).`),
       offline() ? h('p', { class: 'card notice cm-offline', role: 'status' }, 'No connection: changes wait until you are back in signal.') : null,
       mayPick ? null : h('p', { class: 'cm-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the queue. Next steps are for: ${roleNames('ospeli_community_missed_next_step')}.`),
+      lastSaved(),
       data.items.length ? h('ol', { class: 'cm-misses' }, data.items.map(item)) : h('p', { class: 'card cm-empty', 'data-test': 'no-missed' }, 'No missed visit is waiting for a next step.'),
       data.guide.on ? null : h('p', { class: 'meta' }, 'The guide is off: the queue is oldest first.'),
       data.recent.length ? detailsBox(`Next steps in the last seven days (${data.recent.length})`, 'recent', 'recent',
-        h('ul', { class: 'cm-rows' }, data.recent.map((m) => h('li', { 'data-appointment': m.appointmentId }, `${m.label} (${m.date}): ${m.nextStep.step}, ${m.nextStep.clock}`)))) : null,
+        h('ul', { class: 'cm-rows' }, data.recent.map((m) => h('li', { 'data-appointment': m.appointmentId }, h('span', {}, `${m.label} (${m.date}): ${m.nextStep.step}, ${m.nextStep.clock}`), undoButton(m))))) : null,
       props ? props.el : null,
       h('p', { class: 'meta cm-note' }, data.note));
   }
@@ -254,6 +276,7 @@ function summaryScreen(ctx) {
     if (k.id === 'sessions-held') return `${k.numerator ?? 0} of ${k.denominator ?? 0} sessions. ${Object.entries(b.cancelledByReason || {}).map(([r, n]) => `Cancelled, ${r}: ${n}`).join('. ') || 'None cancelled'}. Reduced: ${b.reduced}. Not marked held: ${b.notMarked}. Running or to come (left out): ${b.running}.`;
     if (k.id === 'missed-with-next-step') return `${k.numerator ?? 0} of ${k.denominator ?? 0} missed visits. Late: ${b.late}. None yet: ${b.none}. Still inside the window (left out): ${b.withinWindow}.`;
     if (k.id === 'missed-home-visits') return `${k.numerator ?? 0} of ${k.denominator ?? 0} home visits due. Not reached (in the count): ${b.notReached ?? 0}.`;
+    if (k.id === 'replanned-done') return `${k.numerator ?? 0} of ${k.denominator ?? 0} re-planned visits. Not done: ${b.notDone ?? 0}. Still to come (left out): ${b.stillToCome ?? 0}.`;
     return '';
   };
   function draw() {
