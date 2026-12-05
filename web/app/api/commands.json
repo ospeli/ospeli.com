@@ -895,6 +895,23 @@
             "maxLength": 64,
             "description": "The bed's id, for example ward-a1-bed-01. ospeli_beds_board and ospeli_beds_find_free give the ids."
           },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "home",
+              "alt-home",
+              "other-hcf",
+              "hosp",
+              "long",
+              "aadvice",
+              "exp",
+              "psy",
+              "rehab",
+              "snf",
+              "oth"
+            ],
+            "description": "Optional: how the patient left, a FHIR R4 discharge-disposition code: home (Home), alt-home (Another home), other-hcf (Another hospital or healthcare facility), hosp (Hospice), long (Long-term care), aadvice (Left against advice), exp (Died), psy (Psychiatric hospital), rehab (Rehabilitation hospital), snf (Nursing home (skilled nursing facility)), oth (Other). Record what happened; never use it to decide a discharge. Deaths, transfers out and self-discharges are left out of discharge timing."
+          },
           "expectedState": {
             "type": "string",
             "enum": [
@@ -1927,6 +1944,20 @@
               "type": "integer"
             },
             "description": "discharge-timing only: discharges in each hour of the day, 0 to 23, local time."
+          },
+          "leftOut": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "discharge-timing only: discharges left out because the patient died, transferred out to another hospital or left against advice."
+          },
+          "notRecorded": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "discharge-timing only: discharges counted with no record of how the patient left."
           },
           "since": {
             "type": "string",

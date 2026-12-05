@@ -164,7 +164,7 @@ export function actionEvents(action, bed, wardId, role, at, opts = {}) {
     }
     case 'cancel-expected': return [ev('patient.expected-discharge-cancelled', bed.encounter, { bedId: bed.id })];
     case 'vacate': return [
-      ev('patient.discharged', bed.encounter, { bedId: bed.id, wardId }),
+      ev('patient.discharged', bed.encounter, { bedId: bed.id, wardId, ...(opts.disposition ? { disposition: opts.disposition } : {}) }),
       ev('bed.vacated', bed.id, { encounter: bed.encounter }),
     ];
     case 'start-clean': return [ev('bed.clean-started', bed.id)];

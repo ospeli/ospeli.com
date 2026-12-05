@@ -155,12 +155,18 @@ const atLocalHour = (t, hour, r) => {
 // Discharge hours lean to the afternoon, with a small morning share (a common pattern).
 const DISCHARGE_HOURS = [[8, 1], [9, 2], [10, 4], [11, 6], [12, 8], [13, 10], [14, 12], [15, 12], [16, 11], [17, 9], [18, 6], [19, 4], [20, 2], [21, 1]];
 
+// How patients leave (issue #32): FHIR R4 discharge-disposition codes, a generic synthetic mix, mostly
+// home. Maternity has its own mix. Drawn from a separate random stream, so adding it changed no other event.
+const DISPOSITIONS = [['home', 164], ['alt-home', 6], ['snf', 8], ['long', 4], ['hosp', 2], ['rehab', 4], ['other-hcf', 6], ['psy', 1], ['exp', 3], ['aadvice', 2]];
+const DISPOSITIONS_MATERNITY = [['home', 192], ['alt-home', 4], ['other-hcf', 3], ['aadvice', 1]];
+
 // modules: false leaves the modules' own history out (for a test of a shared object that brings its own).
 export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules = true } = {}) {
   if (end == null) throw new Error('end time is required so output is reproducible');
   const endMs = new Date(end).getTime();
   const startMs = endMs - days * DAY;
   const r = rng(seed);
+  const rd = rng((seed ^ hashOf('discharge-disposition')) >>> 0);
   const entities = buildModel();
   const raw = [];
   let enc = 0;
@@ -234,7 +240,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
           return endMs + 1;
         }
         if (r.chance(0.6)) push(dischargeAt - r.lognormal(18, 0.4) * HOUR, 'patient.expected-discharge', encId, 'ward-nurse', { bedId, expectedAt: iso(dischargeAt) });
-        push(dischargeAt, 'patient.discharged', encId, 'ward-nurse', { bedId, wardId: w.id });
+        push(dischargeAt, 'patient.discharged', encId, 'ward-nurse', { bedId, wardId: w.id, disposition: rd.weighted(w.specialty === 'Maternity' ? DISPOSITIONS_MATERNITY : DISPOSITIONS) });
         vacatedAt = dischargeAt + r.int(1, 15) * MIN;
         push(vacatedAt, 'bed.vacated', bedId, 'ward-nurse', { encounter: encId });
         const cleanStart = dischargeAt + r.lognormal(35, 0.6) * MIN;

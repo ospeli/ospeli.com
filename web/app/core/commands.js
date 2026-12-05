@@ -20,7 +20,7 @@ import { codeCommands } from './code-commands.js';
 import { documentCommands } from './document-commands.js';
 import { ROLES, roleById, currentWords } from './model.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
-import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from './kpi.js';
+import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget, DISCHARGE_DISPOSITIONS } from './kpi.js';
 import {
   PRIORITIES, TEAMS, OUTCOMES, WO_STATES, ALL_FAULTS, faultsFor, teamFor, deriveWorkOrders, nextWorkOrderId, openDuplicate, agoText,
   suggestNext, slaText, teamOfRole, SUGGEST_RULE,
@@ -95,7 +95,8 @@ const BED_WRITES = [
   { action: 'cancel-expected', name: 'ospeli_beds_cancel_expected_discharge', to: 'occupied', roles: FLOOR,
     summary: 'Cancel an expected discharge; the patient stays.' },
   { action: 'vacate', witness: true, name: 'ospeli_beds_mark_vacated', to: 'vacated', roles: FLOOR,
-    summary: 'The patient has left: discharge them from the bed and mark it to clean.' },
+    summary: 'The patient has left: discharge them from the bed and mark it to clean.',
+    extra: { disposition: { type: 'string', enum: Object.keys(DISCHARGE_DISPOSITIONS), description: `Optional: how the patient left, a FHIR R4 discharge-disposition code: ${Object.entries(DISCHARGE_DISPOSITIONS).map(([c, l]) => `${c} (${l})`).join(', ')}. Record what happened; never use it to decide a discharge. Deaths, transfers out and self-discharges are left out of discharge timing.` } } },
   { action: 'start-clean', witness: true, name: 'ospeli_beds_start_clean', to: 'cleaning', roles: FLOOR,
     summary: 'Cleaning of a vacated bed has started.' },
   { action: 'finish-clean', witness: true, name: 'ospeli_beds_finish_clean', to: 'available', roles: FLOOR,
@@ -349,12 +350,12 @@ const COMMAND_LIST = [
     summary: 'Calculate one KPI from the event log, with its definition beside the number. The number is for the whole hospital, so an agent must be allowed on every ward of the site to read it.',
     kind: 'read', roles: ALL_ROLES, approval: false, siteWide: true,
     input: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', enum: KPIS.map((k) => k.id), description: 'The KPI id, for example occupancy. ospeli_kpi_list gives every id with its name and definition.' }, days: { type: 'integer', minimum: 1, maximum: 90, description: 'How many days back to count, ending now. Whole days, 1 to 90. Default 7.' } } },
-    output: { type: 'object', required: ['id', 'name', 'value', 'unit', 'display', 'onTarget', 'targetText', 'diagnostic', 'evidence', 'definition', 'since', 'until', 'synthetic'], properties: { id: { type: 'string' }, ...KPI_READING, numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, p90: { type: ['number', 'null'], description: 'The 90th percentile, in the KPI\'s unit, for a time KPI shown as a median (decision-to-bed, bed-turnaround), or, for patient-hours-waiting-bed, of whole waits that ended in the period (patients still waiting are left out); null for the others.' }, waiting: { type: ['integer', 'null'], description: 'patient-hours-waiting-bed only: patients still waiting for a bed at the end of the period.' }, leftWithoutBed: { type: ['integer', 'null'], description: 'patient-hours-waiting-bed only: patients whose wait ended in the period because they left the emergency department without a ward bed.' }, overThreshold: { type: ['integer', 'null'], description: 'patient-hours-waiting-bed only: patients who waited longer than the site\'s threshold; null while no threshold is set (there is no default).' }, byHour: { type: ['array', 'null'], items: { type: 'integer' }, description: 'discharge-timing only: discharges in each hour of the day, 0 to 23, local time.' }, since: TIME, until: TIME, synthetic: SYNTHETIC, definition: { type: 'object' } } },
+    output: { type: 'object', required: ['id', 'name', 'value', 'unit', 'display', 'onTarget', 'targetText', 'diagnostic', 'evidence', 'definition', 'since', 'until', 'synthetic'], properties: { id: { type: 'string' }, ...KPI_READING, numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, p90: { type: ['number', 'null'], description: 'The 90th percentile, in the KPI\'s unit, for a time KPI shown as a median (decision-to-bed, bed-turnaround), or, for patient-hours-waiting-bed, of whole waits that ended in the period (patients still waiting are left out); null for the others.' }, waiting: { type: ['integer', 'null'], description: 'patient-hours-waiting-bed only: patients still waiting for a bed at the end of the period.' }, leftWithoutBed: { type: ['integer', 'null'], description: 'patient-hours-waiting-bed only: patients whose wait ended in the period because they left the emergency department without a ward bed.' }, overThreshold: { type: ['integer', 'null'], description: 'patient-hours-waiting-bed only: patients who waited longer than the site\'s threshold; null while no threshold is set (there is no default).' }, byHour: { type: ['array', 'null'], items: { type: 'integer' }, description: 'discharge-timing only: discharges in each hour of the day, 0 to 23, local time.' }, leftOut: { type: ['integer', 'null'], description: 'discharge-timing only: discharges left out because the patient died, transferred out to another hospital or left against advice.' }, notRecorded: { type: ['integer', 'null'], description: 'discharge-timing only: discharges counted with no record of how the patient left.' }, since: TIME, until: TIME, synthetic: SYNTHETIC, definition: { type: 'object' } } },
     async run(core, input) {
       const k = await kpiWindow(core, input.days);
       const res = computeKpi(input.id, k.events, k.opts);
       return { id: input.id, ...kpiReading(kpiById(input.id), res), numerator: res.numerator ?? null, denominator: res.denominator ?? null, p90: res.p90 ?? null,
-        waiting: res.waiting ?? null, leftWithoutBed: res.leftWithoutBed ?? null, overThreshold: res.overThreshold ?? null, byHour: res.byHour ?? null, since: k.opts.since, until: k.opts.until,
+        waiting: res.waiting ?? null, leftWithoutBed: res.leftWithoutBed ?? null, overThreshold: res.overThreshold ?? null, byHour: res.byHour ?? null, leftOut: res.leftOut ?? null, notRecorded: res.notRecorded ?? null, since: k.opts.since, until: k.opts.until,
         synthetic: (await core.getMeta('synthetic', false)) === true, definition: { ...kpiById(input.id) } };
     },
     example: { input: { id: 'occupancy' } },

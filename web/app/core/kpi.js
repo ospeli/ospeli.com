@@ -74,14 +74,25 @@ export const KPIS = [
     id: 'discharge-timing', name: 'Discharge timing (diagnostic)', unit: '%', decimals: 0, direction: 'higher',
     diagnostic: true, evidence: 'contested',
     numerator: 'Discharges in each hour of the day, local time; the share before 12:00 is the figure given as the value.',
-    denominator: 'All discharges in the period.',
-    exclusions: 'Deaths, transfers out and self-discharges should be left out, but discharges do not record how the patient left yet, so for now they are counted. Off for a site without overnight beds.',
+    denominator: 'Discharges in the period, less the exclusions below.',
+    exclusions: 'Deaths, transfers out to another hospital (including a psychiatric or rehabilitation hospital) and self-discharges (left against advice), from how the patient left as recorded on the discharge. A discharge with no record of how the patient left is still counted, and the number of those is shown beside it. Off for a site without overnight beds.',
     source: 'Local convention; one national patient-flow bundle (NHS England) includes early discharge; evidence for outcomes is mixed. See decision record (9 Nov 2026): Kausar et al. 2023, PMID 37845151, doi:10.1016/j.jcjq.2023.09.004; Rachoin et al. 2020, PMID 32835466, doi:10.37765/ajmc.2020.44074.',
     owner: 'bed-manager', target: null, targetText: 'No target: a diagnostic, to understand the pattern of the day',
   },
 ];
 
 export const kpiById = (id) => KPIS.find((k) => k.id === id) || null;
+
+// How the patient left, recorded on patient.discharged as data.disposition (issue #32). The codes are
+// the FHIR R4 Encounter.hospitalization.dischargeDisposition codes
+// (http://terminology.hl7.org/CodeSystem/discharge-disposition); the labels are plain words.
+export const DISCHARGE_DISPOSITIONS = {
+  home: 'Home', 'alt-home': 'Another home', 'other-hcf': 'Another hospital or healthcare facility', hosp: 'Hospice',
+  long: 'Long-term care', aadvice: 'Left against advice', exp: 'Died', psy: 'Psychiatric hospital',
+  rehab: 'Rehabilitation hospital', snf: 'Nursing home (skilled nursing facility)', oth: 'Other',
+};
+// Left out of discharge timing: deaths, self-discharges and transfers out to another hospital.
+export const NOT_COUNTED_AS_DISCHARGE = ['exp', 'aadvice', 'other-hcf', 'psy', 'rehab'];
 
 const ms = (iso) => Date.parse(iso);
 const median = (xs) => {
@@ -154,15 +165,18 @@ const CALC = {
   },
   'discharge-timing'(events, { since, until, bedCount, utcOffsetMinutes = 0 }) {
     const byHour = Array(24).fill(0);
-    if (bedCount === 0) return { numerator: null, denominator: null, value: null, byHour };
-    let am = 0; let n = 0;
+    if (bedCount === 0) return { numerator: null, denominator: null, value: null, byHour, leftOut: null, notRecorded: null };
+    let am = 0; let n = 0; let leftOut = 0; let notRecorded = 0;
     for (const e of events) {
       if (e.type !== 'patient.discharged' || !inWindow(e, since, until)) continue;
+      const how = e.data?.disposition;
+      if (NOT_COUNTED_AS_DISCHARGE.includes(how)) { leftOut++; continue; }
+      if (!Object.hasOwn(DISCHARGE_DISPOSITIONS, how ?? '')) notRecorded++;
       const hour = new Date(ms(e.at) + utcOffsetMinutes * MIN).getUTCHours();
       n++; byHour[hour]++;
       if (hour < 12) am++;
     }
-    return { numerator: am, denominator: n, value: n ? (100 * am) / n : null, byHour };
+    return { numerator: am, denominator: n, value: n ? (100 * am) / n : null, byHour, leftOut, notRecorded };
   },
   'decision-to-bed'(events, { since, until }) {
     const decided = new Map();
