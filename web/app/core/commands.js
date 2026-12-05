@@ -2166,6 +2166,7 @@ const EXAMPLE_NEEDS = {
   ospeli_walks_step_skip: `${NEED_WALK} It must be a repeat walk (ospeli_walks_start with the mapId of a map made from a walk), with a list step still to come and no step running.`,
   ospeli_walks_step_name: `${NEED_WALK} At least one step must have ended (ospeli_walks_step_start, then ospeli_walks_step_done).`,
   ospeli_walks_undo: `${NEED_WALK} There must be a tap to undo: a step started or ended.`,
+  ospeli_walks_hands_on: `${NEED_WALK} A step with hands-on time must have ended (ospeli_walks_step_start, then ospeli_walks_step_done); a one-tap moment cannot be marked. It must not be paused.`,
   ospeli_walks_reason: `${NEED_WALK} For of "wait" a step must have started; for of "stop" the step that ended last must be interrupted. It must not be paused.`,
   ospeli_walks_pause: `${NEED_WALK} It must not be paused already.`,
   ospeli_walks_wait_note: `${NEED_WALK} Something must be waiting: no step running or interrupted, the clock started, the list's last step not yet ended, and not paused.`,

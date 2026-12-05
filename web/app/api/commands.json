@@ -14221,7 +14221,8 @@
       "example": {
         "input": {
           "kind": "helps"
-        }
+        },
+        "needs": "A walk in progress on this device: ospeli_walks_start starts one (ospeli_walks_get shows whether one is open). A step with hands-on time must have ended (ospeli_walks_step_start, then ospeli_walks_step_done); a one-tap moment cannot be marked. It must not be paused."
       }
     },
     {
