@@ -22,6 +22,9 @@
 .mod-public-health .btn.ph-main { width: 100%; max-width: 420px; min-height: 56px; font-size: 1.15rem; background: var(--sea-ink); border-color: var(--sea-ink); color: var(--surface); }
 .mod-public-health .btn.ph-main:disabled { background: var(--wash); border-color: var(--line-strong); color: var(--ink); }
 .mod-public-health .btn.ph-choice { min-width: 8em; min-height: 52px; font-size: 1.0625rem; }
+/* Held / Not held: only the chosen answer is filled, so a person sees which one they tapped (ospeli/ospeli#270). */
+.mod-public-health .btn.ph-choice:not(.is-on) { background: var(--surface); color: var(--navy); }
+.mod-public-health .btn.ph-choice:not(.is-on):hover { background: var(--wash); }
 .mod-public-health .ph-undo { margin: 4px 0; }
 .mod-public-health .ph-form { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; max-width: 520px; }
 .mod-public-health .ph-label { font-weight: 800; margin: 0; }

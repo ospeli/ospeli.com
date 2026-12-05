@@ -312,3 +312,25 @@ for (const mod of Object.keys(PAGES)) {
     });
   }
 }
+
+// Found while taking the before/after screenshots (ospeli/ospeli#270): "Held" and "Not held" were both
+// filled navy, so after a tap a person could not see which answer was chosen. The chosen one is filled;
+// the other is drawn like a ghost button, at 390 px on a touch phone.
+test('the report form shows which answer is chosen: the chosen one filled, the other not', async () => {
+  const o = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/public-health' });
+  const page = o.page;
+  await go(page, 'public-health', 'outreach-worker', 'today');
+  await tap(page, '[data-test="report-open"]', 390);
+  await page.waitForSelector('[data-test="report-form"] [data-outcome="held"]');
+  const looks = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-test="report-form"] [data-outcome]')]
+    .map((b) => [b.dataset.outcome, { bg: getComputedStyle(b).backgroundColor, pressed: b.getAttribute('aria-pressed') }])));
+  const none = await looks();
+  assert.equal(none.held.bg, none['not-held'].bg, 'before a tap, both answers look the same');
+  await tap(page, '[data-test="report-form"] [data-outcome="held"]', 390);
+  await page.waitForSelector('[data-test="report-form"] [data-outcome="held"][aria-pressed="true"]');
+  const held = await looks();
+  assert.notEqual(held.held.bg, held['not-held'].bg, `Held and Not held look the same after choosing Held (${held.held.bg})`);
+  assert.equal(held['not-held'].bg, none['not-held'].bg, 'the answer not chosen keeps its unchosen look');
+  await o.context.close();
+  assert.deepEqual(o.errors, []);
+});
