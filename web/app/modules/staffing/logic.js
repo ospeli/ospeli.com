@@ -152,7 +152,7 @@ export const KPIS = [
     counts: 'Gaps fully covered before the start.', outOf: 'Gaps raised on shifts that start in the period.',
     leavesOut: 'Gaps closed as raised in error or no longer needed.', source: 'local definition', target: null },
   { id: 'staffing-time-to-cover', name: 'Time to cover a gap', unit: 'h',
-    definition: 'For gaps fully covered in the period: the hours from raised to fully covered, median. This measures how long cover takes to find, not who found it.',
+    definition: 'For gaps fully covered in the period: the hours from raised to fully covered, median, with the 90th percentile and n beside it. This measures how long cover takes to find, not who found it.',
     counts: 'Gaps fully covered in the period.', outOf: 'None (a median).',
     leavesOut: 'Gaps still open, closed, or overtaken by the count at the shift start (counted in the measure above).', source: 'local definition', target: null },
 ];
@@ -183,6 +183,13 @@ export function timeToCover(st, { since, until, seen = null }) {
     .map((g) => (Date.parse(g.coveredAt) - Date.parse(g.raisedAt)) / HOUR);
   const m = median(hours);
   return { value: m == null ? null : one(m), numerator: hours.length, denominator: null };
+}
+// The 90th percentile of the same hours (nearest rank), with n: shown beside the median.
+export function timeToCover90(st, { since, until, seen = null }) {
+  const lo = Date.parse(since); const hi = Date.parse(until);
+  const hours = [...st.gaps.values()].filter((g) => g.coveredAt && Date.parse(g.coveredAt) >= lo && Date.parse(g.coveredAt) < hi && (!seen || seen(st.shifts.get(g.shiftId))))
+    .map((g) => (Date.parse(g.coveredAt) - Date.parse(g.raisedAt)) / HOUR).sort((a, b) => a - b);
+  return { value: hours.length ? one(hours[Math.ceil(0.9 * hours.length) - 1]) : null, n: hours.length };
 }
 // The same, for each unit that has shifts in the period, in the order first planned.
 export function byUnit(st, { since, until, now = null, seen = null }) {
@@ -244,4 +251,32 @@ export function shownOn(p) {
   if (/^ospeli_staffing_gap_/.test(p.command || '')) return ['today'];
   if (/^ospeli_rosters_/.test(p.command || '')) return ['week'];
   return ['summary'];
+}
+
+// ---- counting who is there (the count sheet, ospeli/ospeli#282 D5) ----
+// A count keeps where cover came from: the sheet starts each staff role's "of these, from cover" with
+// the gaps covered for it (a closed gap and a cover taken back left out), and the person can change
+// it. Own staff is the rest. `role` is a role of a shift from ospeli_staffing_gaps.
+export function coverFromGaps(role) {
+  const out = Object.fromEntries(GAP_COVER_KEYS.map((k) => [k, 0]));
+  for (const g of role?.gaps || []) {
+    if (g.state === 'closed') continue;
+    for (const c of g.covers || []) if (Object.hasOwn(out, c.cover)) out[c.cover] += c.count || 1;
+  }
+  return out;
+}
+// The count of one role on the sheet: the total picked, and each way of cover (picked, or else from
+// the gaps). own is what is left; null while the total is not picked or more came from cover than counted.
+export function countOfRole(role, pick = {}) {
+  if (!Number.isInteger(pick.total) || pick.total < 0) return null;
+  const from = coverFromGaps(role);
+  const cover = Object.fromEntries(GAP_COVER_KEYS.map((k) => [k, Number.isInteger(pick[k]) && pick[k] >= 0 ? pick[k] : from[k]]));
+  const own = pick.total - Object.values(cover).reduce((n, v) => n + v, 0);
+  return own < 0 ? null : { staffRole: role.grade, own, ...cover };
+}
+// The input for ospeli_rosters_record from the sheet's picks ({ grade: { total, staffPool, … } }),
+// or null until every role has a total that its covers fit in.
+export function countInput(roles, picks = {}) {
+  const out = roles.map((r) => countOfRole(r, picks[r.grade]));
+  return out.every(Boolean) ? out : null;
 }

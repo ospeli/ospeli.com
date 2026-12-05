@@ -292,3 +292,76 @@ test('the Critic\'s check: Ward A1\'s open gap on the first screen, covered from
   assert.deepEqual(wide.errors, []);
   await wide.context.close();
 });
+
+// Expert panel D5 "done when" (ospeli/ospeli#282): counting who is there keeps where cover came from.
+// At 390 px a gap on the running (not yet counted) day shift is covered from the staff pool on screen;
+// the nurse in charge then counts 5 registered nurses. The sheet starts with "of these, 1 from the staff
+// pool" (it can be changed), the stored count is own 4 and staff pool 1, and the card shows "1 staff pool".
+test('at 390 px a count after a staff pool cover keeps the staff pool: stored own 4, staff pool 1, and the card says so', async () => {
+  const PANEL = '2026-12-04T13:40:00Z'; // 08:40 at the example site: Ward A1's day shift running, not counted
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: PANEL, path: '#/staffing' });
+  await asRole(page, 'ward-nurse');
+  assert.equal(await page.locator('.sf [data-test="unit"]').inputValue(), 'ward-a1');
+  const g = await run(page, 'ospeli_staffing_gaps', { placeId: 'ward-a1' }, 'ward-nurse');
+  const s = g.shifts.find((x) => x.started && x.state === 'planned' && x.mayCount);
+  assert.ok(s, 'a running shift not counted yet');
+  const rn = s.roles.find((r) => r.grade === 'registered-nurse');
+  assert.equal(rn.needed, 5);
+  // A clean start for the done-when's figures: any gap already on it is closed (it stays in the log).
+  for (const r of s.roles) for (const x of r.gaps) {
+    for (let i = 0; i < x.covers.length; i++) await run(page, 'ospeli_staffing_gap_uncover', { gapId: x.gapId, reason: 'The cover fell through' }, 'staffing-coordinator');
+    if (x.state !== 'closed') assert.equal((await run(page, 'ospeli_staffing_gap_close', { gapId: x.gapId, reason: 'No longer needed' }, 'staffing-coordinator')).state, 'closed');
+  }
+  const made = await run(page, 'ospeli_staffing_gap_raise', { shiftId: s.shiftId, grade: 'registered-nurse', count: 1 }, 'ward-nurse');
+  await page.selectOption('.sf [data-test="unit"]', 'ward-a1'); // read again
+  const card = page.locator(`.sf [data-shift="${s.shiftId}"]`);
+  const gap = card.locator(`[data-gap="${made.gapId}"]`);
+  await gap.waitFor();
+  // Covered from the staff pool, on screen.
+  await gap.locator('button[data-test="mark-covered"]').tap();
+  await page.locator('.sf dialog[open] [data-cover="staffPool"]').tap();
+  await page.locator('.sf dialog[open] [data-test="cover-confirm"]').tap();
+  await page.waitForFunction((id) => document.querySelector(`.sf [data-gap="${id}"]`)?.dataset.state === 'covered', made.gapId);
+  // Count who is there: 5 registered nurses, and every nursing assistant needed.
+  await card.locator('button[data-test="count"]').tap();
+  const sheet = page.locator('.sf dialog[open]');
+  const from = sheet.locator('.sf-count-from[data-grade="registered-nurse"]');
+  assert.match(await from.textContent(), /of these/i, 'the sheet asks how many came from cover');
+  assert.equal(await from.locator('select[data-cover="staffPool"]').inputValue(), '1', 'the staff pool cover is filled in from the gap');
+  assert.equal(await from.locator('select[data-cover="agency"]').inputValue(), '0');
+  const save = sheet.locator('[data-test="count-confirm"]');
+  assert.ok(await save.isDisabled(), 'the total is not picked in advance');
+  await sheet.locator('.sf-count-row[data-grade="registered-nurse"] select').selectOption('5');
+  const na = s.roles.find((r) => r.grade === 'nursing-assistant');
+  await sheet.locator('.sf-count-row[data-grade="nursing-assistant"] select').selectOption(String(na.needed));
+  assert.match(await sheet.textContent(), /4 own staff, 1 staff pool/i, 'the sheet says how the count splits before saving');
+  assert.deepEqual(await phoneProblems(page), [], 'count sheet: phone rules');
+  assert.ok(await noSideways(page) <= 0, 'count sheet: no sideways scroll');
+  assert.deepEqual(await axeFaults(page), [], 'count sheet: axe');
+  assert.equal(await save.textContent(), 'Save the count');
+  await save.tap();
+  await page.waitForFunction((id) => document.querySelector(`.sf [data-shift="${id}"]`)?.dataset.state === 'recorded', s.shiftId);
+  const rec = await page.evaluate(async (id) => (await window.ospeli.core.events()).find((e) => e.type === 'roster.recorded' && e.subject === id).data.roles, s.shiftId);
+  const r1 = rec.find((r) => r.staffRole === 'registered-nurse');
+  assert.deepEqual([r1.own, r1.staffPool || 0, r1.extraHours || 0, r1.agency || 0, r1.moved || 0], [4, 1, 0, 0, 0], 'stored as own 4, staff pool 1');
+  assert.match(await card.locator('.sf-role[data-grade="registered-nurse"]').textContent(), /5 here of 5 · 1 staff pool/);
+  assert.ok(await noSideways(page) <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Expert panel S1 and S2 (ospeli/ospeli#282): dates read "7 Nov to 4 Dec", never 2026-11-07; the time to
+// cover a gap shows its 90th percentile beside the median and n, as the area page says.
+test('at 390 px the period reads as day and month, never YYYY-MM-DD, and time to cover shows the 90th percentile', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/staffing' });
+  for (const [role, screen] of [['unit-manager', 'summary'], ['unit-manager', 'week'], ['ward-nurse', 'today']]) {
+    await asRole(page, role, screen);
+    const text = await page.locator('.mod-staffing').first().textContent();
+    assert.ok(!/\d{4}-\d{2}-\d{2}/.test(text), `${screen}: no YYYY-MM-DD date (${(text.match(/\d{4}-\d{2}-\d{2}/) || [])[0]})`);
+  }
+  await asRole(page, 'unit-manager', 'summary');
+  assert.match(await page.locator('.sf [data-test="period"]').textContent(), /^\d{1,2} [A-Z][a-z]{2} to 6 Nov, /);
+  assert.match(await page.locator('.sf [data-kpi="staffing-time-to-cover"]').textContent(), /90th percentile \d+(\.\d)? h/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -21,7 +21,7 @@ import { currentWords } from '../../core/model.js';
 import { SHIFT_ID_PATTERN, DATE_PATTERN, ROSTER_EVENT_TYPES, COVER_TYPES, staffingOf, localDate, addDays, validDate, shiftMoments, nextId, RECORD_EARLY_MINUTES, LATE_CHANGE_HOURS_AFTER_END } from '../../core/rosters.js';
 import {
   SHIFT_TEAMS, GRADE_WORDS, GAP_COVER, GAP_COVER_KEYS, CLOSE_REASONS, UNCOVER_REASONS, GAP_ID_PATTERN, GAP_EVENT_TYPES, GUIDE_RULES, KPIS as KPI_DEFS, NO_TARGET, SOON_HOURS,
-  deriveStaffing, gapLeft, gapState, GAP_STATE_WORDS, gapsOf, shiftWord, dayWord, gradeCount, fillRate, unfilledHours, coveredBeforeStart, timeToCover, byUnit,
+  deriveStaffing, gapLeft, gapState, GAP_STATE_WORDS, gapsOf, shiftWord, dayWord, gradeCount, fillRate, unfilledHours, coveredBeforeStart, timeToCover, timeToCover90, byUnit,
   guideOn, ruleGapsSoon, ruleNotCounted,
 } from './logic.js';
 
@@ -319,12 +319,12 @@ export const COMMANDS = [
       const from = addDays(c.today, -((input.days ?? 28) - 1));
       const since = shiftMoments(from, '00:00', '23:59', c.offsetMinutes).startAt; const until = c.now;
       const o = { since, until, now: c.now, seen };
-      const f = fillRate(c.st, o); const u = unfilledHours(c.st, o); const b = coveredBeforeStart(c.st, o); const tc = timeToCover(c.st, o);
+      const f = fillRate(c.st, o); const u = unfilledHours(c.st, o); const b = coveredBeforeStart(c.st, o); const tc = timeToCover(c.st, o); const t90 = timeToCover90(c.st, o);
       const values = {
         'staffing-fill-rate': { value: f.value, numerator: f.numerator, denominator: f.denominator, beside: `${f.recorded} shifts counted; ${f.notRecorded} started and not counted` },
         'staffing-unfilled-hours': { value: u.value, numerator: u.numerator, denominator: u.denominator, beside: u.share == null ? 'No counted shifts' : `${u.share} % of the place-hours needed` },
         'staffing-covered-before-start': { value: b.value, numerator: b.numerator, denominator: b.denominator, beside: `${b.numerator} of ${b.denominator} gaps` },
-        'staffing-time-to-cover': { value: tc.value, numerator: tc.numerator, denominator: null, beside: `${tc.numerator} gaps covered` },
+        'staffing-time-to-cover': { value: tc.value, numerator: tc.numerator, denominator: null, beside: t90.value == null ? `${tc.numerator} gaps covered` : `${tc.numerator} gaps covered; 90th percentile ${t90.value} h` },
       };
       const short = input.format === 'short';
       const omitted = omittedOut(allowed, seen ? [...c.st.shifts.values()].filter((s) => !seen(s)).length : 0, ['shift', 'shifts']);

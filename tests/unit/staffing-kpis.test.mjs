@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SHIFT_TEAMS, deriveStaffing, gapLeft, gapState, fillRate, unfilledHours, coveredBeforeStart, timeToCover, byUnit,
+  SHIFT_TEAMS, deriveStaffing, gapLeft, gapState, fillRate, unfilledHours, coveredBeforeStart, timeToCover, timeToCover90, byUnit,
   ruleGapsSoon, ruleNotCounted, guideOn, shiftWord, GUIDE_RULES,
 } from '../../web/app/modules/staffing/logic.js';
 
@@ -183,4 +183,12 @@ test('guide rules: open gaps on shifts starting within 36 hours, and a running s
   assert.deepEqual(GUIDE_RULES.map((r) => r.id), ['gaps-soon', 'not-counted']);
   assert.equal(guideOn(log), true, 'on until a person turns it off');
   assert.equal(guideOn([...log, ev('staffing.guide-set', 'staffing-guide', NOW, { on: false }, 'unit-manager')]), false);
+});
+
+// Expert panel S2 (ospeli/ospeli#282): the area page says "median, with the 90th percentile and n"; the
+// app gives the 90th percentile too (nearest rank: of 5 h and 6 h, 6 h).
+test('time to cover a gap: the 90th percentile beside the median (hand-checked: 5 h and 6 h -> 6 h)', () => {
+  const st = deriveStaffing(handLog());
+  assert.deepEqual(timeToCover90(st, { since: SINCE, until: UNTIL }), { value: 6, n: 2 });
+  assert.deepEqual(timeToCover90(st, { since: at('2026-11-10', '00:00'), until: at('2026-11-11', '00:00') }), { value: null, n: 0 });
 });

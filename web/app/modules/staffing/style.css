@@ -58,6 +58,12 @@
 .mod-staffing .sf-select { min-height: 44px; font-size: 1rem; font-family: inherit; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px;
   background: var(--surface); color: var(--ink); width: 100%; max-width: 240px; display: block; }
 .mod-staffing .sf-count-row label { display: block; }
+.mod-staffing .sf-count-role { margin: 0 0 12px; }
+.mod-staffing .sf-count-from { border: 1.5px solid var(--line); border-radius: 10px; margin: 4px 0 6px; padding: 4px 10px 8px; min-width: 0; }
+.mod-staffing .sf-count-from legend { padding: 0 4px; }
+.mod-staffing .sf-from-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px 10px; }
+.mod-staffing .sf-from label { display: block; }
+.mod-staffing .sf-from .sf-select { width: 100%; }
 /* A sheet for one action: picks and the button that saves. Fits a 360 px phone. */
 .mod-staffing dialog.sf-sheet { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box;
   border: 0; border-radius: 16px; padding: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 40px rgb(11 47 78 / .3); }

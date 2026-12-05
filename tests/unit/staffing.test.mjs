@@ -11,7 +11,7 @@ import { loadSyntheticHospital, generateHospital } from '../../web/app/core/gene
 import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 import * as pack from '../../web/app/modules/staffing/commands.js';
-import { deriveStaffing, GAP_EVENT_TYPES } from '../../web/app/modules/staffing/logic.js';
+import { deriveStaffing, GAP_EVENT_TYPES, coverFromGaps, countInput } from '../../web/app/modules/staffing/logic.js';
 import { ROSTER_EVENT_TYPES } from '../../web/app/core/rosters.js';
 
 const END = '2026-11-06T18:00:00.000Z'; // Friday 14:00 at the example site (UTC-4)
@@ -288,4 +288,54 @@ test('the example hospital: the gaps, week and overview reads work for every rol
     return runCommand(core, 'ospeli_staffing_overview', {}, human('unit-manager'));
   })();
   assert.deepEqual([empty.byUnit, empty.kpis.map((k) => k.value)], [[], [null, 0, null, null]]);
+});
+
+// Expert panel D5 (ospeli/ospeli#282): counting who is there on screen keeps where cover came from.
+// The count sheet starts with each staff role's covered gaps as "of these, from cover", which the
+// person can change; own staff is the rest. The staff pool or agency share then matches a recount
+// from the log (the covers marked on the gaps and the totals counted), not 0.
+test('a screen count keeps the covered gaps\' sources, so the staff pool or agency share matches a recount from the log', async () => {
+  const { core, run } = await site();
+  const day = await shiftOf(run, 'ward-a1', TODAY, 'day');
+  assert.ok(day.started && day.state === 'planned', 'the day shift is running and not counted');
+  const rn = await run('ospeli_staffing_gap_raise', { shiftId: day.shiftId, grade: 'registered-nurse', count: 1 }, 'ward-nurse');
+  await run('ospeli_staffing_gap_cover', { gapId: rn.gapId, cover: 'staffPool' }, 'staffing-coordinator');
+  const na = await run('ospeli_staffing_gap_raise', { shiftId: day.shiftId, grade: 'nursing-assistant', count: 1 }, 'ward-nurse');
+  await run('ospeli_staffing_gap_cover', { gapId: na.gapId, cover: 'agency' }, 'staffing-coordinator');
+  // A cover taken back is not carried into the count.
+  const back = await run('ospeli_staffing_gap_raise', { shiftId: day.shiftId, grade: 'registered-nurse', count: 1 }, 'staffing-coordinator'); // not the same tap twice
+  await run('ospeli_staffing_gap_cover', { gapId: back.gapId, cover: 'agency' }, 'staffing-coordinator');
+  await run('ospeli_staffing_gap_uncover', { gapId: back.gapId, reason: 'The cover fell through' }, 'staffing-coordinator');
+  const s = await shiftOf(run, 'ward-a1', TODAY, 'day');
+  const roleOf = (g) => s.roles.find((r) => r.grade === g);
+  assert.deepEqual(coverFromGaps(roleOf('registered-nurse')), { staffPool: 1, extraHours: 0, agency: 0, moved: 0 });
+  assert.deepEqual(coverFromGaps(roleOf('nursing-assistant')), { staffPool: 0, extraHours: 0, agency: 1, moved: 0 });
+  // The nurse in charge picks only the totals on the sheet; the sources come from the gaps.
+  const input = countInput(s.roles, { 'registered-nurse': { total: 4 }, 'nursing-assistant': { total: 2 } });
+  assert.deepEqual(input, [
+    { staffRole: 'registered-nurse', own: 3, staffPool: 1, extraHours: 0, agency: 0, moved: 0 },
+    { staffRole: 'nursing-assistant', own: 1, staffPool: 0, extraHours: 0, agency: 1, moved: 0 }]);
+  // A source the person changes on the sheet wins; more from cover than counted is refused before saving.
+  assert.deepEqual(countInput(s.roles, { 'registered-nurse': { total: 4, staffPool: 0, extraHours: 2 }, 'nursing-assistant': { total: 2 } })[0],
+    { staffRole: 'registered-nurse', own: 2, staffPool: 0, extraHours: 2, agency: 0, moved: 0 });
+  assert.equal(countInput(s.roles, { 'registered-nurse': { total: 0 }, 'nursing-assistant': { total: 2 } }), null, 'more from cover than counted');
+  assert.equal(countInput(s.roles, { 'registered-nurse': { total: 4 } }), null, 'a role with no number');
+  await run('ospeli_rosters_record', { shiftId: day.shiftId, roles: input }, 'ward-nurse');
+  // Recount from the log: the people counted, and those from the staff pool or agency as the gaps said.
+  const events = await core.events();
+  const rec = events.find((e) => e.type === 'roster.recorded' && e.subject === day.shiftId);
+  assert.deepEqual(rec.data.roles.find((r) => r.staffRole === 'registered-nurse'), input[0], 'stored with its sources, not all own');
+  let people = 0; let poolAgency = 0;
+  for (const e of events.filter((x) => x.type === 'roster.recorded')) {
+    for (const r of e.data.roles) { people += ['own', 'staffPool', 'extraHours', 'agency', 'moved'].reduce((n, k) => n + (r[k] || 0), 0); poolAgency += (r.staffPool || 0) + (r.agency || 0); }
+  }
+  for (const e of events.filter((x) => x.type === 'roster.late-change')) { people += e.data.change; if (['staffPool', 'agency'].includes(e.data.cover)) poolAgency += e.data.change; }
+  const live = new Set(events.filter((e) => e.type === 'staffing.gap-covered' && ['staffPool', 'agency'].includes(e.data.cover)).map((e) => e.subject));
+  for (const e of events.filter((x) => x.type === 'staffing.gap-cover-taken-back')) live.delete(e.subject);
+  assert.equal(poolAgency, live.size, 'every staff pool or agency cover still standing on a gap is in the count');
+  const k = await run('ospeli_rosters_kpis', { from: TODAY, to: TODAY }, 'unit-manager');
+  const share = Math.round((poolAgency / people) * 1000) / 10;
+  assert.ok(share > 0);
+  assert.equal(k.values.staffPoolAgencyShare, share, 'ospeli_rosters_kpis matches the recount');
+  assert.equal(k.kpis.find((x) => x.id === 'roster-staff-pool-agency-share').value, share);
 });

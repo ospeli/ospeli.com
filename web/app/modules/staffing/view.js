@@ -10,7 +10,7 @@ import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { SCREEN_TITLES, screensFor, shownOn } from './logic.js';
+import { SCREEN_TITLES, screensFor, shownOn, GAP_COVER_KEYS, coverFromGaps, countOfRole, countInput } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
@@ -19,6 +19,10 @@ const UNIT_KEY = 'ospeli-staffing-unit'; // a convenience on this device only, n
 const remembered = () => { try { return localStorage.getItem(UNIT_KEY); } catch { return null; } };
 const remember = (v) => { try { localStorage.setItem(UNIT_KEY, v); } catch { /* private window: not remembered */ } };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// A day as people say it, "7 Nov" (Expert panel S1); the year only when the period crosses one.
+const dayMonth = (iso, year = false) => { const [y, m, d] = String(iso).split('-').map(Number); return m ? `${d} ${MONTHS[m - 1]}${year ? ` ${y}` : ''}` : String(iso); };
+const period = (from, to) => { const y = String(from).slice(0, 4) !== String(to).slice(0, 4); return `${dayMonth(from, y)} to ${dayMonth(to, y)}`; };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const lower = (w) => w.toLowerCase();
 const COVER_WORDS = { own: 'own staff', staffPool: 'staff pool', extraHours: 'extra hours', agency: 'agency', moved: 'moved from another area' };
@@ -248,22 +252,47 @@ function todayScreen(ctx) {
   }
   function countForm(s) {
     const key = `count-${s.shiftId}`;
-    const pick = ui.count.get(s.shiftId) || {};
-    const missing = s.roles.filter((r) => pick[r.grade] == null);
+    const picks = ui.count.get(s.shiftId) || {};
+    const set = (grade, field, v) => { const all = ui.count.get(s.shiftId) || {}; ui.count.set(s.shiftId, { ...all, [grade]: { ...(all[grade] || {}), [field]: v === '' ? undefined : Number(v) } }); draw(); };
+    const missing = s.roles.filter((r) => picks[r.grade]?.total == null);
+    const over = s.roles.filter((r) => picks[r.grade]?.total != null && !countOfRole(r, picks[r.grade]));
+    const input = countInput(s.roles, picks);
+    const options = (n, value) => Array.from({ length: n + 1 }, (_, i) => h('option', { value: String(i), selected: value === i }, String(i)));
     // A number for each staff role, from a list (nothing picked in advance): one control per role on a phone.
+    // Then "of these, from cover", started from the gaps marked covered (Expert panel D5): the count keeps
+    // where cover came from, and the person changes it if it is different. Own staff is the rest.
     return [sheetButton('Count who is there', 'count', key), sheet(`Count who is there: ${s.placeName}, ${s.day} ${s.shift} shift`, 'count', key,
-      h('p', { class: 'meta' }, 'How many of each staff role are on the shift now. Counts only, no names.'),
+      h('p', { class: 'meta' }, 'How many of each staff role are on the shift now, and how many of them came from cover. Counts only, no names.'),
       s.roles.map((r) => {
         const id = `sf-n-${s.shiftId}-${r.grade}`;
-        return h('div', { class: 'sf-count-row', 'data-grade': r.grade },
-          h('label', { class: 'sf-label', for: id }, `${r.gradeWord} (${r.needed} needed)`),
-          h('select', { id, class: 'sf-select', 'data-fkey': `${key}-${r.grade}`, onchange: (e) => { const v = e.currentTarget.value; ui.count.set(s.shiftId, { ...(ui.count.get(s.shiftId) || {}), [r.grade]: v === '' ? undefined : Number(v) }); draw(); } },
-            h('option', { value: '', selected: pick[r.grade] == null }, 'Pick a number'),
-            Array.from({ length: r.needed + 3 }, (_, n) => h('option', { value: String(n), selected: pick[r.grade] === n }, String(n)))));
+        const pick = picks[r.grade] || {};
+        const from = coverFromGaps(r);
+        const fromGaps = GAP_COVER_KEYS.filter((k) => from[k]);
+        const split = countOfRole(r, pick);
+        const most = Math.max(r.needed + 3, pick.total || 0);
+        return h('div', { class: 'sf-count-role' },
+          h('div', { class: 'sf-count-row', 'data-grade': r.grade },
+            h('label', { class: 'sf-label', for: id }, `${r.gradeWord} (${r.needed} needed)`),
+            h('select', { id, class: 'sf-select', 'data-fkey': `${key}-${r.grade}`, onchange: (e) => set(r.grade, 'total', e.currentTarget.value) },
+              h('option', { value: '', selected: pick.total == null }, 'Pick a number'),
+              options(r.needed + 3, pick.total))),
+          h('fieldset', { class: 'sf-count-from', 'data-grade': r.grade },
+            h('legend', { class: 'sf-label' }, `${r.gradeWord}: of these, how many came from cover?`),
+            fromGaps.length ? h('p', { class: 'meta' }, `Filled in from the gaps marked covered (${fromGaps.map((k) => `${from[k]} ${COVER_WORDS[k]}`).join(', ')}). Change it if it is different.`) : null,
+            h('div', { class: 'sf-from-grid' }, GAP_COVER_KEYS.map((k) => {
+              const cid = `${id}-${k}`;
+              const value = Number.isInteger(pick[k]) ? pick[k] : from[k];
+              return h('div', { class: 'sf-from' },
+                h('label', { for: cid }, cap(COVER_WORDS[k])),
+                h('select', { id: cid, class: 'sf-select', 'data-cover': k, 'data-fkey': `${key}-${r.grade}-${k}`, onchange: (e) => set(r.grade, k, e.currentTarget.value) }, options(Math.max(most, value), value)));
+            }))),
+          pick.total == null ? null : split
+            ? h('p', { class: 'meta', 'data-test': 'count-split' }, `${r.gradeWord}: ${[`${split.own} own staff`, ...GAP_COVER_KEYS.filter((k) => split[k]).map((k) => `${split[k]} ${COVER_WORDS[k]}`)].join(', ')}`)
+            : h('p', { class: 'sf-short', 'data-test': 'count-over' }, `${r.gradeWord}: more came from cover than the ${pick.total} counted. Change the number or the cover.`));
       }),
-      h('button', { class: 'btn sf-go', type: 'button', 'data-test': 'count-confirm', 'data-cmd': 'ospeli_rosters_record', disabled: missing.length > 0 || offline(),
-        onclick: () => { ui.count.delete(s.shiftId); closeSheet(); act('ospeli_rosters_record', { shiftId: s.shiftId, roles: s.roles.map((r) => ({ staffRole: r.grade, own: pick[r.grade] })) }, `${s.shift} shift counted`); } },
-      missing.length ? `Pick a number for: ${missing.map((r) => lower(r.gradeWord)).join(', ')}` : 'Save the count'))];
+      h('button', { class: 'btn sf-go', type: 'button', 'data-test': 'count-confirm', 'data-cmd': 'ospeli_rosters_record', disabled: !input || offline(),
+        onclick: () => { ui.count.delete(s.shiftId); closeSheet(); act('ospeli_rosters_record', { shiftId: s.shiftId, roles: input }, `${s.shift} shift counted`); } },
+      missing.length ? `Pick a number for: ${missing.map((r) => lower(r.gradeWord)).join(', ')}` : over.length ? `Check the cover for: ${over.map((r) => lower(r.gradeWord)).join(', ')}` : 'Save the count'))];
   }
   function shiftCard(s) {
     const short = s.state === 'recorded' ? s.notCovered : s.openGaps;
@@ -356,12 +385,12 @@ function weekScreen(ctx) {
       offlineNote(),
       data.units.length ? unitPicker(data.units, ui.unit, { onPick: (v) => { ui.unit = v; remember(v); load(); } }) : null,
       data.units.length ? h('p', { class: 'sf-day-line', 'data-test': 'week-line', role: 'status' },
-        `${data.from} to ${data.to}: ${plural(c.shifts || 0, 'shift', 'shifts')}, ${c.counted || 0} counted, ${c.withShortRole || 0} with a place not covered, ${plural(c.openGaps || 0, 'gap', 'gaps')} open`) : null,
+        `${period(data.from, data.to)}: ${plural(c.shifts || 0, 'shift', 'shifts')}, ${c.counted || 0} counted, ${c.withShortRole || 0} with a place not covered, ${plural(c.openGaps || 0, 'gap', 'gaps')} open`) : null,
       !data.units.length ? h('p', { class: 'card notice', 'data-test': 'empty' }, 'No roster on this device yet. A unit manager plans shifts for a ward or department first.') : null,
       days.map((d) => {
         const list = data.shifts.filter((s) => s.date === d);
-        return h('section', { class: 'card sf-day', 'data-date': d, 'aria-label': d },
-          h('h2', {}, `${cap(list[0].day)}${list[0].day === d ? '' : ` · ${d}`}`), h('div', { class: 'sf-cells' }, list.map(cell)));
+        return h('section', { class: 'card sf-day', 'data-date': d, 'aria-label': list[0].day === d ? dayMonth(d) : `${cap(list[0].day)}, ${dayMonth(d)}` },
+          h('h2', {}, list[0].day === d ? dayMonth(d) : `${cap(list[0].day)} · ${dayMonth(d)}`), h('div', { class: 'sf-cells' }, list.map(cell)));
       }),
       h('p', { class: 'card meta notice', 'data-test': 'how-planned' }, `The numbers needed are set locally by the unit manager for each shift pattern; Ospeli does not work them out from patients. Planning is for: ${roleNames('ospeli_rosters_plan')}.`),
       props ? props.el : null,
@@ -397,7 +426,7 @@ function summaryScreen(ctx) {
       offlineNote(),
       h('div', { class: 'sf-chips', role: 'group', 'aria-label': 'Period' }, [7, 28].map((d) => h('button', { class: `btn btn-ghost sf-chip${ui.days === d ? ' is-on' : ''}`, type: 'button', 'aria-pressed': String(ui.days === d), 'data-days': d,
         onclick: () => { ui.days = d; load(); } }, `Last ${d} days`))),
-      h('p', { class: 'sf-day-line', 'data-test': 'period' }, `${data.from} to ${data.to}, shifts that have started`),
+      h('p', { class: 'sf-day-line', 'data-test': 'period' }, `${period(data.from, data.to)}, shifts that have started`),
       h('div', { class: 'sf-kpis' }, data.kpis.map(kpi)),
       h('h2', { class: 'sf-h2' }, 'By unit, the most gaps open now first'),
       rows.length ? h('div', { class: 'sf-table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Measures by unit' },
