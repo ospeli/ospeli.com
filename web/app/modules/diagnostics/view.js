@@ -525,7 +525,7 @@ export async function render(el, ctx) {
     return h('section', { class: 'section dx-sec', 'aria-labelledby': 'dx-eq-h', 'data-test': 'equipment-status' },
       h('h2', { id: 'dx-eq-h', tabindex: '-1' }, 'Equipment status'),
       role === 'radiographer' || manager ? savedCard() : null,
-      list.length ? h('ul', { class: 'dx-list' }, list.map(eqCard)) : h('p', { class: 'dx-empty' }, 'No analyser or scanner on this site yet.'),
+      list.length ? h('ul', { class: 'dx-list' }, list.map(eqCard)) : h('p', { class: 'empty-state', 'data-test': 'equipment-empty' }, 'No analyser or scanner on this site yet. Each one shows here with its status once it is set up.'),
       h('p', { class: 'meta', 'data-test': 'fault-note' }, data.eq.faultNote),
       anyRights ? null : h('p', { class: 'meta', 'data-test': 'eq-read-only' }, `Analysers are marked down and back by ${roleNames(['lab-scientist', 'diagnostics-manager'])}; scanners by ${roleNames(['radiographer', 'diagnostics-manager'])}.`));
   }
@@ -564,7 +564,7 @@ export async function render(el, ctx) {
         h('p', { class: 'meta' }, 'Fixed rules, not AI. They suggest; you decide. Nothing changes until a person acts.'),
         g.suggestions.length ? h('ul', { class: 'dx-sugg' }, g.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-test': 'suggestion', ...(s.sourceId ? { 'data-source': s.sourceId } : {}) },
           h('p', {}, h('b', {}, s.text)), h('p', { class: 'meta' }, s.why),
-          h('details', { class: 'dx-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis))))) : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+          h('details', { class: 'dx-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis))))) : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
       ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. The lists, the equipment status and the measures work the same.'),
       mayGuide ? null : h('p', { class: 'meta' }, 'The diagnostics manager can switch the guide on or off.'));
   }
@@ -585,7 +585,7 @@ export async function render(el, ctx) {
           tat.byGroup.length ? h('ul', { class: 'dx-tat', 'data-test': 'tat-by-group' }, tat.byGroup.map((g) => h('li', { 'data-group': g.testGroup },
             h('p', { class: 'dx-tat-name' }, g.name, g.note ? h('span', { class: 'meta' }, ` (${g.note})`) : null),
             ['urgent', 'routine'].map((u) => h('p', { 'data-urgency': u }, h('b', {}, `${u === 'urgent' ? 'Urgent' : 'Routine'}: `),
-              g[u].n ? tatLine(g[u]) : 'no results'))))) : h('p', { class: 'dx-empty' }, 'No result released in the period.'),
+              g[u].n ? tatLine(g[u]) : 'no results'))))) : h('p', { class: 'empty-state', 'data-test': 'released-empty' }, 'No result released in the period. Times by test group show here once the lab releases a result.'),
           tat.beforeLab ? h('div', { 'data-test': 'tat-before-lab' },
             h('p', { class: 'dx-sub' }, 'Before the lab'),
             h('ul', { class: 'dx-tat' }, tat.beforeLab.legs.map((x) => h('li', { 'data-leg': x.id },
