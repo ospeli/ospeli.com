@@ -148,3 +148,8 @@
 .mod-stores .chip.sto-own { background: var(--sand); color: #0B2F4E; font-weight: 600; white-space: nowrap; }
 /* Example data only, and issued counts as arrived (#113): plain, small enough to keep the main action on the first phone screen. */
 .mod-stores .sto-example { margin: 0 0 8px; font-size: 15px; line-height: 1.35; color: #5C3B00; background: var(--mango-tint); border-radius: 8px; padding: 6px 10px; }
+/* On its way from the store (#113): the ward confirms what is on the shelf. */
+.mod-stores .sto-arrivals { margin: 8px 0; }
+.mod-stores .sto-arrivals h2 { margin: 0 0 6px; }
+.mod-stores .sto-arrivals li p { margin: 0 0 6px; }
+.mod-stores .sto-arrive { min-height: 44px; margin-top: 6px; }

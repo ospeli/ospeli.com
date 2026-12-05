@@ -16,7 +16,8 @@
 //   stock.level-set         subject place id     { itemId, level }            fill-to level; 0 clears it
 //   stock.received          subject place id     { lines, source, orderRef? } + at the place
 //   stock.requested         subject request id   { placeId, fromPlaceId, lines, raisedBy }
-//   stock.issued            subject request id   { lines }                     - supplier, + asker
+//   stock.issued            subject request id   { lines, awaitArrival? }      - supplier, + asker (awaitArrival: + on the way, #113)
+//   stock.arrived           subject request id   { issueSeq }                  an issue on the way is on the asker's shelf: + asker (#113)
 //   stock.issue-undone      subject request id   { issueSeq, reason }      the request's latest issue, back: - asker, + supplier (#248)
 //   stock.request-cancelled subject request id   { reason }
 //   stock.transferred       subject transfer id  { fromPlaceId, toPlaceId, lines, ref? }
@@ -28,6 +29,11 @@
 //   stock.stock-out-started subject stock-out id { itemId, placeId, cause }
 //   stock.stock-out-ended   subject stock-out id { careAffected }
 // "Under level", "near expiry" and "expired" are never stored: they come from the time asked.
+//
+// Issued is not arrived (#113): a category that sets `confirmArrival: true` has its issues saved with
+// awaitArrival, so the stock leaves the store at once but is "on the way" (on no shelf) until a
+// person at the place that asked confirms it arrived. An issue saved without awaitArrival (an older
+// log, or a category that does not confirm) is on the asker's shelf at once, as before.
 
 const MIN = 60e3;
 const DAY = 864e5;
@@ -40,7 +46,9 @@ export const WRITE_OFF_REASONS = ['Expired', 'Damaged or broken', 'Heat exposure
 export const HOLD_REASONS = ['Cold chain excursion under review', 'Damaged packaging', 'Recall notice', 'Other'];
 export const STOCK_OUT_CAUSES = ['Not delivered', 'Order not placed', 'Used faster than expected', 'Supplier out of stock', 'Other'];
 export const REQUEST_CANCEL_REASONS = ['No longer needed', 'Asked for by mistake', 'Supplied another way', 'Other'];
-export const REQUEST_STATES = { open: 'Waiting', part: 'Part issued', issued: 'Issued', cancelled: 'Cancelled' };
+// "arrived": issued in full and every issue that waited for it confirmed on the shelf (#113).
+export const REQUEST_STATES = { open: 'Waiting', part: 'Part issued', issued: 'Issued', arrived: 'Arrived', cancelled: 'Cancelled' };
+const DONE = new Set(['issued', 'arrived', 'cancelled']);
 export const ISSUE_UNDO_REASONS = ['Tapped by mistake', 'Issued to the wrong request', 'Wrong number picked'];
 
 export const MAX_QTY = 100000;
@@ -102,7 +110,8 @@ export function stockCatalogue(packs = [], roleIds = []) {
         roles[v] = [...list];
       }
       for (const v of Object.keys(c.roles || {})) if (!STOCK_VERBS.includes(v)) bad(`unknown verb ${v}`);
-      categories[id] = { id, name: c.name, roles, module: p.id };
+      if (c.confirmArrival != null && typeof c.confirmArrival !== 'boolean') bad('confirmArrival is true or false');
+      categories[id] = { id, name: c.name, roles, module: p.id, confirmArrival: c.confirmArrival === true };
     }
   }
   for (const p of packs) {
@@ -235,24 +244,26 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
         const ls = (Array.isArray(d.lines) ? d.lines.slice(0, MAX_LINES) : []).filter((l) => all.has(l?.itemId) && whole(l.qty, 1));
         if (!ls.length) { problems += 1; break; }
         requests.set(e.subject, { id: e.subject, placeId: d.placeId, fromPlaceId: d.fromPlaceId, at: e.at, byRole: e.actorRole, raisedBy: d.raisedBy === 'count' ? 'count' : 'request',
-          lines: ls.map((l) => ({ itemId: l.itemId, qty: l.qty, issued: 0 })), state: 'open', issuedAt: null, cancelledAt: null, cancelReason: null, lastSeq: e.seq ?? 0, issues: [] });
+          lines: ls.map((l) => ({ itemId: l.itemId, qty: l.qty, issued: 0 })), state: 'open', issuedAt: null, arrivedAt: null, cancelledAt: null, cancelReason: null, lastSeq: e.seq ?? 0, issues: [] });
         break;
       }
       case 'stock.issued': {
         const q = requests.get(e.subject);
-        if (!q || q.state === 'issued' || q.state === 'cancelled') { problems += 1; break; }
+        if (!q || DONE.has(q.state)) { problems += 1; break; }
         const moved = [];
+        const wait = d.awaitArrival === true; // on the way until the place that asked confirms it (#113)
         for (const l of lines(d)) {
           const want = q.lines.find((x) => x.itemId === l.itemId);
           if (!want || want.issued + l.qty > want.qty) { problems += 1; continue; }
           const exp = holdings.get(key(l.itemId, q.fromPlaceId))?.batches.get(bkey(l))?.expiresOn;
-          const n = move(q.fromPlaceId, q.placeId, l, e, exp); // what moved, not what the line says
+          // What moved, not what the line says. On the way, it leaves the store and is on no shelf yet.
+          const n = wait ? take(q.fromPlaceId, l, e) : move(q.fromPlaceId, q.placeId, l, e, exp);
           want.issued += n;
-          if (n > 0) moved.push({ ...l, qty: n });
+          if (n > 0) moved.push({ ...l, ...(exp ? { expiresOn: exp } : {}), qty: n });
         }
-        q.issues.push({ seq: e.seq ?? null, at: e.at, byRole: e.actorRole, lines: moved, undone: false });
+        q.issues.push({ seq: e.seq ?? null, at: e.at, byRole: e.actorRole, lines: moved, undone: false, awaitArrival: wait, arrivedAt: null });
         q.state = requestState(q);
-        if (q.state === 'issued') q.issuedAt = e.at;
+        if (q.state === 'issued' || q.state === 'arrived') q.issuedAt = e.at;
         if (e.seq > q.lastSeq) q.lastSeq = e.seq;
         break;
       }
@@ -265,18 +276,35 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
         if (!q || q.state === 'cancelled' || !last || (d.issueSeq != null && last.seq != null && d.issueSeq !== last.seq)) { problems += 1; break; }
         for (const l of last.lines) {
           const want = q.lines.find((x) => x.itemId === l.itemId);
+          // Still on the way (#113): it goes straight back to the store's shelf.
+          if (last.awaitArrival && !last.arrivedAt) { add(q.fromPlaceId, l, e); want.issued -= l.qty; continue; }
           const exp = holdings.get(key(l.itemId, q.placeId))?.batches.get(bkey(l))?.expiresOn;
           want.issued -= move(q.placeId, q.fromPlaceId, l, e, exp);
         }
         last.undone = true;
         q.state = requestState(q);
-        if (q.state !== 'issued') q.issuedAt = null;
+        if (q.state !== 'issued' && q.state !== 'arrived') q.issuedAt = null;
+        if (q.state !== 'arrived') q.arrivedAt = null;
+        if (e.seq > q.lastSeq) q.lastSeq = e.seq;
+        break;
+      }
+      // An issue on the way is on the shelf of the place that asked (#113). One event per issue; a
+      // cancelled request's issue still arrives. The request is "arrived" once it is issued in full
+      // and nothing of it is on the way.
+      case 'stock.arrived': {
+        const q = requests.get(e.subject);
+        const x = q?.issues.find((i) => i.seq != null && i.seq === d.issueSeq);
+        if (!x || x.undone || !x.awaitArrival || x.arrivedAt || e.at < x.at) { problems += 1; break; }
+        for (const l of x.lines) add(q.placeId, l, e);
+        x.arrivedAt = e.at;
+        if (q.state !== 'cancelled') q.state = requestState(q);
+        if (q.state === 'arrived') q.arrivedAt = e.at;
         if (e.seq > q.lastSeq) q.lastSeq = e.seq;
         break;
       }
       case 'stock.request-cancelled': {
         const q = requests.get(e.subject);
-        if (!q || q.state === 'issued' || q.state === 'cancelled') { problems += 1; break; }
+        if (!q || DONE.has(q.state)) { problems += 1; break; }
         q.state = 'cancelled'; q.cancelledAt = e.at; q.cancelReason = REQUEST_CANCEL_REASONS.includes(d.reason) ? d.reason : 'Other';
         break;
       }
@@ -297,7 +325,23 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
   return { items: all, categories, holdings, requests, stockOuts, transfers, problems, lastSeq, offsetMinutes };
 }
 
-const requestState = (q) => (q.lines.every((x) => x.issued >= x.qty) ? 'issued' : q.lines.some((x) => x.issued > 0) ? 'part' : 'open');
+// Issued in full is "arrived" once some issue waited for arrival and none is still on the way (#113).
+const requestState = (q) => {
+  if (!q.lines.every((x) => x.issued >= x.qty)) return q.lines.some((x) => x.issued > 0) ? 'part' : 'open';
+  const live = q.issues.filter((x) => !x.undone && x.awaitArrival);
+  return live.length && live.every((x) => x.arrivedAt) ? 'arrived' : 'issued';
+};
+// The issues of a request that are on the way: issued, waiting for arrival, not undone (#113).
+export const onTheWay = (q) => (q?.issues ?? []).filter((x) => x.awaitArrival && !x.arrivedAt && !x.undone);
+// How much of an item is on the way to a place, over every request it asked (#113).
+export function inTransitOf(stock, itemId, placeId) {
+  let n = 0; let since = null;
+  for (const q of stock.requests.values()) {
+    if (q.placeId !== placeId) continue;
+    for (const x of onTheWay(q)) for (const l of x.lines) if (l.itemId === itemId) { n += l.qty; if (!since || x.at < since) since = x.at; }
+  }
+  return { qty: n, since };
+}
 
 // From when a holding has nothing usable, given its balances as they stand: its last change if it
 // is empty now, the end of its last batch's expiry day if every batch has a date, never otherwise.
@@ -407,7 +451,7 @@ export function fillRate(stock, { since, until, pick = () => true }) {
 // Requests still open are shown beside it, never dropped: how many, and the longest wait so far.
 export function requestWait(stock, { since, until, pick = () => true }) {
   const all = [...stock.requests.values()].filter(pick);
-  const done = all.filter((q) => q.state === 'issued' && inPeriod(q.issuedAt, since, until)).map((q) => (ms(q.issuedAt) - ms(q.at)) / 36e5).sort((a, b) => a - b);
+  const done = all.filter((q) => (q.state === 'issued' || q.state === 'arrived') && inPeriod(q.issuedAt, since, until)).map((q) => (ms(q.issuedAt) - ms(q.at)) / 36e5).sort((a, b) => a - b);
   const m = Math.floor(done.length / 2);
   const open = all.filter((q) => (q.state === 'open' || q.state === 'part') && q.at < until);
   return { value: done.length ? (done.length % 2 ? done[m] : (done[m - 1] + done[m]) / 2) : null, n: done.length, numerator: null, denominator: done.length,
