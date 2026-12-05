@@ -335,7 +335,7 @@ for (const width of [360, 390]) {
   });
 }
 
-test('desktop front page: the modules grid still shows all 17 cards, with no phone list (issue #54)', async () => {
+test('desktop front page: the modules grid still shows all 19 cards, with no phone list (issue #54)', async () => {
   const { context, page, errors } = await open(1280);
   const m = await page.evaluate(() => {
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -350,7 +350,8 @@ test('desktop front page: the modules grid still shows all 17 cards, with no pho
     };
   });
   // 17 cards since 4 Dec (was 15): the maternity and critical care Built rows merged that day.
-  assert.deepEqual(m, { cards: 17, columns: 3, full: true, shortLines: 0, phoneList: false, display: 'grid' });
+  // 19 with community care (0d00830) and operating rooms (module/theatres-3).
+  assert.deepEqual(m, { cards: 19, columns: 3, full: true, shortLines: 0, phoneList: false, display: 'grid' });
   assert.deepEqual(errors, []);
   await context.close();
 });
