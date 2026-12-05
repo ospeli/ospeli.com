@@ -103,6 +103,11 @@ const storedLog = (page) => page.evaluate(async (types) => {
     events: evs.map((e) => ({ seq: e.seq, type: e.type, subject: e.subject, actorRole: e.actorRole, at: e.at, data: e.data || {} })),
     offset: ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0,
     walks: (Array.isArray(maps?.maps) ? maps.maps : []).filter((m) => m?.walk).map((m) => ({ id: m.id, department: m.walk.department ?? null })),
+    // When the site's records start, read from every stored entry, not only the types above: the
+    // first clinic entry (any session.* or appointment.*) or feedback entry ("records start" in the
+    // definitions; the example site has no walk, checked in recount()).
+    recordsFrom: (await core.events()).filter((e) => /^(session|appointment)\./.test(e.type) || e.type === 'feedback.logged')
+      .reduce((m, e) => (m == null || Date.parse(e.at) < m ? Date.parse(e.at) : m), null),
     now: Date.now(),
   };
 }, LOG_TYPES);
@@ -112,8 +117,10 @@ const KINDS = ['complaint', 'concern', 'compliment', 'card'];
 const iso = (ms) => new Date(ms).toISOString();
 // The two periods, from the definition on the page: the site's calendar month against the month
 // before; while the month runs, the month so far against the same length of time from the start
-// of the month before (never past its end).
-function periodsOf(month, { now, offset }) {
+// of the month before (never past its end). Coverage (#289, panel B2 and Critic 1): a period is
+// covered when the site's records start on or before its first day (site dates); a period before
+// the records start is never read as zero, and a period that ends before they start has no figures.
+function periodsOf(month, { now, offset, recordsFrom }) {
   const [y, m] = month.split('-').map(Number);
   const start = (yy, mm) => Date.UTC(yy, mm - 1, 1) - offset * MIN;
   const since = start(y, m); const end = start(y, m + 1);
@@ -123,9 +130,14 @@ function periodsOf(month, { now, offset }) {
   const prevMonth = iso(Date.UTC(y, m - 2, 1)).slice(0, 7);
   const day = (ms) => { const d = new Date(ms - 1 + offset * MIN); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
   const name = (mm) => `${MONTHS[Number(mm.slice(5)) - 1]} ${mm.slice(0, 4)}`;
+  const siteDate = (ms) => iso(ms + offset * MIN).slice(0, 10);
+  const fromDay = recordsFrom == null ? null : day(recordsFrom + 1);
+  const covers = (ms) => recordsFrom != null && siteDate(recordsFrom) <= siteDate(ms);
+  const none = recordsFrom == null || recordsFrom >= until;
+  const base = partial ? `${name(month)}, 1 to ${day(until)} (month so far)` : name(month);
   return {
-    since, until, pSince, pUntil,
-    label: partial ? `${name(month)}, 1 to ${day(until)} (month so far)` : name(month),
+    since, until, pSince, pUntil, none, covered: covers(since), prevCovered: covers(pSince), fromDay,
+    label: !none && covers(since) ? base : none ? `${base} (no records${fromDay ? `: they start on ${fromDay}` : ''})` : `${base} (records from ${fromDay})`,
     prevLabel: partial ? `${name(prevMonth)}, 1 to ${day(pUntil)} (the same days)` : name(prevMonth),
   };
 }
@@ -172,7 +184,12 @@ function figuresIn(log, appts, dept, since, until) {
   for (const e of log.events) if (e.type === 'feedback.logged' && e.data.serviceId === dept && KINDS.includes(e.data.kind) && inP(e.data.receivedAt || e.at)) feedback += 1;
   return { values: { 'longest-wait': longest ? longest.minutes : null, 'patients-seen': seen, 'left-unseen': left, 'feedback-received': feedback }, longest, called, feedback };
 }
-function changeWords(now, before, unit) {
+// The change in words, from the page's rule: a clinic count at a department with no booked clinic
+// sessions is "not counted"; a period before that starts before the records do is "no fair
+// comparison" (never "Up 291 from 0"); otherwise up, down or the same.
+function changeWords(now, before, unit, { noRecordsBefore = null, notCounted = false } = {}) {
+  if (notCounted) return 'Not counted here: no booked clinic sessions';
+  if (noRecordsBefore) return `No records before ${noRecordsBefore}: no fair comparison`;
   if (now == null && before == null) return 'No figure either time';
   if (now == null) return `No figure this time (${before} ${unit} before)`;
   if (before == null) return 'No figure before to compare';
@@ -202,9 +219,15 @@ export function recount(log, month, dept) {
   const appts = appointmentsOf(log.events);
   const now = figuresIn(log, appts, dept, p.since, p.until);
   const before = figuresIn(log, appts, dept, p.pSince, p.pUntil);
+  // No records: no figures (null, never 0). A clinic count where no clinic session was ever booked: null.
+  const blank = (f) => { for (const k of Object.keys(f.values)) f.values[k] = null; f.longest = null; };
+  if (p.none) blank(now);
+  if (!p.prevCovered) blank(before);
+  const sessions = log.events.some((e) => e.type === 'session.planned' && e.data.placeId === dept);
+  if (!sessions) for (const f of [now, before]) for (const k of ['patients-seen', 'left-unseen']) f.values[k] = null;
   let guideOn = true;
   for (const e of log.events) if (e.type === 'playbooks.guide-set' && typeof e.data.on === 'boolean') guideOn = e.data.on;
-  return { p, now, before, guideOn, actions: actionsOf(log, month, dept) };
+  return { p, now, before, guideOn, sessions, actions: actionsOf(log, month, dept) };
 }
 
 // What the page shows, read as text.
@@ -215,7 +238,7 @@ const screen = (page) => page.evaluate(() => {
   for (const f of root.querySelectorAll('[data-test^="fig-"]')) figs[f.dataset.test.slice(4)] = { value: t('.pb-value', f), where: t('[data-test="where"]', f), change: t('.pb-change', f) };
   return {
     month: root.dataset.month, department: root.dataset.department, title: t('[data-test="report-sheet"] h2'), meta: t('.pb-meta'), figs,
-    rest: t('.pb-rest'), actions: [...root.querySelectorAll('[data-test="report-sheet"] [data-test="action"]')].map((x) => x.textContent),
+    rest: t('[data-test="report-sheet"] .pb-rest'), care: !!root.querySelector('[data-test="report-sheet"] [data-test="care"]'), actions: [...root.querySelectorAll('[data-test="report-sheet"] [data-test="action"]')].map((x) => x.textContent),
     noAction: !!root.querySelector('[data-test="no-action"]'), suggestions: root.querySelectorAll('[data-test="suggestion"]').length,
     guideOff: /guide is off/.test(t('[data-test="guide"]') || ''),
   };
@@ -233,10 +256,15 @@ async function screenEqualsRecount(page, label) {
     const v = r.now.values[id]; const b = r.before.values[id];
     const f = s.figs[id];
     assert.ok(f, `${label}: the figure ${id} is shown`);
-    assert.equal(f.value, v == null ? 'None recorded' : `${v} ${unit === 'minutes' ? 'min' : unit}`, `${label}: ${id} this period`);
+    const notCounted = !r.sessions && (id === 'patients-seen' || id === 'left-unseen');
+    assert.equal(f.value, v == null ? (notCounted ? 'Not counted' : 'None recorded') : `${v} ${unit === 'minutes' ? 'min' : unit}`, `${label}: ${id} this period`);
+    const words = changeWords(v, b, unit, { noRecordsBefore: r.p.prevCovered ? null : r.p.fromDay, notCounted });
     const tail = id === 'longest-wait' && r.before.longest ? ` (` : '';
-    assert.ok(f.change.startsWith(changeWords(v, b, unit) + tail), `${label}: ${id} beside the period before: "${f.change}" should start "${changeWords(v, b, unit)}"`);
+    assert.ok(f.change.startsWith(words + tail), `${label}: ${id} beside the period before: "${f.change}" should start "${words}"`);
+    if (!r.p.prevCovered) assert.doesNotMatch(f.change, / from 0 /, `${label}: ${id} is never compared with a period the records do not cover as if it were 0`);
   }
+  // Few records: said on the sheet when fewer than 20 waits were measured (the page's example setting).
+  assert.equal(s.care, r.now.called < 20, `${label}: the "read with care" line shows when, and only when, fewer than 20 waits rest under the longest wait`);
   const w = s.figs['longest-wait'].where;
   if (r.now.longest) assert.ok(w && w.startsWith('Where: ') && w.includes(` on ${r.now.longest.date}: from arrived to called in`), `${label}: where the longest wait was (${w})`);
   else assert.equal(w, null, `${label}: no "where" without a wait`);
@@ -271,7 +299,8 @@ for (const width of WIDTHS) {
       await pickDepartment(page, 'dept-outpatients');
       await pickMonth(page, '2026-11');
       ({ s } = await screenEqualsRecount(page, `${width} px, Outpatients November`));
-      assert.equal(s.title, 'Outpatients: November 2026');
+      // The example site's records start on 4 November: November says so in its title (#289 B2).
+      assert.equal(s.title, 'Outpatients: November 2026 (records from 4 November)');
       assert.ok(s.noAction, 'no action yet');
       // How each figure is worked out: four definitions, each with its source.
       await tap(page, '[data-test="definitions"] summary');
