@@ -26,7 +26,7 @@ MONTHS = ["Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027", "Mar 2027"]
 #             transfers and vehicles, outpatient clinics, diagnostics, pharmacy operations).
 #   Preview = a clickable demo on fictional data; not yet built on the core.
 #   Planned = designed, nothing to click yet.
-BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7", "A8", "E2", "E3", "D4"]
+BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7", "A8", "E2", "E3", "D4", "A2"]
 # Founder, 2 Dec 2026: a first version in the app that has not yet passed its Critic and Expert panel
 # verdicts (docs/MODULE-STATUS.md "awaiting review") is labelled "In review" in public, not "Built".
 # Move an id out of IN_REVIEW when MODULE-STATUS records its "built" verdict.
@@ -35,7 +35,7 @@ BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7",
 # scripts/public_status.py (run by check.py) checks every public page, and MODULE-STATUS, against these.
 # E3 joined BUILT and IN_REVIEW on 5 Dec: its first version is merged with no verdict yet (ospeli/ospeli#270).
 # D4 joined BUILT and IN_REVIEW on 5 Dec: its first slice is merged with no verdict yet (ospeli/ospeli#262).
-IN_REVIEW = ["B3", "E4", "B2", "B5", "A7", "A8", "E2", "E3", "D4"]
+IN_REVIEW = ["B3", "E4", "B2", "B5", "A7", "A8", "E2", "E3", "D4", "A2"]
 # Areas with something to click today.
 # Issue #45: an area page lists assistant commands only when the area is Built, and the list is
 # read from the app's own registry (web/app/api/commands.json), so the page and the app cannot
@@ -68,7 +68,7 @@ COMMANDS = ROOT / "app" / "api" / "commands.json"
 APP_ROUTE = {
     "A3": "beds", "B1": "engineering", "X1": "process", "B3": "support", "B4": "stores", "E4": "feedback",
     "B2": "facilities", "B5": "transfers", "A1": "clinics", "A5": "diagnostics", "A6": "pharmacy",
-    "A7": "maternity", "A8": "critical-care", "E2": "community", "E3": "public-health", "D4": "reporting",
+    "A7": "maternity", "A8": "critical-care", "E2": "community", "E3": "public-health", "D4": "reporting", "A2": "ed",
 }
 
 
@@ -139,7 +139,7 @@ LIVE = {
     "C5": ("Open the health records preview", "../../demo/records/"),
     "D2": ("Open the revenue cycle preview", "../../demo/revenue/"),
     "E3": ("Open the app (public health operations)", "../../app/#/public-health"),
-    "A2": ("Open the emergency department preview", "../../demo/ed-flow/"),
+    "A2": ("Open the app (emergency department board)", "../../app/#/ed"),
 }
 
 e = lambda s: html.escape(str(s), quote=True)
@@ -361,7 +361,7 @@ def index_page(areas):
     if "Planned" in words:
         legend += ' · <span class="st">Planned</span> designed, nothing to try yet'
     body = f"""<h1 style="margin-top:28px">Every area of the operation</h1>
-<p class="lead">In the app today: the bed board, engineering work orders, process maps, outpatient clinics, diagnostics, pharmacy operations and stores and supplies, and the KPI library, with first versions of cleaning and transport, patient feedback, the facilities utilities log, transfers and vehicles, maternity and children's flow, critical care capacity, community care and public health operations, and a first slice of performance reporting, in review, all on one core. Designed on the same core: {more} more areas, each with a preview. Each area page shows who uses it, what it records, how it is measured and what it deliberately does not do.</p>
+<p class="lead">In the app today: the bed board, engineering work orders, process maps, outpatient clinics, diagnostics, pharmacy operations and stores and supplies, and the KPI library, with first versions of cleaning and transport, patient feedback, the facilities utilities log, transfers and vehicles, maternity and children's flow, critical care capacity, community care and public health operations, and first slices of the emergency department board and performance reporting, in review, all on one core. Designed on the same core: {more} more areas, each with a preview. Each area page shows who uses it, what it records, how it is measured and what it deliberately does not do.</p>
 <p class="legend">{legend}</p>
 <div class="groups">{''.join(groups)}</div>"""
     return page("Every area · Ospeli", "What is in the app today and what is in preview across hospital operations, from beds and operating rooms to facilities, stores, staffing, quality and preparedness.", 1, body)
