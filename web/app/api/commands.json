@@ -23819,7 +23819,8 @@
                 "type": "string",
                 "enum": [
                   "audit"
-                ]
+                ],
+                "description": "The kind of record: audit."
               },
               "id": {
                 "type": "string",
@@ -24152,7 +24153,8 @@
               "in-progress",
               "done",
               "dropped"
-            ]
+            ],
+            "description": "The new status: open, in-progress, done (people only) or dropped (with a reason)."
           },
           "reason": {
             "type": "string",
@@ -24377,7 +24379,8 @@
                 "type": "string",
                 "enum": [
                   "audit"
-                ]
+                ],
+                "description": "The kind of record: audit."
               },
               "id": {
                 "type": "string",
@@ -36549,6 +36552,10 @@
             "type": "boolean",
             "description": "True while the data on this device is synthetic."
           },
+          "today": {
+            "type": "string",
+            "description": "The site's date today."
+          },
           "period": {
             "type": "object"
           },
@@ -36944,7 +36951,7 @@
     },
     {
       "name": "ospeli_ipc_round_void",
-      "summary": "Take back an audit round entered by mistake, with a reason picked from a list, within 7 days (an example setting). It stays in the log, marked, and leaves every measure. People only.",
+      "summary": "Take back an audit round entered by mistake, with a reason picked from a list, within 7 days (an example setting). It stays in the log, marked, and leaves every measure. Only the role that recorded the round, or the infection prevention team (ipc-nurse, ipc-lead), may take it back. People only.",
       "kind": "write",
       "roles": [
         "ward-nurse",

@@ -70,7 +70,7 @@ const COMING_LATER = [
   { id: 'bed-board-rooms', name: 'Isolation rooms joined to the single rooms on the bed board' },
 ];
 const NOT_FOR = 'Operations only: Ospeli records audit counts by area and the state of each isolation room. It holds nothing about a patient, no infection status or diagnosis, and never who is in a room or why. It does not decide who needs isolation. Audits measure areas, never a person.';
-const OFFLINE = 'No connection: the counts stay on this screen until you save. Keep the page open, or note them on paper and enter them when back in signal.';
+const OFFLINE = 'No connection: the counts are kept on this phone until you save, even if the page reloads. Save when back in signal, or note them on paper.';
 const DOUBLE_TAP_MS = 2 * MIN;
 
 // ---- the record, read once per call ----
@@ -194,7 +194,7 @@ async function results(core, input) {
   });
   const on = guideOn(st.events);
   return {
-    asOf: st.now, synthetic: await isSynthetic(core), period: { since, until: st.now, days }, month: thisMonth.month,
+    asOf: st.now, synthetic: await isSynthetic(core), today: st.today, period: { since, until: st.now, days }, month: thisMonth.month,
     kpis, byArea, rounds: roundRows, total: cut.total, truncated: cut.truncated,
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions: suggestions(st) },
     ...(short ? {} : { comingLater: COMING_LATER.map((x) => ({ ...x })), picks: PICKS(), settings: { askFromDay: ASK_FROM_DAY, voidDays: VOID_DAYS, note: 'Example settings, not standards: a site sets its own.' } }),
@@ -244,6 +244,11 @@ function decideVoid(st, input, role) {
   if (!r) throw new CommandError('not-found', 'No audit round with that id. ospeli_ipc_results lists the rounds.');
   if (r.voided) throw conflict(`This round was already taken back (${r.voided.reason}).`);
   if (Date.parse(st.now) - Date.parse(r.at) > VOID_DAYS * DAY) throw conflict(`A round can be taken back for ${VOID_DAYS} days (example setting). This one is older: record a new round instead.`);
+  // Only the role that recorded the round, or the infection prevention team, takes it back: a ward cannot
+  // remove an audit of itself that the infection prevention team recorded (#296 panel blocker 3).
+  if (role && role !== r.byRole && !IPC.includes(role)) {
+    throw new CommandError('forbidden', 'This round was recorded by another role. Only the role that recorded it, or the infection prevention team (Infection prevention nurse, Infection prevention lead), may take it back. Ask them, or record a new round.');
+  }
   return { events: [ev('ipc.round-voided', r.id, role, st.now, { reason: input.reason })], out: { roundId: r.id }, audit: ['ipc.round-voided', r.id, { reason: input.reason }] };
 }
 function decideRoom(st, input, role) {
@@ -324,7 +329,7 @@ export const COMMANDS = [
       days: { type: 'integer', minimum: 1, maximum: 90, description: 'The period for the measures and the rounds: the last this many days. Default 28.' },
       format: FORMAT('figures only', 'with definitions, sources, pick lists and what is coming later'), limit: LIMIT(40, 400, 'rounds') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'period', 'kpis', 'byArea', 'rounds', 'total', 'truncated', 'guide'], properties: {
-      asOf: TIME, synthetic: SYNTHETIC, period: { type: 'object' }, month: { type: 'string' }, kpis: { type: 'array', items: KPI_OUT }, byArea: { type: 'array' },
+      asOf: TIME, synthetic: SYNTHETIC, today: { type: 'string', description: 'The site\'s date today.' }, period: { type: 'object' }, month: { type: 'string' }, kpis: { type: 'array', items: KPI_OUT }, byArea: { type: 'array' },
       rounds: { type: 'array', items: { type: 'object', required: ['id', 'audit', 'areaId', 'date', 'byRole', 'actions'], properties: {
         id: { type: 'string' }, audit: { type: 'string' }, areaId: { type: 'string' }, date: { type: 'string' }, byRole: { type: 'string' }, actions: { type: 'object' } } } },
       total: TOTAL, truncated: TRUNCATED,
@@ -351,7 +356,7 @@ export const COMMANDS = [
   }),
   writeCommand({
     name: 'ospeli_ipc_round_void', roles: RECORDERS, people: true,
-    summary: `Take back an audit round entered by mistake, with a reason picked from a list, within ${VOID_DAYS} days (an example setting). It stays in the log, marked, and leaves every measure. People only.`,
+    summary: `Take back an audit round entered by mistake, with a reason picked from a list, within ${VOID_DAYS} days (an example setting). It stays in the log, marked, and leaves every measure. Only the role that recorded the round, or the infection prevention team (ipc-nurse, ipc-lead), may take it back. People only.`,
     required: ['roundId', 'reason'],
     properties: { roundId: ROUND, reason: { type: 'string', enum: VOID_REASONS, description: `Pick one: ${VOID_REASONS.join(', ')}.` } },
     extraOut: { roundId: { type: 'string' } },
