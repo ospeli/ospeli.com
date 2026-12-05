@@ -16,7 +16,7 @@
 import {
   CommandError, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS, OUTSIDE_WARDS, OMITTED, OMITTED_NOTE, omittedOut, isSynthetic, idsHint,
 } from '../../core/kit.js';
-import { CATEGORIES, FINANCE_ROLES, LINE_ID_PATTERN, ENTRY_ID_PATTERN, COST_CENTRE_TYPES, YEAR_MIN, YEAR_MAX, deriveBudgets, periodOf, calendarMonth, daysIn, categoryById, nextEntryId } from '../../core/budgets.js';
+import { CATEGORIES, FINANCE_ROLES, LINE_ID_PATTERN, ENTRY_ID_PATTERN, COST_CENTRE_TYPES, YEAR_MIN, YEAR_MAX, deriveBudgets, periodOf, calendarMonth, daysIn, categoryById, nextEntryId, RELEASE_REASONS } from '../../core/budgets.js';
 import { currentWords } from '../../core/model.js';
 import {
   GUIDE_SUBJECT, READ_TYPES, FLAG_ID_PATTERN, GUIDE_RULES, RULE_IDS, ruleById, FLAG_SOURCES, FLAG_SOURCE_IDS, CLEAR_OUTCOMES, PACE_FROM_DAY, PACE_PCT, YTD_OVER_PCT,
@@ -185,13 +185,37 @@ function decideUndo(st, input, role) {
   if (line.closed) throw conflict('This line is closed: nothing moves on it.', { closed: true });
   if (Date.parse(st.now) - Date.parse(en.at) > UNDO_MINUTES * 60e3) throw conflict(`Undo is for ${UNDO_MINUTES} minutes after saving. Ask the finance officer to put the entry right (ospeli_budgets_correct).`);
   if (en.kind === 'commitment' && en.released > 0) throw conflict('Part of this order is already released, so it cannot be undone here. Ask the finance officer to put it right (ospeli_budgets_correct).');
-  const reversalId = nextEntryId(st.events);
-  const e = ev('budget.entry-reversed', reversalId, role, st.now, { reverses: en.id, amount: en.amount, currency: st.b.settings.currency, reason: 'Other', undo: true });
-  const check = deriveBudgets([...st.events, e]);
-  if (check.problems !== st.b.problems || check.entries.get(en.id)?.reversedBy !== reversalId) throw conflict('The shared budget record would not take this reversal. Nothing was saved; ask the finance officer.');
-  return { events: [e], out: { reversalId, entryId: en.id, lineId: en.lineId, amount: en.amount },
-    audit: ['finance.entry-undone', reversalId, { reverses: en.id, lineId: en.lineId, amount: en.amount, kind: en.kind }] };
+  // Spend that paid an order (a "paid" release of the same line, saved as this role after the spend and
+  // within the window): the release goes back with it, or the order would drop out of committed as well.
+  const ids = input.releaseIds ?? [];
+  if (new Set(ids).size !== ids.length) throw new CommandError('invalid-input', 'releaseIds: give each release once.');
+  if (ids.length && en.kind !== 'actual') throw conflict('releaseIds go with spend that paid an order, not with an order.');
+  const soon = (x) => Date.parse(st.now) - Date.parse(x.at) <= UNDO_MINUTES * 60e3;
+  const paidBy = (r) => r.kind === 'release' && !r.reversedBy && r.lineId === en.lineId && r.byRole === role && r.reason === PAID_REASON && r.seq > en.seq && soon(r);
+  const rels = ids.map((id) => {
+    const r = st.b.entries.get(id);
+    if (!r) throw new CommandError('not-found', 'No release with that id. The release id is the entryId that marking an order paid answered with.');
+    if (r.kind !== 'release') throw conflict('releaseIds takes releases only (an order marked paid).');
+    if (r.byRole !== role) throw new CommandError('forbidden', 'Undo takes back only a release recorded as your own role. The finance officer puts other entries right (ospeli_budgets_correct).');
+    if (r.reversedBy) throw conflict('This release was already taken back. Nothing more was changed.', { reversedBy: r.reversedBy });
+    if (!soon(r)) throw conflict(`Undo is for ${UNDO_MINUTES} minutes after saving. Ask the finance officer to put the entry right (ospeli_budgets_correct).`);
+    if (!paidBy(r)) throw conflict('This release was not made for this spend: it must mark an order on the same line paid, after the spend. Nothing was saved.');
+    return r;
+  });
+  const left = en.kind === 'actual' ? [...st.b.entries.values()].filter((r) => paidBy(r) && !ids.includes(r.id)).map((r) => r.id) : [];
+  if (left.length) throw conflict(`This spend paid an order (${left.join(', ')}). Undo it with the release (releaseIds), so the order counts as committed again. Nothing was saved.`, { releaseIds: left });
+  const cur = st.b.settings.currency;
+  let next = Number(nextEntryId(st.events).slice(3));
+  const newId = () => `be-${String(next++).padStart(5, '0')}`;
+  const events = rels.map((r) => ev('budget.entry-reversed', newId(), role, st.now, { reverses: r.id, amount: r.amount, currency: cur, reason: 'Other', undo: true }));
+  const reversalId = newId();
+  events.push(ev('budget.entry-reversed', reversalId, role, st.now, { reverses: en.id, amount: en.amount, currency: cur, reason: 'Other', undo: true }));
+  const check = deriveBudgets([...st.events, ...events]);
+  if (check.problems !== st.b.problems || events.some((x) => check.entries.get(x.data.reverses)?.reversedBy !== x.subject)) throw conflict('The shared budget record would not take this reversal. Nothing was saved; ask the finance officer.');
+  return { events, out: { reversalId, entryId: en.id, lineId: en.lineId, amount: en.amount, releasesUndone: rels.map((r) => r.id) },
+    audit: ['finance.entry-undone', reversalId, { reverses: en.id, lineId: en.lineId, amount: en.amount, kind: en.kind, releasesUndone: rels.map((r) => r.id) }] };
 }
+const PAID_REASON = RELEASE_REASONS[0]; // 'Spent: the actual is recorded'
 function writeCommand({ name, summary, roles, people = false, required, properties, out = {}, target, wardOf, decide, example }) {
   return {
     name, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}),
@@ -273,10 +297,11 @@ export const COMMANDS = [
   }),
   writeCommand({
     name: 'ospeli_finance_undo', roles: [HOLDER], people: true,
-    summary: `Undo spend or an order the budget holder saved by mistake: a reversing entry takes its amount back out, so every figure is as it was, and the entry stays in the record. Only an entry recorded as the budget holder, within ${UNDO_MINUTES} minutes of saving it (example setting, not a standard), once; an order with a release is not undone here. Later, the finance officer puts it right with ospeli_budgets_correct. People only.`,
+    summary: `Undo spend or an order the budget holder saved by mistake: a reversing entry takes its amount back out, so every figure is as it was, and the entry stays in the record. Only an entry recorded as the budget holder, within ${UNDO_MINUTES} minutes of saving it (example setting, not a standard), once; an order with a release is not undone here. Spend that paid an order is undone with that release (releaseIds), so the order counts as committed again. Later, the finance officer puts it right with ospeli_budgets_correct. People only.`,
     required: ['entryId'],
-    properties: { entryId: ENTRY_ID },
-    out: { reversalId: { type: 'string' }, entryId: { type: 'string' }, lineId: { type: 'string' }, amount: { type: 'integer' } },
+    properties: { entryId: ENTRY_ID,
+      releaseIds: { type: 'array', maxItems: 5, items: ENTRY_ID, description: 'Only for spend that paid an order: the release (the entryId that marking the order paid answered with) to take back with the spend, so the order counts as committed again. Leave out otherwise.' } },
+    out: { reversalId: { type: 'string' }, entryId: { type: 'string' }, lineId: { type: 'string' }, amount: { type: 'integer' }, releasesUndone: { type: 'array', description: 'The releases taken back with the spend: those orders are open again.' } },
     target: (input) => ({ id: input.entryId, word: 'entry' }),
     decide: decideUndo,
     example: { input: { entryId: 'be-99999' }, needs: 'An entry the budget holder saved in the last few minutes: record spend with ospeli_budgets_actual_record as the budget holder and use the entryIds it answers with.' },

@@ -108,6 +108,7 @@ function budgetScreen(ctx) {
   const mayOn = (line, verb) => !line.pay && !line.closed && (finance || ui.cc !== SITE) && !!cats?.categories.find((c) => c.id === line.category)?.roles[verb].includes(ctx.role);
   const mayRelease = can(ctx.role, 'ospeli_budgets_commitment_release');
   const m = (minor) => `${commas(whole(minor))} ${data.unitWord}`;
+  const PAID = 'Spent: the actual is recorded';
 
   function recordBox(line, verb) {
     const cmd = verb === 'spend' ? 'ospeli_budgets_actual_record' : 'ospeli_budgets_commitment_record';
@@ -128,7 +129,7 @@ function budgetScreen(ctx) {
         act(cmd, body, words, { done: (out) => {
           drafts.delete(key); openPanels.delete(key);
           const entryId = out?.entryIds?.[0] ?? out?.entryId ?? null;
-          lastSaved = out?.status === 'done' && entryId && can(ctx.role, 'ospeli_finance_undo') ? { entryId, lineId: line.lineId, words } : null;
+          lastSaved = out?.status === 'done' && entryId && can(ctx.role, 'ospeli_finance_undo') ? { entryId, lineId: line.lineId, words, verb, releaseIds: [] } : null;
           paidAsk = verb === 'spend' && out?.status === 'done' ? { lineId: line.lineId, amount: v * 100, entryId } : null;
         } });
       } }, ok ? `Save ${commas(n)} ${data.unitWord}` : 'Type an amount first');
@@ -153,11 +154,18 @@ function budgetScreen(ctx) {
     const s = lastSaved;
     return h('div', { class: 'fn-undo', 'data-test': 'undo-box', role: 'status' }, h('p', {}, `Saved: ${s.words}.`),
       h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_finance_undo', 'data-test': 'undo', disabled: offline(),
-        onclick: (e) => { e.currentTarget.disabled = true; lastSaved = null; if (paidAsk?.entryId === s.entryId) paidAsk = null; act('ospeli_finance_undo', { entryId: s.entryId }, `${s.words} taken back`); } }, 'Undo'));
+        onclick: (e) => { e.currentTarget.disabled = true; lastSaved = null; if (paidAsk?.entryId === s.entryId) paidAsk = null; act('ospeli_finance_undo', { entryId: s.entryId, ...(s.releaseIds.length ? { releaseIds: s.releaseIds } : {}) }, `${s.words}${s.releaseIds.length ? ' and the order marked paid' : ''} taken back`); } }, 'Undo'));
   }
   const orderWords = (o) => `Order of ${m(o.open)}${o.open !== o.amount ? ` (of ${m(o.amount)})` : ''}, ${o.month === data.period.month ? 'this month' : `month ${o.month} of the year`}`;
-  const release = (o, amount, reason, label) => h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_budgets_commitment_release', 'data-order': o.entryId, disabled: offline(),
-    onclick: (e) => { e.currentTarget.disabled = true; paidAsk = null; act('ospeli_budgets_commitment_release', { commitmentId: o.entryId, amount, reason }, `${orderWords(o).toLowerCase()}: ${reason.toLowerCase()}`); } }, label);
+  // Marking an order paid just after saving spend on the same line ties the two together: Undo of that
+  // spend takes the release back with it, so the order counts as committed again (#297, lane C run 6).
+  const release = (o, lineId, amount, reason, label) => h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_budgets_commitment_release', 'data-order': o.entryId, disabled: offline(),
+    onclick: (e) => {
+      e.currentTarget.disabled = true; paidAsk = null;
+      const spent = reason === PAID && lastSaved?.verb === 'spend' && lastSaved.lineId === lineId ? lastSaved : null;
+      act('ospeli_budgets_commitment_release', { commitmentId: o.entryId, amount, reason }, `${orderWords(o).toLowerCase()}: ${reason.toLowerCase()}`,
+        { done: (out) => { if (spent && lastSaved === spent && out?.status === 'done' && out.entryId) spent.releaseIds.push(out.entryId); } });
+    } }, label);
   // Just recorded spend on a line with orders not yet paid: did it pay one? Until an order is marked
   // paid it still counts as committed, so the purchase would be counted twice.
   function paidBox(line) {
@@ -165,14 +173,14 @@ function budgetScreen(ctx) {
     const amt = paidAsk.amount;
     return h('div', { class: 'fn-paid', 'data-test': 'paid-ask' },
       h('p', {}, h('b', {}, 'Did this spend pay for an order? '), 'An order counts as committed until it is marked paid, so the money would be counted twice.'),
-      h('div', { class: 'fn-choices' }, line.openOrders.slice(0, 3).map((o) => release(o, Math.min(o.open, amt), 'Spent: the actual is recorded', `${orderWords(o)}: paid`)),
+      h('div', { class: 'fn-choices' }, line.openOrders.slice(0, 3).map((o) => release(o, line.lineId, Math.min(o.open, amt), PAID, `${orderWords(o)}: paid`)),
         h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-test': 'paid-no', onclick: () => { paidAsk = null; draw(); } }, 'No, not for an order')));
   }
   function ordersBox(line) {
     if (!mayRelease || !line.openOrders?.length || line.closed) return null;
     return detailsBox(`Orders not yet paid (${line.openOrders.length})`, 'orders', `orders:${line.lineId}`,
       h('ul', { class: 'fn-orders' }, line.openOrders.map((o) => h('li', { 'data-order': o.entryId }, h('p', {}, orderWords(o)),
-        h('div', { class: 'fn-choices' }, release(o, o.open, 'Spent: the actual is recorded', 'Paid: invoice recorded'), release(o, o.open, 'Cancelled', 'Cancelled'))))));
+        h('div', { class: 'fn-choices' }, release(o, line.lineId, o.open, PAID, 'Paid: invoice recorded'), release(o, line.lineId, o.open, 'Cancelled', 'Cancelled'))))));
   }
   function lineCard(line) {
     const f = line.month;

@@ -36141,7 +36141,7 @@
     },
     {
       "name": "ospeli_finance_undo",
-      "summary": "Undo spend or an order the budget holder saved by mistake: a reversing entry takes its amount back out, so every figure is as it was, and the entry stays in the record. Only an entry recorded as the budget holder, within 15 minutes of saving it (example setting, not a standard), once; an order with a release is not undone here. Later, the finance officer puts it right with ospeli_budgets_correct. People only.",
+      "summary": "Undo spend or an order the budget holder saved by mistake: a reversing entry takes its amount back out, so every figure is as it was, and the entry stays in the record. Only an entry recorded as the budget holder, within 15 minutes of saving it (example setting, not a standard), once; an order with a release is not undone here. Spend that paid an order is undone with that release (releaseIds), so the order counts as committed again. Later, the finance officer puts it right with ospeli_budgets_correct. People only.",
       "kind": "write",
       "roles": [
         "budget-holder"
@@ -36161,6 +36161,17 @@
             "pattern": "^be-[0-9]{5,}$",
             "maxLength": 20,
             "description": "The entry id a save answered with (entryIds or entryId), for example be-00042."
+          },
+          "releaseIds": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "pattern": "^be-[0-9]{5,}$",
+              "maxLength": 20,
+              "description": "The entry id a save answered with (entryIds or entryId), for example be-00042."
+            },
+            "description": "Only for spend that paid an order: the release (the entryId that marking the order paid answered with) to take back with the spend, so the order counts as committed again. Leave out otherwise."
           }
         }
       },
@@ -36199,6 +36210,10 @@
           },
           "amount": {
             "type": "integer"
+          },
+          "releasesUndone": {
+            "type": "array",
+            "description": "The releases taken back with the spend: those orders are open again."
           }
         }
       },
