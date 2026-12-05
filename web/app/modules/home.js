@@ -3,7 +3,7 @@
 // Every number here is read from what the modules already store on this device, through their
 // read commands; a stage with no honest count shows "–" and says "not counted yet".
 import { h, setKids } from './ui.js';
-import { shortcutsFor, moduleById, ROLE_MODULES } from './registry.js';
+import { shortcutsFor, moduleById, ROLE_MODULES, NOT_AT_EXAMPLE } from './registry.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
 import { currentHour } from '../core/example-site.js';
@@ -373,7 +373,8 @@ const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', mi
 const asOfWords = (iso) => (iso ? `As of ${hhmm(iso)}` : 'Time not known');
 const unitWord = (s, n) => (s.unit ? (n === 1 ? s.unit : `${s.unit}s`) : '');
 
-function flowStrip(dept, flow) {
+// notHere: the pages the loaded example does not use (registry.js NOT_AT_EXAMPLE); a stage's page list leaves them out.
+function flowStrip(dept, flow, notHere = {}) {
   const pick = h('div', { class: 'flow-pick', 'data-test': 'flow-pick', hidden: true });
   const shown = dept.stages.filter((s) => !s.planned);
   const line = flowHeadline(dept, flow);
@@ -382,13 +383,15 @@ function flowStrip(dept, flow) {
   // wait in the headline, and the bar leads into the tile, as it does between two tiles on Wards.
   const led = one && !!flow.wait && flow.wait.between[1] === shown[0].id;
   const tiles = [];
-  shown.forEach((s, i) => {
+  shown.forEach((s0, i) => {
+    const kept = s0.pages.filter((p) => !notHere[p]);
+    const s = kept.length < s0.pages.length ? { ...s0, pages: kept } : s0;
     const c = flow.counts[s.id];
     if (i > 0 || led) {
       const w = flow.wait && flow.wait.between[1] === s.id ? flow.wait : null;
       tiles.push(h('span', { class: `flow-conn${w ? ' is-wait' : ''}`, 'aria-hidden': 'true', 'data-test': w ? 'flow-wait-bar' : null }, w ? '›' : ''));
     }
-    const opens = s.pages.length === 1 ? `Opens ${pageName(s.pages[0])}` : `Pages: ${s.pages.map(pageName).join(', ')}`;
+    const opens = !s.pages.length ? 'This example does not use a page for it' : s.pages.length === 1 ? `Opens ${pageName(s.pages[0])}` : `Pages: ${s.pages.map(pageName).join(', ')}`;
     // The tile's name is its own text (no aria-label, so what is read is what is seen): the stage,
     // the number with its unit, then in hidden words what the number counts and where the tile goes.
     // Night 5 item 1: what the number counts is on the tile in words ("requests ready to collect").
@@ -404,7 +407,7 @@ function flowStrip(dept, flow) {
       h('span', { class: 'sr-only' }, `${c && c.words && c.words !== (s.tile ? s.tile.toLowerCase() : c.show) ? ` (${c.words})` : ''}. ${opens}.`),
     ];
     const cls = `flow-tile${c ? '' : ' is-none'}${s.apart ? ' is-apart' : ''}`;
-    tiles.push(s.pages.length === 1
+    tiles.push(!s.pages.length ? h('div', { class: cls, 'data-stage': s.id }, body) : s.pages.length === 1
       ? h('a', { class: cls, href: `#/${s.pages[0]}`, 'data-stage': s.id }, body)
       : h('button', { type: 'button', class: cls, 'data-stage': s.id, 'aria-expanded': 'false', 'aria-controls': 'flow-pick',
         onclick: (e) => {
@@ -475,12 +478,16 @@ export async function render(el, ctx) {
   const dept = departmentById(ctx.department);
   // The department's pages first, then the role's own; each page once, built pages only.
   const builtPages = (ids) => ids.map(moduleById).filter((m) => m && m.load);
-  const mine = dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role);
+  // An example of another kind (Example Polyclinic): pages it does not use, and device counts of what
+  // it does not have, are left out (Critic review of #271, problem 3).
+  const gen = await Promise.resolve(ctx.core.getMeta?.('generator', null)).catch(() => null);
+  const notHere = (gen?.example && NOT_AT_EXAMPLE[gen.example]) || {};
+  const mine = (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);
   // KPIs this role owns first, then the rest.
   const kpiIds = [...KPIS.filter((k) => k.owner === ctx.role), ...KPIS.filter((k) => k.owner !== ctx.role)].map((k) => k.id);
   const synthetic = (await ctx.core.getMeta('synthetic', null)) === true;
   // "On this device" counts what the department has (#166: Imaging counts its scanners, not wards).
-  const counted = deviceCounts(dept);
+  const counted = deviceCounts(dept).filter((c) => !(notHere.beds && (c.type === 'ward' || c.type === 'bed')));
   // Before the event log is in, nothing here reads it: what needs it says it is still counting and
   // is drawn again, from the whole log, as soon as it is in (Core.beginHistory).
   const counting = !ctx.core.historyComplete;
@@ -535,7 +542,7 @@ export async function render(el, ctx) {
       : h('p', { class: 'meta', 'data-test': 'needs-none' }, 'Nothing needs you right now. Proposals, work orders, equipment and journeys for your department show here.'));
     showAge();
   };
-  const drawStrip = async () => { if (dept) setKids(stripBox, ctx.core.historyComplete ? flowStrip(dept, await flowCounts(ctx.run, dept)) : countingStrip(dept)); };
+  const drawStrip = async () => { if (dept) setKids(stripBox, ctx.core.historyComplete ? flowStrip(dept, await flowCounts(ctx.run, dept), notHere) : countingStrip(dept)); };
 
   // Age, in words (#183 item 2): each "As of" says how old it is once it is past STALE_MINUTES,
   // and the strip says so plainly, with one tap to read the numbers again. A device that works
