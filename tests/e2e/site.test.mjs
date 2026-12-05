@@ -291,10 +291,11 @@ for (const width of [360, 390]) {
     assert.doesNotMatch(before.text, /swipe/i);
     // Six Built (three newer ones since 17 and 18 Nov, issue #118), six Preview. On a phone the first
     // three are rows; the newer three open from the one closed list, tagged Built, to keep the page short.
-    assert.equal(before.labels.filter((l) => l === 'Built').length, 11);
+    // Thirteen since 4 Dec (was eleven): maternity (cad6e7b) and critical care (a80af84) merged that day.
+    assert.equal(before.labels.filter((l) => l === 'Built').length, 13);
     assert.equal(before.labels.filter((l) => l === 'Preview').length, 4);
     assert.deepEqual(before.built.map((b) => b.name), ['Bed board', 'Medical equipment and maintenance', 'Process mapping']);
-    assert.deepEqual(before.builtInList, ['app/#/support', 'app/#/stores', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/feedback', 'app/#/facilities']);
+    assert.deepEqual(before.builtInList, ['app/#/support', 'app/#/stores', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/feedback', 'app/#/facilities']);
     for (const b of before.built) {
       assert.ok(b.width >= width - 48 && b.left >= 0 && b.right <= width, `${b.name}: a full-width row on screen (${Math.round(b.width)}px)`);
       assert.ok(b.linkShown && b.linkH >= 44, `${b.name}: link is ${Math.round(b.linkH)}px tall`);
