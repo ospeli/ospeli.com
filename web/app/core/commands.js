@@ -557,7 +557,7 @@ const PROPOSAL = {
   properties: {
     id: ID, command: { type: 'string' }, input: { type: 'object' }, agent: { type: 'string' }, role: ID, at: TIME,
     status: { type: 'string', enum: ['pending', 'accepting', 'accepted', 'declined', 'expired'] },
-    wardId: { type: ['string', 'null'] }, seenState: { type: ['string', 'null'] }, seenSeq: { type: ['integer', 'null'], description: 'For a stock count: the newest stock event when the agent proposed it. On accept, a count of stock that moved since is refused as out of date.' },
+    wardId: { type: ['string', 'null'] }, placeId: { type: ['string', 'null'], description: 'Where the proposal belongs when its command names its own place (a clinic session\'s department, or the piece of equipment it is held on). wardId is then that place only if it is a ward, otherwise null.' }, seenState: { type: ['string', 'null'] }, seenSeq: { type: ['integer', 'null'], description: 'For a stock count: the newest stock event when the agent proposed it. On accept, a count of stock that moved since is refused as out of date.' },
     why: { type: 'string', description: 'The agent\'s reason for proposing it, as it sent it in "reason" (#81). Missing when the agent sent none, and on proposals queued before reasons were kept: the card then says "No reason given".' },
     source: { type: 'object', description: 'What produced the proposal, as the agent said: { kind: rule | model | script | person-forwarded, ruleId?, model?, version?, agentName? }. Missing when not sent.' },
     decidedAt: TIME, decidedByRole: ID, reason: { type: ['string', 'null'], description: 'The person\'s reason for declining, or why the proposal expired. The agent\'s own reason is in why.' }, events: { type: 'array', items: { type: 'integer' } },
@@ -2501,6 +2501,14 @@ async function runChecked(core, name, input, actor, opts = {}) {
   }
   const extra = cmd.snapshot ? await cmd.snapshot(core, input) : {};
   const request = opts.request?.tag ? { request: { tag: String(opts.request.tag), bodyHash: String(opts.request.bodyHash || '') } } : {};
-  const proposal = await core.propose(who, name, input, { wardId: ward, ...extra, ...calledAs, ...request }, { reason: why.why, source: why.source, notAName: opts.reasonNotAName === true });
+  // A command that knows its own place (a clinic session, #194) records that place, and a ward only
+  // when the place is one; otherwise the first ward the gate named, as before.
+  let where = { wardId: ward };
+  if (cmd.placeOf) {
+    let place = null;
+    try { place = await cmd.placeOf(core, input); } catch { place = null; }
+    where = { wardId: place && (await core.getEntity(place))?.type === 'ward' ? place : null, placeId: place ?? null };
+  }
+  const proposal = await core.propose(who, name, input, { ...where, ...extra, ...calledAs, ...request }, { reason: why.why, source: why.source, notAName: opts.reasonNotAName === true });
   return { status: 'proposed', ...ids, proposal };
 }

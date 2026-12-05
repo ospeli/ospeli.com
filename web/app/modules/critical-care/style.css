@@ -22,7 +22,7 @@
 .mod-critical-care .cc-row-head, .mod-critical-care .cc-bed-head { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .mod-critical-care .cc-state { color: var(--ink-soft); font-weight: 700; }
 .mod-critical-care .cc-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.mod-critical-care .cc-staffed.cc-yes { background: var(--sea); border-color: var(--sea); color: #fff; }
+.mod-critical-care .cc-staffed.cc-yes { background: var(--sea-ink); border-color: var(--sea-ink); color: #fff; }
 .mod-critical-care .cc-staffed.cc-no { background: var(--mango-tint); border-color: var(--mango); color: var(--navy); }
 .mod-critical-care .cc-closed { background: var(--sand); }
 .mod-critical-care .cc-warn { border-left: 4px solid var(--mango); }
