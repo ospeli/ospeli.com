@@ -1,0 +1,62 @@
+/* Health records and information. Every rule starts with .mod-records. Shell colours only (brand kit v3.1).
+   Phone first for the records clerk: text 15 px or more, every control at least 44 px tall. */
+.mod-records.rec { font-size: 1rem; }
+.mod-records .meta, .mod-records .chip-btn, .mod-records .pill { font-size: .9375rem; }
+.mod-records .page-head { margin-bottom: 8px; }
+.mod-records .section h2, .mod-records .card h2 { font-size: 1.2rem; margin: 0 0 6px; }
+.mod-records .rec-h3 { font-size: 1.05rem; margin: 12px 0 4px; }
+.mod-records .btn, .mod-records .chip-btn, .mod-records summary { min-height: 44px; }
+.mod-records .btn { font-size: 1rem; }
+/* A button that cannot be used yet says so by its look, not only its words (a brief pause after a save keeps its own look). */
+.mod-records .btn:disabled:not([data-settling]) { background: var(--sand); color: var(--ink-soft); border: 1.5px dashed var(--line-strong); cursor: not-allowed; opacity: 1; }
+.mod-records .chip-btn { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--navy); font-weight: 700; font-family: var(--font); cursor: pointer; }
+.mod-records .chip-btn.picked { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-records .rec-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.mod-records .rec-label { font-weight: 800; margin: 8px 0 4px; display: block; }
+.mod-records .rec-form { display: grid; gap: 6px; margin-top: 8px; min-width: 0; }
+.mod-records .rec-find { padding: 12px; margin: 0 0 10px; }
+.mod-records .rec-find-row { display: flex; gap: 8px; align-items: stretch; }
+.mod-records .rec-prefix { display: inline-flex; align-items: center; font-weight: 800; font-size: 1.3rem; padding: 0 2px; }
+.mod-records .rec-input { flex: 1 1 auto; min-width: 0; min-height: 48px; font-size: 1.3rem; font-weight: 700; font-family: var(--font); padding: 6px 12px;
+  border: 1.5px solid var(--line-strong); border-radius: var(--radius); color: var(--navy); background: var(--surface); }
+.mod-records .rec-input:focus { outline: 3px solid var(--sea); outline-offset: 1px; }
+.mod-records .rec-warn { color: var(--danger); font-weight: 800; margin: 6px 0 0; }
+.mod-records .rec-folder { padding: 12px; margin: 0 0 12px; min-width: 0; overflow-wrap: anywhere; border-left: 6px solid var(--sea); scroll-margin-top: 80px; }
+.mod-records .rec-folder.rec-to-file { border-left-color: var(--mango); }
+.mod-records .rec-folder.rec-missing { border-left-color: var(--coral); }
+.mod-records .rec-pill { background: var(--wash); color: var(--navy); vertical-align: middle; }
+.mod-records .rec-missing .rec-pill, .mod-records .rec-folder.rec-missing .rec-pill { background: var(--coral); color: #fff; }
+.mod-records .rec-now { font-weight: 800; margin: 0 0 8px; }
+.mod-records .rec-said { background: var(--wash); border-radius: 8px; padding: 6px 10px; font-weight: 700; margin: 0 0 8px; }
+.mod-records .rec-check { background: var(--mango-tint); border-radius: 8px; padding: 4px 12px 8px; margin: 0 0 8px; }
+.mod-records .rec-check ol { margin: 0; padding-left: 22px; font-weight: 700; }
+.mod-records .rec-asked { list-style: none; margin: 0 0 8px; padding: 0; font-weight: 700; color: var(--sea-ink); }
+.mod-records .rec-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.mod-records .rec-acts .btn { flex: 1 1 160px; }
+.mod-records .rec-moves { margin: 0 0 8px; padding-left: 22px; }
+.mod-records .rec-moves li { margin: 2px 0; }
+.mod-records .rec-missing { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--line); }
+.mod-records .rec-missing .meta { margin: 0 0 4px; }
+.mod-records .rec-cannot { color: var(--danger); border-color: var(--danger); }
+.mod-records .rec-rows, .mod-records .rec-stats { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-records .rec-row { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+.mod-records .rec-row-head { margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-records .rec-row .meta { margin: 0; }
+.mod-records .rec-over { border-left: 4px solid var(--mango); }
+.mod-records .rec-over-pill { background: var(--mango-tint); color: var(--navy); border: 1px solid var(--mango); }
+.mod-records .rec-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 12px; }
+.mod-records .rec-stat { padding: 10px 12px; min-width: 0; overflow-wrap: anywhere; }
+.mod-records .rec-stat p { margin: 0; }
+.mod-records .rec-stat-num { font-size: 1.8rem; font-weight: 800; line-height: 1.1; }
+.mod-records .rec-stat-name { font-weight: 800; }
+.mod-records .rec-stat-warn { border-left: 4px solid var(--coral); }
+.mod-records .rec-kpi { padding: 12px; }
+.mod-records .rec-kpi-value { font-size: 1.6rem; font-weight: 800; margin: 2px 0; }
+.mod-records .rec-more summary { display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--sea-ink); }
+.mod-records .rec-sugg { border-left: 4px solid var(--mango); padding-left: 10px; margin: 8px 0; }
+.mod-records .rec-sugg ul { margin: 0; padding-left: 20px; }
+.mod-records .rec-later, .mod-records .rec-note { max-width: 760px; margin-top: 16px; }
+.mod-records .rec-ask { padding: 12px; }
+@media (max-width: 720px) {
+  .mod-records .rec-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

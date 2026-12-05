@@ -60,7 +60,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -314,7 +316,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -458,7 +462,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1684,7 +1690,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1782,7 +1790,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1992,7 +2002,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2171,7 +2183,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2299,7 +2313,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": false,
@@ -2560,7 +2576,9 @@
               "midwife-in-charge",
               "neonatal-nic",
               "cc-nic",
-              "cc-manager"
+              "cc-manager",
+              "records-clerk",
+              "records-manager"
             ],
             "description": "The one role this agent works for. It is refused if it claims another."
           },
@@ -2750,7 +2768,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -2829,7 +2849,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3039,7 +3061,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3244,7 +3268,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3454,7 +3480,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3620,7 +3648,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4218,7 +4248,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4722,7 +4754,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4881,7 +4915,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -5693,7 +5729,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6172,7 +6210,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6319,7 +6359,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6434,7 +6476,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6597,7 +6641,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6766,7 +6812,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6900,7 +6948,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7024,7 +7074,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7139,7 +7191,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7254,7 +7308,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7361,7 +7417,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7475,7 +7533,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7558,7 +7618,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -7720,7 +7782,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8347,7 +8411,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8946,7 +9012,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -9545,7 +9613,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10144,7 +10214,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10763,7 +10835,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11362,7 +11436,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11967,7 +12043,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -12638,7 +12716,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13267,7 +13347,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13866,7 +13948,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -14475,7 +14559,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15088,7 +15174,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15687,7 +15775,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -16297,7 +16387,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -16467,7 +16559,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17402,7 +17496,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17532,7 +17628,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17688,7 +17786,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17817,7 +17917,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19434,7 +19536,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19648,7 +19752,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19960,7 +20066,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21552,7 +21660,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21750,7 +21860,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -22050,7 +22162,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24373,7 +24487,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24497,7 +24613,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24768,7 +24886,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25067,7 +25187,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25399,7 +25521,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25682,7 +25806,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26116,7 +26242,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26502,7 +26630,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -27273,7 +27403,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -28601,7 +28733,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29003,7 +29137,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29469,7 +29605,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29781,7 +29919,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -30936,7 +31076,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31180,7 +31322,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31548,7 +31692,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31787,7 +31933,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32032,7 +32180,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32863,7 +33013,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -33402,7 +33554,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -33532,7 +33686,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -34317,6 +34473,754 @@
           },
           "proposal": {
             "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "on": false
+        }
+      }
+    },
+    {
+      "name": "ospeli_records_folder_find",
+      "summary": "Where one paper folder is: its last place and since when, its last three moves, requests waiting for it and, when it cannot be found, the last three places to check. For the records clerk on the phone. An agent gets counts only (number of moves and of requests waiting), never one folder's moves. Read-only.",
+      "kind": "read",
+      "roles": [
+        "records-clerk",
+        "records-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "pattern": "^fo-[0-9]{5}$",
+            "maxLength": 8,
+            "description": "A folder code, for example fo-00012 (shown \"Folder F12\"). Ospeli makes these codes; never a hospital record number."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "short",
+              "detailed"
+            ],
+            "description": "short: counts only: number of moves and of requests waiting (always so for an agent). detailed (default): last place, last three moves, requests waiting and Undo."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "folder",
+          "label",
+          "format"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "folder": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "moveCount": {
+            "type": "integer"
+          },
+          "waitingCount": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "stateWord": {
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "placeName": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "sinceMinutes": {
+            "type": "integer"
+          },
+          "moves": {
+            "type": "array"
+          },
+          "requests": {
+            "type": "array"
+          },
+          "checkPlaces": {
+            "type": "array"
+          },
+          "undo": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "folder": "fo-00001"
+        }
+      }
+    },
+    {
+      "name": "ospeli_records_requests",
+      "summary": "Requests for paper folders still waiting, oldest first, with how long each has waited, where it is needed and by when, and whether the folder is on the shelf, out or cannot be found. Also the places a folder can be asked for at. For the records clerk's pull and for the clinic or ward that asked. Read-only.",
+      "kind": "read",
+      "roles": [
+        "records-clerk",
+        "records-manager",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "unit-clerk",
+        "ward-nurse"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "At most this many requests. Default 50, 200 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "libraryReady",
+          "requests",
+          "total",
+          "truncated",
+          "places"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "libraryReady": {
+            "type": "boolean"
+          },
+          "requests": {
+            "type": "array"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          },
+          "places": {
+            "type": "array"
+          },
+          "picks": {
+            "type": "object"
+          },
+          "offsetMinutes": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "limit": 10
+        }
+      }
+    },
+    {
+      "name": "ospeli_records_overview",
+      "summary": "The records manager's first screen: four counts with their definitions and the oldest of each (requests waiting, folders out longest, filing backlog, folders missing), Record retrieval time for the period (median, 90th percentile and how many, with requests still waiting beside it), and the guide's suggestions with their reasons. Counts of folders and requests, never of people. Read-only.",
+      "kind": "read",
+      "roles": [
+        "records-clerk",
+        "records-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "The period for Record retrieval time: this many days up to now. Default 30."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "libraryReady",
+          "counts",
+          "kpis",
+          "guide"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "libraryReady": {
+            "type": "boolean"
+          },
+          "counts": {
+            "type": "array"
+          },
+          "longestOut": {
+            "type": "array"
+          },
+          "kpis": {
+            "type": "array"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "guide": {
+            "type": "object"
+          },
+          "comingLater": {
+            "type": "string"
+          },
+          "notPlanned": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "days": 7
+        }
+      }
+    },
+    {
+      "name": "ospeli_records_request",
+      "summary": "Ask for a paper folder to be brought to a clinic, department or ward, by a time or as soon as possible. The request's clock runs from now until the records clerk sends the folder to that place. Asking for the same folder for the same place twice within two minutes saves once.",
+      "kind": "write",
+      "roles": [
+        "records-clerk",
+        "records-manager",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "unit-clerk",
+        "ward-nurse"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "to"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "pattern": "^fo-[0-9]{5}$",
+            "maxLength": 8,
+            "description": "A folder code, for example fo-00012 (shown \"Folder F12\"). Ospeli makes these codes; never a hospital record number."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "A place id: a department or a ward of this site, for example dept-outpatients or ward-a1. ospeli_records_requests lists them under \"places\"."
+          },
+          "neededBy": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "When it is needed by, within the next 14 days. Leave out for \"as soon as possible\"."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          },
+          "already": {
+            "type": "boolean",
+            "description": "True when the same step was saved in the last two minutes (a double tap): nothing new was written."
+          },
+          "request": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "folder": "fo-00001",
+          "to": "dept-outpatients"
+        }
+      }
+    },
+    {
+      "name": "ospeli_records_request_cancel",
+      "summary": "Cancel a request for a folder that is still waiting, with a reason picked from the list. A cancelled request is left out of Record retrieval time. The folder does not move.",
+      "kind": "write",
+      "roles": [
+        "records-clerk",
+        "records-manager",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "unit-clerk",
+        "ward-nurse"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request",
+          "reason"
+        ],
+        "properties": {
+          "request": {
+            "type": "string",
+            "pattern": "^rq-[0-9]{5}$",
+            "maxLength": 8,
+            "description": "A request code, for example rq-00003. ospeli_records_requests lists the requests waiting."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "not-needed",
+              "asked-twice",
+              "wrong-folder",
+              "other"
+            ],
+            "description": "Why: not-needed (No longer needed), asked-twice (Asked for twice), wrong-folder (Wrong folder asked for), other (Other)."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          },
+          "already": {
+            "type": "boolean",
+            "description": "True when the same step was saved in the last two minutes (a double tap): nothing new was written."
+          },
+          "request": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "request": "rq-00001",
+          "reason": "not-needed"
+        },
+        "needs": "A request still waiting. ospeli_records_requests lists them; ospeli_records_request makes one."
+      }
+    },
+    {
+      "name": "ospeli_records_folder_move",
+      "summary": "Record that a person moved a paper folder: \"sent\" to a clinic, department or ward (which delivers any request for it there and stops its clock), \"back\" in the library to file, or \"filed\" on the shelf. Where it came from is taken from the record. The same move again within two minutes saves once. People only: a person who handled the folder records this. Undo within 10 minutes with ospeli_records_undo.",
+      "kind": "write",
+      "roles": [
+        "records-clerk",
+        "records-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "step"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "pattern": "^fo-[0-9]{5}$",
+            "maxLength": 8,
+            "description": "A folder code, for example fo-00012 (shown \"Folder F12\"). Ospeli makes these codes; never a hospital record number."
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "back",
+              "filed"
+            ],
+            "description": "The move: sent (Sent to), back (Back in library: to file), filed (Filed on shelf)."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "With step \"sent\" only: the department or ward it was sent to."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          },
+          "already": {
+            "type": "boolean",
+            "description": "True when the same step was saved in the last two minutes (a double tap): nothing new was written."
+          },
+          "request": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "folder": "fo-00001",
+          "step": "sent",
+          "to": "dept-outpatients"
+        }
+      }
+    },
+    {
+      "name": "ospeli_records_folder_missing",
+      "summary": "Record that a paper folder cannot be found (missing true), or that it was found and where (missing false, with to: the library or a department or ward). \"Cannot find\" keeps the last three places it was recorded, to check. People only: a person who looked records this. Undo within 10 minutes with ospeli_records_undo.",
+      "kind": "write",
+      "roles": [
+        "records-clerk",
+        "records-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "missing"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "pattern": "^fo-[0-9]{5}$",
+            "maxLength": 8,
+            "description": "A folder code, for example fo-00012 (shown \"Folder F12\"). Ospeli makes these codes; never a hospital record number."
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "true: cannot find it. false: found."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "With missing false only: where it was found: dept-records (the library) or a department or ward."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          },
+          "already": {
+            "type": "boolean",
+            "description": "True when the same step was saved in the last two minutes (a double tap): nothing new was written."
+          },
+          "request": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "folder": "fo-00001",
+          "missing": true
+        }
+      }
+    },
+    {
+      "name": "ospeli_records_undo",
+      "summary": "Undo a folder's last move (sent, back, filed, cannot find or found) saved by your role in the last 10 minutes. Nothing is erased: the move and the undo both stay in the record; a request the move delivered is waiting again. People only.",
+      "kind": "write",
+      "roles": [
+        "records-clerk",
+        "records-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seq"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The move to undo: \"undo.seq\" on ospeli_records_folder_find."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          },
+          "already": {
+            "type": "boolean",
+            "description": "True when the same step was saved in the last two minutes (a double tap): nothing new was written."
+          },
+          "request": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "seq": 1
+        },
+        "needs": "A folder move saved by the same role in the last 10 minutes. ospeli_records_folder_find gives \"undo.seq\"."
+      }
+    },
+    {
+      "name": "ospeli_records_guide_set",
+      "summary": "Switch the records guide on or off for this site. The guide is two fixed rules (a folder that cannot be found for more than 2 days: search its last three places; a request waiting more than 60 minutes: shown first to the records manager) that suggest; a person decides. With it off everything else works the same. People only.",
+      "kind": "write",
+      "roles": [
+        "records-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "true: show the guide's suggestions. false: none."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          },
+          "already": {
+            "type": "boolean",
+            "description": "True when the same step was saved in the last two minutes (a double tap): nothing new was written."
+          },
+          "request": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
           }
         }
       },

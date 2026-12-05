@@ -292,10 +292,11 @@ for (const width of [360, 390]) {
     // Six Built (three newer ones since 17 and 18 Nov, issue #118), six Preview. On a phone the first
     // three are rows; the newer three open from the one closed list, tagged Built, to keep the page short.
     // Thirteen since 4 Dec (was eleven): maternity (cad6e7b) and critical care (a80af84) merged that day.
-    assert.equal(before.labels.filter((l) => l === 'Built').length, 13);
+    // Fourteen with health records (module/records e340c33, module crew night 20).
+    assert.equal(before.labels.filter((l) => l === 'Built').length, 14);
     assert.equal(before.labels.filter((l) => l === 'Preview').length, 4);
     assert.deepEqual(before.built.map((b) => b.name), ['Bed board', 'Medical equipment and maintenance', 'Process mapping']);
-    assert.deepEqual(before.builtInList, ['app/#/support', 'app/#/stores', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/feedback', 'app/#/facilities']);
+    assert.deepEqual(before.builtInList, ['app/#/support', 'app/#/stores', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/records', 'app/#/feedback', 'app/#/facilities']);
     for (const b of before.built) {
       assert.ok(b.width >= width - 48 && b.left >= 0 && b.right <= width, `${b.name}: a full-width row on screen (${Math.round(b.width)}px)`);
       assert.ok(b.linkShown && b.linkH >= 44, `${b.name}: link is ${Math.round(b.linkH)}px tall`);
@@ -334,7 +335,7 @@ for (const width of [360, 390]) {
   });
 }
 
-test('desktop front page: the modules grid still shows all 17 cards, with no phone list (issue #54)', async () => {
+test('desktop front page: the modules grid still shows all 18 cards, with no phone list (issue #54)', async () => {
   const { context, page, errors } = await open(1280);
   const m = await page.evaluate(() => {
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -349,7 +350,8 @@ test('desktop front page: the modules grid still shows all 17 cards, with no pho
     };
   });
   // 17 cards since 4 Dec (was 15): the maternity and critical care Built rows merged that day.
-  assert.deepEqual(m, { cards: 17, columns: 3, full: true, shortLines: 0, phoneList: false, display: 'grid' });
+  // 18 with the health records Built row (module/records e340c33).
+  assert.deepEqual(m, { cards: 18, columns: 3, full: true, shortLines: 0, phoneList: false, display: 'grid' });
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -483,6 +485,8 @@ for (const width of [360, 1280]) {
       // Thirteen Built rows since 4 Dec (was eleven): maternity (cad6e7b) and critical care (a80af84) merged that day.
       ["Maternity and children's flow", 'app/#/maternity', 'Open the app'],
       ['Critical care capacity', 'app/#/critical-care', 'Open the app'],
+      // Fourteen with health records (module/records e340c33).
+      ['Health records', 'app/#/records', 'Open the app'],
       ['Patient feedback', 'app/#/feedback', 'Open the app'],
       ['Facilities and utilities', 'app/#/facilities', 'Open the app'],
     ]);
