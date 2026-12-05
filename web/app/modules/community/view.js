@@ -83,7 +83,7 @@ const proposals = (ctx) => proposalsCard(ctx, { describe: proposalWords, match: 
 // ---------------------------------------------------------------- Today's round (phone first)
 function roundScreen(ctx) {
   const box = h('div', { class: 'cm-round' });
-  const ui = { round: remembered(), lock: new Map(), notFor: null, notPick: null };
+  const ui = { round: remembered(), lock: new Map(), notFor: null, notPick: null, follow: false };
   const mayStep = can(ctx.role, 'ospeli_slots_step');
   const mayUndo = can(ctx.role, 'ospeli_slots_step_correct');
   let data = null;
@@ -101,7 +101,7 @@ function roundScreen(ctx) {
     const isLocked = locked(s);
     return h('button', { class: `btn cm-step cm-${kind}${current ? ' cm-main' : ' btn-ghost'}`, type: 'button', 'data-cmd': steps[0].command, 'data-step': kind, 'data-test': kind,
       disabled: isLocked || offline(),
-      onclick: (e) => { e.currentTarget.disabled = true; lock(s); act(steps, toast); } }, isLocked ? 'Saved' : word);
+      onclick: (e) => { e.currentTarget.disabled = true; ui.follow = true; lock(s); act(steps, toast); } }, isLocked ? 'Saved' : word);
   }
   function notVisitedBox(s) {
     if (!s.actions.notVisited.length) return null;
@@ -112,7 +112,7 @@ function roundScreen(ctx) {
       h('div', { class: 'cm-choices' }, s.actions.notVisited.map((n) => h('button', { class: `btn btn-small btn-ghost${chosen?.id === n.id ? ' is-on' : ''}`, type: 'button',
         'aria-pressed': String(chosen?.id === n.id), 'data-pick': n.id, onclick: () => { ui.notFor = s.appointmentId; ui.notPick = n.id; draw(); } }, n.word))),
       h('button', { class: 'btn cm-confirm', type: 'button', 'data-cmd': chosen?.command || 'ospeli_slots_step', 'data-test': 'not-visited-confirm', disabled: !chosen || offline() || locked(s),
-        onclick: (e) => { e.currentTarget.disabled = true; ui.notFor = null; ui.notPick = null; lock(s); act([chosen], `${s.label}: not visited, ${chosen.word.toLowerCase()}`); } },
+        onclick: (e) => { e.currentTarget.disabled = true; ui.notFor = null; ui.notPick = null; ui.follow = true; lock(s); act([chosen], `${s.label}: not visited, ${chosen.word.toLowerCase()}`); } },
       chosen ? `Save: ${chosen.word}` : 'Pick a reason first'));
   }
   function stopRow(s, current) {
@@ -132,6 +132,17 @@ function roundScreen(ctx) {
       mayStep && s.undoNote ? h('p', { class: 'cm-hint', 'data-test': 'undo-note' }, s.undoNote) : null,
       mayStep && (current || s.stop === 'arrived') ? notVisitedBox(s) : null);
   }
+  // A stop the nurse just closed, while her Undo is offered: one short row that keeps the Undo, so
+  // the next stop's main button stays above the dock on a small phone (#306).
+  function closedRow(s) {
+    const t = s.times;
+    const a = s.actions;
+    return h('li', { class: `cm-stop cm-closed st-${s.stop}`, 'data-appointment': s.appointmentId, 'data-stop': s.stop, 'data-test': 'stop' },
+      h('p', { class: 'cm-who' }, h('b', {}, `${s.order}. ${s.label}`), h('span', { class: 'cm-st' }, s.stopWord)),
+      t.arrived || t.done ? h('p', { class: 'meta cm-times' }, [t.arrived ? `Arrived ${t.arrived}` : null, t.done ? `Done ${t.done}` : null].filter(Boolean).join(' · ')) : h('span', {}),
+      mayUndo && a.undo ? h('button', { class: 'btn btn-ghost btn-small cm-undo', type: 'button', 'data-cmd': a.undo.command, 'data-test': 'undo', disabled: offline(),
+        onclick: (e) => { e.currentTarget.disabled = true; act(a.undo.steps || [a.undo], `${s.label}: "${a.undo.word}" undone`); } }, `Undo "${a.undo.word}"`) : null);
+  }
   // Stops before the current one with a final status fold into one line, so the current stop's
   // big button is on the first screen of a phone (#269). A stop the nurse just closed stays in view
   // while its Undo is offered to her.
@@ -144,7 +155,7 @@ function roundScreen(ctx) {
     return h('div', {},
       fold.length ? detailsBox(`Earlier stops: ${done} done, ${fold.length - done} not visited`, 'earlier', `earlier:${r.sessionId}`,
         h('ol', { class: 'cm-stops' }, fold.map((s) => stopRow(s, false)))) : null,
-      h('ol', { class: 'cm-stops' }, shown.map((s) => stopRow(s, s === current))));
+      h('ol', { class: 'cm-stops' }, shown.map((s) => (before.includes(s) && s.stop !== 'arrived' && mayStep ? closedRow(s) : stopRow(s, s === current)))));
   }
   function draw() {
     if (!data) return;
@@ -170,6 +181,18 @@ function roundScreen(ctx) {
       }),
       others.length ? h('section', { class: 'card cm-other' }, h('h2', {}, 'Also today'), h('ul', {}, others.map((s) => h('li', {}, `${s.name} ${s.start} to ${s.end}: ${s.stateName}${s.reason ? `, ${s.reason}` : ''}`)))) : null,
       h('p', { class: 'meta cm-note' }, data.addressNote, ' ', data.note));
+    if (ui.follow) { ui.follow = false; requestAnimationFrame(keepMainAboveDock); }
+  }
+  // After the nurse's own tap moves the round on, the next stop's main button must not sit behind
+  // the dock, where a tap would open another screen (#306). Scroll just enough, never sideways.
+  function keepMainAboveDock() {
+    const btn = box.querySelector('[data-test="current-stop"] .cm-main');
+    if (!btn || !box.isConnected) return;
+    const dock = document.querySelector('#dock');
+    const r = dock?.getBoundingClientRect();
+    const limit = (r && r.height && getComputedStyle(dock).position === 'fixed' ? r.top : window.innerHeight) - 8;
+    const over = btn.getBoundingClientRect().bottom - limit;
+    if (over > 0) window.scrollBy({ top: over, left: 0, behavior: 'instant' });
   }
   return { el: box, load, draw };
 }
@@ -230,7 +253,7 @@ function summaryScreen(ctx) {
     if (k.id === 'visits-completed') return `${k.numerator ?? 0} of ${k.denominator ?? 0} visits. Not done: ${b.noAnswer} no answer, ${b.notReached} not reached, ${b.otherMissed} other, ${b.stillOpen} still to visit. Patient asked to cancel (left out): ${b.byPatient}.`;
     if (k.id === 'sessions-held') return `${k.numerator ?? 0} of ${k.denominator ?? 0} sessions. ${Object.entries(b.cancelledByReason || {}).map(([r, n]) => `Cancelled, ${r}: ${n}`).join('. ') || 'None cancelled'}. Reduced: ${b.reduced}. Not marked held: ${b.notMarked}. Running or to come (left out): ${b.running}.`;
     if (k.id === 'missed-with-next-step') return `${k.numerator ?? 0} of ${k.denominator ?? 0} missed visits. Late: ${b.late}. None yet: ${b.none}. Still inside the window (left out): ${b.withinWindow}.`;
-    if (k.id === 'missed-home-visits') return `${k.numerator ?? 0} of ${k.denominator ?? 0} home visits due.`;
+    if (k.id === 'missed-home-visits') return `${k.numerator ?? 0} of ${k.denominator ?? 0} home visits due. Not reached (in the count): ${b.notReached ?? 0}.`;
     return '';
   };
   function draw() {

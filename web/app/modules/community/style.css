@@ -45,3 +45,7 @@
 .mod-community .cm-rows li { overflow-wrap: anywhere; }
 .mod-community .later-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
 .mod-community .cm-stops + .cm-stops, .mod-community .cm-more + .cm-stops { margin-top: 8px; }
+.mod-community .cm-stop.cm-closed { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 6px 10px; }
+.mod-community .cm-closed .cm-who { grid-column: 1 / -1; }
+.mod-community .cm-closed .cm-who { font-size: 1rem; }
+.mod-community .cm-closed .cm-undo { white-space: nowrap; }
