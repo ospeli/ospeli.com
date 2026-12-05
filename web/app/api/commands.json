@@ -27493,6 +27493,85 @@
       }
     },
     {
+      "name": "ospeli_facilities_check_undo",
+      "summary": "Undo a check saved by a slip (a wrong reading, the wrong generator or place, a tap by mistake), within 5 minutes of saving it (an example setting), with a reason from the list. The newest reading, the schedule, the guide and the measures then read the log without it; the check and the undo both stay in the log (the log list shows it marked undone) and nothing is edited in place. Undone by a role that may record that kind of check. After the time, log a new check instead. People only: an agent's call is refused and nothing is queued.",
+      "kind": "write",
+      "roles": [
+        "estates-tech",
+        "facilities-assistant",
+        "facilities-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "checkId",
+          "reason"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string",
+            "pattern": "^chk-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "The check to undo, for example chk-00042: the checkId that ospeli_facilities_check_record returned."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Tapped by mistake",
+              "Wrong reading picked",
+              "Wrong place or generator"
+            ],
+            "description": "Why it is undone: Tapped by mistake, Wrong reading picked, Wrong place or generator."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "checkId": {
+            "type": "string",
+            "pattern": "^chk-[0-9]{5,}$",
+            "maxLength": 20
+          },
+          "checkName": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string",
+            "description": "What the undone check said."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "checkId": "chk-00001",
+          "reason": "Tapped by mistake"
+        },
+        "needs": "A check saved in the last 5 minutes. chk-00001 is an example id: ospeli_facilities_check_record returns the checkId of a new check."
+      }
+    },
+    {
       "name": "ospeli_facilities_outage_start",
       "summary": "Record that a utility supply stopped: the utility (power, water, medical-gases, medical-air-vacuum, heating-cooling), the site, building or department, and the cause (pick \"not-known\" if it is not known yet; it can be corrected when the outage ends). startedMinutesAgo records an outage noticed a little after it started. One open outage per utility and place: a second is refused and names the first. For medical gases, follow the site's medical gas procedure first; Ospeli raises no alarm and switches nothing. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).",
       "kind": "write",
