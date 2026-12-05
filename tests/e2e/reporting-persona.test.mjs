@@ -3,8 +3,9 @@
 // note and marks it checked. Covered here, beside app-reporting.test.mjs:
 //   - the whole task at 360 and 390 px on a touch screen (no sideways scroll, 44 px targets, 15 px text)
 //   - offline: a draft and a check made with no network are still there after a reload with no network
-//   - undo: a report marked checked by mistake can be taken back by a person (the guide switch, the
-//     one action the page can reverse today, puts back the same flags and values)
+//   - undo: a report marked checked by mistake can be taken back by a person, by touch at 360 and 390 px,
+//     offline across reloads, with the history in site time (and the guide switch,
+//     turned off and on, puts back the same flags and values)
 //   - recount: every figure on the checked report (this period and the period before, on the page,
 //     in the read, in the CSV and frozen in the check) equals a recount from the stored event log,
 //     written here from each measure's definition, not with the app's own calculation.
@@ -316,6 +317,147 @@ test('every figure on the checked report, and the period before, equals a recoun
     }
   }
   assert.deepEqual(misses, [], 'every figure equals the recount');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// ---- added after the Critic fixes on #262 (cache v254): undo on the page, figures first, site time ----
+const HOSPITAL = 'Example General Hospital, whole hospital (all sites)';
+const tapTarget = async (loc) => { const b = await loc.boundingBox(); return b && b.height >= 44; };
+
+for (const width of [360, 390]) {
+  test(`undo by touch at ${width} px: the COO takes back a check made by mistake, checks again, and the history keeps every step in site time`, async () => {
+    // The device clock is in another zone on purpose: every time on the card must read in site time.
+    const { context, page, errors } = await openPage(env, { width, height: width === 360 ? 640 : 844, touch: true, clock: CLOCK, path: '', timezoneId: 'Asia/Tokyo' });
+    await draftAndCheck(page);
+    assert.match(await page.locator('#rp-report-h').textContent(), new RegExp(`Flow report: ${HOSPITAL.replace(/[()]/g, '\\$&')}`), 'the card says whole hospital');
+    assert.match(await statusText(page), /^Checked by COO, Thu 26 Nov 2026, 14:00 site time\.$/, 'the check time is site time, not the device clock');
+    const undo = page.locator('[data-test="undo"]');
+    assert.equal(await undo.textContent(), 'Take back the check');
+    assert.ok(await tapTarget(undo), 'Take back the check is at least 44 px tall');
+    await undo.tap();
+    await waitStatus(page, /^Draft, waiting to be checked \(drafted by Operations manager, Thu 26 Nov 2026, 14:00 site time\)\.$/);
+    assert.equal(await page.locator('[data-test="undo"]').textContent(), 'Take back the draft', 'the next step back is the draft');
+    assert.equal(await page.locator('.rp-report').getByText(`Note: ${NOTE}`).count(), 0, 'the taken-back check\'s note no longer shows as standing');
+    // The history opens on a tap and keeps the taken-back check.
+    const summary = page.locator('[data-test="history"] summary');
+    assert.equal(await summary.textContent(), 'History: 3 steps');
+    assert.ok(await tapTarget(summary), 'the history summary is at least 44 px tall');
+    await summary.tap();
+    const steps = await page.locator('[data-test="history"] li').allTextContents();
+    assert.deepEqual(steps, [
+      'Marked as draft by Operations manager, Thu 26 Nov 2026, 14:00 site time.',
+      'Marked checked by COO, Thu 26 Nov 2026, 14:00 site time (taken back).',
+      'Took back the check by COO, Thu 26 Nov 2026, 14:00 site time.',
+    ]);
+    assert.ok(await sideways(page) <= 0, 'no sideways scroll with the history open');
+    assert.deepEqual(await phoneProblems(page), [], 'phone rules after the undo');
+    // The COO checks again, with a different note.
+    await page.locator('#rp-note').fill('Second read, after the correction');
+    await page.locator('[data-cmd="ospeli_reporting_report_check"]').tap();
+    await waitStatus(page, /^Checked by COO, /);
+    assert.match(await page.locator('[data-test="flow-report"]').textContent(), /Note: Second read, after the correction/);
+    const evs = await reportEvents(page);
+    assert.deepEqual(evs.map((e) => [e.type, e.actorRole]), [
+      ['reporting.report-drafted', 'ops-manager'], ['reporting.report-checked', 'coo'], ['reporting.report-undone', 'coo'], ['reporting.report-checked', 'coo']], 'nothing deleted; the undo is a step of its own');
+    assert.equal(evs[2].data.step, 'checked');
+    assert.equal(evs[1].data.note, NOTE, 'the first check and its note stay in the log');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('offline undo: a check and then a draft taken back with no network stay taken back after each reload with no network', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/reporting' });
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await waitUntil(page, () => Boolean(navigator.serviceWorker.controller)).catch(async () => {
+    await page.reload(); await page.waitForSelector('html[data-ready="true"]');
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  });
+  await context.setOffline(true);
+  await draftAndCheck(page);
+  await page.locator('[data-test="undo"]').tap();
+  await waitStatus(page, /^Draft, waiting to be checked/);
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await open(page, 'coo');
+  await pick(page, 'last-week');
+  assert.match(await statusText(page), /^Draft, waiting to be checked/, 'the check taken back offline stays taken back after a reload offline');
+  assert.equal(await page.locator('[data-test="history"] summary').textContent(), 'History: 3 steps');
+  await page.locator('[data-test="undo"]').tap();
+  await waitStatus(page, /^Not started/);
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await open(page, 'ops-manager');
+  await pick(page, 'last-week');
+  assert.match(await statusText(page), /^Not started/, 'the draft taken back offline stays taken back too');
+  assert.equal(await page.locator('[data-test="undo"]').count(), 0, 'nothing left to take back');
+  assert.equal(await page.locator('[data-cmd="ospeli_reporting_report_draft"]').count(), 1, 'the operations manager can draft it again');
+  const evs = await reportEvents(page);
+  assert.deepEqual(evs.map((e) => [e.type, e.data.step ?? null]), [
+    ['reporting.report-drafted', null], ['reporting.report-checked', null], ['reporting.report-undone', 'checked'], ['reporting.report-undone', 'drafted']]);
+  await context.setOffline(false);
+  assert.deepEqual(errors.filter((e) => !OK_ERRORS.test(e)), []);
+  await context.close();
+});
+
+test('after an undo and a second check at 360 px: the figures at a glance, the second frozen check and the CSV all equal a recount from the stored event log', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '' });
+  await draftAndCheck(page);
+  await page.locator('[data-test="undo"]').tap();
+  await waitStatus(page, /^Draft, waiting to be checked/);
+  await page.locator('[data-cmd="ospeli_reporting_report_check"]').tap();
+  await waitStatus(page, /^Checked by COO, /);
+  const stored = await page.evaluate(async () => {
+    const core = window.ospeli.core;
+    const wards = new Set((await core.listEntities('ward')).map((w) => w.id));
+    const beds = (await core.listEntities('bed')).filter((b) => wards.has(b.parentId)).length;
+    const offset = (await core.listEntities('site')).find((s) => s.id === 'site-main').utcOffsetMinutes;
+    const keep = /^(patient\.(admitted|discharged)|ae\.(decision-to-admit|departed)|bed\.(vacated|cleaned)|asset\.fault-reported|workorder\.completed|reporting\.report-checked)$/;
+    const events = (await core.events()).filter((e) => keep.test(e.type)).map((e) => ({ type: e.type, subject: e.subject, at: e.at, seq: e.seq, data: e.data }));
+    return { beds, offset, events };
+  });
+  const flow = stored.events.filter((e) => !e.type.startsWith('reporting.'));
+  const checks = stored.events.filter((e) => e.type === 'reporting.report-checked');
+  assert.equal(checks.length, 2, 'both checks are in the log');
+  const misses = [];
+  for (const period of ['last-week', 'this-week', 'this-month']) {
+    await pick(page, period);
+    const rep = await run(page, 'ospeli_reporting_report_get', { siteId: 'site-main', period }, 'coo');
+    const now = recount(flow, stored.beds, rep.period, stored.offset);
+    const was = recount(flow, stored.beds, rep.period.before, stored.offset);
+    // The figures at a glance, first on the card, as a person reads them on a small phone.
+    const glance = page.locator('[data-test="glance"]');
+    assert.ok((await glance.locator('li').first().boundingBox()).y < 640, `${period}: a figure on the first 360x640 screen`);
+    for (const m of rep.measures) {
+      const li = glance.locator(`li[data-kpi="${m.id}"]`);
+      const v = await li.locator('[data-test="glance-value"]').textContent();
+      if (v !== shown(m.id, m.unit, now[m.id].value)) misses.push(`${period} ${m.id} at a glance: "${v}", recount "${shown(m.id, m.unit, now[m.id].value)}"`);
+      const line = await li.textContent();
+      if (!line.includes(` was ${shown(m.id, m.unit, was[m.id].value)}`)) misses.push(`${period} ${m.id} at a glance, period before: "${line}", recount "${shown(m.id, m.unit, was[m.id].value)}"`);
+    }
+    const csv = csvRows(rep.csv);
+    const col = (name) => csv[0].indexOf(name);
+    for (const row of csv.slice(1)) {
+      if (row[col('Site')] !== HOSPITAL) misses.push(`${period} CSV site: "${row[col('Site')]}"`);
+      const m = rep.measures.find((x) => x.name === row[col('Measure')]);
+      const r2 = (v) => (v == null ? '' : String(Math.round(v * 100) / 100));
+      if (row[col('Value')] !== r2(now[m.id].value)) misses.push(`${period} ${m.id} CSV value: "${row[col('Value')]}", recount "${r2(now[m.id].value)}"`);
+    }
+    if (period === 'last-week') {
+      assert.deepEqual([csv[1][col('First day (site time)')], csv[1][col('Last day (site time)')]], ['16 Nov 2026', '22 Nov 2026'], 'last week runs Monday 16 to Sunday 22 Nov, site time');
+      assert.equal(csv[1][col('Checked at')], checks[1].at, 'the CSV carries the check that stands, the second one');
+      for (const [i, c] of checks.entries()) {
+        for (const [id, v] of Object.entries(c.data.values)) {
+          const want = now[id].value == null ? null : Math.round(now[id].value * 1000) / 1000;
+          if (v !== want) misses.push(`check ${i + 1} frozen ${id}: ${v}, recount ${want}`);
+        }
+      }
+      assert.deepEqual(rep.changedSinceCheck, [], 'nothing changed since the second check');
+    }
+  }
+  assert.deepEqual(misses, [], 'every figure equals the recount');
+  assert.ok(await sideways(page) <= 0);
   assert.deepEqual(errors, []);
   await context.close();
 });
