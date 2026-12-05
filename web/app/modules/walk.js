@@ -69,6 +69,34 @@ export async function renderWalk(box, ctx, againOf = null) {
     if (!asking) { if (ui.finishAt) { ui.finishAt = null; keptFinish.set(null); } return; }
     if (!ui.finishAt) { ui.finishAt = nowMs(); keptFinish.set({ walk: w.id, at: ui.finishAt, kind: ui.check ? 'check' : 'confirm' }); }
   }
+  // Words chosen or typed and not yet saved (the naming sheet with "More options" and its ticks, the extra
+  // step's sheet, a walk name being typed) are kept on this phone at every change, so a reload brings them
+  // back as they were (#181 point 3). Nothing is saved to the walk until the person saves, as before. They
+  // belong to one walk at one step count: once the walk moves on, they are dropped.
+  const UNSAVED_KEY = 'ospeli-walk-unsaved';
+  const keptUnsaved = { get() { try { return JSON.parse(localStorage.getItem(UNSAVED_KEY) || 'null'); } catch { return null; } },
+    set(v) { try { if (v) localStorage.setItem(UNSAVED_KEY, JSON.stringify(v)); else localStorage.removeItem(UNSAVED_KEY); } catch { /* blocked: a reload loses them, as before */ } } };
+  function syncUnsaved() {
+    const w = data?.walk;
+    if (!w || w.status !== 'walking') { keptUnsaved.set(null); return; }
+    const v = { walk: w.id, n: w.steps.length, state: w.state };
+    if (ui.sheet === true) v.sheet = { name: ui.name, role: ui.role, picked: ui.picked, from: ui.from, typed: ui.typed, more: ui.more, msg: ui.msg, again: ui.again ?? null, next: ui.next, roleOnly: !!ui.roleOnly };
+    else if (ui.extra && w.state === 'step' && w.ownRunning) v.extra = { xname: ui.xname || '', xrole: ui.xrole || '', msg: ui.msg };
+    if (ui.rename && !w.repeat) v.rename = ui.renameText ?? box.querySelector('#wk-rename')?.value ?? '';
+    keptUnsaved.set(v.sheet || v.extra || v.rename != null ? v : null);
+  }
+  function restoreUnsaved(w) {
+    const k = keptUnsaved.get();
+    if (!k || !w || w.status !== 'walking' || k.walk !== w.id || k.n !== w.steps.length || k.state !== w.state) { if (k) keptUnsaved.set(null); return; }
+    if (k.sheet && w.steps.length) {
+      const s = k.sheet;
+      if (ui.sheet !== true) { resetSheet(); ui.sheet = true; }
+      Object.assign(ui, { name: s.name || '', role: s.role || '', picked: { name: !!s.picked?.name, role: !!s.picked?.role }, from: { name: s.from?.name ?? null, role: s.from?.role ?? null }, typed: !!s.typed, more: !!s.more, msg: !!s.msg, again: s.again ?? null, next: !!s.next, roleOnly: !!s.roleOnly });
+    } else if (k.extra && w.state === 'step' && w.ownRunning && !w.ownRunning.named) {
+      resetSheet(); Object.assign(ui, { extra: true, xname: k.extra.xname || '', xrole: k.extra.xrole || '', msg: !!k.extra.msg });
+    }
+    if (k.rename != null && !w.repeat) { ui.rename = true; ui.renameText = k.rename; }
+  }
   // The big timer: the present wait or step without any time not seen; while paused, the pause itself.
   // Before the first step tap nothing is timed: the visit's clock starts at that tap (#199).
   const shown = (w) => (w.state === 'paused' ? secsSince(w.since) : w.ready ? 0 : Math.max(0, secsSince(w.presentSince || w.since) - (w.sinceNotSeenSec || 0) - (w.sinceStoodSec || 0)));
@@ -143,6 +171,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     } else { ui.role = text; ui.picked.role = !!text; ui.from.role = text ? 'typed' : null; }
     for (const c of box.querySelectorAll(`[data-chip="${kind}"]`)) c.setAttribute('aria-pressed', 'false');
     if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); }
+    syncUnsaved();
   }
   // What is chosen or typed in the sheet and not yet saved.
   function pending() {
@@ -223,9 +252,9 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('div', { class: 'field' },
           h('label', { for: 'wk-role' }, 'Which role did it? (a role, never a name)'),
           h('input', { id: 'wk-role', maxlength: '60', placeholder: 'Say which role', value: data.roleChips.includes(ui.role) ? '' : ui.role, autocomplete: 'off', oninput: (e) => typing('role', e.target.value) })),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-msg', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-again', 'data-test': 'walk-again-tick', checked: (ui.again ?? !!last.again) ? true : null, onchange: (e) => { ui.again = e.target.checked; } }), 'This step was done again on this visit'),
-        w.state === 'waiting' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-next', checked: ui.next ? true : null, onchange: (e) => { ui.next = e.target.checked; } }), 'The next step has already started') : null) : null,
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-msg', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; syncUnsaved(); } }), 'Only a call, message or form'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-again', 'data-test': 'walk-again-tick', checked: (ui.again ?? !!last.again) ? true : null, onchange: (e) => { ui.again = e.target.checked; syncUnsaved(); } }), 'This step was done again on this visit'),
+        w.state === 'waiting' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-next', checked: ui.next ? true : null, onchange: (e) => { ui.next = e.target.checked; syncUnsaved(); } }), 'The next step has already started') : null) : null,
       ui.question ? h('div', { class: 'name-question', role: 'alert', 'data-test': 'name-question' },
         h('p', {}, h('b', {}, `Is “${ui.question.looks}” a person's name?`)),
         h('p', {}, 'Ospeli times steps, never people. Use a role instead, for example Doctor, Nurse or Pharmacy.'),
@@ -284,12 +313,12 @@ export async function renderWalk(box, ctx, againOf = null) {
       ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : null,
       h('div', { class: 'field' },
         h('label', { for: 'wk-xname' }, 'What happened?'),
-        h('input', { id: 'wk-xname', maxlength: '140', placeholder: 'Example: phoned the ward', value: ui.xname || '', autocomplete: 'off', oninput: (e) => { ui.xname = e.target.value.trim(); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } } })),
+        h('input', { id: 'wk-xname', maxlength: '140', placeholder: 'Example: phoned the ward', value: ui.xname || '', autocomplete: 'off', oninput: (e) => { ui.xname = e.target.value.trim(); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } syncUnsaved(); } })),
       h('div', { class: 'walk-chips is-row', role: 'group', 'aria-label': 'Which role did it? A role, never a name', 'data-test': 'walk-extra-roles' },
         h('span', { class: 'walk-row-word', 'aria-hidden': 'true' }, 'Role'),
         data.roleChips.map((c) => h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-chip': 'xrole', 'aria-pressed': String(ui.xrole === c),
-          onclick: (e) => { ui.xrole = c; ui.xname = extraWords().name; for (const b of box.querySelectorAll('[data-chip="xrole"]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } } }, c))),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-xmsg', 'data-test': 'walk-extra-info', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
+          onclick: (e) => { ui.xrole = c; ui.xname = extraWords().name; for (const b of box.querySelectorAll('[data-chip="xrole"]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } syncUnsaved(); } }, c))),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-xmsg', 'data-test': 'walk-extra-info', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; syncUnsaved(); } }), 'Only a call, message or form'),
       h('div', { class: 'walk-sheet-foot' },
         h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-extra-later', onclick: () => { resetSheet(); draw(); } }, 'Name it later'),
         h('button', { type: 'button', class: 'btn', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-extra-save', onclick: () => saveExtra() }, 'Save step')));
@@ -496,6 +525,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     const slid = Object.fromEntries([...box.querySelectorAll('.walk-chips.is-row')].map((r) => [r.dataset.test, r.scrollLeft]));
     paint();
     syncFinish();
+    syncUnsaved();
     for (const r of box.querySelectorAll('.walk-chips.is-row')) if (slid[r.dataset.test] && !r.querySelector('[aria-pressed="true"]')) r.scrollLeft = slid[r.dataset.test];
     // The pinned bar covers the bottom of the page: the page keeps that much room under the walk.
     const bar = box.querySelector('.walk-bar');
@@ -757,7 +787,7 @@ export async function renderWalk(box, ctx, againOf = null) {
           if (!out) liftAboveBar(box.querySelector('[data-test="walk-rename-form"] [data-test="name-question"]'));
         } },
           h('label', { for: 'wk-rename' }, 'What are you walking?'),
-          h('input', { id: 'wk-rename', maxlength: '80', autocomplete: 'off', value: ui.renameText ?? (/^Walk \d+$/.test(w.title) ? '' : w.title), placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, oninput: (e) => { ui.renameText = e.target.value; } }),
+          h('input', { id: 'wk-rename', maxlength: '80', autocomplete: 'off', value: ui.renameText ?? (/^Walk \d+$/.test(w.title) ? '' : w.title), placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, oninput: (e) => { ui.renameText = e.target.value; syncUnsaved(); } }),
           ui.question && !ui.sheet ? h('div', { class: 'name-question', role: 'alert', 'data-test': 'name-question' },
             h('p', {}, h('b', {}, `Is “${ui.question.looks}” a person's name?`)),
             h('p', {}, 'Name the place or service instead, for example Outpatient CT.'),
@@ -818,6 +848,8 @@ export async function renderWalk(box, ctx, againOf = null) {
   // A step that ended with no name yet (a reload in the middle): offer the sheet again.
   const w0 = data.walk;
   if (w0 && w0.steps.length && !w0.steps[w0.steps.length - 1].named && w0.state === 'waiting') openSheet(w0);
+  // What was chosen or typed and not yet saved comes back as it was (#181 point 3).
+  restoreUnsaved(w0);
   // Finish was tapped before a reload: the same question comes back, the clock standing at that tap,
   // unless the walk moved on since (a tap from the ribbon or another tab).
   const fin = keptFinish.get();
