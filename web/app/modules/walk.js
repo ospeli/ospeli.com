@@ -221,8 +221,10 @@ export async function renderWalk(box, ctx, againOf = null) {
           h('label', { for: 'wk-name' }, 'What happened?'),
           h('input', { id: 'wk-name', maxlength: '140', placeholder: 'Say what happened', value: data.stepChips.includes(ui.name) ? '' : ui.name, autocomplete: 'off', oninput: (e) => typing('name', e.target.value) })),
         h('div', { class: 'field' },
-          h('label', { for: 'wk-role' }, 'Which role did it? (a role, never a name)'),
-          h('input', { id: 'wk-role', maxlength: '60', placeholder: 'Say which role', value: data.roleChips.includes(ui.role) ? '' : ui.role, autocomplete: 'off', oninput: (e) => typing('role', e.target.value) })),
+          // The rule is a hint under the box, not part of its label (#169 point 9).
+          h('label', { for: 'wk-role' }, 'Which role did it?'),
+          h('input', { id: 'wk-role', maxlength: '60', placeholder: 'Say which role', value: data.roleChips.includes(ui.role) ? '' : ui.role, autocomplete: 'off', 'aria-describedby': 'wk-role-hint', oninput: (e) => typing('role', e.target.value) }),
+          h('p', { class: 'field-note', id: 'wk-role-hint', 'data-test': 'walk-role-hint' }, 'A role, never a name.')),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-msg', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-again', 'data-test': 'walk-again-tick', checked: (ui.again ?? !!last.again) ? true : null, onchange: (e) => { ui.again = e.target.checked; } }), 'This step was done again on this visit'),
         w.state === 'waiting' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-next', checked: ui.next ? true : null, onchange: (e) => { ui.next = e.target.checked; } }), 'The next step has already started') : null) : null,
@@ -581,7 +583,13 @@ export async function renderWalk(box, ctx, againOf = null) {
       : h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
     h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, fmtClock(shown(w))),
     noteBtn,
-    h('span', { class: 'walk-meta' }, h('span', { 'data-test': 'walk-total' }, `Whole walk ${fmtClock(w.ready ? 0 : secsSince(w.clockFrom || w.startedAt))}`), ` · ${w.steps.length} ${w.steps.length === 1 ? 'step' : 'steps'} saved`)));
+    h('span', { class: 'walk-meta' }, h('span', { 'data-test': 'walk-total' }, `Whole walk ${fmtClock(w.ready ? 0 : secsSince(w.clockFrom || w.startedAt))}`), ` · ${stepCount(w)}`)));
+  // A running step is counted as running, not left out: "2 steps (1 running)" (#169 point 4).
+  function stepCount(w) {
+    const n = w.steps.length;
+    if (w.under !== 'step') return `${n} ${n === 1 ? 'step' : 'steps'} saved`;
+    return n ? `${n + 1} steps (1 running)` : '1 step (running)';
+  }
   // Three places that never move: Pause, Undo, and the one other choice the moment offers.
   const side = (a, b, c) => h('div', { class: 'walk-side' }, [a, b, c].map((x) => x || h('span', { class: 'walk-slot', 'aria-hidden': 'true' })));
 
