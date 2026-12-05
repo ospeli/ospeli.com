@@ -847,7 +847,11 @@ export async function prepareExample(core, command, { run }) {
 // time: specimens on their way, one overdue, requests not yet collected, and results not yet released.
 const SOURCES = [['ward-a1', 6], ['ward-a2', 5], ['ward-a3', 5], ['ward-b1', 4], ['ward-b2', 3], ['ward-c1', 2], ['dept-emergency', 7]];
 const GROUP_WEIGHTS = [['blood-count', 35], ['chemistry', 35], ['coagulation', 10], ['urine', 12], ['culture', 8]];
-const RELEASE_MIN = { 'blood-count': 35, chemistry: 70, coagulation: 55, urine: 45, culture: 2400 };
+// A blood culture's figure is its first report ("no growth so far" or a first positive), drawn around
+// 16 hours after receipt and never later than CULTURE_FIRST_MAX (design audit 4 Dec: at 40 hours with a
+// long tail, a culture sat in the example lab for two or three days and the Now tile read "oldest 54 h").
+const RELEASE_MIN = { 'blood-count': 35, chemistry: 70, coagulation: 55, urine: 45, culture: 960 };
+const CULTURE_FIRST_MAX = 24 * 60; // minutes
 const OTHER_REASONS = [['unlabelled', 3], ['label-mismatch', 3], ['wrong-container', 2], ['too-little', 4], ['clotted', 4], ['haemolysed', 4], ['leaked', 1], ['too-old', 1], ['not-sent-as-required', 1], ['no-request', 1], ['duplicate', 1], ['other', 1]];
 const WARD_HOURS = [[0, 1], [2, 1], [4, 2], [6, 4], [8, 12], [9, 12], [10, 9], [12, 5], [14, 4], [16, 4], [18, 3], [20, 2], [22, 1]];
 const ED_HOURS = [[0, 3], [2, 2], [4, 2], [6, 3], [8, 5], [10, 6], [12, 6], [14, 6], [16, 6], [18, 6], [20, 5], [22, 4]];
@@ -917,6 +921,7 @@ export function seed({ r, startMs, endMs, days, entities, events = [] }) {
     }
     let rel = x.reach + Math.max(8, r.lognormal(RELEASE_MIN[x.group] * (urgent ? 0.6 : 1), 0.45)) * MIN;
     if (episode && runsOff.includes(x.group) && rel > episode.from && x.reach < episode.to) rel = Math.max(rel, episode.to + r.lognormal(30, 0.4) * MIN);
+    if (x.group === 'culture') rel = Math.min(rel, x.reach + CULTURE_FIRST_MAX * MIN);
     x.release = rel;
   };
   for (const x of list) steps(x);

@@ -9,7 +9,8 @@
 // allowed on every ward of the site may read them or propose a change.
 // Operations only: a code Ospeli makes, a service from a list, a place and picks. No field takes
 // typed text, a name, a date of birth, a record number, a reason for the visit or an urgency,
-// and no command takes a code typed in from another system to open an episode.
+// and no command takes a code typed in from another system to open an episode. No direct
+// identifiers is not anonymous: the site holds the list that links a code to a person (SITE_LIST_WORDS).
 // The same step sent again (a double tap, a resend after a lost answer) answers done and writes nothing.
 
 import {
@@ -19,7 +20,7 @@ import { roleById, currentWords } from './model.js';
 import { deriveSlots, SLOT_EVENT_TYPES } from './slots.js';
 import {
   CODE_ID_PATTERN, ANY_CODE_PATTERN, ENCOUNTER_ID_PATTERN, DATE_PATTERN, STAGE_ID_PATTERN, CODE_STATES, CODE_SOURCES, ERROR_REASON, LINK_RELATIONS, MAX_LINKS,
-  CODE_EVENT_TYPES, BED_STAGE_EVENT_TYPES, codeCatalogue, deriveCodes, validDate, localDate, codeLabel, stageAllowed, nextStages, nextCodeId,
+  CODE_EVENT_TYPES, BED_STAGE_EVENT_TYPES, SITE_LIST_WORDS, codeCatalogue, deriveCodes, validDate, localDate, codeLabel, stageAllowed, nextStages, nextCodeId,
   appointmentsByCode, attendanceOf, waitingDays, isOverdue, timelineOf,
 } from './codes.js';
 
@@ -27,6 +28,8 @@ const REPEAT = 2 * MIN; // the same opening again within this time is a double t
 const PLACE_KINDS = ['site', 'building', 'department', 'ward', 'bed'];
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
 const READ_TYPES = [...new Set([...CODE_EVENT_TYPES, ...SLOT_EVENT_TYPES])];
+const HOLDS = 'Codes and picks only: no direct identifiers. The site holds the list that links a code to a person; code and list together are personal data.';
+const CLASH_WORDS = 'This code was opened twice, on two devices that were not connected: it may be two people. Check both against your site\'s own list.';
 
 // The commands for one catalogue of kinds. commands.js calls this once with the modules' packs;
 // tests call it with their own.
@@ -241,6 +244,7 @@ export function codeCommands(packs = []) {
     booked: { type: 'boolean', description: 'true: it has an appointment open now.' },
     lastAttendedAt: { type: ['string', 'null'], description: 'When the patient last arrived for an appointment. null: never yet.' },
     linkedCodes: { type: 'array', items: { type: 'string' }, description: 'Codes that move with this one.' },
+    clash: { type: 'boolean', description: 'true: this code was opened twice, on devices that were not connected, and may be two people. The first opening is shown; a person checks both against the site\'s own list.' },
     nextStages: { type: 'array', items: { type: 'string' }, description: 'The stages that may be marked next.' },
   } };
   function codeOut(c, code) {
@@ -251,7 +255,7 @@ export function codeCommands(packs = []) {
       stage: code.stage, stageWord: kind?.stages.get(code.stage)?.word ?? null, stageAt: code.stageAt, openedAt: code.openedAt, closedAt: code.closedAt, closeReason: code.closeReason,
       waitingDays: waitingDays(code, c.now), dueBy: code.dueBy, overdue: isOverdue(code, c.today),
       appointments: att.count, openAppointments: att.open.map((x) => x.id), booked: att.open.length > 0, lastAttendedAt: att.lastAttendedAt,
-      linkedCodes: code.links.map((l) => l.otherCode), nextStages: code.state === 'open' ? nextStages(kind, code).map((s) => s.id) : [] };
+      linkedCodes: code.links.map((l) => l.otherCode), clash: code.clash === true, nextStages: code.state === 'open' ? nextStages(kind, code).map((s) => s.id) : [] };
   }
   const TIMELINE_ITEM = { type: 'object', required: ['at', 'source', 'what', 'word'], properties: {
     at: TIME, source: { type: 'string', enum: ['code', 'appointment', 'bed'], description: 'Which record the entry was read from. Each step is written once, in one of them.' },
@@ -292,7 +296,7 @@ export function codeCommands(packs = []) {
     },
     {
       name: 'ospeli_codes_list',
-      summary: 'Patient codes, longest waiting first: the kind of episode, service, stage, whole days waited, whether an appointment is booked, when the patient last attended, and any due-by date a person set. Filter by kind, service, state, not booked or overdue. Codes and picks only: no name or other personal detail is held. Read-only.',
+      summary: `Patient codes, longest waiting first: the kind of episode, service, stage, whole days waited, whether an appointment is booked, when the patient last attended, and any due-by date a person set. Filter by kind, service, state, not booked or overdue. ${HOLDS} Read-only.`,
       kind: 'read', roles: ALL_ROLES, approval: false,
       input: { type: 'object', additionalProperties: false, properties: {
         kind: { ...KIND, description: `Only this kind of episode: ${kindIds.join(', ')}.` }, service: { ...SERVICE, description: `Only this service: ${serviceIds.join(', ')}.` },
@@ -302,7 +306,8 @@ export function codeCommands(packs = []) {
         limit: LIMIT(100, 500, 'codes') } },
       output: { type: 'object', required: ['asOf', 'synthetic', 'codes', 'counts', 'total', 'truncated'], properties: {
         asOf: TIME, synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED, codes: { type: 'array', items: CODE_OUT },
-        counts: { type: 'object', description: 'For the same kind and service, before the other filters and the limit: open, closed, notBooked (open with no appointment open) and overdue.' } } },
+        counts: { type: 'object', description: 'For the same kind and service, before the other filters and the limit: open, closed, notBooked (open with no appointment open) and overdue.' },
+        note: { type: 'string' } } },
       wardOf: everyWard,
       async run(core, input) {
         const c = await ctx(core);
@@ -320,7 +325,7 @@ export function codeCommands(packs = []) {
         const pick = mine.filter((x) => (state === 'all' || x.state === state) && (input.booked == null || booked.get(x.code) === input.booked) && (input.overdue == null || isOverdue(x, c.today) === input.overdue))
           .sort((x, y) => Date.parse(x.openedAt) - Date.parse(y.openedAt) || (x.code < y.code ? -1 : 1));
         const cut = page(pick, input.limit, 100);
-        return { asOf: c.now, synthetic: await isSynthetic(core), codes: cut.items.map((x) => codeOut(c, x)), counts, total: cut.total, truncated: cut.truncated };
+        return { asOf: c.now, synthetic: await isSynthetic(core), codes: cut.items.map((x) => codeOut(c, x)), counts, total: cut.total, truncated: cut.truncated, note: SITE_LIST_WORDS };
       },
       example: { input: {} },
     },
@@ -345,15 +350,16 @@ export function codeCommands(packs = []) {
           const closed = last.what === 'patient.discharged';
           out = { code: input.code, label: codeLabel(input.code), kind: null, kindWord: 'Stay on the bed board', service: null, serviceWord: null, placeId: null, placeName: null, source: null,
             state: closed ? 'closed' : 'open', stateName: CODE_STATES[closed ? 'closed' : 'open'].name, stage: last.what, stageWord: last.word, stageAt: last.at, openedAt: tl[0].at, closedAt: closed ? last.at : null, closeReason: null,
-            waitingDays: Math.max(0, Math.floor((Date.parse(closed ? last.at : c.now) - Date.parse(tl[0].at)) / 864e5)), dueBy: null, overdue: false, appointments: 0, openAppointments: [], booked: false, lastAttendedAt: null, linkedCodes: [], nextStages: [] };
+            waitingDays: Math.max(0, Math.floor((Date.parse(closed ? last.at : c.now) - Date.parse(tl[0].at)) / 864e5)), dueBy: null, overdue: false, appointments: 0, openAppointments: [], booked: false, lastAttendedAt: null, linkedCodes: [], clash: false, nextStages: [] };
         } else out = codeOut(c, codeOr404(c, input.code));
-        return { asOf: c.now, synthetic: await isSynthetic(core), code: out, timeline: tl, note: 'A code is one episode. Ospeli cannot and must not know that two codes are the same person.' };
+        return { asOf: c.now, synthetic: await isSynthetic(core), code: out, timeline: tl,
+          note: [out.clash ? CLASH_WORDS : null, 'A code is one episode. Ospeli cannot and must not know that two codes are the same person.', SITE_LIST_WORDS].filter(Boolean).join(' ') };
       },
       example: { input: { code: 'pc-00001' }, needs: NEED_CODE },
     },
     write({
       verb: 'open', roles: union('openRoles'), target: null,
-      summary: 'Open a patient code for a new episode: a kind, a service from the list and how it began. Ospeli makes the code (pc-00001, shown as "Patient P1"); none can be typed in. A new referral is always a new code: two codes are never matched as one person. It holds no name, no date of birth, no contact and no reason for the visit. The same opening within two minutes asks before making a second code.',
+      summary: 'Open a patient code for a new episode: a kind, a service from the list and how it began. Ospeli makes the code (pc-00001, shown as "Patient P1"); none can be typed in. A new referral is always a new code: two codes are never matched as one person. It holds no name, no date of birth, no contact and no reason for the visit: no direct identifiers. The site holds the list that links a code to a person; code and list together are personal data. The same opening within two minutes asks before making a second code.',
       required: ['kind', 'service', 'source'],
       properties: { kind: KIND, service: SERVICE, source: SOURCE, placeId: PLACE,
         again: { type: 'boolean', description: 'Send true only after the command asked whether this is really another patient (the same kind, service and source was opened a moment ago), and it is.' } },

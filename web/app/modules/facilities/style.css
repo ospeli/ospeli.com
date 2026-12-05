@@ -103,3 +103,5 @@
 .mod-facilities .fac-choices[data-test="waste-place-tile"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 .mod-facilities .fac-choices[data-test="waste-place-tile"] .fac-choice { min-height: 56px; border-left: 6px solid var(--sea); }
 .mod-facilities [data-test="waste-place"] { margin-top: 4px; }
+/* #152 facilities 1: power hours on standby apart from hours with no supply, on its own line */
+.mod-facilities .fac-standby { display: block; font-size: .9375rem; color: var(--ink-soft); }

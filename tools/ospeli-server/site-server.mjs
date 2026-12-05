@@ -17,7 +17,7 @@ import { createServer } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
-import { mkdirSync, chmodSync, statSync, lstatSync, realpathSync, readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
+import { mkdirSync, chmodSync, statSync, lstatSync, realpathSync, readFileSync, writeFileSync, unlinkSync, existsSync, renameSync } from 'node:fs';
 import { readFile, stat, realpath } from 'node:fs/promises';
 import { dirname, resolve, extname, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +51,46 @@ const auditLine = (check) => {
 const MARK_HEX = 20;
 const markOf = (entry) => `${entry.seq} ${entry.hash.slice(0, MARK_HEX).match(/.{4}/g).join('-')}`;
 const MARK_SHAPE = /^audit check (\d{1,9})[ ,:]+([0-9a-f]{4}(?:[ -]?[0-9a-f]{4}){4})$/i;
+// The trail head (issue #73): the newest entry's number and check code, kept in a small file
+// beside the data file (FILE.trail-head), outside the audit table, and moved on after every write
+// to the trail. When the server starts it compares the trail with it, so newest entries removed
+// or a trail emptied or rewritten while the server was off are announced at once, not only when
+// someone types audit check with a mark they kept. Anyone who can change the data file can change
+// this file too, so it catches a careless edit, not a careful one; the mark a person keeps off the
+// computer is still the check that counts.
+const HEAD_FORMAT = 'ospeli-trail-head-1';
+const headFileOf = (file) => `${resolve(file)}.trail-head`;
+function readHead(path) {
+  let text;
+  try { text = readFileSync(path, 'utf8'); } catch (err) { return err.code === 'ENOENT' ? null : { unreadable: true }; }
+  try {
+    const h = JSON.parse(text);
+    return h && h.format === HEAD_FORMAT && Number.isInteger(h.seq) && h.seq >= 0 && typeof h.hash === 'string' ? h : { unreadable: true };
+  } catch { return { unreadable: true }; }
+}
+function writeHead(path, newest, at) {
+  const tmp = `${path}.${process.pid}.tmp`;
+  const head = { format: HEAD_FORMAT, seq: newest ? newest.seq : 0, hash: newest ? newest.hash : '', at };
+  try { unlinkSync(tmp); } catch { /* none left over */ }
+  writeFileSync(tmp, `${JSON.stringify(head)}\n`, { flag: 'wx', mode: 0o600 });
+  try { chmodSync(tmp, 0o600); renameSync(tmp, path); } catch (err) { try { unlinkSync(tmp); } catch { /* nothing to remove */ } throw err; }
+}
+// What the trail looks like against the head Ospeli last left: null when they agree.
+function headProblem(head, log) {
+  if (head === null) return log.length ? { kind: 'missing' } : null;
+  if (head.unreadable) return { kind: 'unreadable' };
+  if (head.seq === 0) return null;
+  const mark = markOf(head);
+  if (log.length < head.seq) return { kind: 'shorter', had: head.seq, now: log.length, mark };
+  const entry = log[head.seq - 1];
+  if (!entry || entry.seq !== head.seq || entry.hash !== head.hash) return { kind: 'changed', at: head.seq, mark };
+  return null;
+}
+const headLine = (p) => (p.kind === 'shorter'
+  ? `Audit trail: ${p.now} ${p.now === 1 ? 'entry' : 'entries'}, but Ospeli last left ${p.had}. Entries were removed from the data file while Ospeli was off. Tell the person who looks after this server. Found when Ospeli started. The last mark Ospeli knew: ${p.mark}.`
+  : p.kind === 'changed'
+    ? `Audit trail: entry ${p.at} is not the one Ospeli last left. The trail was changed at or before entry ${p.at} while Ospeli was off. Tell the person who looks after this server. Found when Ospeli started. The last mark Ospeli knew: ${p.mark}.`
+    : `Audit trail: no record of the newest entry was found beside the data file (${p.kind === 'unreadable' ? 'the record there could not be read' : 'the first start with this version, a copied data file, or the record was removed'}), so Ospeli could not see whether entries were removed while it was off. It keeps one from now.`);
 const brokenLine = (check) => `Audit trail: BROKEN at entry ${check.at} (${check.reason}). Tell the person who looks after this server.`;
 
 export const SERVER_VERSION = '0.1.0';
@@ -133,6 +173,25 @@ export async function startServer({
     if (err instanceof StoreInUseError) throw new StartError(`Ospeli is already running on this data file (${file}). Use the window it is running in, or close it first.`);
     throw err;
   }
+  // Compare the trail with the head Ospeli last left, before anything is written (issue #73);
+  // from here on every write to the trail moves the head on.
+  const headFile = headFileOf(file);
+  const trailHead = headProblem(readHead(headFile), await adapter.getAll('audit'));
+  let headWriteFailed = false;
+  const newestOf = (list, from = null) => list.reduce((a, b) => (a === null || b.seq >= a.seq ? b : a), from);
+  let newest = newestOf([...adapter.data.audit.values()]);
+  const saveHead = () => {
+    try { writeHead(headFile, newest, clock().toISOString()); headWriteFailed = false; } catch {
+      if (!headWriteFailed) notify(`The record of the audit trail's newest entry could not be saved beside the data file (${headFile}), so the next start cannot check for removed entries.`);
+      headWriteFailed = true;
+    }
+  };
+  saveHead();
+  adapter.onWrite = (stores, added) => {
+    if (!stores.includes('audit')) return;
+    newest = added ? newestOf(added, newest) : newestOf([...adapter.data.audit.values()]);
+    saveHead();
+  };
   // The data file holds the site's records and the hashes of keys and device tokens, so only the
   // account that runs Ospeli may read it; the same goes for every copy "backup" saves. A disk
   // that has no such setting keeps its own, and the start screen then says so.
@@ -749,6 +808,7 @@ export async function startServer({
   // The trail is checked once when the server starts, not only when someone asks (issue #73).
   const startCheck = await core.auditCheck();
   if (!startCheck.ok) notify(`${brokenLine(startCheck)} Found when Ospeli started.`);
+  if (trailHead) notify(headLine(trailHead));
 
   // Does the trail still hold the entry a mark was taken from? The whole chain is checked first:
   // a mark that matches on a chain that does not hold together proves nothing.
@@ -787,6 +847,9 @@ export async function startServer({
       shareUrl ? `Address for other computers here: ${shareUrl}` : `Address: ${url} (this computer only)`,
       ...(shareUrl ? [secure ? 'The link uses https with the certificate you gave. Each phone or computer must already trust that certificate.' : 'Warning: keys and device links travel unencrypted on your network. Use this only on a network you trust.'] : []),
       ...(startCheck.ok ? [] : [`Warning: the audit trail did not pass its self-check when Ospeli started (entry ${startCheck.at}). Type: audit`]),
+      ...(!trailHead ? [] : trailHead.kind === 'shorter' || trailHead.kind === 'changed'
+        ? [`Warning: the audit trail is not the one Ospeli left when it last ran (${trailHead.kind === 'shorter' ? `${trailHead.had - trailHead.now} newest ${trailHead.had - trailHead.now === 1 ? 'entry' : 'entries'} removed` : `changed at or before entry ${trailHead.at}`}). Tell the person who looks after this server.`]
+        : ['Note: no record of the audit trail\'s newest entry was found beside the data file, so removed entries could not be checked at this start. Ospeli keeps one from now.']),
       ...(openToOthers(file) ? ['Warning: other accounts on this computer can read the data file. Keep this computer for the people who look after Ospeli.'] : []),
       access.allowed ? `Bots and scripts: ON for ${live} bot${live === 1 ? '' : 's'}. They read and suggest; a person here says yes or no.` : 'Bots and scripts: OFF. No bot or script can read or suggest yet.',
       `Data file: ${resolve(file)}`,

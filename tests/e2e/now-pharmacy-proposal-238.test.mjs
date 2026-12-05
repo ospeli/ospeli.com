@@ -2,6 +2,9 @@
 // waiting pharmacy proposal, and one tap on it opens the pharmacy screen with that proposal and its
 // Accept. Before this test no repo test checked the link. Agents on, a test agent proposes a step on
 // a raised request (as in the existing proposal tests); the pharmacy manager opens Now.
+// 4 Dec 2026: the step is now "hold" (waiting for the ward), not "start". Since #227 (e4d1d7d) start and
+// ready are people only (a person who was there records them), so an agent's "start" is refused; hold is
+// a step on the same command an agent may still propose. What the test checks about Now is unchanged.
 // Fixed clock; fictional data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +27,7 @@ async function agentProposes(page) {
   const q = await cmd(page, 'ospeli_pharmacy_queue_list', { limit: 300 }, 'pharmacy-technician');
   const r = q.requests.find((x) => x.section === 'working' && x.state === 'raised');
   assert.ok(r, 'the example has a raised request waiting');
-  const out = await page.evaluate(([id, st]) => window.ospeli.run('ospeli_pharmacy_request_step', { requestId: id, step: 'start', expectedState: st }, { agent: 'rx-bot', role: 'pharmacy-technician' }), [r.id, r.state]);
+  const out = await page.evaluate(([id, st]) => window.ospeli.run('ospeli_pharmacy_request_step', { requestId: id, step: 'hold', reason: 'waiting-for-ward', expectedState: st }, { agent: 'rx-bot', role: 'pharmacy-technician' }), [r.id, r.state]);
   assert.equal(out.status, 'proposed', JSON.stringify(out));
   return out.proposal.id;
 }

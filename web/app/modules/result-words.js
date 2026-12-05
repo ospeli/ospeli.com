@@ -154,7 +154,7 @@ export function longestOneWalk(top) {
   const whole = (x) => `${longestAmount(x)} ${waitPlace(x)}${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${infoWords(x)}`;
   if (top.length === 1) return { lead: 'Longest wait: ', text: whole(top[0]) };
   // Tied: one time when none of them was paused, interrupted or noted, otherwise each said in full.
-  const plain = top.every((x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0) && !(x.infoInWait > 0));
+  const plain = top.every((x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0) && !(x.infoInWait > 0) && !x.afterOf);
   return { lead: 'Longest waits, tied: ', text: plain ? `${waitWords(top[0].wait)} before ${top.map((x) => `“${x.name}”`).join(' and ')}` : top.map(whole).join(' and ') };
 }
 export const NO_LONG_WAIT = (several) => `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on ${several ? 'these walks' : 'this walk'}.`;
@@ -189,7 +189,8 @@ export function longestWalks(rg, records = null) {
   // "at" when, on any walk where it was the longest, that wait was partly the step standing still.
   const stood = (l) => !!records && l.walks.some((n) => { const v = valOf(l, n); const r = records[n - 1];
     return v && r && r.steps.some((s) => (s.stepId || `off:${s.name}`) === keyOf(l) && s.waitSec === v.waitSec && s.interruptedWaitSec > 0); });
-  const one = (l) => `${timeOf(l)} ${stood(l) ? 'at' : 'before'} “${l.name}”`;
+  // A call last in the visit is named after the step before it (#246 point 1).
+  const one = (l) => (l.after ? `${timeOf(l)} after “${l.after}”` : `${timeOf(l)} ${stood(l) ? 'at' : 'before'} “${l.name}”`);
   // "Note the time" during that wait (#219), with the walk it was noted on when there are two or more.
   const noted = (l) => {
     const said = l.walks.map((n) => [n, valOf(l, n)?.noted || 0]).filter((x) => x[1] > 0);

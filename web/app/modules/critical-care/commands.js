@@ -16,7 +16,7 @@ import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, 
 import { CODE_ID_PATTERN, nextCodeId, codeLabel } from '../../core/codes.js';
 import {
   CODE_KIND, GUIDE_SUBJECT, UNIT_NAME, BEDS, BED_IDS, bedWord, FROM, CLOSE_REASONS, DESTINATIONS, TRANSFER_REASONS, END_REASONS, STEP_DOWN_LIMIT_HOURS, OUT_OF_HOURS,
-  UNDO_MINUTES, UNDOABLE, READ_TYPES, touches, guideOn, deriveUnit, countsOf, occupancy, stepDownDelay, outOfHours, turnedAway, bedWait, waitingNow,
+  UNDO_MINUTES, UNDOABLE, READ_TYPES, touches, guideOn, deriveUnit, countsOf, occupancy, stepDownDelay, outOfHours, turnedAway, bedWait, wardOffer, waitingNow,
   GUIDE_RULES, ruleStepDownOverLimit, ruleOutOfHoursRising,
 } from './logic.js';
 
@@ -26,6 +26,7 @@ export const EVENT_PREFIX = 'critcare.';
 
 const NURSE = ['cc-nic'];
 const UNIT = ['cc-nic', 'cc-manager'];
+const UNDO_ROLES = ['cc-nic', 'cc-manager', 'bed-manager'];
 
 // The patient code: one kind of episode, a referral to the unit. Where it came from is the service.
 export const CODE_KINDS = [
@@ -56,6 +57,10 @@ export const KPIS = [
     definition: 'Hours from the referral being recorded to the patient being admitted to a bed here, median, for admissions in the period.',
     counts: 'Admissions here with their referral time.', outOf: 'Admissions here in the period.', leavesOut: 'Referrals still waiting (listed on the board) and referrals that ended.',
     source: 'local definition', target: null, targetText: NO_TARGET },
+  { id: 'cc-ward-offer', name: 'Ward bed asked to offered', unit: 'hours',
+    definition: 'Hours between "ward bed asked for" and "ward bed offered" (the patient flow coordinator found a ward bed), median, for offers recorded in the period. Timed from the latest ask: when an offer falls through and a ward bed is asked for again, the clock starts again. Beside it: patients with a ward bed asked for and no offer yet. Shown on the step-down tracker.',
+    counts: 'Ward beds offered in the period, each with the ask before it.', outOf: 'Ward beds offered in the period.',
+    leavesOut: 'Asks with no offer yet (their number is shown beside it), offers undone, and asks ended by "ready" withdrawn or the patient leaving.', source: 'local definition', target: null, targetText: NO_TARGET },
 ];
 export const PLANNED = [
   { id: 'planned-admissions', name: 'Planned admissions', note: 'Coming later: beds booked for planned surgery today and tomorrow need the theatres module.' },
@@ -139,11 +144,11 @@ export const COMMANDS = [
       const beds = [...unit.beds.values()].map((b) => {
         const s = stayOf(b.code);
         return { id: b.id, word: b.word, closed: b.closed, reason: b.reason, reasonWord: b.reason ? CLOSE_REASONS[b.reason] : null, staffed: b.staffed,
-          code: b.code, label: b.code ? label(b.code) : null, since: b.since, readyAt: s?.readyAt ?? null, wardAskedAt: s?.wardAskedAt ?? null, wardId: s?.wardId ?? null,
+          code: b.code, label: b.code ? label(b.code) : null, since: b.since, readyAt: s?.readyAt ?? null, wardAskedAt: s?.wardAskedAt ?? null, wardId: s?.wardId ?? null, offeredAt: s?.offeredAt ?? null, offeredWardId: s?.offeredWardId ?? null,
           undo: [undoFor(b.id), b.code ? undoFor(b.code) : null].filter(Boolean).sort((x, y) => y.seq - x.seq)[0] || null };
       });
       const row = (x) => ({ code: x.code, label: label(x.code), from: x.from, fromWord: FROM[x.from], referredAt: x.referredAt, waitMinutes: x.waitMinutes, bedId: x.bedId,
-        bedWord: x.bedId ? bedWord(x.bedId) : null, readyAt: x.readyAt, wardAskedAt: x.wardAskedAt, wardId: x.wardId, overLimit: !!x.readyAt && x.waitMinutes > STEP_DOWN_LIMIT_HOURS * 60, undo: undoFor(x.code) });
+        bedWord: x.bedId ? bedWord(x.bedId) : null, readyAt: x.readyAt, wardAskedAt: x.wardAskedAt, wardId: x.wardId, offeredAt: x.offeredAt, offeredWardId: x.offeredWardId, overLimit: !!x.readyAt && x.waitMinutes > STEP_DOWN_LIMIT_HOURS * 60, undo: undoFor(x.code) });
       const recent = [...unit.stays.values()].filter((x) => (x.leftAt && nowMs - Date.parse(x.leftAt) <= 12 * HOUR) || (x.endedAt && x.endReason !== 'closed' && nowMs - Date.parse(x.endedAt) <= 12 * HOUR))
         .sort((a, b) => ((a.leftAt || a.endedAt) < (b.leftAt || b.endedAt) ? 1 : -1)).slice(0, 10)
         .map((x) => ({ code: x.code, label: label(x.code), state: x.state, at: x.leftAt || x.endedAt, destination: x.destination, destinationWord: x.destination ? DESTINATIONS[x.destination] : null,
@@ -168,7 +173,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_critcare_measures',
-    summary: 'The unit\'s measures for a period, each worked out again from the record with its definition, what it counts, what it leaves out and its source: occupancy (over open and over staffed bed-hours), step-down delay, out-of-hours moves to a ward, referrals turned away for capacity, and the wait for a bed. Read-only.',
+    summary: 'The unit\'s measures for a period, each worked out again from the record with its definition, what it counts, what it leaves out and its source: occupancy (over open and over staffed bed-hours), step-down delay, out-of-hours moves to a ward, referrals turned away for capacity, the wait for a bed, and ward bed asked to offered. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       days: { type: 'integer', minimum: 1, maximum: 90, description: 'The period: this many days up to now. Default 30.' } } },
@@ -179,7 +184,7 @@ export const COMMANDS = [
       const until = new Date(Date.parse(now) + 1).toISOString();
       const since = new Date(Date.parse(now) - (input.days ?? 30) * DAY).toISOString();
       const p = { since, until, offsetMinutes: info.offsetMinutes };
-      const values = { 'cc-occupancy': occupancy(events, p), 'cc-step-down-delay': stepDownDelay(events, p), 'cc-out-of-hours': outOfHours(events, p), 'cc-turned-away': turnedAway(events, p), 'cc-bed-wait': bedWait(events, p) };
+      const values = { 'cc-occupancy': occupancy(events, p), 'cc-step-down-delay': stepDownDelay(events, p), 'cc-out-of-hours': outOfHours(events, p), 'cc-turned-away': turnedAway(events, p), 'cc-bed-wait': bedWait(events, p), 'cc-ward-offer': wardOffer(events, p) };
       return { asOf: now, synthetic: await synth(core), since, until, kpis: KPIS.map((k) => ({ ...k, ...values[k.id] })), note: NOT_FOR };
     },
     example: { input: { days: 7 } },
@@ -268,6 +273,21 @@ export const COMMANDS = [
     example: { input: { code: 'pc-00001', wardId: 'ward-a1' }, needs: 'A patient marked ready to step down. ospeli_critcare_board lists them.' },
   }),
   write({
+    name: 'ospeli_critcare_ward_bed_offered',
+    summary: 'Record that a ward has offered a bed for a patient ready to step down (the patient flow coordinator found it), and which ward: it may differ from the ward asked. Shown on the step-down tracker and timed from the ask. It does not book or move anything on the bed board. Undo within 10 minutes with ospeli_critcare_undo; if the offer falls through, ask for a ward bed again.',
+    roles: ['bed-manager', 'cc-nic'], input: { required: ['code', 'wardId'], properties: { code: CODE, wardId: { ...WARD, description: 'The ward that offered the bed, for example ward-a1. ospeli_critcare_board lists the wards.' } } },
+    check: async (core, inp, ev_, unit) => {
+      const s = stayOr(unit, inp.code);
+      if (s.state !== 'in-unit' || !s.readyAt) throw conflict(`${label(inp.code)} is not marked ready to step down.`);
+      if (!s.wardAskedAt) throw conflict(`No ward bed is asked for ${label(inp.code)} yet. Record the ask first.`);
+      if (s.offeredAt) throw conflict(`A ward bed is already offered for ${label(inp.code)}. If it fell through, ask for a ward bed again.`);
+      await wardCheck(core, inp.wardId);
+    },
+    make: (core, inp, actor, unit) => [ev('critcare.ward-bed-offered', inp.code, actor, core, { bedId: unit.stays.get(inp.code).bedId, wardId: inp.wardId })],
+    audit: (inp) => ['critcare.ward-bed-offered', inp.code, { wardId: inp.wardId }],
+    example: { input: { code: 'pc-00001', wardId: 'ward-a1' }, needs: 'A patient ready to step down with a ward bed asked for. ospeli_critcare_board lists them.' },
+  }),
+  write({
     name: 'ospeli_critcare_record_left',
     summary: 'Record that a patient left the unit, and where to: a ward (step down, with the ward), a transfer to another hospital (with a reason: no bed, no staff, specialist care, other), or other. The bed becomes empty. Undo within 10 minutes with ospeli_critcare_undo.',
     roles: ['cc-nic', 'bed-manager'], input: { required: ['code', 'destination'], properties: {
@@ -285,7 +305,9 @@ export const COMMANDS = [
   write({
     name: 'ospeli_critcare_undo',
     summary: `Undo a step tapped by mistake on this page, within ${UNDO_MINUTES} minutes, when nothing has happened to that bed or patient since. Nothing is erased: the step and the undo both stay in the record, and the board and measures are worked out again. People only.`,
-    roles: UNIT, agents: false, input: { required: ['seq'], properties: { seq: { type: 'integer', minimum: 1, description: 'The step to undo: its "undo.seq" on ospeli_critcare_board.' } } },
+    // Any role that may take an undoable step may undo it (the patient flow coordinator too, for a ward bed asked or
+    // left the unit); the check below still refuses a step whose own command that role may not run.
+    roles: UNDO_ROLES, agents: false, input: { required: ['seq'], properties: { seq: { type: 'integer', minimum: 1, description: 'The step to undo: its "undo.seq" on ospeli_critcare_board. Only a step your role may take.' } } },
     check: async (core, inp, events, unit, { actor }) => {
       const e = events.find((x) => x.seq === inp.seq);
       if (!e || !UNDOABLE[e.type]) throw new CommandError('not-found', 'There is no step with that number to undo. ospeli_critcare_board gives "undo.seq" where an undo is possible.');
@@ -313,7 +335,7 @@ export const COMMANDS = [
 // Examples that need a record in place: open a referral (and admit or mark ready) with the commands.
 export async function prepareExample(core, command, { run }) {
   const n = command.name;
-  if (!/^ospeli_critcare_(admit|end_referral|mark_ready|withdraw_ready|ward_bed_asked|record_left|reopen_bed|undo)$/.test(n)) return {};
+  if (!/^ospeli_critcare_(admit|end_referral|mark_ready|withdraw_ready|ward_bed_asked|ward_bed_offered|record_left|reopen_bed|undo)$/.test(n)) return {};
   if (n === 'ospeli_critcare_reopen_bed') { await run('ospeli_critcare_close_bed', { bedId: 'ccu-bed-08', reason: 'equipment' }, 'cc-nic').catch(() => {}); return { bedId: 'ccu-bed-08' }; }
   if (n === 'ospeli_critcare_undo') { const out = await run('ospeli_critcare_set_staffed', { bedId: 'ccu-bed-07', staffed: !(await bedStaffed(core, 'ccu-bed-07')) }, 'cc-nic'); return { seq: out.events[0] }; }
   const { code } = await run('ospeli_codes_open', { kind: CODE_KIND, service: 'ed', source: 'referral' }, 'cc-nic');
@@ -332,7 +354,8 @@ export async function prepareExample(core, command, { run }) {
     free = full;
   }
   await run('ospeli_critcare_admit', { code, bedId: free.id }, 'cc-nic');
-  if (n === 'ospeli_critcare_withdraw_ready' || n === 'ospeli_critcare_ward_bed_asked') await run('ospeli_critcare_mark_ready', { code }, 'cc-nic');
+  if (n === 'ospeli_critcare_withdraw_ready' || n === 'ospeli_critcare_ward_bed_asked' || n === 'ospeli_critcare_ward_bed_offered') await run('ospeli_critcare_mark_ready', { code }, 'cc-nic');
+  if (n === 'ospeli_critcare_ward_bed_offered') await run('ospeli_critcare_ward_bed_asked', { code, wardId: 'ward-a1' }, 'cc-nic');
   return { code };
 }
 async function bedStaffed(core, bedId) { return deriveUnit(mine(await core.events({ type: READ_TYPES }))).beds.get(bedId).staffed; }
@@ -341,7 +364,7 @@ async function bedStaffed(core, bedId) { return deriveUnit(mine(await core.event
 // Entirely fictional, generic patterns only: referrals from the emergency department, theatres and
 // wards; most beds full; a short wait for a bed, longer when the unit is full, and some referrals
 // turned away for no bed or no staff; stays of a few days; "ready to step down" then a wait for a
-// ward bed that is longer some days than others; a few moves to a ward at night; a few transfers
+// ward bed that is longer some days than others, with the ward's offer part way through; a few moves to a ward at night; a few transfers
 // out; bed 7 marked not staffed some nights (sometimes while occupied); bed 8 left empty.
 export function seed({ r, startMs, endMs, entities, events }) {
   const site = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null);
@@ -381,8 +404,12 @@ export function seed({ r, startMs, endMs, entities, events }) {
     } else {
       push(readyAt, 'critcare.ready', code, 'cc-nic', { bedId });
       const wardId = r.pick(wards);
-      push(readyAt + r.lognormal(0.7 * HOUR, 0.5), 'critcare.ward-bed-asked', code, 'cc-nic', { bedId, wardId });
+      const askedAt = readyAt + r.lognormal(0.7 * HOUR, 0.5);
       leftAt = readyAt + r.lognormal(5 * HOUR, 0.8);
+      // Asked only while the patient is still here (same draws as before, so the rest of the history is unchanged).
+      if (askedAt < leftAt) push(askedAt, 'critcare.ward-bed-asked', code, 'cc-nic', { bedId, wardId });
+      // The ward's offer, part way between the ask and the move (no new random draw, so the rest of the history is unchanged).
+      if (leftAt > askedAt + 20 * MIN) push(askedAt + 0.6 * (leftAt - askedAt), 'critcare.ward-bed-offered', code, 'bed-manager', { bedId, wardId });
       push(leftAt, 'critcare.left', code, r.chance(0.8) ? 'cc-nic' : 'bed-manager', { bedId, destination: 'ward', wardId });
     }
     free.set(bedId, leftAt + r.lognormal(1 * HOUR, 0.4));

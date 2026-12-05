@@ -112,7 +112,9 @@
     header.top .logo { height: 36px; }
     .tag { font-size: var(--fs-small); padding: 6px 10px; }
     .slide { padding: 0 0 28px; }
-    .first { min-height: calc(100vh - 54px); min-height: calc(100svh - 54px); }
+    /* #257: end the first block about 80 px early, so the top of the "Longest wait" chip shows at the
+       foot of the first screen and says there is more; the headline, button and line stay on it. */
+    .first { min-height: calc(100vh - 134px); min-height: calc(100svh - 134px); }
     h1 { margin-bottom: 24px; }
     .act { flex-direction: column; align-items: stretch; margin-bottom: 36px; }
     .btn { justify-content: center; }

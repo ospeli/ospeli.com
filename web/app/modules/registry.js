@@ -26,12 +26,13 @@ export const MODULES = [
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
   { id: 'maternity', name: 'Maternity and children\'s flow', summary: 'The maternity unit\'s flow board: waiting in assessment, in a birthing room, in a postnatal bed, ready to go home, with birthing rooms and neonatal care spaces as counts.', commands: ['ospeli_maternity_', 'ospeli_codes_'], load: () => import('./maternity/view.js') },
   { id: 'critical-care', name: 'Critical care capacity', summary: 'The unit\'s beds open, staffed and occupied, referrals waiting for a bed, and patients ready to step down waiting for a ward bed.', commands: ['ospeli_critcare_'], load: () => import('./critical-care/view.js') },
+  { id: 'community', name: 'Community care', summary: 'Today\'s home-visit round stop by stop (Arrived, Done or why not), the missed-visit queue with a next step a person picks, and how rounds and sessions went.', commands: ['ospeli_community_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./community/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
 
 // Pages with nothing to show on an example site of another kind: the Example Polyclinic is
-// outpatients only (no wards, beds, vehicles or standby generator, no laboratory, maternity or critical care unit). The page says so
+// outpatients only (no wards, beds, vehicles or standby generator, no laboratory, maternity or critical care unit, no home-visit rounds). The page says so
 // instead of an empty board, and every other page works as it does for the hospital.
 export const NOT_AT_EXAMPLE = {
   polyclinic: {
@@ -43,6 +44,7 @@ export const NOT_AT_EXAMPLE = {
     diagnostics: 'It has no laboratory. Its ultrasound room is set up; ultrasound bookings are not built yet.',
     maternity: 'It has no maternity unit or birthing rooms. Its antenatal clinics are on Outpatient clinics.',
     'critical-care': 'It has no critical care unit or beds.',
+    community: 'It runs no home-visit rounds or outreach days. Its clinic sessions are on Outpatient clinics.',
   },
 };
 
@@ -83,6 +85,9 @@ export const ROLE_MODULES = {
   'neonatal-nic': ['maternity'],
   'cc-nic': ['critical-care'],
   'cc-manager': ['critical-care'],
+  'community-nurse': ['community'],
+  'clinic-coordinator': ['community'],
+  'community-manager': ['community'],
 };
 
 export const moduleById = (id) => MODULES.find((m) => m.id === id) || null;
