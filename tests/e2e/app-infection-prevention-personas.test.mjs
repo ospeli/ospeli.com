@@ -14,8 +14,9 @@
 // Every tile, the areas table, the rounds list, the guide's suggestions, the area's month line and the
 // rooms line are checked against a recount made here, straight from the stored event log, without the
 // module's own code (logic.js, commands.js) or the shared slots code.
-// Tests named "KNOWN DEFECT" are red on purpose: each is a blocker from the expert panel on
-// ospeli/ospeli#296 and turns green when it is fixed. Operations only (rounds, audits, rooms,
+// The four tests named "#296 panel blocker 1-4" were red on purpose at e97866b (the expert panel's
+// blockers on ospeli/ospeli#296) and are green from module/infection-prevention 6bb9997; their bodies are
+// unchanged. A test named "KNOWN DEFECT" is red on purpose and turns green when the defect is fixed. Operations only (rounds, audits, rooms,
 // actions): nothing about a patient, no clinical judgement. Synthetic data only: the site is fictional.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -463,7 +464,7 @@ for (const [width, height] of SIZES) {
   });
 }
 
-test('KNOWN DEFECT (#296 panel blocker 1): a hand hygiene count in progress is lost when the page reloads; at 390x844 offline, 6 Done and 1 Missed should still be there with the area and audit picked', async () => {
+test('#296 panel blocker 1 (red at e97866b, fixed at 6bb9997): a hand hygiene count in progress is lost when the page reloads; at 390x844 offline, 6 Done and 1 Missed should still be there with the area and audit picked', async () => {
   const { context, page } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/ipc' });
   await asRole(page, 'ward-nurse');
   await pickArea(page, 'ward-b1');
@@ -544,7 +545,7 @@ for (const [width, height] of SIZES) {
   });
 }
 
-test('KNOWN DEFECT (#296 panel blocker 2): the ward nurse has no Undo after Save; at 390x844 the saved card should offer "Take back this round", and taking it back returns the area\'s hand hygiene count to its value before', async () => {
+test('#296 panel blocker 2 (red at e97866b, fixed at 6bb9997): the ward nurse has no Undo after Save; at 390x844 the saved card should offer "Take back this round", and taking it back returns the area\'s hand hygiene count to its value before', async () => {
   const { context, page } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/ipc' });
   await asRole(page, 'ward-nurse');
   await pickArea(page, 'ward-a2');
@@ -564,7 +565,7 @@ test('KNOWN DEFECT (#296 panel blocker 2): the ward nurse has no Undo after Save
   await context.close();
 });
 
-test('KNOWN DEFECT (#296 panel blocker 3): a ward nurse can take back a round the infection prevention nurse recorded; it should be refused and nothing written', async () => {
+test('#296 panel blocker 3 (red at e97866b, fixed at 6bb9997): a ward nurse can take back a round the infection prevention nurse recorded; it should be refused and nothing written', async () => {
   const { context, page } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/ipc' });
   const theirs = await run(page, 'ospeli_ipc_round_record', { areaId: 'ward-a1', audit: 'hand-hygiene', opportunities: 10, done: 6, minutes: 20 }, 'ipc-nurse');
   assert.equal(theirs.status, 'done');
@@ -574,7 +575,7 @@ test('KNOWN DEFECT (#296 panel blocker 3): a ward nurse can take back a round th
   await context.close();
 });
 
-test('KNOWN DEFECT (#296 panel blocker 4): the infection prevention lead cannot add a follow-up action from a round on the results; at 1280 px a round row should offer it and write action.created for that round', async () => {
+test('#296 panel blocker 4 (red at e97866b, fixed at 6bb9997): the infection prevention lead cannot add a follow-up action from a round on the results; at 1280 px a round row should offer it and write action.created for that round', async () => {
   const { context, page } = await openPage(env, { width: 1280, clock: CLOCK, path: '#/ipc' });
   await openResults(page, 'ipc-lead');
   const row = page.locator('.ipc-round:not(.is-voided)').first();
@@ -590,5 +591,194 @@ test('KNOWN DEFECT (#296 panel blocker 4): the infection prevention lead cannot 
   const act = (await ofType(page, 'action.created')).at(-1);
   assert.deepEqual([act.role, act.data.sourceKind, act.data.sourceId], ['ipc-lead', 'audit', roundId]);
   await page.waitForFunction(() => document.querySelector('[data-test="actions"]')?.textContent.includes('Repeat the round at the night shift change'));
+  await context.close();
+});
+
+// ---------------------------------------------------------------- lane C run 6: tests for lane B run 6's new behaviour
+// Added after module/infection-prevention 6bb9997 fixed the four panel blockers above. The tests above are
+// unchanged. These cover what the fix added and nothing tested yet: the count in progress is kept per role
+// (one person's draft never shows to, or is wiped by, another role on the same phone) and holds counts and
+// picks only; the saved card's "Take back this round" by touch, with its words after; the follow-up action
+// from a round row on the results with a due date; and every figure recounted from a hand-built event log
+// whose answers are written here by hand.
+// KNOWN DEFECT (red): the count in progress is one draft per phone, not per role, and is restored only when
+// the screen opens on the draft's own area. web/app/modules/ipc/view.js:31 and :42 keep one key
+// ('ospeli-ipc-draft') that any role's next tap overwrites; view.js:134 restores the draft only if the
+// remembered area is the draft's, and picking that area again (view.js:227, keepDraft with no audit
+// picked) removes it. So a ward nurse's count is lost when someone else uses the shared phone.
+
+test('KNOWN DEFECT (lane C run 6, #296 blocker 1 follow-up: one draft per phone, not per role): the count in progress is kept per role and holds counts and picks only: at 360x640 the ward nurse\'s 4 Done and 2 Missed survive the infection prevention nurse using the same phone, and never show to her', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/ipc' });
+  await asRole(page, 'ward-nurse');
+  await pickArea(page, 'ward-b2');
+  await tap(page, '[data-audit="hand-hygiene"]');
+  for (const k of ['done', 'done', 'missed', 'done', 'missed', 'done']) await page.locator(`[data-test="tally-${k}"]`).tap();
+  await page.locator('[data-minutes="30"]').tap();
+  const line = '6 opportunities: 4 done, 2 missed (67%)';
+  assert.equal(await textOf(page, '[data-test="tally-line"]'), line);
+  // What is kept on the phone: counts, picks, the area and the role. Nothing else, and no name.
+  const kept = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('ospeli-ipc')).map((k) => [k, localStorage.getItem(k)])));
+  const draft = JSON.parse(kept['ospeli-ipc-draft'] ?? 'null');
+  assert.ok(draft, 'a draft is kept on the phone while counting');
+  assert.deepEqual(Object.keys(draft).sort(), ['area', 'audit', 'done', 'items', 'minutes', 'missed', 'role', 'taps']);
+  assert.deepEqual([draft.role, draft.area, draft.audit, draft.done, draft.missed, draft.minutes], ['ward-nurse', 'ward-b2', 'hand-hygiene', 4, 2, 30]);
+  const nLog = (await storedLog(page)).events.length;
+  // The infection prevention nurse picks up the same phone: she does not see the ward nurse's count, and
+  // picking an area and an audit of her own must not wipe it.
+  await asRole(page, 'ipc-nurse', 'audit');
+  await page.waitForSelector('[data-test="area-month"]');
+  assert.equal(await page.locator('[data-test="tally-line"]').count(), 0, 'the IPC nurse does not see the ward nurse\'s count');
+  await pickArea(page, 'ward-c1');
+  await tap(page, '[data-audit="environment"]');
+  await page.locator('[data-result="met"]').first().tap();
+  await reloadPage(page);
+  await asRole(page, 'ward-nurse');
+  assert.equal(await page.locator('[data-test="area"]').inputValue(), 'ward-c1', 'the phone remembers the last area picked');
+  await pickArea(page, 'ward-b2');
+  await page.waitForTimeout(300);
+  const back = await page.evaluate(() => ({ audit: document.querySelector('[data-audit][aria-pressed="true"]')?.dataset.audit ?? null, line: document.querySelector('[data-test="tally-line"]')?.textContent ?? null }));
+  assert.deepEqual(back, { audit: 'hand-hygiene', line }, 'the ward nurse\'s count is still there after another role used the phone');
+  assert.equal((await storedLog(page)).events.length, nLog, 'nothing is written while counting');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the saved card\'s "Take back this round" by touch at 360x640: a picked reason, the card says it is taken back and leaves every measure, no second take back, and the month line and the log agree', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/ipc' });
+  await asRole(page, 'ward-nurse');
+  await pickArea(page, 'ward-b1');
+  const monthBefore = await textOf(page, '[data-test="area-month"]');
+  await tap(page, '[data-audit="hand-hygiene"]');
+  for (const k of ['done', 'missed', 'done']) await page.locator(`[data-test="tally-${k}"]`).tap();
+  await page.locator('[data-minutes="10"]').tap();
+  const mine = await saveRound(page);
+  assert.notEqual(await textOf(page, '[data-test="area-month"]'), monthBefore);
+  await page.locator('[data-test="take-back"] > summary').tap();
+  await phoneOk(page, '360 px, take back open on the saved card');
+  await tap(page, '[data-test="saved"] [data-cmd="ospeli_ipc_round_void"]:text-is("Wrong area")');
+  await page.waitForSelector('[data-test="taken-back"]', { timeout: 15000 });
+  assert.equal(await textOf(page, '[data-test="taken-back"]'), 'Hand hygiene: 2 of 3 (67%), taken back (Wrong area). It leaves every measure.');
+  assert.equal(await page.locator('[data-test="saved"] [data-cmd="ospeli_ipc_round_void"]').count(), 0, 'no second take back');
+  const voids = (await ofType(page, 'ipc.round-voided')).filter((v) => v.subject === mine.subject);
+  assert.deepEqual(voids, [{ subject: mine.subject, role: 'ward-nurse', data: { reason: 'Wrong area' } }]);
+  await page.waitForFunction((t) => document.querySelector('[data-test="area-month"]')?.textContent === t, monthBefore);
+  await areaMonthEqualsRecount(page, 'ward-b1', '360 px, after the saved card take back');
+  await phoneOk(page, '360 px, taken back');
+  await page.locator('[data-test="new-round"]').tap();
+  await page.waitForSelector('[data-audit="hand-hygiene"]');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the infection prevention lead adds a follow-up action from a round row on a 390x844 phone, with a due date: it names that round and its area, the row counts it as open, and a round taken back offers no action', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/ipc' });
+  await openResults(page, 'ipc-lead');
+  const row = page.locator('.ipc-round:not(.is-voided)').first();
+  const roundId = await row.getAttribute('data-round');
+  const rowSel = `.ipc-round[data-round="${roundId}"]`;
+  const area = (await ofType(page, 'ipc.round-recorded')).find((e) => e.subject === roundId).data.areaId;
+  const openBefore = (await ofType(page, 'action.created')).filter((a) => a.data.sourceId === roundId).length;
+  await page.locator(`${rowSel} [data-test="round-action"] > summary`).tap();
+  await page.locator(`${rowSel} input[type="text"]`).fill('Hand rub at every bed space');
+  await page.locator(`${rowSel} select`).selectOption('support-supervisor');
+  await page.locator(`${rowSel} input[type="date"]`).fill('2026-11-24');
+  await phoneOk(page, '390 px, action form on a round row');
+  assert.equal(await textOf(page, `${rowSel} [data-cmd="ospeli_actions_create"]`), 'Save the action');
+  await tap(page, `${rowSel} [data-cmd="ospeli_actions_create"]`);
+  await waitUntil(page, ([id, k]) => window.ospeli.core.events({ type: 'action.created' }).then((e) => e.filter((x) => x.data?.sourceId === id).length > k), [roundId, openBefore]);
+  const act = (await ofType(page, 'action.created')).filter((a) => a.data.sourceId === roundId).at(-1);
+  assert.equal(act.role, 'ipc-lead');
+  assert.deepEqual([act.data.sourceKind, act.data.ownerRole, act.data.dueDate, act.data.placeId, act.data.title], ['audit', 'support-supervisor', '2026-11-24', area, 'Hand rub at every bed space']);
+  await page.waitForFunction((s) => /actions: \d+ open/.test(document.querySelector(s)?.textContent || ''), rowSel);
+  // A round taken back is out of every measure: no action is offered from it.
+  const voided = page.locator('.ipc-round.is-voided');
+  if (await voided.count()) assert.equal(await voided.first().locator('[data-test="round-action"]').count(), 0, 'a taken-back round offers no action');
+  await phoneOk(page, '390 px, after the action');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// A hand-built log: the seed's audit events are swapped for these through the app's own import, and every
+// figure is checked against numbers worked out by hand here (and against the recount above).
+test('every measure recounted from a hand-built event log at 390x844: the four tiles, the areas table, the rounds list, the guide and a month line equal numbers worked out by hand', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/ipc' });
+  const ids = await page.evaluate(async () => (await window.ospeli.core.listEntities()).filter((e) => ['ward', 'department', 'site'].includes(e.type)).map((e) => ({ id: e.id, type: e.type, off: e.utcOffsetMinutes ?? null })));
+  const wards = ids.filter((e) => e.type === 'ward').map((e) => e.id).sort();
+  assert.deepEqual(wards, ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], 'the example site\'s wards');
+  const depts = AREA_DEPTS.filter((d) => ids.some((e) => e.id === d));
+  assert.deepEqual(depts, AREA_DEPTS);
+  const off = ids.find((e) => e.type === 'site' && e.off != null)?.off ?? 0;
+  const at = (local) => new Date(Date.parse(`${local}:00Z`) - off * MIN).toISOString(); // site wall clock to a time stamp
+  const E = (type, subject, local, data, actorRole = 'ward-nurse') => ({ type, subject, actorRole, at: at(local), data });
+  const hand = [
+    E('ipc.round-recorded', 'ipc-00001', '2026-11-10T10:00', { audit: 'hand-hygiene', areaId: 'ward-a1', opportunities: 10, done: 8, minutes: 20 }),
+    E('ipc.round-recorded', 'ipc-00002', '2026-11-14T21:00', { audit: 'hand-hygiene', areaId: 'ward-a2', opportunities: 10, done: 5, minutes: 30 }, 'ipc-nurse'), // Saturday night
+    E('ipc.round-recorded', 'ipc-00003', '2026-11-12T10:00', { audit: 'hand-hygiene', areaId: 'ward-b1', opportunities: 4, done: 4, minutes: 10 }),
+    E('ipc.round-voided', 'ipc-00003', '2026-11-12T10:05', { reason: 'Counted twice' }),
+    E('ipc.round-recorded', 'ipc-00004', '2026-10-25T10:00', { audit: 'hand-hygiene', areaId: 'ward-a1', opportunities: 10, done: 6, minutes: 20 }), // a Sunday, last month, in the 28 days
+    E('ipc.round-recorded', 'ipc-00005', '2026-10-05T10:00', { audit: 'hand-hygiene', areaId: 'dept-emergency', opportunities: 20, done: 20, minutes: 45 }, 'ae-nic'), // last month, before the 28 days
+    E('ipc.round-recorded', 'ipc-00006', '2026-11-11T10:00', { audit: 'environment', areaId: 'ward-a1', items: { sink: 'met', 'hand-rub': 'met', sharps: 'not-met', waste: 'not-seen' } }),
+    E('ipc.round-recorded', 'ipc-00007', '2026-11-13T10:00', { audit: 'environment', areaId: 'ward-b2', items: { sharps: 'not-met', surfaces: 'met', equipment: 'not-met' } }, 'ipc-nurse'),
+    E('ipc.room-state', 'iso-a1-1', '2026-11-16T08:00', { state: 'free' }),
+    E('ipc.room-state', 'iso-a1-2', '2026-11-16T08:00', { state: 'in-use' }),
+    E('ipc.room-state', 'iso-a2-1', '2026-11-16T08:00', { state: 'closed', reason: 'Deep clean' }),
+    E('ipc.room-state', 'iso-b1-1', '2026-11-16T08:00', { state: 'cleaning' }),
+    E('ipc.room-state', 'iso-ed-1', '2026-11-16T08:00', { state: 'free' }),
+  ];
+  const loaded = await page.evaluate(async ([list, types]) => {
+    const core = window.ospeli.core;
+    const file = await core.exportData();
+    const kept = file.events.filter((e) => !types.includes(e.type));
+    const t0 = new Date().toISOString();
+    file.events = [...kept, ...list.map((e) => ({ ...e, recordedAt: e.at < t0 ? e.at : t0 }))].map((e, i) => ({ ...e, seq: i + 1 }));
+    await core.importData(file, 'ipc-lead');
+    return (await core.events({ type: types })).length;
+  }, [hand, LOG_TYPES]);
+  assert.equal(loaded, hand.length, 'the audit log is now exactly the hand-built one');
+  await reloadPage(page, 'html[data-ready="true"]');
+  assert.equal((await ofType(page, 'ipc.round-recorded')).length, 7, 'no audit history is added back on reload');
+  await openResults(page, 'ipc-lead');
+  const shown = await readResults(page);
+  const nAreas = wards.length + depts.length;
+  // Worked out by hand. Hand hygiene, last 28 days (from 20 Oct): rounds 1, 2 and 4 (3 is taken back, 5 is
+  // too old): 8 + 5 + 6 = 19 of 10 + 10 + 10 = 30, 63%; 20 + 30 + 20 = 70 min; round 2 at night; rounds 2
+  // and 4 at a weekend. Environment: met 2 + 1 = 3 of checked 3 + 3 = 6, 50%; one not seen; sharps not met
+  // twice, shared equipment once. Rooms: free a1-1 and ed-1 (2) of 4 in service; a2-1 closed; 14 - 5 = 9
+  // not recorded. Areas audited this month: ward A1 and ward A2.
+  assert.deepEqual(shown.tiles, {
+    'hand-hygiene-compliance': { value: '63%', beside: '19 of 30 opportunities; 3 rounds, 70 min watched; 1 at night, 2 at a weekend.' },
+    'environment-score': { value: '50%', beside: '3 of 6 items met in 2 rounds; 1 not seen. Most often not met: Sharps bins closed and below the fill line (2), Shared equipment cleaned and marked clean (1).' },
+    'isolation-room-availability': { value: '50%', beside: '2 of 4 in service now; 1 closed, 9 not recorded.' },
+    'areas-audited': { value: `${Math.round((2 / nAreas) * 100)}%`, beside: `2 of ${nAreas} areas this month.` },
+  });
+  assert.deepEqual(shown.byArea['ward-a1'], ['8 of 10 (80%)', '6 of 10 (60%)', '2 of 3 (67%)']);
+  assert.deepEqual(shown.byArea['ward-a2'], ['5 of 10 (50%)', 'No round yet', 'No round yet']);
+  assert.deepEqual(shown.byArea['ward-b1'], ['No round yet', 'No round yet', 'No round yet'], 'a round taken back counts for nothing');
+  assert.deepEqual(shown.byArea['ward-b2'], ['No round yet', 'No round yet', '1 of 3 (33%)']);
+  assert.deepEqual(shown.byArea['dept-emergency'], ['No round yet', '20 of 20 (100%)', 'No round yet']);
+  assert.equal(Object.keys(shown.byArea).length, nAreas);
+  assert.deepEqual([shown.roundsShown, shown.voidedShown], [6, 1], 'rounds 1, 2, 3, 4, 6 and 7 listed; round 3 taken back');
+  assert.deepEqual([shown.guideOn, shown.notAudited, shown.noRoomFree], [true, nAreas - 2, 0], 'day 17: every area but A1 and A2 is suggested; a room is free');
+  // The recount above agrees with the hand numbers too.
+  await resultsEqualRecount(page, '390 px, hand-built log');
+  await phoneOk(page, '390 px, results from the hand-built log');
+  await asRole(page, 'ward-nurse');
+  await pickArea(page, 'ward-a1');
+  assert.equal(await textOf(page, '[data-test="area-month"]'), 'This month: hand hygiene 8 of 10 (80%); environment 2 of 3 (67%).');
+  // Undo by role on the hand-built log: the ward nurse cannot take back the IPC nurse's round 2; the IPC
+  // lead can, and the tile drops to rounds 1 and 4 only: 8 + 6 = 14 of 20, 70%; 40 min; none at night.
+  // Round 1 is 7 days old: past the take-back window, refused even to the lead.
+  const refused = await run(page, 'ospeli_ipc_round_void', { roundId: 'ipc-00002', reason: 'Entered by mistake' }, 'ward-nurse');
+  assert.equal(refused.error, 'forbidden', JSON.stringify(refused));
+  const old = await run(page, 'ospeli_ipc_round_void', { roundId: 'ipc-00001', reason: 'Wrong area' }, 'ipc-lead');
+  assert.equal(old.error, 'conflict', JSON.stringify(old));
+  const ok = await run(page, 'ospeli_ipc_round_void', { roundId: 'ipc-00002', reason: 'Wrong area' }, 'ipc-lead');
+  assert.equal(ok.status, 'done', JSON.stringify(ok));
+  assert.deepEqual((await ofType(page, 'ipc.round-voided')).map((v) => v.subject), ['ipc-00003', 'ipc-00002'], 'only the lead\'s take back is written');
+  await openResults(page, 'ipc-lead');
+  await page.waitForFunction(() => document.querySelector('.ipc [data-kpi="hand-hygiene-compliance"] .ipc-kpi-value')?.textContent === '70%');
+  assert.equal(await textOf(page, '.ipc [data-kpi="hand-hygiene-compliance"] > p.meta'), '14 of 20 opportunities; 2 rounds, 40 min watched; 0 at night, 1 at a weekend.');
+  await resultsEqualRecount(page, '390 px, hand-built log after the lead takes back round 2');
+  assert.deepEqual(errors, []);
   await context.close();
 });
