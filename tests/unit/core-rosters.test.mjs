@@ -102,7 +102,7 @@ t('no team, no commands; the registry offers ospeli_rosters_* only when a module
 
 t('the roster commands follow the command rules every module command follows', () => {
   assert.deepEqual(LIST.map((c) => c.name), ['ospeli_rosters_teams', 'ospeli_rosters_patterns', 'ospeli_rosters_list', 'ospeli_rosters_get', 'ospeli_rosters_kpis',
-    'ospeli_rosters_pattern_set', 'ospeli_rosters_plan', 'ospeli_rosters_record', 'ospeli_rosters_late_change']);
+    'ospeli_rosters_pattern_set', 'ospeli_rosters_plan', 'ospeli_rosters_record', 'ospeli_rosters_late_change', 'ospeli_rosters_take_back']);
   for (const c of LIST) {
     assert.match(c.name, /^ospeli_rosters_[a-z0-9]+(_[a-z0-9]+)*$/);
     assert.ok(c.roles.length && c.roles.every((r) => ROLE_IDS.includes(r)), `${c.name}: real roles`);
@@ -123,6 +123,7 @@ t('the roster commands follow the command rules every module command follows', (
   // Recording a physical fact is for people only; planning may be proposed by an agent.
   assert.equal(CMDS.ospeli_rosters_record.witness, true); // people only by the witness rule (#227)
   assert.equal(CMDS.ospeli_rosters_late_change.witness, true);
+  assert.equal(CMDS.ospeli_rosters_take_back.witness, true); // taking a record back is people only, like the record
   assert.equal(CMDS.ospeli_rosters_pattern_set.agents, undefined);
   assert.equal(CMDS.ospeli_rosters_plan.agents, undefined);
   for (const k of rosters.ROSTER_KPIS) {

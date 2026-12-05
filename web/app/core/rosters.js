@@ -59,7 +59,7 @@ export const LATE_REASONS = {
 export const ALL_LATE_REASONS = [...new Set([...LATE_REASONS.down, ...LATE_REASONS.up])];
 
 export const SHIFT_STATES = { planned: { name: 'Planned' }, recorded: { name: 'Recorded' } };
-export const ROSTER_EVENT_TYPES = ['roster.pattern-set', 'roster.planned', 'roster.recorded', 'roster.late-change'];
+export const ROSTER_EVENT_TYPES = ['roster.pattern-set', 'roster.planned', 'roster.recorded', 'roster.late-change', 'roster.record-taken-back'];
 
 const TEAM_ID = /^[a-z][a-z0-9-]{1,30}$/;
 const STAFF_ROLE = new RegExp(STAFF_ROLE_PATTERN);
@@ -182,7 +182,9 @@ function coverOf(r) {
 //   shift { id, patternId, team, placeId, date, start, end, startAt, endAt, overnight, roles: [{ staffRole, needed }],
 //           plannedAt, plannedByRole, state, recordedAt, recordedByRole,
 //           atStart: { staffRole: { own, extraHours, staffPool, agency, moved } }, now: { … the same, after late changes },
-//           changes: [{ at, staffRole, cover, change, reason, byRole }] }
+//           changes: [{ at, staffRole, cover, change, reason, byRole }], takenBack: [{ at, byRole }] }
+// A record taken back (made on the wrong shift by mistake) puts the shift back to planned: its
+// counts and late changes leave the shift and the measures, while both events stay in the log.
 export function deriveRosters(events, { packs = [], catalogue = null } = {}) {
   const { teams } = catalogue || rosterCatalogue(packs, null);
   const patterns = new Map();
@@ -217,7 +219,7 @@ export function deriveRosters(events, { packs = [], catalogue = null } = {}) {
         shifts.set(e.subject, {
           id: e.subject, patternId: p.id, team: p.team, placeId: p.placeId, date: d.date, start: d.start, end: d.end,
           startAt: new Date(startAt).toISOString(), endAt: new Date(endAt).toISOString(), overnight: isOvernight(d.start, d.end), roles,
-          plannedAt: e.at, plannedByRole: e.actorRole, state: 'planned', recordedAt: null, recordedByRole: null, atStart: null, now: null, changes: [],
+          plannedAt: e.at, plannedByRole: e.actorRole, state: 'planned', recordedAt: null, recordedByRole: null, atStart: null, now: null, changes: [], takenBack: [],
         });
         break;
       }
@@ -244,6 +246,13 @@ export function deriveRosters(events, { packs = [], catalogue = null } = {}) {
         if (next < 0 || next > MAX_COUNT) break;
         s.now[d.staffRole][d.cover] = next;
         s.changes.push({ at: e.at, staffRole: d.staffRole, cover: d.cover, change: d.change, reason: d.reason, byRole: e.actorRole });
+        break;
+      }
+      case 'roster.record-taken-back': {
+        const s = shifts.get(e.subject);
+        if (!s || s.state !== 'recorded') break;
+        Object.assign(s, { state: 'planned', recordedAt: null, recordedByRole: null, atStart: null, now: null, changes: [] });
+        s.takenBack.push({ at: e.at, byRole: e.actorRole });
         break;
       }
       default: break;

@@ -190,7 +190,7 @@ export function rosterCommands(packs = []) {
       if (s.state === 'recorded') {
         const same = Object.entries(counts).every(([k, c]) => COVER_KEYS.every((x) => s.atStart[k][x] === c[x]));
         if (same) return { out: { shiftId: s.id, state: 'recorded' }, events: [] };
-        throw conflict('This shift is already recorded. A change since the start is a late change (ospeli_rosters_late_change).', { state: 'recorded' });
+        throw conflict('This shift is already recorded. A change since the start is a late change (ospeli_rosters_late_change). A record made on the wrong shift is taken back first (ospeli_rosters_take_back).', { state: 'recorded' });
       }
       if (Date.parse(c.now) < Date.parse(s.startAt) - RECORD_EARLY_MINUTES * MIN) throw conflict(`This shift has not started. Who is there is recorded from ${RECORD_EARLY_MINUTES} minutes before the start.`, { startAt: s.startAt });
       const roles = s.roles.map((r) => ({ staffRole: r.staffRole, ...counts[r.staffRole] }));
@@ -209,7 +209,9 @@ export function rosterCommands(packs = []) {
       if (!LATE_REASONS[dir].includes(input.reason)) throw invalid(`A count ${dir} has one of these reasons: ${LATE_REASONS[dir].join(', ')}.`, { reasons: LATE_REASONS[dir] });
       if (input.again !== true) {
         const t = Date.parse(c.now);
-        const twin = s.changes.findLast((x) => t - Date.parse(x.at) < REPEAT && x.byRole === role && x.staffRole === input.staffRole && x.cover === input.cover && x.change === input.change && x.reason === input.reason);
+        // Only the last change can be the twin: after an undo (the opposite change), the same change again is new.
+        const x = s.changes.at(-1);
+        const twin = x && t - Date.parse(x.at) < REPEAT && x.byRole === role && x.staffRole === input.staffRole && x.cover === input.cover && x.change === input.change && x.reason === input.reason;
         if (twin) return { out: { shiftId: s.id, state: 'recorded', staffing: staffingOf(s) }, events: [] };
       }
       if (Date.parse(c.now) > Date.parse(s.endAt) + LATE_CHANGE_HOURS_AFTER_END * HOUR) throw conflict(`This shift ended more than ${LATE_CHANGE_HOURS_AFTER_END} hours ago, so a late change can no longer be added.`, { endAt: s.endAt });
@@ -219,6 +221,22 @@ export function rosterCommands(packs = []) {
       const data = { staffRole: input.staffRole, cover: input.cover, change: input.change, reason: input.reason };
       const after = { ...s, now: { ...s.now, [input.staffRole]: { ...s.now[input.staffRole], [input.cover]: next } } };
       return { out: { shiftId: s.id, state: 'recorded', staffing: staffingOf(after) }, events: [ev('roster.late-change', s.id, role, c.now, data)], audit: ['roster.late-change', s.id, data] };
+    },
+
+    // A record made by mistake (on the wrong shift, or the wrong count at the start) is taken back by
+    // a person: the shift is planned again, out of the measures, with its late changes. Both the
+    // record and the take-back stay in the log. People only, like the record itself.
+    take_back(c, input, role, actor) {
+      peopleOnly(actor);
+      const s = shiftOr404(c, input.shiftId);
+      const team = teamOf(s.team);
+      may(team.recordRoles, role, 'take back a record', team);
+      if (s.state !== 'recorded') {
+        if (s.takenBack.length) return { out: { shiftId: s.id, state: s.state }, events: [] };
+        throw conflict('This shift is not recorded, so there is nothing to take back.', { state: s.state });
+      }
+      if (Date.parse(c.now) > Date.parse(s.endAt) + LATE_CHANGE_HOURS_AFTER_END * HOUR) throw conflict(`This shift ended more than ${LATE_CHANGE_HOURS_AFTER_END} hours ago, so its record can no longer be taken back.`, { endAt: s.endAt });
+      return { out: { shiftId: s.id, state: 'planned' }, events: [ev('roster.record-taken-back', s.id, role, c.now)], audit: ['roster.record-taken-back', s.id, { team: s.team, placeId: s.placeId, lateChanges: s.changes.length }] };
     },
   };
 
@@ -264,7 +282,7 @@ export function rosterCommands(packs = []) {
     needed: { type: 'integer', description: 'Places needed, all staff roles.' }, filled: { type: ['integer', 'null'], description: 'People there now (after late changes), all staff roles. null: not recorded.' },
     notCovered: { type: ['integer', 'null'], description: 'Places needed that nobody filled, all staff roles (a role over its number does not fill another).' },
     unfilledRole: { type: 'boolean', description: 'true: recorded, and at least one staff role has fewer than needed.' },
-    lateChanges: { type: 'integer', minimum: 0 }, recordedAt: NULLABLE('string'), recordedByRole: NULLABLE('string'),
+    lateChanges: { type: 'integer', minimum: 0 }, takenBack: { type: 'integer', minimum: 0, description: 'Records of this shift taken back by a person (made by mistake). Each stays in the log.' }, recordedAt: NULLABLE('string'), recordedByRole: NULLABLE('string'),
     staffing: STAFFING, staffingAtStart: STAFFING,
     changes: { type: 'array', items: { type: 'object', properties: { at: TIME, staffRole: { type: 'string' }, cover: { type: 'string' }, change: { type: 'integer' }, reason: { type: 'string' }, byRole: { type: 'string', description: 'The role that recorded it. No person is recorded.' } } } },
   } };
@@ -280,7 +298,7 @@ export function rosterCommands(packs = []) {
     if (short) return base;
     return {
       ...base, patternId: s.patternId, teamWord: teams.get(s.team)?.word ?? null, overnight: s.overnight, startAt: s.startAt, endAt: s.endAt, stateName: SHIFT_STATES[s.state].name,
-      lateChanges: s.changes.length, recordedAt: s.recordedAt, recordedByRole: s.recordedByRole, staffing: words(rows),
+      lateChanges: s.changes.length, takenBack: s.takenBack.length, recordedAt: s.recordedAt, recordedByRole: s.recordedByRole, staffing: words(rows),
       ...(full ? { staffingAtStart: words(staffingOf(s, 'atStart')), changes: s.changes.map((x) => ({ ...x })) } : {}),
     };
   }
@@ -442,7 +460,7 @@ export function rosterCommands(packs = []) {
     }),
     write({
       verb: 'record', roles: union('recordRoles'), witness: true, // #227: who is there, seen by a person who was there
-      summary: `Record who is there at the start of a shift, as counts for each staff role: own staff, extra hours, staff pool, agency and moved from another area. What is still missing is worked out as not covered. From ${RECORD_EARLY_MINUTES} minutes before the start. People only: a person saw it. The same record sent twice answers done; a different one is refused (use a late change).`,
+      summary: `Record who is there at the start of a shift, as counts for each staff role: own staff, extra hours, staff pool, agency and moved from another area. What is still missing is worked out as not covered. From ${RECORD_EARLY_MINUTES} minutes before the start. People only: a person saw it. The same record sent twice answers done; a different one is refused (use a late change, or take the record back).`,
       required: ['shiftId', 'roles'],
       properties: {
         shiftId: SHIFT_ID,
@@ -467,6 +485,15 @@ export function rosterCommands(packs = []) {
       wardOf: wardOfShift,
       target: (input) => ({ id: input.shiftId, word: 'shift' }),
       example: { input: { shiftId: 'shift-00001', staffRole: Object.keys(first.staffRoles)[0], cover: 'own', change: -1, reason: LATE_REASONS.down[1] }, needs: 'A recorded shift (ospeli_rosters_record).' },
+    }),
+    write({
+      verb: 'take_back', roles: union('recordRoles'), witness: true, // #227: undoes a record of who is there, so people only like the record
+      summary: `Take back a record made by mistake (on the wrong shift, or a wrong count at the start): the shift is planned again and leaves the measures, with its late changes, so it can be recorded afresh. The record and the take-back both stay in the log. Up to ${LATE_CHANGE_HOURS_AFTER_END} hours after the shift ends. People only. Sent again, it answers done and writes nothing.`,
+      required: ['shiftId'],
+      properties: { shiftId: SHIFT_ID },
+      wardOf: wardOfShift,
+      target: (input) => ({ id: input.shiftId, word: 'shift' }),
+      example: { input: { shiftId: 'shift-00001' }, needs: 'A recorded shift (ospeli_rosters_record).' },
     }),
   ];
   return list;

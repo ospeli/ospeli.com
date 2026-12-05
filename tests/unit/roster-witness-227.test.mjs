@@ -33,7 +33,7 @@ const human = (role) => ({ type: 'human', role });
 const ROSTER = () => listCommands().filter((c) => c.name.startsWith('ospeli_rosters_')).map((c) => c.name);
 
 // The decision per command (listed in the branch's issue). Changed only by a person's decision.
-const WITNESS = ['ospeli_rosters_late_change', 'ospeli_rosters_record'];
+const WITNESS = ['ospeli_rosters_late_change', 'ospeli_rosters_record', 'ospeli_rosters_take_back'];
 const AGENT_MAY_PROPOSE = ['ospeli_rosters_pattern_set', 'ospeli_rosters_plan'];
 
 async function site() {
@@ -73,6 +73,7 @@ test('#227: the core refuses an agent\'s record or late change, also on a dry ru
   const calls = [
     ['ospeli_rosters_record', { shiftId, roles: ROWS }],
     ['ospeli_rosters_late_change', { shiftId, staffRole: 'registered-nurse', cover: 'own', change: -1, reason: 'Did not arrive' }],
+    ['ospeli_rosters_take_back', { shiftId }],
   ];
   for (const [name, input] of calls) {
     for (const opts of [{}, { dryRun: true }]) {
@@ -84,6 +85,7 @@ test('#227: the core refuses an agent\'s record or late change, also on a dry ru
     if (name === 'ospeli_rosters_record') await run('record', { shiftId, roles: ROWS }, 'ward-nurse'); // so the late change is otherwise allowed
   }
   assert.equal((await core.events({ type: 'roster.late-change' })).length, 0);
+  assert.equal((await core.events({ type: 'roster.record-taken-back' })).length, 0);
   // Planning is still an agent's proposal for a person.
   const p = await runCommand(core, 'ospeli_rosters_plan', { patternId, from: '2026-11-07', to: '2026-11-08' }, { type: 'agent', role: 'ops-manager', agent: 'plan-bot' });
   assert.equal(p.status, 'proposed');
@@ -112,6 +114,8 @@ test('#226: an export holding every roster event type imports again at the same 
   const { core, run, shiftId } = await site();
   await run('record', { shiftId, roles: ROWS }, 'ward-nurse');
   await run('late_change', { shiftId, staffRole: 'registered-nurse', cover: 'own', change: -1, reason: 'Did not arrive' }, 'ward-nurse');
+  await run('take_back', { shiftId }, 'ward-nurse');
+  await run('record', { shiftId, roles: ROWS }, 'ward-nurse');
   const out = await core.exportData();
   assert.equal(out.version, EXPORT_VERSION, 'the roster does not move the export version, so no upgrade step is needed');
   assert.deepEqual([...new Set(out.events.map((e) => e.type).filter((t) => t.startsWith('roster.')))].sort(), [...ROSTER_EVENT_TYPES].sort());
