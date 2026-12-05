@@ -124,7 +124,7 @@ test('Journey: the spine, the two boxes, the department\'s module marked in word
   for (const t of await page.locator('.j-chip[data-planned]').allTextContents()) assert.match(t, /Planned$/);
   // Search narrows the page to what matches, and says so when nothing does.
   await page.fill('[data-test="journey-search"]', 'bed');
-  assert.deepEqual(await page.locator('.j-spine .j-chip:visible').evaluateAll((els) => els.map((e) => e.dataset.module)), ['beds', 'maternity']); // maternity's postnatal beds match "bed" too (swarm 4 Dec)
+  assert.deepEqual(await page.locator('.j-spine .j-chip:visible').evaluateAll((els) => els.map((e) => e.dataset.module)), ['beds', 'maternity', 'critical-care']); // maternity's and critical care's beds match "bed" too (swarm 4 Dec)
   await page.fill('[data-test="journey-search"]', 'zzzz');
   assert.equal(await page.locator('.j-chip:visible').count(), 0);
   assert.equal(await page.locator('[data-test="journey-none"]').isVisible(), true);

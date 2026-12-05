@@ -20,6 +20,11 @@
 //                stages in order, the roles that open, mark stages and close), for the shared
 //                patient code with a stage timeline (core/codes.js); also CODE_CLOSE_REASONS
 //                (extra reasons to pick from). The module writes no code command of its own.
+//   DOCUMENT_KINDS   optional: opts the module in to the shared controlled document register
+//                (core/documents.js): a list of extra kinds of document { id, word, editRoles,
+//                approveRoles }, or [] to use the core's five (policy, procedure, checklist, form,
+//                guide). The register's commands (ospeli_documents_*) are offered once any module
+//                opts in. The module writes no document command and no document.* event of its own.
 //   KPIS         optional: [{ id, name, unit, definition, source, ... }] with a calculation each
 //   seed         optional: (ctx) => [{ t, type, subject, actorRole, data }] synthetic events for
 //                the example hospital; ctx = { r, startMs, endMs, days, entities, events }
@@ -37,7 +42,9 @@ import * as pharmacy from '../modules/pharmacy/commands.js';
 import * as maternity from '../modules/maternity/commands.js';
 import * as publicHealth from '../modules/public-health/commands.js';
 
-export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, publicHealth];
+import * as criticalCare from '../modules/critical-care/commands.js';
+
+export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, criticalCare, publicHealth];
 
 export const MODULE_COMMANDS = MODULE_PACKS.flatMap((p) => p.COMMANDS || []);
 export const packById = (id) => MODULE_PACKS.find((p) => p.id === id) || null;
