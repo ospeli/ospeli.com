@@ -126,7 +126,7 @@ export const ROLE_GROUPS = {
   pharmacy: ['pharmacy-technician', 'pharmacist', 'pharmacy-manager'],
   laboratory: ['lab-reception', 'lab-scientist', 'diagnostics-manager'],
   wards: ['ward-nurse', 'bed-manager', 'unit-clerk', 'midwife-in-charge', 'neonatal-nic'],
-  'whole-hospital': ['ops-manager', 'coo', 'quality-lead', 'patient-liaison', 'receptionist'],
+  'whole-hospital': ['ops-manager', 'coo', 'quality-lead', 'patient-liaison', 'receptionist', 'finance-officer'],
 };
 export const SUPPORT_GROUP = 'Support services';
 // [{ label, ids }]: the chosen department's group first, then the departments in their order, then

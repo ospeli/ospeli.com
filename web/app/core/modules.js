@@ -31,6 +31,13 @@
 //                recordRoles }. Staffing levels by role only: no team may carry a name, a staff id
 //                or a person's hours (a key that looks like one is refused). The module writes no
 //                roster command of its own (ospeli_rosters_* and roster.* belong to the core).
+//   BUDGET_CATEGORIES optional: { category: { roles: { read, spend, commit } } } for the shared budget
+//                line (core/budgets.js): the roles that read the lines, record actual spend, and record
+//                and release commitments, for a category on the core's pick list (staff-pay,
+//                extra-staff-cover, supplies, medicines, equipment-repairs, utilities,
+//                services-contracts, other). A module adds no category and writes no budget command;
+//                setting a budget stays with the finance role. It points a cost at a line with
+//                ospeli_budgets_actual_record or _commitment_record and a ref { module, id }.
 //   KPIS         optional: [{ id, name, unit, definition, source, ... }] with a calculation each
 //   seed         optional: (ctx) => [{ t, type, subject, actorRole, data }] synthetic events for
 //                the example hospital; ctx = { r, startMs, endMs, days, entities, events }
