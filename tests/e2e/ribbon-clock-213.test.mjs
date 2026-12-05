@@ -157,4 +157,30 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.deepEqual(errors, []);
     await context.close();
   });
+
+  // The ribbon also redraws when the saved walk changes. When that redraw lands before the tap's
+  // own answer (a slow device), the new state must still be shown with the tap's words, never a
+  // bare "Walk: Waiting." (this race failed the tests above about one run in six).
+  test(`${width}x${height}: when the saved walk arrives before the tap's answer, the ribbon still says what was saved`, async () => {
+    const { page, context, errors } = await begin(width, height);
+    await leave(page);
+    // Hold the command's answer back 400 ms after the walk is saved (and its change announced).
+    await page.evaluate(() => {
+      const core = window.ospeli.core; const orig = core.updateMeta.bind(core);
+      core.updateMeta = (id, ...rest) => orig(id, ...rest).then((v) => (id === 'process-walks' ? new Promise((ok) => setTimeout(() => ok(v), 400)) : v));
+      window.__seen = [];
+      const look = () => window.__seen.push({ act: document.querySelector('[data-test="ribbon-act"]').textContent.trim(), said: document.querySelector('[data-test="ribbon-status"]').textContent });
+      new MutationObserver(look).observe(document.querySelector('[data-test="walk-ribbon"]'), { childList: true, characterData: true, subtree: true });
+    });
+    await page.locator('[data-test="ribbon-act"]').tap();
+    await actIs(page, 'Booked in starts');
+    await page.waitForFunction(() => /Arrived saved/.test(document.querySelector('[data-test="ribbon-status"]').textContent));
+    const seen = await page.evaluate(() => window.__seen);
+    const shown = seen.filter((s) => s.act === 'Booked in starts');
+    assert.ok(shown.length > 0);
+    assert.deepEqual(shown.filter((s) => !/Arrived saved/.test(s.said)), [], 'the new state is never shown without the words of the tap');
+    assert.equal(seen.some((s) => /^Walk: /.test(s.said)), false, `the state is not spoken over the tap's words (${seen.map((s) => s.said).join(' / ')})`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
 }
