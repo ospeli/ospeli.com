@@ -9,13 +9,16 @@
 //   Done                       appointment steps 'called' then 'finished' (ospeli_slots_step, twice; each is safe to send again)
 //   Could not visit: no answer appointment step 'no-show' with the reason  (ospeli_slots_step; undo the same day)
 //   Could not visit: other     the shared cancel with a picked reason     (ospeli_slots_cancel)
+// A missed visit is a no-show (no answer, or other) or a "not reached" (the site's cancel when the
+// round ran out of time): both go to the coordinator's queue for a next step (#305). A patient's own
+// cancel is not a miss.
 // This module writes only the next step a person picks for a missed visit, and its guide switch.
 //
 // Operations only: no name, address, route, phone number, diagnosis or clinical note. A patient is a
 // code ("Patient P12"); an area is a zone code ("North 2"), never a street. Measures rounds, sessions
 // and lists, never a nurse: no figure here names, times or ranks a person.
 
-import { deriveSlots, slotCatalogue, overrun, noShowRate, localInstant, localDate, addDays, weekdayOf, SLOT_EVENT_TYPES } from '../../core/slots.js';
+import { deriveSlots, slotCatalogue, overrun, noShowRate, dueMs, localInstant, localDate, addDays, weekdayOf, SLOT_EVENT_TYPES } from '../../core/slots.js';
 import { deriveCodes, codeLabel, CODE_EVENT_TYPES } from '../../core/codes.js';
 
 const MIN = 60e3;
@@ -47,14 +50,22 @@ export const OVERRUN_DAYS = 3;           // guide rule: a round finished after i
 export const OVERRUN_OF = 5;             // …of its last this many held days
 export const UNDO_MINUTES = 5;           // the screen offers Undo this long after Arrived or No answer (the shared undo has its own rules)
 
+export const NOT_REACHED = 'Not reached: round ran out of time';
 // Why a stop could not be visited. Each pick is one shared command: a no-show (with the shared
 // reason) or a cancel (by the patient or by the site, with the shared reason). No typed text.
 export const NOT_VISITED = [
   { id: 'no-answer', word: 'No answer at the door', step: 'no-show', reason: 'No answer at the door' },
   { id: 'patient-cancelled', word: 'Patient asked to cancel', cancel: 'patient', reason: 'Patient asked to cancel' },
-  { id: 'not-reached', word: 'Not reached: round ran out of time', cancel: 'site', reason: 'Not reached: round ran out of time' },
+  { id: 'not-reached', word: NOT_REACHED, cancel: 'site', reason: NOT_REACHED },
   { id: 'other', word: 'Other reason', step: 'no-show', reason: 'Other' },
 ];
+
+// A visit that should be re-planned: a no-show, or a stop the round did not reach (the site's cancel
+// with the shared "not reached" reason). The shared slot object keeps its own states; this is only
+// how community care reads them.
+export const isMissed = (v) => v.state === 'no-show' || (v.state === 'cancelled' && v.cancelBy === 'site' && v.cancelReason === NOT_REACHED);
+export const missedReason = (v) => (v.state === 'no-show' ? v.noShowReason : v.state === 'cancelled' ? v.cancelReason : null);
+export const isNotReached = (v) => isMissed(v) && v.state === 'cancelled';
 
 // What happens after a missed visit: a pick by a person, never by a rule. There is no "close": only
 // the clinician closes a code, outside this queue (McQueenie 2019: missed appointments are a risk marker).
@@ -154,10 +165,10 @@ export function stopState(v) {
   return { id: 'to-visit', word: 'To visit' };
 }
 
-// The missed queue: missed visits (no answer, or another miss) with no next step yet, oldest
-// first. With the guide on, codes missed MISSED_IN_A_ROW times or more in a row go to the top.
+// The missed queue: missed visits (no answer, another miss, or not reached) with no next step yet,
+// oldest first. With the guide on, codes missed MISSED_IN_A_ROW times or more in a row go to the top.
 export function missedQueue(view, { guide = true } = {}) {
-  const open = [...view.visits.values()].filter((v) => v.state === 'no-show' && !firstNextStep(view, v));
+  const open = [...view.visits.values()].filter((v) => isMissed(v) && !firstNextStep(view, v));
   open.sort((x, y) => Date.parse(x.closedAt) - Date.parse(y.closedAt) || (x.id < y.id ? -1 : 1));
   if (!guide) return open;
   return [...open.filter((v) => v.missedInARow >= MISSED_IN_A_ROW), ...open.filter((v) => v.missedInARow < MISSED_IN_A_ROW)];
@@ -187,7 +198,7 @@ export function visitsCompleted(view, { since, until }) {
     planned++;
     if (v.state === 'finished' && localDate(v.closedAt, view.offsetMinutes) === v.date) done++;
     else if (v.state === 'no-show') { if (v.noShowReason === 'No answer at the door') beside.noAnswer++; else beside.otherMissed++; }
-    else if (v.state === 'cancelled' && v.cancelReason === 'Not reached: round ran out of time') beside.notReached++;
+    else if (isNotReached(v)) beside.notReached++;
     else if (v.state === 'booked' || v.state === 'arrived' || v.state === 'called') beside.stillOpen++;
   }
   return { ...rate(done, planned), beside };
@@ -223,7 +234,7 @@ export function missedWithNextStep(view, { since, until }) {
   const hi = Date.parse(until);
   let inTime = 0; let counted = 0; const beside = { withinWindow: 0, late: 0, none: 0 };
   for (const v of view.visits.values()) {
-    if (v.state !== 'no-show' || !inPeriod(Date.parse(v.closedAt))) continue;
+    if (!isMissed(v) || !inPeriod(Date.parse(v.closedAt))) continue;
     const deadline = localInstant(addWorkingDays(localDate(v.closedAt, view.offsetMinutes), NEXT_STEP_WORKING_DAYS), '00:00', view.offsetMinutes) + DAY;
     const first = firstNextStep(view, v);
     const firstMs = first && Date.parse(first.at) < hi ? Date.parse(first.at) : null;
@@ -235,9 +246,22 @@ export function missedWithNextStep(view, { since, until }) {
   return { ...rate(inTime, counted), beside };
 }
 
-// Missed home visits: no-shows on rounds out of home visits due in the period (the shared helper,
-// filtered to rounds, so a clinic's rate never includes "no answer at the door"). Local definition.
-export const missedHomeVisits = (view, { since, until }) => noShowRate(view.d, { since, until, sessionType: ROUND });
+// Missed home visits: no-shows and not reached on rounds out of home visits due in the period. The
+// no-shows and the denominator are the shared helper's, filtered to rounds (so a clinic's rate never
+// includes "no answer at the door"); the not reached are added and shown apart (#305). A not reached
+// is cancelled on its own day, so the shared helper already counts it as due. Local definition.
+export function missedHomeVisits(view, { since, until }) {
+  const base = noShowRate(view.d, { since, until, sessionType: ROUND });
+  const inPeriod = period({ since, until });
+  let notReached = 0;
+  for (const v of view.visits.values()) {
+    if (v.sessionType !== ROUND || !isNotReached(v) || !inPeriod(dueMs(view.d, v))) continue;
+    const s = view.d.sessions.get(v.sessionId);
+    if (Date.parse(v.closedAt) < localInstant(s.date, '00:00', view.d.offsetMinutes)) continue; // cancelled before its day: not due (as the shared helper)
+    notReached++;
+  }
+  return { ...rate(base.numerator + notReached, base.denominator), beside: { notReached } };
+}
 
 // ---- guide rules ----
 export function ruleMissedInARow(view) {

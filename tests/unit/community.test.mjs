@@ -93,24 +93,27 @@ test('sessions held as planned, by hand: 2 of 4, the cancelled outreach day by r
   assert.deepEqual(k.beside, { cancelledByReason: { 'Weather or access': 1 }, reduced: 0, notMarked: 1, running: 1 });
 });
 
-test('missed visits with a next step, by hand: 1 of 2 in time (2 working days), one late, one still inside its window', () => {
+test('missed visits with a next step, by hand: 1 of 3 in time (2 working days), one late, the not reached with none (#305), one still inside its window', () => {
   assert.equal(addWorkingDays('2026-11-06', 2), '2026-11-10', 'Friday plus two working days is Tuesday');
   assert.equal(addWorkingDays('2026-11-02', 2), '2026-11-04');
   const k = missedWithNextStep(view(handLog().events), P);
-  assert.deepEqual([k.numerator, k.denominator, k.value], [1, 2, 0.5]);
-  assert.deepEqual(k.beside, { withinWindow: 1, late: 1, none: 0 });
+  assert.deepEqual([k.numerator, k.denominator, k.value], [1, 3, 1 / 3]);
+  assert.deepEqual(k.beside, { withinWindow: 1, late: 1, none: 1 });
 });
 
-test('missed home visits, by hand: 3 of 8 due (the patient cancel before the day left out); rounds only', () => {
+test('missed home visits, by hand: 4 of 8 due (the patient cancel before the day left out; the not reached counted and shown apart, #305); rounds only', () => {
   const k = missedHomeVisits(view(handLog().events), P);
-  assert.deepEqual([k.numerator, k.denominator], [3, 8]);
+  assert.deepEqual([k.numerator, k.denominator], [4, 8]);
+  assert.deepEqual(k.beside, { notReached: 1 });
 });
 
 test('the missed queue: only misses with no next step; two in a row flagged by the guide, never closed; guide off is oldest first with no suggestion', () => {
   const { events, ids } = handLog();
   const v = view(events);
-  assert.deepEqual(missedQueue(v, { guide: true }).map((x) => x.id), [ids.J]);
+  assert.deepEqual(missedQueue(v, { guide: true }).map((x) => x.id), [ids.J, ids.D], 'the not reached is queued too (#305), after the flagged code');
+  assert.deepEqual(missedQueue(v, { guide: false }).map((x) => x.id), [ids.D, ids.J], 'guide off: oldest first');
   assert.equal(v.visits.get(ids.J).missedInARow, 2);
+  assert.equal(v.visits.get(ids.D).missedInARow, 0, 'not reached is the round running out of time, not the patient missing: it never counts in a row');
   const s = ruleMissedInARow(v);
   assert.equal(s.length, 1);
   assert.match(s[0].text, /missed 2 visits in a row: return to the clinician to decide/);
@@ -227,13 +230,40 @@ test('the community nurse runs the round with the shared commands: Arrived then 
   assert.deepEqual(r.stops.map((s) => s.stop), ['done', 'not-visited', 'not-visited']);
   const k = await kpi(run, 'visits-completed');
   assert.deepEqual([k.numerator, k.denominator, k.beside.noAnswer, k.beside.notReached], [1, 3, 1, 1]);
-  // The coordinator's missed queue has the no answer.
+  // The coordinator's missed queue has the no answer and the not reached (#305): nothing is dropped.
   const q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
   out('ospeli_community_missed', q);
-  assert.deepEqual(q.items.map((i) => i.appointmentId), [stops[1].appointmentId]);
-  assert.equal(q.items[0].reason, 'No answer at the door');
+  assert.deepEqual(q.items.map((i) => i.appointmentId), [stops[1].appointmentId, stops[2].appointmentId]);
+  assert.deepEqual(q.items.map((i) => i.reason), ['No answer at the door', 'Not reached: round ran out of time']);
   // Every event records the role, never a person.
   for (const e of await core.events({ subject: stops[0].appointmentId })) assert.ok(['clinic-coordinator', 'community-nurse'].includes(e.actorRole));
+});
+
+test('a visit not reached because the round ran out of time goes to the missed queue, takes a next step, then leaves the queue and counts in missed-with-next-step (#305)', async () => {
+  const { run, round, stops, advance } = await site();
+  const r = await round();
+  await tapAll(run, [r.stops[0].actions.notVisited.find((x) => x.id === 'not-reached')]);
+  let q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  out('ospeli_community_missed', q);
+  assert.deepEqual(q.items.map((i) => [i.appointmentId, i.reason]), [[stops[0].appointmentId, 'Not reached: round ran out of time']]);
+  let s = await run('ospeli_community_summary', {}, 'community-manager');
+  assert.equal(s.missedQueue.open, 1, 'the summary counts it on the queue');
+  const home = s.kpis.find((k) => k.id === 'missed-home-visits');
+  assert.deepEqual([home.numerator, home.beside.notReached], [1, 1], 'counted as a missed home visit and shown apart');
+  advance(60);
+  const w = await run('ospeli_community_missed_next_step', { appointmentId: stops[0].appointmentId, step: 'Book again' }, 'clinic-coordinator');
+  assert.equal(w.events.length, 1);
+  q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  assert.equal(q.total, 0, 'it leaves the queue once a next step is recorded');
+  assert.ok(q.recent.some((i) => i.appointmentId === stops[0].appointmentId && i.nextStep.step === 'Book again'), 'shown under recent next steps');
+  s = await run('ospeli_community_summary', {}, 'community-manager');
+  const k = s.kpis.find((x) => x.id === 'missed-with-next-step');
+  assert.deepEqual([k.numerator, k.denominator], [1, 1], 'it counts in missed-with-next-step');
+  // A patient's own cancel is not a miss: it is never queued and takes no next step.
+  const r2 = await round();
+  await tapAll(run, [r2.stops[1].actions.notVisited.find((x) => x.id === 'patient-cancelled')]);
+  assert.equal((await run('ospeli_community_missed', {}, 'clinic-coordinator')).total, 0);
+  await assert.rejects(run('ospeli_community_missed_next_step', { appointmentId: stops[1].appointmentId, step: 'Book again' }, 'clinic-coordinator'), code('conflict'));
 });
 
 test('Undo on every step a person records (#269, Critic finding 2): Done, patient asked to cancel, not reached and other; the nurse for a few minutes, then a line names who can; the coordinator until the round is held; nothing erased', async () => {

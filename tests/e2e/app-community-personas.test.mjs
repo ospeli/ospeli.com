@@ -194,6 +194,8 @@ export function recount({ events, offset, now }) {
   const inP = (ms) => ms != null && ms >= since && ms < now;
   const pct = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : 'None yet');
   const all = [...visits.values()];
+  // A missed visit: no answer or another miss, or not reached by the round (the site's cancel), #305.
+  const isMissed = (x) => x.state === 'no-show' || (x.state === 'cancelled' && x.cancelBy === 'site' && x.cancelReason === 'Not reached: round ran out of time');
   // 1. Visits completed as planned (rounds that started in the period; today counts as it goes).
   const b1 = { byPatient: 0, noAnswer: 0, notReached: 0, otherMissed: 0, stillOpen: 0 }; let done1 = 0; let planned1 = 0;
   for (const x of all) {
@@ -227,7 +229,7 @@ export function recount({ events, offset, now }) {
   };
   let inTime3 = 0; let counted3 = 0; const b3 = { withinWindow: 0, late: 0, none: 0 };
   for (const x of all) {
-    if (x.state !== 'no-show' || !inP(x.closed)) continue;
+    if (!isMissed(x) || !inP(x.closed)) continue;
     const deadline = midnight(addWorking(localDay(x.closed), WINDOW_WORKING_DAYS)) + DAY;
     const f = firstStep(x); const fm = f != null && f < now ? f : null;
     if (fm != null && fm < deadline) { counted3++; inTime3++; continue; }
@@ -236,15 +238,16 @@ export function recount({ events, offset, now }) {
     if (fm != null) b3.late++; else b3.none++;
   }
   // 4. Missed home visits: missed out of due in the period, not counting those cancelled before their day.
-  let missed4 = 0; let due4 = 0;
+  let missed4 = 0; let due4 = 0; let notReached4 = 0;
   for (const x of all) {
     if (x.type !== ROUND || !inP(x.session.start)) continue;
     if (x.state === 'cancelled' && !x.arrived && x.closed < midnight(x.session.date)) continue;
     due4++;
-    if (x.state === 'no-show') missed4++;
+    if (isMissed(x)) missed4++;
+    if (isMissed(x) && x.state === 'cancelled') notReached4++;
   }
   // The missed queue (oldest first, guide aside), today's sessions and each round's count.
-  const queue = all.filter((x) => x.state === 'no-show' && firstStep(x) == null).sort((a, b) => a.closed - b.closed || (a.id < b.id ? -1 : 1));
+  const queue = all.filter((x) => isMissed(x) && firstStep(x) == null).sort((a, b) => a.closed - b.closed || (a.id < b.id ? -1 : 1));
   const today = localDay(now);
   const counts = (s) => {
     const c = s.visits.filter((x) => !(x.state === 'cancelled' && x.cancelReason === 'Booked in error'));
@@ -259,7 +262,7 @@ export function recount({ events, offset, now }) {
       'visits-completed': { value: pct(done1, planned1), beside: `${done1} of ${planned1} visits. Not done: ${b1.noAnswer} no answer, ${b1.notReached} not reached, ${b1.otherMissed} other, ${b1.stillOpen} still to visit. Patient asked to cancel (left out): ${b1.byPatient}.` },
       'sessions-held': { value: pct(held2, planned2), beside: `${held2} of ${planned2} sessions. ${Object.entries(b2.byReason).map(([r, n]) => `Cancelled, ${r}: ${n}`).join('. ') || 'None cancelled'}. Reduced: ${b2.reduced}. Not marked held: ${b2.notMarked}. Running or to come (left out): ${b2.running}.` },
       'missed-with-next-step': { value: pct(inTime3, counted3), beside: `${inTime3} of ${counted3} missed visits. Late: ${b3.late}. None yet: ${b3.none}. Still inside the window (left out): ${b3.withinWindow}.` },
-      'missed-home-visits': { value: pct(missed4, due4), beside: `${missed4} of ${due4} home visits due.` },
+      'missed-home-visits': { value: pct(missed4, due4), beside: `${missed4} of ${due4} home visits due. Not reached (in the count): ${notReached4}.` },
     },
     queueLine: `Missed queue: ${queue.length} waiting for a next step${queue.length ? `, the oldest for ${Math.floor((now - queue[0].closed) / DAY)} days` : ''}.`,
     today: Object.fromEntries(todays.map((s) => {
@@ -378,9 +381,9 @@ for (const width of WIDTHS) {
     assert.equal(after.noAnswer, before.noAnswer + 1);
     assert.equal(after.notReached, before.notReached + 1);
     assert.equal(after.stillOpen, before.stillOpen - open.length);
-    assert.equal(after.missed4, before.missed4 + 1, 'missed home visits: one more');
+    assert.equal(after.missed4, before.missed4 + 2, 'missed home visits: two more, the no answer and the not reached (#305)');
     assert.equal(after.due4, before.due4, 'missed home visits: a cancel on the day is still due');
-    assert.equal(after.queue, before.queue + 1, 'the no answer is on the coordinator\'s queue');
+    assert.equal(after.queue, before.queue + 2, 'the no answer and the not reached are on the coordinator\'s queue (#305)');
     assert.deepEqual(errors, []);
     await context.close();
   });
