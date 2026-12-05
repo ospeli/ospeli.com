@@ -223,6 +223,27 @@ test('a round taken back: people only, with a picked reason, once, within 7 days
   await assert.rejects(run('ospeli_ipc_round_void', { roundId: 'ipc-99999', reason: 'Entered by mistake' }, 'ward-nurse'), code('not-found'));
 });
 
+// #296 panel blocker 3: a ward must not remove a low audit of itself that the infection prevention team recorded.
+test('who may take a round back: the role that recorded it, or the infection prevention team; a ward nurse is refused on the IPC nurse\'s round and nothing is written', async () => {
+  const { core, run } = await site();
+  const voids = async () => (await core.events({ type: 'ipc.round-voided' })).length;
+  const theirs = await run('ospeli_ipc_round_record', { areaId: 'ward-a1', audit: 'hand-hygiene', opportunities: 10, done: 6, minutes: 20 }, 'ipc-nurse');
+  const n = await voids();
+  const nAudit = (await core.auditLog()).length;
+  for (const role of ['ward-nurse', 'ae-nic']) {
+    await assert.rejects(run('ospeli_ipc_round_void', { roundId: theirs.roundId, reason: 'Entered by mistake' }, role), (err) => code('forbidden')(err) && !err.message.includes(theirs.roundId));
+  }
+  assert.equal(await voids(), n, 'nothing written');
+  assert.equal((await core.auditLog()).length, nAudit, 'no audit entry');
+  // The same role (a colleague on the same shift), and the infection prevention team, may.
+  const ward = await run('ospeli_ipc_round_record', { areaId: 'ward-a2', audit: 'hand-hygiene', opportunities: 8, done: 7, minutes: 20 }, 'ward-nurse');
+  assert.equal((await run('ospeli_ipc_round_void', { roundId: ward.roundId, reason: 'Wrong area' }, 'ward-nurse')).status, 'done');
+  const ward2 = await run('ospeli_ipc_round_record', { areaId: 'ward-a3', audit: 'hand-hygiene', opportunities: 8, done: 7, minutes: 20 }, 'ward-nurse');
+  assert.equal((await run('ospeli_ipc_round_void', { roundId: ward2.roundId, reason: 'Counted twice' }, 'ipc-lead')).status, 'done');
+  assert.equal((await run('ospeli_ipc_round_void', { roundId: theirs.roundId, reason: 'Entered by mistake' }, 'ipc-lead')).status, 'done');
+  assert.equal(await voids(), n + 3);
+});
+
 test('ask for a round: a person asks; an agent may only propose it from a guide rule, with reason and source, behind the switch; a person accepts', async () => {
   const { core, run } = await site();
   const p1 = await run('ospeli_ipc_round_ask', { areaId: 'dept-emergency', audit: 'environment', reason: 'Asked by the infection prevention lead' }, 'ipc-lead');

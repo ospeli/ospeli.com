@@ -26,13 +26,57 @@ const offline = () => document.documentElement.dataset.site === 'offline';
 const AREA_KEY = 'ospeli-ipc-area';
 const remembered = () => { try { return localStorage.getItem(AREA_KEY); } catch { return null; } };
 const remember = (id) => { try { localStorage.setItem(AREA_KEY, id); } catch { /* private window: not remembered */ } };
+// A count in progress is kept on this device until it is saved (#296 panel blocker 1): a phone between
+// tasks often reloads the tab. Counts and picks only, never a name; one draft per role on the device.
+const DRAFT_KEY = 'ospeli-ipc-draft';
+function readDraft(role) {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    if (!d || d.role !== role || !['hand-hygiene', 'environment'].includes(d.audit)) return null;
+    const n = (x) => (Number.isInteger(x) && x >= 0 && x <= 200 ? x : 0);
+    const taps = Array.isArray(d.taps) ? d.taps.filter((t) => t === 'done' || t === 'missed').slice(-400) : [];
+    return { area: typeof d.area === 'string' ? d.area : null, audit: d.audit, done: n(d.done), missed: n(d.missed), taps,
+      minutes: Number.isInteger(d.minutes) ? d.minutes : null, items: d.items && typeof d.items === 'object' ? { ...d.items } : {} };
+  } catch { return null; }
+}
+const writeDraft = (d) => { try { if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); else localStorage.removeItem(DRAFT_KEY); } catch { /* not kept */ } };
 const pct = (x) => (x == null ? 'None yet' : `${Math.round(x * 100)}%`);
 const ofWords = (x) => (x?.denominator ? `${x.numerator} of ${x.denominator} (${pct(x.value)})` : 'No round yet');
 const sinceWords = (m) => (m == null ? '' : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} days`);
 const OWNER_ROLES = ['ward-nurse', 'ipc-nurse', 'ipc-lead', 'cleaner', 'support-supervisor', 'estates-tech', 'storekeeper'];
 const openPanels = new Set();
+const IPC_ROLES = ['ipc-nurse', 'ipc-lead'];
+// Who may take a round back: the role that recorded it, or the infection prevention team (#296 blocker 3).
+const mayTakeBack = (role, byRole) => role === byRole || IPC_ROLES.includes(role);
 const detailsBox = (label, test, key, ...kids) => h('details', { class: 'ipc-more', 'data-test': test, open: openPanels.has(key),
   ontoggle: (e) => { if (e.currentTarget.open) openPanels.add(key); else openPanels.delete(key); } }, h('summary', {}, label), ...kids);
+
+// A follow-up action on the shared action object: what (never who), a role, an optional date.
+// `form` is kept by the caller across redraws; typing changes only the button's words.
+function actionFields({ box, idBase, form, today, scope, tests = false, onSave }) {
+  const missingOf = () => (form.title.trim().length < 3 ? 'Say what is to be done' : !form.owner ? 'Pick who does it (a role)' : null);
+  const refresh = () => {
+    const btn = box.querySelector(`${scope} [data-cmd="ospeli_actions_create"]`);
+    if (!btn) return;
+    const missing = missingOf();
+    btn.disabled = !!missing || offline();
+    btn.textContent = missing || 'Save the action';
+  };
+  const t = (id) => (tests ? { 'data-test': id } : {});
+  const missing = missingOf();
+  return [
+    h('label', { class: 'ipc-label', for: `${idBase}-title` }, 'What is to be done (never who)'),
+    h('input', { id: `${idBase}-title`, class: 'ipc-input', type: 'text', maxlength: 80, value: form.title, ...t('action-title'), oninput: (e) => { form.title = e.currentTarget.value; refresh(); } }),
+    h('label', { class: 'ipc-label', for: `${idBase}-owner` }, 'Who does it'),
+    h('select', { id: `${idBase}-owner`, class: 'ipc-input', ...t('action-owner'), onchange: (e) => { form.owner = e.currentTarget.value; refresh(); } },
+      h('option', { value: '', selected: !form.owner }, 'Pick a role'), OWNER_ROLES.filter((r) => roleById(r)).map((r) => h('option', { value: r, selected: form.owner === r }, roleName(r)))),
+    h('label', { class: 'ipc-label', for: `${idBase}-due` }, 'Due by (optional)'),
+    h('input', { id: `${idBase}-due`, class: 'ipc-input', type: 'date', min: today, value: form.due, ...t('action-due'), onchange: (e) => { form.due = e.currentTarget.value; } }),
+    h('button', { class: 'btn ipc-save', type: 'button', 'data-cmd': 'ospeli_actions_create', ...t('save-action'), disabled: !!missing || offline(),
+      onclick: (e) => { e.currentTarget.disabled = true; onSave(); } }, missing || 'Save the action'),
+  ];
+}
+const emptyAction = () => ({ title: '', owner: '', due: '' });
 
 export async function render(el, ctx) {
   await moduleStyle('ipc');
@@ -82,9 +126,17 @@ const proposals = (ctx) => proposalsCard(ctx, { describe: proposalWords, match: 
 function auditScreen(ctx) {
   const box = h('div', { class: 'ipc-audit' });
   // Kept across redraws: what the person picked and counted, until it is saved.
-  const ui = { area: remembered(), audit: null, done: 0, missed: 0, taps: [], minutes: null, items: {}, saved: null, action: { title: '', owner: '', due: '' } };
+  const ui = { area: remembered(), audit: null, done: 0, missed: 0, taps: [], minutes: null, items: {}, saved: null, action: emptyAction() };
   const mayRecord = can(ctx.role, 'ospeli_ipc_round_record');
   const mayAction = can(ctx.role, 'ospeli_actions_create');
+  const mayVoid = can(ctx.role, 'ospeli_ipc_round_void');
+  const draft = mayRecord ? readDraft(ctx.role) : null;
+  if (draft && (!draft.area || draft.area === ui.area)) Object.assign(ui, draft, { area: ui.area });
+  // The draft is what is on the screen now: an audit picked and anything counted or ticked.
+  const keepDraft = () => {
+    if (!mayRecord) return;
+    writeDraft(ui.audit && ui.area ? { role: ctx.role, area: ui.area, audit: ui.audit, done: ui.done, missed: ui.missed, taps: ui.taps, minutes: ui.minutes, items: ui.items } : null);
+  };
   let data = null;
   const load = async () => {
     data = await ctx.run('ospeli_ipc_board', { limit: 100 });
@@ -93,7 +145,8 @@ function auditScreen(ctx) {
   };
   const act = runner(ctx, load);
   const reset = () => { Object.assign(ui, { done: 0, missed: 0, taps: [], minutes: null, items: {} }); };
-  const tally = (kind) => { ui[kind]++; ui.taps.push(kind); draw(); };
+  const change = () => { keepDraft(); draw(); };
+  const tally = (kind) => { ui[kind]++; ui.taps.push(kind); change(); };
 
   function handForm() {
     const total = ui.done + ui.missed;
@@ -104,10 +157,10 @@ function auditScreen(ctx) {
         h('button', { class: 'btn ipc-big ipc-done', type: 'button', 'data-test': 'tally-done', onclick: () => tally('done') }, h('span', {}, 'Done'), h('b', { 'data-test': 'count-done' }, String(ui.done))),
         h('button', { class: 'btn ipc-big ipc-missed', type: 'button', 'data-test': 'tally-missed', onclick: () => tally('missed') }, h('span', {}, 'Missed'), h('b', { 'data-test': 'count-missed' }, String(ui.missed)))),
       h('p', { class: 'ipc-line', 'data-test': 'tally-line', 'aria-live': 'polite' }, total ? `${total} opportunities: ${ui.done} done, ${ui.missed} missed (${pct(ui.done / total)})` : 'Nothing counted yet.'),
-      ui.taps.length ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'tally-undo', onclick: () => { ui[ui.taps.pop()]--; draw(); } }, `Take back the last tap (${ui.taps.at(-1) === 'done' ? 'Done' : 'Missed'})`) : null,
+      ui.taps.length ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'tally-undo', onclick: () => { ui[ui.taps.pop()]--; change(); } }, `Take back the last tap (${ui.taps.at(-1) === 'done' ? 'Done' : 'Missed'})`) : null,
       h('p', { class: 'ipc-label' }, 'How long did you watch?'),
       h('div', { class: 'ipc-choices', role: 'group', 'aria-label': 'Minutes watched' }, data.picks.minutes.map((m) => h('button', { class: `btn btn-small btn-ghost${ui.minutes === m ? ' is-on' : ''}`, type: 'button',
-        'data-minutes': m, 'aria-pressed': String(ui.minutes === m), onclick: () => { ui.minutes = m; draw(); } }, `${m} min`))),
+        'data-minutes': m, 'aria-pressed': String(ui.minutes === m), onclick: () => { ui.minutes = m; change(); } }, `${m} min`))),
       h('button', { class: 'btn ipc-save', type: 'button', 'data-cmd': 'ospeli_ipc_round_record', 'data-test': 'save-round', disabled: !!missing || offline(),
         onclick: (e) => { e.currentTarget.disabled = true; save({ opportunities: total, done: ui.done, minutes: ui.minutes }); } },
       missing || `Save round: ${ui.done} of ${total} done`),
@@ -122,7 +175,7 @@ function auditScreen(ctx) {
         h('p', {}, it.word),
         h('div', { class: 'ipc-choices', role: 'group', 'aria-label': it.word }, Object.entries(data.picks.itemResults).map(([k, w]) => h('button', {
           class: `btn btn-small btn-ghost ipc-res res-${k}${ui.items[it.id] === k ? ' is-on' : ''}`, type: 'button', 'data-result': k, 'aria-pressed': String(ui.items[it.id] === k),
-          onclick: () => { ui.items[it.id] = k; draw(); } }, w)))))),
+          onclick: () => { ui.items[it.id] = k; change(); } }, w)))))),
       h('button', { class: 'btn ipc-save', type: 'button', 'data-cmd': 'ospeli_ipc_round_record', 'data-test': 'save-round', disabled: !checked || offline(),
         onclick: (e) => { e.currentTarget.disabled = true; save({ items: { ...ui.items } }); } },
       checked ? `Save round: ${met} of ${checked} met` : 'Mark at least one item met or not met'),
@@ -132,42 +185,37 @@ function auditScreen(ctx) {
     const area = data.areas.find((a) => a.id === ui.area);
     const audit = ui.audit;
     act('ospeli_ipc_round_record', { areaId: ui.area, audit, ...counts }, null, { onDone: (out) => {
-      ui.saved = { roundId: out.roundId, areaId: ui.area, areaName: area.name, audit, score: out.score, already: !!out.already };
-      ui.action = { title: '', owner: '', due: '' };
+      ui.saved = { roundId: out.roundId, areaId: ui.area, areaName: area.name, audit, score: out.score, already: !!out.already, voided: null };
+      ui.action = emptyAction();
       reset();
+      ui.audit = null;
+      writeDraft(null);
       ctx.toast(out.already ? 'Already saved a moment ago.' : 'Round saved.');
     } });
   }
   function savedCard() {
     const s = ui.saved;
     if (!s) return null;
-    const a = ui.action;
-    const missing = a.title.trim().length < 3 ? 'Say what is to be done' : !a.owner ? 'Pick who does it (a role)' : null;
+    const scoreWords = `${s.audit === 'hand-hygiene' ? 'Hand hygiene' : 'Environment'}: ${s.score.numerator} of ${s.score.denominator} (${pct(s.score.value)})`;
+    if (s.voided) {
+      return h('section', { class: 'card ipc-saved is-voided', 'data-test': 'saved', 'data-round': s.roundId },
+        h('h2', {}, `Taken back: ${s.areaName}`),
+        h('p', { class: 'ipc-line', 'data-test': 'taken-back' }, `${scoreWords}, taken back (${s.voided}). It leaves every measure.`),
+        h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'new-round', onclick: () => { ui.saved = null; draw(); } }, 'Start another round'));
+    }
     return h('section', { class: 'card ipc-saved', 'data-test': 'saved', 'data-round': s.roundId },
       h('h2', {}, `Saved: ${s.areaName}`),
-      h('p', { class: 'ipc-score', 'data-test': 'score' }, `${s.audit === 'hand-hygiene' ? 'Hand hygiene' : 'Environment'}: ${s.score.numerator} of ${s.score.denominator} (${pct(s.score.value)})`),
+      h('p', { class: 'ipc-score', 'data-test': 'score' }, scoreWords),
       mayAction ? detailsBox('Add a follow-up action', 'add-action', `act:${s.roundId}`,
-        h('label', { class: 'ipc-label', for: 'ipc-act-title' }, 'What is to be done (never who)'),
-        h('input', { id: 'ipc-act-title', class: 'ipc-input', type: 'text', maxlength: 80, value: a.title, 'data-test': 'action-title', oninput: (e) => { a.title = e.currentTarget.value; refreshAction(); } }),
-        h('label', { class: 'ipc-label', for: 'ipc-act-owner' }, 'Who does it'),
-        h('select', { id: 'ipc-act-owner', class: 'ipc-input', 'data-test': 'action-owner', onchange: (e) => { a.owner = e.currentTarget.value; refreshAction(); } },
-          h('option', { value: '', selected: !a.owner }, 'Pick a role'), OWNER_ROLES.filter((r) => roleById(r)).map((r) => h('option', { value: r, selected: a.owner === r }, roleName(r)))),
-        h('label', { class: 'ipc-label', for: 'ipc-act-due' }, 'Due by (optional)'),
-        h('input', { id: 'ipc-act-due', class: 'ipc-input', type: 'date', min: data.today, value: a.due, 'data-test': 'action-due', onchange: (e) => { a.due = e.currentTarget.value; } }),
-        h('button', { class: 'btn ipc-save', type: 'button', 'data-cmd': 'ospeli_actions_create', 'data-test': 'save-action', disabled: !!missing || offline(),
-          onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_actions_create', { title: a.title.trim(), ownerRole: a.owner, source: { kind: 'audit', id: s.roundId }, placeId: s.areaId, ...(a.due ? { dueDate: a.due } : {}) },
-            'Follow-up action saved', { onDone: () => { ui.action = { title: '', owner: '', due: '' }; openPanels.delete(`act:${s.roundId}`); } }); } },
-        missing || 'Save the action')) : null,
+        ...actionFields({ box, idBase: 'ipc-act', form: ui.action, today: data.today, scope: '[data-test="saved"]', tests: true,
+          onSave: () => act('ospeli_actions_create', { title: ui.action.title.trim(), ownerRole: ui.action.owner, source: { kind: 'audit', id: s.roundId }, placeId: s.areaId, ...(ui.action.due ? { dueDate: ui.action.due } : {}) },
+            'Follow-up action saved', { onDone: () => { ui.action = emptyAction(); openPanels.delete(`act:${s.roundId}`); } }) })) : null,
+      // Undo after Save (#296 blocker 2): the person who saved it takes it back here, with a picked reason.
+      mayVoid ? detailsBox('Take back this round', 'take-back', `void:${s.roundId}`,
+        h('p', { class: 'ipc-hint' }, 'Why? Pick one. The round stays in the log, marked, and leaves every measure.'),
+        h('div', { class: 'ipc-choices' }, data.picks.voidReasons.map((reason) => h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_ipc_round_void', disabled: offline(),
+          onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_ipc_round_void', { roundId: s.roundId, reason }, `Round taken back: ${reason}`, { onDone: () => { s.voided = reason; openPanels.delete(`void:${s.roundId}`); } }); } }, reason)))) : null,
       h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'new-round', onclick: () => { ui.saved = null; draw(); } }, 'Start another round'));
-  }
-  // Typing must not redraw the whole page (the field would lose focus): only the button's words change.
-  function refreshAction() {
-    const btn = box.querySelector('[data-test="save-action"]');
-    if (!btn) return;
-    const a = ui.action;
-    const missing = a.title.trim().length < 3 ? 'Say what is to be done' : !a.owner ? 'Pick who does it (a role)' : null;
-    btn.disabled = !!missing || offline();
-    btn.textContent = missing || 'Save the action';
   }
   function draw() {
     if (!data) return;
@@ -176,14 +224,14 @@ function auditScreen(ctx) {
       offline() ? h('p', { class: 'card notice ipc-offline', role: 'status' }, data.offlineNote) : null,
       mayRecord ? null : h('p', { class: 'ipc-hint', 'data-test': 'read-only' }, `${roleName(ctx.role)} can see the audits. Rounds are recorded by: ${roleNames('ospeli_ipc_round_record')}.`),
       h('label', { class: 'ipc-label', for: 'ipc-area' }, 'Area'),
-      h('select', { id: 'ipc-area', class: 'ipc-input', 'data-test': 'area', onchange: (e) => { ui.area = e.currentTarget.value || null; if (ui.area) remember(ui.area); ui.saved = null; draw(); } },
+      h('select', { id: 'ipc-area', class: 'ipc-input', 'data-test': 'area', onchange: (e) => { ui.area = e.currentTarget.value || null; if (ui.area) remember(ui.area); ui.saved = null; keepDraft(); draw(); } },
         h('option', { value: '', selected: !area }, 'Pick the area'), data.areas.map((a) => h('option', { value: a.id, selected: a.id === ui.area }, a.name))),
       area ? h('p', { class: 'meta', 'data-test': 'area-month' }, `This month: hand hygiene ${ofWords(area.handHygiene)}; environment ${ofWords(area.environment)}.`) : null,
       area && area.asks.length ? h('p', { class: 'card notice ipc-ask', 'data-test': 'asked' }, area.asks.map((x) => `${x.auditWord} round asked for (${x.reason}).`).join(' ')) : null,
       savedCard(),
       area && mayRecord && !ui.saved ? [
         h('div', { class: 'ipc-choices ipc-kind', role: 'group', 'aria-label': 'Which audit' }, data.picks.audits.map((x) => h('button', { class: `btn ipc-kind-btn${ui.audit === x.id ? ' is-on' : ''}`, type: 'button',
-          'data-audit': x.id, 'aria-pressed': String(ui.audit === x.id), onclick: () => { ui.audit = x.id; draw(); } }, x.word))),
+          'data-audit': x.id, 'aria-pressed': String(ui.audit === x.id), onclick: () => { ui.audit = x.id; change(); } }, x.word))),
         ui.audit === 'hand-hygiene' ? handForm() : ui.audit === 'environment' ? envForm() : h('p', { class: 'ipc-hint' }, 'Pick which audit you are doing.'),
       ] : null,
       !area ? h('p', { class: 'card ipc-empty', 'data-test': 'pick-area' }, 'Pick the area you are auditing.') : null,
@@ -239,6 +287,8 @@ function resultsScreen(ctx) {
   const mayCheck = can(ctx.role, 'ospeli_actions_check');
   const mayRaise = can(ctx.role, 'ospeli_actions_create');
   const props = mayAsk ? proposals(ctx) : null;
+  const forms = new Map(); // a follow-up action being written on a round row, kept across redraws
+  const formOf = (id) => { if (!forms.has(id)) forms.set(id, emptyAction()); return forms.get(id); };
   let data = null; let acts = null;
   const load = async () => {
     [data, acts] = await Promise.all([ctx.run('ospeli_ipc_results', { limit: 60 }), ctx.run('ospeli_actions_list', { sourceKind: 'audit', status: 'all', limit: 50 })]);
@@ -275,7 +325,7 @@ function resultsScreen(ctx) {
         detailsBox('The rules and their basis', 'guide-rules', 'rules', h('ul', {}, g.rules.map((r) => h('li', {}, h('b', {}, r.name), ` When: ${r.when} Suggests: ${r.suggests} Basis: ${r.basis}`))))),
       props ? props.el : null,
       h('h2', { class: 'ipc-h2' }, `By area, ${data.month}`),
-      h('div', { class: 'ipc-table-wrap' }, h('table', { class: 'ipc-table', 'data-test': 'by-area' },
+      h('div', { class: 'ipc-table-wrap', tabindex: '0', role: 'region', 'aria-label': `By area, ${data.month}` }, h('table', { class: 'ipc-table', 'data-test': 'by-area' },
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Area'), h('th', { scope: 'col' }, 'Hand hygiene this month'), h('th', { scope: 'col' }, 'Last month'), h('th', { scope: 'col' }, 'Environment this month'))),
         h('tbody', {}, data.byArea.map((a) => h('tr', { 'data-area': a.id }, h('th', { scope: 'row' }, a.name),
           h('td', {}, ofWords(a.thisMonth.handHygiene)), h('td', {}, ofWords(a.lastMonth.handHygiene)), h('td', {}, ofWords(a.thisMonth.environment))))))),
@@ -295,7 +345,12 @@ function resultsScreen(ctx) {
           h('p', { class: 'meta' }, r.audit === 'hand-hygiene' ? `${r.done} of ${r.opportunities} done (${pct(r.score)}), ${r.missed} missed, ${r.minutes} min` : `${r.met} of ${r.met + r.notMet} met (${pct(r.score)})${r.failed.length ? `; not met: ${r.failed.join(', ')}` : ''}`,
             ` · ${roleName(r.byRole)}`, r.actions.total ? ` · actions: ${r.actions.open} open${r.actions.overdue ? ` (${r.actions.overdue} overdue)` : ''}, ${r.actions.done} done` : '',
             r.voided ? ` · taken back: ${r.voided.reason}` : '')),
-        mayVoid && r.mayVoid ? detailsBox('Take back', 'void', `void:${r.id}`, h('div', { class: 'ipc-choices' }, data.picks.voidReasons.map((reason) => h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_ipc_round_void', disabled: offline(),
+        // From a round to an action (#296 blocker 4), on the shared action object.
+        mayRaise && !r.voided ? detailsBox('Add a follow-up action', 'round-action', `ract:${r.id}`,
+          ...actionFields({ box, idBase: `ipc-ract-${r.id}`, form: formOf(r.id), today: data.today, scope: `.ipc-round[data-round="${r.id}"]`,
+            onSave: () => { const f = formOf(r.id); act('ospeli_actions_create', { title: f.title.trim(), ownerRole: f.owner, source: { kind: 'audit', id: r.id }, placeId: r.areaId, ...(f.due ? { dueDate: f.due } : {}) },
+              'Follow-up action saved', { onDone: (out) => { if (out) { forms.delete(r.id); openPanels.delete(`ract:${r.id}`); } } }); } })) : null,
+        mayVoid && r.mayVoid && mayTakeBack(ctx.role, r.byRole) ? detailsBox('Take back', 'void', `void:${r.id}`, h('div', { class: 'ipc-choices' }, data.picks.voidReasons.map((reason) => h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_ipc_round_void', disabled: offline(),
           onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_ipc_round_void', { roundId: r.id, reason }, `Round taken back: ${reason}`); } }, reason)))) : null))) : h('p', { class: 'card' }, 'No round in this period yet.'),
       data.comingLater ? h('details', { class: 'card later-box', 'data-test': 'page-coming-later' }, h('summary', {}, `Coming later (${data.comingLater.length})`),
         h('ul', { class: 'later-list' }, data.comingLater.map((x) => h('li', { 'data-later': x.id }, x.name)))) : null,
