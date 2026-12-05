@@ -48,7 +48,11 @@ export const ERROR_REASON = 'Opened in error';
 export const LINK_RELATIONS = { 'moves-with': 'Moves with' };
 export const MAX_LINKS = 8;
 export const CODE_PLACE_TYPES = ['site', 'building', 'department', 'ward', 'bed'];
-export const CODE_EVENT_TYPES = ['code.opened', 'code.stage', 'code.due-set', 'code.linked', 'code.closed'];
+export const CODE_EVENT_TYPES = ['code.opened', 'code.stage', 'code.due-set', 'code.linked', 'code.closed', 'code.reopened'];
+// Putting back a code closed by mistake (ospeli/ospeli#307): only for a kind that asks for it
+// (reopenMinutes), only by a person, only within that many minutes of the close, with a reason
+// picked from this list. It is a new event: the close (and any stage taken back) stays in the log.
+export const REOPEN_REASONS = ['Closed by mistake', 'Other'];
 // The bed board's events that are stages of a stay, read for an enc-… code and never written here.
 export const BED_STAGES = {
   'ae.decision-to-admit': 'Decision to admit',
@@ -82,7 +86,9 @@ const plainId = (v) => (typeof v === 'string' && PLAIN_ID.test(v) ? v : null);
 //                                     roles: only these may mark it (default: stageRoles)
 //     openStage: 'referral.accepted', optional: the stage written with the opening
 //     dueBy: true, dueRoles: [...],   optional: a person may set a due-by date (never a rule)
-//     links: true }                   optional: codes of this kind may be linked
+//     links: true,                    optional: codes of this kind may be linked
+//     reopenMinutes: 30 }             optional: a person may put back a code closed in the last this
+//                                     many minutes (ospeli_codes_reopen; closeRoles, people only)
 export function codeCatalogue(packs = [], roleIds = []) {
   const kinds = new Map();
   const closeReasons = [...CLOSE_REASONS];
@@ -121,6 +127,7 @@ export function codeCatalogue(packs = [], roleIds = []) {
         stages.set(s.id, { id: s.id, word: s.word, after: [...s.after], roles: s.roles ? [...s.roles] : null });
       }
       for (const s of stages.values()) for (const a of s.after) if (!stages.has(a)) bad(`stage ${s.id}: after names ${a}, which is not a stage of this kind`);
+      if (k.reopenMinutes != null && !(Number.isInteger(k.reopenMinutes) && k.reopenMinutes >= 1 && k.reopenMinutes <= 24 * 60)) bad('reopenMinutes is a whole number of minutes, 1 to 1440');
       if (k.openStage != null) {
         const first = stages.get(k.openStage);
         if (!first) bad(`openStage ${k.openStage} is not a stage of this kind`);
@@ -129,7 +136,7 @@ export function codeCatalogue(packs = [], roleIds = []) {
       kinds.set(k.id, {
         id: k.id, word: k.word, module: p.id, services: Object.fromEntries(services), sources: [...k.sources], placeTypes: [...k.placeTypes],
         openRoles: [...k.openRoles], stageRoles: [...k.stageRoles], closeRoles: [...k.closeRoles], dueBy: k.dueBy === true, dueRoles: k.dueBy ? [...k.dueRoles] : [],
-        stages, openStage: k.openStage ?? null, links: k.links === true,
+        stages, openStage: k.openStage ?? null, links: k.links === true, reopenMinutes: k.reopenMinutes ?? null,
       });
     }
   }
@@ -170,10 +177,14 @@ export const nextStages = (kind, code) => (kind ? [...kind.stages.values()].filt
 // change to a closed code) is ignored, so a bad import cannot bend a list.
 //   code { code, kind, service, placeId, source, state, openedAt, openedByRole, stage, stageAt,
 //          stages: [{ stage, at, placeId, appointmentId, byRole }], dueBy, dueSetAt,
-//          links: [{ otherCode, relation, at }], closedAt, closeReason, clash }
+//          links: [{ otherCode, relation, at }], closedAt, closeReason, clash,
+//          reopens: [{ at, reason, byRole, closedAt, closeReason, takenBack }], takenBack: [{ stage, at, …, takenBackAt }] }
 // clash: a second, different opening of the same code was found (two unconnected devices each made
 // it, for what may be two people). The first opening is kept; a person checks both against the
 // site's own list. The very same event read twice is not a clash.
+// A reopening (code.reopened) opens a closed code again; with takeBackStage it also takes back the
+// code's last stage (only when that is the stage named and not the only one), which leaves the
+// stages list and goes to takenBack, so every list and measure reads the code at its stage before.
 const openingKey = (e) => JSON.stringify([e.at, e.actorRole, e.data?.kind, e.data?.service, e.data?.source, e.data?.placeId ?? null]);
 export function deriveCodes(events, { packs = [], catalogue = null } = {}) {
   const { kinds, closeReasons } = catalogue || codeCatalogue(packs, null);
@@ -198,6 +209,7 @@ export function deriveCodes(events, { packs = [], catalogue = null } = {}) {
         codes.set(e.subject, {
           code: e.subject, kind: d.kind, service: serviceOf(kinds.get(d.kind), d.service), placeId: plainId(d.placeId), source: CODE_SOURCES[d.source] ? d.source : null, state: 'open',
           openedAt: e.at, openedByRole: e.actorRole, stage: null, stageAt: null, stages: [], dueBy: null, dueSetAt: null, links: [], closedAt: null, closeReason: null, clash: false,
+          reopens: [], takenBack: [],
         });
         firstOpening.set(e.subject, openingKey(e));
         break;
@@ -222,6 +234,22 @@ export function deriveCodes(events, { packs = [], catalogue = null } = {}) {
         break;
       }
       case 'code.closed': { const c = open(e.subject); if (c) Object.assign(c, { state: 'closed', closedAt: e.at, closeReason: closeReasons.includes(d.reason) ? d.reason : null }); break; }
+      case 'code.reopened': {
+        const c = codes.get(e.subject);
+        if (!c || c.state !== 'closed' || !REOPEN_REASONS.includes(d.reason)) break;
+        const back = d.takeBackStage ?? null;
+        if (back != null && (back !== c.stage || c.stages.length < 2)) break;
+        let gone = null;
+        if (back != null) {
+          gone = c.stages.pop();
+          c.takenBack.push({ ...gone, takenBackAt: e.at });
+          const last = c.stages.at(-1);
+          Object.assign(c, { stage: last.stage, stageAt: last.at });
+        }
+        c.reopens.push({ at: e.at, reason: d.reason, byRole: e.actorRole, closedAt: c.closedAt, closeReason: c.closeReason, takenBack: gone?.stage ?? null });
+        Object.assign(c, { state: 'open', closedAt: null, closeReason: null });
+        break;
+      }
       default: break;
     }
   }
@@ -301,6 +329,11 @@ export function timelineOf(d, code, { index = null, events = [] } = {}) {
     for (const s of c.stages) out.push({ at: s.at, source: 'code', what: 'stage', stage: s.stage, word: kind?.stages.get(s.stage)?.word || s.stage, placeId: s.placeId, appointmentId: s.appointmentId, byRole: s.byRole });
     if (c.dueSetAt) out.push({ at: c.dueSetAt, source: 'code', what: 'due-set', word: c.dueBy ? 'Due-by date set' : 'Due-by date cleared', dueBy: c.dueBy });
     for (const l of c.links) out.push({ at: l.at, source: 'code', what: 'linked', word: LINK_RELATIONS[l.relation] || l.relation, otherCode: l.otherCode });
+    for (const s of c.takenBack) out.push({ at: s.at, source: 'code', what: 'stage-taken-back', stage: s.stage, word: `${kind?.stages.get(s.stage)?.word || s.stage} (taken back)`, byRole: s.byRole });
+    for (const r of c.reopens) {
+      out.push({ at: r.closedAt, source: 'code', what: 'closed', word: 'Closed', reason: r.closeReason });
+      out.push({ at: r.at, source: 'code', what: 'reopened', word: 'Put back (closed by mistake)', reason: r.reason, byRole: r.byRole });
+    }
     if (c.closedAt) out.push({ at: c.closedAt, source: 'code', what: 'closed', word: 'Closed', reason: c.closeReason });
   }
   for (const a of index?.get(code) || []) {

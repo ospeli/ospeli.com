@@ -73,6 +73,9 @@ export const SETTINGS = {
   triggers: { inDepartment: 30, admitWaiting: 6, ambulancesWaiting: 2 }, // guide rule 2 and the escalation screen
 };
 export const HOLD_SECONDS = 5; // the screen holds a stage tap this long, with Undo, before it is saved
+// After the hold, a "Left" saved by mistake can still be put back by the charge nurse for this long
+// (ospeli_codes_reopen, people only; ospeli/ospeli#307). Example setting, set locally.
+export const PUT_BACK_MINUTES = 30;
 
 const WELCH = 'Welch SJ et al. Emergency department operational metrics, measures and definitions. Ann Emerg Med 2011;58(1):33-40, PMID 21067846, doi:10.1016/j.annemergmed.2010.08.040';
 const ASPLIN = 'Asplin BR et al. A conceptual model of emergency department crowding. Ann Emerg Med 2003;42(2):173-80, PMID 12883504, doi:10.1067/mem.2003.302';
@@ -86,13 +89,15 @@ export const GUIDE_RULES = [
 ];
 
 const KIND_STUB = [{ id: 'ed', CODE_KINDS: [{ id: CODE_KIND, word: 'Emergency attendance', services: { [SERVICE]: 'Emergency department' }, sources: ['walk-in', 'referral', 'transfer-in'], placeTypes: ['department'],
-  openRoles: ['ae-nic'], stageRoles: ['ae-nic'], closeRoles: ['ae-nic'], stages: STAGES, openStage: S.arrived }] }];
+  openRoles: ['ae-nic'], stageRoles: ['ae-nic'], closeRoles: ['ae-nic'], stages: STAGES, openStage: S.arrived, reopenMinutes: PUT_BACK_MINUTES }] }];
 
 export const MODULE_EVENT_TYPES = ['ed.arrival-mode', 'ed.handover-done', 'ed.area-set', 'ed.waiting-for', 'ed.escalation-set', 'ed.guide-set'];
 
 // Replay the log: Map code -> attendance, in the order opened.
 //   { code, state, closeReason, stage, arrivedAt, triagedAt, seenAt, admitAt, decision, bedAt, endedAt, endStage,
-//     mode, handoverAt, area, waitingFor, error }
+//     mode, handoverAt, area, waitingFor, error, closedAt }
+// A "Left" stage taken back by a person (code.reopened, ospeli/ospeli#307) is not in c.stages, so the
+// attendance is in the department again and is not counted as left by any measure.
 // Times are the stage's own event time (`at`): only a person's tap writes a stage.
 export function deriveEd(events, { packs = KIND_STUB } = {}) {
   const { codes } = deriveCodes(events, { packs });
@@ -103,7 +108,7 @@ export function deriveEd(events, { packs = KIND_STUB } = {}) {
     const ended = c.stages.find((s) => FINAL.includes(s.stage)) || null;
     const decisions = c.stages.filter((s) => s.stage === S.admit || s.stage === S.home);
     out.set(c.code, {
-      code: c.code, state: c.state, closeReason: c.closeReason, error: c.closeReason === 'Opened in error',
+      code: c.code, state: c.state, closeReason: c.closeReason, error: c.closeReason === 'Opened in error', closedAt: c.closedAt,
       stage: c.stage, arrivedAt: first(S.arrived) ?? c.openedAt, triagedAt: first(S.triaged), seenAt: first(S.seen), admitAt: first(S.admit),
       decision: decisions.length ? decisions.at(-1).stage : null, bedAt: first(S.bed), endedAt: ended?.at ?? null, endStage: ended?.stage ?? null,
       mode: null, handoverAt: null, area: null, waitingFor: null,
@@ -134,6 +139,10 @@ export function median(xs) {
 // In the department now: arrived, not left, not opened in error, not closed.
 export const isIn = (a) => !a.error && a.state === 'open' && !a.endStage;
 export const ambulanceWaiting = (a) => isIn(a) && a.mode === 'ambulance' && !a.handoverAt;
+// Left and closed in the last PUT_BACK_MINUTES: the list a "Left" tapped by mistake is put back from.
+export const recentlyLeft = (a, now, minutes = PUT_BACK_MINUTES) => !a.error && a.state === 'closed' && a.endStage && a.stage === a.endStage && a.closedAt
+  && Date.parse(now) - Date.parse(a.closedAt) <= minutes * MIN;
+export const leftWord = (a) => (a.endStage === S.lbs ? 'Left before being seen' : a.decision === S.home ? 'Left the department' : 'Left for the ward');
 export const waitingBed = (a) => isIn(a) && (a.stage === S.admit || a.stage === S.bed);
 
 // ---- the five measures, each (events | derived, { since, until }) -> { value, numerator, denominator, … } ----

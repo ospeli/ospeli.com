@@ -68,3 +68,6 @@
 }
 .mod-ed .ed-card.is-new { outline: 3px solid var(--sea); outline-offset: 2px; }
 .mod-ed .ed-added { margin: 8px 0 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Left in the last 30 minutes, with "Put back" (ospeli/ospeli#307) */
+.mod-ed .ed-left .ed-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.mod-ed .ed-left .btn { min-height: 44px; }
