@@ -532,7 +532,8 @@ async function boot() {
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
   if (unfinished || emptyStore) {
-    main.innerHTML = '<p class="loading">Setting up Example General Hospital (synthetic data)…</p>';
+    // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
+    main.innerHTML = '<p class="loading" data-setup>Setting up Example General Hospital (synthetic data)…</p>';
     if (unfinished) await core.reset();
     await loadSyntheticHospital(core, { end: currentHour() });
     if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });

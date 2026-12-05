@@ -6,6 +6,14 @@
   function failed(slow) {
     var p = document.querySelector('#main .loading');
     if (!p || document.documentElement.dataset.ready) return;
+    // The app's code is in and is making the example hospital on this device (ospeli/ospeli#285):
+    // that needs no connection, and a reload would start it again from the beginning.
+    if (p.hasAttribute('data-setup')) {
+      if (!slow) return;
+      p.setAttribute('role', 'status'); p.setAttribute('data-test', 'setup-slow');
+      p.textContent = 'Still setting up Example General Hospital (synthetic data) on this device. This needs no connection. Keep this page open.';
+      return;
+    }
     p.className = 'card load-failed'; p.setAttribute('role', 'alert'); p.setAttribute('data-test', 'load-failed');
     p.textContent = slow ? 'Still loading. If nothing happens, check the connection and try again. ' : 'The app did not open. The first load needs a connection. Check it, then try again. ';
     var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = 'Try again';
