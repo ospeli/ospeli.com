@@ -5203,7 +5203,7 @@
               },
               "sameHour": {
                 "type": "boolean",
-                "description": "true when every walk began within the same hour of the day on this device's clock."
+                "description": "true when every walk began within 60 minutes of the others' time of day on this device's clock (23:40 and 00:20 are 40 minutes apart)."
               },
               "walks": {
                 "type": "array",

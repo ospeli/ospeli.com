@@ -601,12 +601,27 @@ export class Core {
   // Read-modify-write a setting inside the write queue, so two quick writes never lose one.
   updateMeta(id, fn, fallback = null) {
     return this._serial(async () => {
-      const r = await this.db.get('meta', id);
-      const next = await fn(r ? r.value : fallback);
-      await this.db.put('meta', { id, value: next });
+      const next = await this.swapMeta(id, fn, fallback);
       this._emit('meta', { id });
       return next;
     });
+  }
+  // Read-modify-write a setting that another tab may write too: the storage stores the new value
+  // only if the setting is still the one `fn` was given, else `fn` runs again on what is there now
+  // (ospeli/ospeli#158). Not queued: updateMeta queues it, and a command already inside an
+  // updateMeta turn calls it directly. `fn` may run more than once.
+  async swapMeta(id, fn, fallback = null) {
+    for (let attempt = 0; ; attempt++) {
+      const r = (await this.db.get('meta', id)) ?? null;
+      const was = r && JSON.parse(JSON.stringify(r)); // as read: `fn` may change the value it is given in place
+      const next = await fn(r ? r.value : fallback);
+      try {
+        await this.db.put('meta', { id, value: next }, { after: was });
+        return next;
+      } catch (err) {
+        if (err?.name !== 'ConstraintError' || attempt >= 20) throw err;
+      }
+    }
   }
 
   // ---- export and import ----

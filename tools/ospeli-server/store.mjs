@@ -62,7 +62,16 @@ export class SqliteAdapter {
     const k = KEYS[store];
     return [...this._s(store).values()].map(clone).sort((a, b) => (a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0));
   }
-  async put(store, record) { return this.putMany(store, [record]); }
+  // With { after }: refused when the stored record with that key is not the one the caller read
+  // (null: none); same rule as the browser's adapters (ospeli/ospeli#158).
+  async put(store, record, opts = {}) {
+    if (opts.after !== undefined) {
+      const cur = this._s(store).get(record[KEYS[store]]);
+      const same = cur === undefined || opts.after == null ? cur === undefined && opts.after == null : JSON.stringify(cur) === JSON.stringify(opts.after);
+      if (!same) throw Object.assign(new Error(`${store}: the stored record is not the one this write was built on`), { name: 'ConstraintError' });
+    }
+    return this.putMany(store, [record]);
+  }
   async putMany(store, records) {
     const s = this._s(store); const k = KEYS[store];
     const stmt = this.db.prepare(`INSERT INTO ${store} (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`);

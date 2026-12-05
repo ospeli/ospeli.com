@@ -12,6 +12,9 @@
 // when the store's last record is not `after` (the record the caller built on; null for an empty
 // store). So an entry built on a history that an import or reset has since replaced is never
 // stored, even when its number is free (ospeli/ospeli#174).
+// put(store, record, { after }) likewise refuses, inside the same write, when the stored record
+// with that key is not `after` (the record the caller read; null when there was none). So two tabs
+// that read, change and write back the same setting never lose one write (ospeli/ospeli#158).
 // Records are keyed by `id` (entities) or `seq` (event and audit logs).
 // IndexedDB is used in the browser; MemoryAdapter is the fallback (tests, private
 // windows where IndexedDB is blocked). Modules never touch adapters directly.
@@ -92,7 +95,11 @@ export class MemoryAdapter {
     if (KEPT_STORES.includes(store)) vals.forEach(deepFreeze);
     return vals.sort(byKey(k));
   }
-  async put(store, record) { this._s(store).set(record[KEYS[store]], clone(record)); }
+  async put(store, record, opts = {}) {
+    const s = this._s(store); const key = record[KEYS[store]];
+    if (opts.after !== undefined && !sameRecord(s.get(key) ?? null, opts.after)) throw staleError(store);
+    s.set(key, clone(record));
+  }
   async putMany(store, records) { for (const r of records) await this.put(store, r); }
   async add(store, record) { return this.addMany(store, [record]); }
   async addMany(store, records, opts = {}) {
@@ -236,7 +243,18 @@ export class IDBAdapter {
   }
   // The stores that are not kept (meta, audit) are written exactly as before: a single put answers
   // when the request is accepted.
-  async put(store, record) {
+  async put(store, record, opts = {}) {
+    if (opts.after !== undefined) {
+      // The stored record is read inside this same transaction, so nothing can come between the
+      // check and the write. Not the record the caller read: nothing is written (#158).
+      const mine = this._copies(store, [record]);
+      return this._write(store, (os, tx, fail) => {
+        os.get(record[KEYS[store]]).onsuccess = (e) => {
+          if (!sameRecord(e.target.result ?? null, opts.after)) { fail(staleError(store)); tx.abort(); return; }
+          os.put(record);
+        };
+      }, (base) => mine && merged(base, mine, KEYS[store]));
+    }
     if (!KEPT_STORES.includes(store)) { await req(this._tx(store, 'readwrite').put(record)); return; }
     await this.putMany(store, [record]);
   }
