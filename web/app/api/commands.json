@@ -34425,10 +34425,15 @@
             "type": "string"
           },
           "site": {
-            "type": "object"
+            "type": "object",
+            "description": "The site asked for (id, name) and countedFor: what the figures cover (the whole hospital, until measures record a site)."
           },
           "scope": {
             "type": "string"
+          },
+          "utcOffsetMinutes": {
+            "type": "number",
+            "description": "Site time offset from UTC, in minutes; times on the report read in site time."
           },
           "period": {
             "type": "object"

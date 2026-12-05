@@ -22,6 +22,14 @@ const midnight = (y, m, d, off) => Date.UTC(y, m, d) - off * MIN;
 export const dayWords = (ms, off) => { const l = local(ms, off); return `${l.d} ${MONTHS[l.m]} ${l.y}`; };
 const dateId = (ms, off) => { const l = local(ms, off); return `${l.y}-${pad(l.m + 1)}-${pad(l.d)}`; };
 const iso = (ms) => new Date(ms).toISOString();
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// A moment in site time, in words: "Thu 26 Nov 2026, 14:00 site time" (never the device's clock).
+export function siteTimeWords(at, off = 0) {
+  const ms = Date.parse(at);
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms + off * MIN);
+  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} site time`;
+}
 
 // { key, id, label, since, until, partial, before: { label, since, until } }
 // id is the stable name of the period (w-2026-11-23 for the week from Monday 23 Nov; m-2026-11).
@@ -88,6 +96,15 @@ export function ruleTooFew(rows) {
 const sortEvents = (events) => [...events].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : (a.seq ?? 0) - (b.seq ?? 0)));
 const keep = (res) => ({ value: res.value ?? null, numerator: res.numerator ?? null, denominator: res.denominator ?? null, ...(res.p90 != null ? { p90: res.p90 } : {}) });
 
+// A target says once that it is an example: the library's own "(example target; set locally)" is
+// folded into "example setting, not a standard; set locally".
+export function targetWords(k) {
+  if (k.target == null) return k.targetText;
+  const bare = k.targetText.replace(/\s*\(example target; set locally\)\s*$/, '');
+  if (bare !== k.targetText) return `${bare}: example setting, not a standard; set locally`;
+  return `${k.targetText.replace(/\(local example; /, '(')}: example setting, not a standard`;
+}
+
 // The words "how this was counted", one line per measure.
 export function howCounted(kpi, { period, eventCount, offsetMinutes }) {
   const range = POINT_IN_TIME.has(kpi.id)
@@ -112,7 +129,7 @@ export function measureRows(events, { period, bedCount, offsetMinutes = 0 }) {
       before: { ...keep(was), display: formatKpi(k, was.value ?? null) },
       pointInTime: POINT_IN_TIME.has(k.id),
       counts: k.numerator, outOf: k.denominator, leavesOut: k.exclusions, source: k.source,
-      targetText: k.target == null ? k.targetText : `${k.targetText}: example setting, not a standard`,
+      targetText: targetWords(k),
       howCounted: howCounted(k, { period, eventCount: events.length, offsetMinutes }),
     };
   });
@@ -135,13 +152,17 @@ export function csvCell(v) {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 const num = (v) => (v == null ? '' : Math.round(v * 100) / 100);
-export const CSV_HEAD = ['Report', 'Site', 'Module', 'Measure', 'Period start', 'Period end', 'Value', 'Unit', 'Counted', 'Out of', 'Period before: value',
+export const CSV_HEAD = ['Report', 'Site', 'Module', 'Measure', 'First day (site time)', 'Last day (site time)', 'Period start', 'Period end', 'Value', 'Unit', 'Counted', 'Out of', 'Period before: value',
   'Too few cases', 'Counts', 'Out of (definition)', 'Leaves out', 'Source', 'How this was counted', 'Synthetic data', 'Checked by role', 'Checked at'];
 export function csvOf(report) {
   const lines = [CSV_HEAD.map(csvCell).join(',')];
   const flagged = new Set((report.tooFew || []).map((x) => x.kpiId));
+  const off = report.utcOffsetMinutes ?? 0;
+  const day = (at, back = 0) => (Number.isFinite(Date.parse(at)) ? dayWords(Date.parse(at) - back, off) : '');
+  // The figures are for the whole hospital until measures record a site (#262): every row says so.
+  const site = report.site.countedFor || report.site.name;
   for (const r of report.measures) {
-    lines.push([report.reportId, report.site.name, r.moduleName, r.name, report.period.since, report.period.until, num(r.value), r.unit, num(r.numerator), num(r.denominator), num(r.before.value),
+    lines.push([report.reportId, site, r.moduleName, r.name, day(report.period.since), day(report.period.until, report.period.partial ? 0 : 1), report.period.since, report.period.until, num(r.value), r.unit, num(r.numerator), num(r.denominator), num(r.before.value),
       flagged.has(r.id) ? 'yes' : 'no', r.counts, r.outOf, r.leavesOut, r.source, r.howCounted, report.synthetic ? 'yes' : 'no',
       report.checked?.byRoleName ?? '', report.checked?.at ?? ''].map(csvCell).join(','));
   }

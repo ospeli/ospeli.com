@@ -4,12 +4,12 @@
 //                 every measure with its definition beside the period before; the guide's flags;
 //                 other modules' measures listed with their definitions (read on their own pages).
 // Measures flows and services, never people. The CSV is made on this device; nothing is sent.
-import { h, setKids, moduleStyle, redrawOnChange, fmtTime } from '../ui.js';
+import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { MODULE_PACKS } from '../../core/modules.js';
 import { proposalsCard } from '../proposals.js';
-import { PERIODS, partsWords, MIN_CASES } from './logic.js';
+import { PERIODS, partsWords, MIN_CASES, siteTimeWords } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(' or ');
@@ -20,6 +20,11 @@ const PAGE_NAMES = { feedback: 'Patient feedback', support: 'Cleaning and transp
 const STATUS_WORDS = { 'not-started': 'Not started', drafted: 'Draft, waiting to be checked', checked: 'Checked' };
 let chosen = 'last-week'; // kept while the page redraws
 let noteDraft = '';
+// Times read in site time, never the device's clock (the periods are site time too).
+const when = (rep, at) => siteTimeWords(at, rep.utcOffsetMinutes ?? 0);
+// A refusal reads as a sentence: "note looks like..." becomes "Note looks like...".
+const sentence = (s) => String(s || '').replace(/^\s*([a-z])/, (_, c) => c.toUpperCase());
+const scopeTitle = (rep) => `Flow report: ${rep.site.countedFor || rep.site.name}`;
 
 export async function render(el, ctx) {
   await moduleStyle('reporting');
@@ -37,7 +42,7 @@ export async function render(el, ctx) {
   async function act(cmd, input, done) {
     if (busy) return;
     busy = true;
-    try { await ctx.run(cmd, input); msg = ''; if (done) ctx.toast(done); if (cmd === 'ospeli_reporting_report_check') noteDraft = ''; } catch (err) { msg = `Not saved. ${err.message}`; } finally { busy = false; await load(); }
+    try { await ctx.run(cmd, input); msg = ''; if (done) ctx.toast(done); if (cmd === 'ospeli_reporting_report_check') noteDraft = ''; } catch (err) { msg = `Not saved. ${sentence(err.message)}`; } finally { busy = false; await load(); }
   }
 
   async function load() {
@@ -55,7 +60,7 @@ export async function render(el, ctx) {
     const mayCheck = can(ctx.role, 'ospeli_reporting_report_check');
     const status = h('p', { class: `rp-status is-${rep.status}`, 'data-test': 'report-status' },
       h('b', {}, STATUS_WORDS[rep.status]),
-      rep.checked ? ` by ${rep.checked.byRoleName}, ${fmtTime(rep.checked.at)}.` : rep.drafted ? ` (drafted by ${rep.drafted.byRoleName}, ${fmtTime(rep.drafted.at)}).` : '');
+      rep.checked ? ` by ${rep.checked.byRoleName}, ${when(rep, rep.checked.at)}.` : rep.drafted ? ` (drafted by ${rep.drafted.byRoleName}, ${when(rep, rep.drafted.at)}).` : '');
     const changed = rep.changedSinceCheck.length
       ? h('p', { class: 'notice rp-changed', role: 'note', 'data-test': 'changed-since' }, `Changed since it was checked: ${rep.changedSinceCheck.map((id) => rep.measures.find((m) => m.id === id)?.name || id).join(', ')}. Check it again.`) : null;
     const note = rep.checked?.note ? h('p', { class: 'meta' }, `Note: ${rep.checked.note}`) : null;
@@ -82,11 +87,21 @@ export async function render(el, ctx) {
       checkBox = h('p', { class: 'meta', 'data-test': 'who-checks' }, `${roleNames('ospeli_reporting_report_check')} can mark this report checked. Agents cannot.`);
     }
     return h('section', { class: 'card rp-report', 'data-test': 'flow-report', 'aria-labelledby': 'rp-report-h' },
-      h('h2', { id: 'rp-report-h' }, `Flow report: ${rep.site.name}`),
+      h('h2', { id: 'rp-report-h' }, scopeTitle(rep)),
       h('p', { class: 'rp-period-line' }, rep.period.label, h('span', { class: 'meta' }, ` · compared with ${rep.period.before.label}`)),
-      rep.synthetic ? h('p', { class: 'meta' }, 'Synthetic example data: Example General Hospital is fictional.') : null,
+      glance(rep),
       h('p', { class: 'meta' }, rep.scope),
+      rep.synthetic ? h('p', { class: 'meta' }, 'Synthetic example data: Example General Hospital is fictional.') : null,
       status, changed, note, historyOf(rep), msg ? h('p', { class: 'notice rp-msg', role: 'alert' }, msg) : null, actions, checkBox);
+  }
+
+  // The report's figures at a glance, first on the card: each measure, its value and the period
+  // before. A tap on a name goes to its card with the definition.
+  function glance(rep) {
+    const few = new Set(rep.tooFew.map((x) => x.kpiId));
+    return h('ul', { class: 'rp-glance', 'data-test': 'glance', 'aria-label': 'Figures for the period' }, rep.measures.map((m) => h('li', { 'data-kpi': m.id },
+      h('a', { href: `#rp-k-${m.id}`, class: 'rp-glance-name', onclick: (e) => { e.preventDefault(); document.getElementById(`rp-k-${m.id}`)?.scrollIntoView({ block: 'start' }); } }, m.name),
+      h('span', { class: 'rp-glance-fig' }, h('b', { 'data-test': 'glance-value' }, m.display), h('span', { class: 'meta' }, ` was ${m.before.display}${few.has(m.id) ? ' · too few cases' : ''}`)))));
   }
 
   // Every step on the report, a taken-back one too: undo adds a step, it never removes one.
@@ -95,7 +110,7 @@ export async function render(el, ctx) {
     const words = { drafted: 'Marked as draft', checked: 'Marked checked', undone: 'Took back' };
     return h('details', { class: 'rp-history', 'data-test': 'history' }, h('summary', {}, `History: ${rep.history.length} steps`),
       h('ol', {}, rep.history.map((x) => h('li', {},
-        `${words[x.step]}${x.step === 'undone' ? ` the ${x.tookBack === 'checked' ? 'check' : 'draft'}` : ''} by ${x.byRoleName}, ${fmtTime(x.at)}${x.takenBack ? ' (taken back)' : ''}${x.reason ? `. Reason: ${x.reason}` : ''}.`))));
+        `${words[x.step]}${x.step === 'undone' ? ` the ${x.tookBack === 'checked' ? 'check' : 'draft'}` : ''} by ${x.byRoleName}, ${when(rep, x.at)}${x.takenBack ? ' (taken back)' : ''}${x.reason ? `. Reason: ${x.reason}` : ''}.`))));
   }
 
   function guideCard(rep) {
@@ -122,12 +137,13 @@ export async function render(el, ctx) {
     const row = (label, text) => h('div', { class: 'rp-def' }, h('dt', {}, label), h('dd', {}, text));
     const parts = partsWords(m);
     const before = partsWords({ ...m, ...m.before });
-    return h('article', { class: `card rp-measure${tooFew ? ' is-few' : ''}`, 'data-kpi': m.id, 'data-test': 'measure' },
+    return h('article', { class: `card rp-measure${tooFew ? ' is-few' : ''}`, id: `rp-k-${m.id}`, 'data-kpi': m.id, 'data-test': 'measure' },
       h('h4', {}, m.name, m.diagnostic ? h('span', { class: 'meta' }, ' (diagnostic, no target)') : null),
       h('p', { class: 'rp-value' }, h('b', { 'data-test': 'value' }, m.display), parts ? h('span', { class: 'meta' }, ` ${parts}`) : null),
       h('p', { class: 'rp-before', 'data-test': 'before' }, `Period before: ${m.before.display}${before ? ` (${before})` : ''}`),
       tooFew ? h('p', { class: 'rp-few', role: 'note' }, 'Too few cases to read a change.') : null,
-      h('dl', {}, row('Counts', m.counts), row('Out of', m.outOf), row('Leaves out', m.leavesOut), row('Source', m.source), row('Target', m.targetText), row('How this was counted', m.howCounted)));
+      h('details', { class: 'rp-defs' }, h('summary', {}, 'Definition and how it was counted'),
+        h('dl', {}, row('Counts', m.counts), row('Out of', m.outOf), row('Leaves out', m.leavesOut), row('Source', m.source), row('Target', m.targetText), row('How this was counted', m.howCounted))));
   }
   function othersSection() {
     const packs = MODULE_PACKS.filter((p) => p.id !== 'reporting' && (p.KPIS || []).length);
@@ -164,7 +180,7 @@ function printReport(rep) {
   const td = (t) => { const c = doc.createElement('td'); c.textContent = t; return c; };
   const th = (t) => { const c = doc.createElement('th'); c.textContent = t; return c; };
   const p = (t) => { const x = doc.createElement('p'); x.textContent = t; return x; };
-  const h1 = doc.createElement('h1'); h1.textContent = `Flow report: ${rep.site.name}`;
+  const h1 = doc.createElement('h1'); h1.textContent = scopeTitle(rep);
   const table = doc.createElement('table');
   const hr = doc.createElement('tr'); hr.append(th('Measure'), th('Value'), th('Period before'), th('Counts / out of'), th('Leaves out'), th('Source'));
   table.append(hr);
@@ -175,7 +191,7 @@ function printReport(rep) {
     table.append(tr);
   }
   doc.body.append(h1, p(`${rep.period.label}; compared with ${rep.period.before.label}.`), p(rep.scope),
-    p(rep.checked ? `Checked by ${rep.checked.byRoleName}, ${fmtTime(rep.checked.at)}.` : `Status: ${STATUS_WORDS[rep.status]}.`),
+    p(rep.checked ? `Checked by ${rep.checked.byRoleName}, ${when(rep, rep.checked.at)}.` : `Status: ${STATUS_WORDS[rep.status]}.`),
     rep.synthetic ? p('Synthetic example data: Example General Hospital is fictional.') : p(''), table,
     p('How this was counted: each value is its module\'s own calculation on the event log on this device (the same as its KPI tile). Targets are example settings, not standards.'), p(rep.notFor));
   frame.contentWindow.focus();

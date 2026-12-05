@@ -11,7 +11,7 @@ import { loadSyntheticHospital } from '../../web/app/core/generator.js';
 import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
 import { computeKpi } from '../../web/app/core/kpi.js';
 import { validate } from '../../web/app/core/schema.js';
-import { periodBounds, measureRows, ruleTooFew, csvOf, csvCell, MIN_CASES, changedSince } from '../../web/app/modules/reporting/logic.js';
+import { periodBounds, measureRows, ruleTooFew, csvOf, csvCell, MIN_CASES, changedSince, siteTimeWords } from '../../web/app/modules/reporting/logic.js';
 
 const NOW = '2026-11-26T18:00:00.000Z'; // Thursday 26 Nov, 14:00 at the example site (UTC-4)
 const OFFSET = -240;
@@ -252,4 +252,19 @@ test('measures flows, never people: no output field names or ranks a person', as
   const keys = JSON.stringify(rep).match(/"[a-zA-Z]+":/g).map((k) => k.slice(1, -2).toLowerCase());
   for (const bad of ['staff', 'staffid', 'person', 'rank', 'user', 'userid', 'email', 'phone']) assert.ok(!keys.includes(bad), `no ${bad} field`);
   assert.ok(/never people/.test(rep.notFor));
+});
+
+test('#262: the report says whole hospital (title and every CSV row), dates and times in site time, a target says "example" once', async () => {
+  const { run } = await site();
+  const rep = await run('ospeli_reporting_report_get', { siteId: 'site-main', period: 'last-week' }, 'ops-manager');
+  out('ospeli_reporting_report_get', rep);
+  assert.match(rep.site.countedFor, /^Example General Hospital, whole hospital/);
+  assert.equal(rep.utcOffsetMinutes, OFFSET);
+  const lines = rep.csv.trim().split('\r\n');
+  assert.match(lines[0], /^Report,Site,Module,Measure,First day \(site time\),Last day \(site time\),Period start,Period end,/);
+  for (const l of lines.slice(1)) assert.match(l, /^report-site-main-w-2026-11-16,"Example General Hospital, whole hospital \(all sites\)",[^,]+,[^,]+,16 Nov 2026,22 Nov 2026,/, 'every row: whole hospital, then the site-time days');
+  assert.ok(!rep.csv.includes('Main site'));
+  assert.equal(siteTimeWords('2026-11-26T18:00:00.000Z', OFFSET), 'Thu 26 Nov 2026, 14:00 site time');
+  for (const m of rep.measures) assert.ok((m.targetText.match(/example/gi) || []).length <= 1, `${m.id}: "${m.targetText}"`);
+  assert.equal(rep.measures.find((m) => m.id === 'bed-turnaround').targetText, '60 minutes or less: example setting, not a standard; set locally');
 });

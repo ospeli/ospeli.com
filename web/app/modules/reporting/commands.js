@@ -42,6 +42,8 @@ function siteOf(st, siteId) {
   return s;
 }
 const siteName = (s) => currentWords(s.hospital ? `${s.hospital}, ${s.name}` : s.name);
+// What the figures are counted for: the whole hospital, until measures record a site (#262).
+const countedFor = (s) => currentWords(`${s.hospital || s.name}, whole hospital (all sites)`);
 const SCOPE = 'The measures are counted for the whole hospital: they do not record a site yet. Counting for one site is planned, not built.';
 
 async function report(core, input) {
@@ -54,7 +56,7 @@ async function report(core, input) {
   const g = guide(st.events, measures);
   const named = (x) => (x ? { ...x, byRoleName: roleById(x.byRole)?.name || x.byRole } : null);
   const out = {
-    asOf: st.now, synthetic: await isSynthetic(core), reportId, site: { id: site.id, name: siteName(site) }, scope: SCOPE, period,
+    asOf: st.now, synthetic: await isSynthetic(core), reportId, site: { id: site.id, name: siteName(site), countedFor: countedFor(site) }, scope: SCOPE, utcOffsetMinutes: st.offsetMinutes, period,
     measures, status: status.status, drafted: named(status.drafted), checked: named(status.checked),
     changedSinceCheck: status.checked ? changedSince(status.checked.values, measures) : [],
     mayCheck: !period.partial, mayUndo: status.mayUndo,
@@ -94,7 +96,7 @@ export const COMMANDS = [
     kind: 'read', roles: ALL_ROLES, approval: false, siteWide: true, freeText: true,
     input: { type: 'object', additionalProperties: false, required: ['siteId', 'period'], properties: { siteId: SITE, period: PERIOD } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'reportId', 'site', 'period', 'measures', 'status', 'checked', 'mayCheck', 'csv', 'guide'], properties: {
-      asOf: TIME, synthetic: SYNTHETIC, reportId: { type: 'string' }, site: { type: 'object' }, scope: { type: 'string' }, period: { type: 'object' },
+      asOf: TIME, synthetic: SYNTHETIC, reportId: { type: 'string' }, site: { type: 'object', description: 'The site asked for (id, name) and countedFor: what the figures cover (the whole hospital, until measures record a site).' }, scope: { type: 'string' }, utcOffsetMinutes: { type: 'number', description: 'Site time offset from UTC, in minutes; times on the report read in site time.' }, period: { type: 'object' },
       measures: { type: 'array', items: ROW_OUT }, status: { type: 'string', enum: ['not-started', 'drafted', 'checked'] },
       drafted: { type: ['object', 'null'] }, checked: { type: ['object', 'null'], description: 'The role that marked it checked, when, the values frozen then and an optional note (typed text).' },
       changedSinceCheck: { type: 'array', items: { type: 'string' } }, mayCheck: { type: 'boolean', description: 'False while the period is still running.' },
