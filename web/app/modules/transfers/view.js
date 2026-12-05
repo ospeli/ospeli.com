@@ -338,7 +338,7 @@ function guideCard(ctx, g, act, { only = null } = {}) {
           return h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': a.command, 'data-test': 'follow', onclick: () => act(a.command, a.input, a.label) }, a.label);
         })) : null,
         h('details', { class: 'trf-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis)))))
-        : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+        : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
     ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. Booking, the board, the jobs and the measures work the same.'),
     mayToggle ? null : h('p', { class: 'meta' }, `${roleNames('ospeli_transfers_guide_set')} can switch the guide on or off.`));
   draw();

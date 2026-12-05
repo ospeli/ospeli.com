@@ -147,7 +147,7 @@ export async function render(el, ctx) {
       on || view.agents.length ? h('section', { class: 'card ag-card', 'aria-labelledby': 'ag-list-h' },
         h('h2', { id: 'ag-list-h' }, `Agents you allow (${view.agents.length})`),
         view.agents.length ? h('ul', { class: 'ag-list', 'data-test': 'agents-list' }, agentRows)
-          : h('p', { class: 'ag-text' }, 'No agents yet. An agent that is not on this list is refused.'),
+          : h('p', { class: 'empty-state', 'data-test': 'agents-empty' }, 'No agents yet. An agent that is not on this list is refused.'),
         can ? h('button', { type: 'button', class: 'btn', 'data-test': 'agents-add', onclick: () => openAdd(view) }, 'Add an agent') : null) : null,
       strangers.length ? h('section', { class: 'card ag-card', 'data-test': 'agents-strangers' },
         h('h2', {}, 'Refused in the last 7 days'),

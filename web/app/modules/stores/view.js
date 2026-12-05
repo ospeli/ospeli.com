@@ -690,7 +690,7 @@ function manageScreen(ctx, shared) {
         g.suggestions.length ? h('ul', { class: 'sto-sugg' }, g.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-test': 'suggestion' },
           h('p', {}, h('b', {}, s.text)), h('p', { class: 'meta' }, s.why), button(s),
           keepOpen(ui.open, `why:${s.id}`, 'Why this rule', h('p', {}, s.basis), { class: 'sto-def' }))))
-          : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+          : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
       ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. Counts, requests, orders and measures work the same.'),
       mayToggle ? null : h('p', { class: 'meta' }, `${roleNames(commandByName('ospeli_stores_guide_set').roles)} can switch the guide on or off.`));
   }
