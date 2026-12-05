@@ -52,6 +52,13 @@ COMMAND_PREFIXES = {
     "E2": ["ospeli_community_", "ospeli_slots_", "ospeli_codes_"],
 }
 COMMANDS = ROOT / "app" / "api" / "commands.json"
+# Each area in the app and its route (app/#/<route>); scripts/public_status.py checks every public page
+# against BUILT and IN_REVIEW through these (ospeli/ospeli#315).
+APP_ROUTE = {
+    "A3": "beds", "B1": "engineering", "X1": "process", "B3": "support", "B4": "stores", "E4": "feedback",
+    "B2": "facilities", "B5": "transfers", "A1": "clinics", "A5": "diagnostics", "A6": "pharmacy",
+    "A7": "maternity", "A8": "critical-care", "E2": "community",
+}
 
 
 def area_commands(a):
