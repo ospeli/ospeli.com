@@ -26,6 +26,7 @@ export const EVENT_PREFIX = 'critcare.';
 
 const NURSE = ['cc-nic'];
 const UNIT = ['cc-nic', 'cc-manager'];
+const UNDO_ROLES = ['cc-nic', 'cc-manager', 'bed-manager'];
 
 // The patient code: one kind of episode, a referral to the unit. Where it came from is the service.
 export const CODE_KINDS = [
@@ -285,7 +286,9 @@ export const COMMANDS = [
   write({
     name: 'ospeli_critcare_undo',
     summary: `Undo a step tapped by mistake on this page, within ${UNDO_MINUTES} minutes, when nothing has happened to that bed or patient since. Nothing is erased: the step and the undo both stay in the record, and the board and measures are worked out again. People only.`,
-    roles: UNIT, agents: false, input: { required: ['seq'], properties: { seq: { type: 'integer', minimum: 1, description: 'The step to undo: its "undo.seq" on ospeli_critcare_board.' } } },
+    // Any role that may take an undoable step may undo it (the patient flow coordinator too, for a ward bed asked or
+    // left the unit); the check below still refuses a step whose own command that role may not run.
+    roles: UNDO_ROLES, agents: false, input: { required: ['seq'], properties: { seq: { type: 'integer', minimum: 1, description: 'The step to undo: its "undo.seq" on ospeli_critcare_board. Only a step your role may take.' } } },
     check: async (core, inp, events, unit, { actor }) => {
       const e = events.find((x) => x.seq === inp.seq);
       if (!e || !UNDOABLE[e.type]) throw new CommandError('not-found', 'There is no step with that number to undo. ospeli_critcare_board gives "undo.seq" where an undo is possible.');

@@ -113,6 +113,8 @@ function choices(key, picks, onPick) {
 }
 const countsLine = (c, readyN, waitingN) => h('p', { class: 'cc-counts-line', 'data-test': 'counts-line' },
   `Open ${c.open} · Staffed ${c.staffed} · Occupied ${c.occupied} · Free and staffed ${c.staffedFree}${c.occupiedNotStaffed ? ` · Occupied, not staffed ${c.occupiedNotStaffed}` : ''} · Waiting for a bed ${waitingN} · Ready to step down ${readyN}`);
+// Undo shows only to a role that may undo that step: the undo command and the step's own command.
+const mayUndo = (role, u) => !!u && can(role, 'ospeli_critcare_undo') && can(role, u.command);
 const undoBtn = (u, act, what) => (u ? btn(`Undo: ${what}`, 'ospeli_critcare_undo', () => act('ospeli_critcare_undo', { seq: u.seq }, 'Undone. The step and the undo both stay in the record.'), { cls: 'btn btn-ghost btn-small', test: 'undo' }) : null);
 const UNDO_WHAT = { 'critcare.bed-staffed': 'staffed', 'critcare.bed-unstaffed': 'not staffed', 'critcare.bed-closed': 'closed', 'critcare.bed-reopened': 'reopened', 'critcare.admitted': 'in this bed',
   'critcare.ready': 'ready', 'critcare.ready-withdrawn': 'ready withdrawn', 'critcare.ward-bed-asked': 'ward bed asked', 'critcare.left': 'left the unit', 'critcare.referral-ended': 'ended' };
@@ -158,9 +160,9 @@ function unitScreen(ctx, b, act) {
   for (const x of b.beds) grid.append(bedCard(ctx, b, x, act));
   beds.append(grid);
   // Left or ended in the last 12 hours, for Undo.
-  const recent = b.recent.filter((r) => r.undo);
+  const recent = b.recent.filter((r) => mayUndo(ctx.role, r.undo));
   const rec = recent.length ? h('section', { class: 'section', 'data-test': 'recent' }, h('h2', {}, 'Just saved'),
-    h('ul', { class: 'cc-rows' }, recent.map((r) => h('li', { class: 'card cc-row' }, h('p', {}, `${r.label}: ${r.state === 'left' ? `left the unit (${(r.destinationWord || '').toLowerCase()})` : (r.reasonWord || 'ended').toLowerCase()}`), undoBtn(r.undo, act, UNDO_WHAT[r.undo.type]))))) : null;
+    h('ul', { class: 'cc-rows' }, recent.map((r) => h('li', { class: 'card cc-row' }, h('p', {}, `${r.label}: ${r.state === 'left' ? `left the unit: ${(r.destinationWord || 'other').toLowerCase()}` : (r.reasonWord || 'ended').toLowerCase()}`), undoBtn(r.undo, act, UNDO_WHAT[r.undo.type]))))) : null;
   // Who is waiting for a bed comes first: a waiting patient must not sit below eight bed cards.
   out.push(refs, beds, ...(rec ? [rec] : []), h('p', { class: 'card notice cc-planned' }, 'Admissions expected today: coming later. This hospital\'s bed board has no critical care unit yet, so the unit\'s beds are kept on this page.'));
   return out;
@@ -188,11 +190,11 @@ function bedCard(ctx, b, x, act) {
       if (ui.open === k) {
         const dest = ui.picks.dest;
         const ready = dest && (dest !== 'ward' || ui.picks.ward) && (dest !== 'transfer-out' || ui.picks.why);
-        const words = dest === 'ward' && ui.picks.ward ? `to ${b.wards.find((w) => w.id === ui.picks.ward)?.name}` : dest ? `(${b.picks.destinations[dest].toLowerCase()})` : '';
+        const words = dest === 'ward' && ui.picks.ward ? `to ${b.wards.find((w) => w.id === ui.picks.ward)?.name}` : dest ? `: ${b.picks.destinations[dest].toLowerCase()}` : '';
         li.append(h('div', { class: 'cc-form', 'data-test': 'left-form' }, h('p', { class: 'cc-label' }, 'Left the unit: where to?'), choices('dest', b.picks.destinations, () => { ui.picks.ward = null; ui.picks.why = null; }),
           dest === 'ward' ? choices('ward', Object.fromEntries(b.wards.map((w) => [w.id, w.name]))) : null,
           dest === 'transfer-out' ? choices('why', b.picks.transferReasons) : null,
-          btn(ready ? `Save: left ${words}` : 'Pick where to', 'ospeli_critcare_record_left', () => act('ospeli_critcare_record_left', { code: x.code, destination: dest, ...(dest === 'ward' ? { wardId: ui.picks.ward } : {}), ...(dest === 'transfer-out' ? { reason: ui.picks.why } : {}) }, `${x.label} left the unit. ${x.word} is free.`), { test: 'save-left', disabled: !ready }),
+          btn(ready ? `Save: left${dest === 'ward' ? ' ' : ''}${words}` : 'Pick where to', 'ospeli_critcare_record_left', () => act('ospeli_critcare_record_left', { code: x.code, destination: dest, ...(dest === 'ward' ? { wardId: ui.picks.ward } : {}), ...(dest === 'transfer-out' ? { reason: ui.picks.why } : {}) }, `${x.label} left the unit. ${x.word} is free.`), { test: 'save-left', disabled: !ready }),
           btn('Cancel', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' })));
       } else acts.append(btn('Left the unit', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost', test: 'left-open' }));
     }
@@ -204,7 +206,7 @@ function bedCard(ctx, b, x, act) {
         btn('Cancel', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' })));
     } else acts.append(btn('Close bed', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost', test: 'close-open' }));
   } else if (x.closed && mine('ospeli_critcare_reopen_bed')) acts.append(btn('Reopen', 'ospeli_critcare_reopen_bed', () => act('ospeli_critcare_reopen_bed', { bedId: x.id }, `${x.word} reopened.`), { test: 'reopen' }));
-  if (x.undo && mine('ospeli_critcare_undo')) acts.append(undoBtn(x.undo, act, UNDO_WHAT[x.undo.type]));
+  if (mayUndo(ctx.role, x.undo)) acts.append(undoBtn(x.undo, act, UNDO_WHAT[x.undo.type]));
   li.append(acts);
   return li;
 }

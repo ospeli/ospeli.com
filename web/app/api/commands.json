@@ -34221,7 +34221,8 @@
       "kind": "write",
       "roles": [
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "bed-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -34236,7 +34237,7 @@
           "seq": {
             "type": "integer",
             "minimum": 1,
-            "description": "The step to undo: its \"undo.seq\" on ospeli_critcare_board."
+            "description": "The step to undo: its \"undo.seq\" on ospeli_critcare_board. Only a step your role may take."
           }
         }
       },

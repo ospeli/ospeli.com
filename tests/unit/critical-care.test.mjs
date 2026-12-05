@@ -219,6 +219,26 @@ test('Undo: within 10 minutes, only when nothing happened since, by a role that 
   await assert.rejects(run('ospeli_critcare_undo', { seq: r.events[0] }, 'cc-nic'), code('conflict'), 'too late');
 });
 
+test('Undo by the patient flow coordinator (#265): the steps that role may take, and only those', async () => {
+  const { run } = await site();
+  const c = await refer(run);
+  await run('ospeli_critcare_admit', { code: c, bedId: 'ccu-bed-02' }, 'cc-nic');
+  await run('ospeli_critcare_mark_ready', { code: c }, 'cc-nic');
+  // A step the coordinator did not and could not take (ready, written by the charge nurse's command): refused.
+  const ready = (await run('ospeli_critcare_board', {}, 'bed-manager')).beds.find((x) => x.id === 'ccu-bed-02').undo;
+  await assert.rejects(run('ospeli_critcare_undo', { seq: ready.seq }, 'bed-manager'), code('forbidden'));
+  const asked = await run('ospeli_critcare_ward_bed_asked', { code: c, wardId: 'ward-a1' }, 'bed-manager');
+  out('ospeli_critcare_undo', await run('ospeli_critcare_undo', { seq: asked.events[0] }, 'bed-manager'));
+  const left = await run('ospeli_critcare_record_left', { code: c, destination: 'other' }, 'bed-manager');
+  await run('ospeli_critcare_undo', { seq: left.events[0] }, 'bed-manager');
+  const b = await run('ospeli_critcare_board', {}, 'bed-manager');
+  const bed = b.beds.find((x) => x.id === 'ccu-bed-02');
+  assert.deepEqual([bed.code, !!bed.readyAt, bed.wardId], [c, true, null], 'back in the bed, still ready, the ward ask undone');
+  // A read-only role still may not undo anything.
+  const s = await run('ospeli_critcare_set_staffed', { bedId: 'ccu-bed-06', staffed: false }, 'cc-nic');
+  await assert.rejects(run('ospeli_critcare_undo', { seq: s.events[0] }, 'ops-manager'), code('forbidden'));
+});
+
 test('agents: a write is a proposal that changes nothing until a person accepts; undo and the guide switch are people only', async () => {
   const { core, run } = await site();
   const wards = (await core.listEntities('ward')).map((w) => w.id);
