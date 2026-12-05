@@ -23361,7 +23361,7 @@
               "kind",
               "id"
             ],
-            "description": "The record this action answers: kind (report) and that record's id, for example { \"kind\": \"report\", \"id\": \"rep-00001\" }.",
+            "description": "The record this action answers: kind (report) and that record's id, for example { \"kind\": \"report\", \"id\": \"rep-202611\" }.",
             "properties": {
               "kind": {
                 "type": "string",
@@ -23467,7 +23467,7 @@
           "ownerRole": "ward-nurse",
           "source": {
             "kind": "report",
-            "id": "rep-00001"
+            "id": "rep-202611"
           },
           "dueDate": "2026-12-31",
           "placeId": "ward-a1"
@@ -23906,7 +23906,7 @@
               "kind",
               "id"
             ],
-            "description": "The record this action answers: kind (report) and that record's id, for example { \"kind\": \"report\", \"id\": \"rep-00001\" }.",
+            "description": "The record this action answers: kind (report) and that record's id, for example { \"kind\": \"report\", \"id\": \"rep-202611\" }.",
             "properties": {
               "kind": {
                 "type": "string",
@@ -23983,7 +23983,7 @@
           "actionId": "act-00001",
           "source": {
             "kind": "report",
-            "id": "rep-00002"
+            "id": "rep-202610"
           }
         },
         "needs": "An action. act-00001 is an example id: ospeli_actions_list lists the actions, and ospeli_actions_create raises one."

@@ -65,7 +65,7 @@ export const localDate = (iso, offsetMinutes = 0) => new Date(Date.parse(iso) + 
 
 // Put the modules' sources together. A source is refused (throws at load, so a test catches it)
 // when it names a kind not in SOURCE_KINDS, a role that does not exist, or a bad id pattern.
-// packs: [{ id, ACTION_SOURCES?: [{ kind, roles, checkRoles?, idPattern? }] }]. Two modules may
+// packs: [{ id, ACTION_SOURCES?: [{ kind, roles, checkRoles?, idPattern?, idExamples? }] }]. Two modules may
 // raise actions from the same kind of source: their roles are joined.
 export function actionCatalogue(packs = [], roleIds = []) {
   const sources = new Map();
@@ -88,7 +88,10 @@ export function actionCatalogue(packs = [], roleIds = []) {
       const roles = [...new Set([...(was?.roles || []), ...s.roles])];
       const checkRoles = [...new Set([...(was?.checkRoles || []), ...(s.checkRoles || s.roles)])];
       const patterns = [...new Set([...(was?.patterns || []), pattern])];
-      sources.set(s.kind, { kind: s.kind, name: SOURCE_KINDS[s.kind], roles, checkRoles, patterns, modules: [...(was?.modules || []), p.id] });
+      // Two ids of the source's shape, for the examples and the words of a refusal (optional; they must match).
+      if (s.idExamples != null && (!Array.isArray(s.idExamples) || s.idExamples.length !== 2 || s.idExamples[0] === s.idExamples[1] || !s.idExamples.every((x) => typeof x === 'string' && new RegExp(pattern).test(x)))) bad('idExamples is two different ids that match the id pattern');
+      const idExamples = was?.idExamples || s.idExamples || [1, 2].map((n) => `${s.kind.slice(0, 3)}-0000${n}`);
+      sources.set(s.kind, { kind: s.kind, name: SOURCE_KINDS[s.kind], roles, checkRoles, patterns, idExamples, modules: [...(was?.modules || []), p.id] });
     }
   }
   return { sources };

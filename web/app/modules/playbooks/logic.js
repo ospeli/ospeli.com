@@ -22,7 +22,7 @@ const MIN = 60e3;
 
 export const REPORT_KIND = 'report';              // the action object's source kind (core/actions.js)
 export const MONTH_PATTERN = '^[0-9]{4}-(0[1-9]|1[0-2])$';
-export const REPORT_ID_PATTERN = '^rep-[0-9]{6}$';
+export const REPORT_ID_PATTERN = '^rep-[0-9]{4}(0[1-9]|1[0-2])$';  // rep-YYYYMM of a real month
 export const GUIDE_SUBJECT = 'playbooks-guide';
 export const MAPS_KEY = 'process-maps';           // where the process maps and their walks are kept (read only here)
 export const FEEDBACK_LOGGED = 'feedback.logged';
@@ -76,20 +76,21 @@ export function periods(month, { now, offsetMinutes = 0, records = undefined }) 
   const prevMonth = addMonths(month, -1);
   const prev = monthBounds(prevMonth, offsetMinutes);
   const prevUntil = partial ? new Date(Math.min(Date.parse(prev.until), Date.parse(prev.since) + (Date.parse(until) - Date.parse(cur.since)))).toISOString() : prev.until;
-  const lastDay = (u) => siteDay(new Date(Date.parse(u) - 1).toISOString(), offsetMinutes);
+  // The last day in a period; at the very first moment of a month, that month's first day (never the day before it).
+  const lastDay = (u, from) => siteDay(new Date(Math.max(Date.parse(u) - 1, Date.parse(from))).toISOString(), offsetMinutes);
   // Coverage. Without `records` (a caller that does not know), every period is taken as covered.
   const known = records !== undefined;
   const fromDay = records ? siteDay(records, offsetMinutes) : null;
   const covers = (since) => !known || (records != null && siteDate(records, offsetMinutes) <= siteDate(since, offsetMinutes));
   const none = known && (records == null || Date.parse(records) >= Date.parse(until));
-  const base = partial ? `${monthName(month)}, 1 to ${lastDay(until)} (month so far)` : monthName(month);
+  const base = partial ? `${monthName(month)}, 1 to ${lastDay(until, cur.since)} (month so far)` : monthName(month);
   const label = !none && covers(cur.since) ? base
     : none ? `${base} (no records${fromDay ? `: they start on ${fromDay}` : ''})` : `${base} (records from ${fromDay})`;
   return {
     month, monthName: monthName(month), partial, since: cur.since, until,
     label, covered: covers(cur.since), none, recordsFrom: known ? records : null, recordsFromDay: fromDay,
     previous: { month: prevMonth, monthName: monthName(prevMonth), since: prev.since, until: prevUntil, sameDays: partial, covered: covers(prev.since),
-      label: partial ? `${monthName(prevMonth)}, 1 to ${lastDay(prevUntil)} (the same days)` : monthName(prevMonth) },
+      label: partial ? `${monthName(prevMonth)}, 1 to ${lastDay(prevUntil, prev.since)} (the same days)` : monthName(prevMonth) },
   };
 }
 
@@ -129,7 +130,7 @@ function stepsOfRecord(map, rec) {
   const byId = new Map((map.today || []).map((s) => [s.id, s]));
   return (rec.steps || []).map((s, i) => {
     const m = s.stepId ? byId.get(s.stepId) : null;
-    return { ...s, name: m?.name || s.name || `Step ${i + 1}`, wait: s.waitSec || 0, work: s.workSec || 0, ...(m?.plannedWait ? { plannedWait: true } : {}) };
+    return { ...s, name: m?.name || s.name || `Step ${i + 1}`, wait: s.waitSec || 0, work: s.workSec || 0, ...(m?.plannedWait ? { plannedWait: true } : {}), ...(m?.afterVisit ? { afterVisit: true } : {}) };
   });
 }
 // The longest wait between steps on any walk at the department finished in the period. A walk
@@ -158,8 +159,11 @@ export function walkFigures(maps, { placeId, since, until }) {
 export function feedbackFigures(events, { placeId, since, until }) {
   const byKind = Object.fromEntries(Object.keys(FEEDBACK_KINDS).map((k) => [k, 0]));
   let total = 0;
-  for (const e of events) {
-    if (e.type !== FEEDBACK_LOGGED || e.data?.serviceId !== placeId || !Object.hasOwn(byKind, e.data?.kind)) continue;
+  // One item per record: a record logged again (a re-sent import) is read as the feedback module reads it, the last one kept.
+  const records = new Map();
+  for (const e of events) if (e.type === FEEDBACK_LOGGED) records.set(e.subject, e);
+  for (const e of records.values()) {
+    if (e.data?.serviceId !== placeId || !Object.hasOwn(byKind, e.data?.kind)) continue;
     if (!within(e.data.receivedAt || e.at, since, until)) continue;
     byKind[e.data.kind] += 1; total += 1;
   }
@@ -204,7 +208,9 @@ export function figuresFor({ slots, maps, events, placeId, since, until }) {
   const c = clinicFigures(slots, { placeId, since, until });
   const w = walkFigures(maps, { placeId, since, until });
   const f = feedbackFigures(events, { placeId, since, until });
-  const pick = [c.longest, w.longest].filter(Boolean).sort((a, b) => b.seconds - a.seconds || (a.from === 'clinic' ? -1 : 1))[0] || null;
+  // The longer wait in whole minutes (the unit shown); a tie goes to the earlier one (the call, or the walk's end).
+  const when = (x) => Date.parse(x.from === 'clinic' ? x.calledAt : x.finishedAt);
+  const pick = [c.longest, w.longest].filter(Boolean).sort((a, b) => b.minutes - a.minutes || when(a) - when(b))[0] || null;
   return {
     values: { 'longest-wait': pick ? pick.minutes : null, 'patients-seen': c.seen, 'left-unseen': c.leftUnseen, 'feedback-received': f.total },
     longest: pick, clinicLongest: c.longest, walkLongest: w.longest,

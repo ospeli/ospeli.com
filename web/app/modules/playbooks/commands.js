@@ -13,7 +13,7 @@
 import { CommandError, ALL_ROLES, TIME, SYNTHETIC, WRITE_STATUS, EVENT_SEQS, isSynthetic } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import {
-  KPIS, GUIDE_RULES, GUIDE_SUBJECT, MAPS_KEY, MONTH_PATTERN, REPORT_KIND, FEEDBACK_KINDS, buildReport, guideOn, guideSuggestions,
+  KPIS, GUIDE_RULES, GUIDE_SUBJECT, REPORT_ID_PATTERN, MAPS_KEY, MONTH_PATTERN, REPORT_KIND, FEEDBACK_KINDS, buildReport, guideOn, guideSuggestions,
   monthOf, monthsOffered, monthName, whereWords, waitText, changeWords, validMonth,
 } from './logic.js';
 
@@ -25,8 +25,8 @@ export { KPIS };
 // Who writes the report's action, and checks later that it worked. Roles that exist today; the
 // owner of an action may be any role.
 export const REPORT_ROLES = ['ops-manager', 'coo', 'outpatient-manager'];
-// The report's id, rep-YYYYMM, has the core's default source-id shape (a short prefix and digits).
-export const ACTION_SOURCES = [{ kind: REPORT_KIND, roles: REPORT_ROLES }];
+// The report's id is rep-YYYYMM of a real month: an id of a month that cannot be is refused.
+export const ACTION_SOURCES = [{ kind: REPORT_KIND, roles: REPORT_ROLES, idPattern: REPORT_ID_PATTERN, idExamples: ['rep-202611', 'rep-202610'] }];
 
 const NOT_FOR = 'Operations only: counts of patients and minutes of waiting at a department, never a person, a diagnosis or a clinical decision. The guide suggests words for an action; a person decides what is done, who does it and by when.';
 
