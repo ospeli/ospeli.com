@@ -158,6 +158,25 @@ export function codeCommands(packs = []) {
       return { out: { code: code.code, state: 'open', stage: s.id }, events: [ev('code.stage', code.code, role, c.now, data)], audit: ['code.stage', code.code, { stage: s.id, from: code.stage }] };
     },
 
+    // A stage marked by mistake (the wrong patient, a slip of the finger), undone by a person. Only for
+    // a kind set up with undoStages, only the code's latest stage, never its opening stage.
+    stage_correct(c, input, role) {
+      const peek = codeOr404(c, input.code);
+      const kind = kindOf(peek.kind);
+      if (!kind.undoStages) throw conflict(`A stage of ${a(kind.word)} cannot be undone. If it is wrong, tell the person who runs this service.`);
+      const s = kind.stages.get(input.undo);
+      if (!s) throw invalid(`${input.undo} is not a stage of ${a(kind.word)}. Its stages: ${[...kind.stages.keys()].join(', ')}.`, { stages: [...kind.stages.keys()] });
+      may(stageRolesOf(kind, s), role, `undo "${s.word}" on`, a(kind.word));
+      // The same undo again (a double tap) answers done and writes nothing.
+      const last = (peek.corrections || []).at(-1);
+      if (peek.state === 'open' && last?.undo === s.id && peek.stage !== s.id && (input.expectedStage == null || input.expectedStage === s.id)
+        && (peek.stageAt == null || Date.parse(peek.stageAt) <= Date.parse(last.at))) return { out: { code: peek.code, state: peek.state, stage: peek.stage }, events: [] };
+      const code = openCode(c, input.code, input.expectedStage);
+      if (s.id === kind.openStage) throw conflict(`"${s.word}" is where ${a(kind.word)} begins: it cannot be undone. If the code is wrong, close it.`, { stage: code.stage });
+      if (code.stage !== s.id) throw conflict(`This code is at "${kind.stages.get(code.stage)?.word || code.stage || 'no stage'}", not "${s.word}": only the latest stage can be undone.`, { stage: code.stage });
+      return { out: { code: code.code, state: 'open', stage: code.stages.at(-2)?.stage ?? null }, events: [ev('code.stage-undone', code.code, role, c.now, { stage: s.id })], audit: ['code.stage-undone', code.code, { stage: s.id }] };
+    },
+
     due_set(c, input, role) {
       const peek = codeOr404(c, input.code);
       const kind = kindOf(peek.kind);
@@ -377,6 +396,20 @@ export function codeCommands(packs = []) {
       properties: { code: CODE, stage: STAGE, placeId: { ...PLACE, description: 'Optional: where the code is now, if the stage is a move.' },
         appointmentId: { type: 'string', pattern: '^apt-[0-9]{5,}$', maxLength: 20, description: 'Optional: the appointment of this code the stage belongs to.' }, expectedStage: EXPECTED_STAGE },
       example: { input: { code: 'pc-00001', stage: ex?.id ?? stageIds[0] }, needs: `${NEED_CODE} For this example it must be at a stage that "${ex?.word ?? stageIds[0]}" may follow.` },
+    }));
+  }
+  const undoKinds = all.filter((k) => k.undoStages);
+  if (undoKinds.length) {
+    const uk = undoKinds[0];
+    const ux = [...uk.stages.values()].find((s) => s.id !== uk.openStage) || null;
+    const undoStageIds = [...new Set(undoKinds.flatMap((k) => [...k.stages.keys()].filter((id) => id !== k.openStage)))];
+    list.push(write({
+      verb: 'stage_correct', people: true, roles: [...new Set([...(ux ? stageRolesOf(uk, ux) : []), ...ALL_ROLES.filter((r) => undoKinds.some((k) => k.stageRoles.includes(r) || [...k.stages.values()].some((s) => s.roles?.includes(r))))])],
+      target: (input) => ({ id: input.code, word: 'patient code' }),
+      summary: 'Undo the latest stage of a patient code, marked by mistake (the wrong patient, a slip of the finger): the code goes back to the stage before. Only for a kind of episode set up to allow it, only the latest stage, never the stage it opened at. Nothing is erased: the wrong stage and the undo both stay in the log with the time and the role, and every figure is worked out again. The same undo sent twice answers done. People only.',
+      required: ['code', 'undo'],
+      properties: { code: CODE, undo: { type: 'string', enum: undoStageIds, description: `The stage to undo, which must be the code's latest stage: ${undoStageIds.join(', ')}.` }, expectedStage: EXPECTED_STAGE },
+      example: { input: { code: 'pc-00001', undo: ux?.id ?? undoStageIds[0] }, needs: `${NEED_CODE} For this example its latest stage must be "${ux?.word ?? undoStageIds[0]}", marked by mistake.` },
     }));
   }
   if (dueKinds.length) {

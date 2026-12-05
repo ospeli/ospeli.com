@@ -27,6 +27,7 @@ export const MODULES = [
   { id: 'maternity', name: 'Maternity and children\'s flow', summary: 'The maternity unit\'s flow board: waiting in assessment, in a birthing room, in a postnatal bed, ready to go home, with birthing rooms and neonatal care spaces as counts.', commands: ['ospeli_maternity_', 'ospeli_codes_'], load: () => import('./maternity/view.js') },
   { id: 'critical-care', name: 'Critical care capacity', summary: 'The unit\'s beds open, staffed and occupied, referrals waiting for a bed, and patients ready to step down waiting for a ward bed.', commands: ['ospeli_critcare_'], load: () => import('./critical-care/view.js') },
   { id: 'community', name: 'Community care', summary: 'Today\'s home-visit round stop by stop (Arrived, Done or why not), the missed-visit queue with a next step a person picks, and how rounds and sessions went.', commands: ['ospeli_community_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./community/view.js') },
+  { id: 'theatres', name: 'Operating rooms (theatres)', summary: 'Today\'s operating lists case by case, cancellations on the day with reasons, and each session\'s start, use and turnaround.', commands: ['ospeli_theatres_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./theatres/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
@@ -71,6 +72,9 @@ export const ROLE_MODULES = {
   'community-nurse': ['community'],
   'clinic-coordinator': ['community'],
   'community-manager': ['community'],
+  'theatre-coordinator': ['theatres'],
+  'theatre-nurse': ['theatres'],
+  'theatre-manager': ['theatres'],
 };
 
 export const moduleById = (id) => MODULES.find((m) => m.id === id) || null;

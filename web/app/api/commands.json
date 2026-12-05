@@ -63,7 +63,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -320,7 +323,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -467,7 +473,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1696,7 +1705,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1797,7 +1809,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2010,7 +2025,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2192,7 +2210,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2323,7 +2344,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": false,
@@ -2587,7 +2611,10 @@
               "cc-manager",
               "community-nurse",
               "clinic-coordinator",
-              "community-manager"
+              "community-manager",
+              "theatre-coordinator",
+              "theatre-nurse",
+              "theatre-manager"
             ],
             "description": "The one role this agent works for. It is refused if it claims another."
           },
@@ -2780,7 +2807,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -2862,7 +2892,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3075,7 +3108,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3283,7 +3319,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3496,7 +3535,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3665,7 +3707,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4266,7 +4311,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4773,7 +4821,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4935,7 +4986,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -5754,7 +5808,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6236,7 +6293,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6386,7 +6446,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6504,7 +6567,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6670,7 +6736,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6842,7 +6911,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6979,7 +7051,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7106,7 +7181,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7224,7 +7302,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7342,7 +7423,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7452,7 +7536,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7569,7 +7656,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7655,7 +7745,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -7820,7 +7913,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8450,7 +8546,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -9052,7 +9151,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -9654,7 +9756,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10256,7 +10361,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10878,7 +10986,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11480,7 +11591,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -12088,7 +12202,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -12762,7 +12879,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13394,7 +13514,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13996,7 +14119,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -14608,7 +14734,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15224,7 +15353,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15826,7 +15958,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -16439,7 +16574,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -16612,7 +16750,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17550,7 +17691,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17683,7 +17827,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17842,7 +17989,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17974,7 +18124,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19670,7 +19823,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19887,7 +20043,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19913,9 +20072,13 @@
             "enum": [
               "clinic",
               "home-visit-round",
-              "outreach-day"
+              "outreach-day",
+              "theatre-1",
+              "theatre-2",
+              "theatre-3",
+              "theatre-4"
             ],
-            "description": "Only this type of session: clinic, home-visit-round, outreach-day. Leave out for every type."
+            "description": "Only this type of session: clinic, home-visit-round, outreach-day, theatre-1, theatre-2, theatre-3, theatre-4. Leave out for every type."
           },
           "placeId": {
             "type": "string",
@@ -19931,9 +20094,14 @@
               "eye",
               "antenatal",
               "round-north",
-              "round-east"
+              "round-east",
+              "general-surgery",
+              "orthopaedics",
+              "gynaecology",
+              "urology",
+              "ent"
             ],
-            "description": "Only sessions held for this service: general-medicine, diabetes, eye, antenatal, round-north, round-east."
+            "description": "Only sessions held for this service: general-medicine, diabetes, eye, antenatal, round-north, round-east, general-surgery, orthopaedics, gynaecology, urology, ent."
           },
           "state": {
             "type": "string",
@@ -20206,7 +20374,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -20478,7 +20649,9 @@
       "roles": [
         "outpatient-manager",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20497,9 +20670,13 @@
             "enum": [
               "clinic",
               "home-visit-round",
-              "outreach-day"
+              "outreach-day",
+              "theatre-1",
+              "theatre-2",
+              "theatre-3",
+              "theatre-4"
             ],
-            "description": "The type of session: clinic (Clinic), home-visit-round (Home-visit round), outreach-day (Outreach day). ospeli_slots_types lists each with who may plan, book and mark steps."
+            "description": "The type of session: clinic (Clinic), home-visit-round (Home-visit round), outreach-day (Outreach day), theatre-1 (Theatre 1 list), theatre-2 (Theatre 2 list), theatre-3 (Theatre 3 list), theatre-4 (Theatre 4 list). ospeli_slots_types lists each with who may plan, book and mark steps."
           },
           "service": {
             "type": "string",
@@ -20509,9 +20686,14 @@
               "eye",
               "antenatal",
               "round-north",
-              "round-east"
+              "round-east",
+              "general-surgery",
+              "orthopaedics",
+              "gynaecology",
+              "urology",
+              "ent"
             ],
-            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), round-north (North round), round-east (East round). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
+            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), round-north (North round), round-east (East round), general-surgery (General surgery), orthopaedics (Bones and joints (orthopaedics)), gynaecology (Gynaecology), urology (Urology), ent (Ear, nose and throat). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
           },
           "placeId": {
             "type": "string",
@@ -20559,7 +20741,8 @@
                 "new",
                 "follow-up",
                 "home-visit",
-                "outreach-visit"
+                "outreach-visit",
+                "case"
               ]
             },
             "description": "Only without a template: the slot types this session offers. Leave out to offer every type."
@@ -20575,7 +20758,8 @@
             "enum": [
               "clinic-nurse",
               "community-nurse",
-              "clinic-coordinator"
+              "clinic-coordinator",
+              "theatre-coordinator"
             ],
             "description": "The role that runs the session, one of the type's runByRoles (ospeli_slots_types). A role, never a person."
           },
@@ -20666,7 +20850,9 @@
       "roles": [
         "outpatient-manager",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20708,9 +20894,10 @@
               "Staff short",
               "Room or vehicle not available",
               "Weather or access",
+              "List given back",
               "Other"
             ],
-            "description": "Needed for reduced and cancelled: Staff short, Room or vehicle not available, Weather or access, Other."
+            "description": "Needed for reduced and cancelled: Staff short, Room or vehicle not available, Weather or access, List given back, Other."
           },
           "capacity": {
             "type": "integer",
@@ -20820,7 +21007,8 @@
         "booking-clerk",
         "outpatient-manager",
         "community-nurse",
-        "clinic-coordinator"
+        "clinic-coordinator",
+        "theatre-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20871,9 +21059,10 @@
               "new",
               "follow-up",
               "home-visit",
-              "outreach-visit"
+              "outreach-visit",
+              "case"
             ],
-            "description": "The type of slot: new (New), follow-up (Follow-up), home-visit (Home visit), outreach-visit (Outreach visit). A session may offer only some of them (its slotTypes in ospeli_slots_sessions)."
+            "description": "The type of slot: new (New), follow-up (Follow-up), home-visit (Home visit), outreach-visit (Outreach visit), case (Case). A session may offer only some of them (its slotTypes in ospeli_slots_sessions)."
           },
           "bookedFrom": {
             "type": "string",
@@ -20994,7 +21183,8 @@
         "booking-clerk",
         "outpatient-manager",
         "community-nurse",
-        "clinic-coordinator"
+        "clinic-coordinator",
+        "theatre-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -21122,8 +21312,10 @@
         "outpatient-manager",
         "community-nurse",
         "clinic-coordinator",
+        "theatre-coordinator",
         "clinic-receptionist",
-        "clinic-nurse"
+        "clinic-nurse",
+        "theatre-nurse"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -21159,9 +21351,19 @@
               "Not reached: round ran out of time",
               "Booked in error",
               "Left before being seen",
+              "No ward bed",
+              "No critical care bed",
+              "List ran out of time",
+              "Team not available",
+              "Kit or equipment not ready",
+              "Theatre not available",
+              "Paperwork not ready",
+              "Emergency case took the time",
+              "Clinical team decision on the day",
+              "Patient did not come",
               "Other"
             ],
-            "description": "Pick one: Patient asked to cancel, Session cancelled or reduced, Not reached: round ran out of time, Booked in error, Left before being seen, Other."
+            "description": "Pick one: Patient asked to cancel, Session cancelled or reduced, Not reached: round ran out of time, Booked in error, Left before being seen, No ward bed, No critical care bed, List ran out of time, Team not available, Kit or equipment not ready, Theatre not available, Paperwork not ready, Emergency case took the time, Clinical team decision on the day, Patient did not come, Other."
           },
           "expectedState": {
             "type": "string",
@@ -21254,7 +21456,9 @@
         "clinic-nurse",
         "outpatient-manager",
         "community-nurse",
-        "clinic-coordinator"
+        "clinic-coordinator",
+        "theatre-coordinator",
+        "theatre-nurse"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -21384,7 +21588,9 @@
         "clinic-nurse",
         "outpatient-manager",
         "community-nurse",
-        "clinic-coordinator"
+        "clinic-coordinator",
+        "theatre-coordinator",
+        "theatre-nurse"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -21511,7 +21717,8 @@
         "booking-clerk",
         "outpatient-manager",
         "community-nurse",
-        "clinic-coordinator"
+        "clinic-coordinator",
+        "theatre-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -21654,9 +21861,14 @@
               "eye",
               "antenatal",
               "round-north",
-              "round-east"
+              "round-east",
+              "general-surgery",
+              "orthopaedics",
+              "gynaecology",
+              "urology",
+              "ent"
             ],
-            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), round-north (North round), round-east (East round). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
+            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), round-north (North round), round-east (East round), general-surgery (General surgery), orthopaedics (Bones and joints (orthopaedics)), gynaecology (Gynaecology), urology (Urology), ent (Ear, nose and throat). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
           },
           "placeId": {
             "type": "string",
@@ -21698,7 +21910,8 @@
                 "new",
                 "follow-up",
                 "home-visit",
-                "outreach-visit"
+                "outreach-visit",
+                "case"
               ]
             },
             "description": "The slot types this session offers. A booking must pick one of them."
@@ -21833,7 +22046,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -22034,7 +22250,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -22049,9 +22268,10 @@
               "outpatient-referral",
               "maternity-stay",
               "critical-care-stay",
-              "community-programme"
+              "community-programme",
+              "theatre-case"
             ],
-            "description": "Only this kind of episode: outpatient-referral, maternity-stay, critical-care-stay, community-programme."
+            "description": "Only this kind of episode: outpatient-referral, maternity-stay, critical-care-stay, community-programme, theatre-case."
           },
           "service": {
             "type": "string",
@@ -22069,9 +22289,14 @@
               "wound-care",
               "long-term-review",
               "new-baby",
-              "home-equipment"
+              "home-equipment",
+              "general-surgery",
+              "orthopaedics",
+              "gynaecology",
+              "urology",
+              "ent"
             ],
-            "description": "Only this service: general-medicine, diabetes, eye, antenatal, maternity-care, ed, theatres, ward, other-hospital, after-hospital, wound-care, long-term-review, new-baby, home-equipment."
+            "description": "Only this service: general-medicine, diabetes, eye, antenatal, maternity-care, ed, theatres, ward, other-hospital, after-hospital, wound-care, long-term-review, new-baby, home-equipment, general-surgery, orthopaedics, gynaecology, urology, ent."
           },
           "state": {
             "type": "string",
@@ -22350,7 +22575,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -22651,7 +22879,8 @@
         "midwife-in-charge",
         "cc-nic",
         "cc-manager",
-        "clinic-coordinator"
+        "clinic-coordinator",
+        "theatre-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -22671,9 +22900,10 @@
               "outpatient-referral",
               "maternity-stay",
               "critical-care-stay",
-              "community-programme"
+              "community-programme",
+              "theatre-case"
             ],
-            "description": "The kind of episode: outpatient-referral (Outpatient referral), maternity-stay (Maternity stay), critical-care-stay (Critical care referral), community-programme (Community programme). ospeli_codes_kinds lists each with its services, stages and roles."
+            "description": "The kind of episode: outpatient-referral (Outpatient referral), maternity-stay (Maternity stay), critical-care-stay (Critical care referral), community-programme (Community programme), theatre-case (Theatre case). ospeli_codes_kinds lists each with its services, stages and roles."
           },
           "service": {
             "type": "string",
@@ -22691,9 +22921,14 @@
               "wound-care",
               "long-term-review",
               "new-baby",
-              "home-equipment"
+              "home-equipment",
+              "general-surgery",
+              "orthopaedics",
+              "gynaecology",
+              "urology",
+              "ent"
             ],
-            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating theatres), ward (A ward), other-hospital (Another hospital), after-hospital (After a hospital stay), wound-care (Wound care visits), long-term-review (Long-term condition review), new-baby (New baby visits), home-equipment (Home equipment check). Each kind of episode has its own list (ospeli_codes_kinds)."
+            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating theatres), ward (A ward), other-hospital (Another hospital), after-hospital (After a hospital stay), wound-care (Wound care visits), long-term-review (Long-term condition review), new-baby (New baby visits), home-equipment (Home equipment check), general-surgery (General surgery), orthopaedics (Bones and joints (orthopaedics)), gynaecology (Gynaecology), urology (Urology), ent (Ear, nose and throat). Each kind of episode has its own list (ospeli_codes_kinds)."
           },
           "source": {
             "type": "string",
@@ -22798,7 +23033,9 @@
         "cc-nic",
         "cc-manager",
         "community-nurse",
-        "clinic-coordinator"
+        "clinic-coordinator",
+        "theatre-coordinator",
+        "theatre-nurse"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -22826,9 +23063,12 @@
               "birthing-room",
               "postnatal",
               "ready-home",
-              "cc.referred"
+              "cc.referred",
+              "theatre.listed",
+              "theatre.sent-for",
+              "theatre.recovery-left"
             ],
-            "description": "The stage reached: referral.accepted, assessment, assessment.back, birthing-room, postnatal, ready-home, cc.referred. Each kind has its own stages and order (ospeli_codes_kinds); ospeli_codes_get lists the stages that may come next for one code."
+            "description": "The stage reached: referral.accepted, assessment, assessment.back, birthing-room, postnatal, ready-home, cc.referred, theatre.listed, theatre.sent-for, theatre.recovery-left. Each kind has its own stages and order (ospeli_codes_kinds); ospeli_codes_get lists the stages that may come next for one code."
           },
           "placeId": {
             "type": "string",
@@ -22921,6 +23161,120 @@
           "stage": "assessment.back"
         },
         "needs": "An open patient code. pc-00001 is an example id: ospeli_codes_list lists the open codes, and ospeli_codes_open makes one. For this example it must be at a stage that \"Back in assessment area\" may follow."
+      }
+    },
+    {
+      "name": "ospeli_codes_stage_correct",
+      "summary": "Undo the latest stage of a patient code, marked by mistake (the wrong patient, a slip of the finger): the code goes back to the stage before. Only for a kind of episode set up to allow it, only the latest stage, never the stage it opened at. Nothing is erased: the wrong stage and the undo both stay in the log with the time and the role, and every figure is worked out again. The same undo sent twice answers done. People only.",
+      "kind": "write",
+      "roles": [
+        "theatre-nurse",
+        "theatre-coordinator"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "undo"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "undo": {
+            "type": "string",
+            "enum": [
+              "theatre.sent-for",
+              "theatre.recovery-left"
+            ],
+            "description": "The stage to undo, which must be the code's latest stage: theatre.sent-for, theatre.recovery-left."
+          },
+          "expectedStage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z][a-z0-9.-]{1,40}$",
+            "maxLength": 42,
+            "description": "The stage the caller last saw on this code (null: none yet). If the code has moved on since, the command is refused (conflict). The same step sent twice still answers done."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "label": {
+            "type": "string",
+            "description": "What to call the code on screen, for example \"Patient P12\"."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stage the code is left at."
+          },
+          "dueBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "otherCode": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "code": "pc-00001",
+          "undo": "theatre.sent-for"
+        },
+        "needs": "An open patient code. pc-00001 is an example id: ospeli_codes_list lists the open codes, and ospeli_codes_open makes one. For this example its latest stage must be \"Patient sent for\", marked by mistake."
       }
     },
     {
@@ -23040,7 +23394,8 @@
         "midwife-in-charge",
         "cc-nic",
         "cc-manager",
-        "clinic-coordinator"
+        "clinic-coordinator",
+        "theatre-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -24796,7 +25151,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24923,7 +25281,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25197,7 +25558,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25499,7 +25863,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25834,7 +26201,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26120,7 +26490,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26557,7 +26930,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26946,7 +27322,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -27730,7 +28109,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29190,7 +29572,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29595,7 +29980,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -30064,7 +30452,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -30379,7 +30770,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31537,7 +31931,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31784,7 +32181,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32155,7 +32555,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32401,7 +32804,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32649,7 +33055,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -33483,7 +33892,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -34417,7 +34829,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -34693,7 +35108,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -34826,7 +35244,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -36037,7 +36458,10 @@
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -36401,6 +36825,909 @@
       "kind": "write",
       "roles": [
         "community-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "true: show the guide's suggestions. false: none."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "on"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "on": false
+        }
+      }
+    },
+    {
+      "name": "ospeli_theatres_today",
+      "summary": "Today's operating lists, theatre by theatre: each list's planned start and end, whether the first patient went into theatre late (and the reason recorded), and each case in list order by patient code (\"Patient P12\", never a name) with its stamps (sent for, arrived, in theatre, out of theatre, left recovery), the next stamp and the shared command that records it, Undo for a slip, cancellation, and the three checklist pauses. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "maxLength": 10,
+            "description": "The day to list. Default: today. As YYYY-MM-DD on the site's own calendar."
+          },
+          "theatre": {
+            "type": "string",
+            "enum": [
+              "theatre-1",
+              "theatre-2",
+              "theatre-3",
+              "theatre-4"
+            ],
+            "description": "Only this theatre: theatre-1, theatre-2, theatre-3, theatre-4."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "At most this many lists. Default 20, 50 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "date",
+          "lists",
+          "total",
+          "truncated",
+          "summary",
+          "guide",
+          "picks"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "date": {
+            "type": "string"
+          },
+          "theatres": {
+            "type": "array"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "sessionId",
+                "theatre",
+                "service",
+                "date",
+                "start",
+                "state"
+              ],
+              "properties": {
+                "sessionId": {
+                  "type": "string"
+                },
+                "theatre": {
+                  "type": "string"
+                },
+                "theatreName": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "serviceWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "minutes": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "stateName": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "firstCase": {
+                  "type": "object",
+                  "description": "minutes: first patient in theatre against the planned start (below zero: early; null: nobody yet); late; minutesSoFar while nobody is in theatre after the window; reason: the late-start reason recorded; mayRecordReason."
+                },
+                "counts": {
+                  "type": "object"
+                },
+                "cases": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "appointmentId",
+                      "code",
+                      "label",
+                      "state",
+                      "stage",
+                      "times"
+                    ],
+                    "properties": {
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "What to call the patient on screen, for example \"Patient P12\". Never a name."
+                      },
+                      "order": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "stateName": {
+                        "type": "string"
+                      },
+                      "stage": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "stageWord": {
+                        "type": "string"
+                      },
+                      "times": {
+                        "type": "object",
+                        "description": "The site's own clock (HH:MM) for each stamp: sentFor, arrived, inTheatre, outOfTheatre, recoveryLeft; null until then."
+                      },
+                      "next": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "description": "The next stamp: its step, its words, and the shared command and input a person taps (ospeli_codes_stage or ospeli_slots_step). null: nothing left."
+                      },
+                      "skipTo": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "description": "When the patient is already here: \"Patient arrived\" without \"Patient sent for\"."
+                      },
+                      "undo": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "description": "Undo the latest stamp (any of the five): for 2 minutes after the tap, and for the theatre coordinator until the list is finished. The shared undo: ospeli_slots_step_correct for an appointment step, ospeli_codes_stage_correct for \"Patient sent for\" and \"Left recovery\". The wrong stamp and the undo both stay in the log."
+                      },
+                      "fixBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "After the short window, for a role that can no longer undo: who can still put the latest stamp right."
+                      },
+                      "mayCancel": {
+                        "type": "boolean",
+                        "description": "true: booked and not yet sent for, so it may be cancelled with ospeli_slots_cancel and a reason."
+                      },
+                      "cancelled": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "description": "reason, by (site or patient), clock, onTheDay."
+                      },
+                      "checklist": {
+                        "type": "object",
+                        "description": "For sign-in, time-out and sign-out: null (nothing recorded) or { done, clock, byRole }. The role is recorded, never a person."
+                      },
+                      "mayRecordChecklist": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "review": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          },
+          "summary": {
+            "type": "object",
+            "description": "One line for the daily meeting: lists, given back, late starts, cancellations on the day, patients in theatre now."
+          },
+          "guide": {
+            "type": "object"
+          },
+          "picks": {
+            "type": "object"
+          },
+          "offlineNote": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {}
+      }
+    },
+    {
+      "name": "ospeli_theatres_review",
+      "summary": "The session review: each list that ended in the period with planned and used minutes, start against plan, early finish, turnaround and cancellations on the day with reasons; the five measures (theatre session utilisation, on-time starts, cancellations on the day, theatre turnaround, checklist recorded complete) with definitions and sources; and the guide's suggestions with their basis (empty while the guide is off). Theatres and lists, never a person. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager",
+        "theatre-coordinator",
+        "theatre-nurse",
+        "theatre-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "The period: the last this many days. Default 28."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "short",
+              "detailed"
+            ],
+            "description": "short: figures only. detailed (default): with definitions, sources, pick lists and what is coming later."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 400,
+            "description": "At most this many lists. Default 40, 400 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "period",
+          "lists",
+          "kpis",
+          "guide",
+          "total",
+          "truncated"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "period": {
+            "type": "object"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "sessionId",
+                "theatre",
+                "service",
+                "date",
+                "start",
+                "state"
+              ],
+              "properties": {
+                "sessionId": {
+                  "type": "string"
+                },
+                "theatre": {
+                  "type": "string"
+                },
+                "theatreName": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "serviceWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "minutes": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "stateName": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "firstCase": {
+                  "type": "object",
+                  "description": "minutes: first patient in theatre against the planned start (below zero: early; null: nobody yet); late; minutesSoFar while nobody is in theatre after the window; reason: the late-start reason recorded; mayRecordReason."
+                },
+                "counts": {
+                  "type": "object"
+                },
+                "cases": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "appointmentId",
+                      "code",
+                      "label",
+                      "state",
+                      "stage",
+                      "times"
+                    ],
+                    "properties": {
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "What to call the patient on screen, for example \"Patient P12\". Never a name."
+                      },
+                      "order": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "stateName": {
+                        "type": "string"
+                      },
+                      "stage": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "stageWord": {
+                        "type": "string"
+                      },
+                      "times": {
+                        "type": "object",
+                        "description": "The site's own clock (HH:MM) for each stamp: sentFor, arrived, inTheatre, outOfTheatre, recoveryLeft; null until then."
+                      },
+                      "next": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "description": "The next stamp: its step, its words, and the shared command and input a person taps (ospeli_codes_stage or ospeli_slots_step). null: nothing left."
+                      },
+                      "skipTo": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "description": "When the patient is already here: \"Patient arrived\" without \"Patient sent for\"."
+                      },
+                      "undo": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "description": "Undo the latest stamp (any of the five): for 2 minutes after the tap, and for the theatre coordinator until the list is finished. The shared undo: ospeli_slots_step_correct for an appointment step, ospeli_codes_stage_correct for \"Patient sent for\" and \"Left recovery\". The wrong stamp and the undo both stay in the log."
+                      },
+                      "fixBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "After the short window, for a role that can no longer undo: who can still put the latest stamp right."
+                      },
+                      "mayCancel": {
+                        "type": "boolean",
+                        "description": "true: booked and not yet sent for, so it may be cancelled with ospeli_slots_cancel and a reason."
+                      },
+                      "cancelled": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "description": "reason, by (site or patient), clock, onTheDay."
+                      },
+                      "checklist": {
+                        "type": "object",
+                        "description": "For sign-in, time-out and sign-out: null (nothing recorded) or { done, clock, byRole }. The role is recorded, never a person."
+                      },
+                      "mayRecordChecklist": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "review": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          },
+          "kpis": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "unit",
+                "value"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "null when nothing was counted in the period."
+                },
+                "numerator": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "denominator": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "n": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "beside": {
+                  "type": "object",
+                  "description": "The counts shown beside the figure (left out, late, by reason, and so on)."
+                },
+                "definition": {
+                  "type": "string"
+                },
+                "counts": {
+                  "type": "string"
+                },
+                "outOf": {
+                  "type": "string"
+                },
+                "leavesOut": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "targetText": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "guide": {
+            "type": "object",
+            "required": [
+              "on",
+              "rules",
+              "suggestions"
+            ],
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "rules": {
+                "type": "array"
+              },
+              "suggestions": {
+                "type": "array"
+              }
+            }
+          },
+          "comingLater": {
+            "type": "array"
+          },
+          "picks": {
+            "type": "object"
+          },
+          "settings": {
+            "type": "object"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "format": "short"
+        }
+      }
+    },
+    {
+      "name": "ospeli_theatres_late_start_record",
+      "summary": "Record why the first patient of a list went into theatre late (more than 15 minutes after the planned start, an example setting), picked from a list: what held it up, never who. A different pick later replaces it; the same pick again writes nothing. Refused for a list that started on time, a list given back, or a list on a later day.",
+      "kind": "write",
+      "roles": [
+        "theatre-coordinator",
+        "theatre-nurse"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId",
+          "reason"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "An operating list (a session) id, for example ses-00001. ospeli_theatres_today lists today's lists with their ids."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Patient not ready",
+              "Ward bed not ready",
+              "Kit not ready",
+              "Team not in place",
+              "Previous list overran",
+              "Theatre not ready",
+              "Emergency case first",
+              "Other"
+            ],
+            "description": "Pick one: Patient not ready, Ward bed not ready, Kit not ready, Team not in place, Previous list overran, Theatre not ready, Emergency case first, Other."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "sessionId": "ses-05001",
+          "reason": "Ward bed not ready"
+        },
+        "needs": "A list today that started late with no reason yet: ospeli_theatres_today shows each list's start (firstCase.mayRecordReason)."
+      }
+    },
+    {
+      "name": "ospeli_theatres_checklist_record",
+      "summary": "Record one pause of the surgical safety checklist for a case as done or not done: sign in (before anaesthesia), time out (before the procedure starts) or sign out (before the patient leaves theatre). Only yes or no, by role: the theatre team runs the checklist and Ospeli holds none of its content. A second pick for the same pause replaces the first until the list is marked finished. People only, by design: a checklist pause is recorded by a person, never proposed by an agent.",
+      "kind": "write",
+      "roles": [
+        "theatre-nurse",
+        "theatre-coordinator"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "pause",
+          "done"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string",
+            "pattern": "^apt-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A case (an appointment on a list) id, for example apt-00001. ospeli_theatres_today lists each case with its id."
+          },
+          "pause": {
+            "type": "string",
+            "enum": [
+              "sign-in",
+              "time-out",
+              "sign-out"
+            ],
+            "description": "sign-in, time-out or sign-out."
+          },
+          "done": {
+            "type": "boolean",
+            "description": "true: done. false: not done."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "appointmentId": "apt-50001",
+          "pause": "sign-in",
+          "done": true
+        },
+        "needs": "A case whose patient has arrived today: ospeli_theatres_today lists each case (mayRecordChecklist)."
+      }
+    },
+    {
+      "name": "ospeli_theatres_guide_set",
+      "summary": "Switch the theatres guide on or off for this site. The guide is two fixed rules (a list started late with no reason recorded; one cancellation reason rising) that suggest; a person decides. With it off everything else works the same. People only.",
+      "kind": "write",
+      "roles": [
+        "theatre-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,

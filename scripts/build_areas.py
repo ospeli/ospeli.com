@@ -26,11 +26,11 @@ MONTHS = ["Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027", "Mar 2027"]
 #             transfers and vehicles, outpatient clinics, diagnostics, pharmacy operations).
 #   Preview = a clickable demo on fictional data; not yet built on the core.
 #   Planned = designed, nothing to click yet.
-BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7", "E2"]
+BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7", "E2", "A4"]
 # Founder, 2 Dec 2026: a first version in the app that has not yet passed its Critic and Expert panel
 # verdicts (docs/MODULE-STATUS.md "awaiting review") is labelled "In review" in public, not "Built".
 # Move an id out of IN_REVIEW when MODULE-STATUS records its "built" verdict.
-IN_REVIEW = ["B3", "B4", "E4", "B2", "B5", "A7", "E2"]
+IN_REVIEW = ["B3", "B4", "E4", "B2", "B5", "A7", "E2", "A4"]
 # Areas with something to click today.
 # Issue #45: an area page lists assistant commands only when the area is Built, and the list is
 # read from the app's own registry (web/app/api/commands.json), so the page and the app cannot
@@ -50,6 +50,7 @@ COMMAND_PREFIXES = {
     "A7": ["ospeli_maternity_"],
     "A8": ["ospeli_critcare_"],
     "E2": ["ospeli_community_", "ospeli_slots_", "ospeli_codes_"],
+    "A4": ["ospeli_theatres_"],
 }
 COMMANDS = ROOT / "app" / "api" / "commands.json"
 
@@ -100,7 +101,7 @@ LIVE = {
     "B4": ("Open the app (stores and supplies)", "../../app/#/stores"),
     "X2": ("Open the daily operations report preview", "../../demo/daily-report/"),
     "D4": ("Open the daily operations report preview", "../../demo/daily-report/"),
-    "A4": ("Open the operating rooms preview", "../../demo/theatres/"),
+    "A4": ("Open the app (operating rooms)", "../../app/#/theatres"),
     "A1": ("Open the app (outpatient clinics)", "../../app/#/clinics"),
     "B2": ("Open the app (facilities and utilities)", "../../app/#/facilities"),
     "C1": ("Open the staffing preview", "../../demo/staffing/"),

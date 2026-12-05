@@ -177,6 +177,15 @@ async function prepare(core, c) {
           }
           return { code };
         }
+        case 'stage_correct': {
+          // A stage marked by mistake: open a code of the kind that has it and mark that stage.
+          const kind = kinds.find((k) => k.stages.some((st) => st.id === c.example.input.undo && st.id !== k.openStage));
+          const want = kind.stages.find((st) => st.id === c.example.input.undo);
+          assert.ok(want.after.includes(kind.openStage), `${name}: the example's stage follows the opening stage`);
+          const code = await openCode(kind);
+          await as('ospeli_codes_stage', { code, stage: want.id }, want.roles[0]);
+          return { code };
+        }
         case 'due_set': { const kind = kinds.find((k) => k.dueBy); return { code: await openCode(kind), dueBy: new Date(Date.parse(core.now()) + 7 * 864e5).toISOString().slice(0, 10) }; }
         case 'link': { const kind = kinds.find((k) => k.links); return { code: await openCode(kind), otherCode: await openCode(kind) }; }
         default: return { code: await openCode(kinds.find((k) => k.closeRoles.includes(c.roles[0]))) }; // a code the example's caller may close

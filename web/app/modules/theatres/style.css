@@ -1,0 +1,54 @@
+/* Operating rooms (theatres). Every rule starts with .mod-theatres. Shell colours only (brand kit v3.1).
+   Phone first for the theatre nurse and the coordinator: text 15 px or more, every control at least
+   44 px tall, the current case's stamp 56 px tall. Each stamp has its own colour, and after a tap the
+   same place says "Saved" for three seconds, so a second tap never stamps the next step. */
+.mod-theatres.th { font-size: 1rem; }
+.mod-theatres .meta, .mod-theatres .btn-small, .mod-theatres .th-hint { font-size: .9375rem; }
+.mod-theatres .page-head { margin-bottom: 8px; }
+.mod-theatres .th-tabs, .mod-theatres .th-pick, .mod-theatres .th-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.mod-theatres .th-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
+  background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
+.mod-theatres .th-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-theatres .btn { min-height: 44px; }
+.mod-theatres .btn.is-on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-theatres .th-chip { min-width: 6.5em; }
+.mod-theatres .th-hint, .mod-theatres .th-note { color: var(--ink-soft); overflow-wrap: anywhere; }
+.mod-theatres .th-offline { border-left-color: var(--coral); font-weight: 800; }
+.mod-theatres .th-list { max-width: 820px; margin: 0 0 12px; min-width: 0; }
+.mod-theatres .th-list.is-given { border-left: 6px solid var(--coral); }
+.mod-theatres .th-list h2 { margin: 0 0 2px; font-size: 1.25rem; }
+.mod-theatres .th-when { font-weight: 700; color: var(--ink-soft); }
+.mod-theatres .th-start { font-weight: 800; margin: 6px 0; }
+.mod-theatres .th-start.is-late { color: #8A2412; }
+.mod-theatres .th-cases, .mod-theatres .th-rows { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.mod-theatres .th-case { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.mod-theatres .th-case.is-current { border-left-color: var(--sea); background: #E6F4F3; }
+.mod-theatres .th-case.st-cancelled { border-left-color: var(--coral); }
+.mod-theatres .th-case.st-recovery-left { background: #F7F7F5; }
+.mod-theatres .th-case-text p { margin: 0; overflow-wrap: anywhere; }
+.mod-theatres .th-who { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 1.0625rem; }
+.mod-theatres .th-st { font-weight: 700; color: var(--ink-soft); }
+.mod-theatres .th-case-act { display: grid; gap: 6px; max-width: 420px; }
+.mod-theatres .btn.th-stamp { width: 100%; font-size: 1.0625rem; }
+.mod-theatres .btn.th-main { min-height: 56px; font-size: 1.15rem; color: #fff; }
+.mod-theatres .btn.th-main.step-sent-for { background: var(--navy); border-color: var(--navy); }
+.mod-theatres .btn.th-main.step-arrived { background: #5C3B00; border-color: #5C3B00; }
+.mod-theatres .btn.th-main.step-called { background: var(--sea-ink); border-color: var(--sea-ink); }
+.mod-theatres .btn.th-main.step-finished { background: var(--navy); border-color: var(--navy); }
+.mod-theatres .btn.th-main.step-recovery-left { background: #0B4A3A; border-color: #0B4A3A; }
+.mod-theatres .btn.th-main:disabled { background: var(--wash); border-color: var(--line-strong); color: var(--ink); }
+.mod-theatres .btn.th-danger { background: #8A2412; border-color: #8A2412; color: #fff; }
+.mod-theatres .btn.th-danger:disabled { background: var(--wash); border-color: var(--line-strong); color: var(--ink-soft); }
+.mod-theatres .th-label { font-weight: 800; margin: 0 0 4px; }
+.mod-theatres .th-check { border-top: 1px solid var(--line); padding-top: 6px; }
+.mod-theatres .th-pause p { margin: 4px 0; overflow-wrap: anywhere; }
+.mod-theatres .th-yn { min-width: 6em; }
+.mod-theatres .th-more summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
+.mod-theatres .th-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 8px 0 14px; }
+.mod-theatres .th-kpi { min-width: 0; overflow-wrap: anywhere; margin: 0; }
+.mod-theatres .th-kpi-name { font-weight: 800; margin: 0; }
+.mod-theatres .th-kpi-value { font-size: 1.75rem; font-weight: 800; margin: 2px 0; }
+.mod-theatres .th-guide { max-width: 820px; overflow-wrap: anywhere; }
+.mod-theatres .th-h2 { font-size: 1.25rem; margin: 16px 0 6px; }
+.mod-theatres .th-row { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; max-width: 1100px; }
+.mod-theatres .th-row p { margin: 0; }
