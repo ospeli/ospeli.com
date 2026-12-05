@@ -3,6 +3,9 @@
 // the closed list with a "Built" tag and open the app; nothing in the app is tagged Preview.
 // Website v2 (25 Nov 2026): the old front page, with these sections, moved whole to /overview.html;
 // the homepage itself is checked in home-v2.test.mjs. The assertions below are unchanged.
+// Count corrected 4 Dec 2026: thirteen Built rows on a desktop (was six in the title; eleven in ROUTES
+// before maternity, cad6e7b, and critical care, a80af84, each added a Built row that day).
+// Fourteen with health records (module/records e340c33, module crew night 20).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp } from './helpers.mjs';
@@ -10,9 +13,9 @@ import { startApp } from './helpers.mjs';
 let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
-const ROUTES = ['app/#/beds', 'app/#/engineering', 'app/#/process', 'app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy'];
+const ROUTES = ['app/#/beds', 'app/#/engineering', 'app/#/process', 'app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/records'];
 
-test('desktop 1280 px: six Built rows, each opening its module in the app; none of them tagged Preview', async () => {
+test('desktop 1280 px: fourteen Built rows, each opening its module in the app; none of them tagged Preview', async () => {
   const context = await env.browser.newContext({ viewport: { width: 1280, height: 860 } });
   const page = await context.newPage();
   await page.goto(`${env.base}/overview.html`);

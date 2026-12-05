@@ -21,6 +21,7 @@ const WITNESS_COMMANDS = [
   'ospeli_diagnostics_specimen_collect', 'ospeli_diagnostics_specimen_receive',
   'ospeli_facilities_waste_record',
   'ospeli_pharmacy_request_collect',
+  'ospeli_records_folder_missing', 'ospeli_records_folder_move',
   'ospeli_slots_step',
   'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
   'ospeli_support_meals_record',
