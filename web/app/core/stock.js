@@ -133,12 +133,14 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
     return h;
   };
   // Before a holding changes at time t: note any time since its last change with nothing usable.
-  const touch = (h, e) => {
+  // `lastSeq` on a holding is the newest event that moved its stock: a count made before it is out of
+  // date. A new fill-to level moves no stock, so it leaves lastSeq alone (#128 point 2, 19 Nov note).
+  const touch = (h, e, { moved = true } = {}) => {
     const t = ms(e.at);
     const from = zeroFrom(h, offsetMinutes);
     if (from < t) h.zero.push([from, t]);
     h.since = Math.max(h.since, t);
-    if (e.seq > h.lastSeq) h.lastSeq = e.seq;
+    if (moved && e.seq > h.lastSeq) h.lastSeq = e.seq;
   };
   const entry = (h, line) => {
     let b = h.batches.get(bkey(line));
@@ -183,7 +185,7 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
       }
       case 'stock.level-set': {
         if (!all.has(d.itemId) || !whole(d.level)) { problems += 1; break; }
-        const h = holding(d.itemId, e.subject, e); touch(h, e);
+        const h = holding(d.itemId, e.subject, e); touch(h, e, { moved: false });
         h.level = d.level || null;
         break;
       }
