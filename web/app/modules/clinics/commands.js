@@ -581,8 +581,10 @@ function clinicsKpi(kpiId) {
     const evs = events.filter((e) => READ_TYPES.includes(e.type));
     const d = deriveSlots(evs, { catalogue: catalogue(), offsetMinutes });
     const st = { d, codesD: deriveCodes(evs, { packs: [{ id, CODE_KINDS }] }), index: appointmentsByCode(d) };
-    const { id: _id, name: _n, unit: _u, targetText: _t, ...v } = kpisOut(st, { since, until }, true).find((k) => k.id === kpiId); // eslint-disable-line no-unused-vars
-    return v;
+    const { id: _id, name: _n, unit, targetText: _t, ...v } = kpisOut(st, { since, until }, true).find((k) => k.id === kpiId); // eslint-disable-line no-unused-vars
+    // Every "%" KPI in the registry reads 0 to 100, as the other modules give it (#302); the day
+    // summary gives a share from 0 to 1, so the share is scaled here, at the registry boundary.
+    return unit === '%' && v.value != null ? { ...v, value: v.value * 100 } : v;
   };
 }
 export const KPI_COMPUTE = Object.fromEntries(KPIS.map((k) => [k.id, clinicsKpi(k.id)]));
