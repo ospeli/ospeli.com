@@ -126,13 +126,14 @@ test('issue #72: a proposal for a bed, patient or work order that cannot take it
   const occupied = board.beds.find((b) => b.state === 'occupied');
   const wait = board.waiting.find((w) => !w.allocatedBed);
   const A = agent('bed-manager');
-  // No such bed; no such waiting patient; a state that does not allow the action.
+  // No such bed; no such waiting patient; a state that does not allow the action. (Starting a clean
+  // was the example of the last until #227 made it people only: a person who was there records it.)
   await assert.rejects(runCommand(core, 'ospeli_beds_allocate', { bedId: 'ward-zz-bed-99', encounter: wait.encounter }, A), code('not-found'));
   await assert.rejects(runCommand(core, 'ospeli_beds_allocate', { bedId: bed.id, encounter: 'enc-999999' }, A), code('conflict'));
-  await assert.rejects(runCommand(core, 'ospeli_beds_start_clean', { bedId: occupied.id }, agent('ward-nurse', 'ward-bot')), code('conflict'));
+  await assert.rejects(runCommand(core, 'ospeli_beds_cancel_expected_discharge', { bedId: occupied.id }, agent('ward-nurse', 'ward-bot')), code('conflict'));
   // The same checks in a dry run: it does not say "would be queued" for something impossible.
   await assert.rejects(runCommand(core, 'ospeli_beds_allocate', { bedId: 'ward-zz-bed-99', encounter: wait.encounter }, A, { dryRun: true }), code('not-found'));
-  await assert.rejects(runCommand(core, 'ospeli_beds_start_clean', { bedId: occupied.id }, agent('ward-nurse', 'ward-bot'), { dryRun: true }), code('conflict'));
+  await assert.rejects(runCommand(core, 'ospeli_beds_cancel_expected_discharge', { bedId: occupied.id }, agent('ward-nurse', 'ward-bot'), { dryRun: true }), code('conflict'));
   // A map that does not exist.
   await assert.rejects(runCommand(core, 'ospeli_maps_reset_proposed', { mapId: 'map-999' }, A), code('not-found'));
   assert.equal(await count(), 0, 'nothing was queued');
@@ -152,8 +153,9 @@ test('issue #72: a work order that does not exist, or is closed, is refused befo
   await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, human('coo'));
   await runCommand(core, 'ospeli_agents_add', { name: 'fix-bot', role: 'estates-tech', wards, days: 30 }, human('coo'));
   const F = agent('estates-tech', 'fix-bot');
-  await assert.rejects(runCommand(core, 'ospeli_workorders_complete', { workOrderId: 'wo-99999', outcome: 'fixed' }, F), code('not-found'));
-  await assert.rejects(runCommand(core, 'ospeli_workorders_complete', { workOrderId: 'wo-99999', outcome: 'fixed' }, F, { dryRun: true }), code('not-found'));
+  // Closing a job is people only since #227 (a person who was there records it); assigning one is still proposed.
+  await assert.rejects(runCommand(core, 'ospeli_workorders_assign', { workOrderId: 'wo-99999', team: 'estates' }, F), code('not-found'));
+  await assert.rejects(runCommand(core, 'ospeli_workorders_assign', { workOrderId: 'wo-99999', team: 'estates' }, F, { dryRun: true }), code('not-found'));
   assert.equal((await core.proposals()).length, 0);
 });
 

@@ -14,11 +14,13 @@
 /* specimen reception and the tracker: one row per specimen or request */
 .mod-diagnostics .dx-block { margin: 0 0 14px; }
 .mod-diagnostics .dx-block > h3 { margin: 0 0 6px; font-size: 1.05rem; }
-.mod-diagnostics .dx-block.is-late > h3 { color: var(--danger); }
+.mod-diagnostics .dx-block.is-late > h3 { color: var(--ink); }
 .mod-diagnostics .dx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .mod-diagnostics .dx-row { background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--sea); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
 .mod-diagnostics .dx-row.is-urgent { border-left-color: var(--mango); }
-.mod-diagnostics .dx-row.is-late, .mod-diagnostics .dx-row.is-rejected { border-left-color: var(--danger); }
+/* Coral is kept for the longest wait or forward (navigation v2): not arrived is a mango note. */
+.mod-diagnostics .dx-row.is-late { border-left-color: var(--mango); }
+.mod-diagnostics .dx-row.is-rejected { border-left-color: var(--danger); }
 .mod-diagnostics .dx-row.is-done { background: var(--wash); }
 .mod-diagnostics .dx-row.is-done.is-rejected { background: var(--sand); }
 .mod-diagnostics .dx-row p { margin: 0; }
@@ -27,7 +29,8 @@
 .mod-diagnostics .dx-code b { font-weight: 900; font-size: 1.55rem; }
 .mod-diagnostics .dx-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .mod-diagnostics .chip.dx-urg.is-urgent { background: var(--mango-tint); color: var(--ink); box-shadow: inset 0 0 0 1px var(--mango); }
-.mod-diagnostics .chip.dx-hot, .mod-diagnostics .chip.dx-stage.is-rejected { background: var(--surface); color: var(--danger); box-shadow: inset 0 0 0 1.5px var(--danger); }
+.mod-diagnostics .chip.dx-hot { background: var(--mango-tint); color: var(--navy); box-shadow: inset 0 0 0 1px var(--mango); }
+.mod-diagnostics .chip.dx-stage.is-rejected { background: var(--coral-tint); color: var(--coral-ink); }
 .mod-diagnostics .chip.dx-late { background: var(--mango-tint); color: var(--ink); }
 .mod-diagnostics .chip.dx-stage.is-received, .mod-diagnostics .chip.dx-stage.is-released { background: var(--wash); color: var(--ink); }
 .mod-diagnostics .chip.dx-stage.is-cancelled { background: var(--sand); color: var(--ink-soft); }
@@ -37,7 +40,7 @@
 .mod-diagnostics .dx-row-actions { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
 .mod-diagnostics .btn.dx-main, .mod-diagnostics .btn.dx-save { min-height: 56px; font-size: 1.15rem; width: 100%; justify-content: center; }
 .mod-diagnostics .btn.dx-reject, .mod-diagnostics .btn.dx-undo { min-height: 56px; width: 100%; justify-content: center; font-weight: 800; }
-.mod-diagnostics .btn.dx-reject { color: var(--danger); border-color: var(--danger); }
+.mod-diagnostics .btn.dx-reject { color: var(--navy); border-color: var(--navy); }
 .mod-diagnostics .btn.dx-wide { min-height: 48px; width: 100%; justify-content: center; }
 .mod-diagnostics .btn.dx-save[disabled] { opacity: .7; }
 .mod-diagnostics .btn.dx-save.is-danger:not([disabled]) { background: var(--danger); border-color: var(--danger); color: var(--surface); }
