@@ -235,8 +235,10 @@ test('attack: typed or hostile text, unknown fields and made-up ids are refused 
   assert.equal(await core.eventCount(), n, 'nothing written');
   // No command of this module takes typed text at all: every string is a pick, an id, a date or digits.
   for (const c of pack.COMMANDS) for (const [k, s] of Object.entries(c.input.properties || {})) if (s.type === 'string') assert.ok(s.enum || s.pattern, `${c.name}.${k} is a pick or a pattern`);
-  // The module writes no booking, step, session or code command of its own.
-  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_clinics_queue', 'ospeli_clinics_day_summary', 'ospeli_clinics_guide_set']);
+  // The module writes no booking, step, session or code command of its own. Its writes are the guide
+  // switch and, since #339, the long-wait check-in and the site's wait limit (people only).
+  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_clinics_queue', 'ospeli_clinics_day_summary', 'ospeli_clinics_guide_set', 'ospeli_clinics_check_in', 'ospeli_clinics_wait_limit_set']);
+  for (const c of pack.COMMANDS.filter((x) => x.kind === 'write')) assert.equal(c.agents, false, `${c.name} is for people only`);
 });
 
 test('roles: the desk and the nurse mark steps, the booking clerk books, the manager plans; others are refused', async () => {
@@ -548,9 +550,12 @@ test('an older example hospital with no outpatients department gets no clinic hi
 
 test('every example in the pack runs as written on a fresh example hospital', async () => {
   for (const c of pack.COMMANDS) {
-    const { run } = await site([], { modules: true });
+    const { core, run } = await site([], { modules: true });
     const role = c.roles.includes('outpatient-manager') ? 'outpatient-manager' : c.roles[0];
-    const res = await run(c.name, structuredClone(c.example.input), role);
+    // An example that says what it needs (#339: the check-in needs a patient waiting today) gets it
+    // put in place by people, through the pack's own prepareExample; every other runs as written.
+    const ids = c.example.needs ? await pack.prepareExample(core, c, { run }) : {};
+    const res = await run(c.name, { ...structuredClone(c.example.input), ...ids }, role);
     out(c.name, res);
   }
 });

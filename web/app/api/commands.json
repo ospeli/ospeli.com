@@ -31633,6 +31633,31 @@
                 "rebook": {
                   "type": "boolean",
                   "description": "This booking replaces a cancelled or missed one."
+                },
+                "checkIn": {
+                  "type": "object",
+                  "required": [
+                    "due",
+                    "lastCheckedMinutes",
+                    "mayUndo"
+                  ],
+                  "description": "The long-wait prompt (#339): due is true while the patient is waiting and the wait since arriving, or since the last check-in, has reached the site's limit (waitLimitMinutes); then \"Check in with them\" is shown. A courtesy check-in, not triage.",
+                  "properties": {
+                    "due": {
+                      "type": "boolean"
+                    },
+                    "lastCheckedMinutes": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "Minutes since the last check-in in this wait; null: none yet."
+                    },
+                    "mayUndo": {
+                      "type": "boolean",
+                      "description": "true: the last check-in may be undone (ospeli_clinics_check_in with undo)."
+                    }
+                  }
                 }
               }
             }
@@ -31649,6 +31674,16 @@
           "graceMinutes": {
             "type": "integer",
             "description": "Example setting, not a standard."
+          },
+          "waitLimitMinutes": {
+            "type": "integer",
+            "description": "The site's long-wait limit (#339): a patient waiting this long since arriving, or since the last check-in, shows checkInWords. Default 30, an example setting, not a standard."
+          },
+          "checkInWords": {
+            "type": "string"
+          },
+          "waitLimitNote": {
+            "type": "string"
           },
           "picks": {
             "type": "object"
@@ -32159,6 +32194,133 @@
       "example": {
         "input": {
           "on": false
+        }
+      }
+    },
+    {
+      "name": "ospeli_clinics_check_in",
+      "summary": "Record that someone at the clinic checked in with a patient who has waited past the site's limit (the queue shows \"Check in with them\"). A courtesy check-in, not triage: it records the role, the time and the wait so far, never a person's name or anything said. With undo: true, takes back the last check-in for that patient (both entries stay in the log). People only: it records something a person did.",
+      "kind": "write",
+      "roles": [
+        "clinic-receptionist",
+        "clinic-nurse",
+        "outpatient-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string",
+            "pattern": "^apt-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "The waiting patient's appointment id, from ospeli_clinics_queue."
+          },
+          "undo": {
+            "type": "boolean",
+            "description": "true: take back the last check-in for this patient, tapped by mistake."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "appointmentId"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "appointmentId": {
+            "type": "string"
+          },
+          "waitMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "appointmentId": "apt-00001"
+        },
+        "needs": "A patient waiting in a clinic today (marked Arrived). apt-00001 is an example id: ospeli_clinics_queue lists the waiting patients with their appointment ids."
+      }
+    },
+    {
+      "name": "ospeli_clinics_wait_limit_set",
+      "summary": "Set this site's long-wait limit: a patient waiting this many minutes since arriving, or since the last check-in, shows \"Check in with them\" on the clinic queue. The default, 30 minutes, is an example setting, not a standard. People only.",
+      "kind": "write",
+      "roles": [
+        "outpatient-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "minutes"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 240,
+            "description": "Minutes, 5 to 240. The screen offers 15, 20, 30, 45, 60 and 90."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "minutes"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "minutes": {
+            "type": "integer"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "minutes": 45
         }
       }
     },
