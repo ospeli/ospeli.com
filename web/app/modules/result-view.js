@@ -321,11 +321,13 @@ function namesLine(model) {
     model.namesFrom ? h('span', { 'data-test': 'names-from' }, model.namesFrom) : null, model.namesFrom && model.namesChecked ? ' ' : null,
     model.namesChecked ? h('span', { 'data-test': 'names-confirmed' }, model.namesChecked) : null);
 }
-// "Name this step": Edit map, opened at that step.
+// "Name this step": Edit map, opened at that step. A step that has a name and no role yet says
+// "Add the role" and opens at the role (#182 item 25: "Arrived · Not set" is already named).
 function nameLink(model, r) {
   if (!unnamedStep(r) || !model.mapId) return null;
-  return h('a', { href: `#/process/${encodeURIComponent(model.mapId)}/edit/${encodeURIComponent(r.stepId)}`, class: 'rt-name', 'data-test': 'name-step', style: NAME_LINK_STYLE,
-    'aria-label': `Name step ${r.order} in Edit map` }, 'Name this step');
+  const roleOnly = !/^Step \d+$/.test(r.name);
+  return h('a', { href: `#/process/${encodeURIComponent(model.mapId)}/edit/${encodeURIComponent(r.stepId)}${roleOnly ? '/role' : ''}`, class: 'rt-name', 'data-test': 'name-step', style: NAME_LINK_STYLE,
+    'aria-label': roleOnly ? `Add the role for step ${r.order} in Edit map` : `Name step ${r.order} in Edit map` }, roleOnly ? 'Add the role' : 'Name this step');
 }
 
 // "Mark a change": a person says after which walk the way this works was changed

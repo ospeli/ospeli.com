@@ -298,7 +298,8 @@ test('the synthetic history: only the module\'s own and the shared code\'s event
   const b = await run('ospeli_critcare_board', {}, 'cc-nic');
   assert.equal(b.counts.occupied, inUnit.length, 'the board reads the same record');
   // Six since slice 2 (#265): the ward bed asked to offered wait, shown on the step-down tracker.
-  assert.ok(pack.KPIS.length === 6);
+  // Seven since slice 3 (#265): bed held to admitted, shown on Update unit.
+  assert.ok(pack.KPIS.length === 7);
   assert.ok(wardOffer(seqd, p).n > 20, 'the history records ward beds offered');
   void core;
 });

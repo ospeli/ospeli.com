@@ -612,6 +612,7 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .step-form .field { display: grid; gap: 4px; min-width: 0; }
 .step-form .field label { font-weight: 700; }
 .step-form .field-note { margin: 0; font-size: .9375rem; color: var(--ink-soft); }
+.walk-more-box .field-note { margin: .25rem 0 0; font-size: .9375rem; color: var(--ink-soft); }
 .name-question { border: 1.5px solid var(--line-strong); border-left: 5px solid #EE9B00; border-radius: 10px; padding: 10px 12px; background: var(--surface); display: grid; gap: 6px; }
 .name-question p { margin: 0; }
 .name-question .btn { min-height: 44px; }
@@ -1181,7 +1182,8 @@ div.walk-rowbtn.is-own { cursor: default; }
 }
 @media screen and (max-width: 640px) {
   .rtable, .rtable tbody, .rtable thead, .rtable caption { display: block; }
-  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 4px 0; }
+  /* 3 px, not 4: a hands-on time keeps its seconds under 5 minutes (ospeli/ospeli#168), so more cells take two lines; the Result stays within 2.5 phone screens. */
+  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 3px 0; }
   .rtable.cols-2 tr { --cols: 2; }
   .rtable.cols-3 tr { --cols: 3; }
   .rtable th, .rtable td { border-top: 0; padding: 1px 0; line-height: 1.35; }
