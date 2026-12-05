@@ -1177,7 +1177,8 @@ div.walk-rowbtn.is-own { cursor: default; }
 }
 @media screen and (max-width: 640px) {
   .rtable, .rtable tbody, .rtable thead, .rtable caption { display: block; }
-  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 4px 0; }
+  /* 3 px, not 4: a hands-on time keeps its seconds under 5 minutes (ospeli/ospeli#168), so more cells take two lines; the Result stays within 2.5 phone screens. */
+  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 3px 0; }
   .rtable.cols-2 tr { --cols: 2; }
   .rtable.cols-3 tr { --cols: 3; }
   .rtable th, .rtable td { border-top: 0; padding: 1px 0; line-height: 1.35; }
