@@ -25,6 +25,7 @@ const spec = {
   rules: [
     'People decide, Ospeli suggests: an agent may read, and its write commands become proposals that wait for a person.',
     'A proposal is checked before it is queued: the bed, patient, work order or map must exist and be in a state that allows the action, or the call is refused (not-found or conflict). The same call again returns the proposal already waiting (existing: true). One agent may have one open proposal per command for a bed or work order, and at most 20 proposals waiting in all; 20 is an example setting, not a standard.',
+    'Say why: send a reason with every write (one short plain sentence, at most 280 characters, for example "Bed has been free longest") and a source saying what produced it ({ kind: rule | model | script | person-forwarded, ruleId, model, version, agentName }). The person deciding sees both on the proposal ("Why: ...", "From: ..."). The reason is checked like any typed text (no personal details, no names) and is never written into the audit trail; the source is. In this release a write without a reason is still queued and the person sees "No reason given"; a later release will refuse it.',
     'Agent access is off by default, for the hospital and for each ward (ospeli_agents_set_access, people only).',
     'Only agents on the site\'s list may call (ospeli_agents_add, people only): each has one role, its wards and an end date of 90 days at most. An agent that is not listed, is past its end date or claims another role is refused. Agents are named, not verified: the browser app has no secret keys; the first version of the site server gives each agent one.',
     'Witness rule: a command, or a step of one, that records a physical fact (a patient arrived or left, a specimen taken or received, stock counted, handed over or received, a clean or a job done) is people only: a person who was there records this. An agent\'s call is refused (forbidden) and nothing is queued. Such commands say so in agentBehaviour (witness) or list the steps in witnessSteps.',
@@ -35,6 +36,7 @@ const spec = {
   ],
   howToCall: {
     browser: 'window.ospeli.commands(), window.ospeli.describe(name), await window.ospeli.run(name, input, { agent: "your-agent-name", role: "bed-manager" }). Add dryRun: true to rehearse a call: every check runs and nothing is read, queued or changed. The options are agent, role and dryRun; any other option is refused (invalid-input) and nothing runs.',
+    why: 'over the site server: put reason, source (and reasonNotAName, only after a refusal asked) beside input in the request body. In the browser: a fourth argument, await window.ospeli.run(name, input, { agent, role }, { reason, source }). A bad reason or source is refused (invalid-input) and nothing is queued.',
     examples: 'Each command has an example input. The ids in it are examples. Where example.needs is present, the example runs only once that is in place (a map exists, a bed is in the named state, a proposal is waiting); the line names the read that finds a real id. An example with no needs line runs as written on the example hospital.',
     names: 'Command names are ospeli_<module>_<action>. The dotted names used before 12 Nov 2026 still work in this build; each is listed as deprecatedName. The audit trail and the proposal queue always record the new name. Use the new names.',
     lists: 'List reads take a limit and return total and truncated; most take format: "short". Start with the task-shaped reads: ospeli_beds_find_free, ospeli_workorders_list (overdue, locationId) and ospeli_maps_summary.',
@@ -57,6 +59,7 @@ ${spec.rules.map((r) => `- ${r}`).join('\n')}
 
 ## How to call
 - In the browser: \`window.ospeli.commands()\`, \`window.ospeli.describe(name)\`, \`await window.ospeli.run(name, input, { agent, role })\`. Add \`dryRun: true\` to rehearse a call: every check runs and nothing is read, queued or changed. Any other option is refused (\`invalid-input\`) and nothing runs.
+- Say why: ${spec.howToCall.why}
 - ${spec.howToCall.examples}
 - ${spec.howToCall.names}
 - ${spec.howToCall.lists}

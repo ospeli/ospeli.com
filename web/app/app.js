@@ -571,7 +571,9 @@ async function boot() {
     // The third argument holds { agent, role, dryRun } and nothing else. An option this door does
     // not know is refused, never dropped: an agent that asks for a dry run and misspells it must
     // not write to a person's queue (issue #101).
-    run: async (name, input = {}, options = {}) => {
+    // The fourth argument says why the agent asks and what made the proposal (#81):
+    // { reason, source, reasonNotAName }, checked by the core like the input.
+    run: async (name, input = {}, options = {}, why = {}) => {
       const allowed = ['agent', 'role', 'dryRun'];
       const example = '{ agent: "your-agent-name", role: "bed-manager", dryRun: true }';
       if (options === null || typeof options !== 'object' || Array.isArray(options)) {
@@ -584,8 +586,13 @@ async function boot() {
       if (options.dryRun !== undefined && typeof options.dryRun !== 'boolean') {
         throw new CommandError('invalid-input', `dryRun must be true or false, for example ${example}. Nothing was run.`, { allowed });
       }
+      if (why === null || typeof why !== 'object' || Array.isArray(why)) {
+        throw new CommandError('invalid-input', 'The fourth argument must be an object, for example { reason: "Bed has been free longest", source: { kind: "rule", ruleId: "free-longest" } }. Nothing was run.');
+      }
+      const whyUnknown = Object.keys(why).filter((k) => !['reason', 'source', 'reasonNotAName'].includes(k));
+      if (whyUnknown.length) throw new CommandError('invalid-input', `The fourth argument may hold only reason, source and reasonNotAName; not ${whyUnknown.map((k) => String(k).slice(0, 40)).join(', ')}. Nothing was run.`);
       const { agent = 'browser-agent', role = ctx.role, dryRun = false } = options;
-      return runCommand(core, name, input, { type: 'agent', agent, role }, dryRun ? { dryRun: true } : {});
+      return runCommand(core, name, input, { type: 'agent', agent, role }, { ...(dryRun ? { dryRun: true } : {}), reason: why.reason, source: why.source, reasonNotAName: why.reasonNotAName === true });
     },
   };
   if (testHookAllowed()) api.core = core;

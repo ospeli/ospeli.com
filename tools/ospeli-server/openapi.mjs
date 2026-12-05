@@ -1,6 +1,22 @@
 // The OpenAPI description of the site server's HTTP API, built from the command registry.
 // Never written by hand: a new command appears here by itself.
+import { PROPOSAL_REASON_MAX, SOURCE_KINDS, SOURCE_FIELDS } from '../../web/app/core/core.js';
+
 export const API_VERSION = 'v1';
+
+// Why an agent asks and what made the proposal (ospeli/ospeli#81), sent beside the input of a write.
+const WHY_PROPERTIES = {
+  reason: { type: 'string', minLength: 1, maxLength: PROPOSAL_REASON_MAX, description: 'Why a person should accept it, in one short plain sentence (for example "Bed has been free longest"). Shown to the person deciding as "Why:". No personal details and no names: it is checked like any typed text. Kept with the proposal, never in the audit trail. Expected on every write; a proposal without one is shown as "No reason given".' },
+  source: {
+    type: 'object', additionalProperties: false, required: ['kind'],
+    description: 'What produced the proposal: a rule, a model, a script, or a person\'s request forwarded by the agent. Shown to the person deciding as "From:" and recorded in the audit entry. kind rule needs ruleId; kind model needs model.',
+    properties: {
+      kind: { type: 'string', enum: SOURCE_KINDS },
+      ...Object.fromEntries(Object.entries(SOURCE_FIELDS).map(([k, f]) => [k, { type: 'string', maxLength: f.max, pattern: '^[A-Za-z0-9][A-Za-z0-9._:+-]*$', description: `${f.words.charAt(0).toUpperCase()}${f.words.slice(1)}.` }])),
+    },
+  },
+  reasonNotAName: { type: 'boolean', description: 'Send true only after the call was refused because the reason may hold a person\'s name and it does not.' },
+};
 
 const ENVELOPE_ERROR = {
   type: 'object', required: ['ok', 'error'],
@@ -47,7 +63,7 @@ export function buildOpenApi(commands, { serverVersion = '0.1.0' } = {}) {
         requestBody: {
           required: true,
           content: { 'application/json': {
-            schema: { type: 'object', additionalProperties: false, required: ['input'], properties: { input: copy(c.input), dryRun: { type: 'boolean', description: 'True: every check runs and the answer says what would happen. Nothing is read, queued or changed.' } } },
+            schema: { type: 'object', additionalProperties: false, required: ['input'], properties: { input: copy(c.input), dryRun: { type: 'boolean', description: 'True: every check runs and the answer says what would happen. Nothing is read, queued or changed.' }, ...(c.kind === 'write' && c.agentsMayCall ? copy(WHY_PROPERTIES) : {}) } },
             example: { input: copy(c.example?.input ?? {}) },
           } },
         },
