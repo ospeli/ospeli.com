@@ -11,6 +11,7 @@ import { waitingDecisions, proposalWords } from './modules/proposals.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
+import { suggestSetup } from './core/setup.js';
 
 const $ = (sel) => document.querySelector(sel);
 const main = $('#main');
@@ -118,6 +119,41 @@ async function setDepartment(ctx, id, { walk = false } = {}) {
   if (firstRole) await ctx.core.setMeta('role', ctx.role);
   if (id !== from || walk) route(ctx);
 }
+// Welcome setup (modules/welcome.js, core/setup.js): the three answers set this phone in one go.
+// A person's own tap on "Open my first page"; never an agent's (there is no command for it).
+// Where the phone holds the other example site, that site is loaded in its place first, as on the
+// Data page; the page says so beside the button. Then the job's first page opens.
+async function applySetup(ctx, answers, { byLink = false } = {}) {
+  const s = suggestSetup(answers);
+  if (ctx.site || s.step !== 'ready') return false;
+  const { core } = ctx;
+  const place = s.place.id; const department = s.department.id; const role = s.role.id;
+  const have = (await core.getMeta('generator'))?.example || 'hospital';
+  const note = { place, department, role, firstPage: s.ready.firstPage.id, ...(byLink ? { byLink: true } : {}) };
+  if (have !== place) {
+    main.innerHTML = `<p class="loading">Loading ${s.place.site} (example data)…</p>`;
+    await core.reset(role);
+    const res = await loadSyntheticHospital(core, { end: currentHour(), example: place });
+    await core.record(role, 'data.synthetic-loaded', null, { seed: res.meta.seed, end: res.meta.end, ...(res.meta.example ? { example: res.meta.example } : {}) });
+    await core.setMeta('role', role);
+    await core.setMeta('department', department);
+    await core.record(role, 'setup.finished', null, note);
+    history.replaceState(null, '', `#/${s.ready.firstPage.id}`);
+    location.reload();
+    return true;
+  }
+  const from = ctx.department; const was = ctx.role;
+  ctx.roleChosen = true;
+  if (department !== from) { ctx.department = department; showDepartment(ctx); await ctx.saveDepartment(department, from); }
+  ctx.role = role;
+  document.documentElement.dataset.role = role;
+  await core.setMeta('role', role);
+  if (role !== was) await core.record(role, 'role.changed', null, { from: was, to: role, why: 'setup' });
+  await core.record(role, 'setup.finished', null, note);
+  const to = `#/${s.ready.firstPage.id}`;
+  if (location.hash === to) route(ctx); else location.hash = to;
+  return true;
+}
 const WALK_HASH = '#/process/walk';
 // On a first open (no department yet) each department has a second way out beside it, "Walk a visit
 // now" (#187 item 1). Not when the page is already the walk (the homepage's "Try a walk"), where the
@@ -139,6 +175,9 @@ function openDepartments(ctx) {
       h('button', { type: 'button', class: 'dept-walk', 'data-dept-walk': d.id, 'aria-label': `Walk a visit now, in ${d.name}`,
         onclick: () => { sheet.close(); setDepartment(ctx, d.id, { walk: true }); } }, 'Walk a visit now'));
   }));
+  // A first open also offers the three-question setup (Adoption lead, 5 Dec 2026): one line above the list.
+  const setup = $('#dept-setup');
+  if (setup) { setup.hidden = !!ctx.department || !!ctx.site; setup.onclick = () => sheet.close(); }
   if (!sheet.open) sheet.showModal();
 }
 function buildShell(ctx) {
@@ -165,7 +204,7 @@ function buildShell(ctx) {
 function dockFor(id, rest) {
   if (id === 'home') return 'home';
   if (id === 'process') return rest[0] === 'walk' ? 'walk' : 'maps';
-  if (id === 'me' || ME_PAGES.includes(id)) return 'me';
+  if (id === 'me' || id === 'welcome' || ME_PAGES.includes(id)) return 'me';
   return 'journey';
 }
 
@@ -230,7 +269,7 @@ async function route(ctx) {
     if (notHere) renderNotHere(page, mod, gen.hospital, notHere);
     else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
-      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to) });
+      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how) });
     } else {
       renderSoon(page, mod);
     }
@@ -560,7 +599,7 @@ async function boot() {
   const storageText = adapter.kind !== 'indexeddb' ? 'Not saved: this browser blocks storage'
     : kept ? 'Saved on this device' : 'Saved on this device. The browser may clear it: export a backup.';
   ctx.storageText = () => storageText;
-  const lostShown = await showDataLost(core, { then: () => { if (!ctx.department) openDepartments(ctx); } });
+  const lostShown = await showDataLost(core, { then: () => { if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx); } });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
   mark('shell-drawn');
@@ -570,7 +609,9 @@ async function boot() {
   // Navigation v2: a first open asks where the person works, not their job title.
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();
-  else if (!ctx.department) openDepartments(ctx);
+  // Not over the Welcome page: it asks the same thing as its second question, and a person who
+  // opened a setup link must see that page, not a sheet on top of it.
+  else if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });

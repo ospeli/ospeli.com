@@ -149,7 +149,7 @@ export function roleGroups(roleIds, chosen) {
 // it, then the two boxes. Module ids are from modules/registry.js; planned modules are never
 // listed here: they appear only under "Coming later".
 export const JOURNEY = [
-  { id: 'arrive', name: 'Arrive and book', modules: ['clinics', 'feedback'] },
+  { id: 'arrive', name: 'Arrive and book', modules: ['clinics', 'public-health', 'feedback'] }, // public health: immunisation sessions at the clinic and outreach points (ospeli/ospeli#270)
   { id: 'test', name: 'Test and treat', modules: ['diagnostics', 'pharmacy'] },
   { id: 'stay', name: 'Stay', modules: ['beds', 'maternity', 'critical-care'] },
   { id: 'leave', name: 'Leave and move', modules: ['transfers', 'community'], forward: true },
@@ -159,4 +159,4 @@ export const SEE_AND_IMPROVE = ['process', 'reporting'];
 // Pages reached from Me, not from the Journey page.
 export const ME_PAGES = ['agents', 'data'];
 // Shorter words on a Journey chip where the module's full name is long.
-export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy', reporting: 'Reporting' };
+export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy', 'public-health': 'Public health', reporting: 'Reporting' };

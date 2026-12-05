@@ -39,7 +39,9 @@ export async function render(el, ctx) {
       h('h2', { id: 'me-role-h' }, 'Role'),
       h('p', { class: 'meta' }, 'Your role decides what you may record and approve. Set it once; change it here when your job changes.'),
       roleBox,
-      home?.load ? h('p', { class: 'me-home' }, h('a', { href: `#/${home.id}`, 'data-test': 'me-role-home' }, `Open ${home.name}`)) : null),
+      home?.load ? h('p', { class: 'me-home' }, h('a', { href: `#/${home.id}`, 'data-test': 'me-role-home' }, `Open ${home.name}`)) : null,
+      // Welcome setup: the three questions again (place, where you work, job), with nothing typed.
+      ctx.site ? null : h('p', { class: 'me-home' }, h('a', { href: '#/welcome', 'data-test': 'me-setup' }, 'Set up this phone again (3 questions)'))),
     h('section', { class: 'card', 'aria-labelledby': 'me-look-h', 'data-test': 'me-appearance' },
       h('h2', { id: 'me-look-h' }, 'Appearance'),
       h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.')),

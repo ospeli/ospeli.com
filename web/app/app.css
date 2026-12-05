@@ -1367,3 +1367,25 @@ div.walk-rowbtn.is-own { cursor: default; }
 .walk:has(.walk-bar > .walk-extra) .walk-timer { font-size: 1.75rem; line-height: 1.1; }
 .walk:has(.walk-bar > .walk-extra) .walk-state { font-size: 1.25rem; }
 .walk:has(.walk-bar > .walk-extra) .walk-meta { display: none; }
+
+/* Welcome setup (modules/welcome.js): one question a screen, big options, nothing typed. */
+.welcome { max-width: 560px; padding-bottom: 104px; }
+.welcome h1 { margin: 0 0 12px; }
+.welcome-count { margin: 0 0 4px; font-weight: 800; font-size: .9375rem; color: var(--ink-soft); }
+.welcome-list { display: grid; gap: 10px; margin: 0 0 12px; }
+.welcome-opt { display: grid; gap: 2px; min-height: 60px; align-content: center; padding: 10px 16px; border: 2px solid var(--navy); border-radius: 14px; background: var(--surface); color: var(--navy); text-decoration: none; }
+@media (hover: hover) { .welcome-opt:hover { background: var(--wash); } }
+.welcome-opt:focus-visible, .dept-setup:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
+.welcome-opt-name { font-weight: 800; font-size: 1.125rem; }
+.welcome-opt-hint { color: var(--ink-soft); font-size: .9375rem; }
+.welcome-where { font-weight: 800; margin: 0 0 8px; }
+.welcome-note { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--wash); border: 1.5px solid var(--line-strong); }
+.welcome-actions { display: grid; gap: 10px; margin: 14px 0 10px; }
+.welcome-go { min-height: 56px; font-size: 1.0625rem; }
+.welcome-link { display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 10px; font: inherit; font-size: .9375rem; border: 1.5px solid var(--line-strong); border-radius: 8px; }
+.welcome-foot { margin: 16px 0 0; }
+.welcome-back { min-width: 96px; }
+.dept-setup { display: flex; align-items: center; min-height: 48px; margin: 0 0 10px; padding: 6px 14px; font-weight: 800; color: var(--navy); background: var(--seafoam); border: 2px solid var(--navy); border-radius: 14px; text-decoration: none; }
+.welcome-warn { background: var(--mango-tint); border-color: var(--line-strong); border-left: 6px solid var(--mango); }
+.welcome-warn p { margin: 0 0 8px; }
+.dept-setup[hidden] { display: none; }

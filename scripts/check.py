@@ -202,7 +202,7 @@ else:
 # roadmap, and is named in llms.txt and agents.md. Every command namespace in commands.json
 # belongs to a Built area page (scripts/build_areas.py COMMAND_PREFIXES) or to the shared core.
 _reg = (ROOT / "app" / "modules" / "registry.js").read_text(encoding="utf-8")
-_core_ns = ("ospeli_agents_", "ospeli_kpi_", "ospeli_proposals_")
+_core_ns = ("ospeli_agents_", "ospeli_kpi_", "ospeli_proposals_", "ospeli_setup_")
 _mods = [(m.group(1), m.group(2)) for m in re.finditer(r"\{ id: '([a-z-]+)', name: '([^']+)'[^\n]*?(?:week:|commands:)[^\n]*?load:", _reg)]
 # A row in the app is tagged Built or, without a verdict yet, In review (issue #315).
 _built_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st built">(?:Built|In review)</span>.*?</div>', home, re.S)

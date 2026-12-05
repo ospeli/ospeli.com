@@ -21,6 +21,7 @@ import { slotCommands } from './slot-commands.js';
 import { codeCommands } from './code-commands.js';
 import { documentCommands } from './document-commands.js';
 import { ROLES, roleById, currentWords } from './model.js';
+import { suggestSetup, PLACES } from './setup.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from './kpi.js';
 import {
@@ -2032,6 +2033,37 @@ COMMAND_LIST.push(
 // The shared task object (core/tasks.js), with the kinds of task the modules add, the shared stock
 // item, the shared appointment or slot object and the shared controlled document (no category,
 // session type or DOCUMENT_KINDS in any module: no commands), and then each module's own commands (core/modules.js). A name may be used once.
+// Welcome setup (core/setup.js): what a phone's Welcome page asks and shows. A read: it changes
+// nothing. A phone's place, department and job are that phone's own settings; only a person sets
+// them, on the Welcome page or under Me, so there is no command that an agent could propose them with.
+const SETUP_OPTION = { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string' }, name: { type: 'string' }, hint: { type: 'string' }, site: { type: 'string' } } };
+COMMAND_LIST.push({
+  name: 'ospeli_setup_suggest',
+  summary: 'Welcome setup: the questions that set up one phone (kind of place, where you work, your job) and, once all three are answered, the page that job starts on. Rule-based example settings; no AI. Reads only: a person sets up their own phone.',
+  kind: 'read', roles: ALL_ROLES, approval: false,
+  input: { type: 'object', additionalProperties: false, properties: {
+    place: { type: 'string', enum: PLACES.map((p) => p.id), description: 'The kind of place. Both are fictional example sites.' },
+    department: { type: 'string', maxLength: 40, description: 'A department id from `departments` for that place.' },
+    role: { type: 'string', maxLength: 40, description: 'A job id from `roles` for that department.' } } },
+  output: {
+    type: 'object', required: ['step', 'places', 'departments', 'roles', 'dropped', 'basis'],
+    properties: {
+      step: { type: 'string', enum: ['place', 'department', 'role', 'ready'], description: 'The next question, or ready when all three are answered.' },
+      places: { type: 'array', items: SETUP_OPTION }, place: { type: ['object', 'null'] },
+      departments: { type: 'array', items: SETUP_OPTION }, department: { type: ['object', 'null'] },
+      later: { type: ['string', 'null'], description: 'What this kind of place has that is not offered yet, in words.' },
+      roles: { type: 'array', items: SETUP_OPTION }, role: { type: ['object', 'null'] },
+      dropped: { type: 'boolean', description: 'True when an answer given did not fit the one before it and was left out.' },
+      ready: { type: 'object', required: ['firstPage', 'alsoPages', 'link'], properties: {
+        firstPage: SETUP_OPTION, alsoPages: { type: 'array', items: SETUP_OPTION },
+        link: { type: 'string', description: 'The app address that opens the Welcome page with these three answers filled in. It holds the answers and nothing else.' } } },
+      basis: { type: 'string' },
+    },
+  },
+  example: { input: { place: 'polyclinic', department: 'outpatients', role: 'clinic-receptionist' } },
+  async run(core, input) { return suggestSetup(input); },
+});
+
 COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...documentCommands(MODULE_PACKS), ...MODULE_COMMANDS);
 {
   const seen = new Set();

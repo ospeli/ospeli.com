@@ -7,6 +7,8 @@ export const MODULES = [
   // Shell pages of navigation v2 (docs/design/navigation-v2.md in ospeli/ospeli): reached from the dock, not listed as modules.
   { id: 'journey', name: 'Journey', summary: 'Every page, along the patient\'s journey.', shell: true, load: () => import('./journey.js') },
   { id: 'me', name: 'Me', summary: 'Your role, appearance, AI helpers, and data on this device.', shell: true, load: () => import('./me.js') },
+  // Welcome setup (core/setup.js): three questions set up this phone. Reached from a first open, from Me, or from a link.
+  { id: 'welcome', name: 'Set up this phone', summary: 'Three questions: the kind of place, where you work, your job.', shell: true, load: () => import('./welcome.js') },
   { id: 'beds', name: 'Bed board', week: 1, summary: 'Live bed state by ward, with flow KPIs.', load: () => import('./beds.js') },
   { id: 'engineering', name: 'Engineering', week: 2, summary: 'Report faults and run the work-order queue.', load: () => import('./engineering.js') },
   { id: 'ae', name: 'Emergency department flow', week: 2, summary: 'Arrival to decision timeline and pressure level.', soon: 'Follow each attendance from arrival to triage, seen, decision and bed, with the department pressure level and action cards.' },
@@ -27,6 +29,7 @@ export const MODULES = [
   { id: 'maternity', name: 'Maternity and children\'s flow', summary: 'The maternity unit\'s flow board: waiting in assessment, in a birthing room, in a postnatal bed, ready to go home, with birthing rooms and neonatal care spaces as counts.', commands: ['ospeli_maternity_', 'ospeli_codes_'], load: () => import('./maternity/view.js') },
   { id: 'critical-care', name: 'Critical care capacity', summary: 'The unit\'s beds open, staffed and occupied, referrals waiting for a bed, and patients ready to step down waiting for a ward bed.', commands: ['ospeli_critcare_'], load: () => import('./critical-care/view.js') },
   { id: 'community', name: 'Community care', summary: 'Today\'s home-visit round stop by stop (Arrived, Done or why not), the missed-visit queue with a next step a person picks, and how rounds and sessions went.', commands: ['ospeli_community_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./community/view.js') },
+  { id: 'public-health', name: 'Public health operations', summary: 'Immunisation sessions recorded from a phone (held or not, vials opened, doses given), fridge and cold box temperatures, and vaccine stock.', commands: ['ospeli_publichealth_', 'ospeli_slots_', 'ospeli_stock_'], load: () => import('./public-health/view.js') },
   { id: 'reporting', name: 'Performance reporting', summary: 'Every measure for a week or a month beside the one before, with its definition, and a one-page flow report to print, export and mark checked.', commands: ['ospeli_reporting_'], load: () => import('./reporting/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
@@ -46,6 +49,7 @@ export const NOT_AT_EXAMPLE = {
     maternity: 'It has no maternity unit or birthing rooms. Its antenatal clinics are on Outpatient clinics.',
     'critical-care': 'It has no critical care unit or beds.',
     community: 'It runs no home-visit rounds or outreach days. Its clinic sessions are on Outpatient clinics.',
+    'public-health': 'It has no immunisation clinic or vaccine fridge set up in this example. Its clinic sessions are on Outpatient clinics.',
   },
 };
 
@@ -89,6 +93,8 @@ export const ROLE_MODULES = {
   'community-nurse': ['community'],
   'clinic-coordinator': ['community'],
   'community-manager': ['community'],
+  'outreach-worker': ['public-health'],
+  'immunisation-manager': ['public-health'],
 };
 
 export const moduleById = (id) => MODULES.find((m) => m.id === id) || null;
