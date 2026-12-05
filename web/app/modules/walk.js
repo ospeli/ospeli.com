@@ -355,7 +355,10 @@ export async function renderWalk(box, ctx, againOf = null) {
     return h('div', { class: 'walk-chips walk-reason', role: 'group', 'aria-label': `${label} You can leave this.`, 'data-test': 'walk-reason', 'data-of': of },
       h('span', { class: 'walk-row-word walk-reason-word', 'aria-hidden': 'true' }, of === 'stop' ? label : 'Seemed to wait for:'),
       (data.waitReasons || []).map((r) => h('button', { type: 'button', class: 'chip-btn walk-chip walk-reason-chip', 'data-reason': r.id, 'data-cmd': 'ospeli_walks_reason',
-        onclick: async () => { const out = await tap('ospeli_walks_reason', { of, reason: r.id }); if (out) { ui.given = { of, n: of === 'stop' ? w.steps.length : w.steps.length + 1, text: r.text }; say(`Saved: ${r.text}.`); } draw(); } }, r.text)));
+        onclick: async () => { const out = await tap('ospeli_walks_reason', { of, reason: r.id }); if (out) { ui.given = { of, n: of === 'stop' ? w.steps.length : w.steps.length + 1, text: r.text }; say(`Saved: ${r.text}.`); } draw(); } }, r.text)),
+      // One line on what each chip means (#205 item 4), folded so the chips stay on a small phone's screen.
+      h('details', { class: 'walk-reason-defs', 'data-test': 'walk-reason-defs' }, h('summary', {}, 'What these mean'),
+        h('dl', {}, (data.waitReasons || []).flatMap((r) => [h('dt', {}, r.text), h('dd', {}, r.def || '')]))));
   }
   // The reason just given, with one way to take it back, while the step it belongs to is the present one.
   function reasonLine(w) {

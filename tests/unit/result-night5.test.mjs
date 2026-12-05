@@ -98,16 +98,16 @@ test('item 1: once a change is marked, the headline names the longest wait after
 
 test('item 4: the reason recorded on the walk is in the headline and in the step table, from that walk only', () => {
   const hd = changeHeadline({ list, records: ALL, rg, afterWalk: 2 });
-  assert.equal(hd.reason, 'Reason recorded on walk 3: Room or equipment.');
+  assert.equal(hd.reason, 'Observer\'s impression: Room or equipment (walk 3).');
   const one = walksLongest(list, [W3], walkRanges(list, [W3]));
-  assert.equal(one.reason, 'Reason recorded on the walk: Room or equipment.');
+  assert.equal(one.reason, 'Observer\'s impression: Room or equipment.');
   const items = walkItems(list, W3);
-  assert.equal(longestLine(items, longestPositions(items, one.walks[0].longest)), 'Longest wait: 14 min before “Seen by a nurse”. Reason recorded on the walk: Room or equipment.');
+  assert.equal(longestLine(items, longestPositions(items, one.walks[0].longest)), 'Longest wait: 14 min before “Seen by a nurse”. Observer\'s impression: Room or equipment.');
   const cell = resultTable(list, [W3]).find((r) => r.stepId === 'map-001-s3').cells[0];
   assert.match(cellWords(cell), /^1st: wait 14 min · 7 min; 2nd: wait 3 min 20 s · 4 min 10 s$/);
-  assert.equal(cell.reason, 'Reason recorded on the walk: Room or equipment');
+  assert.equal(cell.reason, 'Observer\'s impression: Room or equipment');
   const c = compareModel({ list, records: ALL, rg, afterWalk: 2 });
-  assert.equal(c.rows.find((r) => r.stepId === 'map-001-s3').reasonText, 'Reason recorded on walk 3: Room or equipment');
+  assert.equal(c.rows.find((r) => r.stepId === 'map-001-s3').reasonText, 'Observer\'s impression: Room or equipment (walk 3)');
   assert.doesNotMatch(JSON.stringify(c), /\d+ (times|walks?) (gave|said) /, 'no count of reasons');
 });
 
@@ -126,5 +126,5 @@ test('item 7 (#191 point 3): the CSV says for each walk whether its times can be
   const byWalk = new Map();
   for (const l of csv.trimEnd().split('\r\n').slice(1)) { const c = l.split(','); byWalk.set(c[2], c[col]); }
   assert.deepEqual([...byWalk.entries()], [['"1"', '"yes"'], ['"2"', '"clock moved back"'], ['"3"', '"stopped early"']]);
-  assert.deepEqual(CSV_HEAD.slice(-3), ['wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'], 'the walk Builder\'s columns stay last');
+  assert.deepEqual(CSV_HEAD.slice(-6), ['wait reason', 'wait reason source', 'last stop reason', 'last stop reason source', 'reason list and version', 'step name typed'], 'the walk Builder\'s columns stay last');
 });

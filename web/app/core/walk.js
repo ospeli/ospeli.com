@@ -320,28 +320,66 @@ export function sinceAt(walk) {
 // typed, so no name and no clinical word can be kept. The words say what was missing, never who.
 // An example setting, not a standard: the set follows the general idea of waiting as a waste in
 // Lean practice and is no published list. "Could not tell" is an answer; no answer stores nothing.
+// The list is versioned (#205 item 2): every reason is stored with the list's id and version, so a
+// chip renamed later never puts new words on an old tap. Version 1 (to 4 Dec 2026) had seven chips
+// and "Staff busy elsewhere"; version 2 renames that chip and adds "Supplies, power or system not
+// available" (decision record 2026-11-29). A record with no version was made with version 1.
+// def: one line on what the chip means, shown under "What these mean" and given to agents.
+export const WAIT_REASON_LIST = { id: 'ospeli-wait-reasons', version: 2 };
 export const WAIT_REASONS = [
-  { id: 'others-ahead', text: 'Others ahead in line' },
-  { id: 'staff-busy', text: 'Staff busy elsewhere' },
-  { id: 'room-equipment', text: 'Room or equipment' },
-  // Results are information that was waited for (#200 item 2, 29 Nov 2026): the list stays at seven, so every reason is seen at once.
-  { id: 'information', text: 'A result, information or paperwork' },
-  { id: 'approval', text: 'An approval or answer' },
-  { id: 'transport', text: 'Transport or moving' },
-  { id: 'could-not-tell', text: 'Could not tell' },
+  { id: 'others-ahead', text: 'Others ahead in line', def: 'Other patients or items were being dealt with first.' },
+  { id: 'staff-busy', text: 'Staff with other patients or tasks', def: 'The people who do the next step were busy with other work. That can be the right priority.' },
+  { id: 'room-equipment', text: 'Room or equipment', def: 'A room, bed or piece of equipment was not free or not ready.' },
+  // Results are information that was waited for (#200 item 2, 29 Nov 2026).
+  { id: 'information', text: 'A result, information or paperwork', def: 'A result, a form, notes or other information was not there yet.' },
+  { id: 'approval', text: 'An approval or answer', def: 'Someone had to agree, sign or answer before it could go on.' },
+  { id: 'transport', text: 'Transport or moving', def: 'Waiting to be taken somewhere, or for a chair, cart or vehicle.' },
+  { id: 'supplies-system', text: 'Supplies, power or system not available', def: 'Something needed had run out, or the power, network or a computer system was down.' },
+  { id: 'could-not-tell', text: 'Could not tell', def: 'You could not see what the wait was for. That is a good answer.' },
 ];
+// Words a chip had in an older version of the list, by version: an old tap keeps its own words.
+const WAIT_REASON_OLD_TEXT = { 1: { 'staff-busy': 'Staff busy elsewhere' } };
+// Where a stored reason came from (#205 item 2): the person walking's own impression, until a person
+// marks it checked with the team after the walk (ospeli_maps_walk_reason_check, people only).
+export const REASON_SOURCES = ['observer-impression', 'checked-with-team'];
 export const WAIT_REASONS_BASIS = 'Example setting, not a standard.';
 // A wait shorter than this is not asked about (local definition; the walk-first brief's "2 min or more").
 export const WAIT_REASON_MIN_SEC = 120;
-export const waitReasonText = (id) => WAIT_REASONS.find((r) => r.id === id)?.text || null;
+// version: the list version the reason was stored with (none: version 1); left out, the list now.
+export const waitReasonText = (id, version = WAIT_REASON_LIST.version) => WAIT_REASON_OLD_TEXT[version]?.[id] || WAIT_REASONS.find((r) => r.id === id)?.text || null;
+// The reason a stored step holds (key 'waitReason' or 'stopReason'), in the words of the list it was given with.
+export const stepReasonText = (s, key = 'waitReason') => (s?.[key] ? waitReasonText(s[key], s.reasonListVersion || 1) : null);
+// Where it came from: absent on walks made before this was stored, which were all the observer's impression.
+export const stepReasonSource = (s, key = 'waitReason') => (s?.[key] ? (s[`${key}Source`] === 'checked-with-team' ? 'checked-with-team' : 'observer-impression') : null);
+// The words on the result and in the export (#205 item 1): never a bare reason.
+export const stepReasonSaid = (s, key = 'waitReason') => {
+  const t = stepReasonText(s, key);
+  return t ? `${stepReasonSource(s, key) === 'checked-with-team' ? 'Checked with the team' : 'Observer\'s impression'}: ${t}` : null;
+};
+// The list and source fields kept beside a step's reasons wherever the step is copied (stop: the
+// stop reason is copied too). Old steps read as list version 1 and the observer's impression.
+export function reasonMeta(s, stop = !!s.stopReason) {
+  const wait = !!s.waitReason;
+  if (!wait && !stop) return {};
+  return { reasonList: s.reasonList || WAIT_REASON_LIST.id, reasonListVersion: s.reasonListVersion || 1,
+    ...(wait ? { waitReasonSource: stepReasonSource(s, 'waitReason') } : {}), ...(stop ? { stopReasonSource: stepReasonSource(s, 'stopReason') } : {}) };
+}
+// A person marks a stored reason as checked with the team after the walk, or takes the mark off.
+export function checkReason(s, key, checked) {
+  if (!s?.[key]) return false;
+  Object.assign(s, reasonMeta(s, !!s.stopReason));
+  s[`${key}Source`] = checked ? 'checked-with-team' : 'observer-impression';
+  return true;
+}
 // What a step keeps when it is interrupted, carried on, ended or brought back by an undo.
-const carried = (s) => ({ ...(s.waitNotes?.length ? { waitNotes: s.waitNotes } : {}), ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason, stopOf: s.stopOf || 0 } : {}), ...(s.stopWas?.length ? { stopWas: s.stopWas } : {}), ...(s.typed ? { typed: true } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}) });
+const carried = (s) => ({ ...(s.waitNotes?.length ? { waitNotes: s.waitNotes } : {}), ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason, stopOf: s.stopOf || 0 } : {}), ...(s.stopWas?.length ? { stopWas: s.stopWas } : {}), ...reasonMeta(s), ...(s.typed ? { typed: true } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}) });
 // The answer for a stop is taken away (the stop was undone, or the reason was): the answer given
 // for the stop before it, if any, is the step's answer again (#190 points 1 and 2).
 function dropStopReason(s) {
   const was = (s.stopWas || []).pop();
   if (was) { s.stopReason = was.reason; s.stopOf = was.of; } else { delete s.stopReason; delete s.stopOf; }
   if (!s.stopWas?.length) delete s.stopWas;
+  tidyReasonMeta(s);
 }
 // A step keeps the reason for its last stop only: an answer given for an earlier stop does not
 // explain a later one, so it is not shown and the question can be put again (stopOf: which stop it was for).
@@ -370,14 +408,22 @@ export function setReason(walk, { of = 'wait', reason = null }) {
   if (reason != null && !waitReasonText(reason)) throw new Error('That reason is not on the list.');
   const step = reasonTarget(walk, of);
   if (!step) throw new Error(of === 'stop' ? 'No step is interrupted right now.' : 'No step has started yet, so no wait has ended.');
-  const key = of === 'stop' ? 'stopReason' : 'waitReason';
-  if (of !== 'stop') { if (reason == null) delete step.waitReason; else step.waitReason = reason; return step; }
+  // Every reason is kept with the list it came from and as the observer's impression (#205 item 2).
+  const stamp = (key) => { step.reasonList = WAIT_REASON_LIST.id; step.reasonListVersion = WAIT_REASON_LIST.version; step[`${key}Source`] = 'observer-impression'; };
+  if (of !== 'stop') { if (reason == null) delete step.waitReason; else { step.waitReason = reason; stamp('waitReason'); } return tidyReasonMeta(step); }
   const n = (step.gaps || []).length;
-  if (reason == null) { if (step.stopReason && (step.stopOf || 0) === n) dropStopReason(step); return step; }
+  if (reason == null) { if (step.stopReason && (step.stopOf || 0) === n) dropStopReason(step); return tidyReasonMeta(step); }
   // An answer for an earlier stop is kept behind this one, so undoing this stop brings it back.
   if (step.stopReason && (step.stopOf || 0) !== n) (step.stopWas ||= []).push({ reason: step.stopReason, of: step.stopOf || 0 });
-  step.stopReason = reason; step.stopOf = n;
+  step.stopReason = reason; step.stopOf = n; stamp('stopReason');
   return step;
+}
+// A reason taken away takes its source with it; with no reason left, the list fields go too.
+function tidyReasonMeta(s) {
+  if (!s.waitReason) delete s.waitReasonSource;
+  if (!s.stopReason) delete s.stopReasonSource;
+  if (!s.waitReason && !s.stopReason && !s.stopWas?.length) { delete s.reasonList; delete s.reasonListVersion; }
+  return s;
 }
 // The question the screen may put now, or null: a wait of two minutes or more that just ended and
 // has no reason yet, or a step interrupted with no reason yet.
@@ -389,6 +435,8 @@ export function reasonAsk(walk) {
   const last = walk.steps[walk.steps.length - 1];
   const c = walk.current || (last?.moment ? last : null);
   if (!c || c.gaps?.length || c.waitReason) return null;
+  // A wait a person marked planned or required on the map is never asked about (#205 item 4): it was meant to be there.
+  if (c.planIndex != null && walk.plan?.[c.planIndex]?.plannedWait) return null;
   const waitSec = waitBeforeSec(walk, c);
   return waitSec >= WAIT_REASON_MIN_SEC ? { of: 'wait', waitSec } : null;
 }
@@ -708,7 +756,7 @@ export function walkSteps(walk) {
       waitSec: secs(walk, from, s.startAt) - waitNotSeenSec + interruptedWaitSec, workSec: secs(walk, s.startAt, s.endAt) - workNotSeenSec - interruptedWaitSec,
       ...(waitNotSeenSec ? { waitNotSeenSec } : {}), ...(workNotSeenSec ? { workNotSeenSec } : {}),
       ...(interruptedWaitSec ? { interruptedWaitSec } : {}), ...(interruptions ? { interruptions } : {}),
-      ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(stopReasonOf(s) ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
+      ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(stopReasonOf(s) ? { stopReason: s.stopReason } : {}), ...reasonMeta(s, !!stopReasonOf(s)), ...(s.typed ? { typed: true } : {}),
       ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(after ? { afterVisit: true } : {}),
       ...(s.moment ? { moment: true } : {}), ...(s.listN != null ? { listN: s.listN } : {}), ...(s.endedFrom ? { endedFrom: s.endedFrom } : {}),
       // Marked "only a call, message or form" by the person, and not a step from a list: read as
@@ -751,7 +799,7 @@ export function mapStepsFromWalk(walk, mapId) {
     waitSec: s.waitSec, workSec: s.workSec, msg: s.msg, par: false, ...(s.interrupted ? { interrupted: true } : {}),
     ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}),
     ...(s.interruptedWaitSec ? { interruptedWaitSec: s.interruptedWaitSec } : {}), ...(s.interruptions ? { interruptions: s.interruptions } : {}),
-    ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
+    ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...reasonMeta(s), ...(s.typed ? { typed: true } : {}),
     ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
     ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}), ...(s.endedFrom ? { endedFrom: s.endedFrom } : {}),
   }));
@@ -1055,7 +1103,7 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
       ...(walk.plan && s.planIndex == null ? { name: s.name, role: s.role } : {}),
       waitSec: s.waitSec, workSec: s.workSec, ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}),
       ...(s.interrupted ? { interrupted: true } : {}), ...(s.interruptedWaitSec ? { interruptedWaitSec: s.interruptedWaitSec } : {}), ...(s.interruptions ? { interruptions: s.interruptions } : {}),
-      ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
+      ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...reasonMeta(s), ...(s.typed ? { typed: true } : {}),
       ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}), ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
       // A step not on the list says itself whether it only passed on information; a list step's own tick is on the list.
       ...(walk.plan && s.planIndex == null && s.msg ? { msg: true } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}), ...(s.endedFrom ? { endedFrom: s.endedFrom } : {}) })),

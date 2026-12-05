@@ -62,7 +62,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const y = await page.evaluate(() => Math.round(document.querySelector('[data-test="walk-before-change"]').getBoundingClientRect().bottom));
     assert.ok(y <= height - DOCK, `the before line ends at ${y}, above the dock at ${height - DOCK}`);
     // Item 4: the reason recorded on walk 3 for its scan wait is on the scan's row; item 5: the time the prep step stood still is apart.
-    assert.equal(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s5"] [data-test="row-reason"]')), 'Reason recorded on walk 3: Room or equipment');
+    assert.equal(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s5"] [data-test="row-reason"]')), 'Observer\'s impression: Room or equipment (walk 3)');
     const prep = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] tr[data-row="map-001-s4"] td')].map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
     assert.match(prep[0], /^wait 4 to 5 min · 4 to 5 min · stood still 3 min, interrupted 1 time on walk 1$/);
     assert.match(prep[1], /^wait 4 min · 4 min · stood still 3 min, interrupted 1 time$/);
@@ -88,7 +88,7 @@ test('390 px, no mark yet: the reason recorded on the walk follows the longest w
   const lines = await page.locator('[data-test="bar-longest"]').allTextContents();
   assert.equal(lines[2], 'Longest wait: 4 min before “Cannula or prep”', 'walk 3: the prep step\'s 4 min wait, not 7 min with the 3 min it stood still');
   assert.equal(lines[0], 'Longest wait: 10 min before “Scan”');
-  assert.equal(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s5"] td:last-child [data-test="cell-reason"]')), 'Reason recorded on the walk: Room or equipment');
+  assert.equal(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s5"] td:last-child [data-test="cell-reason"]')), 'Observer\'s impression: Room or equipment');
   assert.deepEqual(errors, []);
   await context.close();
 });

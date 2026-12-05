@@ -96,7 +96,7 @@ test('A: the CSV says which steps are moments, in a column of its own; the other
   assert.ok(col > 0, rows[0].join('|'));
   assert.equal(rows[0].indexOf('after the visit'), col - 1, 'beside "after the visit"');
   assert.deepEqual(CSV_HEAD.slice(0, 14), ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again']);
-  assert.deepEqual(CSV_HEAD.slice(-5), ['name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']);
+  assert.deepEqual(CSV_HEAD.slice(-8), ['name from', 'role from', 'wait reason', 'wait reason source', 'last stop reason', 'last stop reason source', 'reason list and version', 'step name typed']);
   const walk1 = rows.slice(1).filter((r) => r[2] === '1' && r[14] === 'timed').map((r) => [r[5], r[col]]);
   assert.deepEqual(walk1, [['Arrived', 'yes (the clock started here)'], ['Booked in', 'no'], ['Triage', 'no'], ['Seen by a clinician', 'no'], ['Left department', 'yes']]);
 });

@@ -76,7 +76,8 @@ test('only a reason on the list is taken; null takes the answer away; nothing ca
   let w = (await x.tap('ospeli_walks_reason', { of: 'wait', reason: null })).walk;
   x.tick(10); w = (await x.tap('ospeli_walks_step_done')).walk;
   assert.equal('waitReason' in w.steps[0], false);
-  assert.ok(WAIT_REASONS.length <= 7 && WAIT_REASONS.some((r) => r.id === 'could-not-tell'));
+  assert.ok(WAIT_REASONS.length <= 8 && // seven or eight, all on one screen (decision record 2026-11-29, #205 item 4)
+     WAIT_REASONS.some((r) => r.id === 'could-not-tell'));
   const got = await x.tap('ospeli_walks_get');
   assert.deepEqual(got.waitReasons, WAIT_REASONS);
 });
@@ -103,9 +104,9 @@ test('the map, the result and the export carry the reason and whether a step nam
   const list = stepsInSeconds(map.today.steps);
   assert.deepEqual(list.map((s) => [s.name, s.waitReason || null, !!s.typed]), [['Checked in at reception', null, false], ['Left the clinic', 'information', true]]);
   const rec = recordFromSteps(list, map.walk);
-  assert.equal(walkItems(list, rec)[1].reason, 'reason recorded on the walk: a result, information or paperwork');
+  assert.equal(walkItems(list, rec)[1].reason, 'observer\'s impression: A result, information or paperwork');
   const csv = csvOf({ title: map.title, department: '', list, records: [rec], dateOf: () => '2026-11-16' }).trim().split('\r\n');
-  assert.deepEqual(CSV_HEAD.slice(-3), ['wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']);
-  assert.match(csv[1], /"","","no"$/);
-  assert.match(csv[2], /"A result, information or paperwork","","yes"$/);
+  assert.deepEqual(CSV_HEAD.slice(-6), ['wait reason', 'wait reason source', 'last stop reason', 'last stop reason source', 'reason list and version', 'step name typed']);
+  assert.match(csv[1], /"","","","","","no"$/);
+  assert.match(csv[2], /"Observer's impression: A result, information or paperwork","observer-impression","","","ospeli-wait-reasons v2","yes"$/);
 });

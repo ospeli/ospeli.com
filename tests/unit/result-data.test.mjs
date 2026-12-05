@@ -37,7 +37,7 @@ test('waitReasonOf: a step with no reason given has none', () => {
 // The field agreed with the walk Builder (26 Nov, #180 point 1): record step `waitReason`, an id from
 // core/walk.js WAIT_REASONS. The words say where the reason came from before the reason itself.
 test('waitReasonOf returns the reason once the walk records one, and nothing for an id that is not on the list', () => {
-  assert.equal(waitReasonOf({ waitSec: 780, workSec: 840, waitReason: 'room-equipment' }), 'reason recorded on the walk: room or equipment');
+  assert.equal(waitReasonOf({ waitSec: 780, workSec: 840, waitReason: 'room-equipment' }), 'observer\'s impression: Room or equipment');
   assert.equal(waitReasonOf({ waitSec: 780, workSec: 840, waitReason: 'made-up' }), null);
   assert.equal(waitReasonOf({ waitSec: 780, workSec: 840, reason: 'free text is never read' }), null);
 });
