@@ -126,6 +126,15 @@
 .mod-support .sup-ask-again { border: 1.5px solid var(--line-strong); border-left: 5px solid var(--mango); border-radius: 10px; padding: 8px 10px; background: var(--surface); }
 .mod-support .sup-ask-again p { margin: 0 0 6px; }
 .mod-support .btn.sup-instead { flex: 0 0 auto; }
+/* #255: on a phone the button would wrap under the job's facts and land half under the dock on the
+   first screen. It sits beside the job's first line instead; the other lines run the full width. */
+@media (max-width: 480px) {
+  .mod-support .sup-row.has-instead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 2px 10px; }
+  .mod-support .sup-row.has-instead > .sup-row-text { display: contents; }
+  .mod-support .sup-row.has-instead > .sup-row-text > * { grid-column: 1 / -1; }
+  .mod-support .sup-row.has-instead > .sup-row-text > .sup-what { grid-column: 1; grid-row: 1; align-self: center; }
+  .mod-support .sup-row.has-instead > .sup-instead { grid-column: 2; grid-row: 1; margin-bottom: 4px; }
+}
 
 /* Linen and meals (slice 2): phone first. Each linen line reads "Bed sheet 12 of 30, top up 18"
    with a bar; the count is a 48 px stepper; the two main buttons are full width. */
