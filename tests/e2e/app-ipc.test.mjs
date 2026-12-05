@@ -187,3 +187,33 @@ test('a role with no rights sees the rooms and results and no action button; the
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// #296 lane C run 6 red (one draft per phone): a round in progress is kept per role. When the phone opens on
+// another area (someone else picked it), the nurse is told her round is kept and can go back to it in one tap.
+test('a round in progress on another area is named on the audit screen, and one tap goes back to it (390 px, touch)', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/ipc' });
+  await asRole(page, 'ward-nurse');
+  await page.selectOption('[data-test="area"]', 'ward-b2');
+  await page.waitForSelector('[data-test="area-month"]');
+  assert.equal(await page.locator('[data-test="draft-elsewhere"]').count(), 0, 'no note with no round in progress');
+  await page.locator('[data-audit="hand-hygiene"]').tap();
+  for (const k of ['done', 'done', 'missed']) await page.locator(`[data-test="tally-${k}"]`).tap();
+  const line = await page.locator('[data-test="tally-line"]').textContent();
+  const b2 = await page.locator('[data-test="area"] option[value="ward-b2"]').textContent();
+  // Someone else uses the phone and picks another area.
+  await asRole(page, 'ipc-nurse', 'audit');
+  assert.equal(await page.locator('[data-test="draft-elsewhere"]').count(), 0, 'another role is not told of the ward nurse\'s round');
+  await page.selectOption('[data-test="area"]', 'ward-c1');
+  await page.waitForSelector('[data-test="area-month"]');
+  await asRole(page, 'ward-nurse');
+  await page.waitForSelector('[data-test="draft-elsewhere"]');
+  assert.equal(await page.locator('[data-test="draft-elsewhere"] p').textContent(), `Your hand hygiene round on ${b2} is kept: 3 opportunities counted, not saved yet.`);
+  assert.deepEqual(await phoneProblems(page), [], 'the note: phone rules');
+  await page.locator('[data-test="draft-go"]').tap();
+  await page.waitForSelector('[data-test="tally-line"]');
+  assert.equal(await page.locator('[data-test="area"]').inputValue(), 'ward-b2');
+  assert.equal(await page.locator('[data-test="tally-line"]').textContent(), line);
+  assert.equal(await page.locator('[data-test="draft-elsewhere"]').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -27,19 +27,33 @@ const AREA_KEY = 'ospeli-ipc-area';
 const remembered = () => { try { return localStorage.getItem(AREA_KEY); } catch { return null; } };
 const remember = (id) => { try { localStorage.setItem(AREA_KEY, id); } catch { /* private window: not remembered */ } };
 // A count in progress is kept on this device until it is saved (#296 panel blocker 1): a phone between
-// tasks often reloads the tab. Counts and picks only, never a name; one draft per role on the device.
+// tasks often reloads the tab. Counts and picks only, never a name. One draft per role on the device (#296
+// lane C run 6): the draft being counted now sits under DRAFT_KEY; when another role starts counting on the
+// same phone, the earlier draft is set aside under DRAFT_KEY:<role> until that role comes back or saves.
 const DRAFT_KEY = 'ospeli-ipc-draft';
-function readDraft(role) {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-    if (!d || d.role !== role || !['hand-hygiene', 'environment'].includes(d.audit)) return null;
-    const n = (x) => (Number.isInteger(x) && x >= 0 && x <= 200 ? x : 0);
-    const taps = Array.isArray(d.taps) ? d.taps.filter((t) => t === 'done' || t === 'missed').slice(-400) : [];
-    return { area: typeof d.area === 'string' ? d.area : null, audit: d.audit, done: n(d.done), missed: n(d.missed), taps,
-      minutes: Number.isInteger(d.minutes) ? d.minutes : null, items: d.items && typeof d.items === 'object' ? { ...d.items } : {} };
-  } catch { return null; }
+const parkedKey = (role) => `${DRAFT_KEY}:${role}`;
+function cleanDraft(d, role) {
+  if (!d || d.role !== role || !['hand-hygiene', 'environment'].includes(d.audit)) return null;
+  const n = (x) => (Number.isInteger(x) && x >= 0 && x <= 200 ? x : 0);
+  const taps = Array.isArray(d.taps) ? d.taps.filter((t) => t === 'done' || t === 'missed').slice(-400) : [];
+  return { area: typeof d.area === 'string' ? d.area : null, audit: d.audit, done: n(d.done), missed: n(d.missed), taps,
+    minutes: Number.isInteger(d.minutes) ? d.minutes : null, items: d.items && typeof d.items === 'object' ? { ...d.items } : {} };
 }
-const writeDraft = (d) => { try { if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); else localStorage.removeItem(DRAFT_KEY); } catch { /* not kept */ } };
+const getJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+function readDraft(role) {
+  const now = getJson(DRAFT_KEY);
+  return now?.role === role ? cleanDraft(now, role) : cleanDraft(getJson(parkedKey(role)), role);
+}
+// d is this role's draft, or null once it is saved.
+function writeDraft(role, d) {
+  try {
+    const now = getJson(DRAFT_KEY);
+    if (now && now.role !== role && typeof now.role === 'string') localStorage.setItem(parkedKey(now.role), JSON.stringify(now));
+    localStorage.removeItem(parkedKey(role));
+    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    else if (!now || now.role === role) localStorage.removeItem(DRAFT_KEY);
+  } catch { /* private window: not kept */ }
+}
 const pct = (x) => (x == null ? 'None yet' : `${Math.round(x * 100)}%`);
 const ofWords = (x) => (x?.denominator ? `${x.numerator} of ${x.denominator} (${pct(x.value)})` : 'No round yet');
 const sinceWords = (m) => (m == null ? '' : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} days`);
@@ -133,9 +147,15 @@ function auditScreen(ctx) {
   const draft = mayRecord ? readDraft(ctx.role) : null;
   if (draft && (!draft.area || draft.area === ui.area)) Object.assign(ui, draft, { area: ui.area });
   // The draft is what is on the screen now: an audit picked and anything counted or ticked.
+  // With no audit picked there is nothing new to keep, so a draft kept for another area stays as it is.
   const keepDraft = () => {
-    if (!mayRecord) return;
-    writeDraft(ui.audit && ui.area ? { role: ctx.role, area: ui.area, audit: ui.audit, done: ui.done, missed: ui.missed, taps: ui.taps, minutes: ui.minutes, items: ui.items } : null);
+    if (!mayRecord || !ui.audit || !ui.area) return;
+    writeDraft(ctx.role, { role: ctx.role, area: ui.area, audit: ui.audit, done: ui.done, missed: ui.missed, taps: ui.taps, minutes: ui.minutes, items: ui.items });
+  };
+  // Picking the area a kept draft is for, with nothing on the screen yet, brings that draft back.
+  const restoreFor = (areaId) => {
+    const d = mayRecord && !ui.audit ? readDraft(ctx.role) : null;
+    if (d && d.area === areaId) Object.assign(ui, d, { area: areaId });
   };
   let data = null;
   const load = async () => {
@@ -189,7 +209,7 @@ function auditScreen(ctx) {
       ui.action = emptyAction();
       reset();
       ui.audit = null;
-      writeDraft(null);
+      writeDraft(ctx.role, null);
       ctx.toast(out.already ? 'Already saved a moment ago.' : 'Round saved.');
     } });
   }
@@ -217,6 +237,19 @@ function auditScreen(ctx) {
           onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_ipc_round_void', { roundId: s.roundId, reason }, `Round taken back: ${reason}`, { onDone: () => { s.voided = reason; openPanels.delete(`void:${s.roundId}`); } }); } }, reason)))) : null,
       h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'new-round', onclick: () => { ui.saved = null; draw(); } }, 'Start another round'));
   }
+  // A round this role began on another area and has not saved: say so, with one tap back to it.
+  function keptElsewhere() {
+    if (!mayRecord || ui.saved || ui.audit) return null;
+    const d = readDraft(ctx.role);
+    const where = d && d.area !== ui.area ? data.areas.find((a) => a.id === d.area) : null;
+    if (!where) return null;
+    const word = (data.picks.audits.find((x) => x.id === d.audit)?.word || 'audit').toLowerCase();
+    const n = d.audit === 'hand-hygiene' ? d.done + d.missed : Object.keys(d.items).length;
+    const what = d.audit === 'hand-hygiene' ? `${n} ${n === 1 ? 'opportunity' : 'opportunities'} counted` : `${n} ${n === 1 ? 'item' : 'items'} marked`;
+    return h('div', { class: 'card notice ipc-kept', 'data-test': 'draft-elsewhere', role: 'status' },
+      h('p', {}, `Your ${word} round on ${where.name} is kept: ${what}, not saved yet.`),
+      h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'draft-go', onclick: () => { ui.area = where.id; remember(where.id); restoreFor(where.id); draw(); } }, `Go back to ${where.name}`));
+  }
   function draw() {
     if (!data) return;
     const area = data.areas.find((a) => a.id === ui.area);
@@ -224,11 +257,12 @@ function auditScreen(ctx) {
       offline() ? h('p', { class: 'card notice ipc-offline', role: 'status' }, data.offlineNote) : null,
       mayRecord ? null : h('p', { class: 'ipc-hint', 'data-test': 'read-only' }, `${roleName(ctx.role)} can see the audits. Rounds are recorded by: ${roleNames('ospeli_ipc_round_record')}.`),
       h('label', { class: 'ipc-label', for: 'ipc-area' }, 'Area'),
-      h('select', { id: 'ipc-area', class: 'ipc-input', 'data-test': 'area', onchange: (e) => { ui.area = e.currentTarget.value || null; if (ui.area) remember(ui.area); ui.saved = null; keepDraft(); draw(); } },
+      h('select', { id: 'ipc-area', class: 'ipc-input', 'data-test': 'area', onchange: (e) => { ui.area = e.currentTarget.value || null; if (ui.area) remember(ui.area); ui.saved = null; restoreFor(ui.area); keepDraft(); draw(); } },
         h('option', { value: '', selected: !area }, 'Pick the area'), data.areas.map((a) => h('option', { value: a.id, selected: a.id === ui.area }, a.name))),
       area ? h('p', { class: 'meta', 'data-test': 'area-month' }, `This month: hand hygiene ${ofWords(area.handHygiene)}; environment ${ofWords(area.environment)}.`) : null,
       area && area.asks.length ? h('p', { class: 'card notice ipc-ask', 'data-test': 'asked' }, area.asks.map((x) => `${x.auditWord} round asked for (${x.reason}).`).join(' ')) : null,
       savedCard(),
+      keptElsewhere(),
       area && mayRecord && !ui.saved ? [
         h('div', { class: 'ipc-choices ipc-kind', role: 'group', 'aria-label': 'Which audit' }, data.picks.audits.map((x) => h('button', { class: `btn ipc-kind-btn${ui.audit === x.id ? ' is-on' : ''}`, type: 'button',
           'data-audit': x.id, 'aria-pressed': String(ui.audit === x.id), onclick: () => { ui.audit = x.id; change(); } }, x.word))),
