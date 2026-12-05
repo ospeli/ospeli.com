@@ -21,7 +21,7 @@ import {
   STOCK_CATEGORIES, STOCK_ITEMS, LINEN, deriveLinen, linenStockOuts, SHIFT_NOTE, localDate, addDays, MEALS, MEAL_NAME, MEAL_MAX, MEAL_BACK_DAYS, MEALS_NOTE,
   mealProblem, deriveMeals, mealWaste, ruleLinenTwoCounts, ruleMealsReturned, MEAL_USUAL_PCT, MEAL_DAYS,
 } from './logic.js';
-import { validDate, DATE_PATTERN } from '../../core/stock.js';
+import { validDate, DATE_PATTERN, lastSeededId } from '../../core/stock.js';
 
 export const id = 'support';
 export const PREFIX = 'ospeli_support_';
@@ -450,7 +450,7 @@ const CLEAN_PER_HOUR = PORTER_PER_HOUR.map((x) => x / 4);
 const SHIFT_CHANGE = [6, 7, 18, 19]; // local hours around 07:00 and 19:00, when waits run longer
 const CANCEL = ['No longer needed', 'Asked for by mistake', 'Done another way'];
 
-export function seed({ r, startMs, endMs, entities }) {
+export function seed({ r, startMs, endMs, entities, events = [] }) {
   const offset = (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0) * MIN;
   const localHour = (t) => Math.floor((((t + offset) % DAY) + DAY) % DAY / HOUR);
   const atLocal = (t, hour) => { const local = t + offset; return local - (local % DAY) + hour * HOUR + r.int(0, 59) * MIN - offset; };
@@ -459,7 +459,7 @@ export function seed({ r, startMs, endMs, entities }) {
   // after the jobs and audits and leaves them exactly as they were.
   const audits = seedAudits(r, startMs, endMs, has, atLocal);
   const tasks = seedTasks(r, startMs, endMs, entities, localHour);
-  return [...audits, ...tasks, ...seedLinen(r, startMs, endMs, entities, offset), ...seedMeals(r, startMs, endMs, entities, offset, atLocal)];
+  return [...audits, ...tasks, ...seedLinen(r, startMs, endMs, entities, offset, events), ...seedMeals(r, startMs, endMs, entities, offset, atLocal)];
 }
 
 // ---- linen: thirty days of counts against fill-to levels, top-ups from the store, a few nights at zero ----
@@ -471,12 +471,12 @@ export function seed({ r, startMs, endMs, entities }) {
 // once a ward declares it. At the end: on one ward towels were under level on the last two counts
 // (the newest top-up still waiting); on another the top-up raised by the last count but one was
 // never issued and was cancelled after the last count, so the guide has a top-up to offer.
-// Request and stock-out ids start at 100001 so they never meet another module's seeded ids.
+// Request and stock-out ids follow any a module seeded before this one (#145).
 const LINEN_WARDS = ['ward-a1', 'ward-a3', 'ward-b1', 'ward-c1'];
 const LINEN_LEVEL = { 'bed-sheet': 40, pillowcase: 30, blanket: 12, towel: 30, 'patient-gown': 24 }; // fill-to levels, example settings
 const LINEN_USE = { 'bed-sheet': 22, pillowcase: 14, blanket: 3, towel: 18, 'patient-gown': 10 }; // a day, on a ward of average use
 const LINEN_BUSY = [1, 0.9, 1.1, 1.2];
-function seedLinen(r, startMs, endMs, entities, offset) {
+function seedLinen(r, startMs, endMs, entities, offset, events = []) {
   const midnight = (t) => t + offset - ((((t + offset) % DAY) + DAY) % DAY) - offset; // local midnight before t
   const at = (t, hour, minute = 0) => midnight(t) + hour * HOUR + minute * MIN;
   const hourOf = (t) => Math.floor((t - midnight(t)) / HOUR);
@@ -487,7 +487,7 @@ function seedLinen(r, startMs, endMs, entities, offset) {
   const items = STOCK_ITEMS.map((it) => it.id);
   const out = [];
   const emit = (t, type, subject, actorRole, data) => { if (t >= startMs && t <= endMs) out.push({ t: Math.round(t / 1000) * 1000, type, subject, actorRole, data }); };
-  let reqN = 100000; let soN = 100000;
+  let reqN = lastSeededId(events, 'stock.requested', 'req'); let soN = lastSeededId(events, 'stock.stock-out-started', 'so');
   // The store: an opening stock, then the laundry's delivery each morning.
   const total = Object.fromEntries(items.map((i) => [i, wards.reduce((n, w, k) => n + LINEN_USE[i] * (LINEN_BUSY[k] ?? 1), 0)]));
   emit(startMs + 5 * MIN, 'stock.received', S, 'storekeeper', { lines: items.map((i) => ({ itemId: i, qty: Math.ceil(total[i] * 4) })), source: 'Transfer from outside', orderRef: null });
@@ -526,13 +526,13 @@ function seedLinen(r, startMs, endMs, entities, offset) {
       for (const i of items) bal[i] = counted[i];
       emit(t, 'stock.counted', w, r.pick(['cleaner', 'cleaner', 'ward-nurse']), { lines: items.map((i) => ({ itemId: i, qty: counted[i] })) });
       if (zeroAt.has(n) && n === [...zeroAt.keys()][0] && k === 0) {
-        const id = `so-${++soN}`;
+        const id = `so-${String(++soN).padStart(5, '0')}`;
         emit(t + 10 * MIN, 'stock.stock-out-started', id, 'cleaner', { itemId: zeroAt.get(n), placeId: w, cause: 'Used faster than expected' });
         zeroAt.set(n, { id, item: zeroAt.get(n) });
       }
       const ask = open ? [] : items.filter((i) => counted[i] < LINEN_LEVEL[i]).map((i) => ({ itemId: i, qty: LINEN_LEVEL[i] - counted[i] }));
       if (ask.length) {
-        const id = `req-${++reqN}`;
+        const id = `req-${String(++reqN).padStart(5, '0')}`;
         emit(t + 2 * MIN, 'stock.requested', id, 'cleaner', { placeId: w, fromPlaceId: S, lines: ask, raisedBy: 'request' }); // asked for after the count, as on screen
         const start = hourOf(t) < 7 ? at(t, 7) : t; // the store issues in the day
         const held = n === keep.length - 2 && w === gCancel; // scripted: not issued, then cancelled after the next count
