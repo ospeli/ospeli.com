@@ -323,8 +323,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     return h('p', { class: 'walk-saved', 'data-test': 'walk-saved' },
       // The number is the step's place on the saved list, the same number the list and "Next" use (#181 point 3).
       h('span', {}, `Step ${last.listStep || last.n} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : fmtSeconds(last.workSec))),
-      // After the list's last step the one action is Finish (#203): the name can still be changed on the map.
-      w.allDone ? null : h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-change', onclick: () => { ui.sheet = 'pick'; draw(); } }, 'Change'));
+      // Kept after the list's last step (#203): on a repeat walk "Change" says which list step it really was, so the
+      // step that seemed last may not be (walk-repeat.test.mjs). A first walk's "Change" only renames, and goes.
+      h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-change', onclick: () => { ui.sheet = 'pick'; draw(); } }, 'Change'));
   }
   // Repeat walk: the list step that comes next (or is running), above the timer.
   function nextLine(w) {

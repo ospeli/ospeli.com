@@ -2,9 +2,11 @@
 // founder decision (swarm, 4 Dec 2026):
 //   (a) Pause shows only while a clock runs: not on "Ready" (before the first tap) and not after the
 //       visit's last step, when the clock stands at the visit's end. It is back once a clock runs.
-//   (b) After the last step the one action is Finish: no "+ Another step" in the bar and no "Change"
-//       on the saved line (a first walk's names are checked at "Check the names"; any name can still
-//       be changed on the map). Undo stays, and taking the last step back brings both back.
+//   (b) After the last step of a first walk the one action is Finish: no "+ Another step" in the bar and
+//       no "Change" on the saved line (its names are checked at "Check the names"; any name can still be
+//       changed on the map). Undo stays, and taking the last step back brings both back. A repeat walk
+//       keeps its saved line's "Change": it says which list step that was, so the step that seemed last
+//       may not be (walk-repeat.test.mjs, "Change to a list step").
 //   (c) On the Ready screen the role message never covers the hospital's name or the "Synthetic
 //       data" badge (the Rule 1 signal), at 360, 390 and 1280 px.
 // Synthetic walks only; the page's clock is moved by the test.
@@ -63,7 +65,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
   });
 }
 
-test('360x640, repeat walk: after the list\'s last step the saved line has no "Change" and the bar no Pause; Finish is the one action', async () => {
+test('360x640, repeat walk: after the list\'s last step the bar has no Pause; the saved line keeps "Change" beside Finish', async () => {
   const { context, page, errors } = await openPage(env, { width: 360, height: 640, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z' });
   const FIRST = [['Checked in at reception', 'Reception'], ['Seen by a nurse', 'Nurse'], ['Seen by a doctor', 'Doctor']];
   await page.waitForSelector('[data-test="walk-start"]');
@@ -90,8 +92,8 @@ test('360x640, repeat walk: after the list\'s last step the saved line has no "C
   }
   await drawnAs(page, 'Finish walk');
   assert.equal(await count(page, '[data-test="walk-pause"]'), 0, 'no Pause after the last step');
-  assert.equal(await count(page, '[data-test="walk-change"], [data-test="walk-flash-change"]'), 0, 'no "Change" after the last step');
-  assert.deepEqual(await barActions(page), ['Finish walk'], 'the one action in the bar is Finish');
+  assert.equal(await count(page, '[data-test="walk-change"]'), 1, '"Change" stays: the step may not have been the list\'s last');
+  assert.deepEqual(await barActions(page), ['Change', 'Finish walk'], 'Finish and the saved line\'s "Change", nothing else');
   assert.deepEqual(errors, []);
   await context.close();
 });
