@@ -1,0 +1,50 @@
+/* Mental health and long-stay beds. Every rule starts with .mod-longstay. Shell colour tokens only
+   (brand kit v3.1), no colour written here. Phone first for the ward nurse: text 15 px or more,
+   every control at least 44 px tall. Leave past its due-back time has no urgency colour on purpose. */
+.mod-longstay.ls { font-size: 1rem; }
+.mod-longstay .meta, .mod-longstay .chip-btn, .mod-longstay .stat span, .mod-longstay .btn-small { font-size: .9375rem; }
+.mod-longstay .page-head { margin-bottom: 8px; }
+.mod-longstay .ls-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.mod-longstay .ls-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
+  background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
+.mod-longstay .ls-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-longstay .ls-decides { border-left: 4px solid var(--seafoam); padding-left: 10px; margin: 0 0 8px; font-weight: 700; }
+.mod-longstay .ls-counts-line { font-weight: 800; margin: 0 0 10px; overflow-wrap: anywhere; }
+.mod-longstay .section h2, .mod-longstay .card h2 { font-size: 1.2rem; margin: 0 0 6px; }
+.mod-longstay .btn, .mod-longstay .chip-btn { min-height: 44px; }
+.mod-longstay .chip-btn { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--navy); font-weight: 700; font-family: var(--font); cursor: pointer; }
+.mod-longstay .chip-btn.picked { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-longstay .ls-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.mod-longstay .ls-label { font-weight: 800; margin: 8px 0 4px; display: block; }
+.mod-longstay .ls-input { font: inherit; font-size: 1rem; min-height: 44px; width: 100%; max-width: 420px; box-sizing: border-box; padding: 8px 10px; color: var(--ink); background: var(--surface);
+  border: 1.5px solid var(--line-strong); border-radius: var(--radius); }
+.mod-longstay .ls-form { display: grid; gap: 6px; margin-top: 8px; }
+.mod-longstay .ls-rows, .mod-longstay .ls-beds, .mod-longstay .ls-kpis, .mod-longstay .ls-acts-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-longstay .ls-beds { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.mod-longstay .ls-row, .mod-longstay .ls-bed { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+.mod-longstay .ls-row-head, .mod-longstay .ls-bed-head { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-longstay .ls-state { color: var(--ink-soft); font-weight: 700; }
+.mod-longstay .ls-line { margin: 0 0 6px; font-weight: 700; }
+.mod-longstay .ls-leave { margin: 0 0 6px; font-weight: 700; color: var(--sea-ink); }
+.mod-longstay .ls-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mod-longstay .ls-back { background: var(--sea-ink); border-color: var(--sea-ink); color: var(--surface); }
+.mod-longstay .ls-closed { background: var(--sand); }
+.mod-longstay .ls-act { border-top: 1.5px solid var(--line); padding-top: 6px; }
+.mod-longstay .ls-act p { margin: 0 0 4px; }
+.mod-longstay .ls-planned, .mod-longstay .ls-offline { margin: 10px 0; }
+.mod-longstay .ls-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; }
+.mod-longstay .ls-stats .stat { padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
+.mod-longstay .ls-stats .stat span { display: block; }
+.mod-longstay .ls-stats .stat b { font-size: 1.45rem; }
+.mod-longstay .ls-kpis { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-top: 8px; }
+.mod-longstay .ls-kpi { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+.mod-longstay .ls-kpi-name { font-weight: 800; margin: 0; }
+.mod-longstay .ls-kpi-value { font-size: 1.6rem; font-weight: 800; margin: 2px 0; }
+.mod-longstay .ls-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--sea-ink); }
+.mod-longstay .ls-sugg { border-left: 4px solid var(--mango); padding-left: 10px; margin: 8px 0; }
+.mod-longstay .ls-note, .mod-longstay .ls-leave-note { max-width: 760px; }
+@media (max-width: 480px) {
+  .mod-longstay .ls-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mod-longstay .ls-beds { grid-template-columns: 1fr; }
+  .mod-longstay .ls-acts .btn { flex: 1 1 auto; }
+}

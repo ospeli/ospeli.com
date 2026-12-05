@@ -49,6 +49,7 @@ COMMAND_PREFIXES = {
     "A6": ["ospeli_pharmacy_"],
     "A7": ["ospeli_maternity_"],
     "A8": ["ospeli_critcare_"],
+    "A9": ["ospeli_longstay_", "ospeli_actions_"],
 }
 COMMANDS = ROOT / "app" / "api" / "commands.json"
 

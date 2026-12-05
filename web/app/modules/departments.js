@@ -110,7 +110,7 @@ export const deviceCounts = (dept) => (dept?.words?.device || DEVICE_DEFAULT)
 const ROLE_DEPARTMENT = {
   radiographer: 'imaging', 'lab-reception': 'laboratory', 'lab-scientist': 'laboratory', 'diagnostics-manager': 'laboratory', 'unit-clerk': 'wards',
   'clinic-receptionist': 'outpatients', 'clinic-nurse': 'outpatients', 'booking-clerk': 'outpatients', 'outpatient-manager': 'outpatients',
-  'ae-nic': 'emergency', 'pharmacy-technician': 'pharmacy', pharmacist: 'pharmacy', 'pharmacy-manager': 'pharmacy', 'ward-nurse': 'wards', 'bed-manager': 'wards',
+  'ae-nic': 'emergency', 'pharmacy-technician': 'pharmacy', pharmacist: 'pharmacy', 'pharmacy-manager': 'pharmacy', 'ward-nurse': 'wards', 'bed-manager': 'wards', 'mh-nurse': 'wards', 'mh-ward-manager': 'wards', 'discharge-coordinator': 'wards',
 };
 export const departmentForRole = (roleId) => ROLE_DEPARTMENT[roleId] || 'whole-hospital';
 
@@ -124,7 +124,7 @@ export const ROLE_GROUPS = {
   emergency: ['ae-nic'],
   pharmacy: ['pharmacy-technician', 'pharmacist', 'pharmacy-manager'],
   laboratory: ['lab-reception', 'lab-scientist', 'diagnostics-manager'],
-  wards: ['ward-nurse', 'bed-manager', 'unit-clerk'],
+  wards: ['ward-nurse', 'bed-manager', 'unit-clerk', 'mh-nurse', 'mh-ward-manager', 'discharge-coordinator'],
   'whole-hospital': ['ops-manager', 'coo', 'quality-lead', 'patient-liaison', 'receptionist'],
 };
 export const SUPPORT_GROUP = 'Support services';
@@ -150,7 +150,7 @@ export function roleGroups(roleIds, chosen) {
 export const JOURNEY = [
   { id: 'arrive', name: 'Arrive and book', modules: ['clinics', 'feedback'] },
   { id: 'test', name: 'Test and treat', modules: ['diagnostics', 'pharmacy'] },
-  { id: 'stay', name: 'Stay', modules: ['beds', 'maternity', 'critical-care'] },
+  { id: 'stay', name: 'Stay', modules: ['beds', 'maternity', 'critical-care', 'longstay'] },
   { id: 'leave', name: 'Leave and move', modules: ['transfers'], forward: true },
 ];
 export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering'];
@@ -158,4 +158,4 @@ export const SEE_AND_IMPROVE = ['process'];
 // Pages reached from Me, not from the Journey page.
 export const ME_PAGES = ['agents', 'data'];
 // Shorter words on a Journey chip where the module's full name is long.
-export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy' };
+export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy', longstay: 'Long-stay beds' };
