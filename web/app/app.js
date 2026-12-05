@@ -548,6 +548,8 @@ async function boot() {
   // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
   // first visit before the example hospital's events are made; the log comes in right after (see
   // Core.beginHistory). A count that needs the log says it is still counting until then.
+  // Settles once the loader below has done everything, its trail entries included (ospeli/ospeli#303).
+  let historyDone = Promise.resolve();
   if (unfinished || emptyStore) {
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
     main.innerHTML = '<p class="loading" data-setup>Setting up Example General Hospital (synthetic data)…</p>';
@@ -559,11 +561,15 @@ async function boot() {
       await core.setMeta('data-lost', { at: core.now(), lastSeen: marker.lastSeen });
     }
     const end = currentHour();
+    let loaded;
+    historyDone = new Promise((resolve) => { loaded = resolve; });
     core.beginHistory(async () => {
-      const { finishSyntheticHospital } = await import('./core/generator.js');
-      await finishSyntheticHospital(core, { end });
-      if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
-      if (marker) await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
+      try {
+        const { finishSyntheticHospital } = await import('./core/generator.js');
+        await finishSyntheticHospital(core, { end });
+        if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
+        if (marker) await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
+      } finally { loaded(); }
     });
   } else {
     core.beginHistory(() => adapter.getAll('events'), { stored: true });
@@ -577,6 +583,11 @@ async function boot() {
   // Now hands over a promise that settles once the counts it drew before the event log came in are
   // filled in from the whole log; "ready" waits for it (first open on a cheap phone, swarm 4 Dec).
   ctx.setCounted = (p) => { ctx.counted = p; };
+  // The audit trail's own count on Now: on a first visit the example hospital's trail entries are
+  // written after its events are stored, so Now counts the trail again then; "ready" waits for that
+  // too, so a page ready on a first visit shows what a page drawn with the whole log shows (#303).
+  ctx.historyDone = historyDone;
+  ctx.setTrailCounted = (p) => { ctx.trailCounted = p; };
   // The department is a setting of this device. Like a change of role it goes in the audit trail
   // (who works where is not something that happened to a patient, so it is not in the event log).
   ctx.saveDepartment = async (id, from) => {
@@ -663,6 +674,8 @@ async function boot() {
   // On a first visit the example events are still being stored a part at a time; "ready" means
   // they are all stored, so a reload from here on never sets the example hospital up again.
   await core.historyStored();
+  await historyDone;
+  for (let seen; ctx.trailCounted && ctx.trailCounted !== seen;) { seen = ctx.trailCounted; await seen; }
   await keeping;
   document.documentElement.dataset.ready = 'true';
   mark('ready');

@@ -108,3 +108,47 @@ test('export waits for the example events to be stored, so a file never holds pa
   const file = await core.exportData();
   assert.equal(file.events.length, await full.eventCount());
 });
+
+// Ported from perf/first-open (#301), superseded by this design (#303): the cases it checked that the
+// tests above did not.
+test('an opened device in parts: a write while the stored log is read is numbered after it, and a checked append sees all of it', async () => {
+  const full = await inOneGo();
+  const adapter = full.db;
+  const n = await full.eventCount();
+  const core = await Core.open({ adapter, clock });
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  core.beginHistory(async () => { await gate; await adapter.getAll('events'); }, { stored: true });
+  const reading = core.startHistory();
+  const one = await core.appendEvent({ type: 'bed.cleaned', subject: 'ward-a-bed-01', actorRole: 'ward-nurse' });
+  assert.equal(one.seq, n + 1, 'a plain event goes in at once, at the end of the whole log');
+  let seen = null;
+  const checked = core.appendChecked(async (all) => { seen = { n: all.length, last: all.at(-1).seq }; return [{ type: 'bed.cleaned', subject: 'ward-a-bed-02', actorRole: 'ward-nurse' }]; });
+  release();
+  await reading;
+  const [two] = await checked;
+  assert.deepEqual(seen, { n: n + 1, last: one.seq }, 'the check saw every stored event and the one just added');
+  assert.equal(two.seq, one.seq + 1);
+  const log = await core.events();
+  assert.equal(log.length, n + 2);
+  assert.ok(log.every((e, i) => e.seq === i + 1), 'no number skipped or used twice');
+});
+
+test('a loader that fails never fails a read: the log is read as the storage holds it', async () => {
+  const full = await inOneGo();
+  const core = await Core.open({ adapter: full.db, clock });
+  const quiet = console.error; console.error = () => {};
+  try {
+    core.beginHistory(() => Promise.reject(new Error('storage full')), { stored: true });
+    assert.equal(await core.eventCount(), await full.eventCount());
+    assert.equal((await core.events()).length, await full.eventCount());
+    assert.equal(core.historyComplete, true);
+    const fresh = await Core.open({ adapter: new MemoryAdapter(), clock });
+    await startSyntheticHospital(fresh);
+    fresh.beginHistory(() => Promise.reject(new Error('storage full')));
+    assert.deepEqual(await fresh.events(), [], 'a first visit whose events were never made reads an empty log, not a hang');
+    await fresh.historyStored();
+    const ev = await fresh.appendEvent({ type: 'bed.cleaned', subject: 'ward-a-bed-01', actorRole: 'ward-nurse' });
+    assert.equal(ev.seq, 1, 'and a write is not held back');
+  } finally { console.error = quiet; }
+});
