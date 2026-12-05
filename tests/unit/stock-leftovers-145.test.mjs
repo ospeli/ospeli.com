@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital, generateHospital } from '../../web/app/core/generator.js';
+import { generateHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, CommandError } from '../../web/app/core/commands.js';
 import { stockCatalogue, deriveStock, STOCK_OUT_CAUSES } from '../../web/app/core/stock.js';
 import { stockCommands } from '../../web/app/core/stock-commands.js';
@@ -32,7 +33,7 @@ test('a category adds its own stock-out causes: listed with it, accepted for its
   // On the example hospital: linen lists its own causes, and only a linen item may give them.
   let t = Date.parse(END);
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
-  await loadSyntheticHospital(core, { end: END });
+  await loadHospital(core, { end: END });
   const run = (name, input, role) => runCommand(core, name, input, human(role));
   const linen = await run('ospeli_stock_items', { category: 'linen' }, 'ward-nurse');
   assert.ok(linen.picks.stockOutCauses.includes('Laundry did not deliver'), 'the linen screen\'s pick list has linen\'s own causes');
