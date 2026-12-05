@@ -73,16 +73,23 @@ export function slotCommands(packs = []) {
   const SESSION_STATE = { type: 'string', enum: Object.keys(SESSION_STATES) };
   const APPOINTMENT_STATE = { type: 'string', enum: Object.keys(APPOINTMENT_STATES) };
   const EXPECTED = (schema, what) => ({ ...schema, description: `The state the caller last saw. If the ${what} has changed since, the command is refused (conflict). The same step sent twice still answers done.` });
-  const REF = { type: 'object', additionalProperties: false, required: ['module', 'id'], description: 'Optional: the record in another module this booking came from, as { module, id } (ids only, no text).',
-    properties: { module: { type: 'string', pattern: '^[a-z][a-z0-9-]{1,30}$', maxLength: 31, description: 'The module the record belongs to, in lower case, for example "diagnostics".' },
-      id: { ...ID, description: 'The record\'s id in that module. An id only, never a name or free text.' } } };
+  // #130: a module from this build's list and the id of a record already in the log, so no slug
+  // that spells a name or a number is stored in an event or waits in a proposal.
+  const moduleIds = [...new Set(packs.map((p) => p.id).filter((id) => typeof id === 'string' && /^[a-z][a-z0-9-]{1,30}$/.test(id)))];
+  const REF = { type: 'object', additionalProperties: false, required: ['module', 'id'], description: 'Optional: the record in another module this booking came from, as { module, id } (ids only, no text). The record must already exist.',
+    properties: { module: { type: 'string', enum: moduleIds, description: `The module the record belongs to: ${moduleIds.join(', ')}.` },
+      id: { ...ID, description: 'The record\'s id in that module, as Ospeli made it (for example req-00001). An id only, never a name or free text: an id that is not a record already on this site is refused.' } } };
   const NULLABLE = (t) => ({ type: [t, 'null'] });
 
   // ---- reading the record ----
-  async function ctx(core, events) {
+  // refId: a requestRef id to look for. It names a record only when an event of another module
+  // (not a slot or patient code event) has it as its subject.
+  async function ctx(core, events, refId = null) {
     const [evs, ents] = await Promise.all([events ?? core.events({ type: SLOT_EVENT_TYPES }), core.listEntities()]);
     const offsetMinutes = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-    return { core, events: evs, now: core.now(), offsetMinutes, entities: new Map(ents.map((e) => [e.id, e])), d: deriveSlots(evs, { catalogue, offsetMinutes }) };
+    const isRecord = (e) => e.subject === refId && !SLOT_EVENT_TYPES.includes(e.type);
+    const refFound = refId == null ? null : (events ? events.some(isRecord) : (await core.events({ subject: refId })).some(isRecord));
+    return { core, events: evs, now: core.now(), offsetMinutes, refFound, entities: new Map(ents.map((e) => [e.id, e])), d: deriveSlots(evs, { catalogue, offsetMinutes }) };
   }
   const placeName = (c, id) => { const p = id ? c.entities.get(id) : null; return p ? currentWords(p.name) : id ?? null; };
   const ev = (type, subject, role, at, data = null) => ({ type, subject, actorRole: role, at, data });
@@ -305,6 +312,7 @@ export function slotCommands(packs = []) {
       } else if (!type.areas.includes(input.area)) throw invalid(`Pick the area from this list: ${type.areas.join(', ')}. An area is a zone code, never an address.`, { areas: type.areas });
       const offered = s.slotTypes.length ? s.slotTypes : slotTypeIds;
       if (!offered.includes(input.slotType)) throw invalid(`This session offers: ${offered.join(', ')}.`, { slotTypes: offered });
+      if (input.requestRef && !c.refFound) throw new CommandError('not-found', 'requestRef names no record on this site. Send the id Ospeli made for the record (for example req-00001), or leave requestRef out.');
       const state = codeState(c.d, input.code);
       if (!state) throw new CommandError('not-found', 'No patient code with that id is open. Ospeli makes the code when the visit is opened; it is never typed in from another system.');
       // The same booking again (a double tap, a resend after a lost answer): the first one is the answer.
@@ -483,10 +491,10 @@ export function slotCommands(packs = []) {
         const c = await ctx(core);
         return { seenState: input.expectedState ?? c.d.appointments.get(input.appointmentId)?.state ?? c.d.sessions.get(input.sessionId)?.state ?? null };
       },
-      async precheck(core, input, { actor } = {}) { decide(verb, await ctx(core), input, actor?.role); },
+      async precheck(core, input, { actor } = {}) { decide(verb, await ctx(core, null, input.requestRef?.id), input, actor?.role); },
       async run(core, input, { actor }) {
         let res = null;
-        const recs = await core.appendChecked(async (evs) => { res = decide(verb, await ctx(core, evs), input, actor.role); return res.events; });
+        const recs = await core.appendChecked(async (evs) => { res = decide(verb, await ctx(core, evs, input.requestRef?.id), input, actor.role); return res.events; });
         if (res.audit && recs.length) await core.recordAs(actor, ...res.audit);
         return { status: 'done', ...res.out, events: recs.map((r) => r.seq) };
       },
@@ -593,6 +601,9 @@ export function slotCommands(packs = []) {
         limit: LIMIT(50, 500, 'sessions') } },
       output: { type: 'object', required: ['asOf', 'synthetic', 'from', 'to', 'sessions', 'total', 'truncated'], properties: {
         asOf: TIME, synthetic: SYNTHETIC, from: { type: 'string' }, to: { type: 'string' }, total: TOTAL, truncated: TRUNCATED, sessions: { type: 'array', items: SESSION_OUT } } },
+      // #130: sessions are site-wide, as the appointments and the writes: an agent allowed on one
+      // ward does not read the sessions held at every other ward.
+      wardOf: everyWard,
       async run(core, input) {
         const c = await ctx(core);
         const from = input.from ?? localDate(c.now, c.offsetMinutes);

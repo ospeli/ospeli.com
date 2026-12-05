@@ -20712,19 +20712,29 @@
               "module",
               "id"
             ],
-            "description": "Optional: the record in another module this booking came from, as { module, id } (ids only, no text).",
+            "description": "Optional: the record in another module this booking came from, as { module, id } (ids only, no text). The record must already exist.",
             "properties": {
               "module": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9-]{1,30}$",
-                "maxLength": 31,
-                "description": "The module the record belongs to, in lower case, for example \"diagnostics\"."
+                "enum": [
+                  "feedback",
+                  "support",
+                  "stores",
+                  "facilities",
+                  "transfers",
+                  "clinics",
+                  "diagnostics",
+                  "pharmacy",
+                  "maternity",
+                  "critical-care"
+                ],
+                "description": "The module the record belongs to: feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, critical-care."
               },
               "id": {
                 "type": "string",
                 "pattern": "^[a-z0-9][a-z0-9-]*$",
                 "maxLength": 64,
-                "description": "The record's id in that module. An id only, never a name or free text."
+                "description": "The record's id in that module, as Ospeli made it (for example req-00001). An id only, never a name or free text: an id that is not a record already on this site is refused."
               }
             }
           }
