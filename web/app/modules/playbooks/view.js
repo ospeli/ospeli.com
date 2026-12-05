@@ -11,6 +11,10 @@ import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { validMonth, REPORT_KIND } from './logic.js';
 
+const MISTAKE = 'Raised by mistake';
+// A refusal in plain words: a message that names the command's own fields (input.title …) is
+// never shown to a person.
+const plainWords = (msg) => (/\binput\./.test(msg || '') ? 'Check what will be done, who does it (a role) and by when (a date).' : msg);
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
 const TITLE_MAX = 80;
@@ -36,6 +40,8 @@ export async function render(el, ctx) {
   let data = null; let actions = []; let busy = false; let askName = null;
   const mayAct = can(ctx.role, 'ospeli_actions_create');
   const mayGuide = can(ctx.role, 'ospeli_playbooks_guide_set');
+  const mayDrop = can(ctx.role, 'ospeli_actions_status');
+  const missing = () => [!draft.title.trim() ? 'what will be done' : null, !draft.ownerRole ? 'who does it' : null, !draft.dueDate ? 'by when' : null].filter(Boolean);
 
   const load = async () => {
     const input = {};
@@ -49,15 +55,21 @@ export async function render(el, ctx) {
       if (input.departmentId && !pick.departmentId && err.code === 'not-found') { delete input.departmentId; data = await ctx.run('ospeli_playbooks_report', input); } else throw err;
     }
     pick.month = data.month; pick.departmentId = data.department.id;
+    // The address keeps the pick, so a reload (or a link) opens the same report (lane C run 3).
+    const here = `#/playbooks/${data.month}/${data.department.id}`;
+    if (location.hash !== here && /^#\/playbooks(\/|$)/.test(location.hash)) history.replaceState(history.state, '', here);
     const list = await ctx.run('ospeli_actions_list', { sourceKind: REPORT_KIND, sourceId: data.reportId, placeId: data.department.id, status: 'all', limit: 20 });
     actions = list.actions;
     draw();
     await props.load();
   };
 
-  const save = async (notAName = false) => {
-    if (busy) { ctx.toast('Not saved: the last tap is still saving. Tap again in a moment.'); return; }
+  // A second tap while saving, or just after (the form is empty again), does nothing: one tap, one
+  // action, and the only word is "Action saved." (Critic, lane C run 3, blocker 2).
+  const save = async (notAName = false, btn = null) => {
+    if (busy || missing().length) return;
     busy = true;
+    if (btn) btn.disabled = true;
     try {
       await ctx.run('ospeli_actions_create', { title: draft.title.trim(), ownerRole: draft.ownerRole, dueDate: draft.dueDate, source: { kind: REPORT_KIND, id: data.reportId },
         placeId: data.department.id, ...(notAName ? { notAName: true } : {}) });
@@ -65,8 +77,18 @@ export async function render(el, ctx) {
       ctx.toast('Action saved.');
     } catch (err) {
       if (err.detail?.confirm === 'notAName') askName = err.detail.looksLike || '';
-      else ctx.toast(err.code === 'conflict' ? err.message : `Not saved. ${err.message}`);
-    } finally { busy = false; await load(); }
+      else ctx.toast(err.code === 'conflict' ? err.message : `Not saved. ${plainWords(err.message)}`);
+    } finally { try { await load(); } finally { busy = false; } }
+  };
+  // Take back an action saved by mistake: the shared action object drops it with the reason "Raised
+  // by mistake". Nothing is erased; the log keeps both entries, and paper leaves it out.
+  const takeBack = async (a, btn) => {
+    if (busy) return;
+    busy = true; btn.disabled = true;
+    try {
+      await ctx.run('ospeli_actions_status', { actionId: a.id, status: 'dropped', reason: MISTAKE, expectedState: a.status });
+      ctx.toast('Taken back. It stays in the log as raised by mistake.');
+    } catch (err) { ctx.toast(`Not taken back. ${plainWords(err.message)}`); } finally { try { await load(); } finally { busy = false; } }
   };
   const setGuide = async (on) => {
     try { await ctx.run('ospeli_playbooks_guide_set', { on }); ctx.toast(on ? 'The guide is on.' : 'The guide is off.'); } catch (err) { ctx.toast(err.message); }
@@ -91,37 +113,45 @@ export async function render(el, ctx) {
     const p = data.period;
     const figs = data.figures.map((f) => {
       const wait = f.id === 'longest-wait' ? data.longestWait.now : null;
-      const value = f.value == null ? 'None recorded' : `${wait?.atLeast ? 'at least ' : ''}${f.value}`;
+      const value = f.value == null ? (/^Not counted/.test(f.change) ? 'Not counted' : 'None recorded') : `${wait?.atLeast ? 'at least ' : ''}${f.value}`;
       return h('div', { class: 'pb-fig', 'data-test': `fig-${f.id}` },
         h('h3', {}, f.name),
         h('p', { class: 'pb-value' }, h('b', {}, value), f.value == null ? null : ` ${f.unit === 'minutes' ? 'min' : f.unit}`),
         wait ? h('p', { class: 'pb-where', 'data-test': 'where' }, `Where: ${wait.where}`) : null,
         h('p', { class: 'pb-change' }, `${f.change}${f.id === 'longest-wait' && data.longestWait.before ? ` (${data.longestWait.before.where})` : ''}`));
     });
+    // An action taken back stays listed on the screen as dropped (the log keeps it) and is left off paper.
+    const live = actions.filter((a) => a.status !== 'dropped');
     const actionRows = actions.length
-      ? h('ul', { class: 'pb-actions', 'data-test': 'actions' }, actions.map((a) => h('li', { 'data-test': 'action' },
-        h('b', {}, a.title), h('span', {}, ` · Who: ${a.ownerRoleName || a.ownerRole} · By: ${a.dueDate || 'no date'} · ${a.statusName}${a.overdue ? ' (overdue)' : ''}`))))
-      : h('p', { class: 'pb-none', 'data-test': 'no-action' }, 'No action recorded for this month yet.');
+      ? [h('ul', { class: 'pb-actions', 'data-test': 'actions' }, actions.map((a) => h('li', { 'data-test': 'action', class: a.status === 'dropped' ? 'pb-dropped' : null },
+        h('b', {}, a.title), h('span', {}, ` · Who: ${a.ownerRoleName || a.ownerRole} · By: ${a.dueDate || 'no date'} · ${a.statusName}${a.overdue ? ' (overdue)' : ''}`)))),
+      live.length ? null : h('p', { class: 'pb-none pb-print-only', 'data-test': 'no-live-action' }, 'No action agreed for this month.')]
+      : [h('p', { class: 'pb-none', 'data-test': 'no-action' }, 'No action recorded for this month yet.')];
+    const c = data.completeness.now;
+    const rest = h('p', { class: 'pb-rest' }, `Rests on: ${c.patientsCalled} patients called with a wait, ${c.walks} process walk${c.walks === 1 ? '' : 's'}${c.walksLeftOut ? ` (${c.walksLeftOut} left out: clock set back)` : ''}, ${c.feedback} feedback item${c.feedback === 1 ? '' : 's'}.`);
+    // Few records: said on the sheet itself and on paper, never only inside the closed section (panel B3).
+    const care = data.care?.flag ? h('p', { class: 'pb-care', 'data-test': 'care' }, h('b', {}, data.care.text.split('. ')[0] + '.'), ` ${data.care.text.split('. ').slice(1).join('. ')} ${data.care.basis}`) : null;
     const defs = h('details', { class: 'pb-defs', 'data-test': 'definitions', open: defsOpen, ontoggle: (e) => { defsOpen = e.currentTarget.open; } },
       h('summary', {}, 'How each figure is worked out'),
-      h('dl', {}, data.figures.flatMap((f) => [h('dt', {}, f.name), h('dd', {}, `${f.definition} Leaves out: ${f.leavesOut} Source: ${f.source}.`)])),
-      h('p', { class: 'pb-rest' }, `Rests on: ${data.completeness.now.patientsCalled} patients called with a wait, ${data.completeness.now.walks} process walk${data.completeness.now.walks === 1 ? '' : 's'}${data.completeness.now.walksLeftOut ? ` (${data.completeness.now.walksLeftOut} left out: clock set back)` : ''}, ${data.completeness.now.feedback} feedback item${data.completeness.now.feedback === 1 ? '' : 's'}.`));
+      h('dl', {}, data.figures.flatMap((f) => [h('dt', {}, f.name), h('dd', {}, `${f.definition} Leaves out: ${f.leavesOut} Source: ${f.source}.`)])));
     setKids(sheet,
       h('h2', { id: 'pb-title' }, `${data.department.name}: ${p.label}`),
       h('p', { class: 'pb-meta' }, `Compared with ${p.previous.label}. Worked out from the site's own records.${data.synthetic ? ' Example data, not a real site.' : ''}`),
+      care,
       h('div', { class: 'pb-figs' }, figs),
+      rest,
       h('h3', { class: 'pb-h' }, 'Action agreed'),
-      actionRows,
+      ...actionRows,
       defs,
       h('p', { class: 'pb-notfor', 'data-test': 'not-for' }, data.notFor));
   }
   function drawWork() {
     const kids = [];
     if (mayAct) {
-      const missing = [!draft.title.trim() ? 'what will be done' : null, !draft.ownerRole ? 'who does it' : null, !draft.dueDate ? 'by when' : null].filter(Boolean);
-      const btn = h('button', { type: 'button', class: 'btn pb-save', 'data-cmd': 'ospeli_actions_create', 'data-test': 'save-action', disabled: missing.length > 0 || null,
-        onclick: () => save(false) }, missing.length ? `Add ${missing.join(', ')}` : 'Save the action');
-      const sync = () => { const m = [!draft.title.trim() ? 'what will be done' : null, !draft.ownerRole ? 'who does it' : null, !draft.dueDate ? 'by when' : null].filter(Boolean); btn.disabled = m.length > 0; btn.textContent = m.length ? `Add ${m.join(', ')}` : 'Save the action'; };
+      const m0 = missing();
+      const btn = h('button', { type: 'button', class: 'btn pb-save', 'data-cmd': 'ospeli_actions_create', 'data-test': 'save-action', disabled: m0.length > 0 || busy || null,
+        onclick: (e) => save(false, e.currentTarget) }, m0.length ? `Add ${m0.join(', ')}` : 'Save the action');
+      const sync = () => { const m = missing(); btn.disabled = m.length > 0 || busy; btn.textContent = m.length ? `Add ${m.join(', ')}` : 'Save the action'; };
       const title = h('input', { id: 'pb-what', type: 'text', maxlength: String(TITLE_MAX), value: draft.title, autocomplete: 'off', 'data-test': 'action-what',
         oninput: (e) => { draft.title = e.target.value; askName = null; sync(); } });
       const owner = h('select', { id: 'pb-who', 'data-test': 'action-who', onchange: (e) => { draft.ownerRole = e.target.value; sync(); } },
@@ -135,9 +165,20 @@ export async function render(el, ctx) {
         h('div', { class: 'pb-field' }, h('label', { for: 'pb-when' }, 'By when'), due),
         askName != null ? h('div', { class: 'notice pb-ask', role: 'alert', 'data-test': 'ask-name' },
           h('p', {}, `Is "${askName}" a person's name? An action says what is to be done, never who.`),
-          h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_actions_create', onclick: () => save(true) }, 'It is not a name: save'),
+          h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_actions_create', onclick: (e) => save(true, e.currentTarget) }, 'It is not a name: save'),
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { askName = null; title.focus(); drawWork(); } }, 'Change the words')) : null,
         btn));
+      // Saved by mistake (the wrong role, the wrong date): taken back here, in one tap.
+      const open = actions.filter((a) => a.status === 'open' || a.status === 'in-progress');
+      if (open.length && mayDrop) {
+        kids.push(h('div', { class: 'card pb-back', 'data-test': 'take-back-card' },
+          h('h2', {}, 'Saved by mistake?'),
+          h('p', { class: 'pb-help' }, 'Take an action back and agree it again. It stays in the log as raised by mistake, and is left off the printed page.'),
+          h('ul', { class: 'pb-back-list' }, open.map((a) => h('li', {},
+            h('span', {}, `${a.title} · ${a.ownerRoleName || a.ownerRole} · By ${a.dueDate || 'no date'}`),
+            h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_actions_status', 'data-test': 'take-back', 'aria-label': `Take back: ${a.title}`,
+              onclick: (e) => takeBack(a, e.currentTarget) }, 'Take back'))))));
+      }
     } else {
       kids.push(h('p', { class: 'card notice pb-who-can', 'data-test': 'who-can' }, `Only these roles record the report's action: ${roleNames('ospeli_actions_create')}.`));
     }

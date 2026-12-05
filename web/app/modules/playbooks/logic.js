@@ -9,7 +9,8 @@
 //   - patient feedback (feedback.logged events): how many were received for the department.
 // The month is the site's own calendar month. Before/after compares the month with the month before;
 // while the month is still running, with the same days of the month before, so a part month is never
-// set against a whole one.
+// set against a whole one. A period the log does not cover (the site's records start later) is never
+// read as zero: its figures are null and the report says there is no fair comparison.
 //
 // Operations only. Counts of patients and minutes of waiting at a department, never a person: no
 // figure names, times or ranks a member of staff. No clinical content of any kind.
@@ -49,10 +50,25 @@ export const monthsOffered = (now, offsetMinutes = 0, count = 12) => Array.from(
 // The site's date, for "up to" words.
 const siteDay = (iso, offsetMinutes) => { const d = new Date(Date.parse(iso) + offsetMinutes * MIN); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 
+// When the site's records start: the first clinic record (session or appointment), feedback record or
+// process walk, whichever is earliest. null: none yet. Read from when each was recorded, so feedback
+// received before the records start but logged later does not move it.
+export const SOURCE_TYPE = (t) => typeof t === 'string' && (t.startsWith('session.') || t.startsWith('appointment.') || t === FEEDBACK_LOGGED);
+export function recordsFrom(events, maps = []) {
+  let first = null;
+  const see = (iso) => { if (iso && Number.isFinite(Date.parse(iso)) && (first == null || Date.parse(iso) < Date.parse(first))) first = new Date(Date.parse(iso)).toISOString(); };
+  for (const e of events) if (SOURCE_TYPE(e.type)) see(e.at);
+  for (const map of maps || []) if (map?.walk) for (const rec of walkRecords(map)) see(rec.startedAt || rec.finishedAt);
+  return first;
+}
+const siteDate = (iso, offsetMinutes) => new Date(Date.parse(iso) + offsetMinutes * MIN).toISOString().slice(0, 10);
+
 // The two periods compared. A month that has ended: the whole month against the whole month
 // before. The month still running: the month so far against the same length of time from the
-// start of the month before (never past its end).
-export function periods(month, { now, offsetMinutes = 0 }) {
+// start of the month before (never past its end). `records`: when the site's records start
+// (recordsFrom). A period is covered when the records start on or before its first day; a period
+// that starts before the records do is not compared, and one that ends before they start has no figures.
+export function periods(month, { now, offsetMinutes = 0, records = undefined }) {
   const cur = monthBounds(month, offsetMinutes);
   if (Date.parse(cur.since) > Date.parse(now)) return null;  // the month has not started
   const partial = Date.parse(now) < Date.parse(cur.until);
@@ -61,10 +77,18 @@ export function periods(month, { now, offsetMinutes = 0 }) {
   const prev = monthBounds(prevMonth, offsetMinutes);
   const prevUntil = partial ? new Date(Math.min(Date.parse(prev.until), Date.parse(prev.since) + (Date.parse(until) - Date.parse(cur.since)))).toISOString() : prev.until;
   const lastDay = (u) => siteDay(new Date(Date.parse(u) - 1).toISOString(), offsetMinutes);
+  // Coverage. Without `records` (a caller that does not know), every period is taken as covered.
+  const known = records !== undefined;
+  const fromDay = records ? siteDay(records, offsetMinutes) : null;
+  const covers = (since) => !known || (records != null && siteDate(records, offsetMinutes) <= siteDate(since, offsetMinutes));
+  const none = known && (records == null || Date.parse(records) >= Date.parse(until));
+  const base = partial ? `${monthName(month)}, 1 to ${lastDay(until)} (month so far)` : monthName(month);
+  const label = !none && covers(cur.since) ? base
+    : none ? `${base} (no records${fromDay ? `: they start on ${fromDay}` : ''})` : `${base} (records from ${fromDay})`;
   return {
     month, monthName: monthName(month), partial, since: cur.since, until,
-    label: partial ? `${monthName(month)}, 1 to ${lastDay(until)} (month so far)` : monthName(month),
-    previous: { month: prevMonth, monthName: monthName(prevMonth), since: prev.since, until: prevUntil, sameDays: partial,
+    label, covered: covers(cur.since), none, recordsFrom: known ? records : null, recordsFromDay: fromDay,
+    previous: { month: prevMonth, monthName: monthName(prevMonth), since: prev.since, until: prevUntil, sameDays: partial, covered: covers(prev.since),
       label: partial ? `${monthName(prevMonth)}, 1 to ${lastDay(prevUntil)} (the same days)` : monthName(prevMonth) },
   };
 }
@@ -148,28 +172,32 @@ export const KPIS = [
     definition: 'The single longest wait at the department in the period, in whole minutes, and where it was. Two kinds of wait are compared: in a clinic, between "Arrived" and "Called in" for patients called in the period; on a process walk finished in the period, the wait before a step, picked the way the walk\'s own result picks it. The longer of the two is shown. A wait part of which was not seen on a walk is named "at least" that long.',
     counts: 'One wait: the longest. A tie goes to the earlier one.',
     outOf: 'None (a single value).',
-    leavesOut: `Patients still waiting or who left before being called (they have no call time), patients closed as "Seen, no times", walk waits marked planned or needed, walk waits under ${MIN_LONGEST_WAIT_SEC} seconds, and walks whose device clock was set back (their number is shown). Walks in wards, the whole hospital or pharmacy have no department place here.`,
-    source: 'local definition (shared helpers deriveSlots, core/slots.js, and longestWaits, core/walk.js)' },
+    leavesOut: `Patients still waiting or who left before being called (they have no call time: see "Left before being seen"), patients closed as "Seen, no times", walk waits marked planned or needed, walk waits under ${MIN_LONGEST_WAIT_SEC} seconds, and walks whose device clock was set back (their number is shown). Walks in wards, the whole hospital or pharmacy have no department place here.`,
+    source: 'local definition (from clinic check-in and call times, and from process walks)' },
   { id: 'patients-seen', name: 'Patients seen', unit: 'patients',
     definition: 'Clinic appointments at the department marked seen ("Seen" tapped, or closed as "Seen, no times") whose visit was closed in the period. An operational count of visits, not of people: a patient seen twice counts twice.',
     counts: 'Appointments of sessions held at the department, finished in the period.',
     outOf: 'None (a count).',
-    leavesOut: 'Missed appointments, cancelled appointments, patients still in the clinic, and anyone seen outside a booked session (walk-in departments with no sessions show 0 and say so).',
-    source: 'local definition (shared slot object, core/slots.js)' },
+    leavesOut: 'Missed appointments, cancelled appointments, patients still in the clinic, and anyone seen outside a booked session. A department with no booked clinic sessions is not counted here, and the report says so.',
+    source: 'local definition (from the clinic\'s booked sessions and the times patients are marked in and out)' },
   { id: 'left-unseen', name: 'Left before being seen', unit: 'patients',
     definition: 'Clinic appointments at the department where the patient arrived and then left before being seen ("Left before being seen"), closed in the period. An operational count, never a reason or a judgement.',
     counts: 'Appointments marked arrived and then cancelled by the patient as "Left before being seen", in the period.',
     outOf: 'None (a count). Shown beside patients seen.',
     leavesOut: 'Patients who never arrived (missed appointments) and appointments cancelled before arrival.',
-    source: 'local definition (shared helper leftBeforeSeen, core/slots.js, counted per department)' },
+    source: 'local definition (from the clinic\'s check-in and close times, counted by the day the visit was closed)' },
   { id: 'feedback-received', name: 'Feedback received', unit: 'items',
     definition: 'Complaints, concerns, compliments and feedback cards logged for the department, by the date they were received, in the period. A count of items only: no words from them are shown here.',
     counts: 'Feedback records whose service is the department, received in the period.',
     outOf: 'None (a count).',
     leavesOut: 'Feedback logged for another department or a ward.',
-    source: 'local definition (patient feedback records, module E4)' },
+    source: 'local definition (from the patient feedback records)' },
 ];
 export const kpiById = (id) => KPIS.find((k) => k.id === id) || null;
+
+// A department with booked clinic sessions (at any time): only then are patients seen and left counted.
+export const hasSessions = (slots, placeId) => [...slots.sessions.values()].some((s) => s.placeId === placeId);
+const CLINIC_COUNTS = ['patients-seen', 'left-unseen'];
 
 // The figures for one department in one period.
 export function figuresFor({ slots, maps, events, placeId, since, until }) {
@@ -186,17 +214,42 @@ export function figuresFor({ slots, maps, events, placeId, since, until }) {
 }
 
 // The whole report: this period and the one before, from the event log and the walks' maps.
+// A period with no records: every figure is null (never 0), so nothing is read as a count.
+function blank(f) {
+  return { ...f, values: Object.fromEntries(Object.keys(f.values).map((k) => [k, null])), longest: null, clinicLongest: null, walkLongest: null,
+    feedback: Object.fromEntries(Object.keys(f.feedback).map((k) => [k, null])), covered: false };
+}
 export function buildReport(events, maps, { placeId, month, now, offsetMinutes = 0 }) {
-  const p = periods(month, { now, offsetMinutes });
+  const p = periods(month, { now, offsetMinutes, records: recordsFrom(events, maps) });
   if (!p) return null;
   const slots = deriveSlots(events, { offsetMinutes });
-  const cur = figuresFor({ slots, maps, events, placeId, since: p.since, until: p.until });
-  const before = figuresFor({ slots, maps, events, placeId, since: p.previous.since, until: p.previous.until });
-  return { period: p, reportId: reportId(month), now: cur, before };
+  let cur = { ...figuresFor({ slots, maps, events, placeId, since: p.since, until: p.until }), covered: p.covered };
+  let before = { ...figuresFor({ slots, maps, events, placeId, since: p.previous.since, until: p.previous.until }), covered: p.previous.covered };
+  if (p.none) cur = blank(cur);
+  if (!p.previous.covered) before = blank(before);
+  const sessions = hasSessions(slots, placeId);
+  if (!sessions) for (const f of [cur, before]) for (const k of CLINIC_COUNTS) f.values[k] = null;
+  return { period: p, reportId: reportId(month), now: cur, before, hasSessions: sessions, care: careFlag(cur.completeness) };
 }
 
-// "up 3 from 2", "down 5 from 20", "the same as", "no figure to compare".
-export function changeWords(now, before, unit = '') {
+// When a report rests on few waits, it says so on the sheet. Example setting, not a standard.
+export const CARE_MIN_WAITS = 20;
+export function careFlag({ patientsCalled = 0, walks = 0 } = {}, setting = CARE_MIN_WAITS) {
+  const waits = (patientsCalled || 0) + (walks || 0);
+  const flag = waits < setting;
+  return {
+    flag, setting, waits,
+    text: flag ? `Few records this month: read with care. The longest wait rests on ${waits} wait${waits === 1 ? '' : 's'} (fewer than ${setting}).` : null,
+    basis: `Example setting, not a standard: fewer than ${setting} waits measured (patients called in, and process walks).`,
+  };
+}
+
+// "up 3 from 2", "down 5 from 20", "the same as", "no figure to compare". noRecordsBefore: the day
+// the site's records start, when the period before starts earlier (no fair comparison); notCounted:
+// a clinic count at a department with no booked clinic sessions.
+export function changeWords(now, before, unit = '', { noRecordsBefore = null, notCounted = false } = {}) {
+  if (notCounted) return 'Not counted here: no booked clinic sessions';
+  if (noRecordsBefore) return `No records before ${noRecordsBefore}: no fair comparison`;
   if (now == null && before == null) return 'No figure either time';
   if (now == null) return `No figure this time (${before}${unit ? ` ${unit}` : ''} before)`;
   if (before == null) return 'No figure before to compare';
@@ -237,6 +290,6 @@ export function guideSuggestions(report, { on = true } = {}) {
     out.push({ rule: 'longest-wait', text: text.slice(0, 80), why: `The longest wait this period was ${waitText(x)}.`, basis: GUIDE_RULES[0].basis });
   }
   const a = report.now.values['left-unseen']; const b = report.before.values['left-unseen'];
-  if (a > b) out.push({ rule: 'left-unseen-up', text: 'Look at the waits on the days patients left before being seen', why: `${a} left before being seen, ${b} in the period before.`, basis: GUIDE_RULES[1].basis });
+  if (a != null && b != null && a > b) out.push({ rule: 'left-unseen-up', text: 'Look at the waits on the days patients left before being seen', why: `${a} left before being seen, ${b} in the period before.`, basis: GUIDE_RULES[1].basis });
   return out;
 }
