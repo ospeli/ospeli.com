@@ -206,6 +206,12 @@ export function codeCommands(packs = []) {
       output: WRITE_OUT,
       ...(target ? { target } : {}),
       wardOf: everyWard,
+      // Where an agent's proposal belongs (#194): the place named in the input or the place the code
+      // is held at, not a ward picked by the every-ward gate. Read when the proposal is queued.
+      async placeOf(core, input) {
+        const c = await ctx(core);
+        return input.placeId ?? c.d.codes.get(input.code)?.placeId ?? null;
+      },
       async snapshot(core, input) {
         const c = await ctx(core);
         return { seenStage: input.expectedStage ?? c.d.codes.get(input.code)?.stage ?? null };

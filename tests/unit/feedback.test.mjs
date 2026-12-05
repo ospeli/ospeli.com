@@ -310,7 +310,7 @@ test('after logging, only the liaison officer or the quality lead pass a record 
   await run(core, UPD, { recordId: id, step: 'clinical-return' }, 'patient-liaison');
   const g = await run(core, GET, { recordId: id }, 'patient-liaison');
   assert.equal(g.record.clinical, false);
-  assert.deepEqual(g.timeline.map((x) => x.stepName).slice(-2), ['Passed to clinical review', 'Returned from clinical review']);
+  assert.deepEqual(g.timeline.map((x) => x.stepName).slice(-2), ["Marked as passed to clinical review (your site's own route)", 'Returned from clinical review']);
   const evs = (await feedbackEvents(core)).filter((e) => e.subject === id && e.type.startsWith('feedback.clinical'));
   assert.deepEqual(evs.map((e) => [e.type, e.data]), [['feedback.clinical-review', null], ['feedback.clinical-review-returned', null]], 'nothing about the care is recorded');
   // Owner text names the role and the service.
