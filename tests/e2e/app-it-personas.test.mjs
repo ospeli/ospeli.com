@@ -643,3 +643,173 @@ for (const width of WIDTHS) {
     await context.close();
   });
 }
+
+// ---------------------------------------------------------------- run 7: the way back the module now claims (#299 run 6)
+// Lane B run 6 says: "Fixed" waits 6 s with "Undo: not fixed"; a fix still waiting is kept on the device, so a
+// reload or leaving the page saves it and never loses it; a report sent by mistake can be taken back from the
+// person's own open rows; a check whose follow-up is open or done cannot be taken back; the "cannot work"
+// tile counts the "Cannot work at all" pick. Each claim is checked here against the stored log, with the
+// queue tiles recounted from the log after every reload.
+const tiles = (page) => page.evaluate(() => [...document.querySelectorAll('.it-stats .stat')].map((s) => [s.querySelector('span').textContent, s.querySelector('b').textContent]));
+async function tilesEqualRecount(page, why) {
+  const q = recount(await storedLog(page)).queue;
+  const want = [['open', String(q.open)], ['waiting', String(q.waiting)], ['cannot work', String(q.cannotWork)]];
+  const got = (await tiles(page)).filter(([k]) => k !== 'longest wait');
+  assert.deepEqual(got, want, `${why}: the queue tiles equal a recount from the stored log`);
+}
+
+for (const width of WIDTHS) {
+  test(`at ${width} px the desk taps "Fixed" on the wrong report and taps "Undo: not fixed": after the Undo time nothing is saved, the row is back, and it is still open after a reload with no network`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height: 800, touch: true, clock: CLOCK, path: '#/it' });
+    await offlineCopyReady(page);
+    const r = (await must(page, 'ospeli_tasks_request', { kind: 'it-network', locationId: 'ward-a1', detail: URGENT, priority: 'urgent' }, 'ward-nurse')).taskId;
+    await must(page, 'ospeli_tasks_start', { taskId: r }, 'it-desk');
+    await context.setOffline(true);
+    await asRole(page, 'it-desk', 'queue');
+    await ready(page, 'queue');
+    await page.waitForFunction((t) => document.querySelector(`[data-task="${t}"] [data-cmd="ospeli_tasks_complete"]`)?.disabled === false, r, { timeout: UI });
+    const r0 = recount(await storedLog(page));
+    await page.locator(`[data-task="${r}"] [data-cmd="ospeli_tasks_complete"]`).tap();
+    await page.waitForFunction((t) => !document.querySelector(`[data-task="${t}"]`), r, { timeout: UI });
+    const undo = page.locator('[data-test="undo-fixed"]');
+    assert.ok(await undo.isVisible(), 'the Undo is in view at once');
+    assert.ok((await undo.boundingBox()).height >= 44, 'the Undo is a full-size target');
+    assert.deepEqual(await phoneProblems(page), [], 'the Undo bar keeps the phone rules');
+    await undo.tap();
+    await page.waitForSelector(`[data-task="${r}"]`, { timeout: UI });
+    await page.clock.runFor(8000); // well past the Undo time
+    await page.waitForTimeout(300);
+    assert.equal((await typed(page, ['task.completed'])).filter((e) => e.subject === r).length, 0, 'nothing is saved after the Undo');
+    await reloadOffline(page);
+    await ready(page, 'queue');
+    await page.waitForSelector(`[data-task="${r}"] [data-cmd="ospeli_tasks_complete"]`, { timeout: UI });
+    assert.equal((await typed(page, ['task.completed'])).filter((e) => e.subject === r).length, 0, 'and nothing after a reload with no network');
+    const r1 = recount(await storedLog(page));
+    assert.equal(r1.kpis['it-hours-to-fix'].n, r0.kpis['it-hours-to-fix'].n, 'no fix counted');
+    await tilesEqualRecount(page, 'after Undo and a reload with no network');
+    assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
+    assert.deepEqual(errors.filter((e) => !netNoise(e)), []);
+    await context.close();
+  });
+
+  test(`at ${width} px "Fixed" with no Undo is saved once when the Undo time is up, and a fix still waiting when the page reloads with no network is saved once on reopen; the tiles equal a recount from the log`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height: 800, touch: true, clock: CLOCK, path: '#/it' });
+    await offlineCopyReady(page);
+    const a = (await must(page, 'ospeli_tasks_request', { kind: 'it-printer', locationId: 'ward-a1', detail: URGENT, priority: 'urgent' }, 'ward-nurse')).taskId;
+    const b = (await must(page, 'ospeli_tasks_request', { kind: 'it-device', locationId: 'ward-a2', detail: 'Can work, but slowly' }, 'ward-nurse')).taskId;
+    await must(page, 'ospeli_tasks_start', { taskId: a }, 'it-desk');
+    await must(page, 'ospeli_tasks_start', { taskId: b }, 'it-desk');
+    await context.setOffline(true);
+    await asRole(page, 'it-desk', 'queue');
+    await ready(page, 'queue');
+    const r0 = recount(await storedLog(page));
+    const done = async (t) => (await typed(page, ['task.completed'])).filter((e) => e.subject === t);
+    // a: Fixed, then the Undo time runs out.
+    await page.waitForFunction((t) => document.querySelector(`[data-task="${t}"] [data-cmd="ospeli_tasks_complete"]`)?.disabled === false, a, { timeout: UI });
+    await page.locator(`[data-task="${a}"] [data-cmd="ospeli_tasks_complete"]`).tap();
+    await page.waitForSelector('[data-test="undo-bar"]', { timeout: UI });
+    assert.equal((await done(a)).length, 0, 'not saved while the Undo shows');
+    await page.clock.runFor(7000);
+    await waitUntil(page, async (t) => (await window.ospeli.core.events({ type: ['task.completed'] })).some((e) => e.subject === t), a, { timeout: UI });
+    await page.waitForFunction(() => !document.querySelector('[data-test="undo-bar"]'), null, { timeout: UI });
+    assert.equal((await done(a)).length, 1, 'saved once when the Undo time is up');
+    assert.equal((await done(a))[0].actorRole, 'it-desk');
+    await tilesEqualRecount(page, 'after the Undo time');
+    // b: Fixed, then the page reloads with no network before the Undo time is up.
+    await page.waitForFunction((t) => document.querySelector(`[data-task="${t}"] [data-cmd="ospeli_tasks_complete"]`)?.disabled === false, b, { timeout: UI });
+    await page.locator(`[data-task="${b}"] [data-cmd="ospeli_tasks_complete"]`).tap();
+    await page.waitForSelector('[data-test="undo-bar"]', { timeout: UI });
+    await reloadOffline(page);
+    await ready(page, 'queue').catch(() => ready(page, 'empty'));
+    await waitUntil(page, async (t) => (await window.ospeli.core.events({ type: ['task.completed'] })).some((e) => e.subject === t), b, { timeout: UI });
+    await page.waitForFunction((t) => !document.querySelector(`[data-task="${t}"]`), b, { timeout: UI });
+    await page.clock.runFor(7000);
+    await page.waitForTimeout(300);
+    assert.equal((await done(b)).length, 1, 'the fix left waiting is saved once on reopen, never lost and never twice');
+    assert.equal(await page.locator('[data-test="undo-bar"]').count(), 0, 'no Undo left over from before the reload');
+    const r1 = recount(await storedLog(page));
+    assert.equal(r1.kpis['it-hours-to-fix'].n - r0.kpis['it-hours-to-fix'].n, 2, 'both fixes counted, once each');
+    assert.equal(r1.queue.open, r0.queue.open - 2);
+    await tilesEqualRecount(page, 'after a reload with no network');
+    assert.equal((await run(page, 'ospeli_it_desk', { format: 'short' }, 'it-lead')).queue.cannotWork, r1.queue.cannotWork, 'the module\'s read agrees');
+    assert.deepEqual(errors.filter((e) => !netNoise(e)), []);
+    await context.close();
+  });
+}
+
+test('at 390 px a member of staff takes back a report sent by mistake from their own open rows after a reload, and the desk\'s tiles drop by one, recounted from the log', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/it' });
+  await asRole(page, 'ward-nurse', 'report');
+  await ready(page, 'step-what');
+  await page.locator('[data-what="it-network"]').tap();
+  await page.locator('#it-where').selectOption('ward-a1');
+  await page.waitForSelector('[data-test="where-now"]');
+  await page.locator('[data-urgency="1"]').tap();
+  await ready(page, 'saved');
+  const req = (await typed(page, ['task.requested'])).at(-1);
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  await asRole(page, 'ward-nurse', 'report');
+  await ready(page, 'open-here');
+  await asRole(page, 'it-desk', 'queue');
+  await ready(page, 'queue');
+  await tilesEqualRecount(page, 'with the report waiting');
+  const q0 = recount(await storedLog(page)).queue;
+  await asRole(page, 'ward-nurse', 'report');
+  const back = page.locator('[data-test="open-here"] [data-test="take-back"]').first();
+  await back.waitFor({ timeout: UI });
+  assert.ok((await back.boundingBox()).height >= 44, 'the take-back button is a full-size target');
+  const before = await typed(page, ['task.cancelled']);
+  await back.tap();
+  const got = await newEvents(page, ['task.cancelled'], before);
+  assert.equal(got.length, 1, 'one report taken back');
+  assert.equal(got[0].subject, req.subject);
+  assert.equal(got[0].actorRole, 'ward-nurse');
+  assert.equal(got[0].data.reason, 'Asked for by mistake');
+  await asRole(page, 'it-desk', 'queue');
+  await page.waitForFunction((t) => !document.querySelector(`[data-task="${t}"]`), req.subject, { timeout: UI });
+  const q1 = recount(await storedLog(page)).queue;
+  assert.equal(q1.open, q0.open - 1);
+  await tilesEqualRecount(page, 'after the take-back');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('at 390 px a security check whose follow-up is open offers no take-back, and the command refuses it, so a counted follow-up is never left without its check', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/it' });
+  const c = (await must(page, 'ospeli_it_check_record', { area: 'leavers', result: 'gaps', placeId: 'ward-a2' }, 'it-lead')).checkId;
+  await asRole(page, 'it-lead', 'checks');
+  await page.waitForSelector(`[data-check="${c}"] [data-cmd="ospeli_it_check_withdraw"]`, { timeout: UI });
+  await page.locator(`[data-check="${c}"] [data-test="raise-open"]`).tap();
+  await ready(page, 'raise');
+  await page.locator('[data-cmd="ospeli_actions_create"]').tap();
+  await page.waitForSelector(`[data-check="${c}"] [data-action]`, { timeout: UI });
+  assert.equal(await page.locator(`[data-check="${c}"] [data-cmd="ospeli_it_check_withdraw"]`).count(), 0, 'no take-back on a check with an open follow-up');
+  const out = await run(page, 'ospeli_it_check_withdraw', { checkId: c, reason: 'Recorded by mistake' }, 'it-lead');
+  assert.equal(out.error, 'conflict', `refused: ${JSON.stringify(out)}`);
+  assert.equal((await typed(page, ['it.check-withdrawn'])).filter((e) => e.subject === c).length, 0);
+  const r = recount(await storedLog(page));
+  assert.equal(await kpiText(page, 'it-gaps-with-action'), shown(r.kpis['it-gaps-with-action']), 'the measure equals the recount');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('DEFECT if red: at 390 px the lead takes back the wrong security check and the screen offers an Undo, as "Fixed" does', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/it' });
+  const c = (await must(page, 'ospeli_it_check_record', { area: 'backups', result: 'ok', placeId: 'ward-a1' }, 'it-lead')).checkId;
+  await asRole(page, 'it-lead', 'checks');
+  const take = page.locator(`[data-check="${c}"] [data-cmd="ospeli_it_check_withdraw"]`);
+  await take.waitFor({ timeout: UI });
+  const before = await typed(page, ['it.check-withdrawn']);
+  await take.tap();
+  const undo = await wayBack(page, page.locator('.mod-it'), /undo|not taken back|keep (the|this) check|put it back/i);
+  assert.ok(undo, `DEFECT (#299 panel run 8, blocker 2): one tap on "Recorded by mistake: take it back" on ${c} wrote it.check-withdrawn at once, with no confirmation and no Undo. "Fixed" waits 6 s with "Undo: not fixed"; the check, a people step too, has no way back, and recording it again gives it today's date.`);
+  await undo.tap();
+  await page.clock.runFor(8000);
+  await page.waitForTimeout(300);
+  const got = (await typed(page, ['it.check-withdrawn'])).slice(before.length);
+  assert.equal(got.length, 0, 'after Undo the check is not taken back');
+  await page.waitForSelector(`[data-check="${c}"]`, { timeout: UI });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
