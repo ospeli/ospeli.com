@@ -19,7 +19,7 @@ import { roleById, currentWords } from './model.js';
 import { deriveSlots, SLOT_EVENT_TYPES } from './slots.js';
 import {
   CODE_ID_PATTERN, ANY_CODE_PATTERN, ENCOUNTER_ID_PATTERN, DATE_PATTERN, STAGE_ID_PATTERN, CODE_STATES, CODE_SOURCES, ERROR_REASON, LINK_RELATIONS, MAX_LINKS,
-  CODE_EVENT_TYPES, BED_STAGE_EVENT_TYPES, codeCatalogue, deriveCodes, validDate, localDate, codeLabel, stageAllowed, nextStages, nextCodeId,
+  CODE_EVENT_TYPES, BED_STAGE_EVENT_TYPES, REOPEN_REASONS, codeCatalogue, deriveCodes, validDate, localDate, codeLabel, stageAllowed, nextStages, nextCodeId,
   appointmentsByCode, attendanceOf, waitingDays, isOverdue, timelineOf,
 } from './codes.js';
 
@@ -46,6 +46,7 @@ export function codeCommands(packs = []) {
   const firstStaged = all.find((k) => [...k.stages.values()].some((s) => s.id !== k.openStage)) || null;
   const dueKinds = all.filter((k) => k.dueBy);
   const linkKinds = all.filter((k) => k.links);
+  const reopenKinds = all.filter((k) => k.reopenMinutes);
 
   const CODE = { type: 'string', pattern: CODE_ID_PATTERN, maxLength: 20, description: 'A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth.' };
   const KIND = { type: 'string', enum: kindIds, description: `The kind of episode: ${all.map((k) => `${k.id} (${k.word})`).join(', ')}. ospeli_codes_kinds lists each with its services, stages and roles.` };
@@ -191,6 +192,25 @@ export function codeCommands(packs = []) {
       if (open.length) throw conflict(`This code still has ${open.length === 1 ? 'an appointment' : `${open.length} appointments`} open (${open.map((x) => x.id).join(', ')}). Cancel or finish ${open.length === 1 ? 'it' : 'each one'} first (ospeli_slots_cancel), then close the code.`, { openAppointments: open.map((x) => x.id) });
       return { out: { code: code.code, state: 'closed', stage: code.stage }, events: [ev('code.closed', code.code, role, c.now, { reason: input.reason })], audit: ['code.closed', code.code, { reason: input.reason, stage: code.stage }] };
     },
+
+    // Put back a code closed by mistake (ospeli/ospeli#307). People only (the command is agents: false).
+    // A new event; nothing is deleted: the close, and the stage taken back, stay in the log.
+    reopen(c, input, role) {
+      const code = codeOr404(c, input.code);
+      const kind = kindOf(code.kind);
+      if (!kind.reopenMinutes) throw invalid(`${a(kind.word).replace(/^./, (x) => x.toUpperCase())} cannot be put back once closed. A new episode is a new code.`);
+      may(kind.closeRoles, role, 'put back', a(kind.word));
+      if (code.state !== 'closed') throw conflict(`${codeLabel(code.code)} is not closed, so there is nothing to put back.`, { state: code.state });
+      if (code.closeReason === ERROR_REASON) throw conflict(`${codeLabel(code.code)} was closed as "${ERROR_REASON}". A new patient is a new code.`, { reason: code.closeReason });
+      const mins = (Date.parse(c.now) - Date.parse(code.closedAt)) / MIN;
+      if (mins > kind.reopenMinutes) throw conflict(`${codeLabel(code.code)} was closed over ${kind.reopenMinutes} minutes ago, so it cannot be put back. If the patient is still here, add them as a new arrival.`, { closedAt: code.closedAt, reopenMinutes: kind.reopenMinutes });
+      const back = input.takeBackStage ?? null;
+      if (back != null && (back !== code.stage || code.stages.length < 2)) throw conflict(`Only the code's last stage can be taken back. It is at "${kind.stages.get(code.stage)?.word || code.stage}".`, { stage: code.stage });
+      const before = back != null ? code.stages.at(-2).stage : code.stage;
+      const data = { reason: input.reason, ...(back != null ? { takeBackStage: back } : {}) };
+      return { out: { code: code.code, label: codeLabel(code.code), state: 'open', stage: before }, events: [ev('code.reopened', code.code, role, c.now, data)],
+        audit: ['code.reopened', code.code, { reason: input.reason, takeBackStage: back, stage: before, closedAt: code.closedAt }] };
+    },
   };
 
   const WRITE_OUT = { type: 'object', required: ['status'], properties: {
@@ -269,14 +289,15 @@ export function codeCommands(packs = []) {
           stages: { type: 'array', items: { type: 'object', required: ['id', 'word', 'after'], properties: { id: { type: 'string' }, word: { type: 'string' },
             after: { type: 'array', items: { type: 'string' }, description: 'The stages this one may follow. Empty: it can only be the first stage.' }, roles: { type: 'array', items: { type: 'string' } } } } },
           openStage: { type: ['string', 'null'], description: 'The stage written when a code of this kind is opened.' },
-          dueBy: { type: 'boolean', description: 'true: a person may set a due-by date.' }, links: { type: 'boolean', description: 'true: two codes of this kind may be linked to move together.' },
+          dueBy: { type: 'boolean', description: 'true: a person may set a due-by date.' },
+          reopenMinutes: { type: ['integer', 'null'], description: 'A person may put back a code of this kind closed by mistake in the last this many minutes (ospeli_codes_reopen). null: closed is final.' }, links: { type: 'boolean', description: 'true: two codes of this kind may be linked to move together.' },
           openRoles: { type: 'array', items: { type: 'string' } }, stageRoles: { type: 'array', items: { type: 'string' } }, closeRoles: { type: 'array', items: { type: 'string' } }, dueRoles: { type: 'array', items: { type: 'string' } } } } },
         closeReasons: { type: 'array', items: { type: 'string' } }, sources: { type: 'array', items: { type: 'string' } },
         note: { type: 'string' } } },
       async run() {
         return {
           kinds: all.map((k) => ({ id: k.id, word: k.word, services: Object.entries(k.services).map(([id, word]) => ({ id, word })), sources: [...k.sources], placeTypes: [...k.placeTypes],
-            stages: [...k.stages.values()].map((s) => ({ id: s.id, word: s.word, after: [...s.after], roles: [...stageRolesOf(k, s)] })), openStage: k.openStage, dueBy: k.dueBy, links: k.links,
+            stages: [...k.stages.values()].map((s) => ({ id: s.id, word: s.word, after: [...s.after], roles: [...stageRolesOf(k, s)] })), openStage: k.openStage, dueBy: k.dueBy, reopenMinutes: k.reopenMinutes, links: k.links,
             openRoles: [...k.openRoles], stageRoles: [...k.stageRoles], closeRoles: [...k.closeRoles], dueRoles: [...k.dueRoles] })),
           closeReasons: [...closeReasons], sources: Object.keys(CODE_SOURCES),
           note: 'A code is one episode. A new referral is a new code: Ospeli cannot and must not know that two codes are the same person.',
@@ -385,9 +406,19 @@ export function codeCommands(packs = []) {
       example: { input: { code: 'pc-00001', otherCode: 'pc-00002', relation: 'moves-with' }, needs: 'Two open patient codes of a kind that may be linked. pc-00001 and pc-00002 are example ids.' },
     }));
   }
+  if (reopenKinds.length) {
+    list.push(write({
+      verb: 'reopen', roles: ALL_ROLES.filter((r) => reopenKinds.some((k) => k.closeRoles.includes(r))), people: true, target: (input) => ({ id: input.code, word: 'patient code' }),
+      summary: `Put back a patient code that was closed by mistake, with a reason from the list, within a few minutes of the close (${reopenKinds.map((k) => `${k.word}: ${k.reopenMinutes} minutes`).join('; ')}). With takeBackStage, the code's last stage (for example a "Left" tap) is taken back too, so the code is again at its stage before. A new event: the close stays in the log. People only: an agent never reopens a code. A code closed as "${ERROR_REASON}" is not put back.`,
+      required: ['code', 'reason'],
+      properties: { code: CODE, reason: { type: 'string', enum: REOPEN_REASONS, description: `Pick one: ${REOPEN_REASONS.join(', ')}.` },
+        takeBackStage: { type: 'string', enum: stageIds.length ? stageIds : ['none'], description: 'Optional: the code\'s last stage, taken back with the close (for example the "Left" stage tapped by mistake). Refused if it is not the last stage.' } },
+      example: { input: { code: 'pc-00001', reason: REOPEN_REASONS[0] }, needs: `A patient code of a kind that may be put back (${reopenKinds.map((k) => k.word).join(', ')}), closed with ospeli_codes_close in the last few minutes for a reason other than "${ERROR_REASON}". pc-00001 is an example id.` },
+    }));
+  }
   list.push(write({
     verb: 'close', roles: union('closeRoles'), target: (input) => ({ id: input.code, word: 'patient code' }),
-    summary: `Close a patient code when the episode ends, with a reason from the list ("${ERROR_REASON}" for a code made by mistake). Refused while the code still has an appointment open, and the answer lists them, so nobody vanishes from a list. Closed is final: a new referral is a new code. The same close sent twice answers done.`,
+    summary: `Close a patient code when the episode ends, with a reason from the list ("${ERROR_REASON}" for a code made by mistake). Refused while the code still has an appointment open, and the answer lists them, so nobody vanishes from a list. Closed is final (a kind may allow a person to put back a code closed by mistake for a few minutes: ospeli_codes_reopen); a new referral is a new code. The same close sent twice answers done.`,
     required: ['code', 'reason'],
     properties: { code: CODE, reason: { type: 'string', enum: closeReasons, description: `Pick one: ${closeReasons.join(', ')}.` }, expectedStage: EXPECTED_STAGE },
     example: { input: { code: 'pc-00001', reason: closeReasons[0] }, needs: `${NEED_CODE} With no appointment still open.` },

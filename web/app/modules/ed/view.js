@@ -261,6 +261,22 @@ function page(ctx, screen) {
           h('p', {}, k.definition), h('p', {}, `Counts: ${k.counts}`), h('p', {}, `Out of: ${k.outOf}`), h('p', {}, `Leaves out: ${k.leavesOut}`), h('p', {}, `Source: ${k.source}`), h('p', {}, `Target: ${k.targetText}`))))));
   }
 
+  // ---- left in the last 30 minutes: a "Left" saved by mistake is put back in one tap (ospeli/ospeli#307) ----
+  // A person only (ospeli_codes_reopen is people only). A new event: the "Left" and the close stay in the log.
+  function recentlyLeft() {
+    const left = data.recentlyLeft || [];
+    if (!left.length) return null;
+    const mayPut = can(ctx.role, 'ospeli_codes_reopen');
+    return h('section', { class: 'card ed-left', 'data-test': 'recently-left', 'aria-labelledby': 'ed-left-h' },
+      h('h2', { id: 'ed-left-h' }, `Left in the last ${data.putBackMinutes} minutes`),
+      h('p', { class: 'ed-hint' }, 'Marked as left by mistake? Put the patient back on the board. The time in the department counts from the first arrival.'),
+      h('ul', { class: 'ed-list' }, left.map((r) => h('li', { 'data-code': r.code, 'data-stage': r.stage },
+        h('span', {}, h('b', {}, r.label), ` · ${r.leftWord} ${new Date(r.closedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`),
+        mayPut ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_codes_reopen', 'data-test': 'put-back',
+          onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_codes_reopen', { code: r.code, reason: 'Closed by mistake', takeBackStage: r.stage }, `${r.label}: put back on the board`); } }, `Put back ${r.label}`) : null))),
+      mayPut ? null : h('p', { class: 'ed-hint' }, `${roleNames('ospeli_codes_reopen')} can put a patient back.`));
+  }
+
   const comingLater = () => h('details', { class: 'card ed-later', 'data-test': 'coming-later' }, h('summary', {}, `Coming later (${over.comingLater.length})`),
     h('ul', {}, over.comingLater.map((c) => h('li', { 'data-later': c.id }, c.name))));
   const notFor = () => h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note);
@@ -275,7 +291,7 @@ function page(ctx, screen) {
           onclick: () => { ui.area = k || null; load(); } }, w))),
         rows.length ? h('ul', { class: 'ed-cards', 'data-test': 'board' }, rows.map(card))
           : h('p', { class: 'ed-empty', 'data-test': 'empty' }, ui.area ? 'No one in this area now.' : 'No one is in the department on this device. Tap New arrival when a patient arrives.'),
-        mayLog ? null : who(), escalation(), notFor()];
+        recentlyLeft(), mayLog ? null : who(), escalation(), notFor()];
     } else if (screen === 'handover') {
       const waiting = rows.filter((r) => r.mode === 'ambulance' && !r.handedOver).sort((a, b) => b.doorMinutes - a.doorMinutes);
       body = [h('p', { class: 'ed-hint' }, `Ambulances that arrived and are waiting to hand over, longest first. Limit ${SETTINGS.handoverMinutes} minutes: example setting, not a standard.`),

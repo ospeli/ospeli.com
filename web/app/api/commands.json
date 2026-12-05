@@ -21638,6 +21638,13 @@
                   "type": "boolean",
                   "description": "true: a person may set a due-by date."
                 },
+                "reopenMinutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "A person may put back a code of this kind closed by mistake in the last this many minutes (ospeli_codes_reopen). null: closed is final."
+                },
                 "links": {
                   "type": "boolean",
                   "description": "true: two codes of this kind may be linked to move together."
@@ -22604,8 +22611,133 @@
       }
     },
     {
+      "name": "ospeli_codes_reopen",
+      "summary": "Put back a patient code that was closed by mistake, with a reason from the list, within a few minutes of the close (Emergency attendance: 30 minutes). With takeBackStage, the code's last stage (for example a \"Left\" tap) is taken back too, so the code is again at its stage before. A new event: the close stays in the log. People only: an agent never reopens a code. A code closed as \"Opened in error\" is not put back.",
+      "kind": "write",
+      "roles": [
+        "ae-nic"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "reason"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Closed by mistake",
+              "Other"
+            ],
+            "description": "Pick one: Closed by mistake, Other."
+          },
+          "takeBackStage": {
+            "type": "string",
+            "enum": [
+              "referral.accepted",
+              "assessment",
+              "assessment.back",
+              "birthing-room",
+              "postnatal",
+              "ready-home",
+              "cc.referred",
+              "ed.arrived",
+              "ed.triaged",
+              "ed.seen",
+              "ed.decision-admit",
+              "ed.decision-home",
+              "ed.bed-asked",
+              "ed.departed",
+              "ed.left-before-seen"
+            ],
+            "description": "Optional: the code's last stage, taken back with the close (for example the \"Left\" stage tapped by mistake). Refused if it is not the last stage."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "label": {
+            "type": "string",
+            "description": "What to call the code on screen, for example \"Patient P12\"."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stage the code is left at."
+          },
+          "dueBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "otherCode": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "code": "pc-00001",
+          "reason": "Closed by mistake"
+        },
+        "needs": "A patient code of a kind that may be put back (Emergency attendance), closed with ospeli_codes_close in the last few minutes for a reason other than \"Opened in error\". pc-00001 is an example id."
+      }
+    },
+    {
       "name": "ospeli_codes_close",
-      "summary": "Close a patient code when the episode ends, with a reason from the list (\"Opened in error\" for a code made by mistake). Refused while the code still has an appointment open, and the answer lists them, so nobody vanishes from a list. Closed is final: a new referral is a new code. The same close sent twice answers done.",
+      "summary": "Close a patient code when the episode ends, with a reason from the list (\"Opened in error\" for a code made by mistake). Refused while the code still has an appointment open, and the answer lists them, so nobody vanishes from a list. Closed is final (a kind may allow a person to put back a code closed by mistake for a few minutes: ospeli_codes_reopen); a new referral is a new code. The same close sent twice answers done.",
       "kind": "write",
       "roles": [
         "bed-manager",
@@ -34215,7 +34347,7 @@
     },
     {
       "name": "ospeli_ed_board",
-      "summary": "The emergency department now: each patient code in the department, longest in the department first, with its stage, minutes since arrival, how the patient came, the area, what the patient is waiting for and the stages that may come next; counts at the top (in the department, waiting for triage, waiting to be seen, waiting for a bed, ambulances waiting to hand over); ambulance handovers of the last day; the escalation level. Never sorted by clinical need: no triage category is held. Read-only.",
+      "summary": "The emergency department now: each patient code in the department, longest in the department first, with its stage, minutes since arrival, how the patient came, the area, what the patient is waiting for and the stages that may come next; counts at the top (in the department, waiting for triage, waiting to be seen, waiting for a bed, ambulances waiting to hand over); ambulance handovers of the last day; patients who left in the last 30 minutes (a \"Left\" saved by mistake is put back from there with ospeli_codes_reopen, people only); the escalation level. Never sorted by clinical need: no triage category is held. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -34560,6 +34692,151 @@
                 }
               }
             }
+          },
+          "recentlyLeft": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "label",
+                "stage",
+                "minutesIn"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What to call the patient on screen, for example \"Patient P12\". Never a name."
+                },
+                "stage": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "stageWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What the stage means the patient waits for next, for example \"Waiting to be seen\"."
+                },
+                "arrivedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 40
+                },
+                "minutesIn": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Whole minutes since arrival."
+                },
+                "mode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "modeWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "handedOver": {
+                  "type": "boolean"
+                },
+                "handoverAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "doorMinutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Ambulance arrivals only: minutes from arrival to handover, or to now while still waiting."
+                },
+                "area": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "areaWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "waitingFor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "waitingWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "admitAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hoursSinceDecision": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "bedAsked": {
+                  "type": "boolean"
+                },
+                "nextStages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The stages that may be marked next (ospeli_codes_stage)."
+                },
+                "leftWord": {
+                  "type": "string",
+                  "description": "Left for the ward, Left the department or Left before being seen."
+                },
+                "leftAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "closedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "Patients who left in the last putBackMinutes, newest first. A \"Left\" saved by mistake is put back by a person with ospeli_codes_reopen (takeBackStage: the row's stage)."
+          },
+          "putBackMinutes": {
+            "type": "integer",
+            "description": "Example setting, not a standard."
           },
           "escalation": {
             "type": "object"

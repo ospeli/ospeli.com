@@ -72,7 +72,7 @@ export const SLOT_EVENT_TYPES = [
   'appointment.booked', 'appointment.moved', 'appointment.cancelled', 'appointment.arrived', 'appointment.called', 'appointment.finished',
   'appointment.no-show', 'appointment.reminder-recorded', 'appointment.seen-no-times', 'appointment.step-undone',
   // Read only, never written here: the patient code object's own events.
-  'code.opened', 'code.closed',
+  'code.opened', 'code.closed', 'code.reopened',
 ];
 
 const TYPE_ID = /^[a-z][a-z0-9-]{1,30}$/;
@@ -201,6 +201,8 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
     switch (e.type) {
       case 'code.opened': if (!codes.has(e.subject)) codes.set(e.subject, { code: e.subject, openedAt: e.at, closedAt: null }); break;
       case 'code.closed': { const c = codes.get(e.subject); if (c && !c.closedAt) c.closedAt = e.at; break; }
+      // A code put back after a mistaken close is open again (core/codes.js, ospeli/ospeli#307).
+      case 'code.reopened': { const c = codes.get(e.subject); if (c && c.closedAt) c.closedAt = null; break; }
       case 'slot.template-set': {
         const v = { start: d.start, minutes: d.minutes, slotMinutes: d.slotMinutes, slotTypes: [...(d.slotTypes || [])], released: d.released !== false, from: d.from, at: e.at };
         const t = templates.get(e.subject);
