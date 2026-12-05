@@ -1,7 +1,8 @@
 // Ospeli app service worker: precache the shell so the app opens offline.
-// Strategy: serve from cache at once, refresh the cache from the network in the background.
+// Strategy: serve from cache at once. The cache named VERSION is filled once, at install, and never
+// changed after, so a device runs one whole release and moves to the next only with a new VERSION.
 // Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
-const VERSION = 'ospeli-app-v285';
+const VERSION = 'ospeli-app-v286';
 const PRECACHE = [
   'core/decision-line.js',
   './',
@@ -150,11 +151,8 @@ self.addEventListener('fetch', (event) => {
     const cache = await caches.open(VERSION);
     const key = req.mode === 'navigate' ? new URL('./', self.location).href : req;
     const cached = await cache.match(key, { ignoreSearch: req.mode === 'navigate' });
-    const network = fetch(req).then((res) => {
-      if (res.ok && res.type === 'basic') cache.put(key, res.clone());
-      return res;
-    }).catch(() => null);
-    if (cached) { event.waitUntil(network); return cached; }
-    return (await network) || new Response('Offline and not cached yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+    if (cached) return cached;
+    // Not in the saved release: answer from the network and keep nothing (issue #108 part 2).
+    return fetch(req).catch(() => new Response('Offline and not cached yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } }));
   })());
 });
