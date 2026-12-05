@@ -235,7 +235,7 @@ var STORE = 'ospeli.criticalcare.v1';
 
 // ---------- Fixed reference data (fictional) ----------
 var WARDS = ['Ward 2', 'Ward 3', 'Ward 5', 'Ward 6', 'Ward 7'];
-var SOURCES = ['Emergency department', 'Ward 4', 'Theatre recovery', 'Ward 6', 'Another hospital', 'Ward 2'];
+var SOURCES = ['Emergency department', 'Ward 4', 'Operating room recovery', 'Ward 6', 'Another hospital', 'Ward 2'];
 var STATES = {
   occ:       { label: 'Occupied', short: 'Occupied' },
   ready:     { label: 'Ready to step down', short: 'Ready to step down' },
@@ -446,7 +446,7 @@ function noCapacity(r, kind) {
   addLog('Referral ' + r.code + ' from ' + lc(r.from) + ': ' + (kind === 'transfer' ? 'transferred to another hospital' : 'not admitted') + ' for lack of capacity (' + reason.toLowerCase() + ')' + (isOoh(now()) ? ', out of hours' : '') + '. Counted.');
   render(); toast(kind === 'transfer' ? 'Transfer out for capacity recorded.' : 'Refused for capacity recorded.');
 }
-function lc(s) { return s === 'Emergency department' ? 'the emergency department' : s === 'Another hospital' ? 'another hospital' : s === 'Theatre recovery' ? 'theatre recovery' : s; }
+function lc(s) { return s === 'Emergency department' ? 'the emergency department' : s === 'Another hospital' ? 'another hospital' : s === 'Operating room recovery' ? 'operating room recovery' : s; }
 
 // ---------- Render ----------
 var HINTS = {

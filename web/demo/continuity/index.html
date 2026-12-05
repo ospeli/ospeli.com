@@ -296,7 +296,7 @@ var AREAS = [
   ['w3', 'Ward 3 · Older people', 200, 120, 95, 230, 20],
   ['w4', 'Ward 4 · Children', 30, 15, 20, 90, 16],
   ['ed', 'Emergency department', 100, 40, 5, 45, 18],
-  ['th', 'Theatres', 380, 60, 30, 260, 8],
+  ['th', 'Operating rooms', 380, 60, 30, 260, 8],
   ['cc', 'Critical care', 60, 10, 12, 120, 10],
   ['op', 'Outpatients', 300, 200, 150, 400, 0]
 ];
@@ -691,7 +691,7 @@ function incidentPanel() {
   c.appendChild(ol);
   // decisions
   var role = el('select', { id: 'dec-role' }); ROLES.forEach(function (r) { role.appendChild(el('option', { value: r, text: r })); });
-  var text = el('input', { type: 'text', id: 'dec-text', maxlength: '140', placeholder: 'e.g. Planned theatre lists paused until power is stable', autocomplete: 'off' });
+  var text = el('input', { type: 'text', id: 'dec-text', maxlength: '140', placeholder: 'e.g. Planned operating room lists paused until power is stable', autocomplete: 'off' });
   var form = el('form', { class: 'decform', id: 'dec-form', onsubmit: function (e) { e.preventDefault(); var v = text.value.trim(); if (!v) { text.focus(); return; } inc.decisions.unshift({ at: Date.now(), role: role.value, text: v }); change(role.value, 'Decision: ' + v); render(); toast('Decision logged at ' + fmtTime(Date.now()) + '.'); } },
     [el('label', { for: 'dec-role' }, ['Role', role]), el('label', { for: 'dec-text' }, ['Decision', text]), el('button', { type: 'submit', class: 'primary', id: 'dec-log', text: 'Log decision' })]);
   c.appendChild(el('h3', { style: 'margin-top:16px', text: 'Decisions · ' + inc.decisions.length }));

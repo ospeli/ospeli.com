@@ -71,7 +71,7 @@
    },
    {
     "name": "Slot utilisation",
-    "definition": "Clinic slots used, divided by clinic slots released, for clinic sessions held in the period, after any reduction. A missed appointment counts as used: the slot could not be given to anyone else. Not the same as theatre session utilisation.",
+    "definition": "Clinic slots used, divided by clinic slots released, for clinic sessions held in the period, after any reduction. A missed appointment counts as used: the slot could not be given to anyone else. Not the same as operating room session utilisation.",
     "kind": "ratio",
     "numerator": "Slots with a booking that kept its place (attended, missed, or arrived and left).",
     "denominator": "Released slots of clinic sessions marked \"Clinic finished\", after reductions.",
@@ -345,7 +345,7 @@
    },
    {
     "name": "Bed requests",
-    "shows": "Requests from the emergency department, theatres and transfers, waiting time and bed offered."
+    "shows": "Requests from the emergency department, operating rooms and transfers, waiting time and bed offered."
    },
    {
     "name": "Discharge tracker",
@@ -649,7 +649,7 @@
    },
    {
     "role": "Operations manager",
-    "does": "Sees diagnostic waits holding discharges, theatres or the emergency department."
+    "does": "Sees diagnostic waits holding discharges, operating rooms or the emergency department."
    }
   ],
   "screens": [
@@ -1093,7 +1093,7 @@
    "Bed occupied, ready, closed or unstaffed: drives true capacity.",
    "Ready to step down and left the unit: measures step-down delay.",
    "Ward bed requested for step-down: links to the bed board.",
-   "Planned surgery bed booked, used or cancelled: shows impact on theatres.",
+   "Planned surgery bed booked, used or cancelled: shows impact on operating rooms.",
    "Transfer out for lack of capacity, with time: shows capacity gaps.",
    "Discharge to ward out of hours: shows when step-downs happen."
   ],
@@ -1350,7 +1350,7 @@
    },
    {
     "role": "Operations manager",
-    "does": "Sees equipment availability, overdue work and items blocking beds or theatre lists."
+    "does": "Sees equipment availability, overdue work and items blocking beds or operating room lists."
    }
   ],
   "screens": [
@@ -2932,7 +2932,7 @@
   "group": "Finance and digital",
   "month": "Feb 2027",
   "oneLine": "Shows each department its budget, spend and cost per case, with reasons.",
-  "today": "Budget reports often arrive weeks after month end, in spreadsheets few managers read. Overspends surface late, and it is hard to link cost to the beds, theatre lists or staffing behind it.",
+  "today": "Budget reports often arrive weeks after month end, in spreadsheets few managers read. Overspends surface late, and it is hard to link cost to the beds, operating room lists or staffing behind it.",
   "todaySystem": "A finance system holds the ledger, but budget holders often cannot see spend beside the activity that drove it.",
   "withOspeli": "Spend sits beside activity from the event log, so cost per bed-day or case uses the same counts as operations. Designed to flag variances early, with the likely driver and an owner.",
   "people": [

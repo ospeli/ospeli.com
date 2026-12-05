@@ -268,7 +268,7 @@ var SET = { reviewYears: 3, nearDays: 90, coverageLow: 60, coverageTarget: 80, f
 // ---------- Fixed reference data (fictional) ----------
 var AREAS = [
   { id: 'W1', name: 'Ward 1' }, { id: 'W2', name: 'Ward 2' }, { id: 'W3', name: 'Ward 3' }, { id: 'W4', name: 'Ward 4' },
-  { id: 'ED', name: 'Emergency department' }, { id: 'TH', name: 'Theatres' }, { id: 'OP', name: 'Outpatients' }, { id: 'FM', name: 'Facilities' }
+  { id: 'ED', name: 'Emergency department' }, { id: 'TH', name: 'Operating rooms' }, { id: 'OP', name: 'Outpatients' }, { id: 'FM', name: 'Facilities' }
 ];
 var ROLES = { nurse: 'Nurse', hca: 'Nursing assistant', doctor: 'Doctor', clerk: 'Ward or unit clerk', porter: 'Transport assistant', cleaner: 'Cleaner', tech: 'Technician' };
 var ALL = Object.keys(ROLES);
@@ -363,7 +363,7 @@ function seed() {
   doc(s, 'D08').draft = { v: 4, note: 'Shared device rules added; breach reporting contacts updated.', status: 'awaiting', day: -3, sent: -3 };
   CHAPTERS.forEach(function (c) { c[2].forEach(function (st) { s.standards.push({ code: st[0], chapter: c[0], text: st[1], score: st[2], evidence: st[3].slice() }); }); });
   // Committee actions so far: [text, owner role, due day, committee]
-  [['Update the fire drill schedule for Theatres', 'Head of facilities', -9, 'hs'], ['Share incident reporting changes at team briefings', 'Quality manager', 5, 'qs'],
+  [['Update the fire drill schedule for Operating rooms', 'Head of facilities', -9, 'hs'], ['Share incident reporting changes at team briefings', 'Quality manager', 5, 'qs'],
    ['Replace missing spill kits on Ward 2 and Ward 4', 'Head of facilities', -3, 'hs'], ['Check visitor signs match the visiting policy', 'Head of patient experience', 12, 'qs'],
    ['Report read-and-understood for the changed fire procedure', 'Quality manager', 2, 'hs'], ['Book a severe weather tabletop exercise', 'Emergency planning lead', 20, 'qs'],
    ['Confirm who will review the uniform policy', 'Head of workforce', -1, 'qs']

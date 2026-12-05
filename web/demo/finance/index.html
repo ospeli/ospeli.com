@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>Finance and budgets demo · Ospeli</title>
-<meta name="description" content="Budget versus actual for each ward and department, with the reason beside it: a phone view for budget holders, a variance board for finance, and an organisation summary that links cost to beds and theatre use. Fictional example data; runs in your browser.">
+<meta name="description" content="Budget versus actual for each ward and department, with the reason beside it: a phone view for budget holders, a variance board for finance, and an organisation summary that links cost to beds and operating room use. Fictional example data; runs in your browser.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ospeli">
 <meta property="og:title" content="Finance and budgets demo · Ospeli">
-<meta property="og:description" content="Budget versus actual for each ward and department, with the reason beside it: a phone view for budget holders, a variance board for finance, and an organisation summary that links cost to beds and theatre use. Fictional example data; runs in your browser.">
+<meta property="og:description" content="Budget versus actual for each ward and department, with the reason beside it: a phone view for budget holders, a variance board for finance, and an organisation summary that links cost to beds and operating room use. Fictional example data; runs in your browser.">
 <meta property="og:url" content="https://ospeli.com/demo/finance/">
 <meta property="og:image" content="https://ospeli.com/og.png">
 <meta property="og:image:width" content="1200">
@@ -225,7 +225,7 @@ ol.log li.new { background: var(--wash); border-radius: 6px; }
 <main class="wrap">
   <span class="badge">Preview · fictional example data</span>
   <h1>Finance and budgets: spend beside the work behind it</h1>
-  <p class="lead">Each ward and department sees its budget, what it spent and why, the week the month closes. Spend sits beside activity from the event log, so cost per occupied bed-day uses the same counts as operations. Budget holders explain variances in a line; finance sees what is still missing; leadership sees which costs follow the beds and theatre lists. The guide suggests; a person decides.</p>
+  <p class="lead">Each ward and department sees its budget, what it spent and why, the week the month closes. Spend sits beside activity from the event log, so cost per occupied bed-day uses the same counts as operations. Budget holders explain variances in a line; finance sees what is still missing; leadership sees which costs follow the beds and operating room lists. The guide suggests; a person decides.</p>
 
   <div class="roles" role="group" aria-label="Whose view">
     <button type="button" id="r-holder" data-role="holder" aria-pressed="false">Budget holder</button>
@@ -290,11 +290,11 @@ var CCS = [
   cc('W5', 'Ward 5', 'ward', 'Ward 5 manager', 740, 170000, 8000, 2000, 22, 6000, { act: [1, 1, 0.99, 1, 1, 0.98, 0.92], relief: [1, 1, 1, 1, 1, 0.9, 0.5], agency: [1, 1, 1, 1, 1, 0.6, 0] }),
   cc('W6', 'Ward 6', 'ward', 'Ward 6 manager', 760, 176000, 8000, 2000, 22, 6000, { other: [1, 1, 1, 1, 1, 1.1, 2.4] }),
   cc('ED', 'Emergency department', 'ed', 'Emergency department manager', 6000, 320000, 12000, 6000, 9, 10000, { act: [1, 1.01, 1.02, 1.03, 1.04, 1.05, 1.07], relief: [1, 1, 1.05, 1.1, 1.1, 1.2, 1.4], agency: [1, 1, 1.1, 1.2, 1.5, 1.8, 2.2] }),
-  cc('TH', 'Theatres', 'theatre', 'Theatres manager', 520, 260000, 6000, 4000, 160, 15000, { act: [1, 1, 0.98, 1, 0.97, 0.95, 0.88], rate: [1, 1, 1, 1, 1, 1, 0.99], relief: [1, 1, 1, 1, 1, 0.9, 0.7], agency: [1, 1, 1, 1, 0.8, 0.7, 0.5] }),
+  cc('TH', 'Operating rooms', 'theatre', 'Operating room manager', 520, 260000, 6000, 4000, 160, 15000, { act: [1, 1, 0.98, 1, 0.97, 0.95, 0.88], rate: [1, 1, 1, 1, 1, 1, 0.99], relief: [1, 1, 1, 1, 1, 0.9, 0.7], agency: [1, 1, 1, 1, 0.8, 0.7, 0.5] }),
   cc('IM', 'Imaging', 'imaging', 'Imaging manager', 4200, 110000, 3000, 1000, 6, 8000, { rate: [1, 1, 1, 1.05, 1.1, 1.15, 1.22] }),
   cc('OP', 'Outpatients', 'outpatients', 'Outpatients manager', 5000, 90000, 2000, 500, 3, 7000, { act: [1, 0.99, 1.01, 1, 1.02, 1, 1.01] })
 ];
-var GROUPS = [['ward', 'Inpatient wards'], ['ed', 'Emergency department'], ['theatre', 'Theatres'], ['imaging', 'Imaging'], ['outpatients', 'Outpatients']];
+var GROUPS = [['ward', 'Inpatient wards'], ['ed', 'Emergency department'], ['theatre', 'Operating rooms'], ['imaging', 'Imaging'], ['outpatients', 'Outpatients']];
 function nz(s) { var h = 7; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return ((Math.abs(h) % 1000) / 1000 - 0.5) * 0.006; }
 function fx(c, k, m) { var a = c.f[k]; return a ? a[m - 1] : 1; }
 var DATA = {};
@@ -317,7 +317,7 @@ function seed() {
     guide: true, filter: 'beyond', kpiOpen: null, pending: [], dismissed: {}, reminded: {}, drafts: {}, signed: false, confirmSign: false, log: [],
     notes: {
       W5: { status: 'agreed', reason: 'activity', text: 'Four beds closed for facilities work for most of the month, so fewer bed-days and less relief cover.', day: 2 },
-      TH: { status: 'agreed', reason: 'activity', text: 'Theatre lists cancelled during ventilation repairs; fewer cases used fewer supplies.', day: 3 },
+      TH: { status: 'agreed', reason: 'activity', text: 'Operating room lists cancelled during ventilation repairs; fewer cases used fewer supplies.', day: 3 },
       W6: { status: 'agreed', reason: 'oneoff', text: 'One-off repair to ward equipment; the invoice covers two months of work.', day: 4 },
       W2: { status: 'received', reason: 'temp', text: 'Two staff vacancies covered by internal relief and agency staff while we recruit; both posts are at interview stage.', day: 4 }
     },
@@ -330,7 +330,7 @@ function seed() {
   L(5, 40, 'Activity counts for month 7 linked from the event log: occupied bed-days, attendances, cases, exams and visits.');
   F(4, '14:30', 'Ward 2 manager sent a variance note for month 7.');
   F(4, '11:15', 'Ward 6 manager sent a variance note; finance partner agreed it.');
-  F(3, '10:20', 'Theatres manager sent a variance note; finance partner agreed it.');
+  F(3, '10:20', 'Operating room manager sent a variance note; finance partner agreed it.');
   F(2, '15:45', 'Ward 5 manager sent a variance note; finance partner agreed it.');
   F(1, '09:05', 'Ledger extract for month 7 imported (source file kept: ledger_month07.csv, 10 cost centres).');
   return s;
@@ -528,7 +528,7 @@ function sendBack(id) { var n = state.notes[id]; n.status = 'sentback'; n.ask = 
 var HINTS = {
   holder: 'A ward or department manager\'s phone. This month against plan for staff, supplies and other costs, what is driving it, and a one-line note when it is beyond tolerance.',
   partner: 'The finance business partner. Every cost centre by variance, which explanations are in or missing, and a straight-line forecast to year end.',
-  lead: 'The COO or finance lead. The organisation\'s position, the five largest variances with their reasons, and which costs follow beds, theatre lists and attendances.'
+  lead: 'The COO or finance lead. The organisation\'s position, the five largest variances with their reasons, and which costs follow beds, operating room lists and attendances.'
 };
 function render() {
   var aid = document.activeElement && document.activeElement.id;
@@ -738,7 +738,7 @@ function leadView() {
     ]), el('p', { text: txt })]));
   });
   frag.appendChild(fol);
-  frag.appendChild(el('p', { class: 'fine', text: 'Against plan. Activity counts come from the event log that the bed board, theatres and emergency department modules write to. Supplies are flexed at the planned cost per unit; staff budgets are treated as fixed.' }));
+  frag.appendChild(el('p', { class: 'fine', text: 'Against plan. Activity counts come from the event log that the bed board, operating rooms and emergency department modules write to. Supplies are flexed at the planned cost per unit; staff budgets are treated as fixed.' }));
   // Sign-off.
   var sb = el('div', { class: 'signbox', id: 'signbox' });
   if (state.signed) sb.appendChild(el('p', { text: 'Month ' + MONTH + ' position signed off on day ' + state.signed + '.' }));

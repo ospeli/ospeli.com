@@ -127,7 +127,7 @@ test('the charge nurse\'s main task through the commands: referral, bed, ready, 
   assert.equal(b0.counts.occupied, 0);
   const c = await refer(run, 'theatres');
   let b = await run('ospeli_critcare_board', {}, 'cc-nic');
-  assert.deepEqual(b.referrals.map((x) => [x.code, x.fromWord]), [[c, 'Operating theatres']]);
+  assert.deepEqual(b.referrals.map((x) => [x.code, x.fromWord]), [[c, 'Operating rooms']]);
   out('ospeli_critcare_admit', await run('ospeli_critcare_admit', { code: c, bedId: 'ccu-bed-05' }, 'cc-nic'));
   out('ospeli_critcare_set_staffed', await run('ospeli_critcare_set_staffed', { bedId: 'ccu-bed-03', staffed: false }, 'cc-nic'));
   await run('ospeli_critcare_mark_ready', { code: c }, 'cc-nic');

@@ -21,7 +21,7 @@ export const BED_IDS = BEDS.map((b) => b.id);
 export const bedWord = (id) => BEDS.find((b) => b.id === id)?.word || 'A bed';
 
 // Where a referral came from: a pick list (the shared code's "service"). Example set.
-export const FROM = { ed: 'Emergency department', theatres: 'Operating theatres', ward: 'A ward', 'other-hospital': 'Another hospital' };
+export const FROM = { ed: 'Emergency department', theatres: 'Operating rooms', ward: 'A ward', 'other-hospital': 'Another hospital' };
 // Why a bed is closed. No staffing reason on purpose: a bed with no staff stays open and is marked not staffed.
 export const CLOSE_REASONS = { equipment: 'Equipment fault', 'infection-clean': 'Infection control clean', estates: 'Repair to the bed space', other: 'Other' };
 // Where a patient went on leaving the unit.

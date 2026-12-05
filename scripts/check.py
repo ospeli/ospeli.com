@@ -412,10 +412,28 @@ OLD_WORDS = [(re.compile(r"\bbed managers?\b", re.I), "Bed manager", "Patient fl
              # do not have (the patient is anaesthetised in the operating room). The room may be named
              # only as the exception: "(or its anaesthetic room, where there is one)".
              (re.compile(r"\byou said,? we did\b", re.I), "you said, we did", "what changed after feedback"),
-             (re.compile(r"(?<!or its )\banaesthetic rooms?\b", re.I), "anaesthetic room (alone)", "operating room (or its anaesthetic room, where there is one)")]
+             (re.compile(r"(?<!or its )\banaesthetic rooms?\b", re.I), "anaesthetic room (alone)", "operating room (or its anaesthetic room, where there is one)"),
+             # Issue #56 (4 Dec): "theatre(s)" as a place, a list or a module is "operating room(s)" outside
+             # the operating room area itself. Ids and slugs stay and never match: 'dept-theatres',
+             # /demo/theatres/, theatres-and-procedures, the module and source id 'theatres' alone in a
+             # string, an id followed by its label ("theatres (Operating rooms)") or by a comma in a list of
+             # ids ("ed, theatres, ward"). Allowed: the gloss
+             # "Operating rooms (theatres)" in titles, and the role name "theatre coordinator" (role
+             # names wait for the vocabulary pack, A0). The operating room preview and area page wait
+             # too (THEATRE_WAITS below).
+             (re.compile(r"(?<![-\w/])(?<!Operating rooms \()(?:Theatres?|(?<=[A-Za-z0-9,;:.'(] )theatres?(?! \()(?!,)|theatres?(?= [a-z]))(?![-\w/])(?! coordinators?\b)"), "theatre / theatres", "operating room / operating rooms")]
 # Issue #104: core/processmap.js holds the words people TYPE that mark a place or a thing (lift,
 # car park), so a typed name is read either way; it is a list to recognise, never shown.
-OLD_WORDS_TYPED_LISTS = {"web/app/core/processmap.js": {"lift", "car park"}}
+# Issue #56: the same list recognises "theatre" when a person types it.
+OLD_WORDS_TYPED_LISTS = {"web/app/core/processmap.js": {"lift", "car park", "theatre / theatres"},
+                         # The example hospital's stored department name; the app shows it as
+                         # "Operating rooms" (core/model.js currentWords). Stored names stay.
+                         "web/app/core/generator.js": {"theatre / theatres"},
+                         # Issue #56: the operating room preview and area page keep "theatre" in body
+                         # text and role names until the vocabulary pack (A0) maps them per region.
+                         "web/demo/theatres/index.html": {"theatre / theatres"},
+                         "web/areas/theatres-and-procedures/index.html": {"theatre / theatres"}}
+THEATRE_WAITS = "theatres-and-procedures"  # its entry in areas.json waits too (same reason)
 
 def js_strings(src):
     """The string and template literals of a script, joined; comments and code are left out."""
@@ -464,7 +482,12 @@ for f in vocab_files:
     text = f.read_text(encoding="utf-8")
     text = page_words(text) if f.suffix == ".html" else js_strings(text) if f.suffix in (".js", ".mjs") else text
     typed = OLD_WORDS_TYPED_LISTS.get(f.relative_to(ROOT.parent).as_posix(), set())
-    for old, new, where in old_word_hits(text):
+    hits = old_word_hits(text)
+    if f == ROOT / "areas" / "areas.json":
+        import json
+        rest = json.dumps([a for a in json.loads(text) if a.get("slug") != THEATRE_WAITS], ensure_ascii=False, indent=1)
+        hits = [x for x in hits if x[0] != "theatre / theatres"] + [x for x in old_word_hits(rest) if x[0] == "theatre / theatres"]
+    for old, new, where in hits:
         if old in typed:
             continue
         old_word_count += 1

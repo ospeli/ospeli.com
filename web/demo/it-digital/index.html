@@ -264,17 +264,17 @@ var AREAS = {
   W1: { name: 'Ward 1', block: 'Main' }, W2: { name: 'Ward 2', block: 'Main' }, W3: { name: 'Ward 3', block: 'Main' }, W4: { name: 'Ward 4', block: 'Main' },
   ED: { name: 'Emergency department', block: 'Main' }, OP: { name: 'Outpatients', block: 'Main' }, AD: { name: 'Admin offices', block: 'Main' },
   W5: { name: 'Ward 5', block: 'East' }, W6: { name: 'Ward 6', block: 'East' }, W7: { name: 'Ward 7', block: 'East' },
-  IM: { name: 'Imaging', block: 'East' }, TH: { name: 'Theatres', block: 'East' }, PH: { name: 'Pharmacy', block: 'East' }
+  IM: { name: 'Imaging', block: 'East' }, TH: { name: 'Operating rooms', block: 'East' }, PH: { name: 'Pharmacy', block: 'East' }
 };
 var AREA_ORDER = ['W1', 'W2', 'W3', 'W4', 'ED', 'OP', 'W5', 'W6', 'W7', 'IM', 'TH', 'PH', 'AD'];
 var SYSTEMS = [
-  { id: 'ehr', name: 'Clinical record system', clinical: true, depts: ['All wards', 'Emergency department', 'Outpatients', 'Theatres'] },
+  { id: 'ehr', name: 'Clinical record system', clinical: true, depts: ['All wards', 'Emergency department', 'Outpatients', 'Operating rooms'] },
   { id: 'pas', name: 'Patient administration system', clinical: true, depts: ['Emergency department', 'Outpatients', 'All wards'] },
   { id: 'lab', name: 'Lab results system', clinical: true, depts: ['All wards', 'Emergency department', 'Outpatients'] },
-  { id: 'img', name: 'Imaging viewer', clinical: true, depts: ['Imaging', 'Emergency department', 'Theatres', 'All wards'] },
+  { id: 'img', name: 'Imaging viewer', clinical: true, depts: ['Imaging', 'Emergency department', 'Operating rooms', 'All wards'] },
   { id: 'pha', name: 'Pharmacy system', clinical: true, depts: ['Pharmacy', 'All wards'] },
   { id: 'wifiM', name: 'Staff Wi-Fi · Main block', depts: ['Wards 1–4', 'Emergency department', 'Outpatients', 'Admin offices'] },
-  { id: 'wifiE', name: 'Staff Wi-Fi · East block', depts: ['Wards 5–7', 'Imaging', 'Theatres', 'Pharmacy'] },
+  { id: 'wifiE', name: 'Staff Wi-Fi · East block', depts: ['Wards 5–7', 'Imaging', 'Operating rooms', 'Pharmacy'] },
   { id: 'print', name: 'Printing service', depts: ['All areas'] },
   { id: 'email', name: 'Email', depts: ['All areas'] },
   { id: 'roster', name: 'Rostering', depts: ['All areas (roster managers)'] }

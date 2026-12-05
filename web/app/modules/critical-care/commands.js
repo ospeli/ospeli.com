@@ -58,7 +58,7 @@ export const KPIS = [
     source: 'local definition', target: null, targetText: NO_TARGET },
 ];
 export const PLANNED = [
-  { id: 'planned-admissions', name: 'Planned admissions', note: 'Coming later: beds booked for planned surgery today and tomorrow need the theatres module.' },
+  { id: 'planned-admissions', name: 'Planned admissions', note: 'Coming later: beds booked for planned surgery today and tomorrow need the operating rooms module.' },
   { id: 'expected-admissions', name: 'Admissions expected today', note: 'Coming later.' },
   { id: 'bed-board-link', name: 'The unit on the bed board', note: 'Coming later: this hospital\'s bed board has no critical care unit yet, so the unit\'s beds are kept on this page.' },
 ];
@@ -338,7 +338,7 @@ export async function prepareExample(core, command, { run }) {
 async function bedStaffed(core, bedId) { return deriveUnit(mine(await core.events({ type: READ_TYPES }))).beds.get(bedId).staffed; }
 
 // ---- synthetic history: thirty days of Example General Hospital's eight-bed critical care unit ----
-// Entirely fictional, generic patterns only: referrals from the emergency department, theatres and
+// Entirely fictional, generic patterns only: referrals from the emergency department, operating rooms and
 // wards; most beds full; a short wait for a bed, longer when the unit is full, and some referrals
 // turned away for no bed or no staff; stays of a few days; "ready to step down" then a wait for a
 // ward bed that is longer some days than others; a few moves to a ward at night; a few transfers

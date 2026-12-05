@@ -280,7 +280,7 @@ var BUILDINGS = {
   main: { name: 'Main block', floors: [
     ['G', 'Ground', [['M-G-01', 'Emergency department waiting area'], ['M-G-02', 'Emergency department cubicles'], ['M-G-03', 'Main entrance'], ['M-G-04', 'Imaging department'], ['M-G-05', 'Pharmacy store']]],
     ['1', 'Floor 1', [['M-1-01', 'Ward 1 bay A'], ['M-1-02', 'Ward 1 bay B'], ['M-1-03', 'Ward 2 bay A'], ['M-1-04', 'Ward 2 soiled utility room'], ['M-1-05', 'Ward 2 staff station'], ['M-1-06', 'Floor 1 elevator lobby']]],
-    ['2', 'Floor 2', [['M-2-01', 'Theatres corridor'], ['M-2-02', 'Recovery'], ['M-2-03', 'Ward 3 bay A'], ['M-2-04', 'Ward 3 single room 4']]]
+    ['2', 'Floor 2', [['M-2-01', 'Operating room corridor'], ['M-2-02', 'Recovery'], ['M-2-03', 'Ward 3 bay A'], ['M-2-04', 'Ward 3 single room 4']]]
   ] },
   east: { name: 'East block', floors: [
     ['G', 'Ground', [['E-G-01', 'Outpatient clinic rooms'], ['E-G-02', 'Laboratory'], ['E-G-03', 'Staff changing rooms'], ['E-G-04', 'Kitchen']]],
@@ -359,7 +359,7 @@ function seed() {
   // Planned maintenance this week: [id, task, place, day offset, clinical area, done (hour on due day) or null, slot (day, hour) or null]
   s.pm = [['pm1', 'Emergency lighting monthly test', 'Outpatient clinic rooms', -1, true, 10, null], ['pm2', 'Chiller 2 quarterly service', 'Chiller plant', -2, false, 14, null],
     ['pm3', 'Roof gutter and drain check', 'Main block roof', -1, false, null, null], ['pm4', 'Fire door inspection', 'Main block floor 1', 0, true, null, null],
-    ['pm5', 'Air handling unit filter change', 'Theatres corridor', 1, true, null, null], ['pm6', 'Elevator A monthly service', 'Floor 1 elevator lobby', 2, true, null, null],
+    ['pm5', 'Air handling unit filter change', 'Operating room corridor', 1, true, null, null], ['pm6', 'Elevator A monthly service', 'Floor 1 elevator lobby', 2, true, null, null],
     ['pm7', 'Water outlet flushing (little-used taps)', 'Ward 6', 3, true, null, null], ['pm8', 'Medical gas alarm panel test', 'Ward 3', 4, true, null, [4, 19]]
   ].map(function (r) {
     return { id: r[0], task: r[1], place: r[2], due: T0 + r[3] * D + D - M, clinical: r[4], done: r[5] != null ? T0 + r[3] * D + r[5] * H : null, slot: r[6] ? T0 + r[6][0] * D + r[6][1] * H : null };

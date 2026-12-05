@@ -43,7 +43,7 @@ test('a staff member reports from a phone and the KPIs update', async () => {
   const before = await api(page, 'kpis');
   const tileBefore = await page.locator('#kpi-reports b').textContent();
   await page.click('label[for=cat-equip]');
-  await page.selectOption('#f-where', 'Theatres');
+  await page.selectOption('#f-where', 'Operating rooms');
   await page.click('label[for=near-yes]');
   await page.fill('#f-what', 'Trolley wheel jammed in the corridor; moved it aside.');
   await page.check('#f-anon');

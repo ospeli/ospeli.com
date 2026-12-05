@@ -49,3 +49,17 @@ test('#56: the service lists in Patient feedback and Cleaning and transport say 
   // Stored values are unchanged: the id, and an id or slug is never rewritten on read.
   for (const id of ['dept-theatres', 'theatres-and-procedures']) assert.equal(currentWords(id), id);
 });
+
+// #56, 4 Dec: outside the operating room area and preview, a place, a list or a module is
+// "operating room(s)" in the app's words and the other public pages; scripts/check.py guards the rest.
+test('#56: critical care names the operating rooms as a referral source and a module; the source id stays', async () => {
+  const { FROM } = await import('../../web/app/modules/critical-care/logic.js');
+  assert.equal(FROM.theatres, 'Operating rooms');
+  for (const w of Object.values(FROM)) assert.doesNotMatch(w, OLD, w);
+  const view = readFileSync(new URL('../../web/app/modules/critical-care/view.js', import.meta.url), 'utf8');
+  assert.match(view, /This needs the operating rooms module\./);
+  for (const p of ['demo/finance/index.html', 'demo/actions/index.html', 'demo/projects/index.html', 'demo/governance/index.html', 'demo/it-digital/index.html', 'demo/support-tasks/index.html', 'demo/facilities/index.html', 'demo/continuity/index.html', 'demo/critical-care/index.html']) {
+    const shown = web(p).replace(/(?:href|src|id|class|data-[a-z-]+)="[^"]*"/g, '').replace(/'th(?:eatres?)?'/g, '');
+    assert.doesNotMatch(shown, /(?<![-\w/])(?:Theatres?\b|theatres? (?:lists?|use|recovery|team|module)\b)/, p);
+  }
+});

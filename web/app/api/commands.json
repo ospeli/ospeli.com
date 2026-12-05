@@ -22382,7 +22382,7 @@
               "ward",
               "other-hospital"
             ],
-            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating theatres), ward (A ward), other-hospital (Another hospital). Each kind of episode has its own list (ospeli_codes_kinds)."
+            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating rooms), ward (A ward), other-hospital (Another hospital). Each kind of episode has its own list (ospeli_codes_kinds)."
           },
           "source": {
             "type": "string",

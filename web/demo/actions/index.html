@@ -210,10 +210,10 @@ var CATS = [
   ['slip', 'Slip, trip or fall'], ['secur', 'Security or aggression'], ['it', 'IT or phones down'],
   ['hand', 'Message or handover missed'], ['waste', 'Waste or sharps disposal'], ['other', 'Something else']
 ];
-var PLACES = ['Ward 3 (medical)', 'Ward 5 (surgical)', 'Ward 7 (older people)', 'Emergency department', 'Outpatients', 'Theatres', 'Main stores', 'Kitchen', 'Main entrance', 'Parking area', 'Somewhere else'];
+var PLACES = ['Ward 3 (medical)', 'Ward 5 (surgical)', 'Ward 7 (older people)', 'Emergency department', 'Outpatients', 'Operating rooms', 'Main stores', 'Kitchen', 'Main entrance', 'Parking area', 'Somewhere else'];
 var WHEN = [['now', 'Just now', 0], ['today', 'Earlier today', 4 * HOUR], ['yday', 'Yesterday', DAY], ['before', 'Before that', 3 * DAY]];
 var RESPONSES = ['Fix locally', 'Discuss at safety huddle', 'Learning review', 'No further action needed'];
-var OWNERS = ['Facilities manager', 'Supplies manager', 'Housekeeping supervisor', 'Security lead', 'IT service lead', 'Ward manager, Ward 3', 'Ward manager, Ward 5', 'Ward manager, Ward 7', 'Emergency department manager', 'Theatres manager', 'Quality and safety lead'];
+var OWNERS = ['Facilities manager', 'Supplies manager', 'Housekeeping supervisor', 'Security lead', 'IT service lead', 'Ward manager, Ward 3', 'Ward manager, Ward 5', 'Ward manager, Ward 7', 'Emergency department manager', 'Operating room manager', 'Quality and safety lead'];
 var SOURCES = ['Incident', 'Meeting', 'Audit', 'Project'];
 var ROLE_NAMES = { staff: 'Any staff member', lead: 'Quality and safety lead', exec: 'Leadership' };
 function catName(id) { for (var i = 0; i < CATS.length; i++) if (CATS[i][0] === id) return CATS[i][1]; return id; }
@@ -228,13 +228,13 @@ function seed() {
     [30, 'it', 'Outpatients', 'Clinic phones were down for a whole morning; messages were taken on paper.', 0, 0, 4, 'Fix locally'],
     [25, 'supply', 'Main stores', 'Wrong size oxygen tubing delivered to two wards.', 0, 1, 7, 'Discuss at safety huddle'],
     [20, 'slip', 'Main entrance', 'Entrance mat curled up and caught a wheelchair wheel.', 1, 0, 4, 'Discuss at safety huddle', 'T-1'],
-    [18, 'equip', 'Theatres', 'Ceiling light in theatre 2 flickered during a list.', 0, 0, 3, 'Fix locally'],
+    [18, 'equip', 'Operating rooms', 'Ceiling light in operating room 2 flickered during a list.', 0, 0, 3, 'Fix locally'],
     [15, 'secur', 'Emergency department', 'Door to the staff rest area was propped open overnight.', 1, 1, 2, 'Fix locally', 'T-2'],
     [13, 'equip', 'Ward 5 (surgical)', 'Blood pressure machine missing from its charging point at handover.', 1, 0, 2, 'Fix locally'],
     [12, 'slip', 'Main entrance', 'A visitor slipped on the wet entrance floor; first aid was given.', 0, 0, 1, 'Learning review', 'T-1'],
     [11, 'hand', 'Ward 7 (older people)', 'Transport request for a transfer went to the wrong team and was not picked up.', 0, 0, 2, 'Discuss at safety huddle'],
     [9, 'equip', 'Ward 7 (older people)', 'Second hoist out of service with no label saying why or since when.', 1, 0, 2, 'Fix locally', 'T-3'],
-    [8, 'waste', 'Theatres', 'Sharps bin overfilled and not collected at the end of the list.', 1, 1, 6, 'Fix locally'],
+    [8, 'waste', 'Operating rooms', 'Sharps bin overfilled and not collected at the end of the list.', 1, 1, 6, 'Fix locally'],
     [7, 'hand', 'Ward 5 (surgical)', 'Message that transport was booked was not passed on, so the transport left empty.', 0, 0, 5, 'Learning review'],
     [6, 'supply', 'Ward 3 (medical)', 'Hand gel dispensers empty in two bays for most of the shift.', 1, 1, null],
     [5, 'env', 'Outpatients', 'Water leaking from a ceiling tile above the waiting area; buckets put out.', 0, 0, 1, 'Fix locally'],
@@ -269,7 +269,7 @@ function seed() {
     ['Publish an out-of-hours call-out list for cold room alarms', 'Audit', 'Kitchen environment audit', 'Facilities manager', 20, 2, null, 10],
     ['New signs for the discharge lounge', 'Project', 'Discharge lounge project', 'Facilities manager', 30, 1, null, 14],
     ['Check every hoist charger on Ward 7 and keep a spare in the bay', 'Incident', 'Theme: Hoists and chargers on Ward 7', 'Ward manager, Ward 7', 1, 3, 3, 8],
-    ['Sharps bins collected at the end of every theatre list', 'Incident', 'R-411', 'Theatres manager', 2, 5, 5, 7],
+    ['Sharps bins collected at the end of every operating room list', 'Incident', 'R-411', 'Operating room manager', 2, 5, 5, 7],
     ['Repair the ceiling leak above the outpatients waiting area', 'Incident', 'R-414', 'Facilities manager', -4, 2, 2, 5],
     ['Add "transport booked" to the ward handover sheet', 'Incident', 'R-412', 'Ward manager, Ward 5', 10, 6, 6, 6],
     ['Repair the pothole by the staff entrance', 'Incident', 'R-401', 'Facilities manager', -28, 32, 32, 38]

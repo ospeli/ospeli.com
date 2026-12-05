@@ -265,7 +265,7 @@ var AREAS = {
   W1: { name: 'Ward 1', block: 'main' }, W2: { name: 'Ward 2', block: 'main' }, W3: { name: 'Ward 3', block: 'main' }, W4: { name: 'Ward 4', block: 'main' },
   ED: { name: 'Emergency department', block: 'main', bed: 'Cubicle' },
   W5: { name: 'Ward 5', block: 'east' }, W6: { name: 'Ward 6', block: 'east' }, W7: { name: 'Ward 7', block: 'east' },
-  TH: { name: 'Theatres', block: 'east' }, IM: { name: 'Imaging', block: 'east' }
+  TH: { name: 'Operating rooms', block: 'east' }, IM: { name: 'Imaging', block: 'east' }
 };
 var WARDS = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'ED'];
 var KIND_WORD = { porter: 'transport assistant', cleaner: 'cleaner' };
@@ -292,7 +292,7 @@ function seed() {
    ['linen', 'W1', 201, 22, 10, 'To the ward store'], ['bedclean', 'W6', 190, 26, 24, 'Bed 7'], ['move', 'ED', 181, 12, 18, 'Cubicle 2 → Ward 3 bed 5 · in bed'],
    ['specimen', 'W7', 170, 8, 14, 'To the lab'], ['meal', 'W4', 160, 10, 15, 'From the kitchen'], ['bedclean', 'W1', 151, 15, 22, 'Bed 9'],
    ['move', 'W4', 140, 14, 25, 'Bed 1 → Discharge lounge · wheelchair'], ['specimen', 'W5', 126, 11, 13, 'To the lab'], ['areaclean', 'ED', 115, 9, 20, 'Cubicle 6 · spill'],
-   ['bedclean', 'W7', 101, 21, 26, 'Bed 4'], ['move', 'W6', 90, 17, 22, 'Bed 8 → Theatres · in bed'], ['linen', 'W6', 80, 25, 12, 'To the ward store'],
+   ['bedclean', 'W7', 101, 21, 26, 'Bed 4'], ['move', 'W6', 90, 17, 22, 'Bed 8 → Operating rooms · in bed'], ['linen', 'W6', 80, 25, 12, 'To the ward store'],
    ['specimen', 'W3', 61, 7, 11, 'To the lab'], ['bedclean', 'W2', 55, 13, 21, 'Bed 6'], ['move', 'W2', 47, 11, 19, 'Bed 2 → Imaging · wheelchair']
   ].forEach(function (r) {
     var j = mk(s, r[0], r[1], r[5], T - r[2] * M, r[0] === 'bedclean' ? 'bed board' : 'ward');
@@ -652,7 +652,7 @@ var REQ_TYPES = [
   ['move', 'Transport', 'patient move'], ['specimen', 'Transport', 'specimen to lab'], ['bedclean', 'Bed clean', 'after a patient leaves'],
   ['areaclean', 'Area clean', 'spill or room'], ['linen', 'Linen', 'top-up delivery'], ['meal', 'Meal cart', 'from the kitchen']
 ];
-var DEST = ['Imaging', 'Theatres', 'Discharge lounge', 'Another ward'];
+var DEST = ['Imaging', 'Operating rooms', 'Discharge lounge', 'Another ward'];
 function bedWord(area) { return AREAS[area].bed || 'Bed'; }
 function wardView() {
   var frag = document.createDocumentFragment(), r = state.req, w = state.ward;

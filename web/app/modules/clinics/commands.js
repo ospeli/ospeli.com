@@ -67,7 +67,7 @@ export const KPIS = [
     leavesOut: 'Appointments cancelled before the day of the appointment (site date). A patient who arrived and then left is not missed.',
     source: 'local definition (shared helper noShowRate, core/slots.js)', target: null, targetText: NO_TARGET },
   { id: 'slot-utilisation', name: 'Slot utilisation', unit: '%',
-    definition: 'Clinic slots used, divided by clinic slots released, for clinic sessions held in the period, after any reduction. A missed appointment counts as used: the slot could not be given to anyone else. Not the same as theatre session utilisation.',
+    definition: 'Clinic slots used, divided by clinic slots released, for clinic sessions held in the period, after any reduction. A missed appointment counts as used: the slot could not be given to anyone else. Not the same as operating room session utilisation.',
     counts: 'Slots with a booking that kept its place (attended, missed, or arrived and left).',
     outOf: 'Released slots of clinic sessions marked "Clinic finished", after reductions.',
     leavesOut: 'Cancelled sessions, sessions not yet marked "Clinic finished", and sessions not released for booking.',
@@ -88,7 +88,7 @@ export const KPIS = [
     counts: `Sessions held whose first "Called in" came within ${ON_TIME_MINUTES} minutes of the planned start, or before it.`,
     outOf: 'Clinic sessions marked "Clinic finished" in the period with at least one patient called.',
     leavesOut: 'Sessions held in which nobody was called, and sessions held whose patients were all closed as "Seen, no times" with no call time (each number is shown beside it), cancelled sessions and sessions not yet marked "Clinic finished". A session counted late on its first recorded call, where a patient seen with no times arrived before that call, may have started on time: their number is shown beside it.',
-    source: 'local definition (shared helper firstCalledVsStart, core/slots.js, also used for theatre sessions)', target: null, targetText: NO_TARGET },
+    source: 'local definition (shared helper firstCalledVsStart, core/slots.js, also used for operating room sessions)', target: null, targetText: NO_TARGET },
 ];
 const PLANNED = [
   { id: 'template-edit', name: 'Changing clinic templates', status: 'planned', note: 'Planned, not built yet. Templates are shown read-only.' },

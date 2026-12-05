@@ -278,5 +278,5 @@ function boardScreen(ctx, b, m, act) {
 }
 
 function plannedScreen() {
-  return [h('p', { class: 'card notice cc-planned', 'data-test': 'coming-later' }, 'Coming later: beds booked for planned surgery today and tomorrow, confirmed or at risk. This needs the theatres module. No numbers are shown until it is built.')];
+  return [h('p', { class: 'card notice cc-planned', 'data-test': 'coming-later' }, 'Coming later: beds booked for planned surgery today and tomorrow, confirmed or at risk. This needs the operating rooms module. No numbers are shown until it is built.')];
 }
