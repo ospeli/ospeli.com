@@ -179,6 +179,8 @@ async function prepare(core, c) {
         }
         case 'due_set': { const kind = kinds.find((k) => k.dueBy); return { code: await openCode(kind), dueBy: new Date(Date.parse(core.now()) + 7 * 864e5).toISOString().slice(0, 10) }; }
         case 'link': { const kind = kinds.find((k) => k.links); return { code: await openCode(kind), otherCode: await openCode(kind) }; }
+        // Issue #307: a code of a kind that may be put back, closed a moment ago by a person.
+        case 'reopen': { const kind = kinds.find((k) => k.reopenMinutes); const code = await openCode(kind); await as('ospeli_codes_close', { code, reason: 'Episode finished' }, kind.closeRoles[0]); return { code }; }
         default: return { code: await openCode(kinds.find((k) => k.closeRoles.includes(c.roles[0]))) }; // a code the example's caller may close
       }
     }

@@ -16,8 +16,8 @@
 import { CommandError, ALL_ROLES, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, EVENT_SEQS, PROPOSAL_OUT, isSynthetic, everyWardOrOutside } from '../../core/kit.js';
 import { CODE_EVENT_TYPES, CODE_ID_PATTERN } from '../../core/codes.js';
 import {
-  CODE_KIND, SERVICE, PLACE, GUIDE_SUBJECT, ESCALATION_SUBJECT, S, STAGES, STAGE_WORDS, STAGE_STATE, MODES, AREAS, WAITING_FOR, LEVELS, SETTINGS, GUIDE_RULES, HOLD_SECONDS,
-  MODULE_EVENT_TYPES, deriveEd, isIn, counts, escalationOf, triggersOf, guideOn, suggestions,
+  CODE_KIND, SERVICE, PLACE, GUIDE_SUBJECT, ESCALATION_SUBJECT, S, STAGES, STAGE_WORDS, STAGE_STATE, MODES, AREAS, WAITING_FOR, LEVELS, SETTINGS, GUIDE_RULES, HOLD_SECONDS, PUT_BACK_MINUTES,
+  MODULE_EVENT_TYPES, deriveEd, isIn, recentlyLeft, leftWord, counts, escalationOf, triggersOf, guideOn, suggestions,
   timeInDepartment, timeToTriage, decisionToDeparture, handoverTime, leftBeforeSeen,
 } from './logic.js';
 
@@ -28,7 +28,7 @@ export const EVENT_PREFIX = 'ed.';
 const NURSE = ['ae-nic'];
 export const CODE_KINDS = [
   { id: CODE_KIND, word: 'Emergency attendance', services: { [SERVICE]: 'Emergency department' }, sources: ['walk-in', 'referral', 'transfer-in'], placeTypes: ['department'],
-    openRoles: NURSE, stageRoles: NURSE, closeRoles: NURSE, stages: STAGES, openStage: S.arrived },
+    openRoles: NURSE, stageRoles: NURSE, closeRoles: NURSE, stages: STAGES, openStage: S.arrived, reopenMinutes: PUT_BACK_MINUTES },
 ];
 
 // Every number has a definition and a source. No target is set: limits are example settings.
@@ -98,7 +98,7 @@ const ROW = { type: 'object', required: ['code', 'label', 'stage', 'minutesIn'],
   area: { type: ['string', 'null'] }, areaWord: { type: ['string', 'null'] }, waitingFor: { type: ['string', 'null'] }, waitingWord: { type: ['string', 'null'] },
   admitAt: { type: ['string', 'null'] }, hoursSinceDecision: { type: ['integer', 'null'] }, bedAsked: { type: 'boolean' },
   nextStages: { type: 'array', items: { type: 'string' }, description: 'The stages that may be marked next (ospeli_codes_stage).' } } };
-const PICKS = () => ({ modes: MODES, areas: AREAS, waitingFor: WAITING_FOR, levels: LEVELS, stages: STAGE_WORDS, holdSeconds: HOLD_SECONDS, kind: CODE_KIND, service: SERVICE, placeId: PLACE });
+const PICKS = () => ({ modes: MODES, areas: AREAS, waitingFor: WAITING_FOR, levels: LEVELS, stages: STAGE_WORDS, holdSeconds: HOLD_SECONDS, putBackMinutes: PUT_BACK_MINUTES, kind: CODE_KIND, service: SERVICE, placeId: PLACE });
 
 async function board(core, input) {
   const st = await state(core);
@@ -110,8 +110,11 @@ async function board(core, input) {
   const today = new Date(Date.parse(st.now) - 24 * 3600e3).toISOString();
   const recentHandovers = [...st.d.values()].filter((a) => !a.error && a.mode === 'ambulance' && a.handoverAt && a.handoverAt >= today)
     .sort((a, b) => (a.handoverAt < b.handoverAt ? 1 : -1)).slice(0, 20).map((a) => rowOf(a, st.now));
+  // Left in the last PUT_BACK_MINUTES, newest first: a "Left" saved by mistake is put back from here (ospeli/ospeli#307).
+  const left = [...st.d.values()].filter((a) => recentlyLeft(a, st.now)).sort((a, b) => (a.closedAt < b.closedAt ? 1 : -1)).slice(0, 20)
+    .map((a) => ({ ...rowOf(a, st.now), leftWord: leftWord(a), leftAt: a.endedAt, closedAt: a.closedAt }));
   return { asOf: st.now, synthetic: await isSynthetic(core), counts: counts(st.d), patients: p.items, total: p.total, truncated: p.truncated,
-    recentHandovers, escalation: { level: esc.level, levelWord: LEVELS[esc.level], setAt: esc.setAt, byRole: esc.byRole },
+    recentHandovers, recentlyLeft: left, putBackMinutes: PUT_BACK_MINUTES, escalation: { level: esc.level, levelWord: LEVELS[esc.level], setAt: esc.setAt, byRole: esc.byRole },
     handoverMinutes: SETTINGS.handoverMinutes, picks: PICKS(), note: NOT_FOR };
 }
 
@@ -167,14 +170,17 @@ function write({ name, summary, roles, people = false, required, properties, tar
 export const COMMANDS = [
   {
     name: 'ospeli_ed_board',
-    summary: 'The emergency department now: each patient code in the department, longest in the department first, with its stage, minutes since arrival, how the patient came, the area, what the patient is waiting for and the stages that may come next; counts at the top (in the department, waiting for triage, waiting to be seen, waiting for a bed, ambulances waiting to hand over); ambulance handovers of the last day; the escalation level. Never sorted by clinical need: no triage category is held. Read-only.',
+    summary: 'The emergency department now: each patient code in the department, longest in the department first, with its stage, minutes since arrival, how the patient came, the area, what the patient is waiting for and the stages that may come next; counts at the top (in the department, waiting for triage, waiting to be seen, waiting for a bed, ambulances waiting to hand over); ambulance handovers of the last day; patients who left in the last 30 minutes (a "Left" saved by mistake is put back from there with ospeli_codes_reopen, people only); the escalation level. Never sorted by clinical need: no triage category is held. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       area: { type: 'string', enum: Object.keys(AREAS), description: `Only patients in this area: ${Object.entries(AREAS).map(([k, w]) => `${k} (${w})`).join(', ')}. An area is a place, never a priority.` },
       limit: LIMIT(200, 500, 'patients') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'counts', 'patients', 'total', 'truncated', 'escalation'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, counts: { type: 'object' }, patients: { type: 'array', items: ROW }, total: TOTAL, truncated: TRUNCATED,
-      recentHandovers: { type: 'array', items: ROW }, escalation: { type: 'object' }, handoverMinutes: { type: 'integer', description: 'Example setting, not a standard.' }, picks: { type: 'object' }, note: { type: 'string' } } },
+      recentHandovers: { type: 'array', items: ROW },
+      recentlyLeft: { type: 'array', items: { ...ROW, properties: { ...ROW.properties, leftWord: { type: 'string', description: 'Left for the ward, Left the department or Left before being seen.' }, leftAt: { type: ['string', 'null'] }, closedAt: { type: ['string', 'null'] } } },
+        description: 'Patients who left in the last putBackMinutes, newest first. A "Left" saved by mistake is put back by a person with ospeli_codes_reopen (takeBackStage: the row\'s stage).' },
+      putBackMinutes: { type: 'integer', description: 'Example setting, not a standard.' }, escalation: { type: 'object' }, handoverMinutes: { type: 'integer', description: 'Example setting, not a standard.' }, picks: { type: 'object' }, note: { type: 'string' } } },
     wardOf: everyWard,
     async run(core, input) { return board(core, input); },
     example: { input: {} },

@@ -137,7 +137,7 @@ test('#307: "Left before being seen" and "Left the department" put back; the mea
   await run('ospeli_codes_reopen', { code: y, reason: 'Other', takeBackStage: S.departed }, 'ae-nic');
   b = await run('ospeli_ed_board', {}, 'ae-nic');
   const at = Object.fromEntries(b.patients.map((r) => [r.code, r]));
-  assert.deepEqual([at[x]?.stage, at[x]?.minutesIn, at[y]?.stage], [S.arrived, 15, S.home]);
+  assert.deepEqual([at[x]?.stage, at[x]?.minutesIn, at[y]?.stage], [S.arrived, 20, S.home]); // 15 + the 5 minutes before y was seen: from the first arrival
   assert.equal(b.counts.waitingTriage, 1, 'back in the counts');
   ({ lbs } = await checkRecount(core, run));
   assert.equal(lbs.numerator, 0, 'no longer counted as left before being seen');
