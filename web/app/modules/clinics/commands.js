@@ -552,18 +552,19 @@ export function seed({ r, startMs, endMs, entities }) {
       }
       const arrived = Math.max(r.chance(BUNCHED[s.service]) ? s.startMs + r.int(-15, 10) * MIN : due - r.int(-5, 20) * MIN, a.bookedAt + MIN);
       const called = Math.max(freeAt, arrived + 2 * MIN);
+      const finished = called + Math.max(6, Math.round(r.lognormal(a.slotType === 'new' ? 17 : 12, 0.35))) * MIN;
+      freeAt = finished + MIN;
       // Some patients facing a very long wait leave before being called (ospeli/ospeli#289 B4): every
       // other one whose wait would pass LEAVES_AFTER_MINUTES goes between 30 and 1 minutes before it,
-      // marked "Left before being seen" at the desk. No random draw, so the rest of the history stays as it was.
+      // marked "Left before being seen" at the desk. No random draw is added and the clinic's later
+      // calls keep their times, so the rest of the history (and every other screen's example) stays as it was.
       const n = Number(a.id.slice(4));
       if (called - arrived > LEAVES_AFTER_MINUTES * MIN && n % 2 === 1) {
         a.left = true;
         push(arrived, 'appointment.arrived', a.id, 'clinic-receptionist');
         push(arrived + (LEAVES_AFTER_MINUTES - 30 + (n % 30)) * MIN, 'appointment.cancelled', a.id, 'clinic-receptionist', { by: 'patient', reason: LEFT_REASON });
-        continue; // the clinician is not held up: the next patient is called when they are free
+        continue;
       }
-      const finished = called + Math.max(6, Math.round(r.lognormal(a.slotType === 'new' ? 17 : 12, 0.35))) * MIN;
-      freeAt = finished + MIN;
       push(arrived, 'appointment.arrived', a.id, 'clinic-receptionist');
       push(called, 'appointment.called', a.id, 'clinic-nurse');
       push(finished, 'appointment.finished', a.id, 'clinic-nurse');
