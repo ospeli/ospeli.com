@@ -4,7 +4,6 @@
 // Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
 const VERSION = 'ospeli-app-v294';
 const PRECACHE = [
-  'core/kpi-registry.js',
   'core/decision-line.js',
   './',
   'index.html',

@@ -14,7 +14,9 @@ const OLD_PAGES_OF_BUILT = ['bed-board', 'process-map', 'support-tasks', 'stores
   // In the app since 4 Dec, in review (#315): their demos are the earlier sketches, not previews.
   'maternity', 'critical-care', 'community',
   // In the app since 5 Dec, in review (ospeli/ospeli#270).
-  'public-health'];
+  'public-health',
+  // In the app since 5 Dec, in review (A2 Emergency department board, ospeli/ospeli#266).
+  'ed-flow'];
 
 test('#70: the phone previews row and the desktop "And N more" card name the same number of real previews', () => {
   const list = html.split('<nav class="pv-list"')[1].split('</nav>')[0];
