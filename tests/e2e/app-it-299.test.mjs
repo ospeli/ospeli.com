@@ -185,3 +185,29 @@ for (const width of [360, 390, 1280]) {
     await context.close();
   });
 }
+
+// #316 (the witness rule, #227): whether a report is fixed is known only by someone who was there.
+test('#316: an IT desk agent\'s "Fixed" is refused at 390 px and the IT queue shows no "fixed" to accept', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/it' });
+  const task = (await run(page, 'ospeli_tasks_request', { kind: 'it-network', locationId: 'ward-a1', detail: 'Cannot work at all', priority: 'urgent' }, human('ward-nurse'))).taskId;
+  const wards = await page.evaluate(async () => (await window.ospeli.core.listEntities('ward')).map((w) => w.id));
+  for (const [n, i] of [['ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }], ['ospeli_agents_add', { name: 'desk-helper', role: 'it-desk', wards, days: 30 }]]) {
+    const r = await run(page, n, i, human('coo'));
+    assert.equal(r.error, undefined, `${n}: ${r.message}`);
+  }
+  const pending = () => page.evaluate(async () => (await window.ospeli.core.proposals()).filter((p) => p.status === 'pending').length);
+  const before = await pending();
+  const out = await run(page, 'ospeli_tasks_complete', { taskId: task }, { type: 'agent', agent: 'desk-helper', role: 'it-desk' });
+  assert.equal(out.error, 'forbidden', JSON.stringify(out));
+  assert.match(out.message, /a person who was there records this/);
+  assert.equal(await pending(), before, 'nothing is queued');
+  await asRole(page, 'it-desk', 'queue');
+  await ready(page, 'queue');
+  await page.waitForTimeout(800);
+  const cards = page.locator('.mod-it [data-test="proposals"]');
+  const text = (await cards.count()) ? await cards.first().innerText() : '';
+  assert.doesNotMatch(text, /fixed/i, 'no "fixed" suggestion on the IT queue');
+  assert.equal(await page.locator(`[data-task="${task}"]`).count() >= 1, true, 'the report is still on the queue, waiting');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
