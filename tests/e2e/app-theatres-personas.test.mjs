@@ -129,12 +129,14 @@ export function recount({ events, offset, now }) {
       case 'appointment.arrived': if (c?.state === 'booked') Object.assign(c, { state: 'arrived', arrived: t }); break;
       case 'appointment.called': if (c?.state === 'arrived') Object.assign(c, { state: 'called', called: t }); break;
       case 'appointment.finished': if (c?.state === 'called') Object.assign(c, { state: 'finished', finished: t }); break;
-      case 'appointment.seen-no-times': if (c && (c.state === 'arrived' || c.state === 'called')) c.state = 'finished'; break;
+      case 'appointment.seen-no-times': if (c && (c.state === 'arrived' || c.state === 'called')) Object.assign(c, { state: 'finished', noTimes: true }); break;
       case 'appointment.no-show': if (c?.state === 'booked') c.state = 'no-show'; break;
       case 'appointment.step-undone':
         if (c && d.undo === 'arrived' && c.state === 'arrived') Object.assign(c, { state: 'booked', arrived: null });
         else if (c && d.undo === 'called' && c.state === 'called') Object.assign(c, { state: 'arrived', called: null });
         else if (c && d.undo === 'no-show' && c.state === 'no-show' && c.list.state === 'open') c.state = 'booked';
+        // "Out of theatre" undone (the operating lists allow it while the list is open): back in theatre, no out time.
+        else if (c && d.undo === 'finished' && c.state === 'finished' && !c.noTimes && c.list.state === 'open') Object.assign(c, { state: 'called', finished: null });
         break;
       case 'appointment.cancelled':
         if (c && ['booked', 'arrived', 'called'].includes(c.state)) Object.assign(c, { state: 'cancelled', cancelledAt: t, reason: d.reason ?? null });
@@ -459,3 +461,155 @@ for (const width of WIDTHS) {
     await context.close();
   });
 }
+
+// ================================================================ after the Critic fixes (#263, Lane A 4 Dec 19:17 ET)
+// Added by the test-hardening lane, run 5: the real phone screens (360 x 640 and 390 x 844, by touch),
+// the main button on the first screen with finished cases folded, and Undo for "Out of theatre" and
+// "Left recovery" (new), with the measures recounted from the stored log and an offline reload.
+const SCREENS = [[360, 640], [390, 844]];
+async function offlineCopyInCharge(page) {
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  for (let i = 0; i < 5 && !(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))); i++) {
+    await page.reload();
+    await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  }
+  assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), 'the offline copy is in charge');
+}
+async function reloadToday(page) {
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  await page.waitForSelector('.th [data-test="day-line"]');
+}
+
+for (const [width, height] of SCREENS) {
+  test(`${width} x ${height} by touch: in every theatre the current case's main button is whole on the first screen, finished cases fold into one line, nothing scrolls sideways`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '#/theatres' });
+    await asRole(page, 'theatre-coordinator', 'today');
+    const t = await today(page);
+    const theatres = [...new Set(t.lists.map((l) => l.theatre))];
+    assert.ok(theatres.length >= 4, 'four theatres in the example');
+    let seen = 0; let folded = 0;
+    for (const th of theatres) {
+      await pickTheatre(page, th);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const main = page.locator('[data-test="current-case"] [data-test="stamp"].th-main').first();
+      if (await main.count()) {
+        seen++;
+        const b = await main.boundingBox();
+        // The first screen ends where the fixed dock (Now, Journey, Walk, Maps, Me) begins: a button under it cannot be tapped.
+        const [top, bottom] = await page.evaluate(() => [document.querySelector('header')?.getBoundingClientRect().bottom ?? 0, document.querySelector('#dock')?.getBoundingClientRect().top ?? window.innerHeight]);
+        assert.ok(b.y >= top && b.y + b.height <= Math.min(height, bottom), `${th}: main button "${(await main.textContent()).trim()}" on the first screen, clear of the header and the dock (button ${Math.round(b.y)} to ${Math.round(b.y + b.height)} px; free space ${Math.round(top)} to ${Math.round(Math.min(height, bottom))} px)`);
+        assert.ok(b.height >= 44, `${th}: main button at least 44 px tall`);
+      }
+      const done = page.locator('[data-test="done-cases"]');
+      if (await done.count()) {
+        folded++;
+        assert.equal(await done.first().evaluate((d) => d.open), false, `${th}: finished cases closed by default`);
+        assert.match(await done.first().locator('summary').textContent(), /^Done: \d+ cases?/);
+      }
+      assert.deepEqual(await phoneProblems(page), [], `${th}: targets at least 44 px and text at least 15 px`);
+      assert.ok(await noSideways(page) <= 0, `${th}: no sideways scroll`);
+    }
+    assert.ok(seen >= 2, `at least two theatres have a case to stamp now (${seen})`);
+    assert.ok(folded >= 1, 'at least one list folds its finished cases');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+for (const [width, height] of SCREENS) {
+  test(`${width} x ${height} by touch: "Out of theatre" on the wrong case is undone with one tap; the measures go back to a recount of the log; with no network a reload keeps it; then "Left recovery" by mistake is undone too`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '#/theatres' });
+    await asRole(page, 'theatre-coordinator', 'today');
+    await offlineCopyInCharge(page);
+    await asRole(page, 'theatre-coordinator', 'today');
+    const pick = runningLists(await today(page))[0];
+    assert.ok(pick, 'a patient in theatre now');
+    const id = pick.inTheatre.appointmentId; const code = pick.inTheatre.code;
+    await openReview(page, 'theatre-coordinator');
+    const before = await tilesEqualRecount(page, `${width} x ${height}, before the slip`);
+    await asRole(page, 'theatre-coordinator', 'today');
+    await pickTheatre(page, pick.list.theatre);
+    const dayLine = await page.locator('[data-test="day-line"]').textContent();
+    // The slip, with no network: "Out of theatre" tapped for a patient still in theatre.
+    await context.setOffline(true);
+    await stamp(page, id, 'finished');
+    const undo = page.locator(`[data-appointment="${id}"] [data-test="undo"]`);
+    await undo.waitFor();
+    assert.equal(await undo.textContent(), 'Undo "Out of theatre"');
+    assert.ok((await undo.boundingBox()).height >= 44, 'Undo is a 44 px target');
+    await undo.tap();
+    await page.waitForSelector(`[data-appointment="${id}"] [data-test="stamp"][data-step="finished"]`);
+    assert.equal(await page.locator(`[data-appointment="${id}"] .th-st`).textContent(), 'In theatre', 'back in theatre');
+    assert.doesNotMatch(await page.locator(`[data-appointment="${id}"]`).textContent(), /Out \d\d:\d\d/, 'no out time shown');
+    assert.equal(await page.locator('[data-test="day-line"]').textContent(), dayLine, 'the day line is as before');
+    assert.deepEqual((await eventsOf(page, id)).slice(-2), [['appointment.finished', 'theatre-coordinator'], ['appointment.step-undone', 'theatre-coordinator']], 'both stay in the log');
+    // Reload with no network: the undo is kept.
+    await reloadToday(page);
+    assert.equal(await page.evaluate(() => navigator.onLine), false, 'still no network');
+    await page.waitForSelector(`[data-appointment="${id}"] [data-test="stamp"][data-step="finished"]`);
+    assert.equal(await page.locator(`[data-appointment="${id}"] .th-st`).textContent(), 'In theatre');
+    // The measures equal a recount, and every count is as before the slip.
+    await openReview(page, 'theatre-coordinator');
+    assert.deepEqual(await tilesEqualRecount(page, `${width} x ${height}, after Undo "Out of theatre", offline`), before, 'utilisation, turnaround and checklist counts as before the slip');
+    await context.setOffline(false);
+    // The real "Out of theatre", then "Left recovery" tapped by mistake and undone (a patient code stage).
+    await asRole(page, 'theatre-coordinator', 'today');
+    await pickTheatre(page, pick.list.theatre);
+    await stamp(page, id, 'finished');
+    await stamp(page, id, 'recovery-left');
+    const undo2 = page.locator(`[data-appointment="${id}"] [data-test="undo"]`);
+    await page.waitForFunction((a) => document.querySelector(`[data-appointment="${a}"] [data-test="undo"]`)?.textContent === 'Undo "Left recovery"', id);
+    assert.equal(await undo2.getAttribute('data-cmd'), 'ospeli_codes_stage_correct');
+    await undo2.tap();
+    await page.waitForSelector(`[data-appointment="${id}"] [data-test="stamp"][data-step="recovery-left"]`);
+    assert.equal(await page.locator(`[data-appointment="${id}"] .th-st`).textContent(), 'Out of theatre');
+    const codeLog = (await eventsOf(page, code)).filter(([t]) => t.startsWith('code.stage'));
+    assert.deepEqual(codeLog.slice(-2).map(([t]) => t), ['code.stage', 'code.stage-undone'], 'the wrong stage and its undo both stay in the log');
+    await reloadToday(page);
+    await page.waitForSelector(`[data-appointment="${id}"] [data-test="stamp"][data-step="recovery-left"]`);
+    await openReview(page, 'theatre-coordinator');
+    const after = await tilesEqualRecount(page, `${width} x ${height}, after the real out and Undo "Left recovery"`);
+    assert.equal(after.out, before.out + 1, 'one more case out of theatre (the real one), counted once');
+    assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
+    assert.deepEqual(errors.filter((e) => !/net::|Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e)), []);
+    await context.close();
+  });
+}
+
+test('360 x 640 by touch: after the 2 minutes the theatre nurse no longer has Undo and is told who can put it right; the theatre coordinator still undoes "Out of theatre", and the measures follow the log', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/theatres' });
+  await asRole(page, 'theatre-nurse', 'today');
+  const pick = runningLists(await today(page, 'theatre-nurse'))[0];
+  assert.ok(pick, 'a patient in theatre now');
+  const id = pick.inTheatre.appointmentId;
+  await openReview(page, 'theatre-manager');
+  const before = await tilesEqualRecount(page, '360 x 640, before');
+  await asRole(page, 'theatre-nurse', 'today');
+  await pickTheatre(page, pick.list.theatre);
+  await stamp(page, id, 'finished');
+  await page.locator(`[data-appointment="${id}"] [data-test="undo"]`).waitFor();
+  await page.clock.fastForward('03:00');
+  await asRole(page, 'theatre-nurse', 'today');
+  await page.waitForSelector(`[data-appointment="${id}"]`, { state: 'attached' });
+  // The case may now sit in the folded "Done" line: open it to read the row.
+  const done = page.locator('[data-test="done-cases"]').first();
+  if (await done.count() && !(await done.evaluate((d) => d.open))) await done.locator('summary').tap();
+  assert.equal(await page.locator(`[data-appointment="${id}"] [data-test="undo"]`).count(), 0, 'the nurse: no Undo after 2 minutes');
+  assert.match(await page.locator(`[data-appointment="${id}"] [data-test="fix-by"]`).textContent(), /theatre coordinator can undo "Out of theatre"/);
+  assert.deepEqual(await phoneProblems(page), []);
+  await asRole(page, 'theatre-coordinator', 'today');
+  const d2 = page.locator('[data-test="done-cases"]').first();
+  if (await d2.count() && !(await d2.evaluate((d) => d.open))) await d2.locator('summary').tap();
+  const undo = page.locator(`[data-appointment="${id}"] [data-test="undo"]`);
+  await undo.waitFor();
+  assert.equal(await undo.textContent(), 'Undo "Out of theatre"');
+  await undo.tap();
+  await page.waitForSelector(`[data-appointment="${id}"] [data-test="stamp"][data-step="finished"]`);
+  assert.deepEqual((await eventsOf(page, id)).slice(-2), [['appointment.finished', 'theatre-nurse'], ['appointment.step-undone', 'theatre-coordinator']]);
+  await openReview(page, 'theatre-manager');
+  assert.deepEqual(await tilesEqualRecount(page, '360 x 640, after the coordinator\'s undo'), before);
+  assert.ok(await noSideways(page) <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
