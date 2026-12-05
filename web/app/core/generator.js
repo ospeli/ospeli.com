@@ -124,19 +124,21 @@ const FAULTS = {
 // clinics seed plans their sessions there); the Central site has the ultrasound room with its own
 // machine and the pharmacy that holds the stock; Riverside has the physiotherapy room. holdsStock:
 // the places the pharmacy supplies. No wards, beds, vehicles or standby generator.
+// weekendClinics (#324): the polyclinic opens every day; a general medicine clinic runs on Saturday
+// and Sunday mornings at the Central site.
 const POLY_SITES = [
-  ['central', 'Central site', 4, ['general-medicine', 'diabetes', 'eye']],
-  ['riverside', 'Riverside site', 3, ['general-medicine', 'antenatal']],
+  ['central', 'Central site', 4, ['general-medicine', 'diabetes', 'eye'], ['general-medicine']],
+  ['riverside', 'Riverside site', 3, ['general-medicine', 'antenatal'], []],
 ];
 function buildPolyclinicModel() {
   const entities = [];
   for (const [k, name] of POLY_SITES) entities.push({ id: `site-${k}`, type: 'site', name, hospital: POLYCLINIC_NAME, utcOffsetMinutes: UTC_OFFSET_MINUTES });
-  for (const [k, name, rooms, clinicServices] of POLY_SITES) {
+  for (const [k, name, rooms, clinicServices, weekendClinics] of POLY_SITES) {
     const place = name.replace(' site', '');
     entities.push({ id: `bld-${k}`, type: 'building', name: `${place} clinic building`, parentId: `site-${k}` });
     entities.push({ id: `dept-${k}-front-desk`, type: 'department', name: `Front desk (${place})`, parentId: `bld-${k}`, kind: 'front-desk' });
     entities.push({ id: `dept-${k}-waiting`, type: 'department', name: `Waiting area (${place})`, parentId: `bld-${k}`, kind: 'waiting-area' });
-    entities.push({ id: `dept-${k}-consulting`, type: 'department', name: `Consulting rooms (${place})`, parentId: `bld-${k}`, kind: 'consulting-rooms', rooms, clinicServices, holdsStock: true });
+    entities.push({ id: `dept-${k}-consulting`, type: 'department', name: `Consulting rooms (${place})`, parentId: `bld-${k}`, kind: 'consulting-rooms', rooms, clinicServices, ...(weekendClinics.length ? { weekendClinics } : {}), holdsStock: true });
   }
   entities.push({ id: 'dept-central-ultrasound', type: 'department', name: 'Ultrasound (Central)', parentId: 'bld-central', kind: 'ultrasound', rooms: 1, holdsStock: true });
   entities.push({ id: 'dept-riverside-physio', type: 'department', name: 'Physiotherapy (Riverside)', parentId: 'bld-riverside', kind: 'physiotherapy', rooms: 1, holdsStock: true });

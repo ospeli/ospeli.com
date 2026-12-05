@@ -12,6 +12,8 @@ import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
+import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
+import { EXAMPLES } from './core/generator.js';
 
 const $ = (sel) => document.querySelector(sel);
 const main = $('#main');
@@ -524,18 +526,21 @@ async function boot() {
   const adapter = await openStorage('ospeli');
   const core = await Core.open({ adapter });
   mark('storage-open');
-  // First run on this device: load the synthetic Example General Hospital.
-  // If an earlier setup was interrupted, start it again so the hospital is never half loaded.
+  // First run on this device: load the synthetic example site, Example Polyclinic (#324).
+  // If an earlier setup was interrupted, start it again so the site is never half loaded.
   const unfinished = await setupUnfinished(core);
   const emptyStore = !(await core.getMeta('firstRunDone')) && (await core.listEntities('site')).length === 0;
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
+  const example = firstExample(window);
+  // A plain new phone opens on the example's own first page (#324), not under the department sheet.
+  const opens = emptyStore && !unfinished && plainOpen(location.hash) ? FIRST_OPEN[example] : null;
   if (unfinished || emptyStore) {
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
-    main.innerHTML = '<p class="loading" data-setup>Setting up Example General Hospital (synthetic data)…</p>';
+    main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
     if (unfinished) await core.reset();
-    await loadSyntheticHospital(core, { end: currentHour() });
+    await loadSyntheticHospital(core, { end: currentHour(), example });
     if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
     if (marker) {
       await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
@@ -544,6 +549,12 @@ async function boot() {
     }
   }
   mark('site-stored');
+  if (opens) {
+    await core.setMeta('department', opens.department);
+    await core.setMeta('role', opens.role);
+    await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
+    history.replaceState(null, '', `#/${opens.page}`);
+  }
   await core.setMeta('firstRunDone', true);
   if (adapter.kind === 'indexeddb') await writeMarker(core.now());
   const saved = await core.getMeta('role');
@@ -614,6 +625,7 @@ async function boot() {
   await route(ctx);
   document.documentElement.dataset.ready = 'true';
   mark('ready');
+  if (opens) toast(`${EXAMPLES[example].name}, ${departmentShort(departmentById(opens.department))}. Role set to ${roleById(opens.role).name}; change it under Me`);
   // Navigation v2: a first open asks where the person works, not their job title.
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();
