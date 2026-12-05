@@ -413,8 +413,13 @@ async function bootOnSite() {
   } else {
     await mirror.put('meta', { id: 'site-device', value: who.device });
   }
+  await link.countWaiting(); // changes kept on this device from before, still to send (#325)
   const core = await Core.open({ adapter: mirror });
   link.core = core;
+  // A change kept from before that the site turns down while the page opens: held until the status
+  // line is up, then said, so it never goes from the outbox unseen (#325).
+  const early = [];
+  const offEarly = link.onState((s) => { if (s.reason === 'not-sent') early.push(s); });
   if (link.connected) await link.pull();
   const ctx = { core, role: who.device.role, storage: 'site', routed: false, site: link, device: who.device, roleChosen: true };
   screensDoor(); // changes go to the server; a page script cannot make one on this copy as a person (#64)
@@ -452,22 +457,29 @@ async function bootOnSite() {
   bar.dataset.test = 'site-status';
   $('.topbar').append(bar); // in the top bar, which stays on screen while the page scrolls
   const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const showLink = ({ connected, reason } = { connected: link.connected }) => {
+  const showLink = ({ connected, reason, message } = { connected: link.connected }) => {
     if (reason === 'needs-code') { location.reload(); return; }
     document.documentElement.dataset.site = connected ? 'connected' : 'offline';
-    bar.hidden = connected;
-    bar.textContent = connected ? '' : `Not connected. You see the information from ${link.lastAt ? hhmm(link.lastAt) : 'the last time this device was connected'}. You cannot save changes now.`;
+    // Changes kept on this device until the connection is back (#325), counted in plain words.
+    const waiting = link.waiting ? `Waiting to send: ${link.waiting}.` : '';
+    bar.hidden = connected && !waiting;
+    bar.dataset.waiting = String(link.waiting);
+    bar.textContent = connected ? waiting : `Not connected. You see the information from ${link.lastAt ? hhmm(link.lastAt) : 'the last time this device was connected'}. Changes are kept on this device and sent when the connection is back.${waiting ? ` ${waiting}` : ''}`;
     // The menu column starts under the top bar, which is taller while the line shows.
-    if (connected) document.documentElement.style.removeProperty('--top');
+    if (bar.hidden) document.documentElement.style.removeProperty('--top');
     else document.documentElement.style.setProperty('--top', `${$('.topbar').offsetHeight}px`);
     siteStorage = connected ? `Connected. Changes are saved · ${who.device.label}` : `Not connected · ${who.device.label}`;
     const line = $('#storage-status');
     if (line) line.textContent = siteStorage;
     // A change whose answer was lost was found saved at the server (#192 point 3): say so, so it is not made twice.
     if (reason === 'saved-after-all') toast('Saved after all.');
+    // A change kept on this device was turned down when it reached the site (#325).
+    if (reason === 'not-sent') toast(`A change made with no connection was not saved: ${message}`);
   };
   link.onState(showLink);
+  offEarly();
   showLink();
+  for (const s of early) showLink({ connected: link.connected, reason: 'not-sent', message: s.message });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
   // A connected device opens on its role's own screen: the job is one tap away, not a menu away.
