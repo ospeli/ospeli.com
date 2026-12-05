@@ -708,6 +708,12 @@ const EXPECT = [
   ['maternity.assessment-wait', W1, MT.wait], ['maternity.ready-to-left', W1, MT.ready], ['maternity.care-space-occupancy', W1, MT.occ],
   ['diagnostics.specimen-rejection-rate', W1, DX.rej], ['diagnostics.equipment-availability', W1, DX.eq],
   ['facilities.utility-outage-hours', W1, FA.hours], ['facilities.waste-missed-share', W1, FA.missed], ['facilities.waste-containers', W1, FA.containers],
+  // run 7: the six "%" KPIs below were checked here by their counts only; their values on the 0 to 100 scale are the hand
+  // numbers the DEFECT test above already expects, so every counted module KPI now has its value checked through ctx.kpis too.
+  ['critical-care.cc-occupancy', W1, (100 * CC.ccOccNum) / CC.ccOccDen], ['critical-care.cc-out-of-hours', W1, (100 * CC.ccOohNum) / CC.ccOohDen],
+  ['critical-care.cc-turned-away', W1, (100 * CC.ccAwayNum) / CC.ccAwayDen],
+  ['clinics.missed-appointment-rate', W7, (100 * CL.missedNum) / CL.missedDen], ['clinics.slot-utilisation', W7, (100 * CL.utilNum) / CL.utilDen],
+  ['clinics.clinic-start-punctuality', W7, (100 * CL.punctNum) / CL.punctDen],
 ];
 const NUMDEN = [ // the % KPIs whose scale is in question are compared by their counts
   ['critical-care.cc-occupancy', W1, CC.ccOccNum, CC.ccOccDen], ['critical-care.cc-out-of-hours', W1, 2, 3], ['critical-care.cc-turned-away', W1, 1, 3],
@@ -731,11 +737,39 @@ test('the same hand numbers through the core\'s ctx.kpis on one log of every mod
     return out;
   };
   const before = await read(core);
-  for (const [id, w, want] of EXPECT) near(before[`${id}@${w.since}`][1], want, `${id} through ctx.kpis`);
+  // A "%" value may be rounded to one decimal by its module (as stores and maternity are), so those allow 0.05.
+  for (const [id, w, want] of EXPECT) {
+    const got = before[`${id}@${w.since}`][1];
+    if (entry(id).unit === '%') assert.ok(got != null && Math.abs(got - want) < 0.051, `${id} through ctx.kpis: expected ${want}, got ${got}`);
+    else near(got, want, `${id} through ctx.kpis`);
+  }
   for (const [id, w, n, d] of NUMDEN) { const [, , num, den] = before[`${id}@${w.since}`]; near(num, n, `${id} numerator`); near(den, d, `${id} denominator`); }
   for (const id of NOT_COUNTED) assert.deepEqual(before[id], ['not-counted-yet', null], id);
   // Reload: a new core over the same storage (what the app does when it opens again offline), nothing re-sent.
   const again = await Core.open({ adapter, clock });
   assert.equal(await again.eventCount(), all.length);
   assert.deepEqual(await read(again), before, 'the same numbers after the reload');
+});
+
+// ---- run 7: every KPI of every pack, by pack ----
+test('every KPI of every pack is either recounted by hand above or named as not counted yet, pack by pack (42 KPIs, 39 counted, 3 not)', () => {
+  // Read from the packs' own KPIS lists, not from the registry, so a KPI the registry dropped would show here.
+  const notCounted = new Set(NOT_COUNTED);
+  const missing = [];
+  let all = 0;
+  for (const p of MODULE_PACKS) {
+    for (const k of p.KPIS || []) {
+      all += 1;
+      const id = `${p.id}.${k.id}`;
+      const recounted = (RECOUNTED[p.id] || []).includes(k.id);
+      if (recounted === notCounted.has(id)) missing.push(`${id} (${recounted ? 'both recounted and named not counted' : 'neither recounted nor named'})`);
+      if (!KPI_REGISTRY.some((e) => e.id === id)) missing.push(`${id} (not in the registry)`);
+    }
+  }
+  assert.deepEqual(missing, [], `pack KPIs with no hand recount:\n  ${missing.join('\n  ')}`);
+  // The counts by hand from the ten packs on this branch: feedback 4, support 5, stores 4, facilities 5 (2 not counted),
+  // transfers 5, clinics 5, diagnostics 3 (1 not counted), pharmacy 3, maternity 3, critical care 5 = 42; 39 counted.
+  assert.equal(all, 42);
+  assert.equal(Object.values(RECOUNTED).flat().length, 39);
+  assert.equal(NOT_COUNTED.length, 3);
 });
