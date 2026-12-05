@@ -5607,6 +5607,13 @@
                       "type": "boolean",
                       "description": "On a map made from a walk: the step was done again on that visit (its own taps). Nothing is recorded about why."
                     },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "On a map made from a walk: ribbon when the tap that ended this step was made on the walk ribbon on another page, not on the walk screen (#185 point 6). Absent: ended on the walk screen, or not recorded."
+                    },
                     "afterVisit": {
                       "type": "boolean",
                       "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
@@ -5823,6 +5830,13 @@
                     "again": {
                       "type": "boolean",
                       "description": "On a map made from a walk: the step was done again on that visit (its own taps). Nothing is recorded about why."
+                    },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "On a map made from a walk: ribbon when the tap that ended this step was made on the walk ribbon on another page, not on the walk screen (#185 point 6). Absent: ended on the walk screen, or not recorded."
                     },
                     "afterVisit": {
                       "type": "boolean",
@@ -8423,6 +8437,13 @@
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
                     },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
+                    },
                     "afterVisit": {
                       "type": "boolean",
                       "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
@@ -9038,6 +9059,13 @@
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
                     },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
+                    },
                     "afterVisit": {
                       "type": "boolean",
                       "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
@@ -9650,6 +9678,13 @@
                     "again": {
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
+                    },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
                     },
                     "afterVisit": {
                       "type": "boolean",
@@ -10264,6 +10299,13 @@
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
                     },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
+                    },
                     "afterVisit": {
                       "type": "boolean",
                       "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
@@ -10506,6 +10548,13 @@
           "picked": {
             "type": "boolean",
             "description": "With listStep on a first walk: true when the person chose that step themselves (nameFrom \"chosen\"); false or left out when it was the step offered next (nameFrom \"list\")."
+          },
+          "from": {
+            "type": "string",
+            "enum": [
+              "ribbon"
+            ],
+            "description": "Where this tap was made, when not on the walk screen: ribbon for the walk ribbon's button on another page. Kept on a step this tap ends as endedFrom. Leave out on the walk screen. Only a moment is ended by this call."
           }
         }
       },
@@ -10894,6 +10943,13 @@
                     "again": {
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
+                    },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
                     },
                     "afterVisit": {
                       "type": "boolean",
@@ -11510,6 +11566,13 @@
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
                     },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
+                    },
                     "afterVisit": {
                       "type": "boolean",
                       "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
@@ -11738,6 +11801,13 @@
           "interrupted": {
             "type": "boolean",
             "description": "The work stopped before the step was finished."
+          },
+          "from": {
+            "type": "string",
+            "enum": [
+              "ribbon"
+            ],
+            "description": "Where this tap was made, when not on the walk screen: ribbon for the walk ribbon's button on another page. Kept on a step this tap ends as endedFrom. Leave out on the walk screen."
           }
         }
       },
@@ -12126,6 +12196,13 @@
                     "again": {
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
+                    },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
                     },
                     "afterVisit": {
                       "type": "boolean",
@@ -12811,6 +12888,13 @@
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
                     },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
+                    },
                     "afterVisit": {
                       "type": "boolean",
                       "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
@@ -13454,6 +13538,13 @@
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
                     },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
+                    },
                     "afterVisit": {
                       "type": "boolean",
                       "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
@@ -14090,6 +14181,13 @@
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
                     },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
+                    },
                     "afterVisit": {
                       "type": "boolean",
                       "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
@@ -14704,6 +14802,13 @@
                     "again": {
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
+                    },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
                     },
                     "afterVisit": {
                       "type": "boolean",
@@ -15325,6 +15430,13 @@
                     "again": {
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
+                    },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
                     },
                     "afterVisit": {
                       "type": "boolean",
@@ -15953,6 +16065,13 @@
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
                     },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
+                    },
                     "afterVisit": {
                       "type": "boolean",
                       "description": "The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit's last step and is in none of the visit's figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard."
@@ -16567,6 +16686,13 @@
                     "again": {
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
+                    },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
                     },
                     "afterVisit": {
                       "type": "boolean",
@@ -17191,6 +17317,13 @@
                     "again": {
                       "type": "boolean",
                       "description": "true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why."
+                    },
+                    "endedFrom": {
+                      "type": "string",
+                      "enum": [
+                        "ribbon"
+                      ],
+                      "description": "Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon's button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded."
                     },
                     "afterVisit": {
                       "type": "boolean",

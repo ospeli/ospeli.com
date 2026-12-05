@@ -44,7 +44,7 @@ import {
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
   WALKS_AIM, WALKS_AIM_UP_TO, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
   WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk,
-  visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS,
+  visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS, END_SOURCES,
 } from './walk.js';
 
 // CommandError and the schema pieces every command shares live in kit.js, so a module's own
@@ -1099,6 +1099,7 @@ const MAP_STEP = {
     nameFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the step name came from. list means it was the step an example list offered next and the person walking did not change it: NOT confirmed by the observer. confirmed: it came from the list and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     roleFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the role came from. list means it only came with the list step: do not use it to say who does what. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     again: { type: 'boolean', description: 'On a map made from a walk: the step was done again on that visit (its own taps). Nothing is recorded about why.' },
+    endedFrom: { type: 'string', enum: END_SOURCES, description: 'On a map made from a walk: ribbon when the tap that ended this step was made on the walk ribbon on another page, not on the walk screen (#185 point 6). Absent: ended on the walk screen, or not recorded.' },
     afterVisit: { type: 'boolean', description: 'The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit\'s last step and is in none of the visit\'s figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard.' },
   },
 };
@@ -1593,6 +1594,8 @@ const REASON_ID_WAIT = { type: 'string', enum: REASON_IDS, description: 'What th
 const REASON_ID_STOP = { type: 'string', enum: REASON_IDS, description: 'What stopped the work on this step the last time it was interrupted, as the person walking saw it. A step interrupted again loses the earlier answer. Absent when none was given.' };
 const NAME_FROM = { type: 'string', enum: NAME_SOURCES, description: 'Where the step name came from. chosen: the person tapped that step. list: it was the step the list offered next and the person did not change it, so it is NOT confirmed by the observer. typed: the person\'s own words. confirmed: it came from the list and the person who walked said at Finish that the names match what they saw on this one walk. Absent: not recorded.' };
 const ROLE_FROM = { type: 'string', enum: NAME_SOURCES, description: 'Where the role came from, kept apart from the name. list: the role the example list gives that step; the person did not choose it, so do not use it to say who does what. chosen or typed: the person\'s own answer. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' };
+const ENDED_FROM = { type: 'string', enum: END_SOURCES, description: 'Where the tap that ended this step was made, when it was not the walk screen. ribbon: the walk ribbon\'s button on another page, where Undo is not offered, so a stray tap there can become a timing (#185 point 6). A moment is ended by its one tap. Absent: ended on the walk screen, or not recorded.' };
+const TAP_FROM = { type: 'string', enum: END_SOURCES, description: 'Where this tap was made, when not on the walk screen: ribbon for the walk ribbon\'s button on another page. Kept on a step this tap ends as endedFrom. Leave out on the walk screen.' };
 const STEP_AGAIN = { type: 'boolean', description: 'true when the step was done again on this visit: a list step timed a second time, or marked by the person. It has its own start and end taps. Nothing is recorded about why.' };
 const WALK_VIEW = {
   type: 'object', required: ['id', 'title', 'status', 'state', 'startedAt', 'since', 'steps', 'totals'],
@@ -1636,7 +1639,7 @@ const WALK_VIEW = {
       handsOn: HANDS_ON,
       waitReason: REASON_ID_WAIT, stopReason: REASON_ID_STOP,
       typed: { type: 'boolean', description: 'true when the step name was typed by the person, not chosen from the words offered.' },
-      nameFrom: NAME_FROM, roleFrom: ROLE_FROM, again: STEP_AGAIN, afterVisit: { type: 'boolean', description: 'The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit\'s last step and is in none of the visit\'s figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard.' } } } },
+      nameFrom: NAME_FROM, roleFrom: ROLE_FROM, again: STEP_AGAIN, endedFrom: ENDED_FROM, afterVisit: { type: 'boolean', description: 'The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit\'s last step and is in none of the visit\'s figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard.' } } } },
     list: { type: 'array', description: 'First walk in a department with a step list: that list, in its usual order, with what has happened to each step on this walk. An example list a site can change, not a standard, and it never forces an order: ospeli_walks_step_start with listStep starts any of them. Absent on a repeat walk (see repeat.list) and where the department has no list.', items: { type: 'object', required: ['n', 'name', 'state'], properties: {
       n: { type: 'integer' }, name: { type: 'string' }, role: { type: ['string', 'null'], description: 'The role the list gives this step: an example, kept as roleFrom "list" until a person chooses a role.' },
       state: { type: 'string', enum: ['timed', 'running', 'next', 'later'], description: 'timed: timed at least once on this walk. running: being timed now. next: the step offered next. later: not timed yet.' },
@@ -1846,7 +1849,8 @@ COMMAND_LIST.push(
     props: { resume: { type: 'boolean', description: 'true: the step that ended last was interrupted (walk.canResume) and this is the same step carrying on. Leave out for a new step.' },
       listStep: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'The step that starts is this one of the list (its place, from 1): walk.list on a first walk in a department with a step list, walk.repeat.list on a repeat walk. Any step can start at any time; the list never forces an order. It takes the list\'s name (and, on a first walk, the list\'s role, kept as roleFrom "list"). A list step already timed on this walk starts as done again. Leave out for a step that is not on the list, named afterwards. One difference on a repeat walk: with listStep left out and offList not sent, the step that starts is the one the saved list offers next (walk.repeat.next), unless that is a moment: a moment is recorded only with its listStep, except on the walk\'s first tap, which is the arrival.' },
       offList: { type: 'boolean', description: 'true: the step that starts is not on the list, whatever the list offers next. It is named afterwards (ospeli_walks_step_name). Not with listStep or resume.' },
-      picked: { type: 'boolean', description: 'With listStep on a first walk: true when the person chose that step themselves (nameFrom "chosen"); false or left out when it was the step offered next (nameFrom "list").' } },
+      picked: { type: 'boolean', description: 'With listStep on a first walk: true when the person chose that step themselves (nameFrom "chosen"); false or left out when it was the step offered next (nameFrom "list").' },
+      from: { ...TAP_FROM, description: `${TAP_FROM.description} Only a moment is ended by this call.` } },
     example: { resume: false },
     mutate: (w, input, now) => {
       if (walkState(w) === 'paused') throw new CommandError('conflict', PAUSED_FIRST, { state: 'paused' });
@@ -1864,7 +1868,8 @@ COMMAND_LIST.push(
         if (input.listStep > n) throw new CommandError('conflict', `The list has ${n} steps.`);
       }
       if (input.offList === true && input.listStep != null) throw new CommandError('conflict', 'Send listStep or offList, not both.');
-      stepStart(w, now, input.listStep != null ? { listStep: input.listStep, picked: input.picked === true } : input.offList === true ? { offList: true } : {});
+      const from = input.from ? { from: input.from } : {};
+      stepStart(w, now, input.listStep != null ? { listStep: input.listStep, picked: input.picked === true, ...from } : input.offList === true ? { offList: true, ...from } : from);
       return { audit: input.listStep != null ? { listStep: input.listStep, ...(input.picked ? { picked: true } : {}) } : input.offList === true ? { offList: true } : {} };
     },
   }),
@@ -1883,13 +1888,13 @@ COMMAND_LIST.push(
   walkWrite({
     name: 'ospeli_walks_step_done', audit: 'walk.step-done',
     summary: 'The running step ends now, and waiting starts again from this moment. Send interrupted: true when the work stopped before it was finished. Name the step afterwards with ospeli_walks_step_name, or leave it for later.',
-    props: { interrupted: { type: 'boolean', description: 'The work stopped before the step was finished.' } },
+    props: { interrupted: { type: 'boolean', description: 'The work stopped before the step was finished.' }, from: TAP_FROM },
     mutate: (w, input, now) => {
       if (walkState(w) === 'paused') throw new CommandError('conflict', PAUSED_FIRST, { state: 'paused' });
       if (!w.current) throw new CommandError('conflict', 'No step is running. Start one first.', { state: 'waiting' });
       if (isDoubleTap(w, now)) throw new CommandError('conflict', 'That tap came less than a second after the step started, so it was taken as a double tap. The step is still running.', { state: 'step' });
-      stepDone(w, now, { interrupted: input.interrupted === true });
-      return { audit: input.interrupted ? { interrupted: true } : {} };
+      stepDone(w, now, { interrupted: input.interrupted === true, from: input.from || null });
+      return { audit: { ...(input.interrupted ? { interrupted: true } : {}), ...(input.from ? { from: input.from } : {}) } };
     },
     example: { interrupted: false },
   }),

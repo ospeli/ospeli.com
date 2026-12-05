@@ -6,7 +6,8 @@
 // It reads the walk only through ospeli_walks_get and taps only through the walk's own commands
 // (ospeli_walks_step_start, with listStep for the step a first walk's list offers next,
 // ospeli_walks_step_done, ospeli_walks_resume), so the double-tap guard
-// and every rule of the walk apply exactly as on the walk screen. It is drawn again when the walk
+// and every rule of the walk apply exactly as on the walk screen. Its taps say from: 'ribbon', so a step
+// they end is marked endedFrom "ribbon" in the record (ospeli/ospeli#185 point 6): Undo is only on the walk. It is drawn again when the walk
 // changes (core.onChange) and on every change of page; the only timer is the 1 s clock.
 // It follows the walk's clock rule as the walk screen does (#213 point 1): "Ready" at 0:00 before an
 // arrival moment, a moment is one tap with no hands-on time, and once the patient has left the clock
@@ -81,12 +82,12 @@ export function ribbonModel(w) {
   // After the patient left: the button opens the walk screen at its Finish button. The walk is never
   // finished from another page: the walk screen's own question (and "Check the names") comes first.
   else if (ph.allDone) act = { open: true, label: 'Finish walk', name: 'Finish walk: opens the walk to check and finish' };
-  else if (under === 'step') act = { cmd: 'ospeli_walks_step_done', input: {}, label: `${name || 'Step'} done`, said: `${name || `Step ${n}`} done. Waiting.`, note: `${name || `Step ${n}`} done. ${UNDO}`, thenOpen: !(rp && rp.now) && !w.running?.name };
+  else if (under === 'step') act = { cmd: 'ospeli_walks_step_done', input: { from: 'ribbon' }, label: `${name || 'Step'} done`, said: `${name || `Step ${n}`} done. Waiting.`, note: `${name || `Step ${n}`} done. ${UNDO}`, thenOpen: !(rp && rp.now) && !w.running?.name };
   else if (resume) act = { cmd: 'ospeli_walks_step_start', input: { resume: true }, label: `${name || 'Step'} carries on`, said: 'The same step carries on. Hands-on.', note: `${name || `Step ${n}`} carries on. ${UNDO}` };
   else {
     const unnamedBefore = !!last && !last.named ? last.n : null;
     // A repeat walk names its list step too: the core records a moment only by its place on the list (#211 item 2).
-    const input = nextRow ? { listStep: nextRow.n } : rp?.next ? { listStep: rp.next.n } : {};
+    const input = { ...(nextRow ? { listStep: nextRow.n } : rp?.next ? { listStep: rp.next.n } : {}), from: 'ribbon' };
     const before = unnamedBefore ? `Step ${unnamedBefore} has no name yet: name it on the map.` : UNDO;
     // A moment (the patient arrived, left; a result came back) is one tap with no hands-on time:
     // the tap says what was saved, as the walk screen does ("Arrived saved.").

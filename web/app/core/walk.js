@@ -475,7 +475,9 @@ export function stepStart(walk, at, opts = {}) {
   delete walk.waitNotes;
   return walk;
 }
-function stepStartInner(walk, at, { listStep = null, picked = false, offList = false } = {}) {
+function stepStartInner(walk, at, { listStep = null, picked = false, offList = false, from = null } = {}) {
+  // A moment is ended by the tap that starts it, so it carries where that tap was made (#185 point 6).
+  const ended = END_SOURCES.includes(from) ? { endedFrom: from } : {};
   if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
   if (walk.current) throw new Error('A step is already running.');
   if (walk.steps.length >= MAX_WALK_STEPS) throw new Error(`A walk holds at most ${MAX_WALK_STEPS} steps.`);
@@ -493,13 +495,13 @@ function stepStartInner(walk, at, { listStep = null, picked = false, offList = f
       walk.skipped = (walk.skipped || []).filter((x) => x !== i);
       const p = walk.plan[i];
       // A moment: one tap, start and end at the same instant.
-      if (p.moment) { walk.steps.push({ startAt: at, endAt: at, name: p.name, role: p.role, msg: !!p.msg, planIndex: i, moment: true, ...(again ? { again: true } : {}), ...(was ? { wasSkipped: true } : {}), ...(p.afterVisit ? { afterVisit: true } : {}) }); walk.last = 'done'; return walk; }
+      if (p.moment) { walk.steps.push({ startAt: at, endAt: at, name: p.name, role: p.role, msg: !!p.msg, planIndex: i, moment: true, ...(again ? { again: true } : {}), ...(was ? { wasSkipped: true } : {}), ...(p.afterVisit ? { afterVisit: true } : {}), ...ended }); walk.last = 'done'; return walk; }
       walk.current = { startAt: at, planIndex: i, ...(again ? { again: true } : {}), ...(was ? { wasSkipped: true } : {}), ...(p.afterVisit ? { afterVisit: true } : {}) };
     } else {
       const item = walkList(walk)?.[i];
       if (!item) throw new Error('This walk has no step list with that step.');
       const c = { startAt: at, name: item.name, listN: i, ...(item.role ? { role: item.role, roleFrom: 'list' } : {}), nameFrom: picked ? 'chosen' : 'list', atStart: true, ...(again ? { again: true } : {}), ...(item.later ? { afterVisit: true } : {}) };
-      if (item.moment) { walk.steps.push({ ...c, endAt: at, role: c.role || null, msg: false, moment: true }); walk.last = 'done'; return walk; }
+      if (item.moment) { walk.steps.push({ ...c, endAt: at, role: c.role || null, msg: false, moment: true, ...ended }); walk.last = 'done'; return walk; }
       walk.current = c;
     }
     walk.last = 'start';
@@ -511,8 +513,12 @@ function stepStartInner(walk, at, { listStep = null, picked = false, offList = f
   return walk;
 }
 
-// End the running step. interrupted: the work stopped before it was finished.
-export function stepDone(walk, at, { interrupted = false } = {}) {
+// Where a tap that ended a step was made, when not on the walk screen (#185 point 6): "ribbon", the walk
+// ribbon's button on another page. Kept on the step as endedFrom, like a name's source (#170); Undo drops it.
+export const END_SOURCES = ['ribbon'];
+
+// End the running step. interrupted: the work stopped before it was finished. from: see END_SOURCES.
+export function stepDone(walk, at, { interrupted = false, from = null } = {}) {
   if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
   if (!walk.current) throw new Error('No step is running.');
   if (isDoubleTap(walk, at)) throw new Error('That tap came less than a second after the step started.');
@@ -521,7 +527,7 @@ export function stepDone(walk, at, { interrupted = false } = {}) {
   // A step that was interrupted and carried on keeps the name it was given at the interruption.
   const c = walk.current;
   walk.steps.push({ startAt: c.startAt, endAt: at, name: p ? p.name : c.name || null, role: p ? p.role : c.role || null, msg: p ? !!p.msg : !!c.msg,
-    ...(p ? { planIndex: c.planIndex } : {}), ...(interrupted ? { interrupted: true } : {}), ...(c.gaps?.length ? { gaps: c.gaps } : {}), ...(p ? {} : sourced(c)), ...carried(c) });
+    ...(p ? { planIndex: c.planIndex } : {}), ...(interrupted ? { interrupted: true } : {}), ...(c.gaps?.length ? { gaps: c.gaps } : {}), ...(p ? {} : sourced(c)), ...carried(c), ...(END_SOURCES.includes(from) ? { endedFrom: from } : {}) });
   walk.current = null;
   walk.last = 'done';
   return walk;
@@ -703,7 +709,7 @@ export function walkSteps(walk) {
       ...(interruptedWaitSec ? { interruptedWaitSec } : {}), ...(interruptions ? { interruptions } : {}),
       ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(stopReasonOf(s) ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
       ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(after ? { afterVisit: true } : {}),
-      ...(s.moment ? { moment: true } : {}), ...(s.listN != null ? { listN: s.listN } : {}),
+      ...(s.moment ? { moment: true } : {}), ...(s.listN != null ? { listN: s.listN } : {}), ...(s.endedFrom ? { endedFrom: s.endedFrom } : {}),
       // Marked "only a call, message or form" by the person, and not a step from a list: read as
       // inside the wait when the longest wait is picked (#219 point 2; wholeWaits below).
       ...(s.msg && !s.moment && s.planIndex == null && s.listN == null ? { inWait: true } : {}),
@@ -746,7 +752,7 @@ export function mapStepsFromWalk(walk, mapId) {
     ...(s.interruptedWaitSec ? { interruptedWaitSec: s.interruptedWaitSec } : {}), ...(s.interruptions ? { interruptions: s.interruptions } : {}),
     ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
     ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
-    ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}),
+    ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}), ...(s.endedFrom ? { endedFrom: s.endedFrom } : {}),
   }));
 }
 
@@ -1051,7 +1057,7 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
       ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
       ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}), ...(s.again ? { again: true } : {}), ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}), ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
       // A step not on the list says itself whether it only passed on information; a list step's own tick is on the list.
-      ...(walk.plan && s.planIndex == null && s.msg ? { msg: true } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}) })),
+      ...(walk.plan && s.planIndex == null && s.msg ? { msg: true } : {}), ...(s.inWait ? { inWait: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}), ...(s.endedFrom ? { endedFrom: s.endedFrom } : {}) })),
     ...(walk.plan ? { didNotHappen: [...(walk.skipped || []).map((i) => ids[i]), ...(leftover === 'did-not-happen' ? left : [])] } : {}),
     // List steps left when the walk was finished and not said to be missing: the person stopped early.
     ...(walk.plan && left.length && leftover !== 'did-not-happen' ? { stoppedEarly: true, notTimed: left } : {}),
