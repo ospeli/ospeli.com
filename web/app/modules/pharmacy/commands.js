@@ -370,13 +370,14 @@ const WRITE_OUT = { type: 'object', required: ['status'], properties: {
 export const COMMANDS = [
   {
     name: 'ospeli_pharmacy_queue_list',
-    summary: `The dispensing queue: every open request in working order (${ORDER_NOTE.replace(/^Working order: /, '').replace(/\.$/, '')}), then those on hold, then those ready for collection. Each has its ward, bed, kind, items count, time waiting, stage and the next step's words. Counts by stage. A request holds no medicine names or doses. Read-only.`,
+    summary: `The dispensing queue: every open request in working order (${ORDER_NOTE.replace(/^Working order: /, '').replace(/\.$/, '')}), then those on hold, then those ready for collection. Each has its ward, bed, kind, items count, time waiting, stage and the next step's words. Counts by stage, and the held ones by the stage they are held at. A request holds no medicine names or doses. Read-only.`,
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       wardId: { ...WARD_IN, description: 'Only this ward\'s requests.' },
       format: FORMAT('id, ward, stage and wait only', 'every field'), limit: LIMIT(50, 500, 'requests') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'counts', 'requests', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, offsetMinutes: { type: 'integer' }, counts: { type: 'object' }, total: TOTAL, truncated: TRUNCATED,
+      heldByStage: { type: 'object', description: 'The requests on hold (counts["on-hold"]) by the stage they are held at: raised, started, checked. Before the limit, like counts.' },
       requests: { type: 'array', items: { ...REQUEST_OUT, properties: { ...REQUEST_OUT.properties, section: { type: 'string', enum: ['working', 'on-hold', 'ready'] } } } },
       orderNote: { type: 'string' }, checkNote: { type: 'string' }, picks: { type: 'object' }, note: { type: 'string' } } },
     wardOf: (core, input) => input.wardId ?? null,
@@ -386,14 +387,17 @@ export const COMMANDS = [
       const all = deriveRequests(events);
       const open = [...all.values()].filter((r) => isOpen(r) && visible(wards)(r) && (!input.wardId || r.wardId === input.wardId));
       const counts = { raised: 0, started: 0, checked: 0, ready: 0, 'on-hold': 0 };
-      for (const r of open) counts[stateOf(r)] += 1;
+      // Issue #240: the held ones by the stage they are held at too, so a reader that shows a held
+      // request at its stage (the Now strip) counts it even when its row falls past the limit.
+      const heldByStage = { raised: 0, started: 0, checked: 0 };
+      for (const r of open) { counts[stateOf(r)] += 1; if (r.held) heldByStage[r.stage] = (heldByStage[r.stage] || 0) + 1; }
       const off = info.offsetMinutes;
       const working = sortQueue(open.filter((r) => !r.held && r.stage !== 'ready'), nowMs, off).map((r) => ['working', r]);
       const held = open.filter((r) => r.held).sort((a, b) => (a.holdSince < b.holdSince ? -1 : 1)).map((r) => ['on-hold', r]);
       const ready = open.filter((r) => r.stage === 'ready').sort((a, b) => (a.readyAt < b.readyAt ? -1 : 1)).map((r) => ['ready', r]);
       const cut = page([...working, ...held, ...ready], input.limit, 50);
       return {
-        asOf: now, synthetic: await synth(core), offsetMinutes: off, counts, total: cut.total, truncated: cut.truncated,
+        asOf: now, synthetic: await synth(core), offsetMinutes: off, counts, heldByStage, total: cut.total, truncated: cut.truncated,
         requests: cut.items.map(([section, r]) => ({ ...requestOut(r, info, nowMs, null, input.format), section })),
         orderNote: ORDER_NOTE, checkNote: CHECK_NOTE,
         picks: { holdReasons: { ...HOLD_REASONS }, cancelReasons: { ...CANCEL_REASONS }, undoMinutes: UNDO_MINUTES }, note: NOT_FOR,

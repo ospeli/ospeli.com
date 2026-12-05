@@ -31587,7 +31587,7 @@
     },
     {
       "name": "ospeli_pharmacy_queue_list",
-      "summary": "The dispensing queue: every open request in working order (moved to the front by the manager, then urgent (the ward's call), then discharge today (earliest planned time first), then oldest), then those on hold, then those ready for collection. Each has its ward, bed, kind, items count, time waiting, stage and the next step's words. Counts by stage. A request holds no medicine names or doses. Read-only.",
+      "summary": "The dispensing queue: every open request in working order (moved to the front by the manager, then urgent (the ward's call), then discharge today (earliest planned time first), then oldest), then those on hold, then those ready for collection. Each has its ward, bed, kind, items count, time waiting, stage and the next step's words. Counts by stage, and the held ones by the stage they are held at. A request holds no medicine names or doses. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -31689,6 +31689,10 @@
           "truncated": {
             "type": "boolean",
             "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          },
+          "heldByStage": {
+            "type": "object",
+            "description": "The requests on hold (counts[\"on-hold\"]) by the stage they are held at: raised, started, checked. Before the limit, like counts."
           },
           "requests": {
             "type": "array",
