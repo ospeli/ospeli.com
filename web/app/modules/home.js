@@ -488,6 +488,7 @@ export async function render(el, ctx) {
     ...counted.map(async (c) => (await ctx.core.listEntities(c.type)).filter((e) => !c.place || e.parentId === c.place).length),
   ]);
   const keysBox = h('div', {}, counting ? kpiTilesCounting(kpiIds) : kpiTiles(kpiIds, await kpiContext(ctx.core)));
+  const auditBox = h('b', { 'data-test': 'audit-entries' }, auditCount);
   const eventsBox = h('b', { 'data-test': 'events-logged', ...(counting ? { 'data-counting': 'events' } : {}) }, counting ? '…' : eventCount);
   const nowIso = () => (typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString());
 
@@ -598,7 +599,7 @@ export async function render(el, ctx) {
       h('div', { class: 'stats' },
         ...counted.map((c, i) => h('div', { class: 'stat' }, h('b', {}, ownCounts[i]), h('span', {}, c.label))),
         h('div', { class: 'stat' }, eventsBox, h('span', {}, counting ? 'Events logged (still counting)' : 'Events logged')),
-        h('div', { class: 'stat' }, h('b', {}, auditCount), h('span', {}, 'Audit entries'))),
+        h('div', { class: 'stat' }, auditBox, h('span', {}, 'Audit entries'))),
       beds.length ? null : h('div', { class: 'card notice section' },
         h('p', {}, 'No hospital is loaded on this device.'),
         h('button', { class: 'btn', type: 'button', onclick: async (ev) => {
@@ -615,9 +616,18 @@ export async function render(el, ctx) {
   // The event log came in after this page was drawn: draw what needed it, from the whole log.
   let offHistory = null;
   let fill = () => {};
+  let left = false;
   if (counting) {
     const filled = new Promise((resolve) => { fill = resolve; });
     ctx.setCounted?.(filled);
+    // The trail entries that come with the example hospital's events are written after them:
+    // count the trail again once the whole first-visit setup is done (#303).
+    if (ctx.historyDone) {
+      ctx.setTrailCounted?.(ctx.historyDone.then(async () => {
+        const n = await ctx.core.db.count('audit');
+        if (!left) auditBox.textContent = String(n);
+      }));
+    }
     let done = false;
     const fillIn = async () => {
       if (done) return;
@@ -637,5 +647,5 @@ export async function render(el, ctx) {
     if (ctx.core.historyComplete) fillIn();
   }
   // A page left before the log came in is done with: nobody waits for it.
-  return () => { clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
+  return () => { left = true; clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
 }
