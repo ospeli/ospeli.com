@@ -2919,6 +2919,13 @@
                     "null"
                   ]
                 },
+                "placeId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where the proposal belongs when its command names its own place (a clinic session's department, or the piece of equipment it is held on). wardId is then that place only if it is a ward, otherwise null."
+                },
                 "seenState": {
                   "type": [
                     "string",
@@ -3118,6 +3125,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "placeId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Where the proposal belongs when its command names its own place (a clinic session's department, or the piece of equipment it is held on). wardId is then that place only if it is a ward, otherwise null."
               },
               "seenState": {
                 "type": [
@@ -3327,6 +3341,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "placeId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Where the proposal belongs when its command names its own place (a clinic session's department, or the piece of equipment it is held on). wardId is then that place only if it is a ward, otherwise null."
               },
               "seenState": {
                 "type": [
