@@ -52,8 +52,9 @@ COMMAND_PREFIXES = {
     "A1": ["ospeli_clinics_", "ospeli_slots_", "ospeli_codes_"],
     "A5": ["ospeli_diagnostics_"],
     "A6": ["ospeli_pharmacy_"],
-    # The shared budget line (core/budgets.js): listed on the D1 page once Finance and budgets is built.
-    "D1": ["ospeli_budgets_"],
+    # The shared budget line (core/budgets.js, ospeli_budgets_) is a core object: check.py counts it with
+    # the core namespaces. Add "D1": ["ospeli_budgets_"] here when Finance and budgets joins BUILT;
+    # public_status.py refuses app commands for an area that is not in BUILT (#315).
     "A7": ["ospeli_maternity_"],
     "A8": ["ospeli_critcare_"],
     "E2": ["ospeli_community_", "ospeli_slots_", "ospeli_codes_"],
