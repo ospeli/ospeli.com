@@ -537,7 +537,10 @@ export async function renderWalk(box, ctx, againOf = null) {
         ui.startError.ask ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => start({ notAName: true }) }, 'Not a name. Start the walk') : null) : null,
       h('ul', { class: 'walk-before-list' }, (data.before || []).map((line, i) => h('li', { class: i === 0 ? 'first' : null }, line))),
       h('button', { type: 'button', class: 'btn walk-before-ok', 'data-test': 'walk-before-ok', 'data-cmd': 'ospeli_walks_start', onclick: () => start() }, 'Done. Start the walk'),
-      h('p', { class: 'meta walk-before-foot' }, (again ? again.momentFirst : data.ready) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
+      // A walk with no step list (no department, wards, the whole hospital) and a repeat walk whose list begins with a
+      // timed step count from "Start the walk", so the words say that button (ospeli/ospeli#294: "when you tap" read as
+      // the first step, and a person who tapped Done early saved a first wait that never happened).
+      h('p', { class: 'meta walk-before-foot', 'data-test': 'walk-before-clock' }, (again ? again.momentFirst : data.ready) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap Done. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
   }
 
   // The top of the walk: the way out that leaves the walk running, and what is being walked.
