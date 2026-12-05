@@ -34860,6 +34860,9 @@
           "closeReasons": {
             "type": "array"
           },
+          "uncoverReasons": {
+            "type": "array"
+          },
           "note": {
             "type": "string"
           },
@@ -35670,6 +35673,96 @@
           "reason": "Raised in error"
         },
         "needs": "An open gap on a shift not counted yet: ospeli_staffing_gap_raise makes one and ospeli_staffing_gaps lists them (gap-00001 is an example id)."
+      }
+    },
+    {
+      "name": "ospeli_staffing_gap_uncover",
+      "summary": "Take back the last cover marked on a gap, with a reason: Marked covered by mistake, The cover fell through. The cover and the take-back both stay in the log; the gap is open again and every measure is as if the cover had not been marked. Refused once the shift is counted (then use a late change on the shift). The same take-back again within two minutes is already saved. An agent's call becomes a proposal for a person.",
+      "kind": "write",
+      "roles": [
+        "ward-nurse",
+        "ae-nic",
+        "staffing-coordinator",
+        "unit-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "gapId",
+          "reason"
+        ],
+        "properties": {
+          "gapId": {
+            "type": "string",
+            "pattern": "^gap-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A gap id, for example gap-00001: from ospeli_staffing_gaps."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Marked covered by mistake",
+              "The cover fell through"
+            ],
+            "description": "Marked covered by mistake, The cover fell through"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "gapId": {
+            "type": "string",
+            "pattern": "^gap-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A gap id, for example gap-00001: from ospeli_staffing_gaps."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "covered",
+              "closed",
+              "counted"
+            ]
+          },
+          "left": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written. Empty when the same thing was already saved."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "gapId": "gap-00001",
+          "reason": "Marked covered by mistake"
+        },
+        "needs": "A gap with a cover marked, on a shift not counted yet: ospeli_staffing_gap_cover marks one and ospeli_staffing_gaps lists them (gap-00001 is an example id)."
       }
     },
     {

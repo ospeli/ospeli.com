@@ -96,6 +96,41 @@ test('gaps are derived from the log: open, covered, closed and overtaken by the 
   assert.ok(!JSON.stringify([...bad.gaps.values()]).includes('A. Person'), 'only known fields are kept');
 });
 
+// Expert panel D1 (ospeli/ospeli#282): a cover marked by mistake is taken back by a new event; both stay
+// in the log, the gap is open again with 1 left, and every measure equals the run without the mistaken cover.
+test('a cover marked by mistake is taken back: the gap is open again, both events stay, the measures are as without it', () => {
+  const mistaken = [
+    ev('staffing.gap-raised', 'gap-00006', at('2026-11-02', '09:00'), { shiftId: 'shift-00003', grade: 'registered-nurse', count: 1 }),
+    ev('staffing.gap-covered', 'gap-00006', at('2026-11-02', '09:30'), { cover: 'agency', count: 1 }, 'staffing-coordinator'),
+    ev('staffing.gap-cover-taken-back', 'gap-00006', at('2026-11-02', '09:32'), { reason: 'Marked covered by mistake' }, 'staffing-coordinator'),
+  ];
+  const withMistake = [...handLog(), ...mistaken].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const without = [...handLog(), mistaken[0]].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const st = deriveStaffing(withMistake);
+  const g = st.gaps.get('gap-00006');
+  assert.equal(withMistake.filter((e) => e.subject === 'gap-00006').length, 3, 'the raise, the cover and the take-back all stay in the log');
+  assert.equal(gapState(g, { state: 'planned' }), 'open', 'open again');
+  assert.equal(gapLeft(g), 1);
+  assert.equal(g.coveredAt, null);
+  assert.deepEqual(g.covers.map((x) => x.cover), [], 'the mistaken cover no longer counts');
+  const base = deriveStaffing(without);
+  const o = { since: SINCE, until: UNTIL, now: NOW };
+  for (const f of [fillRate, unfilledHours, coveredBeforeStart, timeToCover]) assert.deepEqual(f(st, o), f(base, o), `${f.name}: the same as without the mistaken cover`);
+  assert.deepEqual(byUnit(st, o), byUnit(base, o));
+  // Then it can be closed as raised in error (the close is no longer ignored).
+  const closed = deriveStaffing([...withMistake, ev('staffing.gap-closed', 'gap-00006', at('2026-11-02', '09:40'), { reason: 'Raised in error' })]);
+  assert.equal(gapState(closed.gaps.get('gap-00006'), { state: 'planned' }), 'closed');
+  // A take-back with nothing to take back, after the count, or with a typed reason is ignored.
+  const later = deriveStaffing([...withMistake,
+    ev('staffing.gap-cover-taken-back', 'gap-00006', at('2026-11-02', '09:50'), { reason: 'Marked covered by mistake' }),
+    ev('staffing.gap-cover-taken-back', 'gap-00001', at('2026-11-03', '08:00'), { reason: 'Marked covered by mistake' }),
+    ev('staffing.gap-cover-taken-back', 'gap-00005', at('2026-11-04', '10:10'), { reason: 'she went home' }),
+  ]);
+  assert.equal(later.gaps.get('gap-00001').covered, 1, 'after the shift was counted: ignored');
+  assert.equal(later.gaps.get('gap-00005').covered, 1, 'a reason not on the list: ignored');
+  assert.equal(later.gaps.get('gap-00006').covered, 0);
+});
+
 test('fill rate: places filled up to the number needed, over places needed, on counted shifts; uncounted shifts apart (hand-checked: 15 of 16)', () => {
   const st = deriveStaffing(handLog());
   const v = fillRate(st, { since: SINCE, until: UNTIL, now: NOW });

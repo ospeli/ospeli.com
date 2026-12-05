@@ -50,6 +50,15 @@ COMMAND_PREFIXES = {
     "C1": ["ospeli_staffing_", "ospeli_rosters_"],
 }
 COMMANDS = ROOT / "app" / "api" / "commands.json"
+# What a first version in the app covers and what it does not yet, where the area's name says more than
+# the slice does (Critic and Expert panel, ospeli/ospeli#282), with the earlier preview for the rest.
+SCOPE = {
+    "C1": '<p class="lead">In this first version: each shift by staff role (needed, filled, not covered and how cover came), '
+          "gaps raised, covered, closed or taken back by a person, and fill rate and unfilled hours by unit. Not in it yet: "
+          "credentials, the roster planner, asking for cover as a step of its own, changing what one shift needs, and the "
+          'small-number rule for reasons by unit. <a href="../../demo/staffing/">The earlier staffing preview</a> shows the '
+          "credentials and planner screens on fictional data.</p>",
+}
 
 
 def area_commands(a):
@@ -287,7 +296,7 @@ def area_page(a, by_id):
             "In review": "First version, in review: it runs on the shared core in the app today and is waiting for its independent review before it counts as built. The demo uses fictional data.",
             "Preview": f"Preview on fictional data; not yet built on the shared core. {planned}",
             "Planned": f'Planned; nothing to try yet. {planned} <a href="../../overview.html#roadmap">See the roadmap</a>.'}[word]
-    cta = (f'<p><a class="go" href="{e(live[1])}">{e(live[0])}</a></p>' if live else "") + f'<p class="lead">{note}</p>'
+    cta = (f'<p><a class="go" href="{e(live[1])}">{e(live[0])}</a></p>' if live else "") + f'<p class="lead">{note}</p>' + SCOPE.get(a["id"], "")
     people = "".join(f'<div class="person"><b>{e(p["role"])}</b><span>{e(p["does"])}</span></div>' for p in a["people"])
     screens = "".join(f'<li><b>{e(s["name"])}</b>: {e(s["shows"])}</li>' for s in a["screens"])
     captures = "".join(f"<li>{e(c)}</li>" for c in a["captures"])

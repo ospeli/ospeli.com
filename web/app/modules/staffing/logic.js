@@ -34,9 +34,12 @@ export const GAP_COVER = Object.fromEntries(Object.entries(COVER_TYPES).filter((
 export const GAP_COVER_KEYS = Object.keys(GAP_COVER);
 // Why a gap is closed without cover. A pick, never text, and nothing about a person.
 export const CLOSE_REASONS = ['Raised in error', 'No longer needed'];
+// Why a cover is taken back (the last one marked on the gap). A pick, never text. Both the cover and the
+// take-back stay in the log; the gap is open again (Expert panel D1, ospeli/ospeli#282).
+export const UNCOVER_REASONS = ['Marked covered by mistake', 'The cover fell through'];
 export const GAP_ID_PATTERN = '^gap-[0-9]{5,}$';
 const GAP_ID = new RegExp(GAP_ID_PATTERN);
-export const GAP_EVENT_TYPES = ['staffing.gap-raised', 'staffing.gap-covered', 'staffing.gap-closed'];
+export const GAP_EVENT_TYPES = ['staffing.gap-raised', 'staffing.gap-covered', 'staffing.gap-closed', 'staffing.gap-cover-taken-back'];
 
 // Example settings, not standards.
 export const SOON_HOURS = 36;            // guide rule 1 looks this far ahead
@@ -54,7 +57,7 @@ const before = (a, b) => !b || Date.parse(a) < Date.parse(b);
 
 // The roster (this module's teams only) and the gaps, from the event log.
 //   gap { id, shiftId, placeId, grade, count, raisedAt, raisedByRole, covers: [{ at, cover, count, byRole }],
-//         covered, coveredAt, closedAt, closedReason, closedByRole }
+//         covered, coveredAt, closedAt, closedReason, closedByRole, takenBack: [{ at, cover, count, byRole, reason }] }
 // An event that does not fit (a shift that does not exist or is already counted, a grade the shift
 // does not have, more than the shift needs, cover for more than is left) is ignored, and only the
 // fields above are kept, so an imported file cannot bend a list or a measure.
@@ -74,7 +77,7 @@ export function deriveStaffing(events) {
       const others = [...gaps.values()].filter((g) => g.shiftId === s.id && g.grade === x.grade).reduce((n, g) => n + gapLeft(g), 0);
       if (others + x.count > role.needed) continue;
       gaps.set(e.subject, { id: e.subject, shiftId: s.id, placeId: s.placeId, grade: x.grade, count: x.count, raisedAt: e.at, raisedByRole: e.actorRole,
-        covers: [], covered: 0, coveredAt: null, closedAt: null, closedReason: null, closedByRole: null });
+        covers: [], covered: 0, coveredAt: null, closedAt: null, closedReason: null, closedByRole: null, takenBack: [] });
       continue;
     }
     const g = gaps.get(e.subject);
@@ -87,6 +90,13 @@ export function deriveStaffing(events) {
     } else if (e.type === 'staffing.gap-closed') {
       if (!gapLeft(g) || !CLOSE_REASONS.includes(x.reason)) continue;
       Object.assign(g, { closedAt: e.at, closedReason: x.reason, closedByRole: e.actorRole });
+    } else if (e.type === 'staffing.gap-cover-taken-back') {
+      // Takes back the last cover still standing: that cover no longer counts, the gap is open again.
+      if (!g.covers.length || !UNCOVER_REASONS.includes(x.reason)) continue;
+      const last = g.covers.pop();
+      g.covered -= last.count;
+      g.coveredAt = null;
+      g.takenBack.push({ at: e.at, cover: last.cover, count: last.count, byRole: e.actorRole, reason: x.reason });
     }
   }
   return { patterns, shifts, teams: d.teams, gaps };

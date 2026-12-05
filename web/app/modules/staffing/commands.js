@@ -20,7 +20,7 @@ import {
 import { currentWords } from '../../core/model.js';
 import { SHIFT_ID_PATTERN, DATE_PATTERN, ROSTER_EVENT_TYPES, COVER_TYPES, staffingOf, localDate, addDays, validDate, shiftMoments, nextId, RECORD_EARLY_MINUTES, LATE_CHANGE_HOURS_AFTER_END } from '../../core/rosters.js';
 import {
-  SHIFT_TEAMS, GRADE_WORDS, GAP_COVER, GAP_COVER_KEYS, CLOSE_REASONS, GAP_ID_PATTERN, GAP_EVENT_TYPES, GUIDE_RULES, KPIS as KPI_DEFS, NO_TARGET, SOON_HOURS,
+  SHIFT_TEAMS, GRADE_WORDS, GAP_COVER, GAP_COVER_KEYS, CLOSE_REASONS, UNCOVER_REASONS, GAP_ID_PATTERN, GAP_EVENT_TYPES, GUIDE_RULES, KPIS as KPI_DEFS, NO_TARGET, SOON_HOURS,
   deriveStaffing, gapLeft, gapState, GAP_STATE_WORDS, gapsOf, shiftWord, dayWord, gradeCount, fillRate, unfilledHours, coveredBeforeStart, timeToCover, byUnit,
   guideOn, ruleGapsSoon, ruleNotCounted,
 } from './logic.js';
@@ -74,7 +74,8 @@ function gapOut(c, g) {
   const st = gapState(g, c.st.shifts.get(g.shiftId));
   return { gapId: g.id, grade: g.grade, gradeWord: GRADE_WORDS[g.grade] || g.grade, count: g.count, covered: g.covered, left: gapLeft(g), state: st, stateName: GAP_STATE_WORDS[st],
     raisedAt: g.raisedAt, raisedByRole: g.raisedByRole, coveredAt: g.coveredAt, closedReason: g.closedReason,
-    covers: g.covers.map((x) => ({ at: x.at, cover: x.cover, coverWord: GAP_COVER[x.cover], count: x.count, byRole: x.byRole })) };
+    covers: g.covers.map((x) => ({ at: x.at, cover: x.cover, coverWord: GAP_COVER[x.cover], count: x.count, byRole: x.byRole })),
+    takenBack: g.takenBack.map((x) => ({ at: x.at, cover: x.cover, coverWord: GAP_COVER[x.cover], count: x.count, byRole: x.byRole, reason: x.reason })) };
 }
 function shiftOut(c, s, { short = false } = {}) {
   const t = Date.parse(c.now);
@@ -103,6 +104,17 @@ function suggestions(c, seen, placeId = null) {
   const only = (s) => (!placeId || s.placeId === placeId) && (!seen || seen(s));
   const o = { now: c.now, offsetMinutes: c.offsetMinutes, placeName: c.placeName, seen: only };
   return { on: true, suggestions: [...ruleNotCounted(c.st, o), ...ruleGapsSoon(c.st, o)] };
+}
+// Places raised as gaps and not covered, on this unit's shifts today and tomorrow that have not ended
+// and are not counted yet (once counted, the count says it).
+function openGapsNow(c, placeId) {
+  const t = Date.parse(c.now); const last = addDays(c.today, 1);
+  let n = 0;
+  for (const g of c.st.gaps.values()) {
+    const s = c.st.shifts.get(g.shiftId);
+    if (s.placeId === placeId && s.state !== 'recorded' && s.date <= last && Date.parse(s.endAt) > t) n += gapLeft(g);
+  }
+  return n;
 }
 function placeIn(c, pid) {
   if (pid && !c.entities.has(pid)) throw new CommandError('not-found', 'No place with that id. ospeli_staffing_gaps lists the units with a roster, for example ward-a1.');
@@ -170,6 +182,20 @@ const DECIDE = {
     if (s.state === 'recorded') throw conflict(COUNTED, { state: 'counted' });
     return { out: { gapId: g.id, state: 'closed', left: 0 }, events: [ev('staffing.gap-closed', g.id, role, c.now, { reason: input.reason })], audit: ['staffing.gap-closed', g.id, { reason: input.reason }] };
   },
+  uncover(c, input, role, seen) {
+    const g = gapOr404(c, input.gapId, seen);
+    const s = c.st.shifts.get(g.shiftId);
+    mayOnTeam(c, s, role);
+    const t = Date.parse(c.now);
+    const twin = g.takenBack.find((x) => x.byRole === role && x.reason === input.reason && t - Date.parse(x.at) < REPEAT);
+    if (twin && !g.covers.length) return { out: { gapId: g.id, state: gapState(g, s), left: gapLeft(g) }, events: [] };
+    if (g.closedAt) throw conflict('This gap was closed.', { state: 'closed' });
+    if (s.state === 'recorded') throw conflict(COUNTED, { state: 'counted' });
+    if (!g.covers.length) throw conflict('Nothing to take back: no cover is marked on this gap.', { state: gapState(g, s) });
+    const last = g.covers.at(-1);
+    return { out: { gapId: g.id, state: 'open', left: gapLeft(g) + last.count }, events: [ev('staffing.gap-cover-taken-back', g.id, role, c.now, { reason: input.reason })],
+      audit: ['staffing.gap-cover-taken-back', g.id, { reason: input.reason, cover: last.cover, count: last.count }] };
+  },
 };
 function write(verb) {
   return {
@@ -214,7 +240,7 @@ export const COMMANDS = [
     output: { type: 'object', required: ['asOf', 'synthetic', 'today', 'units', 'shifts', 'total', 'truncated', 'guide'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, today: { type: 'string' }, units: UNITS, shifts: { type: 'array', items: SHIFT_OUT }, total: TOTAL, truncated: TRUNCATED,
       counts: { type: 'object', description: 'openGaps (places raised and not covered on shifts not counted yet), shortNow (places not covered on counted shifts still running or to come), notCounted (started shifts not counted).' },
-      guide: GUIDE_OUT, coverTypes: { type: 'array' }, closeReasons: { type: 'array' }, note: { type: 'string' }, omitted: OMITTED, omittedNote: OMITTED_NOTE } },
+      guide: GUIDE_OUT, coverTypes: { type: 'array' }, closeReasons: { type: 'array' }, uncoverReasons: { type: 'array' }, note: { type: 'string' }, omitted: OMITTED, omittedNote: OMITTED_NOTE } },
     wardOf: (core, input) => (input.placeId ? gateOfPlace(core, input.placeId) : null),
     async run(core, input, { wards: allowed } = {}) {
       const c = await ctx(core);
@@ -234,7 +260,7 @@ export const COMMANDS = [
       return {
         asOf: c.now, synthetic: await isSynthetic(core), today: c.today, units: unitsOf(c, seen), shifts, total: cut.total, truncated: cut.truncated, counts,
         guide: { ...suggestions(c, seen, input.placeId), rules: GUIDE_RULES.map((r) => ({ ...r })) },
-        coverTypes: GAP_COVER_KEYS.map((k) => ({ id: k, word: GAP_COVER[k] })), closeReasons: [...CLOSE_REASONS], note: NOT_FOR,
+        coverTypes: GAP_COVER_KEYS.map((k) => ({ id: k, word: GAP_COVER[k] })), closeReasons: [...CLOSE_REASONS], uncoverReasons: [...UNCOVER_REASONS], note: NOT_FOR,
         ...(omitted.omitted != null ? { omitted: omitted.omitted } : {}), ...(omitted.note ? { omittedNote: omitted.note } : {}),
       };
     },
@@ -305,7 +331,8 @@ export const COMMANDS = [
       return {
         asOf: c.now, synthetic: await isSynthetic(core), from, to: c.today,
         kpis: KPIS.map((k) => ({ ...(short ? { id: k.id, name: k.name, unit: k.unit } : { ...k }), ...values[k.id] })),
-        byUnit: byUnit(c.st, o).map((r) => ({ ...r, placeName: c.placeName(r.placeId) })),
+        // Each unit with its gaps open now on today's and tomorrow's shifts, the most open gaps first.
+        byUnit: byUnit(c.st, o).map((r) => ({ ...r, placeName: c.placeName(r.placeId), openGaps: openGapsNow(c, r.placeId) })).sort((a, b) => b.openGaps - a.openGaps),
         guide: { ...suggestions(c, seen), rules: GUIDE_RULES.map((r) => ({ ...r })) }, planned: PLANNED.map((p) => ({ ...p })), note: NOT_FOR,
         ...(omitted.omitted != null ? { omitted: omitted.omitted } : {}), ...(omitted.note ? { omittedNote: omitted.note } : {}),
       };
@@ -350,6 +377,18 @@ export const COMMANDS = [
     example: { input: { gapId: 'gap-00001', reason: 'Raised in error' }, needs: 'An open gap on a shift not counted yet: ospeli_staffing_gap_raise makes one and ospeli_staffing_gaps lists them (gap-00001 is an example id).' },
   },
   {
+    name: 'ospeli_staffing_gap_uncover',
+    summary: `Take back the last cover marked on a gap, with a reason: ${UNCOVER_REASONS.join(', ')}. The cover and the take-back both stay in the log; the gap is open again and every measure is as if the cover had not been marked. Refused once the shift is counted (then use a late change on the shift). The same take-back again within two minutes is already saved. An agent's call becomes a proposal for a person.`,
+    kind: 'write', roles: GAP_ROLES, approval: true,
+    input: { type: 'object', additionalProperties: false, required: ['gapId', 'reason'], properties: {
+      gapId: GAP_ID, reason: { type: 'string', enum: UNCOVER_REASONS, description: UNCOVER_REASONS.join(', ') } } },
+    output: WRITE_OUT,
+    target: (input) => ({ id: input.gapId, word: 'gap' }),
+    wardOf: wardOfGap,
+    ...write('uncover'),
+    example: { input: { gapId: 'gap-00001', reason: 'Marked covered by mistake' }, needs: 'A gap with a cover marked, on a shift not counted yet: ospeli_staffing_gap_cover marks one and ospeli_staffing_gaps lists them (gap-00001 is an example id).' },
+  },
+  {
     name: 'ospeli_staffing_guide_set',
     summary: `Switch the staffing guide on or off for this site. The guide is two fixed rules (open gaps on shifts starting in the next ${SOON_HOURS} hours; a running shift not counted) that suggest; people decide. With it off every screen, list and measure works the same. People only (staffing coordinator, unit manager).`,
     kind: 'write', roles: GUIDE_ROLES, approval: true, agents: false,
@@ -372,13 +411,14 @@ export const COMMANDS = [
 
 // Examples that need a gap or a shift not counted yet: made the way a person makes them on screen.
 export async function prepareExample(core, command, { run }) {
-  if (!['ospeli_staffing_gap_raise', 'ospeli_staffing_gap_cover', 'ospeli_staffing_gap_close'].includes(command.name)) return {};
+  if (!['ospeli_staffing_gap_raise', 'ospeli_staffing_gap_cover', 'ospeli_staffing_gap_close', 'ospeli_staffing_gap_uncover'].includes(command.name)) return {};
   const { shifts } = await run('ospeli_staffing_gaps', { limit: 300 }, 'staffing-coordinator');
   const s = shifts.find((x) => x.mayRaise && !x.started && x.roles.some((r) => r.needed > r.openGaps));
   if (!s) return {};
   const grade = s.roles.find((r) => r.needed > r.openGaps).grade;
   if (command.name === 'ospeli_staffing_gap_raise') return { shiftId: s.shiftId, grade };
   const { gapId } = await run('ospeli_staffing_gap_raise', { shiftId: s.shiftId, grade, count: 1 }, 'staffing-coordinator');
+  if (command.name === 'ospeli_staffing_gap_uncover') await run('ospeli_staffing_gap_cover', { gapId, cover: 'staffPool' }, 'staffing-coordinator');
   return { gapId };
 }
 
@@ -454,6 +494,10 @@ export function seed({ r, startMs, endMs, entities }) {
         // Counted at the start by the nurse in charge, except a few never counted (and the shift still to come).
         const countAt = startT + r.int(5, 40) * 60e3;
         if (countAt >= endMs || (r.chance(0.04) && date !== first)) continue;
+        // The first ward's shift running now is not counted yet, so a nurse in charge opening the page
+        // has a count to do (and the guide's "not counted" rule shows). Drawn the same as the rest, so the
+        // other shifts' numbers do not move.
+        const notYet = u === units[0] && startT <= endMs && endMs < Date.parse(m.endAt) && endMs < countAt + 6 * 3600e3;
         const counts = roles.map((x) => {
           const cover = extra[x.staffRole] || {};
           const covered = Object.values(cover).reduce((n, v) => n + v, 0);
@@ -461,14 +505,14 @@ export function seed({ r, startMs, endMs, entities }) {
           return { staffRole: x.staffRole, own, ...cover };
         });
         const counter = u.team === 'ed-nursing' ? 'ae-nic' : 'ward-nurse';
-        push(countAt, 'roster.recorded', sid, counter, { roles: counts });
+        if (!notYet) push(countAt, 'roster.recorded', sid, counter, { roles: counts });
         // Some shortfalls are covered during the shift (a late change, up).
         for (const c of counts) {
           const need = roles.find((x) => x.staffRole === c.staffRole).needed;
           const have = ['own', 'staffPool', 'extraHours', 'agency', 'moved'].reduce((n, k) => n + (c[k] || 0), 0);
           if (have < need && r.chance(0.35)) {
             const way = r.weighted([['staffPool', 3], ['extraHours', 2], ['moved', 1]]);
-            push(countAt + r.int(60, 240) * 60e3, 'roster.late-change', sid, counter, { staffRole: c.staffRole, cover: way, change: 1, reason: way === 'moved' ? 'Moved in from another area' : 'Extra cover arranged' });
+            if (!notYet) push(countAt + r.int(60, 240) * 60e3, 'roster.late-change', sid, counter, { staffRole: c.staffRole, cover: way, change: 1, reason: way === 'moved' ? 'Moved in from another area' : 'Extra cover arranged' });
           }
         }
       }

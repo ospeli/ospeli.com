@@ -23,21 +23,60 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const lower = (w) => w.toLowerCase();
 const COVER_WORDS = { own: 'own staff', staffPool: 'staff pool', extraHours: 'extra hours', agency: 'agency', moved: 'moved from another area' };
 const MANAGERS = ['staffing-coordinator', 'unit-manager', 'ops-manager', 'coo'];
+// Short tab words; each tab's name for a screen reader is the screen's full title, which starts with them.
+const TAB_WORDS = { today: 'Gaps', week: 'Week', summary: 'Fill rate' };
 
 // Panels and picks a person opened stay as they were when the page is drawn again.
 const openPanels = new Set();
 const detailsBox = (label, test, key, ...kids) => h('details', { class: 'sf-more', 'data-test': test, open: openPanels.has(key),
   ontoggle: (e) => { if (e.currentTarget.open) openPanels.add(key); else openPanels.delete(key); } }, h('summary', {}, label), ...kids);
 
-export async function render(el, ctx) {
+// An action on a shift or a gap: a button that names it, opening a sheet (a modal dialog) with the picks
+// and the button that saves. The sheet is drawn with the page; while one is open the page is drawn again
+// with it still open (only one at a time), so a pick never closes it.
+let openSheet = null;
+function sheetButton(label, test, key) {
+  return h('button', { class: 'btn btn-ghost sf-open', type: 'button', 'data-test': test, 'aria-haspopup': 'dialog', 'data-fkey': `open-${key}`,
+    onclick: (e) => { openSheet = key; const d = e.currentTarget.closest('.sf').querySelector(`dialog[data-key="${key}"]`); if (d && !d.open) d.showModal(); } }, label);
+}
+function sheet(title, test, key, ...kids) {
+  const shut = (e) => { if (openSheet === key) openSheet = null; e.currentTarget.closest('dialog')?.close(); };
+  return h('dialog', { class: 'sf-sheet', 'data-test': `${test}-sheet`, 'data-key': key, 'aria-label': title,
+    onclose: (e) => { if (e.currentTarget.isConnected && openSheet === key) openSheet = null; } },
+  h('h2', { class: 'sf-sheet-title' }, title), ...kids,
+  h('button', { class: 'btn btn-ghost sf-cancel', type: 'button', 'data-fkey': `cancel-${key}`, onclick: shut }, 'Cancel'));
+}
+// After the page is drawn again: the sheet that was open is open again, and focus is where it was.
+function keepSheet(box, focusKey) {
+  if (!openSheet) return;
+  const d = box.querySelector(`dialog[data-key="${openSheet}"]`);
+  if (!d) { openSheet = null; return; }
+  if (!d.open) d.showModal();
+  const f = focusKey && d.querySelector(`[data-fkey="${focusKey}"]`);
+  if (f) f.focus();
+}
+const closeSheet = () => { openSheet = null; document.querySelector('.sf dialog[open]')?.close(); };
+
+// The same screen drawn again for the same role (the same address again, or #/staffing and #/staffing/)
+// keeps what was on it: the cards, the unit picked and a sheet half filled. Its data is read again.
+let kept = null; // { key, root, view, live }
+export async function render(el, page) {
   await moduleStyle('staffing');
-  const screens = screensFor(ctx.role);
-  const screen = screens.includes(ctx.rest[0]) ? ctx.rest[0] : screens[0];
-  const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Staffing and rosters'), h('h1', {}, SCREEN_TITLES[screen])));
-  const tabs = screens.length > 1 ? h('nav', { class: 'sf-tabs', 'aria-label': 'Staffing and rosters' },
-    screens.map((s) => h('a', { href: `#/staffing/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, SCREEN_TITLES[s]))) : null;
-  const view = { today: todayScreen, week: weekScreen, summary: summaryScreen }[screen](ctx);
-  const root = h('div', { class: 'mod-staffing sf', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el);
+  const screens = screensFor(page.role);
+  const screen = screens.includes(page.rest[0]) ? page.rest[0] : screens[0];
+  const key = `${page.role}|${screen}`;
+  if (kept?.key !== key) {
+    const live = { ...page };
+    const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Staffing and rosters'), h('h1', {}, SCREEN_TITLES[screen])));
+    const tabs = screens.length > 1 ? h('nav', { class: 'sf-tabs', 'aria-label': 'Staffing and rosters' },
+      screens.map((s) => h('a', { href: `#/staffing/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null, 'aria-label': SCREEN_TITLES[s] }, TAB_WORDS[s]))) : null;
+    const view = { today: todayScreen, week: weekScreen, summary: summaryScreen }[screen](live);
+    kept = { key, live, view, root: h('div', { class: 'mod-staffing sf', 'data-screen': screen, 'data-role': page.role }, head, tabs, view.el) };
+  } else {
+    Object.assign(kept.live, page);
+    delete kept.root.dataset.stale; // drawn again: a mark put on the page before (by a test) no longer holds
+  }
+  const { root, view, live: ctx } = kept;
   el.append(root);
   await view.load();
   const off = redrawOnChange(ctx, () => view.load());
@@ -96,7 +135,7 @@ function suggestionsCard(guide, test = 'suggestions') {
   if (!guide?.on || !guide.suggestions.length) return null;
   return h('section', { class: 'card sf-guide', 'data-test': test, 'aria-label': 'Guide suggestions' },
     h('p', { class: 'sf-label' }, 'The guide suggests (a person decides)'),
-    h('ul', { class: 'sf-sugs' }, guide.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-shift': s.shiftId },
+    h('ul', { class: 'sf-sugs' }, guide.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-for-shift': s.shiftId },
       h('p', {}, s.text),
       detailsBox('Why', 'why', `why-${s.rule}-${s.id}`, h('p', { class: 'meta' }, s.why), h('p', { class: 'meta' }, `Basis: ${s.basis}`))))));
 }
@@ -113,11 +152,12 @@ function todayScreen(ctx) {
   const props = mayRaise ? proposals(ctx, 'today') : null;
   let data = null;
   const load = async () => {
-    const first = await ctx.run('ospeli_staffing_gaps', { limit: 1 });
-    if (!ui.unit) ui.unit = pickUnit(ctx, first.units, { all });
-    if (ui.unit !== 'all' && !first.units.some((u) => u.id === ui.unit)) ui.unit = all ? 'all' : first.units[0]?.id;
+    // One read once the unit is known (every read lists all the units), so the screen follows a save at once.
+    const first = ui.unit ? null : await ctx.run('ospeli_staffing_gaps', { limit: 1 });
+    if (first) ui.unit = pickUnit(ctx, first.units, { all });
+    if (first && ui.unit !== 'all' && !first.units.some((u) => u.id === ui.unit)) ui.unit = all ? 'all' : first.units[0]?.id;
     data = await ctx.run('ospeli_staffing_gaps', { ...(ui.unit && ui.unit !== 'all' ? { placeId: ui.unit } : {}), limit: 120 });
-    data.units = first.units;
+    if (!first && ui.unit !== 'all' && !data.units.some((u) => u.id === ui.unit)) { ui.unit = null; await load(); return; }
     draw();
     if (props) await props.load();
   };
@@ -130,10 +170,16 @@ function todayScreen(ctx) {
     return h('div', { class: 'sf-choose', 'data-test': 'cover-choose' },
       h('p', { class: 'sf-label' }, 'How was it covered?'),
       h('div', { class: 'sf-chips' }, ways.map((w) => h('button', { class: `btn btn-ghost sf-chip${picked === w.id ? ' is-on' : ''}`, type: 'button', 'data-cover': w.id, 'aria-pressed': String(picked === w.id),
-        onclick: () => { ui.cover.set(key, w.id); draw(); } }, w.word))),
+        'data-fkey': `${key}-${w.id}`, onclick: () => { ui.cover.set(key, w.id); draw(); } }, w.word))),
       h('button', { class: 'btn sf-go', type: 'button', 'data-test': 'cover-confirm', 'data-cmd': run.cmd, disabled: !picked || offline(),
-        onclick: () => { const way = picked; ui.cover.delete(key); openPanels.delete(key); act(run.cmd, run.input(way), `${what} covered: ${COVER_WORDS[way]}`); } },
-      picked ? `Yes, ${what} covered: ${COVER_WORDS[picked]}` : 'Pick how it was covered'));
+        onclick: () => { const way = picked; ui.cover.delete(key); closeSheet(); act(run.cmd, run.input(way), `${what} covered: ${COVER_WORDS[way]}`); } },
+      picked ? `Save: ${what} covered (${COVER_WORDS[picked]})` : 'Pick how it was covered'));
+  }
+  // Picks that save at once (a reason): the sheet's opening tap was the intent, this tap is the decision.
+  function reasonPicks(label, reasons, cmd, input, words) {
+    return h('div', { class: 'sf-choose', 'data-test': 'reasons' }, h('p', { class: 'sf-label' }, label),
+      h('div', { class: 'sf-chips' }, reasons.map((why) => h('button', { class: 'btn sf-chip sf-reason', type: 'button', 'data-cmd': cmd, 'data-reason': why, disabled: offline(),
+        onclick: () => { closeSheet(); act(cmd, input(why), words(why)); } }, why))));
   }
   function roleLine(s, r) {
     const bits = [];
@@ -150,9 +196,10 @@ function todayScreen(ctx) {
       const key = `late-${s.shiftId}-${r.grade}`;
       kids.push(h('p', { class: 'sf-short', 'data-test': 'short' }, `${r.notCovered} not covered`));
       if (mayLate && !s.ended) {
-        kids.push(detailsBox(`Mark 1 ${lower(r.gradeWord)} covered`, 'mark-covered', key,
-          coverChooser(key, `1 ${lower(r.gradeWord)}`, { cmd: 'ospeli_rosters_late_change',
-            input: (way) => ({ shiftId: s.shiftId, staffRole: r.grade, cover: way, change: 1, reason: way === 'moved' ? 'Moved in from another area' : 'Extra cover arranged' }) })));
+        kids.push(sheetButton(`Mark 1 ${lower(r.gradeWord)} covered`, 'mark-covered', key),
+          sheet(`Mark 1 ${lower(r.gradeWord)} covered: ${s.placeName}, ${s.day} ${s.shift} shift`, 'mark-covered', key,
+            coverChooser(key, `1 ${lower(r.gradeWord)}`, { cmd: 'ospeli_rosters_late_change',
+              input: (way) => ({ shiftId: s.shiftId, staffRole: r.grade, cover: way, change: 1, reason: way === 'moved' ? 'Moved in from another area' : 'Extra cover arranged' }) })));
       }
     }
     if (s.state !== 'recorded') {
@@ -162,9 +209,21 @@ function todayScreen(ctx) {
         const line = g.state === 'open'
           ? h('p', { class: 'sf-gap-open' }, `${plural(g.left, 'gap', 'gaps')} open${g.covered ? ` (${g.covered} covered)` : ''}`)
           : h('p', { class: 'sf-gap-done' }, `${plural(g.count, 'gap', 'gaps')} covered: ${g.covers.map((x) => lower(x.coverWord)).join(', ')}`);
+        const where = `${s.placeName}, ${s.day} ${s.shift} shift`;
+        const last = g.covers.at(-1);
         kids.push(h('div', { class: `sf-gap st-${g.state}`, 'data-gap': g.gapId, 'data-state': g.state }, line,
-          g.state === 'open' && mayCover ? detailsBox(`Mark covered (${lower(r.gradeWord)})`, 'mark-covered', key,
-            coverChooser(key, `1 ${lower(r.gradeWord)}`, { cmd: 'ospeli_staffing_gap_cover', input: (way) => ({ gapId: g.gapId, cover: way }) })) : null));
+          g.state === 'open' && mayCover ? h('div', { class: 'sf-acts' },
+            sheetButton(`Mark covered (${lower(r.gradeWord)})`, 'mark-covered', key),
+            sheetButton('Close the gap', 'close-gap', `close-${g.gapId}`)) : null,
+          g.state === 'open' && mayCover ? sheet(`Mark 1 ${lower(r.gradeWord)} covered: ${where}`, 'mark-covered', key,
+            coverChooser(key, `1 ${lower(r.gradeWord)}`, { cmd: 'ospeli_staffing_gap_cover', input: (way) => ({ gapId: g.gapId, cover: way }) })) : null,
+          g.state === 'open' && mayCover ? sheet(`Close the gap without cover: ${where}`, 'close-gap', `close-${g.gapId}`,
+            h('p', { class: 'meta' }, 'The gap and its closing both stay in the log. A closed gap is left out of the measures.'),
+            reasonPicks('Why close it?', data.closeReasons, 'ospeli_staffing_gap_close', (why) => ({ gapId: g.gapId, reason: why }), (why) => `gap closed, ${lower(why)}`)) : null,
+          last && mayCover && g.state !== 'closed' ? sheetButton('Take back the cover', 'uncover', `uncover-${g.gapId}`) : null,
+          last && mayCover && g.state !== 'closed' ? sheet(`Take back the cover (${lower(last.coverWord)}): ${where}`, 'uncover', `uncover-${g.gapId}`,
+            h('p', { class: 'meta' }, 'The gap is open again. The cover and taking it back both stay in the log.'),
+            reasonPicks('Why take it back?', data.uncoverReasons, 'ospeli_staffing_gap_uncover', (why) => ({ gapId: g.gapId, reason: why }), (why) => `cover taken back, ${lower(why)}`)) : null));
       }
     }
     return h('li', { class: `sf-role${(s.state === 'recorded' ? r.notCovered : r.openGaps) ? ' is-short' : ''}`, 'data-grade': r.grade }, kids);
@@ -175,43 +234,71 @@ function todayScreen(ctx) {
     const role = s.roles.find((r) => r.grade === pick.grade);
     const max = role ? role.needed - role.openGaps : 0;
     const words = role && pick.count ? `${pick.count} ${lower(role.gradeWord)}${pick.count > 1 ? ' places' : ''}, ${s.day} ${s.shift}` : null;
-    return detailsBox('Raise a gap', 'raise', key,
+    // The staff role is picked; the number starts at 1 once a role is picked (the usual gap) and can be changed.
+    return [sheetButton('Raise a gap', 'raise', key), sheet(`Raise a gap: ${s.placeName}, ${s.day} ${s.shift} shift`, 'raise', key,
       h('p', { class: 'sf-label' }, 'Which staff role?'),
       h('div', { class: 'sf-chips' }, s.roles.map((r) => h('button', { class: `btn btn-ghost sf-chip${pick.grade === r.grade ? ' is-on' : ''}`, type: 'button', 'data-grade': r.grade, 'aria-pressed': String(pick.grade === r.grade),
-        disabled: r.needed - r.openGaps < 1, onclick: () => { ui.raise.set(s.shiftId, { grade: r.grade }); draw(); } }, r.gradeWord))),
+        'data-fkey': `${key}-${r.grade}`, disabled: r.needed - r.openGaps < 1, onclick: () => { ui.raise.set(s.shiftId, { grade: r.grade, count: 1 }); draw(); } }, r.gradeWord))),
       role ? h('p', { class: 'sf-label' }, 'How many places not covered?') : null,
       role ? h('div', { class: 'sf-chips' }, Array.from({ length: Math.min(max, 6) }, (_, i) => i + 1).map((n) => h('button', { class: `btn btn-ghost sf-num${pick.count === n ? ' is-on' : ''}`, type: 'button', 'data-count': n,
-        'aria-pressed': String(pick.count === n), onclick: () => { ui.raise.set(s.shiftId, { grade: pick.grade, count: n }); draw(); } }, String(n)))) : null,
+        'data-fkey': `${key}-n${n}`, 'aria-pressed': String(pick.count === n), onclick: () => { ui.raise.set(s.shiftId, { grade: pick.grade, count: n }); draw(); } }, String(n)))) : null,
       h('button', { class: 'btn sf-go', type: 'button', 'data-test': 'raise-confirm', 'data-cmd': 'ospeli_staffing_gap_raise', disabled: !words || offline(),
-        onclick: () => { ui.raise.delete(s.shiftId); openPanels.delete(key); act('ospeli_staffing_gap_raise', { shiftId: s.shiftId, grade: pick.grade, count: pick.count }, `gap raised, ${words}`); } },
-      words ? `Raise: ${words}` : !role ? 'Pick a staff role' : 'Pick how many'));
+        onclick: () => { ui.raise.delete(s.shiftId); closeSheet(); act('ospeli_staffing_gap_raise', { shiftId: s.shiftId, grade: pick.grade, count: pick.count }, `gap raised, ${words}`); } },
+      words ? `Raise: ${words}` : !role ? 'Pick a staff role' : 'Pick how many'))];
   }
   function countForm(s) {
     const key = `count-${s.shiftId}`;
     const pick = ui.count.get(s.shiftId) || {};
     const missing = s.roles.filter((r) => pick[r.grade] == null);
-    return detailsBox('Count who is here', 'count', key,
+    // A number for each staff role, from a list (nothing picked in advance): one control per role on a phone.
+    return [sheetButton('Count who is there', 'count', key), sheet(`Count who is there: ${s.placeName}, ${s.day} ${s.shift} shift`, 'count', key,
       h('p', { class: 'meta' }, 'How many of each staff role are on the shift now. Counts only, no names.'),
-      s.roles.map((r) => h('div', { class: 'sf-count-row', 'data-grade': r.grade },
-        h('p', { class: 'sf-label' }, `${r.gradeWord} (${r.needed} needed)`),
-        h('div', { class: 'sf-chips' }, Array.from({ length: r.needed + 2 }, (_, n) => n).map((n) => h('button', { class: `btn btn-ghost sf-num${pick[r.grade] === n ? ' is-on' : ''}`, type: 'button', 'data-count': n,
-          'aria-pressed': String(pick[r.grade] === n), onclick: () => { ui.count.set(s.shiftId, { ...pick, [r.grade]: n }); draw(); } }, String(n)))))),
+      s.roles.map((r) => {
+        const id = `sf-n-${s.shiftId}-${r.grade}`;
+        return h('div', { class: 'sf-count-row', 'data-grade': r.grade },
+          h('label', { class: 'sf-label', for: id }, `${r.gradeWord} (${r.needed} needed)`),
+          h('select', { id, class: 'sf-select', 'data-fkey': `${key}-${r.grade}`, onchange: (e) => { const v = e.currentTarget.value; ui.count.set(s.shiftId, { ...(ui.count.get(s.shiftId) || {}), [r.grade]: v === '' ? undefined : Number(v) }); draw(); } },
+            h('option', { value: '', selected: pick[r.grade] == null }, 'Pick a number'),
+            Array.from({ length: r.needed + 3 }, (_, n) => h('option', { value: String(n), selected: pick[r.grade] === n }, String(n)))));
+      }),
       h('button', { class: 'btn sf-go', type: 'button', 'data-test': 'count-confirm', 'data-cmd': 'ospeli_rosters_record', disabled: missing.length > 0 || offline(),
-        onclick: () => { ui.count.delete(s.shiftId); openPanels.delete(key); act('ospeli_rosters_record', { shiftId: s.shiftId, roles: s.roles.map((r) => ({ staffRole: r.grade, own: pick[r.grade] })) }, `${s.shift} shift counted`); } },
-      missing.length ? `Pick a number for: ${missing.map((r) => lower(r.gradeWord)).join(', ')}` : 'Save the count'));
+        onclick: () => { ui.count.delete(s.shiftId); closeSheet(); act('ospeli_rosters_record', { shiftId: s.shiftId, roles: s.roles.map((r) => ({ staffRole: r.grade, own: pick[r.grade] })) }, `${s.shift} shift counted`); } },
+      missing.length ? `Pick a number for: ${missing.map((r) => lower(r.gradeWord)).join(', ')}` : 'Save the count'))];
   }
   function shiftCard(s) {
     const short = s.state === 'recorded' ? s.notCovered : s.openGaps;
     const status = s.state === 'recorded' ? (s.notCovered ? `Counted: ${s.filled} here, ${s.notCovered} not covered` : `Counted: all ${s.needed} places filled`)
       : s.started ? 'Started, not counted yet' : s.openGaps ? `${plural(s.openGaps, 'gap', 'gaps')} open` : 'No gaps raised';
-    return h('section', { class: `card sf-shift${short ? ' is-short' : ''}`, 'data-shift': s.shiftId, 'data-state': s.state, 'aria-label': shiftTitle(s, ui.unit === 'all') },
+    return keepCard(h('section', { class: `card sf-shift${short ? ' is-short' : ''}`, 'data-shift': s.shiftId, 'data-state': s.state, 'aria-label': shiftTitle(s, ui.unit === 'all') },
       h('h2', {}, shiftTitle(s, ui.unit === 'all')),
       h('p', { class: `sf-status${short ? ' is-short' : ''}`, 'data-test': 'shift-status' }, status),
       h('ul', { class: 'sf-roles' }, s.roles.map((r) => roleRow(s, r))),
-      s.mayCount && mayCount ? countForm(s) : null,
-      s.mayRaise && mayRaise ? raiseForm(s) : null);
+      s.mayRaise && mayRaise ? raiseForm(s) : null,
+      s.mayCount && mayCount ? countForm(s) : null));
   }
+  // A shift's card is the same element from one drawing to the next, with its insides drawn again, so
+  // what holds on to it (a finger mid-tap, a screen reader, a test) still has it after a save.
+  const cards = new Map();
+  function keepCard(next) {
+    const id = next.dataset.shift; const prev = cards.get(id);
+    if (!prev) { cards.set(id, next); return next; }
+    for (const a of ['class', 'data-state', 'aria-label']) prev.setAttribute(a, next.getAttribute(a));
+    prev.replaceChildren(...next.childNodes);
+    return prev;
+  }
+  // Drawn again only when something a person would see has changed: the minute tick and a save from
+  // another tab do not replace the cards under a person's finger (or a test's) for nothing.
+  let lastSig = null;
   function draw() {
+    const sig = JSON.stringify([data.shifts, data.counts, data.units, data.guide?.on, (data.guide?.suggestions || []).map((x) => x.text), ui.unit,
+      [...ui.cover], [...ui.raise], [...ui.count], openSheet, offline()]);
+    if (sig === lastSig) return;
+    lastSig = sig;
+    const fk = document.activeElement?.dataset?.fkey || null;
+    paint();
+    keepSheet(box, fk);
+  }
+  function paint() {
     const shifts = data.shifts;
     const open = (s) => (s.state === 'recorded' ? s.notCovered > 0 && !s.ended : s.openGaps > 0 || s.started || (s.mayCount && mayCount));
     const todo = shifts.filter(open); const rest = shifts.filter((s) => !open(s));
@@ -227,7 +314,9 @@ function todayScreen(ctx) {
       todo.map(shiftCard),
       data.units.length && shifts.length && !todo.length ? h('p', { class: 'card notice', 'data-test': 'all-clear' }, 'Nothing open today or tomorrow: no gaps, and every started shift is counted.') : null,
       suggestionsCard(data.guide),
-      rest.length ? detailsBox(`Other shifts today and tomorrow (${rest.length}): nothing open`, 'other-shifts', `other-${ui.unit}`, rest.map(shiftCard)) : null,
+      // The other shifts stay in view (a gap is often raised on one of them), below the ones with something open.
+      rest.length ? h('h2', { class: 'sf-h2', 'data-test': 'other-shifts' }, `Other shifts today and tomorrow (${rest.length}): nothing open`) : null,
+      rest.map(shiftCard),
       !mayRaise ? h('p', { class: 'card meta notice', 'data-test': 'who-can' }, `Raising a gap and marking it covered is for: ${roleNames('ospeli_staffing_gap_raise')}.`) : null,
       props ? props.el : null,
       notFor(data.note));
@@ -310,13 +399,13 @@ function summaryScreen(ctx) {
         onclick: () => { ui.days = d; load(); } }, `Last ${d} days`))),
       h('p', { class: 'sf-day-line', 'data-test': 'period' }, `${data.from} to ${data.to}, shifts that have started`),
       h('div', { class: 'sf-kpis' }, data.kpis.map(kpi)),
-      h('h2', { class: 'sf-h2' }, 'By unit'),
+      h('h2', { class: 'sf-h2' }, 'By unit, the most gaps open now first'),
       rows.length ? h('div', { class: 'sf-table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Measures by unit' },
         h('table', { class: 'sf-table', 'data-test': 'by-unit' },
-          h('thead', {}, h('tr', {}, ['Unit', 'Fill rate', 'Places filled', 'Unfilled hours', 'Shifts counted', 'Not counted', 'Gaps raised', 'Covered before the shift'].map((t) => h('th', { scope: 'col' }, t)))),
+          h('thead', {}, h('tr', {}, ['Unit', 'Fill rate', 'Places filled', 'Unfilled hours', 'Shifts counted', 'Not counted', 'Gaps raised', 'Covered before the shift', 'Gaps open now'].map((t) => h('th', { scope: 'col' }, t)))),
           h('tbody', {}, rows.map((r) => h('tr', { 'data-unit': r.placeId },
             h('th', { scope: 'row' }, r.placeName), h('td', {}, r.fillRate == null ? 'None yet' : `${r.fillRate}%`), h('td', {}, `${r.filled} of ${r.needed}`),
-            h('td', {}, `${r.unfilledHours} h`), h('td', {}, String(r.recorded)), h('td', {}, String(r.notRecorded ?? 0)), h('td', {}, String(r.gapsRaised)), h('td', {}, String(r.coveredBeforeStart)))))))
+            h('td', {}, `${r.unfilledHours} h`), h('td', {}, String(r.recorded)), h('td', {}, String(r.notRecorded ?? 0)), h('td', {}, String(r.gapsRaised)), h('td', {}, String(r.coveredBeforeStart)), h('td', { 'data-test': 'open-now' }, String(r.openGaps ?? 0)))))))
         : h('p', { class: 'card notice', 'data-test': 'empty' }, 'No counted shifts in this period yet.'),
       h('section', { class: 'card sf-guide-box', 'data-test': 'guide' },
         h('h2', { class: 'sf-h2' }, `Guide: ${data.guide.on ? 'on' : 'off'}`),

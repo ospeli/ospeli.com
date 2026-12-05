@@ -51,4 +51,17 @@
 .mod-staffing .sf-table { border-collapse: collapse; width: 100%; font-size: 1rem; background: var(--surface); }
 .mod-staffing .sf-table th, .mod-staffing .sf-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .mod-staffing .sf-table thead th { font-weight: 800; color: var(--navy); }
+/* Unit names as they are written (the shell's table style puts headers in capitals). */
+.mod-staffing .sf-table th { text-transform: none; letter-spacing: normal; font-size: 1rem; }
+.mod-staffing .sf-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.mod-staffing .sf-open { margin: 4px 6px 4px 0; }
+.mod-staffing .sf-select { min-height: 44px; font-size: 1rem; font-family: inherit; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px;
+  background: var(--surface); color: var(--ink); width: 100%; max-width: 240px; display: block; }
+.mod-staffing .sf-count-row label { display: block; }
+/* A sheet for one action: picks and the button that saves. Fits a 360 px phone. */
+.mod-staffing dialog.sf-sheet { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box;
+  border: 0; border-radius: 16px; padding: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 40px rgb(11 47 78 / .3); }
+.mod-staffing dialog.sf-sheet::backdrop { background: rgb(11 47 78 / .45); }
+.mod-staffing .sf-sheet-title { font-size: 1.125rem; margin: 0 0 8px; overflow-wrap: anywhere; }
+.mod-staffing .sf-cancel { width: 100%; max-width: 420px; margin-top: 10px; }
 .mod-staffing .sf-guide-box { max-width: 820px; }

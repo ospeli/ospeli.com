@@ -70,13 +70,14 @@ for (const width of [360, 390, 1280]) {
       await asRole(page, role, screen);
       const o = await noSideways(page);
       assert.ok(o <= 0, `${role} ${screen} scrolls sideways by ${o} px`);
+      assert.equal(await page.locator('.sf h1').count(), 1, `${role} ${screen}: one page heading (Expert panel A3)`);
       assert.deepEqual(await axeFaults(page), [], `${role} ${screen}: axe`);
       // Open every panel once too, so what a tap shows is checked as well.
       if (screen === 'today') {
-        await page.evaluate(() => document.querySelectorAll('.sf details').forEach((d) => { d.open = true; }));
+        await page.evaluate(() => document.querySelectorAll('.sf details, .sf dialog').forEach((d) => { d.open = true; }));
         assert.ok(await noSideways(page) <= 0, `${role} ${screen} with panels open scrolls sideways`);
         assert.deepEqual(await axeFaults(page), [], `${role} ${screen} with panels open: axe`);
-        await page.evaluate(() => document.querySelectorAll('.sf details').forEach((d) => { d.open = false; }));
+        await page.evaluate(() => document.querySelectorAll('.sf details, .sf dialog').forEach((d) => { d.open = false; }));
       }
       assert.ok(!/\b(Mr|Mrs|Ms|Dr)\.? [A-Z]/.test(await page.locator('.sf').textContent()), 'no name with a title');
     }
@@ -100,9 +101,9 @@ test('the nurse in charge\'s first five minutes on a 390 px touch phone: sees th
   const shift = page.locator(`.sf [data-shift="${target.shiftId}"]`);
   const gap = shift.locator('.sf-gap[data-state="open"]').first();
   const gapId = await gap.getAttribute('data-gap');
-  const summary = gap.locator('[data-test="mark-covered"] > summary');
+  const summary = gap.locator('button[data-test="mark-covered"]');
   const box = await summary.boundingBox();
-  const firstShiftWithGap = await page.locator('.sf .sf-gap[data-state="open"] [data-test="mark-covered"] > summary').first().boundingBox();
+  const firstShiftWithGap = await page.locator('.sf .sf-gap[data-state="open"] button[data-test="mark-covered"]').first().boundingBox();
   assert.ok(firstShiftWithGap.y + firstShiftWithGap.height <= 844, `the first gap's button is on the first screen (${Math.round(firstShiftWithGap.y)} px)`);
   assert.ok(box.height >= 44);
   await summary.tap();
@@ -111,7 +112,7 @@ test('the nurse in charge\'s first five minutes on a 390 px touch phone: sees th
   assert.equal(await confirm.textContent(), 'Pick how it was covered');
   assert.deepEqual(await phoneProblems(page), [], 'cover panel: phone rules');
   await gap.locator('[data-cover="staffPool"]').tap();
-  assert.match(await confirm.textContent(), /^Yes, 1 .+ covered: staff pool$/);
+  assert.match(await confirm.textContent(), /^Save: 1 .+ covered \(staff pool\)$/);
   const before = (await staffingEvents(page)).length;
   await confirm.tap();
   await page.waitForFunction((g) => document.querySelector(`.sf [data-gap="${g}"]`)?.dataset.state !== 'open' || document.querySelector(`.sf [data-gap="${g}"] .sf-gap-open`)?.textContent.includes('1 covered'), gapId);
@@ -122,14 +123,14 @@ test('the nurse in charge\'s first five minutes on a 390 px touch phone: sees th
   const g2 = await run(page, 'ospeli_staffing_gaps', { placeId: target.placeId }, 'ward-nurse');
   const tomorrow = g2.shifts.find((s) => s.day === 'tomorrow' && s.roles.some((r) => r.needed > r.openGaps));
   const card = page.locator(`.sf [data-shift="${tomorrow.shiftId}"]`);
-  // A shift with nothing open sits under "Other shifts", one tap away.
-  if (!(await card.isVisible())) await page.locator('.sf [data-test="other-shifts"] > summary').tap();
-  await card.locator('[data-test="raise"] > summary').tap();
+  // A shift with nothing open sits under "Other shifts", in view (lane C persona tests: a gap is raised there).
+  assert.ok(await card.isVisible(), 'tomorrow\'s shift is in view without opening anything');
+  await card.locator('button[data-test="raise"]').tap();
   const go = card.locator('[data-test="raise-confirm"]');
   assert.equal(await go.textContent(), 'Pick a staff role');
   const grade = tomorrow.roles.find((r) => r.needed > r.openGaps).grade;
-  await card.locator(`[data-test="raise"] [data-grade="${grade}"]`).tap();
-  await card.locator('[data-test="raise"] [data-count="1"]').tap();
+  await card.locator(`[data-test="raise-sheet"] [data-grade="${grade}"]`).tap();
+  await card.locator('[data-test="raise-sheet"] [data-count="1"]').tap();
   assert.match(await go.textContent(), /^Raise: 1 .+, tomorrow (day|night)$/);
   await go.tap();
   await page.waitForFunction((s) => /gaps? open/.test(document.querySelector(`.sf [data-shift="${s}"] [data-test="shift-status"]`)?.textContent || ''), tomorrow.shiftId);
@@ -141,17 +142,17 @@ test('the nurse in charge\'s first five minutes on a 390 px touch phone: sees th
   assert.ok(tonight.mayCount, 'tonight can be counted from 18:00');
   await page.selectOption('.sf [data-test="unit"]', target.placeId); // reloads the page's read
   const ncard = page.locator(`.sf [data-shift="${tonight.shiftId}"]`);
-  await ncard.locator('[data-test="count"] > summary').waitFor();
-  await ncard.locator('[data-test="count"] > summary').tap();
+  await ncard.locator('button[data-test="count"]').waitFor();
+  await ncard.locator('button[data-test="count"]').tap();
   const save = ncard.locator('[data-test="count-confirm"]');
   assert.ok(await save.isDisabled(), 'nothing is chosen in advance');
-  for (const r of tonight.roles) await ncard.locator(`.sf-count-row[data-grade="${r.grade}"] [data-count="${r === tonight.roles[0] ? r.needed - 1 : r.needed}"]`).tap();
+  for (const r of tonight.roles) await ncard.locator(`.sf-count-row[data-grade="${r.grade}"] select`).selectOption(String(r === tonight.roles[0] ? r.needed - 1 : r.needed));
   assert.equal(await save.textContent(), 'Save the count');
   await save.tap();
   await page.waitForFunction((s) => document.querySelector(`.sf [data-shift="${s}"]`)?.dataset.state === 'recorded', tonight.shiftId);
   assert.match(await ncard.locator('[data-test="shift-status"]').textContent(), /1 not covered/);
   // The place short is marked covered on the counted shift (a late change through the shared roster).
-  await ncard.locator('[data-test="mark-covered"] > summary').first().tap();
+  await ncard.locator('button[data-test="mark-covered"]').first().tap();
   await ncard.locator('[data-cover="extraHours"]').first().tap();
   await ncard.locator('[data-test="cover-confirm"]').first().tap();
   await page.waitForFunction((s) => /all \d+ places filled/.test(document.querySelector(`.sf [data-shift="${s}"] [data-test="shift-status"]`)?.textContent || ''), tonight.shiftId);
@@ -210,4 +211,84 @@ test('a role with no rights (transport assistant) sees the week, read-only, and 
   assert.match(await page.locator('.sf [data-test="how-planned"]').textContent(), /Planning is for: Staffing coordinator|Unit manager/);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+// Expert panel A4 and D1 (ospeli/ospeli#282): a gap raised by mistake is taken back in 2 taps from its
+// card, and a gap marked covered by mistake is open again in 2 taps; both entries stay in the log.
+test('at 390 px a gap raised by mistake is taken back in 2 taps, and a cover marked by mistake is taken back in 2 taps', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/staffing' });
+  await asRole(page, 'ward-nurse');
+  const g = await run(page, 'ospeli_staffing_gaps', { placeId: 'ward-a1' }, 'ward-nurse');
+  const s = g.shifts.find((x) => x.day === 'tomorrow' && x.roles.some((r) => r.needed > r.openGaps));
+  const grade = s.roles.find((r) => r.needed > r.openGaps).grade;
+  await page.selectOption('.sf [data-test="unit"]', 'ward-a1');
+  const card = page.locator(`.sf [data-shift="${s.shiftId}"]`);
+  await card.waitFor();
+  // Raised by mistake.
+  const made = await run(page, 'ospeli_staffing_gap_raise', { shiftId: s.shiftId, grade, count: 1 }, 'ward-nurse');
+  await page.selectOption('.sf [data-test="unit"]', 'ward-a1'); // read again
+  const gap = card.locator(`[data-gap="${made.gapId}"]`);
+  await gap.waitFor();
+  const n0 = (await staffingEvents(page)).length;
+  await gap.locator('button[data-test="close-gap"]').tap(); // tap 1
+  assert.deepEqual(await phoneProblems(page), [], 'close sheet: phone rules');
+  await page.locator('.sf dialog[open] [data-reason="Raised in error"]').tap(); // tap 2
+  await page.waitForFunction((id) => !document.querySelector(`.sf [data-gap="${id}"]`), made.gapId);
+  let evs = await staffingEvents(page);
+  assert.equal(evs.length, n0 + 1);
+  assert.deepEqual(evs.at(-1), ['staffing.gap-closed', made.gapId, 'ward-nurse']);
+  assert.ok(evs.some((e) => e[0] === 'staffing.gap-raised' && e[1] === made.gapId), 'the raise stays in the log');
+  // Covered by mistake.
+  const g2 = await run(page, 'ospeli_staffing_gap_raise', { shiftId: s.shiftId, grade, count: 1 }, 'staffing-coordinator');
+  await run(page, 'ospeli_staffing_gap_cover', { gapId: g2.gapId, cover: 'agency' }, 'ward-nurse');
+  await page.selectOption('.sf [data-test="unit"]', 'ward-a1');
+  const gap2 = card.locator(`[data-gap="${g2.gapId}"]`);
+  await page.waitForFunction((id) => document.querySelector(`.sf [data-gap="${id}"]`)?.dataset.state === 'covered', g2.gapId);
+  await gap2.locator('button[data-test="uncover"]').tap(); // tap 1
+  await page.locator('.sf dialog[open] [data-reason="Marked covered by mistake"]').tap(); // tap 2
+  await page.waitForFunction((id) => document.querySelector(`.sf [data-gap="${id}"]`)?.dataset.state === 'open', g2.gapId);
+  evs = await staffingEvents(page);
+  assert.deepEqual(evs.at(-1), ['staffing.gap-cover-taken-back', g2.gapId, 'ward-nurse']);
+  assert.ok(evs.some((e) => e[0] === 'staffing.gap-covered' && e[1] === g2.gapId), 'the cover stays in the log');
+  assert.match(await gap2.textContent(), /1 gap open/);
+  assert.ok(await noSideways(page) <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Critic blocker 1 "done when" (ospeli/ospeli#282), at the Critic's clock: a ward nurse on a 390 x 844 phone
+// sees an open gap for Ward A1 on the first screen with a "Mark covered" button at least 44 px high, marks it
+// covered from the staff pool in 3 taps, and it reads as covered; the staffing coordinator at 1280 px sees
+// every unit's open gaps, the most first, with fill rate and unfilled hours.
+test('the Critic\'s check: Ward A1\'s open gap on the first screen, covered from the staff pool in 3 taps; every unit\'s open gaps, most first, at 1280 px', async () => {
+  const CRITIC = '2026-12-04T09:40:00Z';
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CRITIC, path: '#/staffing' });
+  await asRole(page, 'ward-nurse');
+  assert.equal(await page.locator('.sf [data-test="unit"]').inputValue(), 'ward-a1', 'the nurse in charge starts on the first ward');
+  const btn = page.locator('.sf .sf-gap[data-state="open"] button[data-test="mark-covered"]').first();
+  await btn.waitFor();
+  const box = await btn.boundingBox();
+  assert.ok(box.y + box.height <= 844 && box.height >= 44, `Mark covered is on the first screen and 44 px tall (${Math.round(box.y)} px, ${Math.round(box.height)} px)`);
+  const gapId = await btn.evaluate((b) => b.closest('[data-gap]').dataset.gap);
+  await btn.tap(); // 1
+  await page.locator('.sf dialog[open] [data-cover="staffPool"]').tap(); // 2
+  await page.locator('.sf dialog[open] [data-test="cover-confirm"]').tap(); // 3
+  await page.waitForFunction((id) => document.querySelector(`.sf [data-gap="${id}"]`)?.dataset.state === 'covered', gapId);
+  assert.match(await page.locator(`.sf [data-gap="${gapId}"]`).textContent(), /covered: staff pool/i);
+  assert.deepEqual(errors, []);
+  await context.close();
+  const wide = await openPage(env, { width: 1280, clock: CRITIC, path: '#/staffing' });
+  await asRole(wide.page, 'staffing-coordinator', 'summary');
+  const rows = await wide.page.locator('.sf [data-test="by-unit"] tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent)));
+  assert.equal(rows.length, 7, 'every unit');
+  const open = rows.map((r) => Number(r.at(-1)));
+  assert.deepEqual(open, [...open].sort((a, b) => b - a), 'the most gaps open first');
+  assert.ok(open[0] > 0, 'some gaps are open');
+  for (const r of rows) assert.match(`${r[1]} ${r[3]}`, /^(\d+(\.\d)?%|None yet) \d+(\.\d)? h$/, `${r[0]}: fill rate and unfilled hours`);
+  const read = await run(wide.page, 'ospeli_staffing_gaps', { limit: 300 }, 'staffing-coordinator');
+  const byUnit = {};
+  for (const sh of read.shifts) byUnit[sh.placeName] = (byUnit[sh.placeName] || 0) + sh.openGaps;
+  for (const r of rows) assert.equal(Number(r.at(-1)), byUnit[r[0]] || 0, `${r[0]}: open gaps match today's and tomorrow's shifts`);
+  assert.deepEqual(wide.errors, []);
+  await wide.context.close();
 });

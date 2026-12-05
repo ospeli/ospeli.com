@@ -144,6 +144,41 @@ test('mark a gap covered: part then all, by a picked way; refused when covered, 
   await assert.rejects(run('ospeli_staffing_gap_cover', { gapId: g3, cover: 'staffPool' }, 'ward-nurse'), (e) => code('conflict')(e) && /late_change/.test(e.message));
 });
 
+// Expert panel D1 and A4 (ospeli/ospeli#282): a wrong "covered" can be taken back by a person; an agent's
+// take-back is a proposal; refused when there is nothing to take back or the shift is counted.
+test('a cover marked by mistake is taken back: the gap is open again with 1 left, both entries stay, the measures as before; refusals', async () => {
+  const { core, run } = await site();
+  const night = await shiftOf(run, 'ward-a1', TOMORROW, 'night');
+  const { gapId } = await run('ospeli_staffing_gap_raise', { shiftId: night.shiftId, grade: 'registered-nurse', count: 1 }, 'ward-nurse');
+  const k0 = (await run('ospeli_staffing_overview', {}, 'unit-manager')).kpis.map((k) => [k.id, k.value, k.numerator, k.denominator]);
+  await assert.rejects(run('ospeli_staffing_gap_uncover', { gapId, reason: 'Marked covered by mistake' }, 'ward-nurse'), (e) => code('conflict')(e) && /nothing to take back/i.test(e.message));
+  assert.equal((await run('ospeli_staffing_gap_cover', { gapId, cover: 'agency' }, 'ward-nurse')).state, 'covered');
+  const back = await run('ospeli_staffing_gap_uncover', { gapId, reason: 'Marked covered by mistake' }, 'ward-nurse');
+  assert.deepEqual([back.status, back.state, back.left, back.events.length], ['done', 'open', 1, 1]);
+  const again = await run('ospeli_staffing_gap_uncover', { gapId, reason: 'Marked covered by mistake' }, 'ward-nurse');
+  assert.equal(again.events.length, 0, 'a double tap is already saved');
+  const evs = (await core.events()).filter((e) => e.subject === gapId).map((e) => [e.type, e.actorRole]);
+  assert.deepEqual(evs, [['staffing.gap-raised', 'ward-nurse'], ['staffing.gap-covered', 'ward-nurse'], ['staffing.gap-cover-taken-back', 'ward-nurse']], 'both entries stay in the log, by role');
+  const g = (await shiftOf(run, 'ward-a1', TOMORROW, 'night')).roles.find((r) => r.grade === 'registered-nurse').gaps.find((x) => x.gapId === gapId);
+  assert.deepEqual([g.state, g.left, g.covers.length], ['open', 1, 0]);
+  assert.deepEqual((await run('ospeli_staffing_overview', {}, 'unit-manager')).kpis.map((k) => [k.id, k.value, k.numerator, k.denominator]), k0, 'the measures are as before the mistake');
+  await assert.rejects(run('ospeli_staffing_gap_uncover', { gapId, reason: 'she went home' }, 'ward-nurse'), code('invalid-input'));
+  await assert.rejects(run('ospeli_staffing_gap_uncover', { gapId, reason: 'Marked covered by mistake' }, 'porter'), code('forbidden'));
+  // Now it can be closed as raised in error.
+  assert.equal((await run('ospeli_staffing_gap_close', { gapId, reason: 'Raised in error' }, 'ward-nurse')).state, 'closed');
+  // An agent's take-back is a proposal and changes nothing until a person accepts.
+  const { gapId: g2 } = await run('ospeli_staffing_gap_raise', { shiftId: night.shiftId, grade: 'nursing-assistant', count: 1 }, 'ward-nurse');
+  await run('ospeli_staffing_gap_cover', { gapId: g2, cover: 'staffPool' }, 'staffing-coordinator');
+  await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true } }, 'coo');
+  await run('ospeli_agents_add', { name: 'roster-helper', role: 'staffing-coordinator', wards: ['ward-a1'], days: 30 }, 'coo');
+  const p = await run('ospeli_staffing_gap_uncover', { gapId: g2, reason: 'Marked covered by mistake' }, agent('staffing-coordinator', 'roster-helper'));
+  assert.equal(p.status, 'proposed');
+  assert.equal(deriveStaffing(await core.events()).gaps.get(g2).covered, 1, 'nothing changed');
+  // Once the shift is counted, the count is the record: refused.
+  await core.appendEvent({ type: 'roster.recorded', subject: night.shiftId, actorRole: 'ward-nurse', at: '2026-11-07T23:10:00.000Z', data: { roles: [{ staffRole: 'registered-nurse', own: 3 }, { staffRole: 'nursing-assistant', own: 0, staffPool: 1 }] } });
+  await assert.rejects(run('ospeli_staffing_gap_uncover', { gapId: g2, reason: 'Marked covered by mistake' }, 'ward-nurse'), (e) => code('conflict')(e) && /late_change/.test(e.message));
+});
+
 test('on a counted shift, a place short is marked covered through the shared roster (a late change, up); the gaps read and the fill rate follow', async () => {
   const { run } = await site();
   const day = await shiftOf(run, 'ward-a1', TODAY, 'day');
