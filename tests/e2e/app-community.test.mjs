@@ -318,3 +318,78 @@ test('no coral on any community screen for any role: coral is for a true alarm o
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// #306 (Expert panel blocker 2): right after Done, the next stop's main button and the closed stop's
+// Undo sit above the dock, so a tap on the button never lands on the dock (which would open Walk).
+const dockTopOf = (page) => page.evaluate(() => { const d = document.querySelector('#dock'); const x = d?.getBoundingClientRect(); return x && x.height && getComputedStyle(d).position === 'fixed' ? x.top : window.innerHeight; });
+for (const [width, height, touch] of [[360, 640, true], [390, 844, true], [1280, 860, false]]) {
+  test(`${width} x ${height}: after Arrived then Done on the East round, the next stop's main button and the Undo are clear of the dock (#306)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch, clock: CLOCK, path: '#/community' });
+    const tap = (loc) => (touch ? loc.tap() : loc.click());
+    await asRole(page, 'community-nurse');
+    await tap(page.locator('[data-round="round-east"]'));
+    await page.waitForSelector('[data-round="round-east"][aria-pressed="true"]');
+    const id = await page.locator('[data-test="current-stop"]').getAttribute('data-appointment');
+    if (await page.locator(`[data-appointment="${id}"][data-stop="to-visit"]`).count()) {
+      await tap(page.locator(`[data-appointment="${id}"] [data-test="arrived"]`));
+      await page.waitForSelector(`[data-appointment="${id}"][data-stop="arrived"]`);
+    }
+    await waitUntil(page, (a) => { const b = document.querySelector(`[data-appointment="${a}"] [data-test="done"]`); return b && !b.disabled; }, id);
+    await tap(page.locator(`[data-appointment="${id}"] [data-test="done"]`));
+    await page.waitForSelector(`[data-appointment="${id}"][data-stop="done"]`);
+    // Wait for the 3 s lock to end and the screen to settle, as the nurse would, without scrolling.
+    await page.waitForTimeout(3300);
+    const next = page.locator('[data-test="current-stop"]');
+    const nextId = await next.getAttribute('data-appointment');
+    assert.notEqual(nextId, id, 'a new current stop');
+    await waitUntil(page, () => { const b = document.querySelector('[data-test="current-stop"] .cm-main'); return b && !b.disabled; });
+    const dockTop = await dockTopOf(page);
+    const b = await next.locator('.cm-main').first().boundingBox();
+    assert.ok(b.y >= 0 && b.y + b.height <= dockTop, `(i) next stop's main button ${Math.round(b.y)} to ${Math.round(b.y + b.height)} px, dock from ${Math.round(dockTop)} px`);
+    const hit = await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); const m = document.querySelector('[data-test="current-stop"] .cm-main'); return el === m || m.contains(el) ? 'button' : `${el?.tagName}.${el?.className}`; }, [b.x + b.width / 2, b.y + b.height / 2]);
+    assert.equal(hit, 'button', '(ii) a tap at its centre lands on the button');
+    const u = await page.locator(`[data-appointment="${id}"] [data-test="undo"]`).boundingBox();
+    assert.ok(u, 'the closed stop keeps its Undo');
+    assert.ok(u.y >= 0 && u.y + u.height <= dockTop, `(iii) the closed stop's Undo ${Math.round(u.y)} to ${Math.round(u.y + u.height)} px, dock from ${Math.round(dockTop)} px`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, true, 'no sideways scroll');
+    if (touch) assert.deepEqual(await phoneProblems(page), []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+// #305 (Expert panel blocker 1): a stop the nurse marks "Not reached" reaches the clinic coordinator's
+// missed queue, where a person picks the next step.
+test('390 px touch: a stop marked "Not reached: round ran out of time" is on the coordinator\'s missed queue and takes a next step (#305)', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/community' });
+  await asRole(page, 'community-nurse');
+  await page.locator('[data-round="round-north"]').tap();
+  await page.waitForSelector('[data-round="round-north"][aria-pressed="true"]');
+  // The current stop, once it is still to visit (finish one already arrived first, as the nurse would).
+  let id = await page.locator('[data-test="current-stop"]').getAttribute('data-appointment');
+  if (await page.locator(`[data-appointment="${id}"][data-stop="arrived"]`).count()) {
+    await waitUntil(page, (a) => { const b = document.querySelector(`[data-appointment="${a}"] [data-test="done"]`); return b && !b.disabled; }, id);
+    await page.locator(`[data-appointment="${id}"] [data-test="done"]`).tap();
+    await page.waitForSelector(`[data-appointment="${id}"][data-stop="done"]`);
+    id = await page.locator('[data-test="current-stop"]').getAttribute('data-appointment');
+  }
+  await page.waitForSelector(`[data-appointment="${id}"][data-stop="to-visit"]`);
+  await page.locator(`[data-appointment="${id}"] [data-test="not-visited"] summary`).tap();
+  await page.locator(`[data-appointment="${id}"] [data-pick="not-reached"]`).tap();
+  await page.locator(`[data-appointment="${id}"] [data-test="not-visited-confirm"]`).tap();
+  await page.waitForSelector(`[data-appointment="${id}"][data-stop="not-visited"]`);
+  assert.deepEqual((await events(page, id)).map((e) => e[0]).slice(-1), ['appointment.cancelled']);
+  // The clinic coordinator's queue has it, with its reason; a next step takes it off.
+  await asRole(page, 'clinic-coordinator', 'missed');
+  await page.waitForSelector('.cm [data-test="missed-line"]');
+  const item = page.locator(`[data-test="missed-item"][data-appointment="${id}"]`);
+  assert.equal(await item.count(), 1, 'the not reached visit is on the coordinator\'s queue');
+  assert.match(await item.textContent(), /Not reached: round ran out of time/);
+  assert.deepEqual(await phoneProblems(page), []);
+  const w = await run(page, 'ospeli_community_missed_next_step', { appointmentId: id, step: 'Book again' }, 'clinic-coordinator');
+  assert.ok(!w.error, w.message);
+  const q = await run(page, 'ospeli_community_missed', { limit: 200 }, 'clinic-coordinator');
+  assert.ok(!q.items.some((x) => x.appointmentId === id), 'off the queue once a next step is recorded');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -35918,7 +35918,7 @@
     },
     {
       "name": "ospeli_community_missed",
-      "summary": "The missed queue: every missed home visit or outreach visit (no answer at the door, or another miss) with no next step yet, oldest first, with how many visits that code missed in a row. With the guide on, a code missed twice or more in a row goes to the top with the suggestion \"Return to the clinician to decide\"; nothing is ever closed by a rule. Also the next steps recorded in the last seven days. The window for a next step is 2 working days (example setting). Read-only.",
+      "summary": "The missed queue: every missed home visit or outreach visit (no answer at the door, another miss, or not reached because the round ran out of time) with no next step yet, oldest first, with how many visits that code missed in a row. With the guide on, a code missed twice or more in a row goes to the top with the suggestion \"Return to the clinician to decide\"; nothing is ever closed by a rule. Also the next steps recorded in the last seven days. The window for a next step is 2 working days (example setting). Read-only.",
       "kind": "read",
       "roles": [
         "clinic-coordinator",

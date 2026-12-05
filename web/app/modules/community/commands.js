@@ -20,7 +20,7 @@ import {
 import { APPOINTMENT_ID_PATTERN, DATE_PATTERN, validDate, localDate, localInstant, addDays, weekdayOf, sessionFill } from '../../core/slots.js';
 import {
   CODE_KIND, GUIDE_SUBJECT, ROUND, OUTREACH, PROGRAMMES, ROUNDS, AREAS, NOT_VISITED, NEXT_STEPS, GUIDE_RULES, READ_TYPES, UNDO_MINUTES, NEXT_STEP_WORKING_DAYS,
-  guideOn, deriveCommunity, stopState, missedQueue, lastNextStep, visitsCompleted, sessionsHeld, missedWithNextStep, missedHomeVisits, ruleMissedInARow, ruleRoundOverrun,
+  guideOn, deriveCommunity, stopState, isMissed, missedReason, missedQueue, lastNextStep, visitsCompleted, sessionsHeld, missedWithNextStep, missedHomeVisits, ruleMissedInARow, ruleRoundOverrun,
 } from './logic.js';
 
 export const id = 'community';
@@ -70,17 +70,17 @@ export const KPIS = [
     leavesOut: 'Sessions still running or still to come (their number is shown beside it).',
     source: 'local definition (spec, area E2)', target: null, targetText: NO_TARGET },
   { id: 'missed-with-next-step', name: 'Missed visits with a next step', unit: '%',
-    definition: `Missed visits (no answer at the door, or missed for another reason) recorded in the period whose first next step was recorded by the end of the ${NEXT_STEP_WORKING_DAYS}nd working day after the miss, divided by those whose window has ended. A next step is a pick by a person or a booking that replaces the visit. The window is an example setting, not a standard.`,
+    definition: `Missed visits (no answer at the door, missed for another reason, or not reached because the round ran out of time) recorded in the period whose first next step was recorded by the end of the ${NEXT_STEP_WORKING_DAYS}nd working day after the miss, divided by those whose window has ended. A next step is a pick by a person or a booking that replaces the visit. The window is an example setting, not a standard.`,
     counts: `Missed visits with a next step recorded within ${NEXT_STEP_WORKING_DAYS} working days (Monday to Friday, site calendar).`,
     outOf: 'Missed visits recorded in the period whose window has ended.',
     leavesOut: 'Missed visits still inside their window with no step yet (their number is shown beside it).',
     source: 'local definition (spec, area E2); the window is an example setting, not a standard', target: null, targetText: NO_TARGET },
   { id: 'missed-home-visits', name: 'Missed home visits', unit: '%',
-    definition: 'Home visits recorded as missed (no answer at the door, or another miss), divided by home visits due in the period, not counting those cancelled before their day. Rounds only: a clinic\'s missed appointments are not in it.',
-    counts: 'Home visits recorded as missed.',
+    definition: 'Home visits recorded as missed (no answer at the door, another miss, or not reached because the round ran out of time), divided by home visits due in the period, not counting those cancelled before their day. The not reached are also shown apart. Rounds only: a clinic\'s missed appointments are not in it.',
+    counts: 'Home visits recorded as missed, and home visits not reached (their number is shown beside it).',
     outOf: 'Home visits on rounds that started in the period, not counting those cancelled before their day.',
     leavesOut: 'Clinic sessions and outreach days; visits cancelled before their day.',
-    source: 'local definition (shared helper noShowRate, core/slots.js, filtered to rounds)', target: null, targetText: NO_TARGET },
+    source: 'local definition (shared helper noShowRate, core/slots.js, filtered to rounds, plus the not reached)', target: null, targetText: NO_TARGET },
 ];
 const COMING_LATER = [
   { id: 'register', name: 'Follow-up register: open codes by programme, overdue first, with recall state' },
@@ -202,13 +202,13 @@ async function missed(core, input) {
   const queue = missedQueue(st.view, { guide: on });
   const cut = page(queue, input.limit, 30);
   const nowMs = Date.parse(st.now);
-  const recent = [...st.view.visits.values()].filter((v) => v.state === 'no-show' && lastNextStep(st.view, v) && nowMs - Date.parse(lastNextStep(st.view, v).at) < 7 * DAY)
+  const recent = [...st.view.visits.values()].filter((v) => isMissed(v) && lastNextStep(st.view, v) && nowMs - Date.parse(lastNextStep(st.view, v).at) < 7 * DAY)
     .sort((a, b) => Date.parse(lastNextStep(st.view, b).at) - Date.parse(lastNextStep(st.view, a).at)).slice(0, 10);
   const itemOut = (v) => {
     const s = st.view.d.sessions.get(v.sessionId);
     const last = lastNextStep(st.view, v);
     return { appointmentId: v.id, code: v.code, label: v.label, programme: v.programme, programmeWord: PROGRAMMES[v.programme] || null, area: v.area,
-      session: sessionName(s), date: v.date, reason: v.noShowReason, missedAt: v.closedAt, daysWaiting: Math.max(0, Math.floor((nowMs - Date.parse(v.closedAt)) / DAY)),
+      session: sessionName(s), date: v.date, reason: missedReason(v), missedAt: v.closedAt, daysWaiting: Math.max(0, Math.floor((nowMs - Date.parse(v.closedAt)) / DAY)),
       missedInARow: v.missedInARow, flagged: flagged.has(v.id), suggest: flagged.has(v.id) ? 'Return to the clinician to decide' : null,
       nextStep: last ? { step: last.step, at: last.at, clock: hhmm(st, last.at), byRole: last.byRole } : null };
   };
@@ -227,7 +227,7 @@ function kpisOut(st, p, short) {
     'visits-completed': visitsCompleted(st.view, p),
     'sessions-held': sessionsHeld(st.view, p),
     'missed-with-next-step': missedWithNextStep(st.view, p),
-    'missed-home-visits': { ...missedHomeVisits(st.view, p), beside: {} },
+    'missed-home-visits': missedHomeVisits(st.view, p),
   };
   return KPIS.map((x) => {
     const v = values[x.id];
@@ -262,7 +262,7 @@ const conflict = (why, detail = null) => new CommandError('conflict', why, detai
 function decideNextStep(st, input, role) {
   const v = st.view.visits.get(input.appointmentId);
   if (!v) throw new CommandError('not-found', 'No visit with that id on a round or outreach day. ospeli_community_missed lists each missed visit with its id.');
-  if (v.state !== 'no-show') throw conflict(`This visit is not recorded as missed (it is ${stopState(v).word.toLowerCase()}). A next step is for a missed visit.`, { state: v.state });
+  if (!isMissed(v)) throw conflict(`This visit is not recorded as missed (it is ${stopState(v).word.toLowerCase()}). A next step is for a missed visit.`, { state: v.state });
   const last = (st.view.nextSteps.get(v.id) || []).at(-1);
   if (last?.step === input.step) return { events: [] };
   return { events: [ev('community.missed-next-step', v.id, role, st.now, { step: input.step })],
@@ -287,7 +287,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_community_missed',
-    summary: `The missed queue: every missed home visit or outreach visit (no answer at the door, or another miss) with no next step yet, oldest first, with how many visits that code missed in a row. With the guide on, a code missed twice or more in a row goes to the top with the suggestion "Return to the clinician to decide"; nothing is ever closed by a rule. Also the next steps recorded in the last seven days. The window for a next step is ${NEXT_STEP_WORKING_DAYS} working days (example setting). Read-only.`,
+    summary: `The missed queue: every missed home visit or outreach visit (no answer at the door, another miss, or not reached because the round ran out of time) with no next step yet, oldest first, with how many visits that code missed in a row. With the guide on, a code missed twice or more in a row goes to the top with the suggestion "Return to the clinician to decide"; nothing is ever closed by a rule. Also the next steps recorded in the last seven days. The window for a next step is ${NEXT_STEP_WORKING_DAYS} working days (example setting). Read-only.`,
     kind: 'read', roles: [COORDINATOR, MANAGER], approval: false,
     input: { type: 'object', additionalProperties: false, properties: { limit: LIMIT(30, 200, 'missed visits') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'items', 'total', 'truncated', 'picks', 'guide'], properties: {
@@ -430,6 +430,7 @@ export function seed({ r, startMs, endMs, entities }) {
         const forceMiss = Boolean(twice && twice.code === s.code && twice.left > 0);
         if (!reached && !forceMiss) {
           push(Math.min(endMs, endAt + 20 * MIN), 'appointment.cancelled', s.apt, NURSE, { by: 'site', reason: 'Not reached: round ran out of time' });
+          s.notReachedAt = Math.min(endMs, endAt + 20 * MIN); // on the coordinator's queue like any missed visit (#305)
           continue;
         }
         if (forceMiss || r.chance(0.08)) {
@@ -457,6 +458,11 @@ export function seed({ r, startMs, endMs, entities }) {
         if (roll === 10) continue; // no step yet
         const after = roll <= 7 ? r.int(2, 30) * HOUR : r.int(4, 8) * DAY;
         if (s.missedAt + after < endMs) push(s.missedAt + after, 'community.missed-next-step', s.apt, COORDINATOR, { step: r.weighted([['Book again', 5], ['Try contact again (outside Ospeli)', 3], ['Return to the clinician to decide', 2]]) });
+      }
+      // Not reached: booked again by the coordinator the next morning (no draw from the random stream,
+      // so the rest of the example history stays as it was); the latest are still on the queue.
+      for (const s of stops.filter((x) => x.notReachedAt)) {
+        if (s.notReachedAt + 18 * HOUR < endMs) push(s.notReachedAt + 18 * HOUR, 'community.missed-next-step', s.apt, COORDINATOR, { step: 'Book again' });
       }
       const heldAt = Math.max(endAt, clock) + r.int(20, 60) * MIN;
       if (heldAt < endMs) push(heldAt, 'session.held', ses, COORDINATOR);
