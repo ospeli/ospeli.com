@@ -809,7 +809,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         // A first walk can end with an example step left out (#258): one line names it, so Finish is not
         // a surprise, and its row on the list still times it.
         allDone && !ui.confirm && !rp && w.list ? ((left) => (left.length ? h('p', { class: 'walk-def', 'data-test': 'walk-not-tapped' },
-          `${left.map((p) => `“${p.name}”`).join(', ')} ${left.length === 1 ? 'was' : 'were'} not tapped, so ${left.length === 1 ? 'it is' : 'they are'} not on the map. If ${left.length === 1 ? 'it' : 'one'} happened, tap it on the list.`) : null))(w.list.filter((p) => p.state === 'later' && !p.afterVisit)) : null,
+          `${left.map((p) => `“${p.name}”`).join(', ')} ${left.length === 1 ? 'was' : 'were'} not tapped: ${left.length === 1 ? 'it stays' : 'they stay'} on the map as not timed, and on the list for the next walk. If ${left.length === 1 ? 'it' : 'one'} happened, tap it on the list.`) : null))(w.list.filter((p) => p.state === 'later' && !p.afterVisit)) : null,
         side(pauseBtn, undo, third || (finishInBar && !ui.confirm ? finishBtn : null)),
         main)));
   }

@@ -62,7 +62,7 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     const items = apart ? all.filter((x) => !x.afterVisit) : all; const later = apart ? all.filter((x) => x.afterVisit) : [];
     const info = rg.walks[i] || {};
     const usable = !r.clockMoved && info.usable !== false;
-    const pos = !usable ? [] : oneWalkTop ? items.filter((x) => x.onList && oneWalkTop.includes(x.stepId)).map((x) => x.p) : longestPositions(items, lo ? lo.walks[i].longest : info.longest);
+    const pos = !usable ? [] : oneWalkTop ? items.filter((x) => x.stepId && oneWalkTop.includes(x.stepId)).map((x) => x.p) : longestPositions(items, lo ? lo.walks[i].longest : info.longest);
     const inside = [];
     // A longest wait that holds a call, message or form inside it: the line under the bar says the whole wait.
     for (const l of (lo ? lo.walks[i].longest : []).filter((y) => y.info > 0)) {

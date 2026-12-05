@@ -1756,7 +1756,8 @@ COMMAND_LIST.push(
         const store = walkStore(raw);
         const open = store.walks.find((w) => w.status === 'walking');
         if (open) throw new CommandError('conflict', `A walk is already in progress on this device (${open.title}). Continue it, finish it or delete it first.`, { existing: open.id });
-        // A repeat walk: the saved step list is the map's steps as they stand now.
+        // A repeat walk: the saved step list is the map's steps as they stand now, less the steps a
+        // first walk added that were not on its example list (#293).
         let again = {};
         if (input.mapId) {
           const { map } = await loadMap(core, input.mapId);
@@ -1764,7 +1765,7 @@ COMMAND_LIST.push(
           if (!map.today.length) throw new CommandError('conflict', 'This map has no steps to walk again.');
           const count = walkRecords(map).length;
           if (count >= MAX_WALKS_PER_MAP) throw new CommandError('conflict', `A map holds at most ${MAX_WALKS_PER_MAP} walks. Start a new first walk for a new map.`);
-          again = { department: WALK_DEPARTMENTS.includes(map.walk.department) ? map.walk.department : null, walk: { plan: map.today.map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}) })), repeatOf: map.id, walkNo: count + 1 } };
+          again = { department: WALK_DEPARTMENTS.includes(map.walk.department) ? map.walk.department : null, walk: { plan: ((l) => (l.length ? l : map.today))(map.today.filter((x) => !x.offList)).map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}) })), repeatOf: map.id, walkNo: count + 1 } };
         }
         const id = `walk-${String(store.nextId).padStart(3, '0')}`;
         const w = newWalk({ id, title: again.walk ? (await loadMap(core, input.mapId)).map.title : input.title || `Walk ${store.nextId}`, at: core.now(), role: actor.role, guidanceSeen: input.guidanceSeen === true, department: input.department || again.department || null, ...again.walk });

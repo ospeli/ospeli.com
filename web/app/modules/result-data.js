@@ -73,14 +73,20 @@ const interruptionsOf = (s) => s.interruptions || (s.interrupted ? 1 : 0);
 
 // One walk's steps in the order they happened, each with what the table and bars need.
 // list: the saved step list ({ id, name, role, plannedWait }); rec: one record.
+export const listedOf = (list) => list.filter((s) => !s.offList);
 export function walkItems(list, rec) {
-  const byId = new Map(list.map((s, i) => [s.id, { ...s, i }]));
+  // A first walk's step that was not on its example list (offList, #293) keeps its id and its own
+  // words, and reads as not on the list: "+", and no list number taken from the steps after it.
+  const byId = new Map(listedOf(list).map((s, i) => [s.id, { ...s, i }]));
+  const own = new Map(list.filter((s) => s.offList).map((s) => [s.id, s]));
   const seen = new Map();
-  return rec.steps.map((s, p) => {
+  return rec.steps.map((s0, p) => {
+    const off = s0.stepId != null ? own.get(s0.stepId) : null;
+    const s = off ? { ...s0, name: s0.name ?? off.name, role: s0.role ?? off.role, msg: s0.msg ?? off.msg, inWait: s0.inWait ?? off.inWait } : s0;
     const on = s.stepId != null && byId.has(s.stepId);
     const st = on ? byId.get(s.stepId) : null;
     const times = (seen.get(s.stepId) || 0) + 1; if (on) seen.set(s.stepId, times);
-    return { p, stepId: on ? s.stepId : null, num: on ? String(st.i + 1) : '+', name: on ? st.name : s.name || `Step ${p + 1}`, role: on ? st.role : s.role || 'Not set', onList: on, again: on && times > 1,
+    return { p, stepId: on || off ? s.stepId : null, num: on ? String(st.i + 1) : '+', name: on ? st.name : s.name || `Step ${p + 1}`, role: on ? st.role : s.role || 'Not set', onList: on, again: on && times > 1,
       // Marked on the walk as done again (#189 item 2): a step with its own taps. On a first walk it is its own list step.
       marked: !!s.again,
       planned: !!(on && st.plannedWait), waitSec: s.waitSec || 0, workSec: s.workSec || 0, waitNotSeenSec: s.waitNotSeenSec || 0, workNotSeenSec: s.workNotSeenSec || 0,
@@ -321,7 +327,8 @@ export function changeLine(afterWalk, count) {
 // Returns { both: false, line } while one side has no walk, else { both: true, before, after,
 // heads, rows, totals, caveat }. Each row: { kind, stepId?, order?, name, role, beforeText,
 // afterText, diff, before, after } (spans in seconds, for data-sec and the CSV).
-export function compareModel({ list, records, rg, afterWalk }) {
+export function compareModel({ list: all, records, rg, afterWalk }) {
+  const list = listedOf(all);
   const usable = records.map((r, k) => rg.walks[k]?.usable !== false && !r.clockMoved);
   const side = (after) => records.map((_, k) => k).filter((k) => usable[k] && ((k + 1 > afterWalk) === after));
   const bk = side(false); const ak = side(true);
@@ -347,7 +354,7 @@ export function compareModel({ list, records, rg, afterWalk }) {
   records.forEach((r, k) => {
     if (!usable[k]) return;
     let anchor = '';
-    const items = walkItems(list, r);
+    const items = walkItems(all, r);
     // As the walk-by-walk table: steps after the visit are apart only where the walk has visit steps.
     const apart = items.some((x) => !x.afterVisit);
     for (const x of items.map((y) => (apart ? y : { ...y, afterVisit: false }))) {
@@ -439,8 +446,9 @@ export function longestPositions(items, longest) {
 // The table: one row per list step, in list order, with one cell per walk; a step not on the list
 // is its own row under the list step it followed on its walk (at the top when it came first).
 // Each cell keeps the seconds; a list step done more than once on a walk adds its times together.
-export function resultTable(list, records) {
-  const perWalk = records.map((r) => walkItems(list, r));
+export function resultTable(all, records) {
+  const perWalk = records.map((r) => walkItems(all, r));
+  const list = listedOf(all);
   const rows = [];
   const extrasAfter = new Map(); // list step id (or '') -> off-list rows
   perWalk.forEach((items, w) => {

@@ -27,7 +27,9 @@ test('a list step timed twice on a first walk: the second time is "done again", 
   assert.deepEqual([e.againSec, e.againTimes], [240, 1], 'its own total: the second time only');
   const csv = csvOf({ title: m.title, department: 'outpatients', list, records: [rec], dateOf: () => '2026-11-16' }).trim().split('\r\n');
   const col = csv[0].split(',').indexOf('"done again"');
-  assert.deepEqual(csv.slice(1).map((l) => l.split(',')[col]), ['"no"', '"no"', '"yes"']);
+  // The last row: "Arrived", the list step not tapped (the walk was joined at the desk), kept on the map as not timed (#293).
+  assert.deepEqual(csv.slice(1).map((l) => l.split(',')[col]), ['"no"', '"no"', '"yes"', '"no"']);
+  assert.match(csv.at(-1), /"Arrived".*"not timed"/);
 });
 
 test('no step done again: no total and no words', async () => {

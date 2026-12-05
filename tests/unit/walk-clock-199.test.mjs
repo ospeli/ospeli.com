@@ -103,7 +103,10 @@ test('#199 point 2: "Left department" is a moment: one tap, no hands-on time, no
   assert.equal(raw.steps[2].startAt, raw.steps[2].endAt);
   assert.equal(out.walk.finishedAt, raw.steps[2].endAt, 'the visit ends when the patient left');
   const map = await x.tap('ospeli_maps_get', { mapId: out.mapId });
-  assert.deepEqual([map.today.steps[2].moment, map.today.steps[2].workSec, map.today.steps[2].waitSec], [true, 0, 240]);
+  // List steps 2 to 6 were not tapped: they stay on the map, not timed (#293), so "Left department" is found by name.
+  const leftStep = map.today.steps.find((s) => s.name === 'Left department');
+  assert.deepEqual([leftStep.moment, leftStep.workSec, leftStep.waitSec], [true, 0, 240]);
+  assert.deepEqual(map.today.steps.filter((s) => s.notTimed).map((s) => s.name), ['Booked in', 'Triage', 'Seen by a clinician', 'Test or scan', 'Results looked at']);
   assert.equal((await x.tap('ospeli_maps_summary', { mapId: out.mapId })).biggestWait.name, 'Left department', 'a moment still has the wait before it');
 });
 
