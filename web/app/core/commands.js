@@ -20,6 +20,7 @@ import { codeCommands } from './code-commands.js';
 import { ROLES, roleById, currentWords } from './model.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from './kpi.js';
+import { siteZone } from './sitetime.js';
 import {
   PRIORITIES, TEAMS, OUTCOMES, WO_STATES, ALL_FAULTS, faultsFor, teamFor, deriveWorkOrders, nextWorkOrderId, openDuplicate, agoText,
   suggestNext, slaText, teamOfRole, SUGGEST_RULE,
@@ -59,7 +60,7 @@ async function kpiWindow(core, days = 7) {
   const [events, beds, sites] = await Promise.all([core.events(), core.listEntities('bed'), core.listEntities('site')]);
   const until = core.now();
   const since = new Date(Date.parse(until) - days * 864e5).toISOString();
-  return { events, days, opts: { since, until, bedCount: beds.length, utcOffsetMinutes: sites.find((s) => s.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0 } };
+  return { events, days, opts: { since, until, bedCount: beds.length, zone: siteZone(sites) } };
 }
 const BED_ID = { ...ID, description: 'The bed\'s id, for example ward-a1-bed-01. ospeli_beds_board and ospeli_beds_find_free give the ids.' };
 const PROPOSAL_ID = { ...ID, description: 'The proposal\'s id, for example prop-0001. ospeli_proposals_list gives the ids.' };

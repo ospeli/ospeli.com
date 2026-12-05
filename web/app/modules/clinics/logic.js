@@ -187,7 +187,7 @@ export function cancelledOnTheDay(d, s) {
   for (const id of s.appointments || []) {
     const a = d.appointments.get(id);
     if (!a || a.state !== 'cancelled' || a.arrivedAt || !a.closedAt || a.cancelReason === BOOKED_IN_ERROR) continue;
-    if (localDate(a.closedAt, d.offsetMinutes || 0) !== s.date) continue;
+    if (localDate(a.closedAt, d.zone ?? 0) !== s.date) continue;
     out.total++;
     if (a.cancelBy === 'site') out.bySite++; else if (a.cancelBy === 'patient') out.byPatient++;
   }

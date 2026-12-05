@@ -279,7 +279,7 @@ export function shortNow(stock, orders, { now, isArea, isStore, see = all }) {
   for (const h of stock.holdings.values()) {
     const it = stock.items.get(h.itemId);
     if (!isSupply(it) || !h.level || !see(h.placeId)) continue;
-    const usable = balance(h, t, stock.offsetMinutes).usable;
+    const usable = balance(h, t, stock.zone).usable;
     if (isArea(h.placeId)) {
       if (usable === 0) lines.push({ kind: 'none-left', itemId: h.itemId, placeId: h.placeId, usable, level: h.level });
       else if (usable < h.level * SHORT_SHARE) lines.push({ kind: 'below-share', itemId: h.itemId, placeId: h.placeId, usable, level: h.level });
@@ -365,7 +365,7 @@ export function ruleTransfer(stock, { now, isArea, see = all, placeName = (id) =
   for (const h of stock.holdings.values()) {
     const it = stock.items.get(h.itemId);
     if (!isSupply(it) || it.batched || !h.level || !isArea(h.placeId) || !see(h.placeId)) continue;
-    const usable = balance(h, now, stock.offsetMinutes).usable;
+    const usable = balance(h, now, stock.zone).usable;
     if (!byItem.has(it.id)) byItem.set(it.id, []);
     byItem.get(it.id).push({ placeId: h.placeId, usable, level: h.level });
   }

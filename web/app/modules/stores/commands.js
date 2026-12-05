@@ -95,11 +95,11 @@ async function overview(core, input, wards) {
       ...(v.cancelled != null ? { cancelled: v.cancelled } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
   const held = [...stock.holdings.values()].filter((h) => isSupply(stock.items.get(h.itemId)) && see(h.placeId));
-  const under = held.filter((h) => h.level && balance(h, now, stock.offsetMinutes).usable < h.level);
+  const under = held.filter((h) => h.level && balance(h, now, stock.zone).usable < h.level);
   const waiting = [...stock.requests.values()].filter((q) => (q.state === 'open' || q.state === 'part') && suppliesRequest(stock)(q) && see(q.placeId));
   const open = [...c.orders.values()].filter(isOpenOrder);
   const outs = [...stock.stockOuts.values()].filter((s) => !s.endedAt && isSupply(stock.items.get(s.itemId)) && see(s.placeId));
-  const notDeclared = held.filter((h) => h.level && balance(h, now, stock.offsetMinutes).usable === 0 && !openStockOut(stock, h.itemId, h.placeId));
+  const notDeclared = held.filter((h) => h.level && balance(h, now, stock.zone).usable === 0 && !openStockOut(stock, h.itemId, h.placeId));
   const short = shortNow(stock, c.orders, { now, isArea: c.isArea, isStore: (pid) => c.places.get(pid)?.type === 'store', see });
   const on = guideOn(c.events);
   const suggestions = on ? [

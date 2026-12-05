@@ -18,8 +18,9 @@
 // bed board id (enc-…): its timeline is read from the bed board's own events and nothing is
 // written twice. Episodes outside a bed get pc-00001 and write their stages here.
 //
-// This file has no clock and reads no other core file: the appointments of a code are passed in
-// (the result of deriveSlots), so the two shared objects stay separate.
+// This file has no clock and reads no other core file but the site clock helper: the appointments
+// of a code are passed in (the result of deriveSlots), so the two shared objects stay separate.
+import { localDate as siteDate } from './sitetime.js';
 
 const MIN = 60e3;
 const DAY = 864e5;
@@ -136,8 +137,8 @@ export function validDate(date) {
   const t = Date.parse(`${date}T00:00:00.000Z`);
   return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === date;
 }
-// The site's own date at a moment.
-export const localDate = (iso, offsetMinutes = 0) => new Date(Date.parse(iso) + offsetMinutes * MIN).toISOString().slice(0, 10);
+// The site's own date at a moment (zone: core/sitetime.js siteZone).
+export const localDate = (iso, zone = 0) => siteDate(iso, zone);
 
 // A short, non-identifying label: "pc-00012" -> "Patient P12". The P keeps it apart from a stay
 // on the bed board ("Patient 4512"), so a clinic and a ward never seem to mean the same person.

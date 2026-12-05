@@ -1,6 +1,7 @@
 // KPI library (foundation section 5.6). Every KPI has a written definition and is
 // calculated only from the event log, so every number can be recomputed and checked.
 // Calculations are pure functions: (events, options) -> result.
+import { localHour } from './sitetime.js';
 
 const HOUR = 3600e3;
 const MIN = 60e3;
@@ -98,7 +99,8 @@ export const percentile = (xs, p) => {
 };
 const inWindow = (e, since, until) => (since == null || e.at >= since) && e.at < until;
 
-// opts: { until (ISO, required), since (ISO), bedCount, utcOffsetMinutes }
+// opts: { until (ISO, required), since (ISO), bedCount, zone (the site's: core/sitetime.js siteZone),
+//   utcOffsetMinutes (the older name for a fixed zone, still read when zone is not given) }
 const CALC = {
   occupancy(events, { until, bedCount }) {
     const inBed = new Set();
@@ -152,13 +154,13 @@ const CALC = {
     return { numerator: null, denominator: patients, value: waits.size ? total : null, p90: percentile(ended, 0.9), waiting, leftWithoutBed: left,
       overThreshold: waitThresholdHours == null ? null : over };
   },
-  'discharge-timing'(events, { since, until, bedCount, utcOffsetMinutes = 0 }) {
+  'discharge-timing'(events, { since, until, bedCount, zone, utcOffsetMinutes = 0 }) {
     const byHour = Array(24).fill(0);
     if (bedCount === 0) return { numerator: null, denominator: null, value: null, byHour };
     let am = 0; let n = 0;
     for (const e of events) {
       if (e.type !== 'patient.discharged' || !inWindow(e, since, until)) continue;
-      const hour = new Date(ms(e.at) + utcOffsetMinutes * MIN).getUTCHours();
+      const hour = localHour(e.at, zone ?? utcOffsetMinutes);
       n++; byHour[hour]++;
       if (hour < 12) am++;
     }

@@ -14,10 +14,11 @@ import {
   NOT_A_NAME, checkTypedText, MIN, HOUR,
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
+import { siteZone } from './sitetime.js';
 import {
   STOCK_PLACE_TYPES, RECEIVE_SOURCES, WRITE_OFF_REASONS, HOLD_REASONS, STOCK_OUT_CAUSES, REQUEST_CANCEL_REASONS, REQUEST_STATES,
   MAX_QTY, MAX_LINES, ITEM_ID_PATTERN, BATCH_PATTERN, DATE_PATTERN, REQUEST_ID_PATTERN, TRANSFER_ID_PATTERN, STOCK_OUT_ID_PATTERN, NEAR_EXPIRY_DAYS, USE_PERIOD_DAYS,
-  stockCatalogue, deriveStock, itemProblem, validDate, balance, holdingOf, usableOf, batchBalance, batchList, nearExpiry, daysOfStockLeft, zeroIntervals,
+  stockCatalogue, deriveStock, itemProblem, validDate, balance, holdingOf, usableOf, batchBalance, batchList, nearExpiry, daysOfStockLeft, zeroIntervals, expiryMs,
   openRequestFor, openStockOut, nextRequestId, nextTransferId, nextStockOutId, nextItemId,
 } from './stock.js';
 
@@ -66,9 +67,9 @@ export function stockCommands(packs = []) {
   // ---- reading the record ----
   async function ctx(core, input, role, events) {
     const [evs, ents] = await Promise.all([events ?? core.events({ type: STOCK_EVENT_TYPES }), core.listEntities()]);
-    const offsetMinutes = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+    const zone = siteZone(ents);
     const places = new Map(ents.filter((e) => STOCK_PLACE_TYPES.includes(e.type)).map((e) => [e.id, e]));
-    return { core, input, role, events: evs, places, now: core.now(), stock: deriveStock(evs, { items, categories, offsetMinutes }) };
+    return { core, input, role, events: evs, places, now: core.now(), stock: deriveStock(evs, { items, categories, zone }) };
   }
   const placeName = (c, id) => (c.places.has(id) ? currentWords(c.places.get(id).name) : id);
   const stores = (c) => [...c.places.values()].filter((p) => p.type === 'store').sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -210,15 +211,15 @@ export function stockCommands(packs = []) {
   const NEED_ITEM = `Stock of the item at the place. ${first.id} at ward-a1 is an example: ospeli_stock_levels with { "placeId": "ward-a1" } shows what is there, and ospeli_stock_receive or ospeli_stock_count puts stock in place.`;
   const levelRow = (c, h, short) => {
     const it = c.stock.items.get(h.itemId);
-    const b = balance(h, c.now, c.stock.offsetMinutes);
+    const b = balance(h, c.now, c.stock.zone);
     const open = openRequestFor(c.stock, h.itemId, h.placeId);
     const base = { itemId: it.id, itemName: it.name, unit: it.unit, category: it.category, tracer: it.tracer, placeId: h.placeId, placeName: placeName(c, h.placeId),
       usable: b.usable, onHold: b.onHold, expired: b.expired, level: h.level, shortBy: h.level ? Math.max(0, h.level - b.usable) : 0, underLevel: !!h.level && b.usable < h.level,
       openRequestId: open?.id ?? null };
     if (short) return base;
-    const zero = b.usable === 0 ? zeroIntervals(h, Date.parse(c.now), c.stock.offsetMinutes).at(-1) : null;
-    return { ...base, coldChain: it.coldChain, batched: it.batched, batches: it.batched ? batchList(h, c.now, c.stock.offsetMinutes) : [],
-      nearExpiry: nearExpiry(h, c.now, NEAR_EXPIRY_DAYS, c.stock.offsetMinutes).length, daysLeft: daysOfStockLeft(h, c.now, { offsetMinutes: c.stock.offsetMinutes }),
+    const zero = b.usable === 0 ? zeroIntervals(h, Date.parse(c.now), c.stock.zone).at(-1) : null;
+    return { ...base, coldChain: it.coldChain, batched: it.batched, batches: it.batched ? batchList(h, c.now, c.stock.zone) : [],
+      nearExpiry: nearExpiry(h, c.now, NEAR_EXPIRY_DAYS, c.stock.zone).length, daysLeft: daysOfStockLeft(h, c.now, { zone: c.stock.zone }),
       nothingUsableSince: zero ? new Date(zero[0]).toISOString() : null, openStockOutId: openStockOut(c.stock, h.itemId, h.placeId)?.id ?? null };
   };
   // `see` is the reader's view of places (an agent's wards). What the supplier holds is the
@@ -336,8 +337,8 @@ export function stockCommands(packs = []) {
         const mine = (x) => see(x.placeId) && (!input.placeId || x.placeId === input.placeId) && (!input.itemId || x.itemId === input.itemId) && pick(c.stock.items.get(x.itemId));
         const rows = [...c.stock.stockOuts.values()].filter((s) => mine(s) && (!input.state || input.state === 'all' || (input.state === 'open') === !s.endedAt)).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
         const cut = page(rows, input.limit, 50);
-        const notDeclared = [...c.stock.holdings.values()].filter((h) => mine(h) && h.level && balance(h, c.now, c.stock.offsetMinutes).usable === 0 && !openStockOut(c.stock, h.itemId, h.placeId)).slice(0, 50)
-          .map((h) => ({ itemId: h.itemId, itemName: c.stock.items.get(h.itemId).name, placeId: h.placeId, placeName: placeName(c, h.placeId), since: new Date(zeroIntervals(h, Date.parse(c.now), c.stock.offsetMinutes).at(-1)?.[0] ?? Date.parse(c.now)).toISOString() }));
+        const notDeclared = [...c.stock.holdings.values()].filter((h) => mine(h) && h.level && balance(h, c.now, c.stock.zone).usable === 0 && !openStockOut(c.stock, h.itemId, h.placeId)).slice(0, 50)
+          .map((h) => ({ itemId: h.itemId, itemName: c.stock.items.get(h.itemId).name, placeId: h.placeId, placeName: placeName(c, h.placeId), since: new Date(zeroIntervals(h, Date.parse(c.now), c.stock.zone).at(-1)?.[0] ?? Date.parse(c.now)).toISOString() }));
         return { asOf: c.now, synthetic: (await core.getMeta('synthetic', false)) === true, total: cut.total, truncated: cut.truncated, notDeclared,
           stockOuts: cut.items.map((s) => ({ id: s.id, itemId: s.itemId, itemName: c.stock.items.get(s.itemId).name, placeId: s.placeId, placeName: placeName(c, s.placeId), cause: s.cause, startedAt: s.startedAt, endedAt: s.endedAt,
             open: !s.endedAt, hours: Math.round(((Date.parse(s.endedAt || c.now) - Date.parse(s.startedAt)) / HOUR) * 10) / 10, careAffected: s.careAffected })) };
@@ -383,10 +384,10 @@ export function stockCommands(packs = []) {
         for (const it of new Set(its)) {
           const h = holdingOf(c.stock, it.id, input.placeId);
           if (!h?.level) continue;
-          let usable = balance(h, c.now, c.stock.offsetMinutes).usable;
+          let usable = balance(h, c.now, c.stock.zone).usable;
           for (const l of input.lines.filter((x) => x.itemId === it.id)) {
             const b = batchBalance(c.stock, input.placeId, l, c.now);
-            const dead = b.expired || (l.expiresOn && !b.expiresOn && Date.parse(`${l.expiresOn}T00:00:00Z`) + 864e5 - c.stock.offsetMinutes * MIN <= Date.parse(c.now));
+            const dead = b.expired || (l.expiresOn && !b.expiresOn && expiryMs(l.expiresOn, c.stock.zone) <= Date.parse(c.now));
             usable += (dead ? 0 : l.qty) - (b.expired ? 0 : b.usable);
           }
           if (usable >= h.level) continue;
@@ -456,7 +457,7 @@ export function stockCommands(packs = []) {
           const batched = owed.map((l) => c.stock.items.get(l.itemId)).filter((it) => it.batched);
           if (batched.length) {
             const it = batched[0];
-            const have = batchList(holdingOf(c.stock, it.id, q.fromPlaceId), c.now, c.stock.offsetMinutes).filter((b) => !b.expired && b.qty > 0).map((b) => `${b.batch} (${b.qty}${b.expiresOn ? `, expires ${b.expiresOn}` : ''})`);
+            const have = batchList(holdingOf(c.stock, it.id, q.fromPlaceId), c.now, c.stock.zone).filter((b) => !b.expired && b.qty > 0).map((b) => `${b.batch} (${b.qty}${b.expiresOn ? `, expires ${b.expiresOn}` : ''})`);
             throw new CommandError('invalid-input', `${it.name} is tracked by batch, so say which batch is issued: send lines. Usable at ${placeName(c, q.fromPlaceId)}: ${have.join('; ') || 'none'}.`);
           }
           lines = owed.map((l) => ({ itemId: l.itemId, qty: l.qty - l.issued }));

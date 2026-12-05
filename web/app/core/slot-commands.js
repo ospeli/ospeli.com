@@ -15,6 +15,7 @@ import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS, isSynthetic, MIN, everyWardOrOutside,
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
+import { siteZone, localClock } from './sitetime.js';
 import {
   TEMPLATE_ID_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, CODE_PATTERN, DATE_PATTERN, HHMM_PATTERN, AREA_PATTERN,
   SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_STEPS, UNDO_REASONS, UNDO_REASON_DEFAULT, placedLate, localInstant, BOOKED_FROM, REMINDER_REPLIES, CANCEL_BY, MAX_SESSION_MINUTES, MAX_CAPACITY, SLOT_EVENT_TYPES,
@@ -81,13 +82,13 @@ export function slotCommands(packs = []) {
   // ---- reading the record ----
   async function ctx(core, events) {
     const [evs, ents] = await Promise.all([events ?? core.events({ type: SLOT_EVENT_TYPES }), core.listEntities()]);
-    const offsetMinutes = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-    return { core, events: evs, now: core.now(), offsetMinutes, entities: new Map(ents.map((e) => [e.id, e])), d: deriveSlots(evs, { catalogue, offsetMinutes }) };
+    const zone = siteZone(ents);
+    return { core, events: evs, now: core.now(), zone, entities: new Map(ents.map((e) => [e.id, e])), d: deriveSlots(evs, { catalogue, zone }) };
   }
   const placeName = (c, id) => { const p = id ? c.entities.get(id) : null; return p ? currentWords(p.name) : id ?? null; };
   const ev = (type, subject, role, at, data = null) => ({ type, subject, actorRole: role, at, data });
   // A moment as the site's own clock, "09:45", for a refusal a person reads.
-  const siteClock = (c, ms) => new Date(ms + c.offsetMinutes * MIN).toISOString().slice(11, 16);
+  const siteClock = (c, ms) => localClock(ms, c.zone);
   // Timed slots carry a time and no date, so a session with timed slots ends at midnight or before.
   function endsByMidnight(type, start, minutes) {
     if (type.timed && Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + minutes > 24 * 60) {
@@ -262,7 +263,7 @@ export function slotCommands(packs = []) {
       const done = (state, type_, data, extra = {}) => ({ out: { sessionId: s.id, state }, events: [ev(type_, s.id, role, c.now, data)], audit: [type_, s.id, { sessionType: s.sessionType, ...extra }] });
       if (change === 'released') return done(s.state, 'session.released', null);
       if (change === 'held') {
-        if (localDate(c.now, c.offsetMinutes) < s.date) throw conflict(`This session is on ${s.date}. "Held" records that it ran, so it cannot be set before its day.`, { date: s.date });
+        if (localDate(c.now, c.zone) < s.date) throw conflict(`This session is on ${s.date}. "Held" records that it ran, so it cannot be set before its day.`, { date: s.date });
         // "Held" is final, so every patient needs a final status first: nobody is left booked, waiting or in a room on the record.
         const open = appointmentsOf(c.d, s.id).filter(isOpenAppointment);
         if (open.length) {
@@ -398,7 +399,7 @@ export function slotCommands(packs = []) {
       // appointment) stays open until the session is marked held.
       if (step === 'arrived' || step === 'called') {
         const s = c.d.sessions.get(a.sessionId);
-        const today = localDate(c.now, c.offsetMinutes);
+        const today = localDate(c.now, c.zone);
         if (s && today !== s.date) {
           throw conflict(`This ${type.word.toLowerCase()} is on ${s.date} and today is ${today}. ${step === 'arrived' ? 'Arrived' : 'Call in'} is marked on its own day only.`, { date: s.date, today });
         }
@@ -436,7 +437,7 @@ export function slotCommands(packs = []) {
         throw conflict(`This appointment is ${APPOINTMENT_STATES[a.state].name.toLowerCase()}, so there is no "${APPOINTMENT_STATES[undo].name}" to undo.${a.state === 'finished' ? ' A finished appointment cannot be corrected. If it is wrong, tell the person who runs this session.' : ''}`, { state: a.state, canUndo: can });
       }
       if (undo === 'no-show') {
-        if (localDate(c.now, c.offsetMinutes) !== s.date) throw conflict('A missed appointment can be undone on the same day only. After that, book the patient again from this missed appointment.', { date: s.date, fix: 'ospeli_slots_book with rebookOf' });
+        if (localDate(c.now, c.zone) !== s.date) throw conflict('A missed appointment can be undone on the same day only. After that, book the patient again from this missed appointment.', { date: s.date, fix: 'ospeli_slots_book with rebookOf' });
         if (a.rebookedBy) throw conflict(`This missed appointment was already booked again as ${a.rebookedBy}. Use that appointment.`, { existing: a.rebookedBy });
         if (codeState(c.d, a.code) === 'closed') throw conflict('This patient code is closed. A new visit gets a new code.');
         codeOpenElsewhere(c, s, a.code, a.id);
@@ -595,7 +596,7 @@ export function slotCommands(packs = []) {
         asOf: TIME, synthetic: SYNTHETIC, from: { type: 'string' }, to: { type: 'string' }, total: TOTAL, truncated: TRUNCATED, sessions: { type: 'array', items: SESSION_OUT } } },
       async run(core, input) {
         const c = await ctx(core);
-        const from = input.from ?? localDate(c.now, c.offsetMinutes);
+        const from = input.from ?? localDate(c.now, c.zone);
         const to = input.to ?? addDays(from, 7);
         if (!validDate(from) || !validDate(to)) throw invalid('from and to must be real dates, as YYYY-MM-DD.');
         if (to < from) throw invalid('to is before from.');

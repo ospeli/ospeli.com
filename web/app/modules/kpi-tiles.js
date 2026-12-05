@@ -2,6 +2,7 @@
 import { h } from './ui.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from '../core/kpi.js';
 import { roleById } from '../core/model.js';
+import { siteZone } from '../core/sitetime.js';
 
 const DAY = 864e5;
 // Example (synthetic) data is made once, up to the hour it was first opened (issue #3). When nothing
@@ -9,10 +10,9 @@ const DAY = 864e5;
 // the last event and the tiles say so.
 export const STALE_AFTER = 3 * DAY;
 
-// Gather what every KPI needs once: events, bed count, local time offset, window.
+// Gather what every KPI needs once: events, bed count, the site's clock, window.
 export async function kpiContext(core, { days = 7, until } = {}) {
   const [events, beds, sites, synthetic] = await Promise.all([core.events(), core.listEntities('bed'), core.listEntities('site'), core.getMeta('synthetic', null)]);
-  const offset = sites.find((s) => s.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
   let staleUntil = null;
   if (until == null) {
     const now = Date.now();
@@ -21,7 +21,7 @@ export async function kpiContext(core, { days = 7, until } = {}) {
     if (synthetic === true && last && now - last > STALE_AFTER) staleUntil = new Date(last).toISOString();
     until = staleUntil || new Date(now).toISOString();
   }
-  return { events, opts: { since: new Date(Date.parse(until) - days * DAY).toISOString(), until, bedCount: beds.length, utcOffsetMinutes: offset }, days, staleUntil };
+  return { events, opts: { since: new Date(Date.parse(until) - days * DAY).toISOString(), until, bedCount: beds.length, zone: siteZone(sites) }, days, staleUntil };
 }
 
 function staleNotice(kctx) {

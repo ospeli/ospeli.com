@@ -16,6 +16,7 @@ import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS, isSynthetic, MIN, everyWardOrOutside,
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
+import { siteZone } from './sitetime.js';
 import { deriveSlots, SLOT_EVENT_TYPES } from './slots.js';
 import {
   CODE_ID_PATTERN, ANY_CODE_PATTERN, ENCOUNTER_ID_PATTERN, DATE_PATTERN, STAGE_ID_PATTERN, CODE_STATES, CODE_SOURCES, ERROR_REASON, LINK_RELATIONS, MAX_LINKS,
@@ -60,11 +61,11 @@ export function codeCommands(packs = []) {
   // ---- reading the record ----
   async function ctx(core, events, { bed = false } = {}) {
     const [evs, ents] = await Promise.all([events ?? core.events({ type: bed ? [...READ_TYPES, ...BED_STAGE_EVENT_TYPES] : READ_TYPES }), core.listEntities()]);
-    const offsetMinutes = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+    const zone = siteZone(ents);
     const now = core.now();
     // Appointments are read as the log has them: packs: [] replays every type of session as written.
-    const slots = deriveSlots(evs, { packs: [], offsetMinutes });
-    return { core, events: evs, now, offsetMinutes, today: localDate(now, offsetMinutes), entities: new Map(ents.map((e) => [e.id, e])), d: deriveCodes(evs, { catalogue }), slots, index: appointmentsByCode(slots) };
+    const slots = deriveSlots(evs, { packs: [], zone });
+    return { core, events: evs, now, zone, today: localDate(now, zone), entities: new Map(ents.map((e) => [e.id, e])), d: deriveCodes(evs, { catalogue }), slots, index: appointmentsByCode(slots) };
   }
   // A place this site does not have has no name: the id is never handed back as one (an imported
   // file could put words there).
@@ -163,7 +164,7 @@ export function codeCommands(packs = []) {
       if (input.dueBy !== null && !validDate(input.dueBy)) throw invalid('dueBy is not a real date. Use YYYY-MM-DD, for example "2026-12-01", or null to clear it.');
       if (peek.dueBy === input.dueBy && peek.state === 'open') return { out: { code: peek.code, state: 'open', dueBy: peek.dueBy }, events: [] };
       const code = openCode(c, input.code);
-      if (input.dueBy !== null && input.dueBy < localDate(code.openedAt, c.offsetMinutes)) throw invalid('dueBy is before the day the code was opened.', { openedOn: localDate(code.openedAt, c.offsetMinutes) });
+      if (input.dueBy !== null && input.dueBy < localDate(code.openedAt, c.zone)) throw invalid('dueBy is before the day the code was opened.', { openedOn: localDate(code.openedAt, c.zone) });
       return { out: { code: code.code, state: 'open', dueBy: input.dueBy }, events: [ev('code.due-set', code.code, role, c.now, { dueBy: input.dueBy })], audit: ['code.due-set', code.code, { dueBy: input.dueBy }] };
     },
 

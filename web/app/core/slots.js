@@ -13,8 +13,10 @@
 // a role, never a named person. Ospeli sends no messages: a reminder is only recorded.
 //
 // Times. A session has a date and a start as the site's own wall clock ("2026-11-09", "09:00").
-// They are turned into a moment with the site's utcOffsetMinutes (the one time model the app
-// ships with, as in kpi.js and stock.js); `offsetMinutes` is passed in, so this file has no clock.
+// They are turned into a moment with the site's zone (core/sitetime.js: an IANA name, which follows
+// summer time, or an older fixed offset in minutes); `zone` is passed in, so this file has no clock.
+
+import { localInstant as siteInstant, localDate as siteDate } from './sitetime.js';
 
 const MIN = 60e3;
 const DAY = 864e5;
@@ -141,10 +143,9 @@ export function validDate(date) {
 }
 // Monday = 1 … Sunday = 7.
 export const weekdayOf = (date) => new Date(`${date}T00:00:00.000Z`).getUTCDay() || 7;
-// The moment (milliseconds) of a wall-clock date and time on a site `offsetMinutes` from UTC.
-export const localInstant = (date, hhmm, offsetMinutes = 0) => Date.parse(`${date}T${hhmm}:00.000Z`) - offsetMinutes * MIN;
-// The site's own date at a moment.
-export const localDate = (iso, offsetMinutes = 0) => new Date(Date.parse(iso) + offsetMinutes * MIN).toISOString().slice(0, 10);
+// The moment (milliseconds) of a wall-clock date and time at the site, and the site's own date at a moment.
+export const localInstant = (date, hhmm, zone = 0) => siteInstant(date, hhmm, zone);
+export const localDate = (iso, zone = 0) => siteDate(iso, zone);
 export const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00.000Z`) + n * DAY).toISOString().slice(0, 10);
 const toMinutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
 const toHHMM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -177,7 +178,7 @@ export function templateOn(template, date) {
   return best;
 }
 
-// Replay the event log. Returns { templates, sessions, appointments, codes, offsetMinutes }, each
+// Replay the event log. Returns { templates, sessions, appointments, codes, zone }, each
 // a Map by id in the order first seen. An event that does not fit the record it names (a step
 // out of order, a second booking with the same id) is ignored, so a bad import cannot bend a list.
 //   template    { id, sessionType, service, placeId, weekday, versions: [{ start, minutes, slotMinutes, slotTypes, released, from, at }] }
@@ -188,13 +189,15 @@ export function templateOn(template, date) {
 //                 cancelReason, moves, reminders, corrections: [{ undo, reason, at, byRole, stepAt }] }
 // placedAt: when the booking was put in the place it has now (booked, or last moved). noTimes: seen, but the
 // call and finish were not tapped, so finishedAt is null. attendedAt: the finish, or for noTimes the arrival.
-export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue = null } = {}) {
+// zone: the site's (core/sitetime.js siteZone); offsetMinutes is its older name, still taken from modules.
+export function deriveSlots(events, { packs = [], zone, offsetMinutes = 0, catalogue = null } = {}) {
+  zone ??= offsetMinutes;
   const { sessionTypes } = catalogue || slotCatalogue(packs, null);
   const templates = new Map();
   const sessions = new Map();
   const appointments = new Map();
   const codes = new Map();
-  const place = (s) => { s.startMs = localInstant(s.date, s.start, offsetMinutes); s.endMs = s.startMs + s.minutes * MIN; return s; };
+  const place = (s) => { s.startMs = localInstant(s.date, s.start, zone); s.endMs = s.startMs + s.minutes * MIN; return s; };
   const openSession = (id) => { const s = sessions.get(id); return s && (s.state === 'planned' || s.state === 'reduced') ? s : null; };
   for (const e of events) {
     const d = e.data || {};
@@ -285,7 +288,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
       default: break;
     }
   }
-  return { templates, sessions, appointments, codes, offsetMinutes, sessionTypes };
+  return { templates, sessions, appointments, codes, zone, sessionTypes };
 }
 
 const nextId = (events, type, prefix) => {
@@ -319,7 +322,7 @@ export function sessionFill(d, sessionId) {
 // When an appointment is due: its slot time, or the session's start for a visit order.
 export function dueMs(d, a) {
   const s = d.sessions.get(a.sessionId);
-  return s ? (a.slotTime ? localInstant(s.date, a.slotTime, d.offsetMinutes) : s.startMs) : null;
+  return s ? (a.slotTime ? localInstant(s.date, a.slotTime, d.zone) : s.startMs) : null;
 }
 // The earliest moment a no-show may be recorded: the type's grace after the time the patient was
 // given. For a booking made or moved into a place whose time had already passed, the grace
@@ -376,7 +379,7 @@ export function noShowRate(d, { since, until, sessionType = null } = {}) {
   for (const a of d.appointments.values()) {
     const s = d.sessions.get(a.sessionId);
     if (!s || (sessionType && a.sessionType !== sessionType) || !inPeriod(dueMs(d, a))) continue;
-    if (a.state === 'cancelled' && !a.arrivedAt && Date.parse(a.closedAt) < localInstant(s.date, '00:00', d.offsetMinutes)) continue;
+    if (a.state === 'cancelled' && !a.arrivedAt && Date.parse(a.closedAt) < localInstant(s.date, '00:00', d.zone)) continue;
     due++;
     if (a.state === 'no-show') missed++;
   }

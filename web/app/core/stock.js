@@ -27,8 +27,8 @@
 //   stock.stock-out-started subject stock-out id { itemId, placeId, cause }
 //   stock.stock-out-ended   subject stock-out id { careAffected }
 // "Under level", "near expiry" and "expired" are never stored: they come from the time asked.
+import { localInstant } from './sitetime.js';
 
-const MIN = 60e3;
 const DAY = 864e5;
 
 export const STOCK_PLACE_TYPES = ['site', 'building', 'department', 'ward', 'store'];
@@ -59,8 +59,9 @@ export const USE_PERIOD_DAYS = 28;
 
 const whole = (n, min = 0) => Number.isInteger(n) && n >= min && n <= MAX_QTY;
 export const validDate = (s) => typeof s === 'string' && DATE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
-// An expiry date is read at the end of that day in the site's own time zone.
-export const expiryMs = (expiresOn, offsetMinutes = 0) => Date.parse(`${expiresOn}T00:00:00Z`) + DAY - offsetMinutes * MIN;
+// An expiry date is read at the end of that day on the site's clock: midnight that night, which
+// follows summer time (zone: core/sitetime.js siteZone, or an older fixed offset in minutes).
+export const expiryMs = (expiresOn, zone = 0) => localInstant(new Date(Date.parse(`${expiresOn}T00:00:00Z`) + DAY).toISOString().slice(0, 10), '00:00', zone);
 
 // What is wrong with an item's fields, or null. Used for pack items (throws at load) and for items a site adds.
 export function itemProblem(it, categories) {
@@ -118,7 +119,9 @@ const ms = (iso) => Date.parse(iso);
 // Everything about stock, read from the event log. `items` is the catalogue's Map; items a site
 // added come from the log. A line that does not fit (an edited import) is left out and counted in
 // `problems`, and a movement never takes a balance below zero.
-export function deriveStock(events, { items = new Map(), categories = {}, offsetMinutes = 0 } = {}) {
+// zone: the site's (siteZone); offsetMinutes is its older name, still taken from modules.
+export function deriveStock(events, { items = new Map(), categories = {}, zone, offsetMinutes = 0 } = {}) {
+  zone ??= offsetMinutes;
   const all = new Map(items);
   const holdings = new Map();
   const requests = new Map();
@@ -137,7 +140,7 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
   // date. A new fill-to level moves no stock, so it leaves lastSeq alone (#128 point 2, 19 Nov note).
   const touch = (h, e, { moved = true } = {}) => {
     const t = ms(e.at);
-    const from = zeroFrom(h, offsetMinutes);
+    const from = zeroFrom(h, zone);
     if (from < t) h.zero.push([from, t]);
     h.since = Math.max(h.since, t);
     if (moved && e.seq > h.lastSeq) h.lastSeq = e.seq;
@@ -268,58 +271,58 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
       default: break;
     }
   }
-  return { items: all, categories, holdings, requests, stockOuts, transfers, problems, lastSeq, offsetMinutes };
+  return { items: all, categories, holdings, requests, stockOuts, transfers, problems, lastSeq, zone };
 }
 
 // From when a holding has nothing usable, given its balances as they stand: its last change if it
 // is empty now, the end of its last batch's expiry day if every batch has a date, never otherwise.
-function zeroFrom(h, offsetMinutes) {
+function zeroFrom(h, zone) {
   let last = h.since;
   for (const b of h.batches.values()) {
     if (b.qty - b.held <= 0) continue;
     if (!b.expiresOn) return Infinity;
-    last = Math.max(last, expiryMs(b.expiresOn, offsetMinutes));
+    last = Math.max(last, expiryMs(b.expiresOn, zone));
   }
   return last;
 }
 
 // ---- balances ----
 // What a holding has at a time: usable (not on hold, not expired), on hold, and expired but still there.
-export function balance(h, now, offsetMinutes = 0) {
+export function balance(h, now, zone = 0) {
   const t = typeof now === 'string' ? ms(now) : now;
   let usable = 0; let onHold = 0; let expired = 0;
   for (const b of h?.batches.values() ?? []) {
     onHold += b.held;
-    if (b.expiresOn && expiryMs(b.expiresOn, offsetMinutes) <= t) expired += b.qty - b.held; else usable += b.qty - b.held;
+    if (b.expiresOn && expiryMs(b.expiresOn, zone) <= t) expired += b.qty - b.held; else usable += b.qty - b.held;
   }
   return { usable, onHold, expired };
 }
 export const holdingOf = (stock, itemId, placeId) => stock.holdings.get(key(itemId, placeId)) || null;
-export const usableOf = (stock, itemId, placeId, now) => balance(holdingOf(stock, itemId, placeId), now, stock.offsetMinutes).usable;
+export const usableOf = (stock, itemId, placeId, now) => balance(holdingOf(stock, itemId, placeId), now, stock.zone).usable;
 // One batch's balances at a place: { usable, onHold, expired (true or false), expiresOn }.
 export function batchBalance(stock, placeId, line, now) {
   const b = holdingOf(stock, line.itemId, placeId)?.batches.get(bkey(line));
   if (!b) return { usable: 0, onHold: 0, expired: false, expiresOn: null };
-  const expired = !!b.expiresOn && expiryMs(b.expiresOn, stock.offsetMinutes) <= (typeof now === 'string' ? ms(now) : now);
+  const expired = !!b.expiresOn && expiryMs(b.expiresOn, stock.zone) <= (typeof now === 'string' ? ms(now) : now);
   return { usable: b.qty - b.held, onHold: b.held, expired, expiresOn: b.expiresOn };
 }
-export function batchList(h, now, offsetMinutes = 0) {
+export function batchList(h, now, zone = 0) {
   const t = typeof now === 'string' ? ms(now) : now;
   return [...(h?.batches.values() ?? [])].filter((b) => b.qty > 0).map((b) => {
-    const end = b.expiresOn ? expiryMs(b.expiresOn, offsetMinutes) : null;
+    const end = b.expiresOn ? expiryMs(b.expiresOn, zone) : null;
     return { batch: b.batch, expiresOn: b.expiresOn, qty: b.qty - b.held, onHold: b.held, expired: end != null && end <= t, daysToExpiry: end == null ? null : Math.floor((end - t) / DAY) };
   }).sort((a, b) => (a.expiresOn || '9999') < (b.expiresOn || '9999') ? -1 : 1);
 }
 // Batches with usable stock that pass their date within `days` (an example setting, not a standard).
-export const nearExpiry = (h, now, days = NEAR_EXPIRY_DAYS, offsetMinutes = 0) => batchList(h, now, offsetMinutes).filter((b) => !b.expired && b.qty > 0 && b.daysToExpiry != null && b.daysToExpiry < days);
+export const nearExpiry = (h, now, days = NEAR_EXPIRY_DAYS, zone = 0) => batchList(h, now, zone).filter((b) => !b.expired && b.qty > 0 && b.daysToExpiry != null && b.daysToExpiry < days);
 
 // Usable stock divided by average daily use over the last `days` (use recorded, or the drop a
 // count found). null when nothing was used: no rate, no guess.
-export function daysOfStockLeft(h, now, { days = USE_PERIOD_DAYS, offsetMinutes = 0 } = {}) {
+export function daysOfStockLeft(h, now, { days = USE_PERIOD_DAYS, zone = 0 } = {}) {
   const t = typeof now === 'string' ? ms(now) : now;
   const used = (h?.use ?? []).filter((u) => u.at > t - days * DAY && u.at <= t).reduce((s, u) => s + u.qty, 0);
   if (!used) return null;
-  return Math.round((10 * balance(h, t, offsetMinutes).usable) / (used / days)) / 10;
+  return Math.round((10 * balance(h, t, zone).usable) / (used / days)) / 10;
 }
 
 // ---- time with nothing usable ----
@@ -333,8 +336,8 @@ const merge = (list) => {
 const clip = (list, from, to) => list.map(([a, b]) => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b > a);
 const span = (list) => list.reduce((s, [a, b]) => s + (b - a), 0);
 // Times a holding had nothing usable up to `until`, worked out from its balances: [[fromMs, toMs]].
-export function zeroIntervals(h, until, offsetMinutes = 0) {
-  const from = zeroFrom(h, offsetMinutes);
+export function zeroIntervals(h, until, zone = 0) {
+  const from = zeroFrom(h, zone);
   return merge(from < until ? [...h.zero, [from, until]] : h.zero);
 }
 // Stock-out rate (KPI dictionary D-17): item-days with no usable stock divided by item-days, for
@@ -351,7 +354,7 @@ export function stockOutRate(stock, { since, until, pick = () => true }) {
     if (start >= to) continue;
     holdings += 1; total += to - start;
     const said = clip([...stock.stockOuts.values()].filter((s) => s.itemId === h.itemId && s.placeId === h.placeId).map((s) => [ms(s.startedAt), s.endedAt ? ms(s.endedAt) : to]), start, to);
-    const seen = clip(zeroIntervals(h, to, stock.offsetMinutes), start, to);
+    const seen = clip(zeroIntervals(h, to, stock.zone), start, to);
     declared += span(merge(said)); derived += span(seen); out += span(merge([...said, ...seen]));
   }
   const d = (x) => Math.round((100 * x) / DAY) / 100;
@@ -360,7 +363,7 @@ export function stockOutRate(stock, { since, until, pick = () => true }) {
 // Critical items available now: critical-item holdings with a fill-to level that have usable stock, out of all such holdings.
 export function tracerAvailability(stock, { now, pick = () => true }) {
   const list = [...stock.holdings.values()].filter((h) => { const it = stock.items.get(h.itemId); return it?.tracer && h.level && pick(it, h); });
-  const have = list.filter((h) => balance(h, now, stock.offsetMinutes).usable > 0).length;
+  const have = list.filter((h) => balance(h, now, stock.zone).usable > 0).length;
   return { value: list.length ? (100 * have) / list.length : null, numerator: have, denominator: list.length };
 }
 

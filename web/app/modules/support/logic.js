@@ -368,7 +368,7 @@ export function linenStockOuts(events, { since, until, offsetMinutes = 0, stock 
     if (s.items.get(h.itemId)?.category !== LINEN || !isArea(h.placeId)) continue;
     const a = areas.get(h.placeId) || { start: Infinity, zero: [], counts: [] };
     a.start = Math.min(a.start, Date.parse(h.firstAt));
-    a.zero.push(...zeroIntervals(h, to, s.offsetMinutes));
+    a.zero.push(...zeroIntervals(h, to, s.zone));
     areas.set(h.placeId, a);
   }
   for (const so of s.stockOuts.values()) {
