@@ -14,7 +14,7 @@ import { validate } from '../../web/app/core/schema.js';
 import * as pack from '../../web/app/modules/community/commands.js';
 import { ROLES } from '../../web/app/core/model.js';
 import {
-  deriveCommunity, visitsCompleted, sessionsHeld, missedWithNextStep, missedHomeVisits, missedQueue, ruleMissedInARow, ruleRoundOverrun, addWorkingDays, guideOn,
+  deriveCommunity, visitsCompleted, sessionsHeld, missedWithNextStep, missedHomeVisits, replannedDone, missedQueue, ruleMissedInARow, ruleRoundOverrun, addWorkingDays, guideOn,
 } from '../../web/app/modules/community/logic.js';
 
 const OFFSET = -240;
@@ -461,7 +461,9 @@ test('the synthetic history: rounds most weekdays with stops, a few missed, a co
   const v = deriveCommunity(events.filter((e) => /^(session|appointment|code|community)\./.test(e.type)), { pack, offsetMinutes: OFFSET });
   const rounds = v.sessions.filter((s) => s.sessionType === 'home-visit-round');
   assert.ok(rounds.length >= 30);
-  assert.ok(rounds.every((s) => s.appointments.length >= 6 && s.appointments.length <= 9));
+  // Up to today every round has its stops; the next working day's two rounds are planned with none yet (slice 2: somewhere to re-plan to).
+  assert.ok(rounds.filter((s) => s.date <= '2026-11-10').every((s) => s.appointments.length >= 6 && s.appointments.length <= 9));
+  assert.deepEqual(rounds.filter((s) => s.date > '2026-11-10').map((s) => [s.date, s.service, s.appointments.length, s.released]), [['2026-11-11', 'round-north', 0, true], ['2026-11-11', 'round-east', 0, true]]);
   assert.ok([...v.visits.values()].some((x) => x.state === 'no-show'));
   assert.ok(ruleMissedInARow(v).length >= 1);
   assert.ok(ruleRoundOverrun(v, { now: end }).some((s) => s.round === 'round-east'));
@@ -473,4 +475,125 @@ test('the synthetic history: rounds most weekdays with stops, a few missed, a co
   // Every closed past round was closed only once each stop had a final status.
   for (const s of rounds.filter((x) => x.state === 'held')) for (const id of s.appointments) assert.ok(!['booked', 'arrived', 'called'].includes(v.visits.get(id).state), `${s.id} held with ${id} open`);
   assert.deepEqual(pack.seed({ r: null, startMs: 0, endMs: 1, entities: [] }), []);
+});
+
+// ---- slice 2 (#269, swarm run 9): re-plan a missed visit onto its round's next day, Undo of every
+// next step, and the measure "Re-planned visits done" ----
+test('re-planned visits done, by hand: 1 of 2 (one done on its day, one no answer), one still to come, an undone re-plan left out; a re-plan counts as the next step', () => {
+  const { events, ids } = handLog();
+  const E = [...events];
+  const re = (apt, sessionId, order, c, of, bookedAt) => E.push(ev('appointment.booked', apt, bookedAt,
+    { sessionId, sessionType: 'home-visit-round', visitOrder: order, area: 'North 1', code: c, slotType: 'home-visit', bookedFrom: 'referral', requestRef: { module: 'community', id: of } }));
+  re('apt-00010', 'ses-00004', 1, 'pc-00007', ids.G, at('2026-11-04', '09:00')); // G re-planned on Wed: inside its window (its pick on Fri was late)
+  E.push(ev('appointment.arrived', 'apt-00010', at('2026-11-05', '09:00'), null, 'community-nurse'), ev('appointment.called', 'apt-00010', at('2026-11-05', '09:30'), null, 'community-nurse'),
+    ev('appointment.finished', 'apt-00010', at('2026-11-05', '09:31'), null, 'community-nurse'));
+  re('apt-00011', 'ses-00004', 2, 'pc-00004', ids.D, at('2026-11-04', '09:01')); // D re-planned on Wed (in time); no answer on Thu
+  E.push(ev('appointment.no-show', 'apt-00011', at('2026-11-05', '10:00'), { reason: 'No answer at the door' }, 'community-nurse'));
+  re('apt-00012', 'ses-00004', 3, 'pc-00002', ids.B, at('2026-11-04', '09:02')); // B re-planned, then undone (booked in error)
+  E.push(ev('appointment.cancelled', 'apt-00012', at('2026-11-04', '09:03'), { by: 'site', reason: 'Booked in error' }));
+  re('apt-00013', 'ses-00005', 3, 'pc-00003', ids.C, at('2026-11-05', '12:00')); // on the East round still running: still to come
+  const v = view(E.sort((x, y) => Date.parse(x.at) - Date.parse(y.at)));
+  const k = replannedDone(v, P);
+  assert.deepEqual([k.numerator, k.denominator, k.value], [1, 2, 0.5]);
+  assert.deepEqual(k.beside, { notDone: 1, stillToCome: 1 });
+  const m = missedWithNextStep(v, P);
+  assert.deepEqual([m.numerator, m.denominator, m.beside.late], [3, 3, 0], 'D and G now have a next step in time: their re-plans on Wed 4 Nov');
+  assert.equal(missedQueue(v, { guide: false }).some((x) => x.id === ids.D), false, 'a re-planned visit leaves the queue');
+});
+
+async function nextRound(run, date = '2026-11-09') {
+  const p = await run('ospeli_slots_session_plan', { sessionType: 'home-visit-round', service: 'round-north', placeId: 'dept-primary-care', date, start: '08:30', minutes: 300, capacity: 8, runByRole: 'community-nurse' }, 'clinic-coordinator');
+  return p.sessionId;
+}
+
+test('re-plan a missed visit onto the next planned day of its round: the shared booking from the queue, the nurse sees where it came from, Undo puts it back on the queue, nothing erased', async () => {
+  const { core, run, round, stops } = await site();
+  const later = await nextRound(run, '2026-11-10');
+  const next = await nextRound(run, '2026-11-09');
+  // The second stop's code is already on Monday's round: its re-plan goes to Tuesday's.
+  await run('ospeli_slots_book', { sessionId: next, visitOrder: 1, area: 'North 2', code: stops[1].code, slotType: 'home-visit', bookedFrom: 'referral' }, 'clinic-coordinator');
+  const r = await round();
+  await tapAll(run, [r.stops[0].actions.notVisited.find((x) => x.id === 'no-answer'), r.stops[1].actions.notVisited.find((x) => x.id === 'not-reached')]);
+  let q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  out('ospeli_community_missed', q);
+  const item = q.items.find((i) => i.appointmentId === stops[0].appointmentId);
+  assert.deepEqual([item.replan.sessionId, item.replan.date, item.replan.round, item.replan.area], [next, '2026-11-09', 'round-north', 'North 2']);
+  assert.equal(item.replan.command, 'ospeli_slots_book');
+  assert.match(item.replan.word, /North round, Mon 9 Nov, North 2/);
+  assert.equal(q.items.find((i) => i.appointmentId === stops[1].appointmentId).replan.sessionId, later, 'skips a day the code is already on');
+  const asManager = await run('ospeli_community_missed', {}, 'community-manager');
+  assert.equal(asManager.items[0].replan, null, 'only a role that books is offered the re-plan');
+  // The coordinator re-plans; a second tap writes nothing.
+  const b = await run(item.replan.command, item.replan.input, 'clinic-coordinator');
+  const n = await core.eventCount();
+  const again = await run(item.replan.command, item.replan.input, 'clinic-coordinator');
+  assert.equal(again.appointmentId, b.appointmentId);
+  assert.equal(await core.eventCount(), n, 'a double tap writes nothing');
+  q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  assert.deepEqual(q.items.map((i) => i.appointmentId), [stops[1].appointmentId], 'off the queue');
+  const rec = q.recent.find((i) => i.appointmentId === stops[0].appointmentId);
+  assert.match(rec.nextStep.step, /^Re-planned: North round, Mon 9 Nov/);
+  assert.deepEqual([rec.undo.command, rec.undo.input], ['ospeli_slots_cancel', { appointmentId: b.appointmentId, by: 'site', reason: 'Booked in error', expectedState: 'booked' }]);
+  // Monday's list for the nurse: the stop says where it came from.
+  const mon = (await run('ospeli_community_round', { date: '2026-11-09' }, 'community-nurse')).sessions.find((s) => s.sessionId === next);
+  const stop = mon.stops.find((s) => s.appointmentId === b.appointmentId);
+  assert.deepEqual([stop.code, stop.area, stop.order, stop.replannedFrom], [stops[0].code, 'North 2', 2, '2026-11-06']);
+  const k = (await run('ospeli_community_summary', {}, 'community-manager')).kpis.find((x) => x.id === 'missed-with-next-step');
+  assert.deepEqual([k.numerator, k.denominator], [1, 1], 'the re-plan is the next step, in time');
+  // Undo: the booking is cancelled as booked in error, the visit is back on the queue and off Monday's list.
+  await run(rec.undo.command, rec.undo.input, 'clinic-coordinator');
+  q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  assert.equal(q.items.some((i) => i.appointmentId === stops[0].appointmentId), true, 'back on the queue');
+  const mon2 = (await run('ospeli_community_round', { date: '2026-11-09' }, 'community-nurse')).sessions.find((s) => s.sessionId === next);
+  assert.equal(mon2.stops.some((s) => s.appointmentId === b.appointmentId), false, 'the nurse no longer sees it');
+  assert.equal(mon2.counts.stops, 1);
+  assert.deepEqual((await core.events({ subject: b.appointmentId })).map((e) => e.type), ['appointment.booked', 'appointment.cancelled'], 'nothing erased');
+  // It can be re-planned again.
+  const item2 = q.items.find((i) => i.appointmentId === stops[0].appointmentId);
+  const b2 = await run(item2.replan.command, item2.replan.input, 'clinic-coordinator');
+  assert.notEqual(b2.appointmentId, b.appointmentId);
+  // The nurse cannot undo the coordinator's re-plan from the queue (the queue is not hers), and a patient's own cancel is never offered a re-plan.
+  await assert.rejects(run('ospeli_community_missed', {}, 'community-nurse'), code('forbidden'));
+});
+
+test('Undo of a next step picked on the missed queue (Critic run 9, finding 2): back on the queue, nothing erased, a second tap writes nothing, people with the right role only, an agent waits for a person', async () => {
+  const { core, run, round, stops } = await site();
+  const a = stops[0].appointmentId;
+  const r = await round();
+  await tapAll(run, [r.stops[0].actions.notVisited.find((x) => x.id === 'no-answer')]);
+  await assert.rejects(run('ospeli_community_missed_next_step_undo', { appointmentId: a, step: 'Book again' }, 'clinic-coordinator'), code('conflict'), 'no step to undo yet');
+  await run('ospeli_community_missed_next_step', { appointmentId: a, step: 'Try contact again (outside Ospeli)' }, 'clinic-coordinator');
+  let q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  assert.equal(q.total, 0);
+  const rec = q.recent.find((i) => i.appointmentId === a);
+  assert.deepEqual([rec.undo.command, rec.undo.input], ['ospeli_community_missed_next_step_undo', { appointmentId: a, step: 'Try contact again (outside Ospeli)' }]);
+  await assert.rejects(run(rec.undo.command, rec.undo.input, 'community-nurse'), code('forbidden'));
+  await assert.rejects(run(rec.undo.command, { ...rec.undo.input, step: 'Book again' }, 'clinic-coordinator'), code('conflict'), 'only the step shown now');
+  await assert.rejects(run(rec.undo.command, { ...rec.undo.input, note: 'Mrs Jones' }, 'clinic-coordinator'), code('invalid-input'));
+  const w = await run(rec.undo.command, rec.undo.input, 'clinic-coordinator');
+  assert.equal(w.events.length, 1);
+  const n = await core.eventCount();
+  assert.deepEqual((await run(rec.undo.command, rec.undo.input, 'clinic-coordinator')).events, [], 'a second tap writes nothing');
+  assert.equal(await core.eventCount(), n);
+  q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  out('ospeli_community_missed', q);
+  assert.deepEqual(q.items.map((i) => i.appointmentId), [a], 'back on the queue');
+  assert.equal(q.recent.some((i) => i.appointmentId === a), false);
+  assert.deepEqual((await core.events({ subject: a })).map((e) => e.type).slice(-2), ['community.missed-next-step', 'community.missed-next-step-undone'], 'nothing erased');
+  const k = (await run('ospeli_community_summary', {}, 'community-manager')).kpis.find((x) => x.id === 'missed-with-next-step');
+  assert.deepEqual([k.numerator, k.beside.withinWindow], [0, 1], 'an undone step is not a next step');
+  // Two picks, undo the second: the first is shown again.
+  await run('ospeli_community_missed_next_step', { appointmentId: a, step: 'Book again' }, 'clinic-coordinator');
+  await run('ospeli_community_missed_next_step', { appointmentId: a, step: 'Return to the clinician to decide' }, 'clinic-coordinator');
+  await run('ospeli_community_missed_next_step_undo', { appointmentId: a, step: 'Return to the clinician to decide' }, 'clinic-coordinator');
+  q = await run('ospeli_community_missed', {}, 'clinic-coordinator');
+  assert.equal(q.recent.find((i) => i.appointmentId === a).nextStep.step, 'Book again');
+  // An agent's undo is a proposal that changes nothing until a person accepts.
+  const wards = (await core.listEntities('ward')).map((x) => x.id);
+  await run('ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((x) => [x, true])) }, 'coo');
+  await run('ospeli_agents_add', { name: 'community-bot', role: 'clinic-coordinator', wards, days: 30 }, 'coo');
+  const m = await core.eventCount();
+  const p = await run('ospeli_community_missed_next_step_undo', { appointmentId: a, step: 'Book again' }, { type: 'agent', role: 'clinic-coordinator', agent: 'community-bot' });
+  assert.equal(p.status, 'proposed');
+  assert.equal(await core.eventCount(), m, 'nothing recorded');
 });

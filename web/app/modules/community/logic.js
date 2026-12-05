@@ -89,7 +89,26 @@ export function guideOn(events) {
   return on;
 }
 
-export const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'community.missed-next-step', 'community.guide-set'])];
+export const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'community.missed-next-step', 'community.missed-next-step-undone', 'community.guide-set'])];
+
+// A missed visit re-planned from the queue is the shared booking on a later day of its round, linked
+// to the missed visit by requestRef { module: 'community', id } (not rebookOf, so an Undo, the shared
+// cancel "Booked in error", leaves it free to be re-planned again). Slice 2, #269.
+export const REPLAN_MODULE = 'community';
+export const BOOKED_IN_ERROR = 'Booked in error';
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const dayWord = (date) => `${DAY_NAMES[weekdayOf(date) - 1]} ${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+const voided = (a) => a.state === 'cancelled' && a.cancelReason === BOOKED_IN_ERROR;
+// The re-plan that stands for a missed visit (the latest not undone), or null.
+export function activeReplan(view, v) {
+  const list = (view.replans.get(v.id) || []).filter((a) => !voided(a));
+  return list.at(-1) || null;
+}
+const replanStep = (view, a) => {
+  const s = view.d.sessions.get(a.sessionId);
+  return { step: `Re-planned: ${ROUNDS[s?.service] || 'Home-visit round'}, ${s ? dayWord(s.date) : ''}`, at: a.bookedAt, byRole: a.bookedByRole, replan: a.id };
+};
 
 // ---- working days (site calendar, Monday to Friday) ----
 export function addWorkingDays(date, n) {
@@ -108,12 +127,29 @@ export function deriveCommunity(events, { pack, offsetMinutes = 0 }) {
   const d = deriveSlots(events, { catalogue, offsetMinutes });
   const cd = deriveCodes(events, { packs: [pack] });
   const nextSteps = new Map();
+  const lastPickEvent = new Map(); // apt → { undone, step }: the latest pick or undo, so a second Undo tap writes nothing
   for (const e of events) {
-    if (e.type !== 'community.missed-next-step' || !NEXT_STEPS.includes(e.data?.step)) continue;
+    if (!NEXT_STEPS.includes(e.data?.step)) continue;
     const list = nextSteps.get(e.subject) || [];
-    list.push({ step: e.data.step, at: e.at, byRole: e.actorRole });
+    if (e.type === 'community.missed-next-step') {
+      list.push({ step: e.data.step, at: e.at, byRole: e.actorRole });
+      lastPickEvent.set(e.subject, { undone: false, step: e.data.step });
+    } else if (e.type === 'community.missed-next-step-undone') {
+      // Undo takes back the step shown now (the latest pick); nothing is erased from the log.
+      if (list.at(-1)?.step !== e.data.step) continue;
+      list.pop();
+      lastPickEvent.set(e.subject, { undone: true, step: e.data.step });
+    } else continue;
     nextSteps.set(e.subject, list);
   }
+  const replans = new Map();
+  for (const a of d.appointments.values()) {
+    if (a.requestRef?.module !== REPLAN_MODULE || !a.requestRef.id) continue;
+    const l = replans.get(a.requestRef.id) || [];
+    l.push(a);
+    replans.set(a.requestRef.id, l);
+  }
+  for (const l of replans.values()) l.sort((x, y) => Date.parse(x.bookedAt) - Date.parse(y.bookedAt));
   const sessions = [...d.sessions.values()].filter((s) => SESSION_TYPE_IDS.includes(s.sessionType));
   const visits = new Map();
   for (const s of sessions) {
@@ -121,7 +157,8 @@ export function deriveCommunity(events, { pack, offsetMinutes = 0 }) {
       const a = d.appointments.get(id);
       if (!a || a.sessionId !== s.id) continue;
       const code = cd.codes.get(a.code);
-      visits.set(id, { ...a, label: codeLabel(a.code), programme: code?.service ?? null, round: s.service, date: s.date, sessionStartMs: s.startMs });
+      visits.set(id, { ...a, label: codeLabel(a.code), programme: code?.service ?? null, round: s.service, date: s.date, sessionStartMs: s.startMs,
+        replanOf: a.requestRef?.module === REPLAN_MODULE ? a.requestRef.id : null });
     }
   }
   // Missed in a row, per code, in the order the visits were due.
@@ -136,25 +173,22 @@ export function deriveCommunity(events, { pack, offsetMinutes = 0 }) {
       v.missedInARow = v.state === 'no-show' ? run : 0;
     }
   }
-  return { d, codes: cd, sessions, visits, nextSteps, offsetMinutes };
+  return { d, codes: cd, sessions, visits, nextSteps, lastPickEvent, replans, offsetMinutes };
 }
 
-// The first next step for a missed visit: the pick a person made, or a booking that replaces it
-// (ospeli_slots_book with rebookOf), whichever came first. null: none yet.
-export function firstNextStep(view, v) {
+// The next steps for a missed visit, oldest first: the picks a person made and not undone, a booking
+// that replaces it (ospeli_slots_book with rebookOf), and a re-plan from the queue not undone.
+function nextStepsOf(view, v) {
   const picks = view.nextSteps.get(v.id) || [];
   const rebook = v.rebookedBy ? view.d.appointments.get(v.rebookedBy) : null;
-  const all = [...picks.map((p) => ({ step: p.step, at: p.at })), ...(rebook ? [{ step: 'Booked again', at: rebook.bookedAt }] : [])];
-  all.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
-  return all[0] || null;
+  const replan = activeReplan(view, v);
+  const all = [...picks.map((p) => ({ step: p.step, at: p.at, byRole: p.byRole, pick: true })), ...(rebook ? [{ step: 'Booked again', at: rebook.bookedAt, byRole: rebook.bookedByRole }] : []),
+    ...(replan ? [replanStep(view, replan)] : [])];
+  return all.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
 }
-export function lastNextStep(view, v) {
-  const picks = view.nextSteps.get(v.id) || [];
-  const rebook = v.rebookedBy ? view.d.appointments.get(v.rebookedBy) : null;
-  const all = [...picks.map((p) => ({ step: p.step, at: p.at, byRole: p.byRole })), ...(rebook ? [{ step: 'Booked again', at: rebook.bookedAt, byRole: rebook.bookedByRole }] : [])];
-  all.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
-  return all.at(-1) || null;
-}
+// The first next step (null: none yet), and the one shown now.
+export const firstNextStep = (view, v) => nextStepsOf(view, v)[0] || null;
+export const lastNextStep = (view, v) => nextStepsOf(view, v).at(-1) || null;
 
 // What the nurse sees for a stop: to visit, arrived, done, or not visited (and why).
 export function stopState(v) {
@@ -261,6 +295,25 @@ export function missedHomeVisits(view, { since, until }) {
     notReached++;
   }
   return { ...rate(base.numerator + notReached, base.denominator), beside: { notReached } };
+}
+
+// Re-planned visits done (slice 2): visits re-planned from the missed queue (not undone) on rounds
+// that started in the period and have run (held, cancelled, or past their planned end), marked Done on
+// their own day, out of those. Rounds still running or to come are left out and counted beside.
+// Local definition.
+export function replannedDone(view, { since, until }) {
+  const inPeriod = period({ since, until });
+  const hi = Date.parse(until);
+  let done = 0; let counted = 0; const beside = { notDone: 0, stillToCome: 0 };
+  for (const v of view.visits.values()) {
+    if (!v.replanOf || v.sessionType !== ROUND || voided(v) || !inPeriod(v.sessionStartMs)) continue;
+    const s = view.d.sessions.get(v.sessionId);
+    if ((s.state === 'planned' || s.state === 'reduced') && s.endMs > hi) { beside.stillToCome++; continue; }
+    counted++;
+    if (v.state === 'finished' && localDate(v.closedAt, view.offsetMinutes) === v.date) done++;
+    else beside.notDone++;
+  }
+  return { ...rate(done, counted), beside };
 }
 
 // ---- guide rules ----

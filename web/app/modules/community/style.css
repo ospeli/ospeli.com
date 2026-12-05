@@ -49,3 +49,7 @@
 .mod-community .cm-closed .cm-who { grid-column: 1 / -1; }
 .mod-community .cm-closed .cm-who { font-size: 1rem; }
 .mod-community .cm-closed .cm-undo { white-space: nowrap; }
+/* Slice 2: a step saved on the missed queue, with its Undo; recent rows keep their Undo beside the words. */
+.mod-community .cm-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; margin: 8px 0; }
+.mod-community .cm-saved p { margin: 0; }
+.mod-community .cm-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; justify-content: space-between; }

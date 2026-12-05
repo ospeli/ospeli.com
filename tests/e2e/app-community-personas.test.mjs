@@ -3,7 +3,7 @@
 //   - the community nurse works the North round to the end: Done, No answer at the door, Patient asked
 //     to cancel and Not reached, until every stop has a final status; the measures then move as the log says;
 //   - the clinic coordinator gives every missed visit on the queue a next step, until the queue is empty;
-//   - the community services manager reads the four measure tiles on the phone, with the guide on and off;
+//   - the community services manager reads the five measure tiles on the phone, with the guide on and off;
 //   - mid-round, the page is reloaded with no network: the round picked, the stops already saved and
 //     a stop saved with no network are all still there after a second reload with no network;
 //   - "Arrived" tapped by mistake (on the current stop, and on a stop further down) is undone: the stop
@@ -112,7 +112,8 @@ async function reloadOffline(page) {
 // here from the measure definitions on the page ("What it counts") so a slip in that code shows as a
 // difference.
 const LOG_TYPES = ['session.planned', 'session.held', 'session.cancelled', 'session.reduced', 'appointment.booked', 'appointment.moved', 'appointment.arrived',
-  'appointment.called', 'appointment.finished', 'appointment.seen-no-times', 'appointment.no-show', 'appointment.step-undone', 'appointment.cancelled', 'community.missed-next-step'];
+  'appointment.called', 'appointment.finished', 'appointment.seen-no-times', 'appointment.no-show', 'appointment.step-undone', 'appointment.cancelled', 'community.missed-next-step',
+  'community.missed-next-step-undone'];
 const ROUND = 'home-visit-round';
 const OUTREACH = 'outreach-day';
 const ROUND_NAMES = { 'round-north': 'North round', 'round-east': 'East round' };
@@ -132,7 +133,7 @@ export function recount({ events, offset, now }) {
   const local = (ms) => new Date(ms + offset * MIN).toISOString();
   const localDay = (ms) => local(ms).slice(0, 10);
   const midnight = (date) => Date.parse(`${date}T00:00:00.000Z`) - offset * MIN;
-  const sessions = new Map(); const allSessions = new Set(); const visits = new Map(); const picks = new Map(); const rebookAt = new Map();
+  const sessions = new Map(); const allSessions = new Set(); const visits = new Map(); const picks = new Map(); const rebookAt = new Map(); const replans = new Map();
   const isOpenSession = (s) => s && (s.state === 'planned' || s.state === 'reduced');
   for (const e of events) {
     const d = e.data; const t = Date.parse(e.at); const v = visits.get(e.subject);
@@ -163,8 +164,11 @@ export function recount({ events, offset, now }) {
         if (d.rebookOf && !rebookAt.has(d.rebookOf)) rebookAt.set(d.rebookOf, t);
         const s = sessions.get(d.sessionId);
         if (s && !visits.has(e.subject)) {
-          const x = { id: e.subject, session: s, type: d.sessionType ?? s.type, order: d.visitOrder ?? null, state: 'booked', arrived: null, closed: null, noShowReason: null, cancelBy: null, cancelReason: null };
+          const x = { id: e.subject, session: s, type: d.sessionType ?? s.type, order: d.visitOrder ?? null, state: 'booked', arrived: null, closed: null, noShowReason: null, cancelBy: null, cancelReason: null,
+            booked: t, replanOf: d.requestRef?.module === 'community' ? d.requestRef.id : null };
           visits.set(e.subject, x); s.visits.push(x);
+          // Slice 2: a re-plan from the missed queue is a booking linked by requestRef { module: 'community' }.
+          if (x.replanOf) replans.set(x.replanOf, [...(replans.get(x.replanOf) || []), x]);
         }
         break;
       }
@@ -194,13 +198,21 @@ export function recount({ events, offset, now }) {
         if (v && ['booked', 'arrived', 'called'].includes(v.state)) Object.assign(v, { state: 'cancelled', closed: t, cancelBy: d.by ?? null, cancelReason: d.reason ?? null });
         break;
       case 'community.missed-next-step':
-        if (NEXT_STEPS.includes(d.step) && !picks.has(e.subject)) picks.set(e.subject, t);
+        if (NEXT_STEPS.includes(d.step)) picks.set(e.subject, [...(picks.get(e.subject) || []), { step: d.step, t }]);
         break;
+      case 'community.missed-next-step-undone': {
+        // Slice 2: an Undo takes back the latest pick, if it is the step named.
+        const l = picks.get(e.subject) || [];
+        if (l.length && l.at(-1).step === d.step) picks.set(e.subject, l.slice(0, -1));
+        break;
+      }
       default: break;
     }
   }
+  const inError = (x) => x.state === 'cancelled' && x.cancelReason === 'Booked in error';
   const firstStep = (x) => {
-    const all = [picks.get(x.id), rebookAt.get(x.id)].filter((y) => y != null);
+    const replan = (replans.get(x.id) || []).filter((y) => !inError(y)).at(-1);
+    const all = [(picks.get(x.id) || [])[0]?.t, rebookAt.get(x.id), replan?.booked].filter((y) => y != null);
     return all.length ? Math.min(...all) : null;
   };
   const since = now - 28 * DAY;
@@ -259,6 +271,14 @@ export function recount({ events, offset, now }) {
     if (isMissed(x)) missed4++;
     if (isMissed(x) && x.state === 'cancelled') notReached4++;
   }
+  // 5. Re-planned visits done (slice 2): re-plans not undone, on rounds that started in the period and have run.
+  let done5 = 0; let counted5 = 0; const b5 = { notDone: 0, stillToCome: 0 };
+  for (const x of all) {
+    if (!x.replanOf || x.type !== ROUND || inError(x) || !inP(x.session.start)) continue;
+    if (isOpenSession(x.session) && x.session.end > now) { b5.stillToCome++; continue; }
+    counted5++;
+    if (x.state === 'finished' && localDay(x.closed) === x.session.date) done5++; else b5.notDone++;
+  }
   // The missed queue (oldest first, guide aside), today's sessions and each round's count.
   const queue = all.filter((x) => isMissed(x) && firstStep(x) == null).sort((a, b) => a.closed - b.closed || (a.id < b.id ? -1 : 1));
   const today = localDay(now);
@@ -270,12 +290,13 @@ export function recount({ events, offset, now }) {
   const todays = [...sessions.values()].filter((s) => s.date === today).sort((a, b) => a.start - b.start);
   const stateName = { planned: 'Planned', reduced: 'Reduced', held: 'Held', cancelled: 'Cancelled' };
   return {
-    counts: { done1, planned1, ...b1, held2, planned2, running2: b2.running, inTime3, counted3, ...b3, missed4, due4, queue: queue.length },
+    counts: { done1, planned1, ...b1, held2, planned2, running2: b2.running, inTime3, counted3, ...b3, missed4, due4, done5, counted5, ...b5, queue: queue.length },
     tiles: {
       'visits-completed': { value: pct(done1, planned1), beside: `${done1} of ${planned1} visits. Not done: ${b1.noAnswer} no answer, ${b1.notReached} not reached, ${b1.otherMissed} other, ${b1.stillOpen} still to visit. Patient asked to cancel (left out): ${b1.byPatient}.` },
       'sessions-held': { value: pct(held2, planned2), beside: `${held2} of ${planned2} sessions. ${Object.entries(b2.byReason).map(([r, n]) => `Cancelled, ${r}: ${n}`).join('. ') || 'None cancelled'}. Reduced: ${b2.reduced}. Not marked held: ${b2.notMarked}. Running or to come (left out): ${b2.running}.` },
       'missed-with-next-step': { value: pct(inTime3, counted3), beside: `${inTime3} of ${counted3} missed visits. Late: ${b3.late}. None yet: ${b3.none}. Still inside the window (left out): ${b3.withinWindow}.` },
       'missed-home-visits': { value: pct(missed4, due4), beside: `${missed4} of ${due4} home visits due. Not reached (in the count): ${notReached4}.` },
+      'replanned-done': { value: pct(done5, counted5), beside: `${done5} of ${counted5} re-planned visits. Not done: ${b5.notDone}. Still to come (left out): ${b5.stillToCome}.` },
     },
     queueLine: `Missed queue: ${queue.length} waiting for a next step${queue.length ? `, the oldest for ${Math.floor((now - queue[0].closed) / DAY)} days` : ''}.`,
     today: Object.fromEntries(todays.map((s) => {
@@ -301,7 +322,7 @@ function compare(shown, want) {
     if (got.value !== w.value) diffs.push(`${id}: tile shows ${got.value}, recount ${w.value}`);
     if (got.beside !== w.beside) diffs.push(`${id}: tile says "${got.beside}", recount "${w.beside}"`);
   }
-  if (Object.keys(shown.tiles).length !== 4) diffs.push(`${Object.keys(shown.tiles).length} tiles shown, 4 expected`);
+  if (Object.keys(shown.tiles).length !== 5) diffs.push(`${Object.keys(shown.tiles).length} tiles shown, 5 expected (slice 2 added "Re-planned visits done")`);
   if (shown.queueLine !== want.queueLine) diffs.push(`queue line: shown "${shown.queueLine}", recount "${want.queueLine}"`);
   for (const [id, w] of Object.entries(want.today)) if (shown.today[id] !== w) diffs.push(`today ${id}: shown "${shown.today[id]}", recount "${w}"`);
   if (Object.keys(shown.today).length !== Object.keys(want.today).length) diffs.push(`${Object.keys(shown.today).length} sessions shown today, recount ${Object.keys(want.today).length}`);
@@ -452,7 +473,7 @@ for (const width of WIDTHS) {
 
 // ---------------------------------------------------------------- the community services manager on a phone
 for (const width of WIDTHS) {
-  test(`the community services manager on a ${width} px touch phone reads four measure tiles, today and the queue line, each equal to a recount of the stored log, with the guide on and off`, async () => {
+  test(`the community services manager on a ${width} px touch phone reads five measure tiles, today and the queue line, each equal to a recount of the stored log, with the guide on and off`, async () => {
     const { context, page, errors } = await openPage(env, { width, height: 800, touch: true, clock: CLOCK, path: '#/community' });
     await openSummary(page, 'community-manager');
     assert.equal(await page.locator('.cm').getAttribute('data-screen'), 'summary', 'the manager opens on the summary');

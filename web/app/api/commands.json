@@ -35882,6 +35882,20 @@
                           "null"
                         ],
                         "description": "When Undo is no longer offered to this role: who can still undo the step."
+                      },
+                      "replannedFrom": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "For a visit re-planned from the missed queue: the day (YYYY-MM-DD) it was missed."
+                      },
+                      "replannedFromWord": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The same, in words for the screen."
                       }
                     }
                   }
@@ -35918,7 +35932,7 @@
     },
     {
       "name": "ospeli_community_missed",
-      "summary": "The missed queue: every missed home visit or outreach visit (no answer at the door, another miss, or not reached because the round ran out of time) with no next step yet, oldest first, with how many visits that code missed in a row. With the guide on, a code missed twice or more in a row goes to the top with the suggestion \"Return to the clinician to decide\"; nothing is ever closed by a rule. Also the next steps recorded in the last seven days. The window for a next step is 2 working days (example setting). Read-only.",
+      "summary": "The missed queue: every missed home visit or outreach visit (no answer at the door, another miss, or not reached because the round ran out of time) with no next step yet, oldest first, with how many visits that code missed in a row. With the guide on, a code missed twice or more in a row goes to the top with the suggestion \"Return to the clinician to decide\"; nothing is ever closed by a rule. For a role that books, each item offers a re-plan: the shared booking onto the next planned day of its round, same zone, at the end of the list. Also the next steps recorded in the last seven days, each with its Undo. The window for a next step is 2 working days (example setting). Read-only.",
       "kind": "read",
       "roles": [
         "clinic-coordinator",
@@ -35997,7 +36011,7 @@
     },
     {
       "name": "ospeli_community_summary",
-      "summary": "How community care is going: today's rounds and outreach days with stops done and not visited, the missed queue size and age, the four measures (visits completed as planned, sessions held as planned, missed visits with a next step, missed home visits) with definitions and sources, and the guide's suggestions with their basis (empty while the guide is off). Rounds and sessions, never a person. Read-only.",
+      "summary": "How community care is going: today's rounds and outreach days with stops done and not visited, the missed queue size and age, the five measures (visits completed as planned, sessions held as planned, missed visits with a next step, missed home visits, re-planned visits done) with definitions and sources, and the guide's suggestions with their basis (empty while the guide is off). Rounds and sessions, never a person. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -36215,6 +36229,20 @@
                           "null"
                         ],
                         "description": "When Undo is no longer offered to this role: who can still undo the step."
+                      },
+                      "replannedFrom": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "For a visit re-planned from the missed queue: the day (YYYY-MM-DD) it was missed."
+                      },
+                      "replannedFromWord": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The same, in words for the screen."
                       }
                     }
                   }
@@ -36327,7 +36355,7 @@
     },
     {
       "name": "ospeli_community_missed_next_step",
-      "summary": "Record what happens next after a missed visit, picked from a list: Book again; Try contact again (outside Ospeli); Return to the clinician to decide; Closed by the clinician. A person picks; Ospeli never closes or drops a patient for missing visits, and \"Closed by the clinician\" only records a decision the clinician made outside Ospeli. Booking the visit again is the shared booking (ospeli_slots_book with rebookOf), which also counts as a next step. A different pick later replaces the shown step; the same pick again writes nothing.",
+      "summary": "Record what happens next after a missed visit, picked from a list: Book again; Try contact again (outside Ospeli); Return to the clinician to decide; Closed by the clinician. A person picks; Ospeli never closes or drops a patient for missing visits, and \"Closed by the clinician\" only records a decision the clinician made outside Ospeli. Re-planning the visit onto its round's next day is the shared booking (ospeli_slots_book with requestRef { module: \"community\", id }), offered on ospeli_community_missed as the item's replan; it also counts as a next step. A wrong pick is undone with ospeli_community_missed_next_step_undo. A different pick later replaces the shown step; the same pick again writes nothing.",
       "kind": "write",
       "roles": [
         "clinic-coordinator",
@@ -36393,6 +36421,76 @@
           "step": "Return to the clinician to decide"
         },
         "needs": "A missed visit: ospeli_community_missed lists each one with its id."
+      }
+    },
+    {
+      "name": "ospeli_community_missed_next_step_undo",
+      "summary": "Undo the next step picked for a missed visit (a slip on the queue): it takes back the step shown now, and the visit goes back on the missed queue if it has no other next step. Nothing is erased: the pick and the undo both stay in the log. The same undo again writes nothing. A re-plan is undone with the shared cancel \"Booked in error\" (ospeli_community_missed lists it as the item's undo).",
+      "kind": "write",
+      "roles": [
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "step"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string",
+            "pattern": "^apt-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A visit (an appointment on a round) id, for example apt-00001. ospeli_community_missed lists each missed visit with its id."
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "Book again",
+              "Try contact again (outside Ospeli)",
+              "Return to the clinician to decide",
+              "Closed by the clinician"
+            ],
+            "description": "The step shown now for this visit (ospeli_community_missed, recent[].nextStep.step)."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "appointmentId": "apt-70001",
+          "step": "Return to the clinician to decide"
+        },
+        "needs": "A missed visit with a next step: ospeli_community_missed lists each one under recent."
       }
     },
     {
