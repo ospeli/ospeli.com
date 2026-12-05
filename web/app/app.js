@@ -338,7 +338,8 @@ function trackRuns(run) {
 async function showSynthetic(core) {
   const badge = $('#synthetic-badge');
   const synthetic = (await core.getMeta('synthetic', null)) === true;
-  const empty = (await core.listEntities('site')).length === 0;
+  const sites = await core.listEntities('site');
+  const empty = sites.length === 0;
   badge.classList.toggle('badge-synthetic', synthetic);
   badge.classList.toggle('badge-warn', !synthetic && !empty);
   badge.textContent = synthetic ? 'Synthetic data' : empty ? 'No data loaded' : 'Not marked synthetic';
@@ -346,9 +347,13 @@ async function showSynthetic(core) {
   const name = $('.hospital-name');
   if (name) name.hidden = empty;
   // The example site's own name (Example General Hospital or Example Polyclinic).
+  // On a first visit the places are stored before the events and the generator's note (two-part
+  // first open), so the name is read from the site the example stored, until the note is there (#324).
   const gen = await core.getMeta('generator', null);
-  if (name && gen?.hospital) name.textContent = gen.hospital;
-  badge.title = synthetic ? `This is a fictional ${gen?.example === 'polyclinic' ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
+  const site = gen?.hospital || sites.find((x) => x.hospital)?.hospital;
+  if (name && site) name.textContent = site;
+  const poly = gen ? gen.example === 'polyclinic' : site === EXAMPLES.polyclinic.name;
+  badge.title = synthetic ? `This is a fictional ${poly ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
     : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
 
