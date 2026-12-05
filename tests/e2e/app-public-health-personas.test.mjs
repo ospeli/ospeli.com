@@ -16,7 +16,7 @@
 // and its sessions, devices and counts are fictional.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -135,7 +135,8 @@ export function recount({ events, offset, now }, days = 28) {
     switch (e.type) {
       case 'session.planned':
         if (d.sessionType === 'immunisation' && !sessions.has(e.subject)) {
-          sessions.set(e.subject, { start: Date.parse(`${d.date}T${d.start}:00.000Z`) - offset * MIN, state: 'planned', reason: null, report: null });
+          const start = Date.parse(`${d.date}T${d.start}:00.000Z`) - offset * MIN;
+          sessions.set(e.subject, { id: e.subject, start, end: start + (d.minutes ?? 0) * MIN, state: 'planned', reason: null, report: null });
         }
         break;
       case 'session.held': if (s && (s.state === 'planned' || s.state === 'reduced')) s.state = 'held'; break;
@@ -163,13 +164,16 @@ export function recount({ events, offset, now }, days = 28) {
   const outcome = (s) => (s.report ? s.report.outcome : s.state === 'held' ? 'held' : s.state === 'cancelled' ? 'not-held' : null);
   const inP = (t) => t >= since && t < until;
   // 1. Sessions held as planned: held / planned, sessions whose planned start is in the period.
-  let planned = 0; let held = 0; let notHeld = 0; const byReason = {};
+  // A session still running at the end of the period with nothing recorded is left out and counted beside.
+  let planned = 0; let held = 0; let notHeld = 0; let running = 0; const byReason = {}; const nothingIds = [];
   // 2. Open vial wastage: (doses in vials opened - doses given) / doses in vials opened, sessions held in the period with counts.
   let inVials = 0; let given = 0; let counted = 0; let noCounts = 0;
   for (const s of sessions.values()) {
     if (!inP(s.start)) continue;
-    planned++;
     const o = outcome(s);
+    if (!o && s.end > until) { running++; continue; }
+    planned++;
+    if (!o) nothingIds.push(s.id);
     if (o === 'held') {
       held++;
       if (!s.report) { noCounts++; continue; }
@@ -198,9 +202,9 @@ export function recount({ events, offset, now }, days = 28) {
   const pct = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : 'None yet');
   const r1 = (x) => Math.round(x * 10) / 10;
   return {
-    counts: { planned, held, notHeld, nothing: planned - held - notHeld, inVials, given, counted, excursions, open, readings: [...readings.values()].reduce((n, l) => n + l.length, 0) },
+    counts: { planned, held, notHeld, nothing: planned - held - notHeld, running, nothingIds, inVials, given, counted, excursions, open, readings: [...readings.values()].reduce((n, l) => n + l.length, 0) },
     tiles: {
-      'sessions-held': { value: pct(held, planned), beside: `${held} of ${planned} sessions held; ${notHeld} not held, ${planned - held - notHeld} with nothing recorded.`, reasons: Object.entries(byReason).map(([r, n]) => `${r} ${n}`) },
+      'sessions-held': { value: pct(held, planned), beside: `${held} of ${planned} sessions held; ${notHeld} not held, ${planned - held - notHeld} with nothing recorded.${running ? ` ${running} still running, left out.` : ''}`, reasons: Object.entries(byReason).map(([r, n]) => `${r} ${n}`) },
       'open-vial-wastage': { value: pct(inVials - given, inVials), beside: `${inVials - given} of ${inVials} doses in opened vials not given, over ${counted} sessions.${noCounts ? ` ${noCounts} held with no counts left out.` : ''}` },
       'excursion-time': { value: excursions ? `${r1(hours)} h` : 'None yet', beside: `${excursions} excursion${excursions === 1 ? '' : 's'} ended in the period${excursions ? `; longest ${r1(longest)} h` : ''}. ${open} still out of range.` },
     },
@@ -400,10 +404,139 @@ test('at 390 px, right after Save, the first "Undo this report" on the screen un
   const first = page.locator('[data-test="undo-report"]').first();
   const owner = await first.evaluate((b) => b.closest('[data-session]')?.dataset.session);
   await first.tap();
-  await page.waitForFunction(async () => (await window.ospeli.core.events({ type: ['publichealth.report-undone'] })).length > 0);
+  // waitUntil, not waitForFunction: an async check makes waitForFunction go on at once (#133).
+  await waitUntil(page, async () => (await window.ospeli.core.events({ type: ['publichealth.report-undone'] })).length > 0);
   const undone = await page.evaluate(async () => (await window.ospeli.core.events({ type: ['publichealth.report-undone'] })).map((e) => e.subject));
   assert.deepEqual(undone, [id], `only the session just saved is undone (undone: ${undone.join(', ')})`);
   assert.equal(owner, id, `the first Undo on the screen belongs to the session just saved (${id}), not to ${owner}`);
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// ---------------------------------------------------------------- run 4 retest (swarm lane C, 4 Dec 2026)
+// Each claim in the module's fix commit (13ec01a, ospeli/ospeli#270) that the tests above and
+// app-public-health.test.mjs do not already play, on the two phones the Critic uses.
+const PHONES = [[390, 844], [360, 640]];
+// Where a control sits on the screen, and whether a finger on its middle lands on it (not on the dock).
+const onScreen = (loc) => loc.evaluate((b) => {
+  const r = b.getBoundingClientRect();
+  const dock = document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight;
+  const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return { inView: r.top >= 0 && r.bottom <= dock, reachable: Boolean(hit && (hit === b || b.contains(hit))) };
+});
+// The "Undo this report" buttons a person can see right now, top first, with the session each belongs to.
+const undosInView = (page) => page.locator('[data-test="undo-report"]').evaluateAll((els) => {
+  const dock = document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight;
+  return els.map((b) => [b.closest('[data-session]').dataset.session, b.getBoundingClientRect()])
+    .filter(([, r]) => r.bottom > 0 && r.top < dock).sort((a, b) => a[1].top - b[1].top).map(([s]) => s);
+});
+
+// Critic finding 1, as the worker sees it: after Save, the Undo they can see is for the session just saved.
+// (Test 9 checks the order of the cards; this checks the screen the worker is looking at after the tap.)
+for (const [width, height] of PHONES) {
+  test(`at ${width} by ${height}, right after Save, the first "Undo this report" in view is the one for the session just saved`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '#/public-health' });
+    await asRole(page, 'outreach-worker');
+    const id = await firstToRecord(page);
+    await recordHeld(page, id, LINES);
+    await page.waitForTimeout(300); // let the page settle after the redraw
+    const seen = await undosInView(page);
+    assert.ok(seen.length > 0, 'an Undo is in view right after Save');
+    assert.equal(seen[0], id, `the first Undo in view belongs to the session just saved (${id}), not to ${seen[0]} (in view: ${seen.join(', ')})`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+// Critic finding 1, the safety net: right after a Save, the other session's Undo (an older report in its
+// 30-minute window) asks first and names its place; "Keep it" writes nothing and the saved report stays.
+test('at 360 by 640, right after Save, tapping the other session\'s Undo asks first and names it; "Keep it" leaves both reports', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/public-health' });
+  await asRole(page, 'outreach-worker');
+  const id = await firstToRecord(page);
+  await recordHeld(page, id, LINES);
+  const other = page.locator(`[data-test="session"]:not([data-session="${id}"]) [data-test="undo-report"]`).first();
+  assert.equal(await other.count(), 1, 'another session\'s report is still in its undo window');
+  const otherId = await other.evaluate((b) => b.closest('[data-session]').dataset.session);
+  const place = await page.locator(`[data-session="${otherId}"] h2`).evaluate((h) => h.firstChild.textContent);
+  const before = await page.evaluate(() => window.ospeli.core.eventCount());
+  await other.scrollIntoViewIfNeeded();
+  await other.tap();
+  const ask = page.locator(`[data-session="${otherId}"] [data-test="undo-confirm"]`);
+  await ask.waitFor();
+  assert.match(await ask.textContent(), new RegExp(`This report for ${place} was recorded at \\d\\d:\\d\\d, not just now on this phone\\. Undo it\\?`));
+  const keep = ask.locator('[data-test="undo-report-keep"]');
+  assert.deepEqual(await onScreen(keep), { inView: true, reachable: true }, '"Keep it" can be tapped where it is');
+  await keep.tap();
+  await page.waitForSelector(`[data-session="${otherId}"] [data-test="undo-report"]`);
+  assert.equal(await page.evaluate(() => window.ospeli.core.eventCount()), before, '"Keep it" writes nothing');
+  const undone = await page.evaluate(async () => (await window.ospeli.core.events({ type: ['publichealth.report-undone'] })).length);
+  assert.equal(undone, 0, 'neither report was undone');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Critic finding 2 on the small phone: a freezing cold box reading by taps only (the "Below zero" switch,
+// then the digits of a keypad with no minus key), with every control reachable above the dock.
+test('at 360 by 640 a below-zero cold box reading is entered by taps only, is stored below zero and opens an excursion', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/public-health' });
+  await asRole(page, 'outreach-worker');
+  const box = page.locator('[data-device="coldbox-1"]');
+  const below = box.locator('[data-test="temp-below"]');
+  await below.scrollIntoViewIfNeeded();
+  assert.deepEqual(await onScreen(below), { inView: true, reachable: true }, 'the "Below zero" switch can be tapped where it is');
+  await below.tap();
+  await page.waitForFunction(() => document.querySelector('[data-device="coldbox-1"] [data-test="temp-below"]')?.getAttribute('aria-pressed') === 'true');
+  await box.locator('[data-test="temp-input"]').tap();
+  await page.keyboard.type('1.5');
+  const save = box.locator('[data-test="temp-save"]');
+  assert.equal(await save.textContent(), 'Save -1.5 °C');
+  await save.scrollIntoViewIfNeeded();
+  assert.deepEqual(await onScreen(save), { inView: true, reachable: true }, 'Save can be tapped where it is');
+  assert.deepEqual(await phoneProblems(page), []);
+  await save.tap();
+  await page.waitForFunction(() => document.querySelector('[data-device="coldbox-1"] [data-test="last-reading"]')?.textContent.startsWith('-1.5 °C'));
+  assert.match(await box.locator('[data-test="last-reading"]').textContent(), /Out of range \(2 to 8 °C\)/);
+  const saved = await page.evaluate(async () => (await window.ospeli.core.events({ subject: 'coldbox-1' })).filter((e) => e.type === 'publichealth.temperature-recorded').at(-1).data.celsius);
+  assert.equal(saved, -1.5);
+  assert.equal(await noSideways(page), 0);
+  // The manager's excursion tile still equals the recount, with the reading below zero in the log.
+  await openReview(page);
+  const counts = await tilesEqualRecount(page, '360 by 640, after a reading below zero');
+  assert.ok(counts.open >= 1, 'the excursion is still open');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Critic finding 3: with a session still running, "Sessions held as planned" leaves it out and says so
+// beside the figure; every session the figure counts as "nothing recorded" is on Today for the worker to
+// record (one look-back for the list, the guide and the measure); once the running session is recorded
+// as held, it counts.
+const RUNNING_CLOCK = '2026-11-10T17:20:00Z'; // the outreach session today runs until 18:00 UTC
+for (const [width, height] of PHONES) {
+  test(`at ${width} by ${height} a session still running is left out of "Sessions held as planned" and said beside it; every "nothing recorded" session is on Today`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: RUNNING_CLOCK, path: '#/public-health' });
+    await openReview(page);
+    const before = await tilesEqualRecount(page, `${width} px, a session running`);
+    assert.equal(before.running, 1, 'the recount finds one session still running');
+    assert.match((await readTiles(page))['sessions-held'].beside, / 1 still running, left out\./);
+    assert.ok(before.nothing > 0, 'the example history has sessions with nothing recorded');
+    // The worker is asked about every one of them on Today.
+    await asRole(page, 'outreach-worker');
+    for (const id of before.nothingIds) {
+      assert.equal(await page.locator(`:is([data-test="session"], [data-test="waiting"])[data-session="${id}"] [data-test="report-open"]`).count(), 1, `${id} (counted as nothing recorded) can be recorded from Today (today's cards or "Earlier sessions with nothing recorded")`);
+    }
+    // The running session, recorded as held, now counts and is no longer "running".
+    const running = page.locator('[data-test="session"]:has([data-test="report-open"])');
+    const ids = await running.evaluateAll((els) => els.map((e) => e.dataset.session));
+    const today = ids.find((x) => !before.nothingIds.includes(x));
+    assert.ok(today, 'the running session is on Today');
+    await recordHeld(page, today, LINES);
+    await openReview(page);
+    const after = await tilesEqualRecount(page, `${width} px, the running session recorded`);
+    assert.deepEqual([after.running, after.planned - before.planned, after.held - before.held], [0, 1, 1]);
+    assert.doesNotMatch((await readTiles(page))['sessions-held'].beside, /still running/);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
