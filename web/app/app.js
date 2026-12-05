@@ -31,8 +31,9 @@ export function toast(msg, ms = 3200) {
 
 // Issue #229: the data badge ("Synthetic data") is the one sign that the figures are example data, so
 // a message never covers it. A message that fits on one line beside the badge (over the hospital's
-// name) sits there, in the row; a longer one sits just under the badge, across the whole row, so it
-// still fits in two lines (issue #37). Measured each time, for every message.
+// name) sits there, in the row; on a wide screen one that fits in two lines beside the badge without
+// leaving the top bar sits there too; a longer one sits just under the badge, across the whole row,
+// so it still fits in two lines (issue #37). Measured each time, for every message.
 const TOAST_GAP = 8;
 function placeToast(t) {
   const row = t.parentElement; const badge = $('#synthetic-badge');
@@ -45,9 +46,14 @@ function placeToast(t) {
   t.style.whiteSpace = '';
   if (wide <= Math.max(before, after)) {
     Object.assign(t.style, before >= after ? { left: '0px', right: 'auto', maxWidth: `${before}px` } : { left: 'auto', right: '0px', maxWidth: `${after}px` });
-  } else {
-    Object.assign(t.style, { left: '0px', right: '0px', top: `${b.bottom - r.top + 4}px` });
+    return;
   }
+  // A wide screen has room beside the badge for a longer message in two lines, still inside the top
+  // bar, so it covers nothing in the page (the top of Now on a first open, design audit 28 Nov, #37).
+  Object.assign(t.style, before >= after ? { left: '0px', right: 'auto', maxWidth: `${before}px` } : { left: 'auto', right: '0px', maxWidth: `${after}px` });
+  const bar = t.closest('.topbar');
+  if (bar && t.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom) return;
+  Object.assign(t.style, { left: '0px', right: '0px', top: `${b.bottom - r.top + 4}px`, maxWidth: '' });
 }
 
 // Issue #52, in navigation v2: the Journey page says where an agent's proposal is waiting for this

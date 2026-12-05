@@ -273,7 +273,7 @@ main:focus { outline: none; }
   .dock .dock-walk { width: 76px; height: 76px; margin: 6px auto; }
   .walk-ribbon { left: calc(112px + 16px); right: 24px; bottom: 16px; max-width: 1080px; }
   .wr-act { max-width: 20rem; }
-  .hospital { flex: 0 1 auto; order: 2; }
+  .hospital { flex: 1 1 auto; order: 2; } /* the row reaches the time, so a message fits beside the badge (#37) */
   .top-time { order: 3; margin-left: auto; }
   .top-search { order: 4; margin-left: 0; }
   .sheet { margin: auto; border-radius: 20px; }
