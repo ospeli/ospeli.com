@@ -18,6 +18,7 @@ import { stockCommands } from './stock-commands.js';
 import { slotCommands } from './slot-commands.js';
 import { codeCommands } from './code-commands.js';
 import { documentCommands } from './document-commands.js';
+import { actionCommands } from './action-commands.js';
 import { ROLES, roleById, currentWords } from './model.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from './kpi.js';
@@ -557,7 +558,7 @@ const PROPOSAL = {
   properties: {
     id: ID, command: { type: 'string' }, input: { type: 'object' }, agent: { type: 'string' }, role: ID, at: TIME,
     status: { type: 'string', enum: ['pending', 'accepting', 'accepted', 'declined', 'expired'] },
-    wardId: { type: ['string', 'null'] }, seenState: { type: ['string', 'null'] }, seenSeq: { type: ['integer', 'null'], description: 'For a stock count: the newest stock event when the agent proposed it. On accept, a count of stock that moved since is refused as out of date.' },
+    wardId: { type: ['string', 'null'] }, placeId: { type: ['string', 'null'], description: 'Where the proposal belongs when its command names its own place (a clinic session\'s department, or the piece of equipment it is held on). wardId is then that place only if it is a ward, otherwise null.' }, seenState: { type: ['string', 'null'] }, seenSeq: { type: ['integer', 'null'], description: 'For a stock count: the newest stock event when the agent proposed it. On accept, a count of stock that moved since is refused as out of date.' },
     decidedAt: TIME, decidedByRole: ID, reason: { type: ['string', 'null'] }, events: { type: 'array', items: { type: 'integer' } },
     canDecide: { type: 'boolean', description: 'Whether the caller\'s role may accept or decline it.' },
     agentOnList: { type: 'boolean', description: 'False when the agent that asked has since been removed or has passed its end date. Check before accepting.' },
@@ -2027,8 +2028,10 @@ COMMAND_LIST.push(
 
 // The shared task object (core/tasks.js), with the kinds of task the modules add, the shared stock
 // item, the shared appointment or slot object and the shared controlled document (no category,
-// session type or DOCUMENT_KINDS in any module: no commands), and then each module's own commands (core/modules.js). A name may be used once.
-COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...documentCommands(MODULE_PACKS), ...MODULE_COMMANDS);
+// session type or DOCUMENT_KINDS in any module: no commands), the shared action object
+// (core/actions.js; no source declared by any module: no commands), and then each module's own
+// commands (core/modules.js). A name may be used once.
+COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...documentCommands(MODULE_PACKS), ...actionCommands(MODULE_PACKS), ...MODULE_COMMANDS);
 {
   const seen = new Set();
   for (const c of COMMAND_LIST) {
@@ -2483,6 +2486,14 @@ async function runChecked(core, name, input, actor, opts = {}) {
   }
   const extra = cmd.snapshot ? await cmd.snapshot(core, input) : {};
   const request = opts.request?.tag ? { request: { tag: String(opts.request.tag), bodyHash: String(opts.request.bodyHash || '') } } : {};
-  const proposal = await core.propose(who, name, input, { wardId: ward, ...extra, ...calledAs, ...request });
+  // A command that knows its own place (a clinic session, #194) records that place, and a ward only
+  // when the place is one; otherwise the first ward the gate named, as before.
+  let where = { wardId: ward };
+  if (cmd.placeOf) {
+    let place = null;
+    try { place = await cmd.placeOf(core, input); } catch { place = null; }
+    where = { wardId: place && (await core.getEntity(place))?.type === 'ward' ? place : null, placeId: place ?? null };
+  }
+  const proposal = await core.propose(who, name, input, { ...where, ...extra, ...calledAs, ...request });
   return { status: 'proposed', ...ids, proposal };
 }

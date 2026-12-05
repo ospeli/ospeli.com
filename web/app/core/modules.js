@@ -25,6 +25,15 @@
 //                approveRoles }, or [] to use the core's five (policy, procedure, checklist, form,
 //                guide). The register's commands (ospeli_documents_*) are offered once any module
 //                opts in. The module writes no document command and no document.* event of its own.
+//   ACTION_SOURCES  optional: the kinds of record it raises actions from, for the shared action
+//                object (core/actions.js: who does what by when, and did it work):
+//                [{ kind, roles, checkRoles?, idPattern? }]. kind is one of incident, audit, walk,
+//                report, feedback, other; roles raise and change those actions; checkRoles (default
+//                roles) record whether a done action worked; idPattern (anchored, default a short
+//                prefix and digits such as inc-00012) is the shape of the source record's id. Two
+//                modules may declare the same kind: their roles are joined. The module writes no
+//                action command of its own; with no module declaring a source there are no
+//                ospeli_actions_* commands.
 //   KPIS         optional: [{ id, name, unit, definition, source, ... }] with a calculation each
 //   seed         optional: (ctx) => [{ t, type, subject, actorRole, data }] synthetic events for
 //                the example hospital; ctx = { r, startMs, endMs, days, entities, events }
