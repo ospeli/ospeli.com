@@ -40,7 +40,8 @@ test('every role can be chosen; the choice persists and is audited', async () =>
   const options = await page.locator('#role-select option').allTextContents();
   // Crew night 6 (#166 item 3): the list is grouped by department, the chosen one (Wards) first, then
   // the departments in their order (was: the first six roles in build order).
-  assert.deepEqual(options.slice(0, 6), ['Ward nurse', 'Patient flow coordinator', 'Ward or unit clerk', 'Imaging staff', 'Diagnostics manager', 'Clinic receptionist']);
+  // The maternity roles start in Wards since 4 Dec 2026 (A7 slice 2, 58ebfb8): two more in the first group, the rest as before.
+  assert.deepEqual(options.slice(0, 8), ['Ward nurse', 'Patient flow coordinator', 'Ward or unit clerk', 'Charge midwife', 'Neonatal unit charge nurse', 'Imaging staff', 'Diagnostics manager', 'Clinic receptionist']);
   await page.selectOption('#role-select', 'estates-tech');
   // The person stays on Me, which is drawn again for the new role, and the toast says so.
   await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Facilities technician');

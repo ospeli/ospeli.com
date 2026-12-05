@@ -768,7 +768,9 @@ export const waitCanBeNamed = (x) => !x.plannedWait && !x.afterVisit;
 export const waitWords = (x) => (x.waitNotSeenSec ? `at least ${fmtSeconds(x.wait)}` : fmtSeconds(x.wait));
 export const notSeenWords = (x) => (x.waitNotSeenSec ? ` (${fmtSeconds(x.waitNotSeenSec)} more of it not seen)` : '');
 // A wait that includes time the step itself stood still (interrupted, then carried on): where it was, and how much.
-export const waitPlace = (x) => (x.interruptedWaitSec ? `at “${x.name}”` : `before “${x.name}”`);
+// An information-only step with no visit step after it (#246 point 1) is never named by itself: "after
+// <the step before>" (afterOf, from wholeWaits; its name, or the list's name for its stepId).
+export const waitPlace = (x) => (x.afterOf?.name ? `after “${x.afterOf.name}”` : x.interruptedWaitSec ? `at “${x.name}”` : `before “${x.name}”`);
 export const interruptedWords = (x) => (x.interruptedWaitSec ? ` (${fmtSeconds(x.interruptedWaitSec)} of it while the step was interrupted)` : '');
 // The wait before a step, without the time the step itself stood still after an interruption. That
 // time is still waiting, and stays in the step's and the walk's waiting totals; it is only never
@@ -781,14 +783,18 @@ export const waitBeforeOf = (x) => Math.max(0, (x.wait ?? x.waitSec ?? 0) - (x.i
 // time (the wait before each, and each one's own length) is added to the wait before the next
 // step, which then says infoInWait (how many), infoSec (their own length together) and ownWaitSec
 // (its wait before the step as timed). Never across the line to the steps after the visit; a run
-// with no visit step after it stays as it was timed. The steps handed in are not changed.
+// with no visit step after it stays as it was timed, each step of it a copy that says afterOf
+// ({ stepId, name } of the visit step before the run, #246 point 1), so it is named "after" that
+// step, never by itself. The steps handed in are not changed.
 export const isInfoInWait = (s) => !!s.inWait && s.msg !== false;
 export function wholeWaits(steps, isInfo = isInfoInWait, isLater = (s) => !!s.afterVisit) {
-  const out = []; let held = [];
+  const out = []; let held = []; let prev = null;
   const lenOf = (x, k) => x[k] ?? x[`${k}Sec`] ?? 0;
+  const left = () => (prev ? held.map((x) => ({ ...x, afterOf: { stepId: prev.stepId ?? null, name: prev.name } })) : held);
   for (const s of steps) {
-    if (isLater(s)) { out.push(...held, s); held = []; continue; }
+    if (isLater(s)) { out.push(...left(), s); held = []; continue; }
     if (isInfo(s)) { held.push(s); continue; }
+    prev = s;
     if (!held.length) { out.push(s); continue; }
     const infoSec = held.reduce((n, x) => n + lenOf(x, 'work'), 0);
     const add = infoSec + held.reduce((n, x) => n + lenOf(x, 'wait'), 0);
@@ -799,9 +805,11 @@ export function wholeWaits(steps, isInfo = isInfoInWait, isLater = (s) => !!s.af
       ...(notSeen ? { waitNotSeenSec: (s.waitNotSeenSec || 0) + notSeen } : {}), ...(noted ? { notedInWait: (s.notedInWait || 0) + noted } : {}) });
     held = [];
   }
-  out.push(...held);
+  out.push(...left());
   return out;
 }
+// { after: name } of a wait named "after" the step before it (#246 point 1), the name from the list where it has a stepId.
+export const afterName = (s, nameOf = () => undefined) => { const a = s.afterOf; const n = a && ((a.stepId && nameOf(a.stepId)) || a.name); return n ? { after: n } : {}; };
 // Beside a wait that was read whole: " (includes a 20 s call, message or form)"; two or more:
 // " (includes 2 calls, messages or forms, 45 s)". The length is the steps' own, so the rows add up to the wait.
 export const infoWords = (x) => (x?.infoInWait > 0 ? (x.infoInWait === 1 ? ` (includes a ${fmtSeconds(x.infoSec || 0)} call, message or form)` : ` (includes ${x.infoInWait} calls, messages or forms, ${fmtSeconds(x.infoSec || 0)})`) : '');
@@ -1081,7 +1089,7 @@ export function walkRanges(list, records) {
     const open = wholeWaits(visit.map((s, p) => ({ ...s, p })), isInfo, () => false).filter((s) => !(s.stepId && planned.has(s.stepId)) && (!s.stepId || order.includes(s.stepId)));
     // The wait before the step: time it stood still after an interruption is not ranked (#180 point 2).
     const max = Math.max(0, ...open.map(waitBeforeOf));
-    const longest = usable && max >= MIN_LONGEST_WAIT_SEC ? open.filter((s) => waitBeforeOf(s) === max).map((s) => ({ key: s.stepId || `off:${s.name}`, name: s.stepId ? nameOf(s.stepId) : s.name, waitSec: waitBeforeOf(s), ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(s.infoInWait ? { info: s.infoInWait, infoSec: s.infoSec, ownWaitSec: s.ownWaitSec } : {}) })) : [];
+    const longest = usable && max >= MIN_LONGEST_WAIT_SEC ? open.filter((s) => waitBeforeOf(s) === max).map((s) => ({ key: s.stepId || `off:${s.name}`, name: s.stepId ? nameOf(s.stepId) : s.name, ...afterName(s, nameOf), waitSec: waitBeforeOf(s), ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(s.infoInWait ? { info: s.infoInWait, infoSec: s.infoSec, ownWaitSec: s.ownWaitSec } : {}) })) : [];
     return { n: i + 1, id: r.id, startedAt: r.startedAt, finishedAt: r.finishedAt, usable, complete, ...(r.clockMoved ? { clockMoved: true } : {}), ...(r.stoppedEarly ? { stoppedEarly: true } : {}),
       guidanceSeen: r.guidanceSeen, elapsedSec: waitSec + workSec + notSeenSec, waitSec, workSec, notSeenSec, waitNotSeenSec: sum('waitNotSeenSec'), workNotSeenSec: sum('workNotSeenSec'),
       plannedWaitSec: visit.reduce((n, s) => n + (s.stepId && planned.has(s.stepId) ? s.waitSec : 0), 0),

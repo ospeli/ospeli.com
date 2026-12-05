@@ -58,6 +58,9 @@
 /* after a save */
 .mod-facilities .fac-saved { border-left: 6px solid var(--sea); margin: 0 0 12px; max-width: 720px; display: grid; gap: 8px; }
 .mod-facilities .fac-saved p { margin: 0; }
+.mod-facilities .fac-saved-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mod-facilities .fac-saved-line p { flex: 1 1 12rem; min-width: 0; }
+.mod-facilities .fac-undo { min-height: 44px; min-width: 88px; }
 .mod-facilities .fac-saved.is-fail, .mod-facilities .fac-saved.is-msg { border-left-color: var(--coral); }
 .mod-facilities .fac-fault { display: grid; gap: 8px; }
 .mod-facilities .fac-end { display: grid; gap: 8px; margin-top: 6px; }
@@ -103,3 +106,5 @@
 .mod-facilities .fac-choices[data-test="waste-place-tile"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 .mod-facilities .fac-choices[data-test="waste-place-tile"] .fac-choice { min-height: 56px; border-left: 6px solid var(--sea); }
 .mod-facilities [data-test="waste-place"] { margin-top: 4px; }
+/* #152 facilities 1: power hours on standby apart from hours with no supply, on its own line */
+.mod-facilities .fac-standby { display: block; font-size: .9375rem; color: var(--ink-soft); }

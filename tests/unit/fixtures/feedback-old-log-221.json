@@ -1,0 +1,982 @@
+{
+ "about": "ospeli/ospeli#221 items 4 and 5: a feedback log written before the new events (reply date agreed, update given, entry undone), and what main 1886e5f made of it. Synthetic. Never edit expected by hand.",
+ "now": "2026-11-30T12:00:00.000Z",
+ "period": {
+  "since": "2026-11-01T00:00:00.000Z",
+  "until": "2026-12-01T00:00:00.000Z",
+  "now": "2026-11-30T12:00:00.000Z"
+ },
+ "log": [
+  {
+   "type": "feedback.logged",
+   "subject": "fb-00001",
+   "at": "2026-11-02T10:00:00.000Z",
+   "data": {
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "waiting",
+    "rating": null,
+    "note": null,
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-02T10:00:00.000Z"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.acknowledged",
+   "subject": "fb-00001",
+   "at": "2026-11-03T10:00:00.000Z",
+   "data": {
+    "channel": "letter"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.owner-set",
+   "subject": "fb-00001",
+   "at": "2026-11-03T10:05:00.000Z",
+   "data": {
+    "ownerRole": "ward-nurse"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.replied",
+   "subject": "fb-00001",
+   "at": "2026-11-10T10:00:00.000Z",
+   "data": {
+    "channel": "email"
+   },
+   "actorRole": "ward-nurse"
+  },
+  {
+   "type": "feedback.action-agreed",
+   "subject": "fb-00001",
+   "at": "2026-11-10T10:10:00.000Z",
+   "data": {
+    "actionId": "fb-00001-a1",
+    "what": "process-change",
+    "ownerRole": "ward-nurse",
+    "dueAt": "2026-11-17T10:10:00.000Z",
+    "note": null
+   },
+   "actorRole": "ward-nurse"
+  },
+  {
+   "type": "feedback.closed",
+   "subject": "fb-00001",
+   "at": "2026-11-12T10:00:00.000Z",
+   "data": {
+    "outcome": "resolved"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.action-closed",
+   "subject": "fb-00001",
+   "at": "2026-11-16T10:00:00.000Z",
+   "data": {
+    "actionId": "fb-00001-a1"
+   },
+   "actorRole": "ward-nurse"
+  },
+  {
+   "type": "feedback.logged",
+   "subject": "fb-00002",
+   "at": "2026-11-04T09:00:00.000Z",
+   "data": {
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "communication",
+    "rating": null,
+    "note": null,
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-04T09:00:00.000Z"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.clinical-review",
+   "subject": "fb-00002",
+   "at": "2026-11-05T09:00:00.000Z",
+   "data": null,
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.acknowledged",
+   "subject": "fb-00002",
+   "at": "2026-11-06T09:00:00.000Z",
+   "data": {
+    "channel": "phone"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.clinical-review-returned",
+   "subject": "fb-00002",
+   "at": "2026-11-12T09:00:00.000Z",
+   "data": null,
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.replied",
+   "subject": "fb-00002",
+   "at": "2026-11-20T09:00:00.000Z",
+   "data": {
+    "channel": "letter"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.logged",
+   "subject": "fb-00003",
+   "at": "2026-11-05T11:00:00.000Z",
+   "data": {
+    "kind": "concern",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "environment",
+    "rating": null,
+    "note": null,
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-05T11:00:00.000Z"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.clinical-review",
+   "subject": "fb-00003",
+   "at": "2026-11-05T11:00:00.000Z",
+   "data": null,
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.logged",
+   "subject": "fb-00004",
+   "at": "2026-11-06T12:00:00.000Z",
+   "data": {
+    "kind": "card",
+    "channel": "card",
+    "serviceId": "dept-outpatients",
+    "theme": null,
+    "rating": 4,
+    "note": null,
+    "ownerRole": null,
+    "receivedAt": "2026-11-06T12:00:00.000Z"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.logged",
+   "subject": "fb-00005",
+   "at": "2026-11-07T12:00:00.000Z",
+   "data": {
+    "kind": "compliment",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "attitude",
+    "rating": null,
+    "note": null,
+    "ownerRole": null,
+    "receivedAt": "2026-11-07T12:00:00.000Z"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.shared",
+   "subject": "fb-00005",
+   "at": "2026-11-09T12:00:00.000Z",
+   "data": null,
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.logged",
+   "subject": "fb-00006",
+   "at": "2026-11-09T12:00:00.000Z",
+   "data": {
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "access",
+    "rating": null,
+    "note": null,
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-09T12:00:00.000Z"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.closed",
+   "subject": "fb-00006",
+   "at": "2026-11-10T12:00:00.000Z",
+   "data": {
+    "outcome": "withdrawn"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.logged",
+   "subject": "fb-00007",
+   "at": "2026-11-12T10:00:00.000Z",
+   "data": {
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "food",
+    "rating": null,
+    "note": null,
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-12T10:00:00.000Z"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.clinical-review",
+   "subject": "fb-00007",
+   "at": "2026-11-13T10:00:00.000Z",
+   "data": null,
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.acknowledged",
+   "subject": "fb-00007",
+   "at": "2026-11-13T11:00:00.000Z",
+   "data": {
+    "channel": "letter"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.replied",
+   "subject": "fb-00007",
+   "at": "2026-11-20T10:00:00.000Z",
+   "data": {
+    "channel": "meeting"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.logged",
+   "subject": "fb-00008",
+   "at": "2026-11-23T10:00:00.000Z",
+   "data": {
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "billing",
+    "rating": null,
+    "note": null,
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-23T10:00:00.000Z"
+   },
+   "actorRole": "patient-liaison"
+  },
+  {
+   "type": "feedback.acknowledged",
+   "subject": "fb-00008",
+   "at": "2026-11-24T10:00:00.000Z",
+   "data": {
+    "channel": "email"
+   },
+   "actorRole": "patient-liaison"
+  }
+ ],
+ "expected": {
+  "records": [
+   {
+    "id": "fb-00001",
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "waiting",
+    "rating": null,
+    "note": null,
+    "clinical": false,
+    "clinicalAt": null,
+    "clinicalPeriods": [],
+    "ownerRole": "ward-nurse",
+    "receivedAt": "2026-11-02T10:00:00.000Z",
+    "loggedAt": "2026-11-02T10:00:00.000Z",
+    "loggedByRole": "patient-liaison",
+    "acknowledgedAt": "2026-11-03T10:00:00.000Z",
+    "ackChannel": "letter",
+    "repliedAt": "2026-11-10T10:00:00.000Z",
+    "replyChannel": "email",
+    "closedAt": "2026-11-12T10:00:00.000Z",
+    "outcome": "resolved",
+    "sharedAt": null,
+    "stage": "closed",
+    "ackDueAt": "2026-11-04T10:00:00.000Z",
+    "replyDueAt": "2026-11-16T10:00:00.000Z",
+    "actions": [
+     {
+      "id": "fb-00001-a1",
+      "what": "process-change",
+      "ownerRole": "ward-nurse",
+      "dueAt": "2026-11-17T10:10:00.000Z",
+      "note": null,
+      "agreedAt": "2026-11-10T10:10:00.000Z",
+      "agreedByRole": "ward-nurse",
+      "closedAt": "2026-11-16T10:00:00.000Z",
+      "closedByRole": "ward-nurse"
+     }
+    ],
+    "timeline": [
+     {
+      "step": "received",
+      "at": "2026-11-02T10:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     },
+     {
+      "step": "acknowledged",
+      "at": "2026-11-03T10:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     },
+     {
+      "step": "owner-set",
+      "at": "2026-11-03T10:05:00.000Z",
+      "role": "patient-liaison",
+      "ownerRole": "ward-nurse"
+     },
+     {
+      "step": "replied",
+      "at": "2026-11-10T10:00:00.000Z",
+      "role": "ward-nurse",
+      "channel": "email"
+     },
+     {
+      "step": "action-agreed",
+      "at": "2026-11-10T10:10:00.000Z",
+      "role": "ward-nurse",
+      "actionId": "fb-00001-a1"
+     },
+     {
+      "step": "closed",
+      "at": "2026-11-12T10:00:00.000Z",
+      "role": "patient-liaison",
+      "outcome": "resolved"
+     },
+     {
+      "step": "action-closed",
+      "at": "2026-11-16T10:00:00.000Z",
+      "role": "ward-nurse",
+      "actionId": "fb-00001-a1"
+     }
+    ]
+   },
+   {
+    "id": "fb-00002",
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "communication",
+    "rating": null,
+    "note": null,
+    "clinical": false,
+    "clinicalAt": null,
+    "clinicalPeriods": [
+     {
+      "from": "2026-11-05T09:00:00.000Z",
+      "to": "2026-11-12T09:00:00.000Z"
+     }
+    ],
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-04T09:00:00.000Z",
+    "loggedAt": "2026-11-04T09:00:00.000Z",
+    "loggedByRole": "patient-liaison",
+    "acknowledgedAt": "2026-11-06T09:00:00.000Z",
+    "ackChannel": "phone",
+    "repliedAt": "2026-11-20T09:00:00.000Z",
+    "replyChannel": "letter",
+    "closedAt": null,
+    "outcome": null,
+    "sharedAt": null,
+    "stage": "replied",
+    "ackDueAt": "2026-11-06T09:00:00.000Z",
+    "replyDueAt": "2026-11-18T09:00:00.000Z",
+    "actions": [],
+    "timeline": [
+     {
+      "step": "received",
+      "at": "2026-11-04T09:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     },
+     {
+      "step": "clinical-review",
+      "at": "2026-11-05T09:00:00.000Z",
+      "role": "patient-liaison"
+     },
+     {
+      "step": "acknowledged",
+      "at": "2026-11-06T09:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "phone"
+     },
+     {
+      "step": "clinical-review-returned",
+      "at": "2026-11-12T09:00:00.000Z",
+      "role": "patient-liaison"
+     },
+     {
+      "step": "replied",
+      "at": "2026-11-20T09:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     }
+    ]
+   },
+   {
+    "id": "fb-00003",
+    "kind": "concern",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "environment",
+    "rating": null,
+    "note": null,
+    "clinical": true,
+    "clinicalAt": "2026-11-05T11:00:00.000Z",
+    "clinicalPeriods": [
+     {
+      "from": "2026-11-05T11:00:00.000Z",
+      "to": null
+     }
+    ],
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-05T11:00:00.000Z",
+    "loggedAt": "2026-11-05T11:00:00.000Z",
+    "loggedByRole": "patient-liaison",
+    "acknowledgedAt": null,
+    "ackChannel": null,
+    "repliedAt": null,
+    "replyChannel": null,
+    "closedAt": null,
+    "outcome": null,
+    "sharedAt": null,
+    "stage": "received",
+    "ackDueAt": "2026-11-09T11:00:00.000Z",
+    "replyDueAt": "2026-11-19T11:00:00.000Z",
+    "actions": [],
+    "timeline": [
+     {
+      "step": "received",
+      "at": "2026-11-05T11:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     },
+     {
+      "step": "clinical-review",
+      "at": "2026-11-05T11:00:00.000Z",
+      "role": "patient-liaison"
+     }
+    ]
+   },
+   {
+    "id": "fb-00004",
+    "kind": "card",
+    "channel": "card",
+    "serviceId": "dept-outpatients",
+    "theme": null,
+    "rating": 4,
+    "note": null,
+    "clinical": false,
+    "clinicalAt": null,
+    "clinicalPeriods": [],
+    "ownerRole": null,
+    "receivedAt": "2026-11-06T12:00:00.000Z",
+    "loggedAt": "2026-11-06T12:00:00.000Z",
+    "loggedByRole": "patient-liaison",
+    "acknowledgedAt": null,
+    "ackChannel": null,
+    "repliedAt": null,
+    "replyChannel": null,
+    "closedAt": null,
+    "outcome": null,
+    "sharedAt": null,
+    "stage": "recorded",
+    "ackDueAt": null,
+    "replyDueAt": null,
+    "actions": [],
+    "timeline": [
+     {
+      "step": "received",
+      "at": "2026-11-06T12:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "card"
+     }
+    ]
+   },
+   {
+    "id": "fb-00005",
+    "kind": "compliment",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "attitude",
+    "rating": null,
+    "note": null,
+    "clinical": false,
+    "clinicalAt": null,
+    "clinicalPeriods": [],
+    "ownerRole": null,
+    "receivedAt": "2026-11-07T12:00:00.000Z",
+    "loggedAt": "2026-11-07T12:00:00.000Z",
+    "loggedByRole": "patient-liaison",
+    "acknowledgedAt": null,
+    "ackChannel": null,
+    "repliedAt": null,
+    "replyChannel": null,
+    "closedAt": null,
+    "outcome": null,
+    "sharedAt": "2026-11-09T12:00:00.000Z",
+    "stage": "shared",
+    "ackDueAt": null,
+    "replyDueAt": null,
+    "actions": [],
+    "timeline": [
+     {
+      "step": "received",
+      "at": "2026-11-07T12:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     },
+     {
+      "step": "shared",
+      "at": "2026-11-09T12:00:00.000Z",
+      "role": "patient-liaison"
+     }
+    ]
+   },
+   {
+    "id": "fb-00006",
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "access",
+    "rating": null,
+    "note": null,
+    "clinical": false,
+    "clinicalAt": null,
+    "clinicalPeriods": [],
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-09T12:00:00.000Z",
+    "loggedAt": "2026-11-09T12:00:00.000Z",
+    "loggedByRole": "patient-liaison",
+    "acknowledgedAt": null,
+    "ackChannel": null,
+    "repliedAt": null,
+    "replyChannel": null,
+    "closedAt": "2026-11-10T12:00:00.000Z",
+    "outcome": "withdrawn",
+    "sharedAt": null,
+    "stage": "closed",
+    "ackDueAt": "2026-11-11T12:00:00.000Z",
+    "replyDueAt": "2026-11-23T12:00:00.000Z",
+    "actions": [],
+    "timeline": [
+     {
+      "step": "received",
+      "at": "2026-11-09T12:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     },
+     {
+      "step": "closed",
+      "at": "2026-11-10T12:00:00.000Z",
+      "role": "patient-liaison",
+      "outcome": "withdrawn"
+     }
+    ]
+   },
+   {
+    "id": "fb-00007",
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "food",
+    "rating": null,
+    "note": null,
+    "clinical": true,
+    "clinicalAt": "2026-11-13T10:00:00.000Z",
+    "clinicalPeriods": [
+     {
+      "from": "2026-11-13T10:00:00.000Z",
+      "to": null
+     }
+    ],
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-12T10:00:00.000Z",
+    "loggedAt": "2026-11-12T10:00:00.000Z",
+    "loggedByRole": "patient-liaison",
+    "acknowledgedAt": "2026-11-13T11:00:00.000Z",
+    "ackChannel": "letter",
+    "repliedAt": "2026-11-20T10:00:00.000Z",
+    "replyChannel": "meeting",
+    "closedAt": null,
+    "outcome": null,
+    "sharedAt": null,
+    "stage": "replied",
+    "ackDueAt": "2026-11-16T10:00:00.000Z",
+    "replyDueAt": "2026-11-26T10:00:00.000Z",
+    "actions": [],
+    "timeline": [
+     {
+      "step": "received",
+      "at": "2026-11-12T10:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     },
+     {
+      "step": "clinical-review",
+      "at": "2026-11-13T10:00:00.000Z",
+      "role": "patient-liaison"
+     },
+     {
+      "step": "acknowledged",
+      "at": "2026-11-13T11:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     },
+     {
+      "step": "replied",
+      "at": "2026-11-20T10:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "meeting"
+     }
+    ]
+   },
+   {
+    "id": "fb-00008",
+    "kind": "complaint",
+    "channel": "letter",
+    "serviceId": "dept-outpatients",
+    "theme": "billing",
+    "rating": null,
+    "note": null,
+    "clinical": false,
+    "clinicalAt": null,
+    "clinicalPeriods": [],
+    "ownerRole": "patient-liaison",
+    "receivedAt": "2026-11-23T10:00:00.000Z",
+    "loggedAt": "2026-11-23T10:00:00.000Z",
+    "loggedByRole": "patient-liaison",
+    "acknowledgedAt": "2026-11-24T10:00:00.000Z",
+    "ackChannel": "email",
+    "repliedAt": null,
+    "replyChannel": null,
+    "closedAt": null,
+    "outcome": null,
+    "sharedAt": null,
+    "stage": "acknowledged",
+    "ackDueAt": "2026-11-25T10:00:00.000Z",
+    "replyDueAt": "2026-12-07T10:00:00.000Z",
+    "actions": [],
+    "timeline": [
+     {
+      "step": "received",
+      "at": "2026-11-23T10:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "letter"
+     },
+     {
+      "step": "acknowledged",
+      "at": "2026-11-24T10:00:00.000Z",
+      "role": "patient-liaison",
+      "channel": "email"
+     }
+    ]
+   }
+  ],
+  "timing": {
+   "fb-00001": {
+    "timed": true,
+    "overdue": false,
+    "ackOverdue": false,
+    "replyOverdue": false,
+    "ackLate": false,
+    "replyLate": false,
+    "dueSoon": false,
+    "daysToReplyDue": null
+   },
+   "fb-00002": {
+    "timed": true,
+    "overdue": false,
+    "ackOverdue": false,
+    "replyOverdue": false,
+    "ackLate": false,
+    "replyLate": true,
+    "dueSoon": false,
+    "daysToReplyDue": null
+   },
+   "fb-00003": {
+    "timed": true,
+    "overdue": true,
+    "ackOverdue": true,
+    "replyOverdue": true,
+    "ackLate": true,
+    "replyLate": true,
+    "dueSoon": false,
+    "daysToReplyDue": -11
+   },
+   "fb-00004": {
+    "timed": false,
+    "overdue": false,
+    "ackOverdue": false,
+    "replyOverdue": false,
+    "dueSoon": false,
+    "daysToReplyDue": null,
+    "ackLate": false,
+    "replyLate": false
+   },
+   "fb-00005": {
+    "timed": false,
+    "overdue": false,
+    "ackOverdue": false,
+    "replyOverdue": false,
+    "dueSoon": false,
+    "daysToReplyDue": null,
+    "ackLate": false,
+    "replyLate": false
+   },
+   "fb-00006": {
+    "timed": true,
+    "overdue": false,
+    "ackOverdue": false,
+    "replyOverdue": false,
+    "ackLate": true,
+    "replyLate": true,
+    "dueSoon": false,
+    "daysToReplyDue": null
+   },
+   "fb-00007": {
+    "timed": true,
+    "overdue": false,
+    "ackOverdue": false,
+    "replyOverdue": false,
+    "ackLate": false,
+    "replyLate": false,
+    "dueSoon": false,
+    "daysToReplyDue": null
+   },
+   "fb-00008": {
+    "timed": true,
+    "overdue": false,
+    "ackOverdue": false,
+    "replyOverdue": false,
+    "ackLate": false,
+    "replyLate": false,
+    "dueSoon": false,
+    "daysToReplyDue": 6.9
+   }
+  },
+  "queue": [
+   "fb-00003",
+   "fb-00008",
+   "fb-00002",
+   "fb-00007"
+  ],
+  "kpis": {
+   "feedback-ack-time": {
+    "value": 1,
+    "numerator": null,
+    "denominator": 4,
+    "leftOut": {}
+   },
+   "feedback-response-time": {
+    "value": 8,
+    "numerator": null,
+    "denominator": 3,
+    "leftOut": {},
+    "withoutClinical": {
+     "marked": 1,
+     "value": 12,
+     "numerator": null,
+     "denominator": 2
+    }
+   },
+   "feedback-responses-on-time": {
+    "value": 67,
+    "numerator": 2,
+    "denominator": 3,
+    "leftOut": {
+     "withdrawn": 1
+    },
+    "withoutClinical": {
+     "marked": 1,
+     "value": 50,
+     "numerator": 1,
+     "denominator": 2
+    }
+   },
+   "feedback-actions-closed": {
+    "value": 100,
+    "numerator": 1,
+    "denominator": 1,
+    "leftOut": {}
+   }
+  },
+  "themes": {
+   "records": 8,
+   "totals": {
+    "complaints": 5,
+    "concerns": 1,
+    "compliments": 1,
+    "cards": 1,
+    "cardsGood": 1,
+    "cardsPoor": 0,
+    "actionsAgreed": 1,
+    "actionsClosed": 1
+   },
+   "ratings": [
+    0,
+    0,
+    0,
+    1,
+    0
+   ],
+   "months": [
+    "2026-11"
+   ],
+   "clinicalMarked": 3,
+   "byTheme": [
+    {
+     "theme": "waiting",
+     "complaints": 1,
+     "concerns": 0,
+     "compliments": 0,
+     "cards": 0,
+     "cardsGood": 0,
+     "cardsPoor": 0,
+     "actionsAgreed": 1,
+     "actionsClosed": 1
+    },
+    {
+     "theme": "communication",
+     "complaints": 1,
+     "concerns": 0,
+     "compliments": 0,
+     "cards": 0,
+     "cardsGood": 0,
+     "cardsPoor": 0,
+     "actionsAgreed": 0,
+     "actionsClosed": 0
+    },
+    {
+     "theme": "environment",
+     "complaints": 0,
+     "concerns": 1,
+     "compliments": 0,
+     "cards": 0,
+     "cardsGood": 0,
+     "cardsPoor": 0,
+     "actionsAgreed": 0,
+     "actionsClosed": 0
+    },
+    {
+     "theme": "access",
+     "complaints": 1,
+     "concerns": 0,
+     "compliments": 0,
+     "cards": 0,
+     "cardsGood": 0,
+     "cardsPoor": 0,
+     "actionsAgreed": 0,
+     "actionsClosed": 0
+    },
+    {
+     "theme": "food",
+     "complaints": 1,
+     "concerns": 0,
+     "compliments": 0,
+     "cards": 0,
+     "cardsGood": 0,
+     "cardsPoor": 0,
+     "actionsAgreed": 0,
+     "actionsClosed": 0
+    },
+    {
+     "theme": "billing",
+     "complaints": 1,
+     "concerns": 0,
+     "compliments": 0,
+     "cards": 0,
+     "cardsGood": 0,
+     "cardsPoor": 0,
+     "actionsAgreed": 0,
+     "actionsClosed": 0
+    },
+    {
+     "theme": "attitude",
+     "complaints": 0,
+     "concerns": 0,
+     "compliments": 1,
+     "cards": 0,
+     "cardsGood": 0,
+     "cardsPoor": 0,
+     "actionsAgreed": 0,
+     "actionsClosed": 0
+    },
+    {
+     "theme": "other",
+     "complaints": 0,
+     "concerns": 0,
+     "compliments": 0,
+     "cards": 0,
+     "cardsGood": 0,
+     "cardsPoor": 0,
+     "actionsAgreed": 0,
+     "actionsClosed": 0
+    }
+   ],
+   "themeNotGiven": {
+    "complaints": 0,
+    "concerns": 0,
+    "compliments": 0,
+    "cards": 1,
+    "cardsGood": 1,
+    "cardsPoor": 0,
+    "actionsAgreed": 0,
+    "actionsClosed": 0
+   },
+   "byService": [
+    {
+     "serviceId": "dept-outpatients",
+     "complaints": 5,
+     "concerns": 1,
+     "compliments": 1,
+     "cards": 1,
+     "cardsGood": 1,
+     "cardsPoor": 0,
+     "actionsAgreed": 1,
+     "actionsClosed": 1
+    }
+   ]
+  },
+  "guide": [
+   {
+    "id": "reply-due-fb-00003",
+    "rule": "reply-due-soon",
+    "recordId": "fb-00003",
+    "ownerRole": "patient-liaison",
+    "forRoles": [
+     "patient-liaison"
+    ],
+    "overdue": true,
+    "daysLeft": -11,
+    "title": "FB-00003: reply 11 days late",
+    "why": "Fixed rule. The 3 days and the due dates are example settings, not a standard."
+   }
+  ],
+  "templates": {
+   "fb-00001": "Reference FB-00001\n\nThank you for telling us about waiting at Outpatients.\nWhat we looked at: [what was checked, in plain words]\nWhat we found: [what happened, about the service and the process]\nWhat we have agreed to do:\n- Change how something is done, by 2026-11-17\nIf you are not happy with this reply: [how to take it further at your organisation]",
+   "fb-00002": "Reference FB-00002\n\nThank you for telling us about information and communication at Outpatients.\nWhat we looked at: [what was checked, in plain words]\nWhat we found: [what happened, about the service and the process]\nWhat we will do: [the change agreed, and by when]\nThe part about clinical care has been passed to clinical review, who will reply on that part. [how and when]\nIf you are not happy with this reply: [how to take it further at your organisation]",
+   "fb-00003": "Reference FB-00003\n\nThank you for telling us about environment and cleanliness at Outpatients.\nWhat we looked at: [what was checked, in plain words]\nWhat we found: [what happened, about the service and the process]\nWhat we will do: [the change agreed, and by when]\nThe part about clinical care has been passed to clinical review, who will reply on that part. [how and when]\nIf you are not happy with this reply: [how to take it further at your organisation]",
+   "fb-00006": "Reference FB-00006\n\nThank you for telling us about access and booking at Outpatients.\nWhat we looked at: [what was checked, in plain words]\nWhat we found: [what happened, about the service and the process]\nWhat we will do: [the change agreed, and by when]\nIf you are not happy with this reply: [how to take it further at your organisation]",
+   "fb-00007": "Reference FB-00007\n\nThank you for telling us about food and drink at Outpatients.\nWhat we looked at: [what was checked, in plain words]\nWhat we found: [what happened, about the service and the process]\nWhat we will do: [the change agreed, and by when]\nThe part about clinical care has been passed to clinical review, who will reply on that part. [how and when]\nIf you are not happy with this reply: [how to take it further at your organisation]",
+   "fb-00008": "Reference FB-00008\n\nThank you for telling us about billing and paperwork at Outpatients.\nWhat we looked at: [what was checked, in plain words]\nWhat we found: [what happened, about the service and the process]\nWhat we will do: [the change agreed, and by when]\nIf you are not happy with this reply: [how to take it further at your organisation]"
+  }
+ }
+}

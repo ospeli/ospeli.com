@@ -432,7 +432,7 @@ export function actionCommands(packs = []) {
     }),
     write({
       verb: 'status', witness: { field: 'status', values: ['done'] }, // #227: done is seen, by a person who was there
-      summary: 'Move an action along: open, in-progress, done, or dropped (with a reason from the list). "done" is for people only: an agent may propose in-progress or dropped, never done. A done action can be opened again until its "did it work" check is recorded; a dropped one can be opened again. The same status again changes nothing.',
+      summary: 'Move an action along: open, in-progress, done, or dropped (with a reason from the list). "done" is for people only: an agent may propose in-progress or dropped, never done. A done action can be opened again until its "did it work" check is recorded: the role that marked it done may open it again itself (people only); otherwise the roles that raise actions from its source do. A dropped one can be opened again. The same status again changes nothing.',
       roles: ALL_ROLES, required: ['actionId', 'status'],
       properties: { actionId: ACTION_ID, status: { ...STATE, description: 'The new status: open, in-progress, done (people only) or dropped (with a reason).' },
         reason: { type: 'string', enum: DROP_REASONS, description: `Only with "dropped": ${DROP_REASONS.join(', ')}.` },

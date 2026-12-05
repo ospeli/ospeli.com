@@ -99,9 +99,9 @@ test('a module\'s stock configuration is refused at load when it is wrong; no ca
   assert.deepEqual(stockCommands([{ id: 'm', COMMANDS: [] }]), []);
 });
 
-test('every stock command: a closed input with a description on each field; writes need a person; three are people only', () => {
+test('every stock command: a closed input with a description on each field; writes need a person; four are people only (#248: undoing an issue)', () => {
   const names = Object.keys(CMDS);
-  assert.equal(names.length, 18);
+  assert.equal(names.length, 19);
   for (const c of Object.values(CMDS)) {
     assert.equal(c.input.additionalProperties, false, c.name);
     for (const [k, v] of Object.entries(c.input.properties)) assert.ok(v.description && v.description.length >= 15, `${c.name}.${k} has a description`);
@@ -111,7 +111,7 @@ test('every stock command: a closed input with a description on each field; writ
     if (c.kind === 'write') assert.equal(typeof c.precheck, 'function', `${c.name} is checked before it becomes a proposal`);
   }
   const peopleOnly = Object.values(CMDS).filter((c) => c.agents === false).map((c) => c.name).sort();
-  assert.deepEqual(peopleOnly, ['ospeli_stock_item_add', 'ospeli_stock_level_set', 'ospeli_stock_release']);
+  assert.deepEqual(peopleOnly, ['ospeli_stock_issue_undo', 'ospeli_stock_item_add', 'ospeli_stock_level_set', 'ospeli_stock_release']);
   // No command takes or returns a price, value, brand or supplier.
   assert.equal(/price|currency|brand"|supplierName|"value"/i.test(JSON.stringify(Object.values(CMDS).map((c) => [c.input, c.output]))), false);
   // A verb nobody may do has no command.

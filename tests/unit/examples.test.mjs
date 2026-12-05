@@ -141,6 +141,12 @@ async function prepare(core, c) {
         await stockAt(list.stores[0].id, 20);
         return { requestId: (await as('request', 'request', { placeId: 'ward-a1', lines: [{ itemId, qty: 2 }] })).requestId };
       }
+      case 'issue_undo': { // #248: a request issued a moment ago
+        await stockAt(list.stores[0].id, 20);
+        const { requestId } = await as('request', 'request', { placeId: 'ward-a1', lines: [{ itemId, qty: 2 }] });
+        await as('issue', 'issue', { requestId });
+        return { requestId };
+      }
       case 'out_start': case 'level_set': return { itemId };
       case 'out_end': return { stockOutId: (await as('count', 'out_start', { itemId, placeId: 'ward-a1', cause: 'Not delivered' })).stockOutId };
       default: assert.fail(`${name}: add what this stock example needs to the test`);
@@ -197,7 +203,9 @@ async function prepare(core, c) {
     assert.match(c.example.needs, /ospeli_actions_create/, `${name}: the needs line says how an action is raised`);
     const create = listCommands().find((x) => x.name === 'ospeli_actions_create');
     const { actionId } = await runCommand(core, create.name, structuredClone(create.example.input), human(create.roles[0]));
-    if (name === 'ospeli_actions_check') await runCommand(core, 'ospeli_actions_status', { actionId, status: 'done' }, human(create.roles[0]));
+    if (name === 'ospeli_actions_check' || name === 'ospeli_actions_check_correct') await runCommand(core, 'ospeli_actions_status', { actionId, status: 'done' }, human(create.roles[0]));
+    // Correcting "did it work" needs a first answer that differs from the example's (#274).
+    if (name === 'ospeli_actions_check_correct') await runCommand(core, 'ospeli_actions_check', { actionId, result: c.example.input.result === 'worked' ? 'partly' : 'worked' }, human(c.roles[0]));
     return { actionId };
   }
   // A module's own commands: the module says how to put in place what its example needs.

@@ -29,6 +29,24 @@
 //                modules may declare the same kind: their roles are joined. The module writes no
 //                action command of its own; with no module declaring a source there are no
 //                ospeli_actions_* commands.
+//   DOCUMENT_KINDS   optional: opts the module in to the shared controlled document register
+//                (core/documents.js): a list of extra kinds of document { id, word, editRoles,
+//                approveRoles }, or [] to use the core's five (policy, procedure, checklist, form,
+//                guide). The register's commands (ospeli_documents_*) are offered once any module
+//                opts in. The module writes no document command and no document.* event of its own.
+//   SHIFT_TEAMS  optional: its teams for the shared roster or shift object (core/rosters.js): each
+//                { id, word, placeTypes, staffRoles: { id: word }, shifts: [{ id, word, start, end }]
+//                (default shift times; an end at or before the start is the next day), planRoles,
+//                recordRoles }. Staffing levels by role only: no team may carry a name, a staff id
+//                or a person's hours (a key that looks like one is refused). The module writes no
+//                roster command of its own (ospeli_rosters_* and roster.* belong to the core).
+//   BUDGET_CATEGORIES optional: { category: { roles: { read, spend, commit } } } for the shared budget
+//                line (core/budgets.js): the roles that read the lines, record actual spend, and record
+//                and release commitments, for a category on the core's pick list (staff-pay,
+//                extra-staff-cover, supplies, medicines, equipment-repairs, utilities,
+//                services-contracts, other). A module adds no category and writes no budget command;
+//                setting a budget stays with the finance role. It points a cost at a line with
+//                ospeli_budgets_actual_record or _commitment_record and a ref { module, id }.
 //   KPIS         optional: [{ id, name, unit, definition, source, ... }] with a calculation each
 //   seed         optional: (ctx) => [{ t, type, subject, actorRole, data }] synthetic events for
 //                the example hospital; ctx = { r, startMs, endMs, days, entities, events }
@@ -44,10 +62,13 @@ import * as clinics from '../modules/clinics/commands.js';
 import * as diagnostics from '../modules/diagnostics/commands.js';
 import * as pharmacy from '../modules/pharmacy/commands.js';
 import * as maternity from '../modules/maternity/commands.js';
+import * as community from '../modules/community/commands.js';
+import * as publicHealth from '../modules/public-health/commands.js';
 
 import * as criticalCare from '../modules/critical-care/commands.js';
+import * as reporting from '../modules/reporting/commands.js';
 
-export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, criticalCare];
+export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, criticalCare, community, publicHealth, reporting];
 
 export const MODULE_COMMANDS = MODULE_PACKS.flatMap((p) => p.COMMANDS || []);
 export const packById = (id) => MODULE_PACKS.find((p) => p.id === id) || null;

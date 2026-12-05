@@ -1571,7 +1571,7 @@
    },
    {
     "name": "Utility outage hours",
-    "definition": "For each utility, the hours from outage started to outage ended that fall in the month, summed. An outage still open counts up to now and is marked still open. Planned shutdowns are summed apart and are not in the total.",
+    "definition": "For each utility, the hours from outage started to outage ended that fall in the month, summed. An outage still open counts up to now and is marked still open. Planned shutdowns are summed apart and are not in the total. When a power outage ends, one pick says whether the standby supply carried the load (yes, partly, no, no standby supply here); power hours with no supply are shown apart from hours on standby, with hours partly carried and hours not said beside them. A mains failure the standby supply carried and a loss of all supply are different events.",
     "kind": "time",
     "numerator": "Unplanned outage hours in the month.",
     "denominator": "None (a total, not a share).",
@@ -1981,7 +1981,7 @@
    },
    {
     "name": "On-time pickup",
-    "definition": "Booked journeys whose vehicle arrived at pickup no later than 15 minutes after the booked time, divided by booked journeys due in the period. Arrival at pickup is measured, not departure: departure also waits on the patient and the ward. Shown as two figures side by side, so a reason picked by the transport service cannot move the only figure: on time out of all booked journeys due (a journey delayed or cancelled for the requester's reason is counted, on time only if the vehicle arrived within the window), and on time leaving out requester-side reasons. The number left out is shown beside both.",
+    "definition": "Booked journeys whose vehicle arrived at pickup no later than 15 minutes after the booked time, divided by booked journeys due in the period. Arrival at pickup is measured, not departure: departure also waits on the patient and the ward. Shown as two figures side by side, so a reason picked by the transport service cannot move the only figure: on time out of all booked journeys due (a journey delayed or cancelled for the requester's reason is counted, on time only if the vehicle arrived within the window), and on time leaving out requester-side reasons. The number left out is shown beside both, and the role that recorded the reason is shown beside the count: delay reasons are recorded by the transport coordinator, the service being measured, so a reader can see who chose what was left out.",
     "kind": "ratio",
     "numerator": "Booked journeys whose vehicle arrived at pickup within 15 minutes of the booked time, or before it (the window is an example setting, not a standard).",
     "denominator": "Booked journeys whose booked time is in the period. On time is decided from the arrival time alone: a journey delayed for a transport reason (no vehicle, no escort, no crew, vehicle fault, other) whose vehicle still arrived within the window is on time, and the number of these is shown beside the figure. A journey with a transport reason and no arrival counts as not on time; so does one whose vehicle had not arrived when its window closed.",

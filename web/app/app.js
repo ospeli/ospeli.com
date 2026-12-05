@@ -3,14 +3,15 @@
 import { Core } from './core/core.js';
 import { openStorage } from './core/db.js';
 import { roleById } from './core/model.js';
-import { MODULES, moduleById, parseRoute } from './modules/registry.js';
-import { renderSoon } from './modules/soon.js';
+import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
+import { renderSoon, renderNotHere } from './modules/soon.js';
 import { loadSyntheticHospital, currentHour, setupUnfinished } from './core/generator.js';
-import { runCommand, listCommands, describeCommand, commandByName, CommandError } from './core/commands.js';
+import { runCommand, listCommands, describeCommand, commandByName, CommandError, claimPeopleDoor } from './core/commands.js';
 import { waitingDecisions, proposalWords } from './modules/proposals.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
+import { suggestSetup } from './core/setup.js';
 
 const $ = (sel) => document.querySelector(sel);
 const main = $('#main');
@@ -118,6 +119,41 @@ async function setDepartment(ctx, id, { walk = false } = {}) {
   if (firstRole) await ctx.core.setMeta('role', ctx.role);
   if (id !== from || walk) route(ctx);
 }
+// Welcome setup (modules/welcome.js, core/setup.js): the three answers set this phone in one go.
+// A person's own tap on "Open my first page"; never an agent's (there is no command for it).
+// Where the phone holds the other example site, that site is loaded in its place first, as on the
+// Data page; the page says so beside the button. Then the job's first page opens.
+async function applySetup(ctx, answers, { byLink = false } = {}) {
+  const s = suggestSetup(answers);
+  if (ctx.site || s.step !== 'ready') return false;
+  const { core } = ctx;
+  const place = s.place.id; const department = s.department.id; const role = s.role.id;
+  const have = (await core.getMeta('generator'))?.example || 'hospital';
+  const note = { place, department, role, firstPage: s.ready.firstPage.id, ...(byLink ? { byLink: true } : {}) };
+  if (have !== place) {
+    main.innerHTML = `<p class="loading">Loading ${s.place.site} (example data)…</p>`;
+    await core.reset(role);
+    const res = await loadSyntheticHospital(core, { end: currentHour(), example: place });
+    await core.record(role, 'data.synthetic-loaded', null, { seed: res.meta.seed, end: res.meta.end, ...(res.meta.example ? { example: res.meta.example } : {}) });
+    await core.setMeta('role', role);
+    await core.setMeta('department', department);
+    await core.record(role, 'setup.finished', null, note);
+    history.replaceState(null, '', `#/${s.ready.firstPage.id}`);
+    location.reload();
+    return true;
+  }
+  const from = ctx.department; const was = ctx.role;
+  ctx.roleChosen = true;
+  if (department !== from) { ctx.department = department; showDepartment(ctx); await ctx.saveDepartment(department, from); }
+  ctx.role = role;
+  document.documentElement.dataset.role = role;
+  await core.setMeta('role', role);
+  if (role !== was) await core.record(role, 'role.changed', null, { from: was, to: role, why: 'setup' });
+  await core.record(role, 'setup.finished', null, note);
+  const to = `#/${s.ready.firstPage.id}`;
+  if (location.hash === to) route(ctx); else location.hash = to;
+  return true;
+}
 const WALK_HASH = '#/process/walk';
 // On a first open (no department yet) each department has a second way out beside it, "Walk a visit
 // now" (#187 item 1). Not when the page is already the walk (the homepage's "Try a walk"), where the
@@ -139,6 +175,9 @@ function openDepartments(ctx) {
       h('button', { type: 'button', class: 'dept-walk', 'data-dept-walk': d.id, 'aria-label': `Walk a visit now, in ${d.name}`,
         onclick: () => { sheet.close(); setDepartment(ctx, d.id, { walk: true }); } }, 'Walk a visit now'));
   }));
+  // A first open also offers the three-question setup (Adoption lead, 5 Dec 2026): one line above the list.
+  const setup = $('#dept-setup');
+  if (setup) { setup.hidden = !!ctx.department || !!ctx.site; setup.onclick = () => sheet.close(); }
   if (!sheet.open) sheet.showModal();
 }
 function buildShell(ctx) {
@@ -147,6 +186,8 @@ function buildShell(ctx) {
   $('#dept-btn').addEventListener('click', () => openDepartments(ctx));
   // A tap on the dimmed page behind the sheet closes it, as Escape does.
   $('#dept-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+  // The same, said in words (#294): a tap outside the sheet closed it, and nothing told you.
+  $('#dept-sheet [data-test="dept-close"]').addEventListener('click', () => $('#dept-sheet').close());
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
     const now = new Date();
@@ -163,7 +204,7 @@ function buildShell(ctx) {
 function dockFor(id, rest) {
   if (id === 'home') return 'home';
   if (id === 'process') return rest[0] === 'walk' ? 'walk' : 'maps';
-  if (id === 'me' || ME_PAGES.includes(id)) return 'me';
+  if (id === 'me' || id === 'welcome' || ME_PAGES.includes(id)) return 'me';
   return 'journey';
 }
 
@@ -223,9 +264,12 @@ async function route(ctx) {
   document.title = `${mod.name} · Ospeli`;
   let pageCleanup = null;
   try {
-    if (mod.load) {
+    const gen = await Promise.resolve(ctx.core.getMeta?.('generator')).catch(() => null);
+    const notHere = gen?.example && NOT_AT_EXAMPLE[gen.example]?.[mod.id];
+    if (notHere) renderNotHere(page, mod, gen.hospital, notHere);
+    else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
-      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to) });
+      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how) });
     } else {
       renderSoon(page, mod);
     }
@@ -289,6 +333,9 @@ async function showSynthetic(core) {
   // Never a hospital's name beside "No data loaded" (issue #62).
   const name = $('.hospital-name');
   if (name) name.hidden = empty;
+  // The example site's own name (Example General Hospital or Example Polyclinic).
+  const gen = await core.getMeta('generator', null);
+  if (name && gen?.hospital) name.textContent = gen.hospital;
   badge.title = synthetic ? 'This is a fictional hospital. Every name and number is generated.'
     : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
@@ -297,6 +344,17 @@ async function showSynthetic(core) {
 // only on a loopback address. Never on ospeli.com or a hospital's server name.
 function testHookAllowed() {
   return window.__OSPELI_TEST__ === true && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+}
+
+// The door for people (issue #64): the screens claim it and keep the key here, in module scope,
+// so a page script that imports the core modules cannot make a change recorded as a person.
+// End-to-end tests (local address, flag set before the app loads) leave it unclaimed, so they
+// can still set up data as a person from the page; tests/e2e/page-script-person-64 checks the
+// claimed door without the flag. This is not a security boundary (see core/commands.js).
+let peopleDoor;
+function screensDoor() {
+  if (peopleDoor === undefined) peopleDoor = testHookAllowed() ? null : claimPeopleDoor();
+  return peopleDoor ? { door: peopleDoor } : {};
 }
 
 // Opened from a site's own server (tools/ospeli-server marks the page): this device shows that
@@ -334,6 +392,7 @@ async function bootOnSite() {
   link.core = core;
   if (link.connected) await link.pull();
   const ctx = { core, role: who.device.role, storage: 'site', routed: false, site: link, device: who.device, roleChosen: true };
+  screensDoor(); // changes go to the server; a page script cannot make one on this copy as a person (#64)
   ctx.run = (name, input) => link.run(name, input, ctx.role);
   // The department is this device's own setting: kept on the device, never sent to the site.
   // It starts as the department the device's role works in, so nothing is asked here.
@@ -473,7 +532,8 @@ async function boot() {
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
   if (unfinished || emptyStore) {
-    main.innerHTML = '<p class="loading">Setting up Example General Hospital (synthetic data)…</p>';
+    // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
+    main.innerHTML = '<p class="loading" data-setup>Setting up Example General Hospital (synthetic data)…</p>';
     if (unfinished) await core.reset();
     await loadSyntheticHospital(core, { end: currentHour() });
     if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
@@ -497,7 +557,8 @@ async function boot() {
     await core.record(ctx.role, 'department.changed', null, { from: from || null, to: id });
   };
   // People act through the same commands an agent would (backlog A2).
-  ctx.run = (name, input) => runCommand(core, name, input, { type: 'human', role: ctx.role });
+  const door = screensDoor();
+  ctx.run = (name, input) => runCommand(core, name, input, { type: 'human', role: ctx.role }, door);
   // Read-and-propose API for browser agents: they act as a named agent for a role, are
   // audited as agents, need agent access switched on, and can only propose changes.
   // The core itself stays in module scope (issue #16): a page script cannot reach the event
@@ -510,7 +571,9 @@ async function boot() {
     // The third argument holds { agent, role, dryRun } and nothing else. An option this door does
     // not know is refused, never dropped: an agent that asks for a dry run and misspells it must
     // not write to a person's queue (issue #101).
-    run: async (name, input = {}, options = {}) => {
+    // The fourth argument says why the agent asks and what made the proposal (#81):
+    // { reason, source, reasonNotAName }, checked by the core like the input.
+    run: async (name, input = {}, options = {}, why = {}) => {
       const allowed = ['agent', 'role', 'dryRun'];
       const example = '{ agent: "your-agent-name", role: "bed-manager", dryRun: true }';
       if (options === null || typeof options !== 'object' || Array.isArray(options)) {
@@ -523,8 +586,13 @@ async function boot() {
       if (options.dryRun !== undefined && typeof options.dryRun !== 'boolean') {
         throw new CommandError('invalid-input', `dryRun must be true or false, for example ${example}. Nothing was run.`, { allowed });
       }
+      if (why === null || typeof why !== 'object' || Array.isArray(why)) {
+        throw new CommandError('invalid-input', 'The fourth argument must be an object, for example { reason: "Bed has been free longest", source: { kind: "rule", ruleId: "free-longest" } }. Nothing was run.');
+      }
+      const whyUnknown = Object.keys(why).filter((k) => !['reason', 'source', 'reasonNotAName'].includes(k));
+      if (whyUnknown.length) throw new CommandError('invalid-input', `The fourth argument may hold only reason, source and reasonNotAName; not ${whyUnknown.map((k) => String(k).slice(0, 40)).join(', ')}. Nothing was run.`);
       const { agent = 'browser-agent', role = ctx.role, dryRun = false } = options;
-      return runCommand(core, name, input, { type: 'agent', agent, role }, dryRun ? { dryRun: true } : {});
+      return runCommand(core, name, input, { type: 'agent', agent, role }, { ...(dryRun ? { dryRun: true } : {}), reason: why.reason, source: why.source, reasonNotAName: why.reasonNotAName === true });
     },
   };
   if (testHookAllowed()) api.core = core;
@@ -539,7 +607,7 @@ async function boot() {
   const storageText = adapter.kind !== 'indexeddb' ? 'Not saved: this browser blocks storage'
     : kept ? 'Saved on this device' : 'Saved on this device. The browser may clear it: export a backup.';
   ctx.storageText = () => storageText;
-  const lostShown = await showDataLost(core, { then: () => { if (!ctx.department) openDepartments(ctx); } });
+  const lostShown = await showDataLost(core, { then: () => { if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx); } });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
   mark('shell-drawn');
@@ -549,7 +617,9 @@ async function boot() {
   // Navigation v2: a first open asks where the person works, not their job title.
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();
-  else if (!ctx.department) openDepartments(ctx);
+  // Not over the Welcome page: it asks the same thing as its second question, and a person who
+  // opened a setup link must see that page, not a sheet on top of it.
+  else if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });

@@ -16,6 +16,7 @@ import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, EVENT_SEQS, isSynthetic, MIN, HOUR, DAY, everyWardOrOutside,
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
+import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -78,7 +79,7 @@ export const KPIS = [
     outOf: 'None (a median).',
     leavesOut: `Referrals with no finished visit yet: they are counted as "still waiting" beside the median, never hidden. A service with fewer than ${MIN_GROUP} codes shows no median (small-number rule, an example setting).`,
     source: 'local definition (shared helpers firstAttendedAfter and stageToFirstAttended, core/codes.js)', target: null, targetText: NO_TARGET },
-  { id: 'clinic-wait', name: 'Waiting time in clinic', unit: 'minutes',
+  { id: 'clinic-wait', name: WAIT_TO_BE_SEEN, unit: 'minutes', // core/visit-words.js: the same words as a walk's Result
     definition: 'Minutes between "Arrived" and "Called in", median, in all and by clinic, for patients called in the period. This is the headline: the time patients spend in the clinic. Beside it, the wait past the booked time: minutes from the later of "Arrived" and the booked time to "Called in", median, for the same patients, so an early arrival does not count as the clinic running late.',
     counts: 'Clinic appointments called in the period that were marked arrived first.',
     outOf: 'None (a median).', leavesOut: `Patients not called yet (shown live on the queue), and patients closed as "Seen, no times" with no call time (their number is shown beside it). A clinic with fewer than ${MIN_GROUP} patients called shows no median (small-number rule, an example setting).`,
@@ -108,9 +109,16 @@ async function state(core) {
   const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
-  return { events, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places };
+  return { events, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length };
 }
 const placeName = (s, id_) => { const p = id_ ? s.places.get(id_) : null; return p ? currentWords(p.name) : null; };
+// The site a place sits in, named only when the record holds more than one site (the Example
+// Polyclinic runs the same clinic at two sites at once; a one-site hospital names none). Critic, #271.
+const siteName = (st, id_) => {
+  if (st.siteCount < 2) return null;
+  for (let p = id_ ? st.places.get(id_) : null, n = 0; p && n < 12; p = p.parentId ? st.places.get(p.parentId) : null, n++) if (p.type === 'site') return currentWords(p.name);
+  return null;
+};
 const clinicName = (st, s) => `${SERVICES[s.service] || 'Clinic'}${placeName(st, s.placeId) ? `, ${placeName(st, s.placeId)}` : ''}`;
 const hhmmAt = (ms, offsetMinutes) => new Date(ms + offsetMinutes * MIN).toISOString().slice(11, 16);
 // Minutes past the booked slot time now (0 before it). Not arrived: from the booked time. Arrived: from the later
@@ -129,9 +137,9 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, value: { type: ['number', 'null'], description: 'null when nothing was counted in the period, or the group is too small to show.' },
   numerator: NULLABLE('number'), denominator: NULLABLE('number'), n: NULLABLE('integer'), waiting: { type: ['integer', 'null'], description: 'Referral to first appointment only: open referrals with no finished visit yet, shown beside the median.' },
   byService: { type: 'array', description: 'The same figure for each clinic (service at a place). A clinic with too few cases shows null (small-number rule).' },
-  leftOut: { type: 'integer', description: 'Waiting time in clinic only: patients closed as "Seen, no times" with no call time, left out of the median.' },
+  leftOut: { type: 'integer', description: 'Wait to be seen only: patients closed as "Seen, no times" with no call time, left out of the median.' },
   pastBooked: { type: 'object', required: ['n', 'medianMinutes'], properties: { n: { type: 'integer' }, medianMinutes: NULLABLE('number') },
-    description: 'Waiting time in clinic only: the wait past the booked time (from the later of arrival and the booked time to called), median minutes, for the same patients. Shown beside the headline, never instead of it.' },
+    description: 'Wait to be seen only: the wait past the booked time (from the later of arrival and the booked time to called), median minutes, for the same patients. Shown beside the headline, never instead of it.' },
   nobodyCalled: { type: 'integer', description: 'Start punctuality only: sessions held in which nobody was called.' },
   noCallTimes: { type: 'integer', description: 'Start punctuality only: sessions held whose patients were seen but closed with no call time ("Seen, no times"); left out.' },
   attended: { type: 'integer', description: 'Slot utilisation only: of the used slots, those whose patient arrived.' },
@@ -158,7 +166,7 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
   missedFrom: NULLABLE('string'), rebook: { type: 'boolean', description: 'This booking replaces a cancelled or missed one.' } } };
 const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 'start', 'state'], properties: {
   sessionId: { type: 'string' }, service: { type: 'string' }, serviceWord: { type: 'string' }, name: { type: 'string', description: 'The clinic: a service at a place, never a person.' },
-  placeId: NULLABLE('string'), date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
+  placeId: NULLABLE('string'), siteName: { ...NULLABLE('string'), description: 'The site the clinic runs at, when the record holds more than one site; null otherwise.' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
   runningNow: { type: 'boolean' }, counts: { type: 'object', description: 'toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes (arrived to now) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting).' },
   noTimes: { type: 'integer', description: 'Day summary: patients closed as "Seen, no times" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures.' },
   firstCalledAtMost: { type: 'boolean', description: 'Day summary: true when a patient seen with no times arrived before the first recorded call, so the first call may have been sooner than shown.' },
@@ -171,7 +179,7 @@ function clinicOut(st, s) {
   const day = dayOf(st.d, s, st.now);
   const nowMs = Date.parse(st.now);
   const past = (s.appointments || []).map((id) => st.d.appointments.get(id)).filter((a) => a?.state === 'arrived').map((a) => pastBooked(st, a));
-  return { sessionId: s.id, service: s.service, serviceWord: SERVICES[s.service] || s.service, name: clinicName(st, s), placeId: s.placeId, date: s.date, start: s.start,
+  return { sessionId: s.id, service: s.service, serviceWord: SERVICES[s.service] || s.service, name: clinicName(st, s), placeId: s.placeId, siteName: siteName(st, s.placeId), date: s.date, start: s.start,
     // #195: a planned clinic between its start and end with anyone arrived reads what is happening, not the booking state.
     end: hhmmAt(s.endMs, st.offsetMinutes), state: s.state, reason: s.reason,
     stateName: s.state === 'planned' && nowMs >= s.startMs && nowMs < s.endMs && day.attended > 0 ? RUNNING_NOW : CLINIC_STATE_NAMES[s.state],
@@ -296,7 +304,7 @@ async function daySummary(core, input) {
   const on = guideOn(st.events);
   const words = { serviceWords: SERVICES, offsetMinutes: st.offsetMinutes };
   const suggestions = on ? [
-    ...ruleEmptySoon(st.d, st.codesD, st.index, { now: st.now, ...words }),
+    ...ruleEmptySoon(st.d, st.codesD, st.index, { now: st.now, ...words, siteOf: (placeId) => siteName(st, placeId) }),
     ...ruleMissedHigh(st.d, { now: st.now, ...words }),
     ...ruleArrivalsBunched(st.d, { now: st.now, ...words }),
   ] : [];
@@ -401,7 +409,17 @@ const REFERRALS_PER_WEEK = { 'general-medicine': 48, diabetes: 20, eye: 20, ante
 const MISSED_SHARE = { 'general-medicine': 0.07, diabetes: 0.2, eye: 0.06, antenatal: 0.04 };
 const BUNCHED = { 'general-medicine': 0.75, diabetes: 0.25, eye: 0.2, antenatal: 0.15 };
 const PLACE = 'dept-outpatients';
-export function seed({ r, startMs, endMs, entities }) {
+// A site whose places list the services they hold (clinicServices, the Example Polyclinic's
+// consulting rooms at each of its sites) gets the same history at each such place, with its own
+// ids; the example hospital keeps its one outpatients department, exactly as before.
+export function seed(ctx) {
+  const places = ctx.entities.filter((e) => e.type === 'department' && Array.isArray(e.clinicServices));
+  if (!places.length) return seedPlace(ctx);
+  return places.flatMap((p, i) => seedPlace(ctx, { place: p.id, services: p.clinicServices, base: i * 50000, guide: i === 0 })).sort((x, y) => x.t - y.t);
+}
+function seedPlace({ r, startMs, endMs, entities }, { place = PLACE, services = null, base = 0, guide = true } = {}) {
+  const PLACE = place; // this place, in place of the outpatients department
+  const SERVICE_IDS = Object.keys(SERVICES).filter((x) => !services || services.includes(x));
   const site = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null);
   if (!entities.some((e) => e.id === PLACE) || !site) return []; // an older example hospital: no history
   const off = site.utcOffsetMinutes;
@@ -412,14 +430,14 @@ export function seed({ r, startMs, endMs, entities }) {
   const pad = (n) => String(n).padStart(5, '0');
   // Seeded records are numbered from 901 (appointments from 9001), so the ids the shared objects'
   // own examples and tests name (pc-00001, ses-00001, apt-00001) are never taken by the history.
-  let nTpl = 900; let nSes = 900; let nApt = 9000; let nCode = 900;
+  let nTpl = 900 + base; let nSes = 900 + base; let nApt = 9000 + base; let nCode = 900 + base;
   const first = dateOf(startMs); const last = addDays(dateOf(endMs), 21);
 
-  push(startMs + 10 * MIN, 'clinics.guide-set', GUIDE_SUBJECT, 'outpatient-manager', { on: true });
+  if (guide) push(startMs + 10 * MIN, 'clinics.guide-set', GUIDE_SUBJECT, 'outpatient-manager', { on: true });
   // Templates, set when the history begins.
   const templates = [];
   let k = 0;
-  for (const [service, weekdays, start, minutes, slotMinutes] of TEMPLATES) {
+  for (const [service, weekdays, start, minutes, slotMinutes] of TEMPLATES.filter(([x]) => SERVICE_IDS.includes(x))) {
     for (const weekday of weekdays) {
       const id_ = `tpl-${pad(++nTpl)}`;
       templates.push({ id: id_, service, weekday, start, minutes, slotMinutes });
@@ -433,7 +451,7 @@ export function seed({ r, startMs, endMs, entities }) {
     for (const t of templates.filter((x) => x.weekday === weekdayOf(date))) {
       const s = { ...t, id: `ses-${pad(++nSes)}`, templateId: t.id, date, startMs: at(date, t.start), slots: slotGrid(t.start, t.minutes, t.slotMinutes), taken: new Map(), state: 'planned', removed: [] };
       s.endMs = s.startMs + t.minutes * MIN;
-      s.plannedAt = Math.max(startMs + 2 * HOUR + (nSes - 900) * MIN, s.startMs - 21 * DAY);
+      s.plannedAt = Math.max(startMs + 2 * HOUR + (nSes - 900 - base) * MIN, s.startMs - 21 * DAY);
       if (s.plannedAt >= endMs || s.startMs < startMs + DAY) { nSes--; continue; }
       sessions.push(s);
       push(s.plannedAt, 'session.planned', s.id, 'outpatient-manager', { sessionType: SESSION_TYPE, service: t.service, placeId: PLACE, date, runByRole: 'clinic-nurse',
@@ -479,10 +497,10 @@ export function seed({ r, startMs, endMs, entities }) {
     return code;
   };
   const refs = [];
-  for (const service of Object.keys(SERVICES)) for (let i = 0; i < Math.round(REFERRALS_PER_WEEK[service] * 0.9); i++) refs.push({ t: startMs + 3 * HOUR + r.int(0, 180) * MIN, service, backlog: true });
+  for (const service of SERVICE_IDS) for (let i = 0; i < Math.round(REFERRALS_PER_WEEK[service] * 0.9); i++) refs.push({ t: startMs + 3 * HOUR + r.int(0, 180) * MIN, service, backlog: true });
   for (let day = first; day <= dateOf(endMs); day = addDays(day, 1)) {
     if (weekdayOf(day) > 5) continue;
-    for (const service of Object.keys(SERVICES)) {
+    for (const service of SERVICE_IDS) {
       const n = Math.round(REFERRALS_PER_WEEK[service] / 5 + (r.next() - 0.5) * 3);
       for (let i = 0; i < n; i++) refs.push({ t: at(day, '08:00') + r.int(0, 540) * MIN, service, backlog: false });
     }

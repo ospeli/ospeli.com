@@ -31,7 +31,10 @@
   .mod-clinics .cl-counts .stat b ~ span { flex-basis: 100%; }
   .mod-clinics .cl-counts .stat { padding: 6px 10px; }
   .mod-clinics .cl-tabs { margin-bottom: 8px; }
-  .mod-clinics .cl-pick { margin-bottom: 6px; }
+  /* Two sites name the site on each clinic chip (#271), so the chips would stack three deep and push the
+     queue below the first screen: on a phone they sit on one row that scrolls sideways on its own. */
+  .mod-clinics .cl-pick { margin-bottom: 6px; flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 2px; }
+  .mod-clinics .cl-pick > .chip-btn { flex: none; scroll-snap-align: start; }
 }
 
 /* the queue */

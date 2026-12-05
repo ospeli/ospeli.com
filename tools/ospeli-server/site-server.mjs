@@ -17,11 +17,11 @@ import { createServer } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
-import { mkdirSync, chmodSync, statSync, lstatSync, realpathSync, readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
+import { mkdirSync, chmodSync, statSync, lstatSync, realpathSync, readFileSync, writeFileSync, unlinkSync, existsSync, renameSync } from 'node:fs';
 import { readFile, stat, realpath } from 'node:fs/promises';
 import { dirname, resolve, extname, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Core } from '../../web/app/core/core.js';
+import { Core, proposalWhy } from '../../web/app/core/core.js';
 import { canonical } from '../../web/app/core/audit.js';
 import { ROLES, roleById } from '../../web/app/core/model.js';
 import { loadSyntheticHospital, setupUnfinished, currentHour, HOSPITAL_NAME } from '../../web/app/core/generator.js';
@@ -32,7 +32,7 @@ import { deviceLabelNamesPerson, personalDetailIn } from '../../web/app/core/pro
 import { SITE_META } from '../../web/app/core/site.js';
 import { SqliteAdapter, StoreInUseError } from './store.mjs';
 import { buildOpenApi } from './openapi.mjs';
-import { saveLocked, open as openLocked, passphraseProblem, recoverySheetText, NotLockedCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
+import { saveLocked, open as openLocked, openExport as openLockedExport, passphraseProblem, recoverySheetText, NotLockedCopyError, AppExportError, ServerCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 
 // What the console may say about the trail (issue #79): a self-check on a plain chain of check
 // codes catches accidental damage. It cannot show removed or rewritten entries, so say so, and
@@ -51,7 +51,56 @@ const auditLine = (check) => {
 const MARK_HEX = 20;
 const markOf = (entry) => `${entry.seq} ${entry.hash.slice(0, MARK_HEX).match(/.{4}/g).join('-')}`;
 const MARK_SHAPE = /^audit check (\d{1,9})[ ,:]+([0-9a-f]{4}(?:[ -]?[0-9a-f]{4}){4})$/i;
+// The trail head (issue #73): the newest entry's number and check code, kept in a small file
+// beside the data file (FILE.trail-head), outside the audit table, and moved on after every write
+// to the trail. When the server starts it compares the trail with it, so newest entries removed
+// or a trail emptied or rewritten while the server was off are announced at once, not only when
+// someone types audit check with a mark they kept. Anyone who can change the data file can change
+// this file too, so it catches a careless edit, not a careful one; the mark a person keeps off the
+// computer is still the check that counts.
+const HEAD_FORMAT = 'ospeli-trail-head-1';
+const headFileOf = (file) => `${resolve(file)}.trail-head`;
+function readHead(path) {
+  let text;
+  try { text = readFileSync(path, 'utf8'); } catch (err) { return err.code === 'ENOENT' ? null : { unreadable: true }; }
+  try {
+    const h = JSON.parse(text);
+    return h && h.format === HEAD_FORMAT && Number.isInteger(h.seq) && h.seq >= 0 && typeof h.hash === 'string' ? h : { unreadable: true };
+  } catch { return { unreadable: true }; }
+}
+function writeHead(path, newest, at) {
+  const tmp = `${path}.${process.pid}.tmp`;
+  const head = { format: HEAD_FORMAT, seq: newest ? newest.seq : 0, hash: newest ? newest.hash : '', at };
+  try { unlinkSync(tmp); } catch { /* none left over */ }
+  writeFileSync(tmp, `${JSON.stringify(head)}\n`, { flag: 'wx', mode: 0o600 });
+  try { chmodSync(tmp, 0o600); renameSync(tmp, path); } catch (err) { try { unlinkSync(tmp); } catch { /* nothing to remove */ } throw err; }
+}
+// What the trail looks like against the head Ospeli last left: null when they agree.
+function headProblem(head, log) {
+  if (head === null) return log.length ? { kind: 'missing' } : null;
+  if (head.unreadable) return { kind: 'unreadable' };
+  if (head.seq === 0) return null;
+  const mark = markOf(head);
+  if (log.length < head.seq) return { kind: 'shorter', had: head.seq, now: log.length, mark };
+  const entry = log[head.seq - 1];
+  if (!entry || entry.seq !== head.seq || entry.hash !== head.hash) return { kind: 'changed', at: head.seq, mark };
+  return null;
+}
+const headLine = (p) => (p.kind === 'shorter'
+  ? `Audit trail: ${p.now} ${p.now === 1 ? 'entry' : 'entries'}, but Ospeli last left ${p.had}. Entries were removed from the data file while Ospeli was off. Tell the person who looks after this server. Found when Ospeli started. The last mark Ospeli knew: ${p.mark}.`
+  : p.kind === 'changed'
+    ? `Audit trail: entry ${p.at} is not the one Ospeli last left. The trail was changed at or before entry ${p.at} while Ospeli was off. Tell the person who looks after this server. Found when Ospeli started. The last mark Ospeli knew: ${p.mark}.`
+    : `Audit trail: no record of the newest entry was found beside the data file (${p.kind === 'unreadable' ? 'the record there could not be read' : 'the first start with this version, a copied data file, or the record was removed'}), so Ospeli could not see whether entries were removed while it was off. It keeps one from now.`);
 const brokenLine = (check) => `Audit trail: BROKEN at entry ${check.at} (${check.reason}). Tell the person who looks after this server.`;
+
+// An agent's reads are rolled up per key and fixed interval of this many minutes (#81 point 2).
+// Local default, not a standard.
+export const READ_ROLLUP_MINUTES = 5;
+const PENDING_READS = 'agent-reads-pending';
+// A read that names a patient stays its own entry: a stay's id (enc-…), a patient code (pc-…), or
+// a patient's number to find. Any input field or value of that shape counts.
+const PATIENT_CODE = /^(?:enc|pc)-\d+$/i;
+const namesPatient = (input) => Object.entries(input || {}).some(([k, v]) => k === 'find' || /encounter/i.test(k) || [v].flat().some((x) => typeof x === 'string' && PATIENT_CODE.test(x)));
 
 export const SERVER_VERSION = '0.1.0';
 export const DEFAULT_PORT = 8787;
@@ -133,6 +182,25 @@ export async function startServer({
     if (err instanceof StoreInUseError) throw new StartError(`Ospeli is already running on this data file (${file}). Use the window it is running in, or close it first.`);
     throw err;
   }
+  // Compare the trail with the head Ospeli last left, before anything is written (issue #73);
+  // from here on every write to the trail moves the head on.
+  const headFile = headFileOf(file);
+  const trailHead = headProblem(readHead(headFile), await adapter.getAll('audit'));
+  let headWriteFailed = false;
+  const newestOf = (list, from = null) => list.reduce((a, b) => (a === null || b.seq >= a.seq ? b : a), from);
+  let newest = newestOf([...adapter.data.audit.values()]);
+  const saveHead = () => {
+    try { writeHead(headFile, newest, clock().toISOString()); headWriteFailed = false; } catch {
+      if (!headWriteFailed) notify(`The record of the audit trail's newest entry could not be saved beside the data file (${headFile}), so the next start cannot check for removed entries.`);
+      headWriteFailed = true;
+    }
+  };
+  saveHead();
+  adapter.onWrite = (stores, added) => {
+    if (!stores.includes('audit')) return;
+    newest = added ? newestOf(added, newest) : newestOf([...adapter.data.audit.values()]);
+    saveHead();
+  };
   // The data file holds the site's records and the hashes of keys and device tokens, so only the
   // account that runs Ospeli may read it; the same goes for every copy "backup" saves. A disk
   // that has no such setting keeps its own, and the start screen then says so.
@@ -140,6 +208,15 @@ export async function startServer({
   const openToOthers = (path) => { try { return process.platform !== 'win32' && (statSync(path).mode & 0o077) !== 0; } catch { return false; } };
   ownerOnly(file);
   const core = await Core.open({ adapter, clock });
+  // Reads counted but not yet written when Ospeli last stopped without closing (a crash, a power
+  // failure) are written now, once: a roll-up already in the trail with the very same detail (it was
+  // written, then the stop came before the counts were cleared) is not written again (#81 point 2).
+  const leftOver = (await core.getMeta(PENDING_READS, [])) || [];
+  for (const w of leftOver) {
+    const done = (await core.auditLog()).some((e) => e.action === 'agent.reads' && canonical(e.detail) === canonical(w.detail));
+    if (!done) await core.recordAs(w.who, 'agent.reads', null, w.detail);
+  }
+  if (leftOver.length) await adapter.put('meta', { id: PENDING_READS, value: [] });
   // Synthetic data only in this version: an empty (or half-loaded) store gets the made-up hospital.
   if ((await core.listEntities()).length === 0 || await setupUnfinished(core)) {
     if ((await core.listEntities()).length) await core.reset('system');
@@ -315,6 +392,58 @@ export async function startServer({
     await core.recordAs(actor, 'device.refused', null, rec?.suppressed ? { ...detail, repeats: { count: rec.suppressed, first: rec.first, last: rec.last } } : detail);
   }
 
+  // ---- an agent's reads, rolled up (ospeli/ospeli#81 point 2) ----
+  // One chained entry per read was about 170,000 entries a day for one agent at 120 calls a
+  // minute. Reads with one key in one fixed interval become one chained entry, "agent.reads":
+  // { key (the key's public id), from, to (first and last read), count, commands (count per
+  // command), unitsSeen }. A read that names a patient, a read that failed, and every proposal,
+  // refusal and dry run stay one entry each. The entry is written when the interval has closed
+  // (on the key's next read, or by the timer below) or when the server stops. Until then the
+  // counts sit in the data file beside the trail, not in it, so a crash loses none: the next
+  // start writes them. The entry is written after its reads, so a proposal made inside the
+  // interval can come before it in the trail; from and to say when the reads were.
+  const ROLLUP_MS = READ_ROLLUP_MINUTES * 60000;
+  const readWindows = new Map(); // key id -> { who, win, detail }, the interval still open
+  const writing = new Set(); // closed, being written
+  const savePending = () => adapter.put('meta', { id: PENDING_READS, value: [...readWindows.values(), ...writing] });
+  async function writeClosed(list) {
+    for (const w of list) {
+      await core.recordAs(w.who, 'agent.reads', null, w.detail);
+      writing.delete(w);
+    }
+    if (list.length) await savePending();
+  }
+  // Writes every interval that has closed; with all, the open ones too (the server is stopping).
+  async function flushReads({ all = false } = {}) {
+    const win = Math.floor(Date.parse(core.now()) / ROLLUP_MS);
+    const closed = [];
+    for (const [k, w] of readWindows) if (all || w.win !== win) { readWindows.delete(k); writing.add(w); closed.push(w); }
+    await writeClosed(closed);
+  }
+  const rollRead = (keyId) => async (who, detail, units) => {
+    if (namesPatient(detail.input)) return core.recordAs(who, 'agent.read', null, detail);
+    const now = core.now();
+    const win = Math.floor(Date.parse(now) / ROLLUP_MS);
+    // No await until the count is taken, so reads arriving together are all counted.
+    const closed = [];
+    const open = readWindows.get(keyId);
+    if (open && open.win !== win) { readWindows.delete(keyId); writing.add(open); closed.push(open); }
+    let w = readWindows.get(keyId);
+    if (!w) {
+      w = { who: { type: 'agent', agent: who.agent, role: who.role, via: 'api' }, win, detail: { key: keyId, from: now, to: now, count: 0, commands: {}, unitsSeen: [] } };
+      readWindows.set(keyId, w);
+    }
+    const d = w.detail;
+    d.to = now; d.count += 1;
+    d.commands[detail.command] = (d.commands[detail.command] || 0) + 1;
+    d.unitsSeen = [...new Set([...d.unitsSeen, ...units])].sort();
+    await savePending();
+    await writeClosed(closed);
+    return null;
+  };
+  const rollTimer = setInterval(() => { flushReads().catch((err) => process.stderr.write(`ospeli-server: ${err?.stack || err}\n`)); }, 30000);
+  rollTimer.unref();
+
   // ---- what a connected device is sent: the site's data, never a key, a token or their hashes ----
   const bootId = randomBytes(6).toString('hex');
   let resets = 0; let rev = 1;
@@ -444,9 +573,13 @@ export async function startServer({
     try { body = JSON.parse(await readBody(req) || '{}'); } catch (err) { return refuseInput(err instanceof CommandError ? err.message : 'The body is not valid JSON.'); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return refuseInput('The body must be a JSON object.');
     // Who is calling comes from the key. A body that tries to say otherwise is refused, not ignored.
-    const extra = Object.keys(body).filter((k) => k !== 'input' && k !== 'dryRun');
-    if (extra.length) return refuseInput('The body may hold only "input" and "dryRun". Who is calling comes from the key.');
+    // reason, source and reasonNotAName say why the agent asks and what made the proposal (#81);
+    // the core checks them (checkProposalWhy) like the input.
+    const BODY_KEYS = ['input', 'dryRun', 'reason', 'source', 'reasonNotAName'];
+    const extra = Object.keys(body).filter((k) => !BODY_KEYS.includes(k));
+    if (extra.length) return refuseInput('The body may hold only "input", "dryRun", "reason", "source" and "reasonNotAName". Who is calling comes from the key.');
     if ('dryRun' in body && typeof body.dryRun !== 'boolean') return refuseInput('"dryRun" must be true or false.');
+    if ('reasonNotAName' in body && typeof body.reasonNotAName !== 'boolean') return refuseInput('"reasonNotAName" must be true or false.');
     const input = body.input ?? {};
     const idem = req.headers['idempotency-key'];
     if (idem !== undefined && !IDEMPOTENCY_KEY.test(idem)) return refuseInput('Idempotency-Key must be 8 to 128 letters, digits, dots, dashes, underscores or colons.');
@@ -455,13 +588,17 @@ export async function startServer({
       const lean = result?.proposal?.request ? { ...result, proposal: (({ request, ...p }) => p)(result.proposal) } : result;
       return send(res, 200, { ok: true, command: cmd?.name || name, result: lean, ...extraBody, ...(cmd?.freeText ? { untrustedText: describeCommand(cmd.name).freeText } : {}) }, headers);
     };
-    const run = async (request) => answer(await runCommand(core, name, input, who, { dryRun: body.dryRun === true, request }));
+    const why = { reason: body.reason, source: body.source, reasonNotAName: body.reasonNotAName === true };
+    const auditRead = rollRead(auth.rec.id);
+    const run = async (request) => answer(await runCommand(core, name, input, who, { dryRun: body.dryRun === true, request, auditRead, ...why }));
     if (idem === undefined || body.dryRun === true || !cmd || cmd.kind === 'read') return run();
 
     // A retried write: the same key and body gets the proposal queued the first time. Only a
     // queued proposal is remembered (never a refusal), and only as two hashes on the proposal itself.
     const tag = sha(`${auth.rec.id}|${cmd.name}|${idem}`).slice(0, 32);
-    const bodyHash = sha(canonical(input));
+    // The reason and source are part of the body: the same key with another reason is another request.
+    // A body without them hashes as before (#81).
+    const bodyHash = sha(canonical(body.reason == null && body.source == null ? input : { input, reason: body.reason ?? null, source: body.source ?? null }));
     return oneAtATime(tag, async () => {
       const now = Date.parse(core.now());
       const earlier = (await core.proposals()).find((p) => p.request?.tag === tag && now - Date.parse(p.at) < IDEMPOTENCY_MS);
@@ -472,7 +609,7 @@ export async function startServer({
         return fail(res, 'idempotency-key-reused', err.message, 'Use a new Idempotency-Key for a new request. Nothing was queued.');
       }
       // The agent must still be allowed in: reading its own proposals runs every check and leaves a trace.
-      await runCommand(core, 'ospeli_proposals_list', { limit: 1 }, who);
+      await runCommand(core, 'ospeli_proposals_list', { limit: 1 }, who, { auditRead });
       const current = (await core.proposals()).find((p) => p.id === earlier.id);
       return answer({ status: 'proposed', proposal: current }, { replayed: true }, { 'Idempotent-Replay': 'true' });
     });
@@ -637,7 +774,7 @@ export async function startServer({
     }
     if (path === '/api/v1/whoami') {
       if (req.method !== 'GET') return fail(res, 'invalid-input', 'whoami takes GET.', 'Send a GET request.');
-      await core.recordAs(who, 'agent.read', null, { command: 'whoami' });
+      await rollRead(auth.rec.id)(who, { command: 'whoami' }, []);
       return send(res, 200, { ok: true, whoami: await whoami(auth.listed, auth.rec) });
     }
     if (req.method !== 'POST') return fail(res, 'invalid-input', 'Commands take POST.', `Send POST ${path} with a JSON body like { "input": { } }.`);
@@ -742,6 +879,7 @@ export async function startServer({
     '  backup FILE          save a copy of all data to FILE',
     '  locked backup FILE   save a copy that cannot be read without a passphrase you choose',
     '  open backup FILE NEW open a locked copy into a new data file NEW (asks for the passphrase)',
+    '  open export FILE NEW open a locked export from the app\'s Data page into a new file NEW, to Import',
     '  status               the address and whether bots are on',
     'To turn Ospeli off: press Ctrl and C together.',
   ].join('\n');
@@ -749,6 +887,7 @@ export async function startServer({
   // The trail is checked once when the server starts, not only when someone asks (issue #73).
   const startCheck = await core.auditCheck();
   if (!startCheck.ok) notify(`${brokenLine(startCheck)} Found when Ospeli started.`);
+  if (trailHead) notify(headLine(trailHead));
 
   // Does the trail still hold the entry a mark was taken from? The whole chain is checked first:
   // a mark that matches on a chain that does not hold together proves nothing.
@@ -787,6 +926,9 @@ export async function startServer({
       shareUrl ? `Address for other computers here: ${shareUrl}` : `Address: ${url} (this computer only)`,
       ...(shareUrl ? [secure ? 'The link uses https with the certificate you gave. Each phone or computer must already trust that certificate.' : 'Warning: keys and device links travel unencrypted on your network. Use this only on a network you trust.'] : []),
       ...(startCheck.ok ? [] : [`Warning: the audit trail did not pass its self-check when Ospeli started (entry ${startCheck.at}). Type: audit`]),
+      ...(!trailHead ? [] : trailHead.kind === 'shorter' || trailHead.kind === 'changed'
+        ? [`Warning: the audit trail is not the one Ospeli left when it last ran (${trailHead.kind === 'shorter' ? `${trailHead.had - trailHead.now} newest ${trailHead.had - trailHead.now === 1 ? 'entry' : 'entries'} removed` : `changed at or before entry ${trailHead.at}`}). Tell the person who looks after this server.`]
+        : ['Note: no record of the audit trail\'s newest entry was found beside the data file, so removed entries could not be checked at this start. Ospeli keeps one from now.']),
       ...(openToOthers(file) ? ['Warning: other accounts on this computer can read the data file. Keep this computer for the people who look after Ospeli.'] : []),
       access.allowed ? `Bots and scripts: ON for ${live} bot${live === 1 ? '' : 's'}. They read and suggest; a person here says yes or no.` : 'Bots and scripts: OFF. No bot or script can read or suggest yet.',
       `Data file: ${resolve(file)}`,
@@ -816,7 +958,7 @@ export async function startServer({
 
   let wizard = null; // the "setup agent" and "add device" questions, one line at a time
   // True while the next line typed is a passphrase, so the window can keep it out of its history.
-  const secretNext = () => !!wizard && ['lock-pass1', 'lock-pass2', 'open-pass'].includes(wizard.step);
+  const secretNext = () => !!wizard && ['lock-pass1', 'lock-pass2', 'open-pass', 'open-export-pass'].includes(wizard.step);
   // A locked copy: a plain copy is made beside the target for a moment (SQLite writes its own
   // file), sealed in memory, and removed. Then the sealed file is read back and opened, so a
   // copy that says "saved" is a copy that opens (issue #93, the recovery story).
@@ -881,6 +1023,7 @@ export async function startServer({
     } catch (err) {
       if (err instanceof WrongPassphraseError) return 'Wrong passphrase. The file itself is whole. Nothing was written. To try again, type the open backup line again.';
       if (err instanceof DamagedCopyError) return 'This file is damaged: it has changed since Ospeli wrote it, or part of it is missing. It cannot be opened with any passphrase. Nothing was written. Try another copy.';
+      if (err instanceof AppExportError) return `${from} is a locked export from the app, not a copy of this server's data. Nothing was written. To open it, type: open export ${from} NEWFILE`;
       if (err instanceof NotLockedCopyError) return `${from} is not a locked copy made by Ospeli. Nothing was written. (A copy made with backup FILE is not locked: start Ospeli with --data and its name.)`;
       return `${from} could not be read (${err.code || 'not readable'}). Nothing was written.`;
     }
@@ -891,6 +1034,31 @@ export async function startServer({
     }
     await core.recordAs(person(CONSOLE_ADMIN), 'data.backup-opened', null, null);
     return [`Opened. The data is in ${to}, which is NOT locked: anyone who gets that file can read it.`, 'The data Ospeli is running on now was not changed.', `To run Ospeli on the opened copy: stop Ospeli, then start it with: --data ${to}`].join('\n');
+  }
+  // The app's locked export, opened here (#93, 4 Dec): for a site whose browsers cannot open it
+  // (plain http, #92), or whose browser copy is gone. The export comes out unlocked into a NEW file
+  // for Import on the Data page; the data Ospeli runs on is not touched. Like open backup, the
+  // passphrase is used and forgotten, and nothing is written unless the seal holds.
+  async function openExportFile(from, to, passphrase) {
+    let plain;
+    try {
+      plain = await openLockedExport(readFileSync(from), passphrase);
+    } catch (err) {
+      if (err instanceof WrongPassphraseError) return 'Wrong passphrase. The file itself is whole. Nothing was written. To try again, type the open export line again.';
+      if (err instanceof DamagedCopyError) return 'This file is damaged: it has changed since it was saved, or part of it is missing. It cannot be opened with any passphrase. Nothing was written. Try another copy.';
+      if (err instanceof ServerCopyError) return `${from} is a locked copy made at this server window, not an export from the app. Nothing was written. To open it, type: open backup ${from} NEWFILE`;
+      if (err instanceof NotLockedCopyError) return `${from} is not a locked export from the app. Nothing was written. (A plain export needs no passphrase: on the Data page, use Import and choose it.)`;
+      return `${from} could not be read (${err.code || 'not readable'}). Nothing was written.`;
+    }
+    const bad = copyPlaceProblem(to);
+    if (bad) return bad.replace('Nothing was saved', 'Nothing was written');
+    try { writeFileSync(to, plain, { flag: 'wx', mode: 0o600 }); ownerOnly(to); } catch (err) {
+      return `The opened export could not be written to ${to} (${err.code === 'EEXIST' ? 'a file with that name is already there; give a new name' : err.code || 'the file could not be written'}). Nothing was written.`;
+    }
+    await core.recordAs(person(CONSOLE_ADMIN), 'data.export-opened', null, null);
+    return [`Opened. The export is in ${to}, which is NOT locked: anyone who gets that file can read it.`,
+      'The data Ospeli is running on now was not changed.',
+      `To bring it into the app: on the Data page, use Import and choose ${basename(to)}. Then delete ${basename(to)}.`].join('\n');
   }
   async function wizardStep(line) {
     const w = wizard; const text = line.trim();
@@ -910,6 +1078,7 @@ export async function startServer({
       return lockedBackup(w.to, w.pass);
     }
     if (w.step === 'open-pass') { wizard = null; return openBackup(w.from, w.to, text); }
+    if (w.step === 'open-export-pass') { wizard = null; return openExportFile(w.from, w.to, text); }
     if (w.step === 'device-label') {
       if (text && (!DEVICE_LABEL.test(text) || deviceLabelNamesPerson(text))) return 'Say where the device is or what it is for, not whose it is, for example front desk tablet (letters, digits, spaces, dots, dashes). Or press Enter to skip.';
       if (text && (await liveDevices()).some((d) => d.label.toLowerCase() === text.toLowerCase())) return `There is already a device called ${text}. Pick another label, or press Enter to skip.`;
@@ -1004,7 +1173,7 @@ export async function startServer({
       if (low === 'proposals') {
         const out = await asPerson('ospeli_proposals_list', { status: 'pending', limit: 20 });
         if (!out.total) return 'Nothing is waiting for a person.';
-        return [`${out.total} waiting for a person${out.truncated ? ' (first 20 shown)' : ''}:`, ...out.proposals.map((p) => `  ${propNumber(p.id)}  ${p.agent} (for ${roleById(p.role)?.name}) asks: ${commandByName(p.command)?.summary.split('. ')[0] || p.command}\n     ${JSON.stringify(p.input)} · ${ago(p.at)}${p.agentOnList ? '' : ' · this bot is no longer on the list'}`),
+        return [`${out.total} waiting for a person${out.truncated ? ' (first 20 shown)' : ''}:`, ...out.proposals.map((p) => `  ${propNumber(p.id)}  ${p.agent} (for ${roleById(p.role)?.name}) asks: ${commandByName(p.command)?.summary.split('. ')[0] || p.command}\n     ${JSON.stringify(p.input)} · ${ago(p.at)}${p.agentOnList ? '' : ' · this bot is no longer on the list'}\n     ${[proposalWhy(p).why, proposalWhy(p).from].filter(Boolean).join(' · ')}`),
           'Nothing changes until you say so. Type: accept NUMBER  or  decline NUMBER  or  decline all NAME'].join('\n');
       }
       // Issue #72: one line clears everything one bot has waiting (a confused bot can ask for a lot).
@@ -1055,6 +1224,15 @@ export async function startServer({
         wizard = { step: 'open-pass', from, to };
         return 'Type the passphrase for this copy. (Type cancel to stop.)';
       }
+      if ((m = /^open export (\S+) (\S+)$/i.exec(text))) {
+        const from = resolve(m[1]); const to = resolve(m[2]);
+        if (!existsSync(from)) return `There is no file ${from}. Nothing was written.`;
+        const bad = copyPlaceProblem(to);
+        if (bad) return bad.replace('Nothing was saved', 'Nothing was written');
+        wizard = { step: 'open-export-pass', from, to };
+        return 'Type the passphrase for this export. (Type cancel to stop.)';
+      }
+      if (/^open export\b/i.test(text)) return 'Type open export, the locked export from the app, and a new file name, for example: open export ospeli-export.locked opened-export.json (file names without spaces)';
       if (/^(locked backup|open backup)\b/i.test(text)) return 'Type locked backup and a file name, for example: locked backup ospeli-copy.locked\nTo open one: open backup ospeli-copy.locked opened.db (file names without spaces)';
       if ((m = /^backup (.+)$/i.exec(text))) {
         const to = resolve(m[1]);
@@ -1078,8 +1256,12 @@ export async function startServer({
   return {
     core, url, shareUrl, port: actualPort, file,
     banner, consoleLine, secretNext, addAgent, issueKey, openapi, deviceCode, appUrl,
+    flushReads,
     async close() {
+      clearInterval(rollTimer);
       await new Promise((r) => { server.close(r); server.closeAllConnections?.(); });
+      // Reads still counted in an open interval are written before the file is closed.
+      await flushReads({ all: true });
       await core.queue;
       await adapter.close();
     },
