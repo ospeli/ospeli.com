@@ -367,7 +367,9 @@ export async function render(el, ctx) {
       q(URGENCY_LABEL, 'rq-urg'), choices('urgency', Object.entries(URGENCIES), p.urgency, (v) => { p.urgency = v; draw(); }, 'rq-urg'),
       patients.length ? [q('Patient', 'rq-pt'), choices('patient', [['', 'No patient code'], ...patients.map((x) => [x.encounter, x.label, x.bed])], p.encounter === undefined ? '\u0000' : (p.encounter || ''), (v) => { p.encounter = v || null; draw(); }, 'rq-pt')] : null,
       h('button', { class: 'btn btn-big dx-save', type: 'submit', 'data-cmd': 'ospeli_diagnostics_request_record', 'data-test': 'request-save', disabled: !!need, 'aria-disabled': String(!!need) }, need ? `Pick ${need} first` : 'Save request'),
-      h('p', { class: 'meta' }, 'Picks only; nothing is typed. The log keeps your role, never your name.'));
+      h('p', { class: 'meta' }, 'Picks only; nothing is typed. The log keeps your role, never your name.'),
+      // Slice 1 holds one specimen per request; said once, where the request is made (#161).
+      h('p', { class: 'meta', 'data-test': 'one-specimen' }, 'One specimen per request for now. Several tubes on one request are planned.'));
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       if (need) return;

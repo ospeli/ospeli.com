@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, describeCommand } from '../../web/app/core/commands.js';
 
 const END = '2026-11-06T18:00:00.000Z';
@@ -20,7 +20,7 @@ test('an imported file cannot carry a sentence into the utilities log or the dis
   let t = Date.parse(END);
   const clock = () => new Date(t += 1000);
   const src = await Core.open({ adapter: new MemoryAdapter(), clock });
-  await loadSyntheticHospital(src, { end: END });
+  await loadHospital(src, { end: END });
   const data = JSON.parse(JSON.stringify(await src.exportData()));
   const add = (type, subject, actorRole, d) => data.events.push({ seq: data.events.length + 1, type, subject, actorRole, at: END, recordedAt: END, data: d });
   add('facilities.outage-started', 'out-90001', 'estates-tech', { utility: 'power', placeId: SENTENCE, cause: 'not-known' });

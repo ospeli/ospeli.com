@@ -13,12 +13,12 @@ import { fileURLToPath } from 'node:url';
 const child = `
 import { Core } from './web/app/core/core.js';
 import { MemoryAdapter } from './web/app/core/db.js';
-import { loadSyntheticHospital } from './web/app/core/generator.js';
+import { loadHospital } from './tests/unit/hospital-clock.mjs';
 import { runCommand } from './web/app/core/commands.js';
 const END = '2026-11-06T18:00:00.000Z';
 let t = Date.parse(END); const clock = () => new Date(t += 1000);
 const src = await Core.open({ adapter: new MemoryAdapter(), clock });
-await loadSyntheticHospital(src, { end: END });
+await loadHospital(src, { end: END });
 const file = JSON.parse(JSON.stringify(await src.exportData()));
 const planned = file.events.findLast((e) => e.type === 'session.planned' && e.data.slotMinutes != null);
 planned.data.slotMinutes = 0;

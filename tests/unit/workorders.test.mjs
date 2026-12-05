@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, commandByName, CommandError } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 import { computeKpi } from '../../web/app/core/kpi.js';
@@ -19,7 +19,7 @@ const schemaOk = (name, out) => assert.deepEqual(validate(commandByName(name).ou
 
 async function hospital() {
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: clockFrom(END) });
-  await loadSyntheticHospital(core, { end: END });
+  await loadHospital(core, { end: END });
   return core;
 }
 
@@ -197,7 +197,7 @@ test('issue #24: the open and repeat counts on the queue equal the KPI and the l
 test('issue #24: the synthetic hospital has no duplicate open work orders, and some genuine repeat faults', async () => {
   for (const end of [END, '2026-11-10T10:00:00.000Z', '2026-11-13T15:00:00.000Z', '2026-12-01T03:00:00.000Z']) {
     const core = await Core.open({ adapter: new MemoryAdapter(), clock: clockFrom(end) });
-    await loadSyntheticHospital(core, { end });
+    await loadHospital(core, { end });
     const all = [...deriveWorkOrders(await core.events(), core.now()).values()];
     const open = all.filter((w) => w.state !== 'completed');
     const keys = open.map((w) => `${w.assetId}|${w.title}`);

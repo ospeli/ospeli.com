@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand } from '../../web/app/core/commands.js';
 import { isId } from '../../web/app/core/kit.js';
 import { deriveChecks, deriveOutages, deriveWaste } from '../../web/app/modules/facilities/logic.js';
@@ -57,7 +57,7 @@ test('an id that is not on this site is answered as "no longer on this site", ne
   let t = Date.parse(END);
   const clock = () => new Date(t += 1000);
   const src = await Core.open({ adapter: new MemoryAdapter(), clock });
-  await loadSyntheticHospital(src, { end: END });
+  await loadHospital(src, { end: END });
   const data = JSON.parse(JSON.stringify(await src.exportData()));
   const add = (type, subject, actorRole, d) => data.events.push({ seq: data.events.length + 1, type, subject, actorRole, at: END, recordedAt: END, data: d });
   add('facilities.outage-started', 'out-90001', 'estates-tech', { utility: 'power', placeId: 'bld-pulled-down', cause: 'not-known' });

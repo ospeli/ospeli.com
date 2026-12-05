@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital, generateHospital } from '../../web/app/core/generator.js';
+import { generateHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, CommandError } from '../../web/app/core/commands.js';
 import { computeKpi } from '../../web/app/core/kpi.js';
 import { validate } from '../../web/app/core/schema.js';
@@ -42,7 +43,7 @@ async function run(core, name, input, role) {
 
 async function site() {
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: clockFrom(END) });
-  await loadSyntheticHospital(core, { end: END });
+  await loadHospital(core, { end: END });
   return core;
 }
 async function occupiedBed(core) {

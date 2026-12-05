@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, commandByName, CommandError } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 
@@ -16,7 +16,7 @@ const code = (c) => (err) => err instanceof CommandError && err.code === c;
 
 async function setup() {
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: clockFrom(END) });
-  await loadSyntheticHospital(core, { end: END });
+  await loadHospital(core, { end: END });
   // Switch agents on for a ward that has a free bed right now (the seeded data decides which).
   const all = await runCommand(core, 'ospeli_beds_board', {}, human('bed-manager'));
   const ward = all.wards.find((w) => w.counts.available >= 1).id;

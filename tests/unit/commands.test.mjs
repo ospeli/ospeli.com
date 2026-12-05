@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core, findIdentifierFields, findIdentifierValues } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, listCommands, describeCommand, commandByName, ACTION_COMMANDS, CommandError } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 import { deriveBoard, bedActions } from '../../web/app/core/beds.js';
@@ -15,7 +15,7 @@ const END = '2026-11-06T18:00:00.000Z';
 const clockFrom = (iso) => { let t = Date.parse(iso); return () => new Date(t += 1000); };
 async function hospital(adapter = new MemoryAdapter(), clock = clockFrom(END)) {
   const core = await Core.open({ adapter, clock });
-  await loadSyntheticHospital(core, { end: END });
+  await loadHospital(core, { end: END });
   return core;
 }
 const human = (role) => ({ type: 'human', role });

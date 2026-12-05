@@ -2,12 +2,12 @@
 // a pinned clock, and a parsed copy of its export file to tamper with.
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 export const END = '2026-11-06T18:00:00.000Z';
 export function pinnedClock() { let t = Date.parse(END); return () => new Date(t += 1000); }
 export async function loaded({ adapter = new MemoryAdapter(), clock = pinnedClock(), modules = false } = {}) {
   const core = await Core.open({ adapter, clock });
-  await loadSyntheticHospital(core, { end: END, modules });
+  await loadHospital(core, { end: END, modules });
   return core;
 }
 let cached = null;
