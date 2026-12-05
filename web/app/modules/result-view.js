@@ -275,7 +275,7 @@ export function tableCard(model, after = null) {
           r.kind === 'extra' ? h('span', { class: 'rt-only', 'data-test': 'only-on' }, `Not on the list · Only on walk ${r.walk}`) : null,
           nameLink(model, r)),
         r.cells.map((c, k) => h('td', { role: 'cell', class: colCls(k), 'data-status': c.status, ...(c.status === 'timed' ? { 'data-sec': `${c.waitSec},${c.workSec}`, ...(c.stoppedSec ? { 'data-stood': String(c.stoppedSec) } : {}) } : {}) },
-          c.status === 'not-on-walk' ? [h('span', { 'aria-hidden': 'true' }, '–'), h('span', { class: 'sr-only' }, 'not on this walk')] : cellOfRow(r, c),
+          c.status === 'not-on-walk' ? [h('span', { 'aria-hidden': 'true' }, '–'), h('span', { class: 'sr-only' }, 'not on this walk')] : keepTimes(rowCellWords(r, c)),
           c.times > 1 ? h('span', { class: 'rt-again', 'data-test': 'done-again' }, `Done ${c.times} times`) : null,
           c.reason ? h('span', { class: 'rt-reason', 'data-test': 'cell-reason' }, c.reason) : null,
           c.stopReason ? h('span', { class: 'rt-reason', 'data-test': 'cell-stop-reason' }, c.stopReason) : null)))))),
@@ -373,6 +373,13 @@ const localDate = (iso) => { const d = new Date(iso); const two = (n) => String(
 
 // A step after the visit, a moment and the tap that started the clock: result-data.js rowCellWords,
 // the same words in the table, Copy as text and on paper.
+// On screen a time is never split across lines ("1 min 30" / "s" on a phone, #329): each time is
+// kept whole in a no-wrap span, so a long cell breaks at its " · ". The words themselves are unchanged.
+const TIME = /\d+ (?:h|min|s)(?: \d+ (?:min|s))?/g;
+const keepTimes = (t) => { const out = []; let at = 0;
+  for (const m of t.matchAll(TIME)) { if (m.index > at) out.push(t.slice(at, m.index)); out.push(h('span', { class: 'nowrap' }, m[0])); at = m.index + m[0].length; }
+  if (at < t.length) out.push(t.slice(at));
+  return out; };
 const cellOfRow = rowCellWords;
 // The actions row: "Walk the next patient" first, then Print, Copy as text, Download CSV, and
 // Share where the browser has it. text(): the plain-text summary, made when it is asked for.

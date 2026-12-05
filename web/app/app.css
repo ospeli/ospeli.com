@@ -1158,6 +1158,7 @@ div.walk-rowbtn.is-own { cursor: default; }
 .rtable thead th:first-child { width: 34%; }
 .rtable.cols-1 thead th:first-child { width: 50%; }
 .rt-role { color: var(--ink-soft); }
+.rtable .nowrap { white-space: nowrap; }
 .rt-only { display: block; font-weight: 800; color: #5C3B00; }
 .rtable tr.is-extra > *, .rtable tr.is-again > * { background: var(--mango-tint); }
 .rt-again { display: block; font-weight: 800; color: #5C3B00; }
@@ -1180,7 +1181,7 @@ div.walk-rowbtn.is-own { cursor: default; }
 }
 @media screen and (max-width: 640px) {
   .rtable, .rtable tbody, .rtable thead, .rtable caption { display: block; }
-  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 4px 0; }
+  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 2px 0; }
   .rtable.cols-2 tr { --cols: 2; }
   .rtable.cols-3 tr { --cols: 3; }
   .rtable th, .rtable td { border-top: 0; padding: 1px 0; line-height: 1.35; }
