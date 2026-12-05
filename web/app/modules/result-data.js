@@ -65,7 +65,9 @@ export function recordFromSteps(list, walk) {
       ...(s.again ? { again: true } : {}), ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}),
       ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
       // "Note the time" during the wait before it (#219): a count only.
-      ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}) })),
+      ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
+      // What its hands-on time was for (#331): absent when nobody marked it.
+      ...(s.handsOn ? { handsOn: s.handsOn } : {}) })),
     notTimed: list.filter((s) => !timed.includes(s)).map((s) => s.id) };
 }
 
