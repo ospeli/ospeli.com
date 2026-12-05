@@ -136,6 +136,10 @@ const PRECACHE = [
   'modules/reporting/logic.js',
   'modules/reporting/view.js',
   'modules/reporting/style.css',
+  'core/durations.js',
+  'core/walk-pool.js',
+  'modules/first-open.js',
+  'modules/walk-pool-card.js',
 ];
 
 const APP_PAGE = new URL('./', self.location).pathname;
