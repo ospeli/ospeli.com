@@ -93,6 +93,15 @@ const headLine = (p) => (p.kind === 'shorter'
     : `Audit trail: no record of the newest entry was found beside the data file (${p.kind === 'unreadable' ? 'the record there could not be read' : 'the first start with this version, a copied data file, or the record was removed'}), so Ospeli could not see whether entries were removed while it was off. It keeps one from now.`);
 const brokenLine = (check) => `Audit trail: BROKEN at entry ${check.at} (${check.reason}). Tell the person who looks after this server.`;
 
+// An agent's reads are rolled up per key and fixed interval of this many minutes (#81 point 2).
+// Local default, not a standard.
+export const READ_ROLLUP_MINUTES = 5;
+const PENDING_READS = 'agent-reads-pending';
+// A read that names a patient stays its own entry: a stay's id (enc-…), a patient code (pc-…), or
+// a patient's number to find. Any input field or value of that shape counts.
+const PATIENT_CODE = /^(?:enc|pc)-\d+$/i;
+const namesPatient = (input) => Object.entries(input || {}).some(([k, v]) => k === 'find' || /encounter/i.test(k) || [v].flat().some((x) => typeof x === 'string' && PATIENT_CODE.test(x)));
+
 export const SERVER_VERSION = '0.1.0';
 export const DEFAULT_PORT = 8787;
 const MAX_BODY = 64 * 1024;
@@ -199,6 +208,15 @@ export async function startServer({
   const openToOthers = (path) => { try { return process.platform !== 'win32' && (statSync(path).mode & 0o077) !== 0; } catch { return false; } };
   ownerOnly(file);
   const core = await Core.open({ adapter, clock });
+  // Reads counted but not yet written when Ospeli last stopped without closing (a crash, a power
+  // failure) are written now, once: a roll-up already in the trail with the very same detail (it was
+  // written, then the stop came before the counts were cleared) is not written again (#81 point 2).
+  const leftOver = (await core.getMeta(PENDING_READS, [])) || [];
+  for (const w of leftOver) {
+    const done = (await core.auditLog()).some((e) => e.action === 'agent.reads' && canonical(e.detail) === canonical(w.detail));
+    if (!done) await core.recordAs(w.who, 'agent.reads', null, w.detail);
+  }
+  if (leftOver.length) await adapter.put('meta', { id: PENDING_READS, value: [] });
   // Synthetic data only in this version: an empty (or half-loaded) store gets the made-up hospital.
   if ((await core.listEntities()).length === 0 || await setupUnfinished(core)) {
     if ((await core.listEntities()).length) await core.reset('system');
@@ -374,6 +392,58 @@ export async function startServer({
     await core.recordAs(actor, 'device.refused', null, rec?.suppressed ? { ...detail, repeats: { count: rec.suppressed, first: rec.first, last: rec.last } } : detail);
   }
 
+  // ---- an agent's reads, rolled up (ospeli/ospeli#81 point 2) ----
+  // One chained entry per read was about 170,000 entries a day for one agent at 120 calls a
+  // minute. Reads with one key in one fixed interval become one chained entry, "agent.reads":
+  // { key (the key's public id), from, to (first and last read), count, commands (count per
+  // command), unitsSeen }. A read that names a patient, a read that failed, and every proposal,
+  // refusal and dry run stay one entry each. The entry is written when the interval has closed
+  // (on the key's next read, or by the timer below) or when the server stops. Until then the
+  // counts sit in the data file beside the trail, not in it, so a crash loses none: the next
+  // start writes them. The entry is written after its reads, so a proposal made inside the
+  // interval can come before it in the trail; from and to say when the reads were.
+  const ROLLUP_MS = READ_ROLLUP_MINUTES * 60000;
+  const readWindows = new Map(); // key id -> { who, win, detail }, the interval still open
+  const writing = new Set(); // closed, being written
+  const savePending = () => adapter.put('meta', { id: PENDING_READS, value: [...readWindows.values(), ...writing] });
+  async function writeClosed(list) {
+    for (const w of list) {
+      await core.recordAs(w.who, 'agent.reads', null, w.detail);
+      writing.delete(w);
+    }
+    if (list.length) await savePending();
+  }
+  // Writes every interval that has closed; with all, the open ones too (the server is stopping).
+  async function flushReads({ all = false } = {}) {
+    const win = Math.floor(Date.parse(core.now()) / ROLLUP_MS);
+    const closed = [];
+    for (const [k, w] of readWindows) if (all || w.win !== win) { readWindows.delete(k); writing.add(w); closed.push(w); }
+    await writeClosed(closed);
+  }
+  const rollRead = (keyId) => async (who, detail, units) => {
+    if (namesPatient(detail.input)) return core.recordAs(who, 'agent.read', null, detail);
+    const now = core.now();
+    const win = Math.floor(Date.parse(now) / ROLLUP_MS);
+    // No await until the count is taken, so reads arriving together are all counted.
+    const closed = [];
+    const open = readWindows.get(keyId);
+    if (open && open.win !== win) { readWindows.delete(keyId); writing.add(open); closed.push(open); }
+    let w = readWindows.get(keyId);
+    if (!w) {
+      w = { who: { type: 'agent', agent: who.agent, role: who.role, via: 'api' }, win, detail: { key: keyId, from: now, to: now, count: 0, commands: {}, unitsSeen: [] } };
+      readWindows.set(keyId, w);
+    }
+    const d = w.detail;
+    d.to = now; d.count += 1;
+    d.commands[detail.command] = (d.commands[detail.command] || 0) + 1;
+    d.unitsSeen = [...new Set([...d.unitsSeen, ...units])].sort();
+    await savePending();
+    await writeClosed(closed);
+    return null;
+  };
+  const rollTimer = setInterval(() => { flushReads().catch((err) => process.stderr.write(`ospeli-server: ${err?.stack || err}\n`)); }, 30000);
+  rollTimer.unref();
+
   // ---- what a connected device is sent: the site's data, never a key, a token or their hashes ----
   const bootId = randomBytes(6).toString('hex');
   let resets = 0; let rev = 1;
@@ -519,7 +589,8 @@ export async function startServer({
       return send(res, 200, { ok: true, command: cmd?.name || name, result: lean, ...extraBody, ...(cmd?.freeText ? { untrustedText: describeCommand(cmd.name).freeText } : {}) }, headers);
     };
     const why = { reason: body.reason, source: body.source, reasonNotAName: body.reasonNotAName === true };
-    const run = async (request) => answer(await runCommand(core, name, input, who, { dryRun: body.dryRun === true, request, ...why }));
+    const auditRead = rollRead(auth.rec.id);
+    const run = async (request) => answer(await runCommand(core, name, input, who, { dryRun: body.dryRun === true, request, auditRead, ...why }));
     if (idem === undefined || body.dryRun === true || !cmd || cmd.kind === 'read') return run();
 
     // A retried write: the same key and body gets the proposal queued the first time. Only a
@@ -538,7 +609,7 @@ export async function startServer({
         return fail(res, 'idempotency-key-reused', err.message, 'Use a new Idempotency-Key for a new request. Nothing was queued.');
       }
       // The agent must still be allowed in: reading its own proposals runs every check and leaves a trace.
-      await runCommand(core, 'ospeli_proposals_list', { limit: 1 }, who);
+      await runCommand(core, 'ospeli_proposals_list', { limit: 1 }, who, { auditRead });
       const current = (await core.proposals()).find((p) => p.id === earlier.id);
       return answer({ status: 'proposed', proposal: current }, { replayed: true }, { 'Idempotent-Replay': 'true' });
     });
@@ -703,7 +774,7 @@ export async function startServer({
     }
     if (path === '/api/v1/whoami') {
       if (req.method !== 'GET') return fail(res, 'invalid-input', 'whoami takes GET.', 'Send a GET request.');
-      await core.recordAs(who, 'agent.read', null, { command: 'whoami' });
+      await rollRead(auth.rec.id)(who, { command: 'whoami' }, []);
       return send(res, 200, { ok: true, whoami: await whoami(auth.listed, auth.rec) });
     }
     if (req.method !== 'POST') return fail(res, 'invalid-input', 'Commands take POST.', `Send POST ${path} with a JSON body like { "input": { } }.`);
@@ -1185,8 +1256,12 @@ export async function startServer({
   return {
     core, url, shareUrl, port: actualPort, file,
     banner, consoleLine, secretNext, addAgent, issueKey, openapi, deviceCode, appUrl,
+    flushReads,
     async close() {
+      clearInterval(rollTimer);
       await new Promise((r) => { server.close(r); server.closeAllConnections?.(); });
+      // Reads still counted in an open interval are written before the file is closed.
+      await flushReads({ all: true });
       await core.queue;
       await adapter.close();
     },

@@ -28,7 +28,7 @@ const READ_WORDS = {
   ospeli_kpi_list: 'the KPI definitions', ospeli_kpi_get: 'a KPI', ospeli_kpi_summary: 'every KPI tile', ospeli_agents_access: 'the agent access settings',
   ospeli_proposals_list: 'its own proposals', ospeli_assets_list: 'the asset list', ospeli_workorders_list: 'the work-order queue',
   ospeli_maps_list: 'the list of process maps', ospeli_maps_get: 'a process map', ospeli_maps_summary: 'the numbers for a process map',
-  ospeli_maps_suggest: 'the guide\'s suggestions for a process map',
+  ospeli_maps_suggest: 'the guide\'s suggestions for a process map', whoami: 'what its key may do',
 };
 const shortName = (n) => String(n).replace(/\s*\(.*\)$/, '');
 function commandWords(name) {
@@ -105,6 +105,13 @@ export function actionLabel(e, places = new Map()) {
   if (e.action === 'agent.read' && d.command) {
     const where = whereWords(d.command, d.input, places);
     return `Read ${commandWords(d.command)}${where ? `: ${where}` : ''}${d.outcome ? ` (failed: ${d.outcome})` : ''}`;
+  }
+  // An agent's reads in one interval, rolled up by the site server (ospeli/ospeli#81 point 2).
+  if (e.action === 'agent.reads' && Number.isInteger(d.count) && d.commands && typeof d.commands === 'object') {
+    const time = (at) => String(at || '').slice(11, 16);
+    const what = Object.entries(d.commands).map(([c, k]) => `${commandWords(c)} (${Number(k) || 0})`).join(', ');
+    const units = Array.isArray(d.unitsSeen) ? d.unitsSeen.map((id) => whereWords('', { wardId: id }, places)).join(', ') : '';
+    return `${d.count} ${d.count === 1 ? 'read' : 'reads'}, ${time(d.from)} to ${time(d.to)}: ${what}${units ? `. Units: ${units}` : ''}`;
   }
   if (e.action === 'agent.refused' && d.command) {
     const more = d.repeats?.count ? ` (and ${d.repeats.count} more like it just before)` : '';
