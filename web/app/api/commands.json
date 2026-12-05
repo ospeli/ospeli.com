@@ -18073,7 +18073,7 @@
           },
           "categories": {
             "type": "array",
-            "description": "Each category with the roles that may count, request, issue, receive, transfer, use, write off, hold, release, set levels and add items."
+            "description": "Each category with the roles that may count, request, issue, receive, transfer, use, write off, hold, release, set levels and add items, and stockOutCauses: the causes a stock-out of its items may give."
           },
           "stores": {
             "type": "array",
@@ -18081,7 +18081,7 @@
           },
           "picks": {
             "type": "object",
-            "description": "The reasons and sources to pick from: receiveSources, writeOffReasons, holdReasons, stockOutCauses, requestCancelReasons, issueUndoReasons."
+            "description": "The reasons and sources to pick from: receiveSources, writeOffReasons, holdReasons, stockOutCauses (with category: that category's own causes too), requestCancelReasons, issueUndoReasons."
           },
           "settings": {
             "type": "object",
@@ -19781,9 +19781,11 @@
               "Order not placed",
               "Used faster than expected",
               "Supplier out of stock",
+              "Laundry did not deliver",
+              "Held back for repair",
               "Other"
             ],
-            "description": "The cause, as far as is known: Not delivered, Order not placed, Used faster than expected, Supplier out of stock, Other."
+            "description": "The cause, as far as is known: Not delivered, Order not placed, Used faster than expected, Supplier out of stock, Other. Some categories add their own (ospeli_stock_items lists each category's stockOutCauses): linen: Laundry did not deliver, Held back for repair."
           }
         }
       },
