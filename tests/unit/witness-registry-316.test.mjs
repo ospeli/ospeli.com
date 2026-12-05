@@ -22,6 +22,7 @@ const PHYSICAL = /\b(fix(ed)?|repair(ed)?|clean(ed|s)? finished|finish(ed)?|deli
 // Taking one off this list means flagging it (witness) or saying why here.
 const NOT_PHYSICAL = {
   ospeli_actions_create: 'raises an action (a plan); "done" is its own people-only status',
+  ospeli_actions_link: 'links an action to another record ("the same fix" is the plan, not work done)',
   ospeli_actions_status: '"done" is refused to agents in its own check; in-progress and dropped are decisions',
   ospeli_actions_update: 'changes the wording or owner of an action, a plan',
   ospeli_beds_return_to_service: 'a decision to use the bed again; the repair is the work order, which is people only',
