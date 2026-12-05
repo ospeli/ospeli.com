@@ -23,6 +23,7 @@
   --line-strong: #CFC5B2;
   --wash: #E6F3EF;
   --mango-tint: #FDF0D9; /* mango at about 15% on white, for notices (issue #62) */
+  --coral-tint: #FBE3DE; /* coral at about 18% on white, for an over-the-limit pill with --danger text (5.3:1; #265) */
   --danger: #B3261E;
   --radius: 12px;
   --font: 'Nunito', 'Segoe UI', system-ui, sans-serif;
