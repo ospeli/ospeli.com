@@ -32,7 +32,7 @@ import { deviceLabelNamesPerson, personalDetailIn } from '../../web/app/core/pro
 import { SITE_META } from '../../web/app/core/site.js';
 import { SqliteAdapter, StoreInUseError } from './store.mjs';
 import { buildOpenApi } from './openapi.mjs';
-import { saveLocked, open as openLocked, passphraseProblem, recoverySheetText, NotLockedCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
+import { saveLocked, open as openLocked, openExport as openLockedExport, passphraseProblem, recoverySheetText, NotLockedCopyError, AppExportError, ServerCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 
 // What the console may say about the trail (issue #79): a self-check on a plain chain of check
 // codes catches accidental damage. It cannot show removed or rewritten entries, so say so, and
@@ -742,6 +742,7 @@ export async function startServer({
     '  backup FILE          save a copy of all data to FILE',
     '  locked backup FILE   save a copy that cannot be read without a passphrase you choose',
     '  open backup FILE NEW open a locked copy into a new data file NEW (asks for the passphrase)',
+    '  open export FILE NEW open a locked export from the app\'s Data page into a new file NEW, to Import',
     '  status               the address and whether bots are on',
     'To turn Ospeli off: press Ctrl and C together.',
   ].join('\n');
@@ -816,7 +817,7 @@ export async function startServer({
 
   let wizard = null; // the "setup agent" and "add device" questions, one line at a time
   // True while the next line typed is a passphrase, so the window can keep it out of its history.
-  const secretNext = () => !!wizard && ['lock-pass1', 'lock-pass2', 'open-pass'].includes(wizard.step);
+  const secretNext = () => !!wizard && ['lock-pass1', 'lock-pass2', 'open-pass', 'open-export-pass'].includes(wizard.step);
   // A locked copy: a plain copy is made beside the target for a moment (SQLite writes its own
   // file), sealed in memory, and removed. Then the sealed file is read back and opened, so a
   // copy that says "saved" is a copy that opens (issue #93, the recovery story).
@@ -881,6 +882,7 @@ export async function startServer({
     } catch (err) {
       if (err instanceof WrongPassphraseError) return 'Wrong passphrase. The file itself is whole. Nothing was written. To try again, type the open backup line again.';
       if (err instanceof DamagedCopyError) return 'This file is damaged: it has changed since Ospeli wrote it, or part of it is missing. It cannot be opened with any passphrase. Nothing was written. Try another copy.';
+      if (err instanceof AppExportError) return `${from} is a locked export from the app, not a copy of this server's data. Nothing was written. To open it, type: open export ${from} NEWFILE`;
       if (err instanceof NotLockedCopyError) return `${from} is not a locked copy made by Ospeli. Nothing was written. (A copy made with backup FILE is not locked: start Ospeli with --data and its name.)`;
       return `${from} could not be read (${err.code || 'not readable'}). Nothing was written.`;
     }
@@ -891,6 +893,31 @@ export async function startServer({
     }
     await core.recordAs(person(CONSOLE_ADMIN), 'data.backup-opened', null, null);
     return [`Opened. The data is in ${to}, which is NOT locked: anyone who gets that file can read it.`, 'The data Ospeli is running on now was not changed.', `To run Ospeli on the opened copy: stop Ospeli, then start it with: --data ${to}`].join('\n');
+  }
+  // The app's locked export, opened here (#93, 4 Dec): for a site whose browsers cannot open it
+  // (plain http, #92), or whose browser copy is gone. The export comes out unlocked into a NEW file
+  // for Import on the Data page; the data Ospeli runs on is not touched. Like open backup, the
+  // passphrase is used and forgotten, and nothing is written unless the seal holds.
+  async function openExportFile(from, to, passphrase) {
+    let plain;
+    try {
+      plain = await openLockedExport(readFileSync(from), passphrase);
+    } catch (err) {
+      if (err instanceof WrongPassphraseError) return 'Wrong passphrase. The file itself is whole. Nothing was written. To try again, type the open export line again.';
+      if (err instanceof DamagedCopyError) return 'This file is damaged: it has changed since it was saved, or part of it is missing. It cannot be opened with any passphrase. Nothing was written. Try another copy.';
+      if (err instanceof ServerCopyError) return `${from} is a locked copy made at this server window, not an export from the app. Nothing was written. To open it, type: open backup ${from} NEWFILE`;
+      if (err instanceof NotLockedCopyError) return `${from} is not a locked export from the app. Nothing was written. (A plain export needs no passphrase: on the Data page, use Import and choose it.)`;
+      return `${from} could not be read (${err.code || 'not readable'}). Nothing was written.`;
+    }
+    const bad = copyPlaceProblem(to);
+    if (bad) return bad.replace('Nothing was saved', 'Nothing was written');
+    try { writeFileSync(to, plain, { flag: 'wx', mode: 0o600 }); ownerOnly(to); } catch (err) {
+      return `The opened export could not be written to ${to} (${err.code === 'EEXIST' ? 'a file with that name is already there; give a new name' : err.code || 'the file could not be written'}). Nothing was written.`;
+    }
+    await core.recordAs(person(CONSOLE_ADMIN), 'data.export-opened', null, null);
+    return [`Opened. The export is in ${to}, which is NOT locked: anyone who gets that file can read it.`,
+      'The data Ospeli is running on now was not changed.',
+      `To bring it into the app: on the Data page, use Import and choose ${basename(to)}. Then delete ${basename(to)}.`].join('\n');
   }
   async function wizardStep(line) {
     const w = wizard; const text = line.trim();
@@ -910,6 +937,7 @@ export async function startServer({
       return lockedBackup(w.to, w.pass);
     }
     if (w.step === 'open-pass') { wizard = null; return openBackup(w.from, w.to, text); }
+    if (w.step === 'open-export-pass') { wizard = null; return openExportFile(w.from, w.to, text); }
     if (w.step === 'device-label') {
       if (text && (!DEVICE_LABEL.test(text) || deviceLabelNamesPerson(text))) return 'Say where the device is or what it is for, not whose it is, for example front desk tablet (letters, digits, spaces, dots, dashes). Or press Enter to skip.';
       if (text && (await liveDevices()).some((d) => d.label.toLowerCase() === text.toLowerCase())) return `There is already a device called ${text}. Pick another label, or press Enter to skip.`;
@@ -1055,6 +1083,15 @@ export async function startServer({
         wizard = { step: 'open-pass', from, to };
         return 'Type the passphrase for this copy. (Type cancel to stop.)';
       }
+      if ((m = /^open export (\S+) (\S+)$/i.exec(text))) {
+        const from = resolve(m[1]); const to = resolve(m[2]);
+        if (!existsSync(from)) return `There is no file ${from}. Nothing was written.`;
+        const bad = copyPlaceProblem(to);
+        if (bad) return bad.replace('Nothing was saved', 'Nothing was written');
+        wizard = { step: 'open-export-pass', from, to };
+        return 'Type the passphrase for this export. (Type cancel to stop.)';
+      }
+      if (/^open export\b/i.test(text)) return 'Type open export, the locked export from the app, and a new file name, for example: open export ospeli-export.locked opened-export.json (file names without spaces)';
       if (/^(locked backup|open backup)\b/i.test(text)) return 'Type locked backup and a file name, for example: locked backup ospeli-copy.locked\nTo open one: open backup ospeli-copy.locked opened.db (file names without spaces)';
       if ((m = /^backup (.+)$/i.exec(text))) {
         const to = resolve(m[1]);
