@@ -404,6 +404,10 @@ async function bootOnSite() {
   await link.countWaiting(); // changes kept on this device from before, still to send (#325)
   const core = await Core.open({ adapter: mirror });
   link.core = core;
+  // A change kept from before that the site turns down while the page opens: held until the status
+  // line is up, then said, so it never goes from the outbox unseen (#325).
+  const early = [];
+  const offEarly = link.onState((s) => { if (s.reason === 'not-sent') early.push(s); });
   if (link.connected) await link.pull();
   const ctx = { core, role: who.device.role, storage: 'site', routed: false, site: link, device: who.device, roleChosen: true };
   screensDoor(); // changes go to the server; a page script cannot make one on this copy as a person (#64)
@@ -461,7 +465,9 @@ async function bootOnSite() {
     if (reason === 'not-sent') toast(`A change made with no connection was not saved: ${message}`);
   };
   link.onState(showLink);
+  offEarly();
   showLink();
+  for (const s of early) showLink({ connected: link.connected, reason: 'not-sent', message: s.message });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
   // A connected device opens on its role's own screen: the job is one tap away, not a menu away.

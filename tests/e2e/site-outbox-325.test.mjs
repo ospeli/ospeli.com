@@ -79,3 +79,45 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await context.close();
   });
 }
+
+// A change kept on the phone that the site turns down when the phone reopens online (the job was
+// started meanwhile at the site): it leaves the outbox and the person is told, never silently.
+test('reopened with signal: a kept change the site turns down is said on screen, not dropped unseen', async (t) => {
+  site = await startServer({ file: join(dir, 'site-refused.db'), port: 0, end: '2026-11-08T12:00:00.000Z' });
+  t.after(() => site.close());
+  await runCommand(site.core, 'ospeli_workorders_report_fault', { assetId: 'asset-a1-sink-1', fault: 'Tap leaking', priority: 'urgent' }, { type: 'human', role: 'ward-nurse', via: 'console' });
+  const code = await codeFor('outbox refused', 3);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  let page = await context.newPage();
+  await page.goto(`${site.url}/app/`);
+  await page.waitForSelector('html[data-ready="connect"]');
+  await page.fill('[data-test="connect-code"]', code);
+  await page.locator('[data-test="connect-btn"]').tap();
+  await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((r) => setTimeout(r, 1500))));
+  await page.waitForSelector('[data-cmd="ospeli_workorders_start"]');
+  await context.setOffline(true);
+  await page.waitForFunction(() => document.documentElement.dataset.site === 'offline', null, { timeout: 15000 });
+  await page.locator('[data-cmd="ospeli_workorders_start"]').first().tap();
+  await page.waitForFunction(() => document.querySelector('[data-test="site-status"]').dataset.waiting === '1', null, { timeout: 15000 });
+  await page.close();
+  // Meanwhile every open job is started at the site, so the kept start is turned down when it arrives.
+  const open = (await runCommand(site.core, 'ospeli_workorders_list', { limit: 500 }, { type: 'human', role: 'ops-manager', via: 'console' })).workOrders.filter((w) => w.state !== 'started');
+  const started = await site.core.events({ type: 'workorder.started' });
+  for (const w of open) {
+    try { await runCommand(site.core, 'ospeli_workorders_start', { workOrderId: w.id }, { type: 'human', role: 'ops-manager', via: 'console' }); } catch { /* not open */ }
+  }
+  const before = (await site.core.events({ type: 'workorder.started' })).length;
+  assert.ok(before > started.length, 'jobs were started at the site');
+  await context.setOffline(false);
+  page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${site.url}/app/`);
+  await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  await page.waitForFunction(() => /A change made with no connection was not saved/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 15000 });
+  assert.equal(await page.locator('[data-test="site-status"]').getAttribute('data-waiting'), '0', 'out of the outbox');
+  assert.equal((await site.core.events({ type: 'workorder.started' })).length, before, 'not made');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
