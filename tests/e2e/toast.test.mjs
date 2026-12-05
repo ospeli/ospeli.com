@@ -3,12 +3,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, chooseDepartment } from './helpers.mjs';
-import { OFFLINE } from '../../web/app/core/site.js';
+import { OFFLINE, QUEUED } from '../../web/app/core/site.js';
 
 // The longest messages the app shows (the offline line is the longest; the rest are the longest
 // fixed messages). Each fits in two lines, so it never reaches far below the top bar (issue #37).
 const LONGEST = [
   `Not saved. ${OFFLINE}`,
+  `Not saved. ${QUEUED}`, // a change kept on the device (#325)
   'This device is not connected any more. Ask for a new code.',
   'Could not copy here. Use Print or Download CSV instead.',
   'Guide off. The queue, timers and records all work the same.',
