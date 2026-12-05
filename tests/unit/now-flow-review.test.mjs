@@ -68,7 +68,7 @@ test('fix 3: Emergency: every stage counted and timed from its own board: "Longe
   assert.equal(line.text, 'Longest wait now: 1 h 35 min for triage since arrival (1 patient)');
   assert.equal(line.leftOut, '');
   // A list cut short says how many were not read, so the headline never claims the whole department.
-  const cut = flowHeadline(dept, await flowCounts(runner({ ospeli_ed_board: { ...board.ospeli_ed_board, total: 503 } }), dept));
+  const cut = flowHeadline(dept, await flowCounts(runner({ ospeli_ed_board: { ...board.ospeli_ed_board, total: 503, truncated: true } }), dept));
   assert.match(cut.text, /^Longest timed wait: 1 h 35 min/);
   assert.equal(cut.leftOut, 'Not timed: 500 patients not read (the list was cut short).');
 });
