@@ -163,3 +163,34 @@ for (const { id, roles } of PAGES) {
     assert.deepEqual(bad, []);
   });
 }
+
+// 6. Planned parts sit only inside the page's closed "Coming later" box (navigation v2, Journey; the
+// 4 Dec audit; the same rule and wording test as design-navv2-d.test.mjs). Shown text only: text in
+// a closed box (a guide rule's "Why this rule", a measure's definition) is not on the screen. Run 7 of lane B found the
+// fleet page's "Servicing plan: planned, not built yet." as a loose note.
+test('planned parts sit only inside the closed "Coming later" box, for every role on the three pages', { timeout: 300000 }, async () => {
+  const bad = [];
+  const where = (id, role) => (id === 'transfers' && role === 'fleet-supervisor' ? 'transfers/fleet' : id);
+  for (const { id, roles } of PAGES) {
+    for (const role of roles) {
+      const { page, context } = await open(390, role);
+      await go(page, where(id, role));
+      for (const f of await page.evaluate(() => {
+        const out = [];
+        // Inside a closed <details> (other than its summary) is not shown, though Chrome still gives it boxes.
+        const folded = (n) => { for (let d = n.closest('details'); d; d = d.parentElement?.closest('details')) if (!d.open && !n.closest('summary')?.parentElement?.isSameNode(d)) return true; return false; };
+        const seen = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden' && !folded(n);
+        const walker = document.createTreeWalker(document.querySelector('#main'), NodeFilter.SHOW_TEXT);
+        for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+          const el = t.parentElement;
+          if (!/\bplanned\b[^.]*\bnot built\b|\bnot built yet\b|:\s*planned\b/i.test(t.textContent) || el.closest('.later-box') || !seen(el)) continue;
+          out.push(`"${t.textContent.trim().slice(0, 60)}" is outside Coming later`);
+        }
+        for (const b of document.querySelectorAll('#main .later-box')) if (b.open) out.push('a Coming later box is open on arrival');
+        return out;
+      })) bad.push(`${where(id, role)} as ${role}: ${f}`);
+      await context.close();
+    }
+  }
+  assert.deepEqual(bad, []);
+});

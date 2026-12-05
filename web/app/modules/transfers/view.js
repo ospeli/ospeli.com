@@ -478,6 +478,16 @@ function requestScreen(ctx) {
 }
 
 // ---------------------------------------------------------------- Fleet status
+// One closed "Coming later (n)" for this page's planned parts (styled by the shell: .later-box;
+// navigation v2 keeps planned parts out of the page itself). Each text is set as text, never as HTML.
+function laterBox(items) {
+  const list = items.filter(Boolean);
+  if (!list.length) return null;
+  return h('details', { class: 'card later-box', 'data-test': 'page-coming-later' },
+    h('summary', {}, `Coming later (${list.length})`),
+    h('ul', { class: 'later-list' }, list.map(({ text, attrs }) => h('li', attrs || {}, text))));
+}
+
 function fleetScreen(ctx) {
   const box = h('div', { class: 'trf-fleet' });
   const marks = new Map(); // item -> 'pass' | 'fail'
@@ -550,7 +560,7 @@ function fleetScreen(ctx) {
       d.vehicles.length ? h('section', { class: 'section', 'aria-labelledby': 'flt-h' }, h('h2', { id: 'flt-h' }, `Vehicles (${d.vehicles.length})`), h('ul', { class: 'trf-vcards', 'data-test': 'fleet' }, d.vehicles.map(vehicleCard))) : null,
       d.vehicles.length ? checkForm() : null,
       kpiSection(d, ['fleet-availability']),
-      h('p', { class: 'card meta notice', 'data-test': 'planned' }, 'Servicing plan: planned, not built yet.'));
+      laterBox([{ text: 'Servicing plan: planned, not built yet.', attrs: { 'data-test': 'planned' } }]));
   }
   return { el: box, load };
 }
