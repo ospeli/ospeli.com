@@ -25,8 +25,14 @@ const tileN = (page, stage) => page.evaluate((s) => document.querySelector(`#mai
 const tileAlso = (page, stage) => page.evaluate((s) => document.querySelector(`#main .flow-tile[data-stage="${s}"] [data-test="flow-also"]`)?.textContent ?? null, stage);
 
 async function openNow(page, dept) {
+  // On Now's address first, and that draw finished, before the department changes: a draw started by
+  // the change of address and still under way must not be taken for the new department's (#303).
+  const was = await page.evaluate(() => (location.hash === '#/home' ? null : Number(document.documentElement.dataset.drawn || 0)));
+  if (was !== null) {
+    await page.evaluate(() => { location.hash = '#/home'; });
+    await page.waitForFunction((n) => Number(document.documentElement.dataset.drawn || 0) > n && document.documentElement.dataset.route === '#/home', was);
+  }
   await chooseDepartment(page, dept);
-  await page.evaluate(() => { location.hash = '#/home'; });
   await page.waitForFunction(() => document.documentElement.dataset.route === '#/home');
   await page.waitForSelector('#main .flow-tile[data-stage] .flow-n');
 }
