@@ -17,6 +17,8 @@ const built = {
   'patient-experience': ['ospeli_experience_'],
   'facilities-utilities': ['ospeli_facilities_'],
   'patient-transport': ['ospeli_transfers_'],
+  // Built in a first slice, in review, since 5 Dec (A2, ospeli/ospeli#266): its page lists its own commands.
+  'emergency-department-flow': ['ospeli_ed_'],
 };
 
 let env;
@@ -53,7 +55,8 @@ for (const width of [360, 390, 1280]) {
 
   test(`preview area pages name no command at ${width}px (issue #45)`, async () => {
     // Critical care was the second example here until it was built (A8, merged 4 Dec 2026); a page that is still a preview takes its place.
-    for (const slug of ['emergency-department-flow', 'staffing-and-rostering', 'theatres-and-procedures']) {
+    // The emergency department was the first example until it was built (A2, merged 5 Dec 2026); incidents takes its place.
+    for (const slug of ['incidents-risk-actions', 'staffing-and-rostering', 'theatres-and-procedures']) {
       const r = await open(slug, width);
       assert.deepEqual(r.names, [], `${slug} names no command`);
       assert.match(r.text, /defined and tested when this area is built/);
