@@ -221,3 +221,7 @@
   .mod-feedback :is(.meta, .chip, .chip-btn, th, td, .btn-small, .eyebrow, small, summary, .fb-kpi-of, .fb-kpi-name, .fb-def p, .fb-facts dt, .fb-row,
     .proposal-item, .proposals .meta, label, select, .stat span, .fb-hint) { font-size: .9375rem; }
 }
+.mod-feedback .fb-contact { display: grid; gap: 10px; justify-items: start; }
+.mod-feedback .fb-more { display: grid; gap: 8px; }
+.mod-feedback .fb-more[open] { gap: 10px; }
+.mod-feedback .fb-more > summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; color: var(--sea-ink); cursor: pointer; }

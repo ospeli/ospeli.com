@@ -23197,6 +23197,31 @@
                 },
                 "actionsTotal": {
                   "type": "integer"
+                },
+                "agreedReplyDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A new reply date agreed with the person who complained (site local day), the latest standing; null when none. The reply due date and the measures stay against the first date."
+                },
+                "agreedReplyDueAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The end of agreedReplyDate, site local time."
+                },
+                "updatesGiven": {
+                  "type": "integer",
+                  "description": "How many updates to the person who complained are recorded (a date each; what was said is not kept)."
+                },
+                "lastUpdateOn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The day of the last update given to the person who complained (site local); null when none."
                 }
               }
             }
@@ -23248,6 +23273,13 @@
           "suggestions": {
             "type": "array",
             "description": "Guide rule reply-due-soon, for the caller's role. Empty when the guide is off.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "updatesDue": {
+            "type": "array",
+            "description": "Guide rule update-due, for the caller's role (the owner role, the Patient relations lead, the Quality lead): records marked as passed to clinical review with no update to the person who complained for 14 days (an example setting, not a standard), asking \"Is an update due?\". It never asks whether the review is finished. Empty when the guide is off.",
             "items": {
               "type": "object"
             }
@@ -23518,6 +23550,31 @@
               },
               "actionsTotal": {
                 "type": "integer"
+              },
+              "agreedReplyDate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A new reply date agreed with the person who complained (site local day), the latest standing; null when none. The reply due date and the measures stay against the first date."
+              },
+              "agreedReplyDueAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The end of agreedReplyDate, site local time."
+              },
+              "updatesGiven": {
+                "type": "integer",
+                "description": "How many updates to the person who complained are recorded (a date each; what was said is not kept)."
+              },
+              "lastUpdateOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The day of the last update given to the person who complained (site local); null when none."
               }
             }
           },
@@ -23643,6 +23700,34 @@
           },
           "guideOn": {
             "type": "boolean"
+          },
+          "contact": {
+            "type": "object",
+            "description": "What the caller's role may record now about the person who complained: agreeDate (ospeli_experience_reply_date_set), update (ospeli_experience_update_given), and undoDate / undoUpdate (their own latest entry, within undoMinutes). People only.",
+            "properties": {
+              "agreeDate": {
+                "type": "boolean"
+              },
+              "update": {
+                "type": "boolean"
+              },
+              "undoDate": {
+                "type": "boolean"
+              },
+              "undoUpdate": {
+                "type": "boolean"
+              },
+              "undoMinutes": {
+                "type": "integer"
+              }
+            }
+          },
+          "updateDue": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Guide rule update-due for this record: \"Is an update due?\" (a record marked as passed to clinical review with no update in the example interval). null when not, or when the guide is off."
           },
           "replyTemplate": {
             "type": [
@@ -23938,6 +24023,177 @@
       }
     },
     {
+      "name": "ospeli_experience_reply_date_set",
+      "summary": "Record a new reply date agreed with the person who complained: a date and nothing else. The first reply due date is kept: the record is still late against it, and the reply measures stay against it; beside \"Responses on time\" the screen says how many had a new date agreed and how many of those were met. For an open complaint or concern with no reply recorded yet; the date is after the first reply due date, today or later, and at most 180 days ahead. The owner role or the Patient relations lead or the Quality lead. undo: true takes back your own latest new date, within 10 minutes. People only: a person who was there records this; an agent's call is refused and nothing is queued.",
+      "kind": "write",
+      "roles": [
+        "patient-liaison",
+        "quality-lead",
+        "ward-nurse",
+        "ops-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "recordId"
+        ],
+        "properties": {
+          "recordId": {
+            "type": "string",
+            "pattern": "^fb-[0-9]{5}$",
+            "maxLength": 8,
+            "description": "A feedback record id such as fb-00012 (shown on screen as FB-00012). ospeli_experience_queue_list lists them."
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$",
+            "maxLength": 10,
+            "description": "The new reply date agreed with the person who complained, site local, for example 2026-12-14."
+          },
+          "undo": {
+            "type": "boolean",
+            "description": "true: take back your own latest new reply date, entered by mistake in the last 10 minutes. Send no date with it."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "recordId": {
+            "type": "string",
+            "pattern": "^fb-[0-9]{5}$",
+            "maxLength": 8,
+            "description": "A feedback record id such as fb-00012 (shown on screen as FB-00012). ospeli_experience_queue_list lists them."
+          },
+          "date": {
+            "type": "string"
+          },
+          "undone": {
+            "type": "string",
+            "description": "The day of the entry taken back."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "recordId": "fb-00001",
+          "date": "2026-12-20"
+        },
+        "needs": "An open complaint or concern with no reply recorded, and a date after its first reply due date. fb-00001 is an example id: ospeli_experience_queue_list with { \"view\": \"open\" } lists open records with their ids and reply due dates, and ospeli_experience_complaint_log logs one."
+      }
+    },
+    {
+      "name": "ospeli_experience_update_given",
+      "summary": "Record that an update was given to the person who complained: one tap, a date, nothing else (what was said is not kept). Leave out date for today; a date up to today for an update given earlier (the log keeps both the day it was given and when it was entered). For an open complaint or concern. With the guide on, a record marked as passed to clinical review with no update for 14 days (an example setting) is asked about: \"Is an update due?\". The owner role or the Patient relations lead or the Quality lead. undo: true takes back your own latest update entry, within 10 minutes. People only: a person who was there records this; an agent's call is refused and nothing is queued.",
+      "kind": "write",
+      "roles": [
+        "patient-liaison",
+        "quality-lead",
+        "ward-nurse",
+        "ops-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "recordId"
+        ],
+        "properties": {
+          "recordId": {
+            "type": "string",
+            "pattern": "^fb-[0-9]{5}$",
+            "maxLength": 8,
+            "description": "A feedback record id such as fb-00012 (shown on screen as FB-00012). ospeli_experience_queue_list lists them."
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$",
+            "maxLength": 10,
+            "description": "The day the update was given, site local, for example 2026-12-14. Leave out for today. Not in the future, not before the record was received."
+          },
+          "undo": {
+            "type": "boolean",
+            "description": "true: take back your own latest update given, entered by mistake in the last 10 minutes. Send no date with it."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "recordId": {
+            "type": "string",
+            "pattern": "^fb-[0-9]{5}$",
+            "maxLength": 8,
+            "description": "A feedback record id such as fb-00012 (shown on screen as FB-00012). ospeli_experience_queue_list lists them."
+          },
+          "date": {
+            "type": "string"
+          },
+          "undone": {
+            "type": "string",
+            "description": "The day of the entry taken back."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "recordId": "fb-00001"
+        },
+        "needs": "An open complaint or concern. fb-00001 is an example id: ospeli_experience_queue_list with { \"view\": \"open\" } lists open records with their ids, and ospeli_experience_complaint_log logs one."
+      }
+    },
+    {
       "name": "ospeli_experience_themes_get",
       "summary": "The themes board: counts of complaints, concerns, compliments and feedback cards by theme and by service for a month (or the last 30 days), with compliments beside complaints so the picture is balanced, how many complaints and concerns were marked for clinical review (a count, no detail), the five-face card ratings, and the four KPIs with their definitions and sources. Counts only: no \"higher than usual\" flag in this version. Also the pick lists (services, channels, themes) a form needs. No typed text is returned. Read-only.",
       "kind": "read",
@@ -24145,6 +24401,25 @@
                     "string",
                     "null"
                   ]
+                },
+                "newDate": {
+                  "type": "object",
+                  "description": "Responses on time only, and only when one was agreed (ospeli/ospeli#221 item 4): of the complaints counted, how many had a new reply date agreed with the person who complained (agreed), and how many of those were replied to by it (met). The headline stays against the first date.",
+                  "properties": {
+                    "agreed": {
+                      "type": "integer"
+                    },
+                    "met": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "newDateText": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The line beside the measure: \"n had a new date agreed; m of those were met\". null when none was."
                 }
               }
             }
@@ -24237,6 +24512,28 @@
                         "null"
                       ],
                       "description": "The line shown beside the headline; null when none was marked."
+                    },
+                    "newDate": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "Responses on time only: how many had a new reply date agreed with the person who complained, and how many of those were met. The headline stays against the first date. null on response time.",
+                      "properties": {
+                        "agreed": {
+                          "type": "integer"
+                        },
+                        "met": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "newDateLine": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "\"n had a new date agreed; m of those were met\"; null when none was."
                     }
                   }
                 }

@@ -15,6 +15,7 @@ import { roleLabel } from './logic.js';
 const C = {
   log: 'ospeli_experience_complaint_log', queue: 'ospeli_experience_queue_list', get: 'ospeli_experience_record_get',
   update: 'ospeli_experience_record_update', action: 'ospeli_experience_action_set', themes: 'ospeli_experience_themes_get', guide: 'ospeli_experience_guide_set',
+  date: 'ospeli_experience_reply_date_set', told: 'ospeli_experience_update_given',
 };
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const whoCan = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
@@ -22,6 +23,8 @@ const FIRST = { receptionist: 'quick', 'patient-liaison': 'queue', 'ward-nurse':
 const PARTS = [['quick', 'Quick feedback', C.log], ['queue', 'Complaints queue', C.queue], ['themes', 'Themes board', C.themes]];
 const ref = (id) => id.toUpperCase();
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+// A site local day ('2026-12-14') in words, without moving it across midnight.
+const dayOf = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // The card is a screen on a staff device, not a security boundary and not a separate sign-in: anyone
 // holding the device can get back to the staff screen. A patient's own-phone link needs the site
@@ -141,6 +144,7 @@ function kpiTile(k) {
     k.dayNote ? h('span', { class: 'fb-kpi-of', 'data-test': 'day-note' }, k.dayNote) : null,
     k.leftOutText ? h('span', { class: 'fb-kpi-of', 'data-test': 'left-out' }, k.leftOutText) : null,
     k.withoutClinicalText ? h('span', { class: 'fb-kpi-of', 'data-test': 'without-clinical' }, k.withoutClinicalText) : null,
+    k.newDateText ? h('span', { class: 'fb-kpi-of', 'data-test': 'new-date' }, `${k.newDateText}. Counted above against the first date.`) : null,
     h('details', { class: 'fb-def', 'data-keep': `def-${k.id}` }, h('summary', {}, 'How it is counted'),
       h('p', {}, k.definition), h('p', {}, h('b', {}, 'Leaves out: '), k.leavesOut), h('p', {}, h('b', {}, 'Source: '), k.source), h('p', {}, k.targetText)));
 }
@@ -522,6 +526,10 @@ async function queueScreen(box, ctx, { opt }) {
             h('a', { href: `#/feedback/record/${s.recordId}` }, s.title), h('span', {}, ` Owner: ${s.ownerText}. No reply recorded yet.`))))
             : h('p', { class: 'meta' }, role === 'patient-liaison' ? `No reply is due within ${opt.settings.remindDaysBefore} days.` : `No reply owned by ${mineWho} is due within ${opt.settings.remindDaysBefore} days. Reminders go to the owner role and the Patient relations lead.`),
           h('p', { class: 'meta' }, `Rule: ${t.guide.rules[0].words} ${t.guide.rules[0].basis}`),
+          // ospeli/ospeli#221 item 5: for a record with clinical review, is an update to the person due?
+          (q.updatesDue || []).length ? h('ul', { class: 'fb-sugg', 'data-test': 'updates-due' }, q.updatesDue.map((s) => h('li', { class: 'fb-sg', 'data-suggestion': s.id },
+            h('a', { href: `#/feedback/record/${s.recordId}` }, s.title), h('span', {}, ` ${s.line} Owner: ${s.ownerText}.`)))) : null,
+          (() => { const u = t.guide.rules.find((x) => x.id === 'update-due'); return u ? h('p', { class: 'meta' }, `Rule: ${u.words} ${u.basis}`) : null; })(),
         ]);
     setKids(kpis, h('h2', { id: 'fb-kpi-h' }, 'Response measures, last 30 days'), kpiRow(t.kpis, 'Calculated from the same event log. Tap "How it is counted" under a number. Nothing here is a score of a person.'));
   }
@@ -597,6 +605,32 @@ async function recordScreen(box, ctx, { opt, recordId }) {
     if (next.has('clinical-return')) controls.push(plain('clinical-return', 'Back from clinical review', `Record that ${ref(r.id)} is back from clinical review? No date changes: the reply was timed all along.`));
     if (next.has('share')) controls.push(plain('share', 'Mark as shared with the service'));
 
+    // ospeli/ospeli#221 items 4 and 5: the person who complained. A date each, nothing about what was said.
+    const c = d.contact || {};
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    const contact = [];
+    if (c.update) {
+      contact.push(h('div', { class: 'fb-step' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': C.told, 'data-test': 'update-given',
+        onclick: () => act(C.told, { recordId: r.id }, `${ref(r.id)} update given today`) }, 'Update given today')));
+      const when = h('input', { id: 'fb-told-on', type: 'date', max: today, 'data-test': 'fb-told-on' });
+      const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': C.told, 'data-test': 'update-given-on', disabled: true,
+        onclick: () => act(C.told, { recordId: r.id, date: when.value }, `${ref(r.id)} update given on ${when.value}`) }, 'Choose the day');
+      when.addEventListener('input', () => { btn.disabled = !when.value; btn.textContent = when.value ? 'Record update' : 'Choose the day'; });
+      contact.push(h('details', { class: 'fb-more', 'data-keep': 'told-on' }, h('summary', { class: 'btn btn-ghost' }, 'Update given on an earlier day'),
+        h('div', { class: 'fb-field' }, h('label', { for: 'fb-told-on' }, 'Day the update was given'), when), btn));
+    }
+    if (c.agreeDate) {
+      const when = h('input', { id: 'fb-new-date', type: 'date', min: today, 'data-test': 'fb-new-date' });
+      const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': C.date, 'data-test': 'agree-date', disabled: true,
+        onclick: () => act(C.date, { recordId: r.id, date: when.value }, `${ref(r.id)} new reply date ${when.value}`) }, 'Choose the date');
+      when.addEventListener('input', () => { btn.disabled = !when.value; btn.textContent = when.value ? 'Record new reply date' : 'Choose the date'; });
+      contact.push(h('details', { class: 'fb-more', 'data-keep': 'new-date' }, h('summary', { class: 'btn btn-ghost' }, 'New reply date agreed with the person who complained'),
+        h('p', { class: 'meta' }, 'The first reply due date is kept: the record stays late against it, and so do the measures. The new date is shown beside them.'),
+        h('div', { class: 'fb-field' }, h('label', { for: 'fb-new-date' }, 'New reply date'), when), btn));
+    }
+    if (c.undoDate) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.date, 'data-test': 'undo-date', onclick: () => act(C.date, { recordId: r.id, undo: true }, 'new reply date taken back') }, 'Undo new reply date'));
+    if (c.undoUpdate) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.told, 'data-test': 'undo-update', onclick: () => act(C.told, { recordId: r.id, undo: true }, 'update taken back') }, 'Undo update'));
+
     const due = d.due;
     const dueRow = (label, at, late, doneAt, waiting) => h('li', { class: late ? 'is-late' : '' }, h('b', {}, `${label} by ${day(at)}`), ' · ',
       doneAt ? (late ? 'done late' : 'done on time') : late ? (waiting ? 'late · with clinical review' : 'late') : waiting ? 'not yet · with clinical review' : 'not yet');
@@ -642,8 +676,15 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       timed ? h('section', { class: 'card', 'aria-labelledby': 'fb-act-h', 'data-test': 'actions' }, h('h3', { id: 'fb-act-h' }, 'Agreed actions'),
         actions.length ? h('ul', { class: 'fb-actions' }, actions) : h('p', { class: 'meta' }, 'No action agreed yet.'), agree) : null,
       timed ? h('section', { class: 'card', 'aria-labelledby': 'fb-due-h' }, h('h3', { id: 'fb-due-h' }, 'Due dates'),
-        h('ul', { class: 'fb-due', 'data-test': 'due' }, dueRow('Acknowledge', due.ackDueAt, due.ackLate, r.acknowledgedAt, false), dueRow('Reply', due.replyDueAt, due.replyLate, r.repliedAt, r.clinical)),
+        h('ul', { class: 'fb-due', 'data-test': 'due' }, dueRow('Acknowledge', due.ackDueAt, due.ackLate, r.acknowledgedAt, false), dueRow('Reply', due.replyDueAt, due.replyLate, r.repliedAt, r.clinical),
+          r.agreedReplyDate ? h('li', { 'data-test': 'agreed-date' }, h('b', {}, `New reply date agreed: ${dayOf(r.agreedReplyDate)}`), ' · ',
+            r.repliedAt ? (r.repliedAt <= r.agreedReplyDueAt ? 'met' : 'not met') : 'the first date above still counts') : null),
         h('p', { class: 'meta' }, due.note)) : null,
+      timed ? h('section', { class: 'card', 'aria-labelledby': 'fb-who-h', 'data-test': 'contact' }, h('h3', { id: 'fb-who-h' }, 'The person who complained'),
+        h('p', { 'data-test': 'last-update' }, r.lastUpdateOn ? `Last update given: ${dayOf(r.lastUpdateOn)} (${plural(r.updatesGiven, 'update')} in all).` : 'No update to them recorded yet.'),
+        d.updateDue ? h('p', { class: 'fb-sg', 'data-test': 'update-due' }, h('b', {}, 'Is an update due? '), d.updateDue.line, ' ', h('span', { class: 'meta' }, d.updateDue.why)) : null,
+        contact.length ? h('div', { class: 'fb-contact' }, contact) : null,
+        h('p', { class: 'meta' }, 'Ospeli records the date only, never what was said. People only: an agent cannot record these.')) : null,
       h('section', { class: 'card', 'aria-labelledby': 'fb-tl-h' }, h('h3', { id: 'fb-tl-h' }, 'Timeline'),
         h('ol', { class: 'fb-timeline', 'data-test': 'timeline' }, d.timeline.map((x) => h('li', { 'data-step': x.step },
           h('b', {}, x.stepName), h('span', {}, ` · ${fmtTime(x.at)} · ${x.roleName}${x.detail ? ` · ${x.detail}` : ''}`)))),
