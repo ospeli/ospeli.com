@@ -3583,7 +3583,7 @@
     },
     {
       "name": "ospeli_workorders_list",
-      "summary": "The work-order queue: open (or completed) work orders with priority, team, due time, overdue flag and repeat-fault count (failed again after a fix), overdue and most urgent first. For \"what is overdue on this ward\" pass overdue: true and locationId. Read-only.",
+      "summary": "The work-order queue: open (or completed) work orders with priority, team, due time, overdue flag and repeat-fault count (failed again after a fix), overdue and most urgent first. For \"what is overdue on this ward\" pass overdue: true and locationId; for one team's queue and counts pass team. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -3654,6 +3654,15 @@
             "pattern": "^[a-z0-9][a-z0-9-]*$",
             "maxLength": 64,
             "description": "One asset, for example asset-a1-sink-1."
+          },
+          "team": {
+            "type": "string",
+            "enum": [
+              "estates",
+              "biomed",
+              "contractor"
+            ],
+            "description": "Only the work orders for one team, and the counts for that team: estates (Facilities team), biomed (Medical equipment team), contractor (External contractor). Leave out for every team."
           },
           "format": {
             "type": "string",
