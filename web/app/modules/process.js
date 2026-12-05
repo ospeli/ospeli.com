@@ -16,8 +16,9 @@ import { renderWalk } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
+import { visitWordsBlock } from '../core/visit-words.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
-import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, oneWalkShare, oneWalkTotals } from './result-data.js';
+import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
 const SOURCE_TEXT = {
@@ -220,7 +221,9 @@ export async function render(el, ctx) {
     const night6Notes = () => [
       momentWords ? h('li', { 'data-test': 'read-moment' }, momentWords) : null,
       againAny ? h('li', { 'data-test': 'read-again' }, 'Done again: a step timed a second time on the same visit. Its hands-on time after the first time is part of the hands-on above. The walk does not say why; ask the people who did it.') : null,
-      namesAny ? h('li', { 'data-test': 'read-names' }, '“From the list”: the step the department\'s example list offered next, kept without the person walking choosing it. The role comes with the list step in the same way. Check those names and roles in Edit map.') : null];
+      namesAny ? h('li', { 'data-test': 'read-names' }, '“From the list”: the step the department\'s example list offered next, kept without the person walking choosing it. The role comes with the list step in the same way. On the step table such a name or role is underlined with dashes. Check those names and roles in Edit map.') : null,
+      // What one walk cannot show (#170 point 6): on every walked map, so also on paper (the box opens for print).
+      records ? h('li', { 'data-test': 'look-line' }, lookLine(records.length, m.walk?.department || null)) : null];
     // Moments (Builder, 29 Nov): one tap, no hands-on time. Said once in "How to read this" (crew night 15).
     const momentAny = !!(records && records.some((r) => r.steps.some((x) => x.moment))) || m.today.steps.some((x) => x.moment);
     const clockAny = !!(records && records.some((r) => r.steps[0]?.moment && !(r.steps[0].waitSec > 0)));
@@ -287,7 +290,8 @@ export async function render(el, ctx) {
     const anyPartly = (sp) => sp && (sp.partly || sp.maxAtLeast);
     const readThis = (items) => h('details', { class: 'read-this', 'data-test': 'read-this' },
       h('summary', {}, 'How to read this'),
-      h('ul', {}, items.filter(Boolean).map((x) => (typeof x === 'string' ? h('li', {}, x) : x))));
+      h('ul', {}, items.filter(Boolean).map((x) => (typeof x === 'string' ? h('li', {}, x) : x))),
+      visitWordsBlock(h));
     // Steps after the visit are timed, on their own clock: the note says so where the map has one (Domain lead, 28 Nov).
     const lastWords = (m.today?.steps || []).some((x) => x.afterVisit) ? 'Steps after the visit are timed apart and are not in the totals. Nothing after them is recorded.' : 'Time after the last step is not recorded.';
     const walkNoteText = rangeView

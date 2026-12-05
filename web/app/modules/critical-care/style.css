@@ -6,13 +6,13 @@
 .mod-critical-care .cc-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
 .mod-critical-care .cc-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
-.mod-critical-care .cc-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-critical-care .cc-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-critical-care .cc-decides { border-left: 4px solid var(--seafoam); padding-left: 10px; margin: 0 0 8px; font-weight: 700; }
 .mod-critical-care .cc-counts-line { font-weight: 800; margin: 0 0 10px; overflow-wrap: anywhere; }
 .mod-critical-care .section h2, .mod-critical-care .card h2 { font-size: 1.2rem; margin: 0 0 6px; }
 .mod-critical-care .btn, .mod-critical-care .chip-btn { min-height: 44px; }
 .mod-critical-care .chip-btn { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--navy); font-weight: 700; font-family: var(--font); cursor: pointer; }
-.mod-critical-care .chip-btn.picked { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-critical-care .chip-btn.picked { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-critical-care .cc-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .mod-critical-care .cc-label { font-weight: 800; margin: 8px 0 4px; }
 .mod-critical-care .cc-form { display: grid; gap: 6px; margin-top: 8px; }
@@ -22,14 +22,16 @@
 .mod-critical-care .cc-row-head, .mod-critical-care .cc-bed-head { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .mod-critical-care .cc-state { color: var(--ink-soft); font-weight: 700; }
 .mod-critical-care .cc-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.mod-critical-care .cc-staffed.cc-yes { background: var(--sea-ink); border-color: var(--sea-ink); color: #fff; }
+.mod-critical-care .cc-staffed.cc-yes { background: var(--sea-ink); border-color: var(--sea-ink); color: var(--surface); }
 .mod-critical-care .cc-staffed.cc-no { background: var(--mango-tint); border-color: var(--mango); color: var(--navy); }
 .mod-critical-care .cc-closed { background: var(--sand); }
 .mod-critical-care .cc-warn { border-left: 4px solid var(--mango); }
 .mod-critical-care .cc-warn-line { color: var(--navy); background: var(--mango-tint); font-weight: 800; padding: 2px 8px; border-radius: 6px; margin: 0 0 6px; display: inline-block; }
 .mod-critical-care .cc-ready-line { font-weight: 700; color: var(--sea-ink); margin: 0 0 6px; }
+.mod-critical-care .cc-offered { font-weight: 700; color: var(--sea-ink); margin: 0 0 6px; }
 .mod-critical-care .cc-over { border-left: 4px solid var(--coral); }
-.mod-critical-care .cc-over-pill { background: var(--coral); color: #fff; }
+/* Over the limit: dark red on a coral tint, not white on coral (3.7:1; #265). Shell colours only (design pass F). */
+.mod-critical-care .cc-over-pill { background: color-mix(in srgb, var(--coral) 18%, var(--surface)); color: var(--danger); font-size: .9375rem; }
 .mod-critical-care .cc-coral { color: var(--danger); font-weight: 800; }
 .mod-critical-care .cc-planned, .mod-critical-care .cc-offline { margin: 10px 0; }
 .mod-critical-care .cc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; }
@@ -51,3 +53,4 @@
   .mod-critical-care .cc-beds { grid-template-columns: 1fr; }
   .mod-critical-care .cc-acts .btn { flex: 1 1 auto; }
 }
+.mod-critical-care .cc-acts .cc-form { flex: 1 1 100%; }

@@ -3,10 +3,10 @@
 import { Core } from './core/core.js';
 import { openStorage } from './core/db.js';
 import { roleById } from './core/model.js';
-import { MODULES, moduleById, parseRoute } from './modules/registry.js';
-import { renderSoon } from './modules/soon.js';
+import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
+import { renderSoon, renderNotHere } from './modules/soon.js';
 import { loadSyntheticHospital, currentHour, setupUnfinished } from './core/generator.js';
-import { runCommand, listCommands, describeCommand, commandByName, CommandError } from './core/commands.js';
+import { runCommand, listCommands, describeCommand, commandByName, CommandError, claimPeopleDoor } from './core/commands.js';
 import { waitingDecisions, proposalWords } from './modules/proposals.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
@@ -147,6 +147,8 @@ function buildShell(ctx) {
   $('#dept-btn').addEventListener('click', () => openDepartments(ctx));
   // A tap on the dimmed page behind the sheet closes it, as Escape does.
   $('#dept-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+  // The same, said in words (#294): a tap outside the sheet closed it, and nothing told you.
+  $('#dept-sheet [data-test="dept-close"]').addEventListener('click', () => $('#dept-sheet').close());
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
     const now = new Date();
@@ -223,7 +225,10 @@ async function route(ctx) {
   document.title = `${mod.name} · Ospeli`;
   let pageCleanup = null;
   try {
-    if (mod.load) {
+    const gen = await Promise.resolve(ctx.core.getMeta?.('generator')).catch(() => null);
+    const notHere = gen?.example && NOT_AT_EXAMPLE[gen.example]?.[mod.id];
+    if (notHere) renderNotHere(page, mod, gen.hospital, notHere);
+    else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
       pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to) });
     } else {
@@ -289,6 +294,9 @@ async function showSynthetic(core) {
   // Never a hospital's name beside "No data loaded" (issue #62).
   const name = $('.hospital-name');
   if (name) name.hidden = empty;
+  // The example site's own name (Example General Hospital or Example Polyclinic).
+  const gen = await core.getMeta('generator', null);
+  if (name && gen?.hospital) name.textContent = gen.hospital;
   badge.title = synthetic ? 'This is a fictional hospital. Every name and number is generated.'
     : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
@@ -297,6 +305,17 @@ async function showSynthetic(core) {
 // only on a loopback address. Never on ospeli.com or a hospital's server name.
 function testHookAllowed() {
   return window.__OSPELI_TEST__ === true && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+}
+
+// The door for people (issue #64): the screens claim it and keep the key here, in module scope,
+// so a page script that imports the core modules cannot make a change recorded as a person.
+// End-to-end tests (local address, flag set before the app loads) leave it unclaimed, so they
+// can still set up data as a person from the page; tests/e2e/page-script-person-64 checks the
+// claimed door without the flag. This is not a security boundary (see core/commands.js).
+let peopleDoor;
+function screensDoor() {
+  if (peopleDoor === undefined) peopleDoor = testHookAllowed() ? null : claimPeopleDoor();
+  return peopleDoor ? { door: peopleDoor } : {};
 }
 
 // Opened from a site's own server (tools/ospeli-server marks the page): this device shows that
@@ -334,6 +353,7 @@ async function bootOnSite() {
   link.core = core;
   if (link.connected) await link.pull();
   const ctx = { core, role: who.device.role, storage: 'site', routed: false, site: link, device: who.device, roleChosen: true };
+  screensDoor(); // changes go to the server; a page script cannot make one on this copy as a person (#64)
   ctx.run = (name, input) => link.run(name, input, ctx.role);
   // The department is this device's own setting: kept on the device, never sent to the site.
   // It starts as the department the device's role works in, so nothing is asked here.
@@ -497,7 +517,8 @@ async function boot() {
     await core.record(ctx.role, 'department.changed', null, { from: from || null, to: id });
   };
   // People act through the same commands an agent would (backlog A2).
-  ctx.run = (name, input) => runCommand(core, name, input, { type: 'human', role: ctx.role });
+  const door = screensDoor();
+  ctx.run = (name, input) => runCommand(core, name, input, { type: 'human', role: ctx.role }, door);
   // Read-and-propose API for browser agents: they act as a named agent for a role, are
   // audited as agents, need agent access switched on, and can only propose changes.
   // The core itself stays in module scope (issue #16): a page script cannot reach the event

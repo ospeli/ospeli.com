@@ -15,6 +15,7 @@ import { roleLabel } from './logic.js';
 const C = {
   log: 'ospeli_experience_complaint_log', queue: 'ospeli_experience_queue_list', get: 'ospeli_experience_record_get',
   update: 'ospeli_experience_record_update', action: 'ospeli_experience_action_set', themes: 'ospeli_experience_themes_get', guide: 'ospeli_experience_guide_set',
+  date: 'ospeli_experience_reply_date_set', told: 'ospeli_experience_update_given',
 };
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const whoCan = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
@@ -22,6 +23,8 @@ const FIRST = { receptionist: 'quick', 'patient-liaison': 'queue', 'ward-nurse':
 const PARTS = [['quick', 'Quick feedback', C.log], ['queue', 'Complaints queue', C.queue], ['themes', 'Themes board', C.themes]];
 const ref = (id) => id.toUpperCase();
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+// A site local day ('2026-12-14') in words, without moving it across midnight.
+const dayOf = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // The card is a screen on a staff device, not a security boundary and not a separate sign-in: anyone
 // holding the device can get back to the staff screen. A patient's own-phone link needs the site
@@ -37,15 +40,16 @@ const svg = (tag, attrs = {}, ...kids) => {
   el.append(...kids);
   return el;
 };
-const FACE_FILL = ['', '#E0583E', '#EE9B00', '#F6F1E7', '#94D2BD', '#0A9396'];
+// Paint comes from the module's style sheet (the shell's colour variables): .fbf-bg-<n> is the face,
+// .fbf-ink the eyes and mouth.
 const MOUTH = ['', 'M15 35 Q24 25 33 35', 'M16 33 Q24 28.5 32 33', 'M16 32 H32', 'M16 29.5 Q24 36 32 29.5', 'M14 28 Q24 41 34 28 Z'];
 function faceSvg(n) {
-  const line = { fill: 'none', stroke: '#0B2F4E', 'stroke-width': 3.2, 'stroke-linecap': 'round' };
-  return svg('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true', focusable: 'false' },
-    svg('circle', { cx: 24, cy: 24, r: 22, fill: FACE_FILL[n], stroke: '#0B2F4E', 'stroke-width': n === 3 ? 2 : 0 }),
+  const line = { class: 'fbf-line', fill: 'none', 'stroke-width': 3.2, 'stroke-linecap': 'round' };
+  return svg('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true', focusable: 'false', class: 'fbf' },
+    svg('circle', { cx: 24, cy: 24, r: 22, class: `fbf-bg fbf-bg-${n}`, 'stroke-width': n === 3 ? 2 : 0 }),
     n === 1 ? svg('path', { d: 'M13 15 L20 17.5 M35 15 L28 17.5', ...line, 'stroke-width': 2.6 }) : '',
-    svg('circle', { cx: 17, cy: 21, r: 2.8, fill: '#0B2F4E' }), svg('circle', { cx: 31, cy: 21, r: 2.8, fill: '#0B2F4E' }),
-    svg('path', n === 5 ? { d: MOUTH[n], fill: '#0B2F4E', stroke: '#0B2F4E', 'stroke-width': 2, 'stroke-linejoin': 'round' } : { d: MOUTH[n], ...line }));
+    svg('circle', { cx: 17, cy: 21, r: 2.8, class: 'fbf-ink' }), svg('circle', { cx: 31, cy: 21, r: 2.8, class: 'fbf-ink' }),
+    svg('path', n === 5 ? { d: MOUTH[n], class: 'fbf-ink fbf-line', 'stroke-width': 2, 'stroke-linejoin': 'round' } : { d: MOUTH[n], ...line }));
 }
 
 export async function render(el, ctx) {
@@ -141,6 +145,7 @@ function kpiTile(k) {
     k.dayNote ? h('span', { class: 'fb-kpi-of', 'data-test': 'day-note' }, k.dayNote) : null,
     k.leftOutText ? h('span', { class: 'fb-kpi-of', 'data-test': 'left-out' }, k.leftOutText) : null,
     k.withoutClinicalText ? h('span', { class: 'fb-kpi-of', 'data-test': 'without-clinical' }, k.withoutClinicalText) : null,
+    k.newDateText ? h('span', { class: 'fb-kpi-of', 'data-test': 'new-date' }, `${k.newDateText}. Counted above against the first date.`) : null,
     h('details', { class: 'fb-def', 'data-keep': `def-${k.id}` }, h('summary', {}, 'How it is counted'),
       h('p', {}, k.definition), h('p', {}, h('b', {}, 'Leaves out: '), k.leavesOut), h('p', {}, h('b', {}, 'Source: '), k.source), h('p', {}, k.targetText)));
 }
@@ -339,8 +344,8 @@ function feedbackCard(ctx, opt, serviceOf) {
       : h('button', { class: 'linkish fbc-staff', type: 'button', 'data-test': 'card-exit', onclick: () => { s.leaving = true; s.holdNote = ''; draw(); } }, 'Staff: back to the staff screen');
     if (s.sent) {
       setKids(dlg, h('div', { class: 'fbc-in fbc-thanks', 'data-test': 'card-thanks' },
-        svg('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true', class: 'fbc-tick' }, svg('circle', { cx: 32, cy: 32, r: 30, fill: '#0A9396' }),
-          svg('path', { d: 'M19 33 L28 42 L46 23', fill: 'none', stroke: '#FFFFFF', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })),
+        svg('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true', class: 'fbc-tick' }, svg('circle', { cx: 32, cy: 32, r: 30, class: 'fbc-tick-bg' }),
+          svg('path', { d: 'M19 33 L28 42 L46 23', class: 'fbc-tick-mark', fill: 'none', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })),
         h('h2', { id: 'fbc-h', tabindex: '-1' }, 'Thank you'),
         h('p', {}, 'We have your card. Cards are read by the team.'),
         h('p', {}, 'If you would like a reply, please ask at the desk.'),
@@ -522,6 +527,10 @@ async function queueScreen(box, ctx, { opt }) {
             h('a', { href: `#/feedback/record/${s.recordId}` }, s.title), h('span', {}, ` Owner: ${s.ownerText}. No reply recorded yet.`))))
             : h('p', { class: 'meta' }, role === 'patient-liaison' ? `No reply is due within ${opt.settings.remindDaysBefore} days.` : `No reply owned by ${mineWho} is due within ${opt.settings.remindDaysBefore} days. Reminders go to the owner role and the Patient relations lead.`),
           h('p', { class: 'meta' }, `Rule: ${t.guide.rules[0].words} ${t.guide.rules[0].basis}`),
+          // ospeli/ospeli#221 item 5: for a record with clinical review, is an update to the person due?
+          (q.updatesDue || []).length ? h('ul', { class: 'fb-sugg', 'data-test': 'updates-due' }, q.updatesDue.map((s) => h('li', { class: 'fb-sg', 'data-suggestion': s.id },
+            h('a', { href: `#/feedback/record/${s.recordId}` }, s.title), h('span', {}, ` ${s.line} Owner: ${s.ownerText}.`)))) : null,
+          (() => { const u = t.guide.rules.find((x) => x.id === 'update-due'); return u ? h('p', { class: 'meta' }, `Rule: ${u.words} ${u.basis}`) : null; })(),
         ]);
     setKids(kpis, h('h2', { id: 'fb-kpi-h' }, 'Response measures, last 30 days'), kpiRow(t.kpis, 'Calculated from the same event log. Tap "How it is counted" under a number. Nothing here is a score of a person.'));
   }
@@ -597,6 +606,34 @@ async function recordScreen(box, ctx, { opt, recordId }) {
     if (next.has('clinical-return')) controls.push(plain('clinical-return', 'Back from clinical review', `Record that ${ref(r.id)} is back from clinical review? No date changes: the reply was timed all along.`));
     if (next.has('share')) controls.push(plain('share', 'Mark as shared with the service'));
 
+    // ospeli/ospeli#221 items 4 and 5: the person who complained. A date each, nothing about what was said.
+    const c = d.contact || {};
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    const contact = [];
+    if (c.update) {
+      contact.push(h('div', { class: 'fb-step' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': C.told, 'data-test': 'update-given',
+        onclick: () => act(C.told, { recordId: r.id }, `${ref(r.id)} update given today`) }, 'Update given today')));
+      const when = h('input', { id: 'fb-told-on', type: 'date', max: today, 'data-test': 'fb-told-on' });
+      const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': C.told, 'data-test': 'update-given-on', disabled: true,
+        onclick: () => act(C.told, { recordId: r.id, date: when.value }, `${ref(r.id)} update given on ${when.value}`) }, 'Choose the day');
+      const pickedDay = () => { btn.disabled = !when.value; btn.textContent = when.value ? 'Record update' : 'Choose the day'; };
+      for (const type of ['input', 'change']) when.addEventListener(type, pickedDay); // a redraw puts the day back with a change event
+      contact.push(h('details', { class: 'fb-more', 'data-keep': 'told-on' }, h('summary', { class: 'btn btn-ghost' }, 'Update given on an earlier day'),
+        h('div', { class: 'fb-field' }, h('label', { for: 'fb-told-on' }, 'Day the update was given'), when), btn));
+    }
+    if (c.agreeDate) {
+      const when = h('input', { id: 'fb-new-date', type: 'date', min: today, 'data-test': 'fb-new-date' });
+      const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': C.date, 'data-test': 'agree-date', disabled: true,
+        onclick: () => act(C.date, { recordId: r.id, date: when.value }, `${ref(r.id)} new reply date ${when.value}`) }, 'Choose the date');
+      const pickedDate = () => { btn.disabled = !when.value; btn.textContent = when.value ? 'Record new reply date' : 'Choose the date'; };
+      for (const type of ['input', 'change']) when.addEventListener(type, pickedDate); // a redraw puts the date back with a change event
+      contact.push(h('details', { class: 'fb-more', 'data-keep': 'new-date' }, h('summary', { class: 'btn btn-ghost' }, 'New reply date agreed with the person who complained'),
+        h('p', { class: 'meta' }, 'The first reply due date is kept: the record stays late against it, and so do the measures. The new date is shown beside them.'),
+        h('div', { class: 'fb-field' }, h('label', { for: 'fb-new-date' }, 'New reply date'), when), btn));
+    }
+    if (c.undoDate) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.date, 'data-test': 'undo-date', onclick: () => act(C.date, { recordId: r.id, undo: true }, 'new reply date taken back') }, 'Undo new reply date'));
+    if (c.undoUpdate) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.told, 'data-test': 'undo-update', onclick: () => act(C.told, { recordId: r.id, undo: true }, 'update taken back') }, 'Undo update'));
+
     const due = d.due;
     const dueRow = (label, at, late, doneAt, waiting) => h('li', { class: late ? 'is-late' : '' }, h('b', {}, `${label} by ${day(at)}`), ' · ',
       doneAt ? (late ? 'done late' : 'done on time') : late ? (waiting ? 'late · with clinical review' : 'late') : waiting ? 'not yet · with clinical review' : 'not yet');
@@ -642,8 +679,15 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       timed ? h('section', { class: 'card', 'aria-labelledby': 'fb-act-h', 'data-test': 'actions' }, h('h3', { id: 'fb-act-h' }, 'Agreed actions'),
         actions.length ? h('ul', { class: 'fb-actions' }, actions) : h('p', { class: 'meta' }, 'No action agreed yet.'), agree) : null,
       timed ? h('section', { class: 'card', 'aria-labelledby': 'fb-due-h' }, h('h3', { id: 'fb-due-h' }, 'Due dates'),
-        h('ul', { class: 'fb-due', 'data-test': 'due' }, dueRow('Acknowledge', due.ackDueAt, due.ackLate, r.acknowledgedAt, false), dueRow('Reply', due.replyDueAt, due.replyLate, r.repliedAt, r.clinical)),
+        h('ul', { class: 'fb-due', 'data-test': 'due' }, dueRow('Acknowledge', due.ackDueAt, due.ackLate, r.acknowledgedAt, false), dueRow('Reply', due.replyDueAt, due.replyLate, r.repliedAt, r.clinical),
+          r.agreedReplyDate ? h('li', { 'data-test': 'agreed-date' }, h('b', {}, `New reply date agreed: ${dayOf(r.agreedReplyDate)}`), ' · ',
+            r.repliedAt ? (r.repliedAt <= r.agreedReplyDueAt ? 'met' : 'not met') : 'the first date above still counts') : null),
         h('p', { class: 'meta' }, due.note)) : null,
+      timed ? h('section', { class: 'card', 'aria-labelledby': 'fb-who-h', 'data-test': 'contact' }, h('h3', { id: 'fb-who-h' }, 'The person who complained'),
+        h('p', { 'data-test': 'last-update' }, r.lastUpdateOn ? `Last update given: ${dayOf(r.lastUpdateOn)} (${plural(r.updatesGiven, 'update')} in all).` : 'No update to them recorded yet.'),
+        d.updateDue ? h('p', { class: 'fb-sg', 'data-test': 'update-due' }, h('b', {}, 'Is an update due? '), d.updateDue.line, ' ', h('span', { class: 'meta' }, d.updateDue.why)) : null,
+        contact.length ? h('div', { class: 'fb-contact' }, contact) : null,
+        h('p', { class: 'meta' }, 'Ospeli records the date only, never what was said. People only: an agent cannot record these.')) : null,
       h('section', { class: 'card', 'aria-labelledby': 'fb-tl-h' }, h('h3', { id: 'fb-tl-h' }, 'Timeline'),
         h('ol', { class: 'fb-timeline', 'data-test': 'timeline' }, d.timeline.map((x) => h('li', { 'data-step': x.step },
           h('b', {}, x.stepName), h('span', {}, ` · ${fmtTime(x.at)} · ${x.roleName}${x.detail ? ` · ${x.detail}` : ''}`)))),
@@ -684,14 +728,14 @@ async function themesScreen(box, ctx, { opt, base }) {
         h('ul', { class: 'fb-faces-bars', 'data-test': 'ratings' }, opt.faces.map((f, i) => h('li', {}, faceSvg(f.rating), h('span', { class: 'fb-fname' }, f.name),
           h('span', { class: 'fb-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.round((100 * t.ratings[i]) / maxR)}%` })), h('b', {}, t.ratings[i]))))),
       h('section', { class: 'section', 'aria-labelledby': 'fb-th-h' }, h('h2', { id: 'fb-th-h' }, 'By theme'),
-        themeRows.length || t.themeNotGiven.cards ? h('div', { class: 'table-wrap' }, h('table', { 'data-test': 'by-theme' },
+        themeRows.length || t.themeNotGiven.cards ? h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'fb-th-h' }, h('table', { 'data-test': 'by-theme' },
           h('thead', {}, h('tr', {}, ['Theme', 'Complaints', 'Concerns', 'Compliments', 'Cards (very poor or poor)', 'Actions agreed', 'Actions closed'].map((c) => h('th', { scope: 'col' }, c)))),
           h('tbody', {}, themeRows.map((r) => h('tr', { 'data-theme': r.theme }, h('th', { scope: 'row' }, r.themeName.replace(/ \(.*\)$/, '')), num(r.complaints), num(r.concerns), num(r.compliments),
             h('td', { class: 'fb-n' }, r.cards ? `${r.cards} (${r.cardsPoor})` : '·'), num(r.actionsAgreed), num(r.actionsClosed))),
           t.themeNotGiven.cards ? h('tr', {}, h('th', { scope: 'row' }, 'Card, no theme picked'), num(0), num(0), num(0), h('td', { class: 'fb-n' }, `${t.themeNotGiven.cards} (${t.themeNotGiven.cardsPoor})`), num(0), num(0)) : null)))
           : h('p', { class: 'fb-none' }, 'No feedback in this period.')),
       t.byService?.length ? h('section', { class: 'section', 'aria-labelledby': 'fb-sv-h' }, h('h2', { id: 'fb-sv-h' }, 'By service'),
-        h('div', { class: 'table-wrap' }, h('table', { 'data-test': 'by-service' },
+        h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'fb-sv-h' }, h('table', { 'data-test': 'by-service' },
           h('thead', {}, h('tr', {}, ['Service', 'Complaints', 'Concerns', 'Compliments', 'Cards', 'Good or very good'].map((c) => h('th', { scope: 'col' }, c)))),
           h('tbody', {}, t.byService.map((r) => h('tr', { 'data-service': r.serviceId }, h('th', { scope: 'row' }, r.serviceName), num(r.complaints), num(r.concerns), num(r.compliments), num(r.cards),
             h('td', { class: 'fb-n' }, r.cards ? `${r.cardsGood} of ${r.cards}` : '·'))))))) : null,

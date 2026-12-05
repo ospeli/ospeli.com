@@ -1,6 +1,17 @@
 // Placeholder page for a module that is planned but not built yet.
 import { h } from './ui.js';
 
+// A page with nothing to show on this example site (registry.js NOT_AT_EXAMPLE).
+export function renderNotHere(el, mod, siteName, why) {
+  el.append(
+    h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, siteName), h('h1', {}, mod.name))),
+    h('div', { class: 'card notice', 'data-test': 'not-at-site' },
+      h('p', {}, `${siteName} does not use this page. ${why}`),
+      h('p', { class: 'meta' }, 'To see it with data, load Example General Hospital on the ', h('a', { href: '#/data' }, 'Data and audit'), ' page.')),
+    h('p', { class: 'section' }, h('a', { class: 'btn btn-ghost', href: '#/journey', 'data-test': 'soon-back' }, 'Back to Journey')),
+  );
+}
+
 export function renderSoon(el, mod) {
   el.append(
     h('div', { class: 'page-head' },

@@ -11,12 +11,13 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
-import { MODULE_EVIDENCE } from './logic.js';
+import { MODULE_EVIDENCE, STEP_UNDO_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
 const HOLD_MS = 2e3; // a redraw waits at most this long for a press on the step button to lift
 const LOCK_MS = 3e3; // the next step's button cannot be tapped this long after a step (a second tap is not the next step)
+const UNDO_MS = STEP_UNDO_MINUTES * 60e3; // "Undo" stays under the step this phone tapped for as long as the command allows (#216)
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'];
 const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? `${Math.round(k.value)}%` : `${Math.round(k.value)} min`);
 const STEP_CLASS = { 'arrived-pickup': 's-pickup', departed: 's-depart', 'arrived-destination': 's-arrive', 'handed-over': 's-hand' };
@@ -99,6 +100,8 @@ function jobsScreen(ctx) {
   let timer = null;
   let pressedAt = 0; // when a finger or pointer went down on the step button (0: none)
   let heldDraw = false; // a redraw waits for it to lift, at most HOLD_MS
+  let lastDone = null; // the step this phone tapped last, for its Undo: { transferId, step, label, at }
+  let undoneNote = null; // the step this phone undid last, said once: { transferId, label }
   const load = async () => {
     // With a vehicle picked, one small read (its jobs); the whole board only to pick a vehicle.
     let mine = store.get();
@@ -116,6 +119,12 @@ function jobsScreen(ctx) {
     onDone: () => store.set({ vehicleId: v.id, shiftStart: data.b.shift.start }),
     onError: (err) => { if (err.detail?.alreadyCrewed) { store.set({ vehicleId: v.id, shiftStart: data.b.shift.start }); ctx.toast(`${v.name} is already crewed this shift. This phone now shows its jobs.`); return true; } return false; },
   });
+  // ospeli/ospeli#216: a step tapped by mistake is taken back with a command of its own (people only);
+  // the step stays in the log. The step button is paused again, as after a step.
+  const mayUndo = can(ctx.role, 'ospeli_transfers_step_undo');
+  const undo = (d) => act('ospeli_transfers_step_undo', { transferId: d.transferId, step: d.step }, `Undone: ${d.label}, ${d.transferId}`, {
+    onDone: () => { lastDone = null; undoneNote = { transferId: d.transferId, label: d.label }; lastStepAt = Date.now(); },
+    onError: (err) => { if (err.code === 'conflict') { lastDone = null; ctx.toast(`Not undone. ${err.message}`); return true; } return false; } });
   const release = (v) => act('ospeli_transfers_vehicle_crew', { vehicleId: v.id, crewed: false }, `${v.name} released`, {
     onDone: () => store.set(null), onError: (err) => { if (err.code === 'conflict') { store.set(null); return true; } return false; } });
 
@@ -149,6 +158,15 @@ function jobsScreen(ctx) {
     const [next, ...after] = jobs.jobs;
     const since = Date.now() - lastStepAt;
     const locked = since < LOCK_MS;
+    const done = mayUndo && lastDone && Date.now() - lastDone.at < UNDO_MS ? lastDone : null;
+    // Under the step button, never over it: a second tap to check lands on the paused button, not on Undo.
+    const doneLine = done ? h('div', { class: 'trf-done', role: 'status', 'data-test': 'step-done', 'data-transfer': done.transferId, 'data-step': done.step },
+      h('p', {}, `${done.label}: ${done.transferId}. Saved.`),
+      h('button', { class: 'btn btn-ghost trf-undo', type: 'button', 'data-cmd': 'ospeli_transfers_step_undo', 'data-test': 'step-undo', 'data-step': done.step,
+        'aria-label': `Undo ${done.label} for ${done.transferId}`, onclick: (e) => { e.currentTarget.disabled = true; undo(done); } }, 'Undo'))
+      : undoneNote ? h('p', { class: 'trf-done', role: 'status', 'data-test': 'step-done', 'data-transfer': undoneNote.transferId },
+        `Undone: ${undoneNote.label} for ${undoneNote.transferId}. Tap it again when it happens.`) : null;
+    const lineFor = (id) => ((done || undoneNote)?.transferId === id ? doneLine : null);
     const bar = h('div', { class: 'trf-vbar', 'data-test': 'my-vehicle', 'data-vehicle': v.id },
       h('p', {}, h('b', {}, v.name), ` · ${b.shift.name.toLowerCase()} until ${b.shift.endText.replace(/^today /, '')}`),
       detailsBox('End of shift', 'release', 'release', h('p', { class: 'meta' }, `Release ${v.name} when your shift ends, so the board shows it has no crew.`),
@@ -171,9 +189,11 @@ function jobsScreen(ctx) {
             h('span', {}, x.label), h('span', { class: 'trf-steptime' }, x.at ? x.clock.replace(/^today /, '') : x.id === s?.id ? 'next' : '')))),
           s ? h('button', { class: `btn btn-big trf-main ${STEP_CLASS[s.id]}`, type: 'button', 'data-test': 'main-action', 'data-cmd': 'ospeli_transfers_step', 'data-step': s.id, 'data-transfer': next.id,
             disabled: locked, 'aria-disabled': String(locked), onpointerdown: () => { pressedAt = Date.now(); },
-            onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_transfers_step', { transferId: next.id, step: s.id, expectedState: next.state }, `${s.label}: ${next.id}`, { onDone: () => { lastStepAt = Date.now(); } }); } },
+            onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_transfers_step', { transferId: next.id, step: s.id, expectedState: next.state }, `${s.label}: ${next.id}`, {
+              onDone: () => { lastStepAt = Date.now(); lastDone = { transferId: next.id, step: s.id, label: s.label, at: Date.now() }; undoneNote = null; } }); } },
           stepText(s, since)) : null,
         ],
+        lineFor(next.id),
         h('p', { class: 'trf-pos' }, `${ORDINAL[0]} of ${jobs.total} ${jobs.total === 1 ? 'job' : 'jobs'} for ${v.name}.`));
       if (locked) timer = setTimeout(draw, 1000);
     } else {
@@ -182,7 +202,10 @@ function jobsScreen(ctx) {
         h('p', { class: 'trf-empty', 'data-test': 'jobs-empty' }, `No job for ${v.name} right now.`),
         h('p', { class: 'meta' }, `New jobs show here by themselves when the coordinator gives one to ${v.name}.${jobs.handedOverThisShift ? ` Handed over this shift: ${jobs.handedOverThisShift}.` : ''}`));
     }
-    setKids(box, bar, warn, card,
+    if (!locked && done) timer = setTimeout(draw, UNDO_MS - (Date.now() - done.at) + 50); // the Undo goes when its time is up
+    // A step on a job no longer first (handed over, so off the list): its line stands above the next card.
+    const elsewhere = (done || undoneNote) && (done || undoneNote).transferId !== next?.id ? doneLine : null;
+    setKids(box, bar, warn, elsewhere, card,
       after.length ? h('section', { class: 'trf-list', 'aria-labelledby': 'trf-after-h' }, h('h2', { id: 'trf-after-h' }, `Next in line (${after.length})`),
         h('ul', {}, after.map((t) => h('li', { class: 'trf-row', 'data-transfer': t.id }, h('div', { class: 'trf-row-text' }, facts(t)))))) : null);
   }
@@ -315,7 +338,7 @@ function guideCard(ctx, g, act, { only = null } = {}) {
           return h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': a.command, 'data-test': 'follow', onclick: () => act(a.command, a.input, a.label) }, a.label);
         })) : null,
         h('details', { class: 'trf-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis)))))
-        : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+        : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
     ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. Booking, the board, the jobs and the measures work the same.'),
     mayToggle ? null : h('p', { class: 'meta' }, `${roleNames('ospeli_transfers_guide_set')} can switch the guide on or off.`));
   draw();
@@ -335,10 +358,11 @@ function kpiSection(d, ids = null) {
     ids ? null : h('p', { class: 'meta', 'data-test': 'trf-evidence' }, MODULE_EVIDENCE),
     h('div', { class: 'trf-kpis' }, list.map((k) => h('div', { class: 'card trf-kpi', 'data-kpi': k.id, 'data-n': k.n },
       h('p', { class: 'trf-kpi-name' }, k.name),
-      k.figures ? h('div', { class: 'trf-figures', 'data-test': 'on-time-figures' }, k.figures.map((f) => h('div', { class: 'trf-figure', 'data-figure': f.id },
+      k.figures ? [h('div', { class: 'trf-figures', 'data-test': 'on-time-figures' }, k.figures.map((f) => h('div', { class: 'trf-figure', 'data-figure': f.id },
         h('p', { class: 'trf-figure-name' }, f.name), h('p', { class: 'trf-kpi-value' }, fmtKpi({ ...f, unit: k.unit })),
         h('p', { class: 'meta' }, `${f.numerator ?? 0} of ${f.denominator ?? 0} on time; ${f.leftOut} with a requester's reason, ${f.id === 'all-due' ? 'counted here' : 'left out'}`),
-        f.transportOnTime ? h('p', { class: 'meta', 'data-test': 'transport-on-time' }, `${f.transportOnTime} delayed for a transport reason, arrived on time`) : null)))
+        f.transportOnTime ? h('p', { class: 'meta', 'data-test': 'transport-on-time' }, `${f.transportOnTime} delayed for a transport reason, arrived on time`) : null))),
+        k.leftOutBy?.length ? h('p', { class: 'meta trf-left-out-by', 'data-test': 'left-out-by' }, `The requester's reasons were recorded by: ${k.leftOutBy.map((r) => `${r.roleName} ${r.count}`).join(', ')}.`) : null]
         : [h('p', { class: 'trf-kpi-value' }, fmtKpi(k)), h('p', { class: 'meta' }, sub(k))],
       k.breakdown?.filter((b) => b.n).length ? h('ul', { class: 'trf-breakdown' }, k.breakdown.filter((b) => b.n).map((b) => h('li', {}, `${b.name}: ${fmtKpi({ ...b, unit: k.unit })} (${b.n})`))) : null,
       h('details', { class: 'trf-def' }, h('summary', {}, 'How it is counted'),

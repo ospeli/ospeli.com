@@ -1,14 +1,17 @@
 // Ospeli app service worker: precache the shell so the app opens offline.
-// Strategy: serve from cache at once, refresh the cache from the network in the background.
+// Strategy: serve from cache at once. The cache named VERSION is filled once, at install, and never
+// changed after, so a device runs one whole release and moves to the next only with a new VERSION.
 // Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
-const VERSION = 'ospeli-app-v260';
+const VERSION = 'ospeli-app-v286';
 const PRECACHE = [
+  'core/decision-line.js',
   './',
   'index.html',
   'app.css',
   'app.js',
   'boot.js',
   'manifest.webmanifest',
+  'core/visit-words.js',
   'core/audit.js',
   'core/locked-file.js',
   'core/core.js',
@@ -101,10 +104,6 @@ const PRECACHE = [
   'modules/critical-care/logic.js',
   'modules/critical-care/view.js',
   'modules/critical-care/style.css',
-  'modules/reporting/commands.js',
-  'modules/reporting/logic.js',
-  'modules/reporting/view.js',
-  'modules/reporting/style.css',
   'fonts/nunito-latin-400-normal.woff2',
   'fonts/nunito-latin-600-normal.woff2',
   'fonts/nunito-latin-700-normal.woff2',
@@ -114,6 +113,14 @@ const PRECACHE = [
   '../favicon.svg',
   '../brand/icons/ospeli_app_180.png',
   '../brand/icons/ospeli_app_192.png',
+  'modules/community/commands.js',
+  'modules/community/logic.js',
+  'modules/community/view.js',
+  'modules/community/style.css',
+  'modules/reporting/commands.js',
+  'modules/reporting/logic.js',
+  'modules/reporting/view.js',
+  'modules/reporting/style.css',
 ];
 
 const APP_PAGE = new URL('./', self.location).pathname;
@@ -144,11 +151,8 @@ self.addEventListener('fetch', (event) => {
     const cache = await caches.open(VERSION);
     const key = req.mode === 'navigate' ? new URL('./', self.location).href : req;
     const cached = await cache.match(key, { ignoreSearch: req.mode === 'navigate' });
-    const network = fetch(req).then((res) => {
-      if (res.ok && res.type === 'basic') cache.put(key, res.clone());
-      return res;
-    }).catch(() => null);
-    if (cached) { event.waitUntil(network); return cached; }
-    return (await network) || new Response('Offline and not cached yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+    if (cached) return cached;
+    // Not in the saved release: answer from the network and keep nothing (issue #108 part 2).
+    return fetch(req).catch(() => new Response('Offline and not cached yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } }));
   })());
 });

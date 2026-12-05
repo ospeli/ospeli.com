@@ -271,7 +271,7 @@ for (const width of [360, 390]) {
         dots: [...sec.querySelectorAll('.dots, .swipe-hint')].filter(shown).length,
         text: sec.innerText,
         labels: cards.map(label),
-        builtInList: cards.filter((c) => label(c) === 'Built' && !shown(c)).map((c) => c.querySelector('a').getAttribute('href')),
+        builtInList: cards.filter((c) => (label(c) === 'Built' || label(c) === 'In review') && !shown(c)).map((c) => c.querySelector('a').getAttribute('href')),
         built: cards.filter((c) => label(c) === 'Built' && shown(c)).map((c) => {
           const r = c.getBoundingClientRect(); const a = c.querySelector('a'); const ar = a.getBoundingClientRect();
           const txt = [...c.querySelectorAll('h3, p, a, .st')].filter(shown);
@@ -292,10 +292,13 @@ for (const width of [360, 390]) {
     // Six Built (three newer ones since 17 and 18 Nov, issue #118), six Preview. On a phone the first
     // three are rows; the newer three open from the one closed list, tagged Built, to keep the page short.
     // Thirteen since 4 Dec (was eleven): maternity (cad6e7b) and critical care (a80af84) merged that day.
-    assert.equal(before.labels.filter((l) => l === 'Built').length, 13);
+    // #315 (4 Dec): fourteen in the app; seven of them, with no verdict yet, tagged In review.
+    // Fifteen with performance reporting (ospeli/ospeli#262, 5 Dec), the eighth in review.
+    assert.equal(before.labels.filter((l) => l === 'Built').length, 7);
+    assert.equal(before.labels.filter((l) => l === 'In review').length, 8);
     assert.equal(before.labels.filter((l) => l === 'Preview').length, 4);
     assert.deepEqual(before.built.map((b) => b.name), ['Bed board', 'Medical equipment and maintenance', 'Process mapping']);
-    assert.deepEqual(before.builtInList, ['app/#/support', 'app/#/stores', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/feedback', 'app/#/facilities']);
+    assert.deepEqual(before.builtInList, ['app/#/support', 'app/#/stores', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/community', 'app/#/reporting', 'app/#/feedback', 'app/#/facilities']);
     for (const b of before.built) {
       assert.ok(b.width >= width - 48 && b.left >= 0 && b.right <= width, `${b.name}: a full-width row on screen (${Math.round(b.width)}px)`);
       assert.ok(b.linkShown && b.linkH >= 44, `${b.name}: link is ${Math.round(b.linkH)}px tall`);
@@ -308,7 +311,7 @@ for (const width of [360, 390]) {
 
     const sum = page.locator('#modules details.pv-wrap > summary');
     assert.equal(await page.locator('#modules details.pv-wrap').evaluate((d) => d.open), false, 'closed at first, to keep the page short');
-    assert.equal(await sum.innerText(), `${before.builtInList.length} more built, and ${before.namedPreviews + Number(before.more)} previews`, 'the counts come from the cards');
+    assert.equal(await sum.innerText(), `${before.builtInList.length} more in the app, and ${before.namedPreviews + Number(before.more)} previews`, 'the counts come from the cards');
     assert.ok((await sum.boundingBox()).height >= 44, 'the row is a 44 px tap target');
     await sum.tap();
     const m = await page.evaluate(() => {
@@ -334,7 +337,7 @@ for (const width of [360, 390]) {
   });
 }
 
-test('desktop front page: the modules grid still shows all 17 cards, with no phone list (issue #54)', async () => {
+test('desktop front page: the modules grid still shows all 19 cards, with no phone list (issue #54)', async () => {
   const { context, page, errors } = await open(1280);
   const m = await page.evaluate(() => {
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -348,8 +351,10 @@ test('desktop front page: the modules grid still shows all 17 cards, with no pho
       display: getComputedStyle(document.querySelector('#modules .modules')).display,
     };
   });
-  // 17 cards since 4 Dec (was 15): the maternity and critical care Built rows merged that day.
-  assert.deepEqual(m, { cards: 17, columns: 3, full: true, shortLines: 0, phoneList: false, display: 'grid' });
+  // 18 cards since 4 Dec (was 15): the maternity and critical care Built rows merged that day,
+  // then E2 Community care (ospeli/ospeli#269) added the 18th, and D4 Performance reporting
+  // (ospeli/ospeli#262) the 19th.
+  assert.deepEqual(m, { cards: 19, columns: 3, full: true, shortLines: 0, phoneList: false, display: 'grid' });
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -468,7 +473,8 @@ for (const width of [360, 1280]) {
   test(`front page: every Built row opens the app, and the hero names only built modules (issues #88, #22, ${width}px)`, async () => {
     const { context, page, errors } = await open(width);
     const shownText = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).map((e) => e.innerText.trim()).join(' '), sel);
-    const rows = await page.evaluate(() => [...document.querySelectorAll('#modules .modules .mod')].filter((c) => c.querySelector('.st').textContent.trim() === 'Built').map((c) => ({
+    // #315: rows in the app are tagged Built or, with no verdict yet, In review.
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#modules .modules .mod')].filter((c) => /^(Built|In review)$/.test(c.querySelector('.st').textContent.trim())).map((c) => ({
       name: c.querySelector('h3').textContent.trim(), href: c.querySelector('a').getAttribute('href'), link: c.querySelector('a').textContent.trim(), text: c.textContent })));
     assert.deepEqual(rows.map((r) => [r.name, r.href, r.link]), [
       ['Bed board', 'app/#/beds', 'Open the app'],
@@ -483,6 +489,8 @@ for (const width of [360, 1280]) {
       // Thirteen Built rows since 4 Dec (was eleven): maternity (cad6e7b) and critical care (a80af84) merged that day.
       ["Maternity and children's flow", 'app/#/maternity', 'Open the app'],
       ['Critical care capacity', 'app/#/critical-care', 'Open the app'],
+      ['Community care', 'app/#/community', 'Open the app'],
+      ['Performance reporting', 'app/#/reporting', 'Open the app'],
       ['Patient feedback', 'app/#/feedback', 'Open the app'],
       ['Facilities and utilities', 'app/#/facilities', 'Open the app'],
     ]);
@@ -543,10 +551,12 @@ test('section labels: 15 px and one line on phones (320, 360, 390 px); desktop s
 
 // Issue #195 point 6: the roadmap's "now" line says what MODULE-STATUS says (eleven in the app, eight of
 // them first versions), and the December line no longer calls repeat walks "in development" (shipped 21 Nov).
-test('roadmap: "In the app: eleven modules, eight of them first versions"; repeat walks are not "in development" (issue #195)', async () => {
+// #315 (4 Dec): fourteen in the app; seven of them in review (no verdict yet), as build_areas.py IN_REVIEW says.
+// Fifteen and eight with performance reporting (ospeli/ospeli#262, 5 Dec).
+test('roadmap: "In the app: fifteen modules, eight of them in review"; repeat walks are not "in development" (issues #195, #315)', async () => {
   const { context, page } = await open(1280);
   const road = await page.evaluate(() => [...document.querySelectorAll('#roadmap .timeline.road li')].map((li) => ({ wk: li.querySelector('.wk').textContent, short: li.querySelector('.short').textContent, text: li.textContent })));
-  assert.equal(road.find((r) => /now/i.test(r.wk)).short, 'In the app: eleven modules, eight of them first versions');
+  assert.equal(road.find((r) => /now/i.test(r.wk)).short, 'In the app: fifteen modules, eight of them in review');
   const dec = road.find((r) => /December 2026/.test(r.wk)).text;
   assert.doesNotMatch(dec, /in development:? repeat walks/i);
   assert.match(dec, /repeat walks/i);

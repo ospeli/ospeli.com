@@ -21,7 +21,12 @@ export class SqliteAdapter {
     this.file = file;
     this.db = db;
     this.data = Object.fromEntries(STORES.map((s) => [s, new Map()]));
+    // onWrite(stores): called after a write has been committed and copied into memory, with the
+    // names of the stores it changed (and, for put and add, the records written). The site server uses it to keep the record of the trail's
+    // newest entry beside the data file (ospeli/ospeli#73).
+    this.onWrite = null;
   }
+  _wrote(stores, added = null) { try { this.onWrite?.(stores, added); } catch { /* the write itself is done */ } }
 
   static open(file) {
     let db;
@@ -63,6 +68,7 @@ export class SqliteAdapter {
     const stmt = this.db.prepare(`INSERT INTO ${store} (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`);
     this._tx(() => { for (const r of records) stmt.run(r[k], JSON.stringify(r)); });
     for (const r of records) s.set(r[k], clone(r));
+    this._wrote([store], records);
   }
   async add(store, record) { return this.addMany(store, [record]); }
   // All or nothing; a key that already exists is refused (log entries are added, never overwritten, through this door).
@@ -84,13 +90,14 @@ export class SqliteAdapter {
     const stmt = this.db.prepare(`INSERT INTO ${store} (k, v) VALUES (?, ?)`);
     this._tx(() => { for (const r of records) stmt.run(r[k], JSON.stringify(r)); });
     for (const r of records) s.set(r[k], clone(r));
+    this._wrote([store], records);
   }
   async last(store) {
     const k = KEYS[store]; let best;
     for (const v of this._s(store).values()) if (best === undefined || v[k] > best[k]) best = v;
     return best === undefined ? null : clone(best);
   }
-  async clear(store) { this._s(store); this.db.exec(`DELETE FROM ${store}`); this.data[store].clear(); }
+  async clear(store) { this._s(store); this.db.exec(`DELETE FROM ${store}`); this.data[store].clear(); this._wrote([store]); }
   async count(store) { return this._s(store).size; }
   // Empty the stores named in `sets`, fill them and put the `meta` records in one BEGIN ... COMMIT:
   // all of it or none (ospeli/ospeli#174). The in-memory copy changes only after the commit.
@@ -108,6 +115,7 @@ export class SqliteAdapter {
     });
     for (const s of stores) this.data[s] = new Map(sets[s].map((r) => [r[KEYS[s]], clone(r)]));
     for (const r of meta) this.data.meta.set(r.id, clone(r));
+    this._wrote(meta.length ? [...stores, 'meta'] : stores);
   }
   // A complete copy of the data file, safe to take while the server runs.
   // The file is made first, empty, new and readable by this account only, and the copy is written

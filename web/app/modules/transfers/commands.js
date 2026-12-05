@@ -12,13 +12,13 @@ import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS,
   isSynthetic, sameMoment, wardOfPlace, DAY, HOUR, MIN, OUTSIDE_WARDS,
 } from '../../core/kit.js';
-import { currentWords } from '../../core/model.js';
+import { currentWords, roleById } from '../../core/model.js';
 import { deriveBoard } from '../../core/beds.js';
 import { deriveWorkOrders } from '../../core/workorders.js';
 import {
   TYPES, OUTSIDE, MOBILITY, ESCORT, EQUIPMENT, REASONS, CANCEL_REASONS, CHECK_ITEMS, CHECK_NOTE, OFF_ROAD_REASONS, BACK_REASONS, STEPS, STATE_NAMES,
   OPEN_STATES, UNDER_WAY, TYPE_NAME, OUTSIDE_NAME, MOBILITY_NAME, ESCORT_NAME, EQUIPMENT_NAME, REASON, CHECK_NAME, OFF_ROAD_NAME, BACK_NAME,
-  ON_TIME_WINDOW, SCHEDULED, SHIFTS, GUIDE_RULES, deriveTransfers, nextTransferId, nextStep, queueOf, jobsOf, deriveFleet, vehicleState, checkFailing,
+  ON_TIME_WINDOW, SCHEDULED, SHIFTS, GUIDE_RULES, STEP_UNDO_MINUTES, STEP_UNDO_REASONS, deriveTransfers, nextTransferId, nextStep, latestStep, queueOf, jobsOf, deriveFleet, vehicleState, checkFailing,
   neededAt, whenText, shiftAt, bookingSlots, transferWait, onTimePickup, handoverTime, vehicleTime, fleetAvailability, guideOn,
   ruleDischargeLater, ruleCheckFailed, ruleEscortCover,
 } from './logic.js';
@@ -35,7 +35,7 @@ export const KPIS = [
     leavesOut: 'Booked journeys (measured by on-time pickup instead, so a journey booked a day ahead does not look like a long wait); cancelled journeys; journeys not departed yet.',
     source: 'local definition', target: null, targetText: 'No target set: track the trend.' },
   { id: 'on-time-pickup', name: 'On-time pickup', unit: '%',
-    definition: `Booked journeys whose vehicle arrived at pickup no later than ${ON_TIME_WINDOW} minutes after the booked time, divided by booked journeys due in the period. Arrival at pickup is measured, not departure: departure also waits on the patient and the ward. Shown as two figures side by side, so a reason picked by the transport service cannot move the only figure: on time out of all booked journeys due (a journey delayed or cancelled for the requester's reason is counted, on time only if the vehicle arrived within the window), and on time leaving out requester-side reasons. The number left out is shown beside both.`,
+    definition: `Booked journeys whose vehicle arrived at pickup no later than ${ON_TIME_WINDOW} minutes after the booked time, divided by booked journeys due in the period. Arrival at pickup is measured, not departure: departure also waits on the patient and the ward. Shown as two figures side by side, so a reason picked by the transport service cannot move the only figure: on time out of all booked journeys due (a journey delayed or cancelled for the requester's reason is counted, on time only if the vehicle arrived within the window), and on time leaving out requester-side reasons. The number left out is shown beside both, and the role that recorded the reason is shown beside the count: delay reasons are recorded by the transport coordinator, the service being measured, so a reader can see who chose what was left out.`,
     counts: `Booked journeys whose vehicle arrived at pickup within ${ON_TIME_WINDOW} minutes of the booked time, or before it (the window is an example setting, not a standard).`,
     outOf: 'Booked journeys whose booked time is in the period. On time is decided from the arrival time alone: a journey delayed for a transport reason (no vehicle, no escort, no crew, vehicle fault, other) whose vehicle still arrived within the window is on time, and the number of these is shown beside the figure. A journey with a transport reason and no arrival counts as not on time; so does one whose vehicle had not arrived when its window closed.',
     leavesOut: 'Journeys delayed or cancelled for the requester\'s reason (patient, paperwork or destination not ready, no longer needed), and journeys whose window has not closed yet. Only a delay or cancellation recorded before the vehicle arrived at pickup (or, with no arrival, before the window closed) is read: one recorded later is about the rest of the journey.',
@@ -169,7 +169,7 @@ async function board(core, input, wards) {
     const v = values[k.id];
     const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, p90: v.p90 ?? null, numerator: v.numerator, denominator: v.denominator, n: v.n, target: k.target, targetText: k.targetText };
     if (input.format === 'short') return base;
-    return { ...base, breakdown: v.breakdown || [], ...(v.leftOut != null ? { leftOut: v.leftOut, pending: v.pending, transportSide: v.transportSide, transportOnTime: v.transportOnTime } : {}),
+    return { ...base, breakdown: v.breakdown || [], ...(v.leftOut != null ? { leftOut: v.leftOut, leftOutBy: leftOutBy(v), pending: v.pending, transportSide: v.transportSide, transportOnTime: v.transportOnTime } : {}),
       ...(v.allDue ? { figures: onTimeFigures(v) } : {}),
       ...(v.crewedHours != null ? { crewedHours: v.crewedHours } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
@@ -188,12 +188,14 @@ async function board(core, input, wards) {
     note: `Measures journeys and vehicles, never a driver or a crew. ${NOT_FOR}`,
   };
 }
+// The roles that recorded the requester's reasons left out, a role and never a person (ospeli/ospeli#152).
+const leftOutBy = (v) => (v.leftOutBy || []).map((r) => ({ role: r.role, roleName: roleById(r.role)?.name || r.role, count: r.count }));
 // On-time pickup's two figures, side by side, each with the count left out beside it (ospeli/ospeli#152).
 const onTimeFigures = (v) => [
   { id: 'all-due', name: 'On time out of all booked journeys due', value: v.allDue.value, numerator: v.allDue.numerator, denominator: v.allDue.denominator,
-    pending: v.allDue.pending, leftOut: v.leftOut, transportOnTime: v.transportOnTime, leftOutText: 'journeys with a requester\'s reason: counted in this figure' },
+    pending: v.allDue.pending, leftOut: v.leftOut, leftOutBy: leftOutBy(v), transportOnTime: v.transportOnTime, leftOutText: 'journeys with a requester\'s reason: counted in this figure' },
   { id: 'leaving-out-requester', name: 'On time leaving out requester-side reasons', value: v.value, numerator: v.numerator, denominator: v.denominator,
-    pending: v.pending, leftOut: v.leftOut, transportOnTime: v.transportOnTime, leftOutText: 'journeys with a requester\'s reason: left out of this figure' },
+    pending: v.pending, leftOut: v.leftOut, leftOutBy: leftOutBy(v), transportOnTime: v.transportOnTime, leftOutText: 'journeys with a requester\'s reason: left out of this figure' },
 ];
 const picks = () => ({
   types: TYPES.map((x) => ({ ...x })), outside: OUTSIDE.map((x) => ({ ...x })), mobility: MOBILITY.map((x) => ({ ...x })), escort: ESCORT.map((x) => ({ ...x })),
@@ -277,6 +279,18 @@ async function checkStep(core, input, events) {
     if (f?.offRoad) throw new CommandError('conflict', `${currentWords(v.name)} is out of service, so ${t.id} cannot start in it. The transport coordinator gives the journey to a vehicle that is in service.`, { vehicleOffRoad: true });
   }
 }
+// ospeli/ospeli#216: the latest step only, within the few minutes, on a journey not cancelled.
+async function checkUndo(core, input, events) {
+  const t = await transferFor(core, input, events);
+  if (t.state === 'cancelled') throw new CommandError('conflict', `${t.id} was cancelled, so its steps stay as they are.`, { state: t.state });
+  const last = latestStep(t);
+  if (!last) throw new CommandError('conflict', `${t.id} has no step timed yet, so there is nothing to undo.`, { state: t.state, latestStep: null });
+  if (last.id !== input.step) throw new CommandError('conflict', `Only the latest step can be undone. The latest step for ${t.id} is "${last.label}" (${last.id}).`, { state: t.state, latestStep: last.id });
+  if (Date.parse(core.now()) - Date.parse(t.steps[last.id]) >= STEP_UNDO_MINUTES * MIN) {
+    throw new CommandError('conflict', `A step can be undone for ${STEP_UNDO_MINUTES} minutes only (an example setting). "${last.label}" for ${t.id} stands as recorded; tell the transport coordinator if it is wrong.`, { state: t.state, latestStep: last.id });
+  }
+  return { t, last };
+}
 async function checkDelay(core, input, events) {
   const t = await transferFor(core, input, events);
   if (!OPEN_STATES.includes(t.state)) throw new CommandError('conflict', `${t.id} is "${STATE_NAMES[t.state]}": only an open journey can be marked delayed.`);
@@ -346,9 +360,11 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value', 'n']
   p90: { type: ['number', 'null'] }, numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, n: { type: 'integer' },
   target: { type: ['number', 'null'] }, targetText: { type: 'string' }, breakdown: { type: 'array' }, definition: { type: 'string' }, source: { type: 'string' },
   leftOut: { type: 'integer', description: 'On-time pickup: booked journeys delayed or cancelled for the requester\'s reason.' },
+  leftOutBy: { type: 'array', description: 'On-time pickup: who recorded the requester\'s reason that left each journey out (the first one recorded), by role, never a person. The counts add up to leftOut. Delay reasons are recorded by the transport coordinator, the service being measured.',
+    items: { type: 'object', required: ['role', 'roleName', 'count'], properties: { role: { type: 'string' }, roleName: { type: 'string' }, count: { type: 'integer' } } } },
   transportSide: { type: 'integer', description: 'On-time pickup: booked journeys due with a transport reason (delayed or cancelled before the vehicle arrived).' },
   transportOnTime: { type: 'integer', description: 'On-time pickup: booked journeys delayed for a transport reason whose vehicle still arrived on time; counted as on time, shown beside the figure.' },
-  figures: { type: 'array', description: 'On-time pickup only: two figures side by side. all-due: on time out of all booked journeys due. leaving-out-requester: on time leaving out requester-side reasons (the same as value). Each carries leftOut, the number with a requester\'s reason, and transportOnTime, the number delayed for a transport reason that still arrived on time.',
+  figures: { type: 'array', description: 'On-time pickup only: two figures side by side. all-due: on time out of all booked journeys due. leaving-out-requester: on time leaving out requester-side reasons (the same as value). Each carries leftOut, the number with a requester\'s reason, leftOutBy, the roles that recorded those reasons, and transportOnTime, the number delayed for a transport reason that still arrived on time.',
     items: { type: 'object', required: ['id', 'name', 'value', 'numerator', 'denominator', 'leftOut'] } } } };
 const SUGGESTION = { type: 'object', required: ['rule', 'id', 'text', 'why', 'basis'], properties: {
   rule: { type: 'string' }, id: { type: 'string' }, text: { type: 'string' }, why: { type: 'string' }, basis: { type: 'string' },
@@ -470,6 +486,33 @@ export const COMMANDS = [
       return { status: 'done', transferId: t.id, state: after.state, nextStep: nextStep(after)?.id ?? null, events: recs.map((r) => r.seq) };
     },
     example: { input: { transferId: 'trf-00001', step: 'arrived-pickup' }, needs: 'A journey with a vehicle and no step yet: ospeli_transfers_request, then ospeli_transfers_assign; or find one in ospeli_transfers_jobs.' },
+  },
+  // ospeli/ospeli#216: a step tapped by mistake can be taken back for a few minutes. The undo is an
+  // event of its own; the step stays in the log as it was. People only: an agent cannot have seen it.
+  {
+    name: 'ospeli_transfers_step_undo',
+    summary: `Undo a journey's latest step, tapped by mistake, within ${STEP_UNDO_MINUTES} minutes of saving it (an example setting): the journey goes back to the step before and the step can be tapped again with its real time. Transfer wait, on-time pickup, time on the vehicle and handover time are worked out again from the step tapped again, never the undone one. Only the latest step; refused once the time is up or the journey is cancelled. The step and the undo both stay in the log with the time and the role; nothing is edited in place. People only: a person who was there records this.`,
+    kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true, witness: true, // people only (#227): a person who was there records this
+    input: { type: 'object', additionalProperties: false, required: ['transferId', 'step'], properties: { transferId: TRF,
+      step: { type: 'string', enum: STEPS.map((x) => x.id), description: 'The step to undo, which must be the latest step timed: arrived-pickup, departed, arrived-destination or handed-over.' },
+      reason: { type: 'string', enum: STEP_UNDO_REASONS, description: `Optional pick. Default: "${STEP_UNDO_REASONS[0]}". One of: ${STEP_UNDO_REASONS.join(', ')}.` },
+      expectedState: STATE_IN } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, transferId: TRF, state: { type: 'string', description: 'The journey\'s state after the undo.' },
+      nextStep: { type: ['string', 'null'], description: 'The step to tap next: the one undone.' }, events: EVENT_SEQS } },
+    target: (input) => ({ id: input.transferId, word: 'transfer' }), wardOf: wardOfTransfer,
+    async precheck(core, input) { await checkUndo(core, input); },
+    async run(core, input, { actor }) {
+      let t = null;
+      const reason = input.reason ?? STEP_UNDO_REASONS[0];
+      const recs = await core.appendChecked(async (events) => {
+        ({ t } = await checkUndo(core, input, events));
+        return [step('transfers.step-undone', t.id, actor, core, { step: input.step, reason, vehicle: t.vehicleId })];
+      });
+      await core.recordAs(actor, 'transfers.step-undone', t.id, { step: input.step, reason });
+      const after = deriveTransfers(await core.events()).get(t.id);
+      return { status: 'done', transferId: t.id, state: after.state, nextStep: nextStep(after)?.id ?? null, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { transferId: 'trf-00001', step: 'arrived-pickup' }, needs: `A journey whose latest step, arrived-pickup here, was tapped in the last ${STEP_UNDO_MINUTES} minutes: ospeli_transfers_jobs lists a vehicle's journeys with their steps.` },
   },
   {
     name: 'ospeli_transfers_delay',
@@ -601,6 +644,12 @@ export async function prepareExample(core, command, { run }) {
   if (n === 'ospeli_transfers_step') {
     const transferId = await book();
     await run('ospeli_transfers_assign', { transferId, vehicleId: 'asset-vehicle-1' }, 'transport-coordinator');
+    return { transferId };
+  }
+  if (n === 'ospeli_transfers_step_undo') { // #216: a journey whose first step was tapped a moment ago
+    const transferId = await book();
+    await run('ospeli_transfers_assign', { transferId, vehicleId: 'asset-vehicle-1' }, 'transport-coordinator');
+    await run('ospeli_transfers_step', { transferId, step: 'arrived-pickup' }, 'driver');
     return { transferId };
   }
   if (n === 'ospeli_transfers_vehicle_crew') {

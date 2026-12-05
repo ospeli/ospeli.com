@@ -21,6 +21,24 @@ export const CAPACITY_EVENT = 'maternity.capacity-declared';
 export const GUIDE_EVENT = 'maternity.guide-set';
 export const WENT_HOME = 'Went home';
 export const OPENED_IN_ERROR = 'Opened in error';
+// Closures to admissions (slice 2): started with a reason and the role that decided, ended when
+// the unit reopens; a slip is taken back (a new event naming the step's seq; nothing is erased).
+export const CLOSURE_STARTED = 'maternity.closure-started';
+export const CLOSURE_ENDED = 'maternity.closure-ended';
+export const CLOSURE_TAKEN_BACK = 'maternity.closure-taken-back';
+export const CLOSURE_TYPES = [CLOSURE_STARTED, CLOSURE_ENDED, CLOSURE_TAKEN_BACK];
+// Why the unit closed: operational reasons only, never a patient's condition.
+export const CLOSURE_REASONS = {
+  'no-birthing-room': 'No birthing room free',
+  'no-postnatal-bed': 'No postnatal bed free',
+  'neonatal-full': 'Neonatal care spaces full',
+  staffing: 'Not enough staff on shift',
+  'infection-control': 'Infection control measures',
+  'building-equipment': 'Building or equipment problem',
+  other: 'Another reason',
+};
+// The roles that may decide a closure (who decided is recorded as a role, never a person).
+export const CLOSURE_DECIDERS = ['midwife-in-charge', 'bed-manager', 'ops-manager', 'coo'];
 
 // The places a stay passes through, in board order. A stage id names where the patient is.
 // "assessment.back" is the same place as "assessment": the first stage may only come first
@@ -53,6 +71,8 @@ export const ASSESSMENT_LONG_COUNT = 3;     // guide rule 1: this many waiting t
 export const SPACES_FREE_AT_MOST = 1;         // guide rule 2: free care spaces at or below this
 export const READY_LONG_HOURS = 4;          // guide rule 3: ready to go home this long
 export const COUNTS_OLD_HOURS = 12;         // the counts are shown as old after this long
+export const REPEAT_CLOSURES = 3;           // guide rule 4: closures for the same reason ...
+export const REPEAT_DAYS = 7;               // ... within this many days
 
 const BASIS = 'Example setting, not a standard: a site sets its own level. Fixed rule, not AI; it suggests and a person decides.';
 export const GUIDE_RULES = [
@@ -68,6 +88,10 @@ export const GUIDE_RULES = [
     when: `A patient has been ready to go home for ${READY_LONG_HOURS} hours or more.`,
     suggests: 'Check what holds the going home: paperwork, medicines to take home, or transport. A reminder only; Ospeli sends nothing.',
     basis: `${BASIS} ${READY_LONG_HOURS} hours is an example.` },
+  { id: 'closure-repeat', name: 'Closed again and again for the same reason',
+    when: `The unit closed to admissions ${REPEAT_CLOSURES} or more times in ${REPEAT_DAYS} days for the same reason (slips taken back are left out).`,
+    suggests: 'Review that cause with the operations manager, using the closures log. A suggestion only; a person decides.',
+    basis: `${BASIS} ${REPEAT_CLOSURES} closures in ${REPEAT_DAYS} days are examples.` },
 ];
 
 export function guideOn(events) {
@@ -94,6 +118,61 @@ export function countsAt(events, unitId, atMs = Infinity) {
     cur = { roomsOpen: d.roomsOpen, spacesOpen: d.spacesOpen, spacesInUse: d.spacesInUse, at: e.at, byRole: e.actorRole };
   }
   return cur;
+}
+
+// ---- closures to admissions ----
+// Read one unit's closures from its events, in order.
+//   closures: [{ seq, from, to (null while closed), reason, decidedBy, byRole, endedBy, endSeq, takenBack }]
+//   current: the closure in force now, or null. last: the latest step not taken back
+//   ({ seq, what: 'start' | 'end', at }), which is the only one an undo may take back.
+// A start while closed, an end while open, a reason off the list, or a take-back that does not
+// name the latest step are ignored (the commands refuse them; an import cannot add them).
+export function closuresOf(events, unitId) {
+  const list = []; const steps = [];
+  const open = () => list.findLast((c) => !c.takenBack && c.to == null) || null;
+  for (const e of events) {
+    if (e.subject !== unitId) continue;
+    if (e.type === CLOSURE_STARTED) {
+      const d = e.data || {};
+      if (open() || !CLOSURE_REASONS[d.reason] || !CLOSURE_DECIDERS.includes(d.decidedBy)) continue;
+      const c = { seq: e.seq ?? null, from: e.at, to: null, reason: d.reason, decidedBy: d.decidedBy, byRole: e.actorRole, endedBy: null, endSeq: null, takenBack: false };
+      list.push(c); steps.push({ seq: e.seq ?? null, what: 'start', at: e.at, c, back: false });
+    } else if (e.type === CLOSURE_ENDED) {
+      const c = open();
+      if (!c) continue;
+      c.to = e.at; c.endedBy = e.actorRole; c.endSeq = e.seq ?? null;
+      steps.push({ seq: e.seq ?? null, what: 'end', at: e.at, c, back: false });
+    } else if (e.type === CLOSURE_TAKEN_BACK) {
+      const st = steps.findLast((x) => !x.back);
+      if (!st || st.seq == null || st.seq !== e.data?.seq) continue;
+      st.back = true;
+      if (st.what === 'start') st.c.takenBack = true;
+      else { st.c.to = null; st.c.endedBy = null; st.c.endSeq = null; }
+    }
+  }
+  const last = steps.findLast((x) => !x.back);
+  return { closures: list, current: open(), last: last ? { seq: last.seq, what: last.what, at: last.at } : null };
+}
+
+// KPI 4. Unit closure hours: hours closed to admissions divided by hours in the period, for one
+// unit. A closure still in force runs to the end of the period; slips taken back are left out
+// (counted beside it). Local definition.
+//   { value, numerator (hours closed), denominator (hours in period), n (closures in the period), takenBack,
+//     closedNow (closed at the period's end) }
+export function closureHours(events, { since, until, unitId }) {
+  const lo = Date.parse(since); const hi = Date.parse(until);
+  const { closures } = closuresOf(events, unitId);
+  let hours = 0; let n = 0; let takenBack = 0; let closedNow = false;
+  for (const c of closures) {
+    const a = Math.max(lo, Date.parse(c.from)); const b = Math.min(hi, c.to ? Date.parse(c.to) : hi);
+    if (c.takenBack) { if (Date.parse(c.from) >= lo && Date.parse(c.from) < hi) takenBack++; continue; }
+    if (b <= a) continue;
+    hours += (b - a) / HOUR; n++;
+    if (!c.to || Date.parse(c.to) > hi) closedNow = true;
+  }
+  const r = (x) => Math.round(x * 1000) / 1000;
+  const period = (hi - lo) / HOUR;
+  return { value: period > 0 ? hours / period : null, numerator: r(hours), denominator: r(period), n, takenBack, closedNow };
 }
 
 // ---- a stay's moves, with corrections taken out ----
@@ -238,7 +317,7 @@ export function flowCounts(d, { since, until, unitId = null } = {}) {
 
 // ---- the guide: fixed rules, each with its basis ----
 // [{ rule, id, text, why, basis, tell }]. Nothing here acts; a person decides.
-export function guideSuggestions({ board, counts, nowMs }) {
+export function guideSuggestions({ board, counts, nowMs, closures = [] }) {
   const out = [];
   const a = board.find((c) => c.id === 'assessment')?.stays.filter((s) => s.minutes >= ASSESSMENT_LONG_MINUTES) || [];
   if (a.length >= ASSESSMENT_LONG_COUNT) {
@@ -260,6 +339,17 @@ export function guideSuggestions({ board, counts, nowMs }) {
     out.push({ rule: 'ready-home-wait', id: `ready-home-wait-${s.code}`, tell: 'midwife-in-charge', code: s.code,
       text: `${s.code.replace(/^pc-0*/, 'Patient P')} has been ready to go home for ${Math.floor(s.minutes / 60)} hours. ${GUIDE_RULES[2].suggests}`,
       why: `Marked ready to go home ${Math.floor(s.minutes / 60)} h ${String(s.minutes % 60).padStart(2, '0')} min ago, from the board.`, basis: GUIDE_RULES[2].basis });
+  }
+  const by = new Map();
+  for (const c of closures) {
+    if (c.takenBack || Date.parse(c.from) < nowMs - REPEAT_DAYS * 24 * HOUR || Date.parse(c.from) > nowMs) continue;
+    by.set(c.reason, (by.get(c.reason) || 0) + 1);
+  }
+  for (const [reason, n] of by) {
+    if (n < REPEAT_CLOSURES) continue;
+    out.push({ rule: 'closure-repeat', id: `closure-repeat-${reason}`, tell: 'ops-manager',
+      text: `Closed to admissions ${n} times in ${REPEAT_DAYS} days for the same reason: ${CLOSURE_REASONS[reason].toLowerCase()}. ${GUIDE_RULES[3].suggests}`,
+      why: `${n} closures in the closures log since ${new Date(nowMs - REPEAT_DAYS * 24 * HOUR).toISOString().slice(0, 10)}.`, basis: GUIDE_RULES[3].basis });
   }
   return out;
 }
