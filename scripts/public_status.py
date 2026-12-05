@@ -27,6 +27,7 @@ NAMES = {
     "B5": r"transfers and vehicles", "A1": r"outpatient clinics", "A5": r"diagnostics",
     "A6": r"pharmacy operations", "A7": r"maternity", "A8": r"critical care", "E2": r"community care",
     "E3": r"public health",
+    "D4": r"performance reporting",
 }
 NUM = {n: w for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
 

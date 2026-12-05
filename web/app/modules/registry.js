@@ -30,6 +30,7 @@ export const MODULES = [
   { id: 'critical-care', name: 'Critical care capacity', summary: 'The unit\'s beds open, staffed and occupied, referrals waiting for a bed, and patients ready to step down waiting for a ward bed.', commands: ['ospeli_critcare_'], load: () => import('./critical-care/view.js') },
   { id: 'community', name: 'Community care', summary: 'Today\'s home-visit round stop by stop (Arrived, Done or why not), the missed-visit queue with a next step a person picks, and how rounds and sessions went.', commands: ['ospeli_community_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./community/view.js') },
   { id: 'public-health', name: 'Public health operations', summary: 'Immunisation sessions recorded from a phone (held or not, vials opened, doses given), fridge and cold box temperatures, and vaccine stock.', commands: ['ospeli_publichealth_', 'ospeli_slots_', 'ospeli_stock_'], load: () => import('./public-health/view.js') },
+  { id: 'reporting', name: 'Performance reporting', summary: 'Every measure for a week or a month beside the one before, with its definition, and a one-page flow report to print, export and mark checked.', commands: ['ospeli_reporting_'], load: () => import('./reporting/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
@@ -58,8 +59,8 @@ export const ROLE_MODULES = {
   'bed-manager': ['beds', 'ae', 'dashboard', 'playbooks', 'pharmacy'],
   'estates-tech': ['engineering', 'facilities', 'sops', 'incidents'],
   'ae-nic': ['ae', 'beds', 'transfers', 'incidents', 'sops', 'diagnostics'],
-  'ops-manager': ['dashboard', 'process', 'incidents', 'playbooks'],
-  coo: ['dashboard', 'playbooks', 'incidents', 'knowledge'],
+  'ops-manager': ['dashboard', 'process', 'incidents', 'playbooks', 'reporting'],
+  coo: ['dashboard', 'playbooks', 'incidents', 'knowledge', 'reporting'],
   'patient-liaison': ['feedback'],
   'receptionist': ['feedback'],
   'quality-lead': ['feedback'],
