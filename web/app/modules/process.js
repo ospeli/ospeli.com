@@ -17,7 +17,7 @@ import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, 
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
-import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, oneWalkShare, oneWalkTotals } from './result-data.js';
+import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, oneWalkShare, oneWalkTotals, infoHandsOnLine } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
 const SOURCE_TEXT = {
@@ -371,6 +371,8 @@ export async function render(el, ctx) {
       moved ? null : headline(lw1, NO_LONG_WAIT(false), topBefore[0]?.wait, reason1),
       h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, tot.startToFinish), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),
       h('p', { class: 'wa-line', 'data-test': 'walk-totals', 'data-share': tot.share == null ? '' : String(tot.share) }, h('b', {}, tot.waiting), tot.shareText, tot.handsOn),
+      // A call, message or form inside the longest wait is also in hands-on, as timed (#247 point 1).
+      lw1 && infoHandsOnLine(topBefore) ? h('p', { class: 'wa-line wa-small', 'data-test': 'walk-info-hands-on' }, infoHandsOnLine(topBefore)) : null,
       tot.plannedLine ? h('p', { class: 'wa-line', 'data-test': 'walk-planned' }, tot.plannedLine) : null,
       tot.notSeenLine ? h('p', { class: 'wa-line', 'data-test': 'walk-not-seen' }, tot.notSeenLine) : null,
       moved ? null : againEl(),

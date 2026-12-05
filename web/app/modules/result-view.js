@@ -38,11 +38,14 @@ const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.wholeWaitSec ?? x.
 const placeOf = (x) => `before “${x.name}”${notedPart({ notedInWait: x.noted })}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
 
 // The words under a walk's bar for its longest wait.
-export function longestLine(items, pos, { usable = true } = {}) {
+// short: a one-walk map, where the headline above already says the time (#247 point 2): the caption
+// under the bar says only where, for a wait that holds a call, message or form.
+export function longestLine(items, pos, { usable = true, short = false } = {}) {
   if (!usable) return 'The phone\'s clock changed on this walk: no longest wait is named.';
   const at = pos.map((p) => items[p]);
   if (!at.length) return NO_LONG_WAIT(false);
   const said = at.length === 1 ? waitReasonText(at[0].rec?.waitReason) : null;
+  if (short && at.some((x) => x.infoIn > 0)) return at.length === 1 ? `Longest wait: before “${at[0].name}”` : `Longest waits, tied: ${at.map((x) => `before “${x.name}”`).join(' and ')}`;
   if (at.length === 1) return `Longest wait: ${waitWord(at[0])} ${placeOf(at[0])}${said ? `. Reason recorded on the walk: ${said}.` : ''}`;
   return `Longest waits, tied: ${at.map((x) => `${waitWord(x)} ${placeOf(x)}`).join(' and ')}`;
 }
@@ -76,7 +79,7 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     // waitWords: the walk's waiting in the words the totals use for it ("at least", rounded down, when paused during a wait).
     return { n: i + 1, rec: r, items, pos, inside, usable, elapsed, wait: sum('waitSec'), work: sum('workSec'), notSeen: sum('waitNotSeenSec') + sum('workNotSeenSec'), waitWords: walkWaitSec(sum('waitSec'), sum('waitNotSeenSec')),
       when: r.startedAt ? `${day(r.startedAt)}, ${clock(r.startedAt)}` : '', note: r.clockMoved ? ' (may be wrong)' : r.stoppedEarly ? ' (stopped early)' : '',
-      longest: longestLine(items, pos, { usable }), again: againLines(list, [r]),
+      longest: longestLine(items, pos, { usable }), caption: longestLine(items, pos, { usable, short: !!oneWalkTop }), again: againLines(list, [r]),
       after: later.length ? `After the visit: ${later.map((x) => `${x.name} started ${secWords(x.waitSec)} after the visit ended and took ${secWords(x.workSec)}`).join('; ')}. Not in the bar or the totals.` : '' };
   });
   const compare = afterWalk ? compareModel({ list, records, rg, afterWalk }) : null;
@@ -155,7 +158,7 @@ export function barsCard(model, change = null, read = null) {
       });
       const row = h('div', { class: 'bar-row' },
         h('span', { class: 'bar-label' }, `Walk ${w.n} · ${w.when} · ${secWords(w.elapsed)}${w.note}`), bar, nums,
-        h('p', { class: 'bar-longest', 'data-test': 'bar-longest' }, w.longest),
+        h('p', { class: 'bar-longest', 'data-test': 'bar-longest' }, w.caption ?? w.longest),
         w.after ? h('p', { class: 'bar-after', 'data-test': 'bar-after' }, w.after) : null);
       // Where a person marked the change: one line in words between the last "before" bar and the first "after" bar.
       return model.compare?.both && w.n === model.afterWalk + 1
