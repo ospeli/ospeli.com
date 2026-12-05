@@ -35,6 +35,8 @@ const PRECACHE = [
   'core/code-commands.js',
   'core/documents.js',
   'core/document-commands.js',
+  'core/rosters.js',
+  'core/roster-commands.js',
   'core/workorders.js',
   'core/processmap.js',
   'core/walk.js',
