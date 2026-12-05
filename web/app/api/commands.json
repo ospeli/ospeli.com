@@ -37040,13 +37040,16 @@
         "pharmacy-technician",
         "pharmacist",
         "pharmacy-manager",
+        "finance-officer",
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
         "cc-manager",
         "community-nurse",
         "clinic-coordinator",
-        "community-manager"
+        "community-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
