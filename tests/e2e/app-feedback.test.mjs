@@ -441,7 +441,7 @@ test('the liaison officer passes a complaint to clinical review (with a yes) and
   await page.locator('[data-step-ask="clinical-return"]').tap();
   await page.locator('[data-test="confirm-yes"]').tap();
   await page.waitForSelector('[data-test="record"][data-clinical="false"]');
-  assert.match(await page.locator('[data-test="timeline"]').textContent(), /Passed to clinical review.*Returned from clinical review/s);
+  assert.match(await page.locator('[data-test="timeline"]').textContent(), /Marked as passed to clinical review \(your site's own route\).*Returned from clinical review/s);
   assert.deepEqual(await smallText(page, '.mod-feedback'), []);
   assert.deepEqual(errors, []);
   await context.close();

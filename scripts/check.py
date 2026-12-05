@@ -204,7 +204,9 @@ else:
 _reg = (ROOT / "app" / "modules" / "registry.js").read_text(encoding="utf-8")
 _core_ns = ("ospeli_agents_", "ospeli_kpi_", "ospeli_proposals_")
 _mods = [(m.group(1), m.group(2)) for m in re.finditer(r"\{ id: '([a-z-]+)', name: '([^']+)'[^\n]*?(?:week:|commands:)[^\n]*?load:", _reg)]
-_built_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st built">Built</span>.*?</div>', home, re.S)
+# A first version still in review (scripts/build_areas.py IN_REVIEW) has an "In review" row instead,
+# which opens the app the same way (founder, 2 Dec 2026; ospeli/ospeli#299 panel blocker 7).
+_built_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st (?:built">Built|review">In review)</span>.*?</div>', home, re.S)
 _preview_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st live">Preview</span>.*?</div>', home, re.S)
 _road_planned = " ".join(re.findall(r'<li><span class="wk">(?![^<]*\bnow)[^<]*</span>.*?</li>', home, re.S)).lower()
 _agent_files = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("llms.txt", "agents.md") if (ROOT / n).exists()}
@@ -218,6 +220,16 @@ for _id, _nm in _mods:
     for _n, _txt in _agent_files.items():
         if f"app/#/{_id}" not in _txt:
             errors.append(f"{_n}: does not name the built module \"{_nm}\" with its app link {_href} (issue #118)")
+# ospeli/ospeli#299 (panel blocker 7): an area in IN_REVIEW is never labelled "Built" on the overview.
+# The registry module whose first command prefix belongs to that area gives its app link.
+_ba_src = (ROOT.parent / "scripts" / "build_areas.py").read_text(encoding="utf-8")
+_in_review = set(re.findall(r'"([A-Z]\d+)"', re.search(r"^IN_REVIEW = \[(.*?)\]", _ba_src, re.M).group(1)))
+_area_pref = {a: re.findall(r'"(ospeli_[a-z]+_)"', p) for a, p in re.findall(r'^\s+"([A-Z]\d+)": \[(.*?)\]', _ba_src.split("COMMAND_PREFIXES", 1)[1].split("}", 1)[0], re.M)}
+_strict_built_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st built">Built</span>.*?</div>', home, re.S)
+for _m in re.finditer(r"\{ id: '([a-z-]+)', name: '((?:[^'\\]|\\.)+)'[^\n]*?commands: \['(ospeli_[a-z]+_)'", _reg):
+    _areas = [a for a, ps in _area_pref.items() if _m.group(3) in ps]
+    if _areas and _areas[0] in _in_review and (any(f'href="app/#/{_m.group(1)}"' in r for r in _strict_built_rows) or f'<a class="b" href="app/#/{_m.group(1)}"' in home):
+        errors.append(f"overview.html: \"{_m.group(2)}\" ({_areas[0]}) is in review (scripts/build_areas.py IN_REVIEW) but labelled Built; label it \"In review\" (ospeli/ospeli#299)")
 for _w in ("cleaning and patient transport", "stores,", "patient feedback", "walk a patient journey"):
     if _w in _road_planned:
         errors.append(f"overview.html: the roadmap calls \"{_w.strip(',')}\" planned for a later month, but it is in the app (issue #118)")
