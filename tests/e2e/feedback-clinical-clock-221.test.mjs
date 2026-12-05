@@ -54,7 +54,7 @@ for (const width of [360, 390]) {
     // Opened, the record says the clock does not stop.
     await row.tap();
     await page.waitForSelector('[data-test="record"][data-clinical="true"]');
-    assert.match(await page.locator('[data-test="clinical-note"]').textContent(), /^Marked as passed to clinical review today .*received 20 days ago\. .*the reply clock does not stop for clinical review\.$/);
+    assert.match(await page.locator('[data-test="clinical-note"]').textContent(), /^Marked as passed to clinical review \(your site's own route\) today .*received 20 days ago\. .*the reply clock does not stop for clinical review\.$/);
     assert.match(await page.locator('[data-test="due"]').textContent(), /Reply by .* · late · with clinical review/);
     const words = await page.locator('.mod-feedback').textContent();
     assert.doesNotMatch(words, /paused|on hold|not called overdue/i);

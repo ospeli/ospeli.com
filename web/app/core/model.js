@@ -50,6 +50,10 @@ export const ROLES = [
   { id: 'pharmacy-technician', name: 'Pharmacy technician', home: 'pharmacy', startsOnHome: true },
   { id: 'pharmacist', name: 'Pharmacist', home: 'pharmacy', startsOnHome: true },
   { id: 'pharmacy-manager', name: 'Pharmacy manager', home: 'pharmacy', startsOnHome: true },
+  { id: 'midwife-in-charge', name: 'Charge midwife', home: 'maternity', startsOnHome: true },
+  { id: 'neonatal-nic', name: 'Neonatal unit charge nurse', home: 'maternity', startsOnHome: true },
+  { id: 'cc-nic', name: 'Critical care charge nurse', home: 'critical-care', startsOnHome: true },
+  { id: 'cc-manager', name: 'Critical care manager', home: 'critical-care', startsOnHome: true },
   { id: 'ipc-nurse', name: 'Infection prevention nurse', home: 'ipc', startsOnHome: true },
   { id: 'ipc-lead', name: 'Infection prevention lead', home: 'ipc', startsOnHome: true },
 ];
