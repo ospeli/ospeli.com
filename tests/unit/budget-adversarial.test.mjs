@@ -323,3 +323,42 @@ test('KPI definitions: every KPI the command answers has its written definition,
   // The registry's description of the KPI read names the KPIs.
   assert.match(describeCommand('ospeli_budgets_kpis').summary, /definition/);
 });
+
+// The command never saves what replay leaves out (lead's read of #280): for every sequence the
+// command accepts, deriveBudgets reports 0 problems.
+test('replay matches the command: a line id with a year outside 2000 to 2100 is refused, never saved', async () => {
+  const { core, run } = await site();
+  for (const y of [1999, 2101, 1000, 9999]) {
+    const lineId = `bl-${y}-supplies-dept-medicine`;
+    await assert.rejects(run('ospeli_budgets_actual_record', { entries: [{ lineId, month: 1, amount: 100 }], source: 'entered' }), code('not-found'), `actual ${y}`);
+    await assert.rejects(run('ospeli_budgets_commitment_record', { lineId, month: 1, amount: 100 }), code('not-found'), `commitment ${y}`);
+    await assert.rejects(run('ospeli_budgets_close', { lineId }), code('not-found'), `close ${y}`);
+  }
+  for (const y of [2000, 2100]) await run('ospeli_budgets_actual_record', { entries: [{ lineId: `bl-${y}-supplies-dept-medicine`, month: 1, amount: 100 }], source: 'entered' });
+  const d = B.deriveBudgets(await budgetEvents(core));
+  assert.equal(d.problems, 0);
+  assert.equal(d.entries.size, 2);
+});
+
+test('replay matches the command: a correction with a new amount keeps the year cap (counted on gross amounts) and the line cap', async () => {
+  const { core, run } = await site();
+  const full = { entries: Array.from({ length: 100 }, (_, i) => ({ lineId: MED, month: (i % 12) + 1, amount: B.MAX_AMOUNT })), source: 'sheet', again: true };
+  let ids = [];
+  for (let i = 0; i < 10; i++) ids = (await run('ospeli_budgets_actual_record', full)).entryIds;
+  // The year's spend is at the cap: the reversal does not give room back on replay, so a new amount is refused.
+  await assert.rejects(run('ospeli_budgets_correct', { entryId: ids[0], reason: 'Wrong amount', amount: 1 }), (e) => code('invalid-input')(e) && /year 2026/.test(e.message));
+  // Reversing alone is fine.
+  await run('ospeli_budgets_correct', { entryId: ids[0], reason: 'Recorded twice' });
+  assert.equal(B.deriveBudgets(await budgetEvents(core)).problems, 0);
+  // Commitments: the same rule on the committed total.
+  const s = await site();
+  const c = [];
+  for (let i = 0; i < 1000; i++) c.push((await s.run('ospeli_budgets_commitment_record', { lineId: MED, month: (i % 12) + 1, amount: B.MAX_AMOUNT, again: true })).entryId);
+  await assert.rejects(s.run('ospeli_budgets_correct', { entryId: c[0], reason: 'Wrong amount', amount: 5 }), (e) => code('invalid-input')(e) && /year 2026/.test(e.message));
+  assert.equal(B.deriveBudgets(await budgetEvents(s.core)).problems, 0);
+  // Below the caps a correction with a new amount is saved, and replay agrees.
+  const t = await seeded();
+  await t.run('ospeli_budgets_correct', { entryId: t.actual, reason: 'Wrong amount', amount: 900, month: 10 });
+  await t.run('ospeli_budgets_correct', { entryId: t.commit, reason: 'Wrong amount', amount: 4000 });
+  assert.equal(B.deriveBudgets(await budgetEvents(t.core)).problems, 0);
+});

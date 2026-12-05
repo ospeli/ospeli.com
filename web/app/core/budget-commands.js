@@ -18,7 +18,7 @@ import { roleById, currentWords } from './model.js';
 import {
   BUDGET_EVENT_TYPES, SETTINGS_SUBJECT, COST_CENTRE_TYPES, FINANCE_ROLES, ACTUAL_SOURCES, RELEASE_REASONS, CORRECT_REASONS, DEFAULT_CURRENCY,
   CURRENCY_PATTERN, MAX_AMOUNT, MAX_LINE_TOTAL, MAX_YEAR_TOTAL, available, lastDayOf, YEAR_MIN, YEAR_MAX, OVER_PCT_DEFAULT, ENTRY_ID_PATTERN, LINE_ID_PATTERN, BUDGET_KPIS,
-  budgetCatalogue, deriveBudgets, lineIdOf, splitEven, periodOf, calendarMonth, figures, overBy, openCommitments, budgetKpis, nextEntryId, categoryById,
+  budgetCatalogue, deriveBudgets, lineIdOf, validYear, splitEven, periodOf, calendarMonth, figures, overBy, openCommitments, budgetKpis, nextEntryId, categoryById,
 } from './budgets.js';
 
 const REPEAT = 2 * MIN; // the same entry again within this time is a double tap unless the caller says otherwise
@@ -94,7 +94,7 @@ export function budgetCommands(packs = []) {
     const m = /^bl-(\d{4})-(.+)$/.exec(lineId);
     const cat = m && catList.find((x) => m[2].startsWith(`${x.id}-`));
     const cc = cat ? m[2].slice(cat.id.length + 1) : null;
-    if (!cat || !c.places.has(cc) || lineIdOf(cc, cat.id, Number(m[1])) !== lineId) throw new CommandError('not-found', 'No budget line with that id. ospeli_budgets_list lists the lines; a line id is bl-<year>-<category>-<cost centre>, for example bl-2026-supplies-dept-medicine.');
+    if (!cat || !c.places.has(cc) || !validYear(Number(m[1])) || lineIdOf(cc, cat.id, Number(m[1])) !== lineId) throw new CommandError('not-found', 'No budget line with that id. ospeli_budgets_list lists the lines; a line id is bl-<year>-<category>-<cost centre>, for example bl-2026-supplies-dept-medicine.');
     costCentre(c, cc);
     return { id: lineId, costCentreId: cc, category: cat.id, year: Number(m[1]), actualTotal: 0, budgeted: false, closed: false };
   }
@@ -498,6 +498,12 @@ export function budgetCommands(packs = []) {
         if (en.kind === 'commitment' && en.released > 0) throw new CommandError('conflict', `${en.id} has releases recorded. Reverse those first (ospeli_budgets_entries with { "kind": "release" }).`);
         if (c.input.month != null && c.input.amount == null) throw new CommandError('invalid-input', 'Send month together with amount: the right entry is recorded again in full.');
         if (c.input.amount != null && !['actual', 'commitment'].includes(en.kind)) throw new CommandError('invalid-input', `A ${en.kind} is only reversed here; record a new one if needed.`);
+        if (c.input.amount != null) {
+          // As replay counts it: the year cap is on amounts recorded (a reversal gives no room back), the line cap on spend net of reversals.
+          const l = c.b.lines.get(en.lineId);
+          yearRoom(c, l.year, en.kind === 'actual' ? 'actual' : 'committed', c.input.amount);
+          if (en.kind === 'actual' && l.actualTotal - en.amount + c.input.amount > MAX_LINE_TOTAL) throw new CommandError('invalid-input', `Spend on ${l.id} would be over ${MAX_LINE_TOTAL} in all. Check the amount.`);
+        }
         return en;
       },
       make(c, en, evs) {
