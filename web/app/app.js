@@ -6,7 +6,7 @@ import { roleById } from './core/model.js';
 import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
 import { renderSoon, renderNotHere } from './modules/soon.js';
 import { loadSyntheticHospital, currentHour, setupUnfinished } from './core/generator.js';
-import { runCommand, listCommands, describeCommand, commandByName, CommandError } from './core/commands.js';
+import { runCommand, listCommands, describeCommand, commandByName, CommandError, claimPeopleDoor } from './core/commands.js';
 import { waitingDecisions, proposalWords } from './modules/proposals.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
@@ -307,6 +307,17 @@ function testHookAllowed() {
   return window.__OSPELI_TEST__ === true && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 }
 
+// The door for people (issue #64): the screens claim it and keep the key here, in module scope,
+// so a page script that imports the core modules cannot make a change recorded as a person.
+// End-to-end tests (local address, flag set before the app loads) leave it unclaimed, so they
+// can still set up data as a person from the page; tests/e2e/page-script-person-64 checks the
+// claimed door without the flag. This is not a security boundary (see core/commands.js).
+let peopleDoor;
+function screensDoor() {
+  if (peopleDoor === undefined) peopleDoor = testHookAllowed() ? null : claimPeopleDoor();
+  return peopleDoor ? { door: peopleDoor } : {};
+}
+
 // Opened from a site's own server (tools/ospeli-server marks the page): this device shows that
 // site's information and sends every change to it. The role is the one chosen for this device
 // at the server. Nothing is loaded into the browser from the made-up hospital.
@@ -342,6 +353,7 @@ async function bootOnSite() {
   link.core = core;
   if (link.connected) await link.pull();
   const ctx = { core, role: who.device.role, storage: 'site', routed: false, site: link, device: who.device, roleChosen: true };
+  screensDoor(); // changes go to the server; a page script cannot make one on this copy as a person (#64)
   ctx.run = (name, input) => link.run(name, input, ctx.role);
   // The department is this device's own setting: kept on the device, never sent to the site.
   // It starts as the department the device's role works in, so nothing is asked here.
@@ -505,7 +517,8 @@ async function boot() {
     await core.record(ctx.role, 'department.changed', null, { from: from || null, to: id });
   };
   // People act through the same commands an agent would (backlog A2).
-  ctx.run = (name, input) => runCommand(core, name, input, { type: 'human', role: ctx.role });
+  const door = screensDoor();
+  ctx.run = (name, input) => runCommand(core, name, input, { type: 'human', role: ctx.role }, door);
   // Read-and-propose API for browser agents: they act as a named agent for a role, are
   // audited as agents, need agent access switched on, and can only propose changes.
   // The core itself stays in module scope (issue #16): a page script cannot reach the event
