@@ -1,6 +1,6 @@
 // Critical care capacity: the screens. Every read and write goes through ctx.run, the same commands
 // an agent would use, so the page works the same on a site's own server.
-//   #/critical-care/unit       Update unit (charge nurse; phone first): one card per bed, referrals waiting
+//   #/critical-care/unit       Update unit (charge nurse; phone first): one card per bed, referrals waiting, beds held for admissions expected
 //   #/critical-care/stepdown   Step-down tracker: patients ready to step down, hours waiting, ward asked for
 //   #/critical-care/board      Critical care board (manager; 1280 px): counts, measures, guide
 //   #/critical-care/planned    Planned admissions: Coming later
@@ -57,7 +57,7 @@ export async function render(el, ctx) {
   root.addEventListener('cc-redraw', () => draw(...last));
   const view = { async load() {
     if (screen === 'planned') { draw(null, null); return; }
-    const [board, measures] = await Promise.all([ctx.run('ospeli_critcare_board', { limit: 100 }), screen === 'board' || screen === 'stepdown' ? ctx.run('ospeli_critcare_measures', { days: 30 }) : null]);
+    const [board, measures] = await Promise.all([ctx.run('ospeli_critcare_board', { limit: 100 }), screen === 'board' || screen === 'stepdown' || screen === 'unit' ? ctx.run('ospeli_critcare_measures', { days: 30 }) : null]);
     draw(board, measures);
     await props.load();
   } };
@@ -75,7 +75,7 @@ export async function render(el, ctx) {
     last = [b, m];
     const kids = [];
     if (offline()) kids.push(h('p', { class: 'card notice cc-offline', role: 'status' }, 'No connection: note the time on paper and enter it when back in signal.'));
-    if (screen === 'unit') kids.push(...unitScreen(ctx, b, act));
+    if (screen === 'unit') kids.push(...unitScreen(ctx, b, m, act));
     if (screen === 'stepdown') kids.push(...stepdownScreen(ctx, b, m, act));
     if (screen === 'board') kids.push(...boardScreen(ctx, b, m, act));
     if (screen === 'planned') kids.push(...plannedScreen());
@@ -102,6 +102,8 @@ function describeProposal(p) {
     case 'ospeli_critcare_ward_bed_asked': return `${who}: ward bed asked for`;
     case 'ospeli_critcare_ward_bed_offered': return `${who}: ward bed offered`;
     case 'ospeli_critcare_record_left': return `${who}: left the unit`;
+    case 'ospeli_critcare_hold_bed': return `${who}: hold ${bed} (admission expected)`;
+    case 'ospeli_critcare_release_hold': return `${who}: release the held bed`;
     case 'ospeli_critcare_end_referral': return `${who}: referral ended without a bed here`;
     default: return null;
   }
@@ -114,15 +116,18 @@ function choices(key, picks, onPick) {
   return h('div', { class: 'cc-choices', role: 'group' }, Object.entries(picks).map(([id, word]) => chip(word, ui.picks[key] === id, (e) => { ui.picks[key] = id; onPick?.(id); redraw(e); }, `pick-${id}`)));
 }
 const countsLine = (c, readyN, waitingN) => h('p', { class: 'cc-counts-line', 'data-test': 'counts-line' },
-  `Open ${c.open} · Staffed ${c.staffed} · Occupied ${c.occupied} · Free and staffed ${c.staffedFree}${c.occupiedNotStaffed ? ` · Occupied, not staffed ${c.occupiedNotStaffed}` : ''} · Waiting for a bed ${waitingN} · Ready to step down ${readyN}`);
+  `Open ${c.open} · Staffed ${c.staffed} · Occupied ${c.occupied} · Free and staffed ${c.staffedFree}${c.held ? ` · Held for an admission expected ${c.held}` : ''}${c.occupiedNotStaffed ? ` · Occupied, not staffed ${c.occupiedNotStaffed}` : ''} · Waiting for a bed ${waitingN} · Ready to step down ${readyN}`);
 // Undo shows only to a role that may undo that step: the undo command and the step's own command.
 const mayUndo = (role, u) => !!u && can(role, 'ospeli_critcare_undo') && can(role, u.command);
 const undoBtn = (u, act, what) => (u ? btn(`Undo: ${what}`, 'ospeli_critcare_undo', () => act('ospeli_critcare_undo', { seq: u.seq }, 'Undone. The step and the undo both stay in the record.'), { cls: 'btn btn-ghost btn-small', test: 'undo' }) : null);
 const UNDO_WHAT = { 'critcare.bed-staffed': 'staffed', 'critcare.bed-unstaffed': 'not staffed', 'critcare.bed-closed': 'closed', 'critcare.bed-reopened': 'reopened', 'critcare.admitted': 'in this bed',
-  'critcare.ready': 'ready', 'critcare.ready-withdrawn': 'ready withdrawn', 'critcare.ward-bed-asked': 'ward bed asked', 'critcare.ward-bed-offered': 'ward bed offered', 'critcare.left': 'left the unit', 'critcare.referral-ended': 'ended' };
+  'critcare.ready': 'ready', 'critcare.ready-withdrawn': 'ready withdrawn', 'critcare.ward-bed-asked': 'ward bed asked', 'critcare.ward-bed-offered': 'ward bed offered', 'critcare.left': 'left the unit', 'critcare.referral-ended': 'ended',
+  'critcare.bed-held': 'bed held', 'critcare.hold-released': 'hold released' };
+// "Expected by 14:30", and "late" once that time has passed (a fact about the clock, nothing clinical).
+const expectedWords = (b, iso) => (iso ? `expected by ${whenSince(iso, b.asOf, b.offsetMinutes)}${Date.parse(iso) < Date.parse(b.asOf) ? ' (now late)' : ''}` : 'expected');
 
 // ---------------------------------------------------------------- Update unit (phone)
-function unitScreen(ctx, b, act) {
+function unitScreen(ctx, b, m, act) {
   const out = [h('p', { class: 'cc-decides' }, DECIDES), countsLine(b.counts, b.ready.length, b.referrals.length)];
   const mayBed = can(ctx.role, 'ospeli_critcare_set_staffed');
   const mayAdmit = can(ctx.role, 'ospeli_critcare_admit');
@@ -140,19 +145,25 @@ function unitScreen(ctx, b, act) {
     } else refs.append(btn('New referral', null, (e) => { toggle(k); redraw(e); }, { test: 'new-referral-open' }));
   }
   const free = b.beds.filter((x) => !x.closed && !x.code);
+  const mayHold = can(ctx.role, 'ospeli_critcare_hold_bed');
   const list = h('ul', { class: 'cc-rows' });
   for (const r of b.referrals) {
     const k = `ref:${r.code}`;
-    const li = h('li', { class: 'card cc-row', 'data-code': r.code }, h('p', { class: 'cc-row-head' }, h('b', {}, r.label), ` · from ${r.fromWord.toLowerCase()} · waiting ${fmtWait(r.waitMinutes)}`));
+    const li = h('li', { class: 'card cc-row', 'data-code': r.code }, h('p', { class: 'cc-row-head' }, h('b', {}, r.label), ` · from ${r.fromWord.toLowerCase()} · waiting ${fmtWait(r.waitMinutes)}`),
+      r.heldBedId ? h('p', { class: 'cc-held-line', 'data-test': 'held' }, `${r.heldBedWord} held · ${expectedWords(b, r.expectedAt)}`) : null);
+    // Into a bed: an empty open bed not held for someone else.
+    const into = free.filter((x) => !x.heldFor || x.heldFor === r.code);
     if (mayAdmit || can(ctx.role, 'ospeli_critcare_end_referral')) {
       if (ui.open === k) {
-        li.append(h('p', { class: 'cc-label' }, 'Into which bed?'), free.length ? choices('bed', Object.fromEntries(free.map((x) => [x.id, `${x.word}${x.staffed ? '' : ' (not staffed)'}`]))) : h('p', {}, 'No open empty bed.'),
+        li.append(h('p', { class: 'cc-label' }, 'Into which bed?'), into.length ? choices('bed', Object.fromEntries(into.map((x) => [x.id, `${x.word}${x.heldFor ? ' (held)' : ''}${x.staffed ? '' : ' (not staffed)'}`]))) : h('p', {}, 'No open empty bed.'),
           btn(ui.picks.bed ? `In ${b.beds.find((x) => x.id === ui.picks.bed).word}` : 'Pick a bed', 'ospeli_critcare_admit', () => act('ospeli_critcare_admit', { code: r.code, bedId: ui.picks.bed }, `${r.label} is in the unit.`), { test: 'save-admit', disabled: !ui.picks.bed || !mayAdmit }),
           h('p', { class: 'cc-label' }, 'Or: ended without a bed here'), choices('end', b.picks.endReasons),
           btn(ui.picks.end ? `Save: ${b.picks.endReasons[ui.picks.end].toLowerCase()}` : 'Pick how it ended', 'ospeli_critcare_end_referral', () => act('ospeli_critcare_end_referral', { code: r.code, reason: ui.picks.end }, `${r.label}: referral ended.`), { cls: 'btn btn-ghost', test: 'save-end', disabled: !ui.picks.end }),
           btn('Close', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' }));
       } else li.append(btn('Give a bed or end', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost', test: 'referral-open' }));
     }
+    if (mayHold) li.append(holdForm(b, r, into.filter((x) => !x.heldFor), act));
+    if (mayUndo(ctx.role, r.undo) && /^critcare\.(bed-held|hold-released)$/.test(r.undo.type)) li.append(h('div', { class: 'cc-acts' }, undoBtn(r.undo, act, UNDO_WHAT[r.undo.type])));
     list.append(li);
   }
   if (!b.referrals.length) refs.append(h('p', { class: 'meta' }, 'Nobody is waiting for a bed.'));
@@ -167,13 +178,40 @@ function unitScreen(ctx, b, act) {
   const rec = recent.length ? h('section', { class: 'section', 'data-test': 'recent' }, h('h2', {}, 'Just saved'),
     h('ul', { class: 'cc-rows' }, recent.map((r) => h('li', { class: 'card cc-row' }, h('p', {}, `${r.label}: ${r.state === 'left' ? `left the unit: ${(r.destinationWord || 'other').toLowerCase()}` : (r.reasonWord || 'ended').toLowerCase()}`), undoBtn(r.undo, act, UNDO_WHAT[r.undo.type]))))) : null;
   // Who is waiting for a bed comes first: a waiting patient must not sit below eight bed cards.
-  out.push(refs, beds, ...(rec ? [rec] : []), h('p', { class: 'card notice cc-planned' }, 'Admissions expected today: coming later. This hospital\'s bed board has no critical care unit yet, so the unit\'s beds are kept on this page.'));
+  // The charge nurse's measure for held beds, worked out again from the record.
+  const hm = m?.kpis.find((x) => x.id === 'cc-hold');
+  const meas = hm ? h('section', { class: 'section' }, h('h2', {}, 'Measure, last 30 days'), h('ul', { class: 'cc-kpis', 'data-test': 'unit-kpis' },
+    h('li', { class: 'card cc-kpi', 'data-kpi': hm.id }, h('p', { class: 'cc-kpi-name' }, hm.name), h('p', { class: 'cc-kpi-value' }, hrs(hm.value)),
+      h('p', { class: 'meta' }, `${hm.n} admissions into a held bed. Holds ended unused: ${hm.released}. Held now: ${hm.heldNow}.`),
+      h('details', { class: 'cc-more' }, h('summary', {}, 'How it is worked out'), h('p', {}, hm.definition), h('p', {}, `Leaves out: ${hm.leavesOut}`), h('p', {}, `Source: ${hm.source}`), h('p', {}, hm.targetText))))) : null;
+  out.push(refs, beds, ...(rec ? [rec] : []), ...(meas ? [meas] : []), h('p', { class: 'card notice cc-planned' }, 'This hospital\'s bed board has no critical care unit yet, so the unit\'s beds are kept on this page.'));
   return out;
+}
+
+// Admissions expected: hold an empty bed for a waiting referral, with when the patient is expected; or release it.
+function holdForm(b, r, beds, act) {
+  if (r.heldBedId) {
+    const k = `release:${r.code}`;
+    if (ui.open !== k) return btn('Release the held bed', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost', test: 'release-open' });
+    return h('div', { class: 'cc-form', 'data-test': 'release-form' }, h('p', { class: 'cc-label' }, `Release ${r.heldBedWord}: why?`), choices('release', b.picks.releaseReasons),
+      btn(ui.picks.release ? `Release: ${b.picks.releaseReasons[ui.picks.release].toLowerCase()}` : 'Pick a reason', 'ospeli_critcare_release_hold', () => act('ospeli_critcare_release_hold', { code: r.code, reason: ui.picks.release }, `${r.heldBedWord} released. ${r.label} is still waiting.`), { cls: 'btn btn-ghost', test: 'save-release', disabled: !ui.picks.release }),
+      btn('Cancel', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' }));
+  }
+  const k = `hold:${r.code}`;
+  if (ui.open !== k) return btn('Hold a bed (admission expected)', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost', test: 'hold-open' });
+  const pickedBed = ui.picks.holdBed && b.beds.find((x) => x.id === ui.picks.holdBed);
+  const ready = pickedBed && ui.picks.holdIn;
+  return h('div', { class: 'cc-form', 'data-test': 'hold-form' }, h('p', { class: 'cc-label' }, 'Hold which bed?'),
+    beds.length ? choices('holdBed', Object.fromEntries(beds.map((x) => [x.id, `${x.word}${x.staffed ? '' : ' (not staffed)'}`]))) : h('p', {}, 'No open empty bed to hold.'),
+    h('p', { class: 'cc-label' }, 'Expected when?'), choices('holdIn', b.picks.holdIn),
+    btn(ready ? `Hold ${pickedBed.word}: ${b.picks.holdIn[ui.picks.holdIn].toLowerCase()}` : 'Pick a bed and when', 'ospeli_critcare_hold_bed',
+      () => act('ospeli_critcare_hold_bed', { code: r.code, bedId: ui.picks.holdBed, expectedInMinutes: Number(ui.picks.holdIn) }, `${pickedBed.word} held for ${r.label}.`), { test: 'save-hold', disabled: !ready }),
+    btn('Cancel', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' }));
 }
 
 function bedCard(ctx, b, x, act) {
   const off = b.offsetMinutes;
-  const state = x.closed ? `Closed: ${x.reasonWord}` : x.code ? `${x.label} · since ${whenSince(x.since, b.asOf, off)}` : 'Free';
+  const state = x.closed ? `Closed: ${x.reasonWord}` : x.code ? `${x.label} · since ${whenSince(x.since, b.asOf, off)}` : x.heldFor ? `Held for ${x.heldLabel} · ${expectedWords(b, x.expectedAt)}` : 'Free';
   const warn = x.code && !x.staffed;
   const li = h('li', { class: `card cc-bed${x.closed ? ' cc-closed' : ''}${warn ? ' cc-warn' : ''}`, 'data-bed': x.id },
     h('p', { class: 'cc-bed-head' }, h('b', {}, x.word), h('span', { class: 'cc-state' }, state)),
@@ -202,7 +240,7 @@ function bedCard(ctx, b, x, act) {
       } else acts.append(btn('Left the unit', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost', test: 'left-open' }));
     }
     if (x.readyAt && mine('ospeli_critcare_ward_bed_asked')) li.append(askWard(b, x, act));
-  } else if (!x.closed && mine('ospeli_critcare_close_bed')) {
+  } else if (!x.closed && !x.heldFor && mine('ospeli_critcare_close_bed')) {
     if (ui.open === k) {
       li.append(h('div', { class: 'cc-form' }, h('p', { class: 'cc-label' }, 'Close this bed: why? (A bed with no staff stays open: mark it not staffed.)'), choices('close', b.picks.closeReasons),
         btn(ui.picks.close ? `Close: ${b.picks.closeReasons[ui.picks.close].toLowerCase()}` : 'Pick a reason', 'ospeli_critcare_close_bed', () => act('ospeli_critcare_close_bed', { bedId: x.id, reason: ui.picks.close }, `${x.word} closed.`), { test: 'save-close', disabled: !ui.picks.close }),
@@ -299,7 +337,7 @@ function boardScreen(ctx, b, m, act) {
   out.push(guide);
   // Beds at a glance.
   out.push(h('section', { class: 'section' }, h('h2', {}, 'Beds by state'), h('ul', { class: 'cc-glance' }, b.beds.map((x) => h('li', { class: `cc-glance-bed${x.closed ? ' cc-closed' : ''}${x.code && !x.staffed ? ' cc-warn' : ''}` },
-    h('b', {}, x.word), h('span', {}, x.closed ? 'Closed' : x.code ? (x.readyAt ? 'Ready to step down' : 'Occupied') : 'Free'), h('span', {}, x.closed ? '' : x.staffed ? 'Staffed' : 'Not staffed'))))));
+    h('b', {}, x.word), h('span', {}, x.closed ? 'Closed' : x.code ? (x.readyAt ? 'Ready to step down' : 'Occupied') : x.heldFor ? 'Held' : 'Free'), h('span', {}, x.closed ? '' : x.staffed ? 'Staffed' : 'Not staffed'))))));
   out.push(h('p', { class: 'meta cc-note' }, b.note));
   return out;
 }

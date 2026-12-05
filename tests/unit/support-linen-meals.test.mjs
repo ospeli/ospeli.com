@@ -269,8 +269,11 @@ test('synthetic linen and meals: through stock.* and support.* events only; ever
     assert.equal(all.problems, 0, `${end}: with every module's stock, every movement fits and nothing goes below zero`);
     const linen = deriveLinen(evs, -240);
     const reqs = [...linen.requests.values()];
-    assert.ok(reqs.length > 100 && reqs.every((q) => /^req-1\d{5}$/.test(q.id)), 'linen request ids of their own (never another module\'s seeded ids)');
-    assert.ok([...linen.stockOuts.values()].every((s) => s.endedAt && /^so-1\d{5}$/.test(s.id)), 'declared linen stock-outs all ended');
+    // #145: linen's ids follow the ids seeded before them instead of jumping to 100001; still never another module's.
+    const opened = (type) => { const n = new Map(); for (const e of evs) if (e.type === type) n.set(e.subject, (n.get(e.subject) || 0) + 1); return n; };
+    const reqOpened = opened('stock.requested'); const soOpened = opened('stock.stock-out-started');
+    assert.ok(reqs.length > 100 && reqs.every((q) => /^req-\d{5}$/.test(q.id) && reqOpened.get(q.id) === 1), 'linen request ids of their own (never another module\'s seeded ids)');
+    assert.ok([...linen.stockOuts.values()].every((s) => s.endedAt && /^so-\d{5}$/.test(s.id) && soOpened.get(s.id) === 1), 'declared linen stock-outs all ended, ids of their own');
     const wards = new Set([...linen.holdings.values()].filter((h) => h.placeId.startsWith('ward-')).map((h) => h.placeId));
     assert.deepEqual([...wards].sort(), ['ward-a1', 'ward-a3', 'ward-b1', 'ward-c1']);
     assert.ok([...linen.holdings.values()].every((h) => !h.placeId.startsWith('ward-') || h.level), 'every ward item has a top-up level');

@@ -60,3 +60,48 @@ test('390 px: a walk\'s Result and Outpatient clinics name "Wait to be seen" and
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// Critic review of #271, problem 2: a clinic visit walked from Arrived to Left, with the clinician's
+// step, shows both visit words on figures in the Result's answer; the door-to-door figure is the walk's
+// start to finish. A walk that is not a visit (the imaging walk above) shows no such line.
+test('390 px: a walked clinic visit names "Wait to be seen" and "Door to door" on figures in its Result', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/process', locale: 'en-GB', timezoneId: 'UTC', department: 'outpatients' });
+  const VISIT = [['Arrived', 'Patient', 0, 60], ['Checked in at front desk', 'Receptionist', 60, 120], ['Waited in waiting area', 'Patient', 60, 600], ['Seen by clinician', 'Doctor', 300, 600], ['Left', 'Patient', 360, 60]];
+  await walkIt(page, VISIT.map(([name, role, wait, work]) => ({ name, role, wait, work })), { title: 'Clinic visit', department: 'outpatients' });
+  await page.goto(`${env.appUrl}#/process/map-001`);
+  await page.waitForSelector('[data-test="walk-answer"]');
+  // Arrived to the clinician: 60 + 60 + 120 + 60 + 600 + 300 s = 20 min; to leaving: + 600 + 360 + 60 s = 37 min.
+  const line = (await page.innerText('[data-test="walk-visit-times"]')).replace(/\s+/g, ' ').trim();
+  assert.match(line, /^Wait to be seen 20 min · Door to door 37 min$/);
+  assert.match(await page.innerText('[data-test="walk-answer"]'), /37 min start to finish on this walk/, 'door to door is the walk\'s own start to finish');
+  assert.ok(await noSideways(page) <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Critic review of #271, problem 3: with Example Polyclinic loaded, Now does not read as a hospital's
+// page. "On this device" counts no wards or beds it does not have, "Your pages" and the flow's page
+// lists leave out pages the polyclinic does not use, and the data badge does not call it a hospital.
+test('390 px: Now at Example Polyclinic leaves out what it does not have and pages it does not use', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/data', locale: 'en-GB', timezoneId: 'UTC', department: 'outpatients' });
+  await page.waitForSelector('[data-test="load-polyclinic"]');
+  page.once('dialog', (d) => d.accept());
+  await Promise.all([page.waitForEvent('load'), page.tap('[data-test="load-polyclinic"]')]);
+  await page.waitForSelector('html[data-ready="true"]');
+  await setRole(page, 'outpatient-manager');
+  await go(page, '#/', '[data-test="now-flow"]');
+  const device = await page.innerText('#dev-h + .stats');
+  assert.doesNotMatch(device, /\bWards\b|\bBeds\b/, `device counts: ${device}`);
+  const shortcuts = await page.innerText('[data-test="role-shortcuts"]');
+  assert.doesNotMatch(shortcuts, /Diagnostics|Bed board|Transfers/, shortcuts);
+  assert.match(shortcuts, /Outpatient clinics/);
+  const flow = await page.$$eval('[data-test="now-flow"] .flow-tile', (xs) => xs.map((x) => x.textContent));
+  assert.ok(flow.length > 0);
+  for (const t of flow) assert.doesNotMatch(t, /Transfers|Bed board|Diagnostics/, t);
+  const badge = await page.getAttribute('#synthetic-badge', 'title');
+  assert.match(badge, /fictional/);
+  assert.doesNotMatch(badge, /hospital/i, badge);
+  assert.ok(await noSideways(page) <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
