@@ -2,7 +2,7 @@
 // The first pilot is a small two-site polyclinic, so a new phone loads Example Polyclinic and opens
 // on Outpatient clinics, at the front desk, with the day's queue. Example General Hospital stays one
 // tap away on the Data and audit page. A person changes the department at the top and the role under Me.
-import { EXAMPLES } from '../core/generator.js';
+import { EXAMPLES } from '../core/example-site.js';
 
 export const FIRST_EXAMPLE = 'polyclinic';
 // Where a plain first open of each example lands: the department, its usual role and the page.

@@ -60,6 +60,7 @@ test('390 px: a walk\'s Result and Outpatient clinics name "Wait to be seen" and
   assert.deepEqual(errors, []);
   await context.close();
 });
+
 // Critic review of #271, problem 2: a clinic visit walked from Arrived to Left, with the clinician's
 // step, shows both visit words on figures in the Result's answer; the door-to-door figure is the walk's
 // start to finish. A walk that is not a visit (the imaging walk above) shows no such line.
