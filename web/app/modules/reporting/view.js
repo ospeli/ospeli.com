@@ -152,12 +152,13 @@ export async function render(el, ctx) {
       h('p', { class: 'rp-value' }, h('b', { 'data-test': 'value' }, m.display), parts ? h('span', { class: 'meta' }, ` ${parts}`) : null),
       h('p', { class: 'rp-before', 'data-test': 'before' }, `Period before: ${m.before.display}${before ? ` (${before})` : ''}`),
       tooFew ? h('p', { class: 'rp-few', role: 'note' }, 'Too few cases to read a change.') : null,
-      m.alongside ? alongside(m.alongside) : null,
       h('details', { class: 'rp-defs' }, h('summary', {}, 'Definition and how it was counted'),
+        m.alongside ? alongside(m.alongside) : null,
         h('dl', {}, row('Counts', m.counts), row('Out of', m.outOf), row('Leaves out', m.leavesOut), row('Source', m.source), row('Target', m.targetText), row('How this was counted', m.howCounted))));
   }
-  // The emergency department board's own figure beside the bed board's decision to admit (#262):
-  // two records, two end points; which record owns emergency department measures is not decided here.
+  // The emergency department board's own figure beside the bed board's decision to admit (#262),
+  // inside the definition (a tap away, so the page stays short): two records, two end points; which
+  // record owns emergency department measures is not decided here.
   function alongside(a) {
     const n = a.denominator ? ` from ${a.denominator} admitted patient${a.denominator === 1 ? '' : 's'} who left` : '';
     return h('div', { class: 'rp-alongside', 'data-test': 'alongside' },
