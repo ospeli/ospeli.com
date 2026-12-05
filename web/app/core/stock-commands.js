@@ -15,13 +15,13 @@ import {
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 import {
-  STOCK_PLACE_TYPES, RECEIVE_SOURCES, WRITE_OFF_REASONS, HOLD_REASONS, STOCK_OUT_CAUSES, REQUEST_CANCEL_REASONS, REQUEST_STATES,
+  STOCK_PLACE_TYPES, RECEIVE_SOURCES, WRITE_OFF_REASONS, HOLD_REASONS, STOCK_OUT_CAUSES, REQUEST_CANCEL_REASONS, REQUEST_STATES, ISSUE_UNDO_REASONS, ISSUE_UNDO_MINUTES,
   MAX_QTY, MAX_LINES, ITEM_ID_PATTERN, BATCH_PATTERN, DATE_PATTERN, REQUEST_ID_PATTERN, TRANSFER_ID_PATTERN, STOCK_OUT_ID_PATTERN, NEAR_EXPIRY_DAYS, USE_PERIOD_DAYS,
   stockCatalogue, deriveStock, itemProblem, validDate, balance, holdingOf, usableOf, batchBalance, batchList, nearExpiry, daysOfStockLeft, zeroIntervals,
   openRequestFor, openStockOut, nextRequestId, nextTransferId, nextStockOutId, nextItemId,
 } from './stock.js';
 
-export const STOCK_EVENT_TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended'].map((t) => `stock.${t}`);
+export const STOCK_EVENT_TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended'].map((t) => `stock.${t}`);
 const REPEAT = 2 * MIN; // the same movement again within this time is a double tap unless the caller says otherwise
 
 const ITEM = { type: 'string', pattern: ITEM_ID_PATTERN, maxLength: 31 };
@@ -246,8 +246,8 @@ export function stockCommands(packs = []) {
         items: { type: 'array', items: { type: 'object', required: ['id', 'name', 'unit', 'category', 'tracer', 'batched'] } },
         categories: { type: 'array', description: 'Each category with the roles that may count, request, issue, receive, transfer, use, write off, hold, release, set levels and add items.' },
         stores: { type: 'array', description: 'The stores (places that supply others), with ids.' },
-        picks: { type: 'object', description: 'The reasons and sources to pick from: receiveSources, writeOffReasons, holdReasons, stockOutCauses, requestCancelReasons.' },
-        settings: { type: 'object', description: 'Example settings, not standards: days counted as near expiry, and the days of use behind "days of stock left".' } } },
+        picks: { type: 'object', description: 'The reasons and sources to pick from: receiveSources, writeOffReasons, holdReasons, stockOutCauses, requestCancelReasons, issueUndoReasons.' },
+        settings: { type: 'object', description: 'Example settings, not standards: days counted as near expiry, the days of use behind "days of stock left", and the minutes an issue may be undone.' } } },
       async run(core, input) {
         const c = await ctx(core, input, null);
         const cut = page([...c.stock.items.values()].filter(keep(input)), input.limit, 100);
@@ -256,8 +256,8 @@ export function stockCommands(packs = []) {
           items: cut.items.map(({ module, ...it }) => it),
           categories: catList.map((x) => ({ id: x.id, name: x.name, roles: { ...x.roles } })),
           stores: stores(c).map((s) => ({ id: s.id, name: currentWords(s.name) })),
-          picks: { receiveSources: [...RECEIVE_SOURCES], writeOffReasons: [...WRITE_OFF_REASONS], holdReasons: [...HOLD_REASONS], stockOutCauses: [...STOCK_OUT_CAUSES], requestCancelReasons: [...REQUEST_CANCEL_REASONS] },
-          settings: { nearExpiryDays: NEAR_EXPIRY_DAYS, usePeriodDays: USE_PERIOD_DAYS, note: 'Example settings, not standards.' },
+          picks: { receiveSources: [...RECEIVE_SOURCES], writeOffReasons: [...WRITE_OFF_REASONS], holdReasons: [...HOLD_REASONS], stockOutCauses: [...STOCK_OUT_CAUSES], requestCancelReasons: [...REQUEST_CANCEL_REASONS], issueUndoReasons: [...ISSUE_UNDO_REASONS] },
+          settings: { nearExpiryDays: NEAR_EXPIRY_DAYS, usePeriodDays: USE_PERIOD_DAYS, issueUndoMinutes: ISSUE_UNDO_MINUTES, note: 'Example settings, not standards.' },
         };
       },
       example: { input: {} },
@@ -483,6 +483,39 @@ export function stockCommands(packs = []) {
           audit: ['stock.issued', q.id, { fromPlaceId: q.fromPlaceId, placeId: q.placeId, lines: out.length, state }] };
       },
       example: { input: { requestId: 'req-00001' }, needs: 'A waiting request that the supplying place can issue in full. req-00001 is an example id: ospeli_stock_requests lists the waiting requests, with canIssueInFull on each.' },
+    }),
+    // #248: one tap issues every line at once, so a wrong tap can be taken back for a few minutes.
+    // The undo is an event of its own; the issue stays in the log as it was.
+    write({
+      name: 'ospeli_stock_issue_undo',
+      summary: `Undo a request's latest issue, tapped by mistake, within ${ISSUE_UNDO_MINUTES} minutes of saving it (an example setting): what that issue moved goes back from the place that asked to the place that supplies, and the request waits for it again. Refused once any of it has been used or moved on at the ward; after the time, move stock back with ospeli_stock_transfer. The issue and the undo both stay in the log; nothing is edited in place. People only.`,
+      verbs: ['issue'], people: true, required: ['requestId', 'reason'], ward: 'request',
+      props: { requestId: REQUEST_ID, reason: { type: 'string', enum: ISSUE_UNDO_REASONS, description: `Why it is undone: ${ISSUE_UNDO_REASONS.join(', ')}.` } },
+      out: { requestId: { type: 'string' }, state: { type: 'string', description: 'The request\'s state after the undo: open or part.' } },
+      target: (input) => ({ id: input.requestId, word: 'request' }),
+      verify(c) {
+        const q = c.stock.requests.get(c.input.requestId);
+        if (!q) throw new CommandError('not-found', 'No request with that id. ospeli_stock_requests with { "state": "all" } lists the requests.');
+        if (q.state === 'cancelled') throw new CommandError('conflict', 'This request is cancelled, so its issues stay as they are.', { state: q.state });
+        const last = q.issues.filter((x) => !x.undone).at(-1);
+        if (!last) throw new CommandError('conflict', 'Nothing has been issued on this request, so there is nothing to undo.', { state: q.state });
+        if (Date.parse(c.now) - Date.parse(last.at) >= ISSUE_UNDO_MINUTES * MIN) throw new CommandError('conflict', `An issue can be undone for ${ISSUE_UNDO_MINUTES} minutes only (an example setting). To send stock back now, move it with a transfer (ospeli_stock_transfer).`);
+        for (const l of last.lines) allowed(c, c.stock.items.get(l.itemId), 'issue', 'undo an issue of');
+        try { canTake(c, q.placeId, last.lines, { allowExpired: true }); } catch (err) {
+          if (err.code !== 'conflict') throw err;
+          throw new CommandError('conflict', `Some of this issue is no longer at ${placeName(c, q.placeId)} (used or moved on), so it cannot be undone. Move back what is there with a transfer (ospeli_stock_transfer).`, err.detail);
+        }
+        return { q, last };
+      },
+      make(c, { q, last }) {
+        const back = new Map();
+        for (const l of last.lines) back.set(l.itemId, (back.get(l.itemId) || 0) + l.qty);
+        const after = q.lines.map((l) => l.issued - (back.get(l.itemId) || 0));
+        const state = after.some((n) => n > 0) ? 'part' : 'open';
+        return { events: [{ type: 'stock.issue-undone', subject: q.id, data: { issueSeq: last.seq, reason: c.input.reason } }], out: { requestId: q.id, state },
+          audit: ['stock.issue-undone', q.id, { issueSeq: last.seq, reason: c.input.reason, lines: last.lines.length, state }] };
+      },
+      example: { input: { requestId: 'req-00001', reason: ISSUE_UNDO_REASONS[0] }, needs: `A request issued in the last ${ISSUE_UNDO_MINUTES} minutes. req-00001 is an example id: ospeli_stock_issue issues a waiting request.` },
     }),
     write({
       name: 'ospeli_stock_request_cancel',

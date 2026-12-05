@@ -141,6 +141,12 @@ async function prepare(core, c) {
         await stockAt(list.stores[0].id, 20);
         return { requestId: (await as('request', 'request', { placeId: 'ward-a1', lines: [{ itemId, qty: 2 }] })).requestId };
       }
+      case 'issue_undo': { // #248: a request issued a moment ago
+        await stockAt(list.stores[0].id, 20);
+        const { requestId } = await as('request', 'request', { placeId: 'ward-a1', lines: [{ itemId, qty: 2 }] });
+        await as('issue', 'issue', { requestId });
+        return { requestId };
+      }
       case 'out_start': case 'level_set': return { itemId };
       case 'out_end': return { stockOutId: (await as('count', 'out_start', { itemId, placeId: 'ward-a1', cause: 'Not delivered' })).stockOutId };
       default: assert.fail(`${name}: add what this stock example needs to the test`);

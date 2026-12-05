@@ -345,11 +345,21 @@ function requestsScreen(ctx, shared) {
   const act = actions(ctx, load);
   const issue = (q, lines) => act('ospeli_stock_issue', { requestId: q.id, expectedState: q.state, ...(lines ? { lines } : {}) },
     (out) => `${out.state === 'issued' ? 'Issued in full' : 'Part issued'}: ${reqName(q.id)} to ${q.placeName}`,
-    { onDone: (out) => { ui.pick.delete(q.id); ui.done = { id: q.id, place: q.placeName, state: out.state, left: out.left.length }; ui.lockUntil = Date.now() + LOCK_MS; setTimeout(() => draw(), LOCK_MS + 50); } });
+    { onDone: (out) => {
+      ui.pick.delete(q.id); ui.lockUntil = Date.now() + LOCK_MS; ui.undone = null;
+      ui.done = { id: q.id, place: q.placeName, state: out.state, left: out.left.length, until: Date.now() + UNDO_MS };
+      setTimeout(() => draw(), LOCK_MS + 50); setTimeout(() => draw(), UNDO_MS + 50);
+    } });
   // After an issue the next request's button moves up into the same place: it cannot be tapped for a
-  // moment, so a second tap to "check it worked" never issues the next request.
+  // moment, so a second tap to "check it worked" never issues the next request (nor undoes this one).
   const LOCK_MS = 2500;
   const locked = () => Date.now() < (ui.lockUntil || 0);
+  // #248: one tap issues every line, so the result line offers Undo for as long as the command allows
+  // it. The undo is a command of its own (people only); the issue stays in the log.
+  const mayUndo = can(ctx.role, 'ospeli_stock_issue_undo');
+  const UNDO_MS = (shared.items.settings?.issueUndoMinutes ?? 5) * 60e3;
+  const undo = (d) => act('ospeli_stock_issue_undo', { requestId: d.id, reason: 'Tapped by mistake' }, `Undone: ${reqName(d.id)}`,
+    { onDone: () => { ui.done = null; ui.undone = { id: d.id, place: d.place }; } });
 
   // One request: the pick list (item, how many are owed, what the store holds, how many go now) is
   // open on the oldest card, above the button that confirms it. Reduce a line for a part issue.
@@ -404,7 +414,11 @@ function requestsScreen(ctx, shared) {
       offlineNote('an issue'),
       props.el,
       h('p', { class: 'sto-counts', 'data-test': 'req-counts' }, h('b', {}, list.length), ` waiting${oldest ? ` · oldest ${hoursText(oldest.waitHours)}` : ''}${stuck.length ? ` · ${stuck.length} need a delivery first` : ''}`),
-      ui.done ? h('p', { class: 'card sto-result is-ok', role: 'status', 'data-test': 'issue-result' }, `${ui.done.state === 'issued' ? 'Issued in full' : 'Part issued'}: ${reqName(ui.done.id)} to ${ui.done.place}.${ui.done.left ? ` ${plural(ui.done.left, 'item')} still to come.` : ''}`) : null,
+      ui.done ? h('div', { class: 'card sto-result is-ok sto-done', role: 'status', 'data-test': 'issue-result', 'data-request': ui.done.id },
+        h('p', {}, `${ui.done.state === 'issued' ? 'Issued in full' : 'Part issued'}: ${reqName(ui.done.id)} to ${ui.done.place}.${ui.done.left ? ` ${plural(ui.done.left, 'item')} still to come.` : ''}`),
+        mayUndo && Date.now() < ui.done.until ? h('button', { class: 'btn btn-ghost sto-undo', type: 'button', disabled: locked(), 'data-cmd': 'ospeli_stock_issue_undo', 'data-test': 'issue-undo',
+          'aria-label': `Undo the issue of ${reqName(ui.done.id)} to ${ui.done.place}`, onclick: (e) => { e.currentTarget.disabled = true; undo(ui.done); } }, 'Undo') : null)
+        : ui.undone ? h('p', { class: 'card sto-result is-ok', role: 'status', 'data-test': 'issue-result', 'data-request': ui.undone.id }, `Undone: ${reqName(ui.undone.id)} is back in the list, and the stock is back in the store.`) : null,
       mayIssue ? null : h('p', { class: 'meta', 'data-test': 'read-only' }, `${roleName(ctx.role)} can see the requests. They are issued by ${roleNames(commandByName('ospeli_stock_issue').roles)}.`),
       list.length ? [
         ready.length ? h('ul', { class: 'sto-req-list', 'data-test': 'requests' }, ready.map((q, i) => card(q, i === 0))) : h('p', { class: 'meta' }, 'Nothing can be issued now: the store has none of what is owed.'),
