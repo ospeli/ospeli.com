@@ -29578,6 +29578,13 @@
                     "null"
                   ]
                 },
+                "siteName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The site the clinic runs at, when the record holds more than one site; null otherwise."
+                },
                 "date": {
                   "type": "string"
                 },
@@ -29989,6 +29996,13 @@
                     "null"
                   ]
                 },
+                "siteName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The site the clinic runs at, when the record holds more than one site; null otherwise."
+                },
                 "date": {
                   "type": "string"
                 },
@@ -30117,7 +30131,7 @@
                 },
                 "leftOut": {
                   "type": "integer",
-                  "description": "Waiting time in clinic only: patients closed as \"Seen, no times\" with no call time, left out of the median."
+                  "description": "Wait to be seen only: patients closed as \"Seen, no times\" with no call time, left out of the median."
                 },
                 "pastBooked": {
                   "type": "object",
@@ -30136,7 +30150,7 @@
                       ]
                     }
                   },
-                  "description": "Waiting time in clinic only: the wait past the booked time (from the later of arrival and the booked time to called), median minutes, for the same patients. Shown beside the headline, never instead of it."
+                  "description": "Wait to be seen only: the wait past the booked time (from the later of arrival and the booked time to called), median minutes, for the same patients. Shown beside the headline, never instead of it."
                 },
                 "nobodyCalled": {
                   "type": "integer",

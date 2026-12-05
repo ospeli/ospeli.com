@@ -16,6 +16,7 @@ import { renderWalk } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
+import { visitWordsBlock } from '../core/visit-words.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
 import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
@@ -289,7 +290,8 @@ export async function render(el, ctx) {
     const anyPartly = (sp) => sp && (sp.partly || sp.maxAtLeast);
     const readThis = (items) => h('details', { class: 'read-this', 'data-test': 'read-this' },
       h('summary', {}, 'How to read this'),
-      h('ul', {}, items.filter(Boolean).map((x) => (typeof x === 'string' ? h('li', {}, x) : x))));
+      h('ul', {}, items.filter(Boolean).map((x) => (typeof x === 'string' ? h('li', {}, x) : x))),
+      visitWordsBlock(h));
     // Steps after the visit are timed, on their own clock: the note says so where the map has one (Domain lead, 28 Nov).
     const lastWords = (m.today?.steps || []).some((x) => x.afterVisit) ? 'Steps after the visit are timed apart and are not in the totals. Nothing after them is recorded.' : 'Time after the last step is not recorded.';
     const walkNoteText = rangeView

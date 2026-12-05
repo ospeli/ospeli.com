@@ -466,8 +466,8 @@ export async function render(el, ctx) {
   const synthetic = (await ctx.core.getMeta('synthetic', null)) === true;
   // "On this device" counts what the department has (#166: Imaging counts its scanners, not wards).
   const counted = deviceCounts(dept);
-  const [beds, eventCount, auditCount, ...ownCounts] = await Promise.all([
-    ctx.core.listEntities('bed'), ctx.core.eventCount(), ctx.core.db.count('audit'),
+  const [beds, sites, eventCount, auditCount, ...ownCounts] = await Promise.all([
+    ctx.core.listEntities('bed'), ctx.core.listEntities('site'), ctx.core.eventCount(), ctx.core.db.count('audit'),
     ...counted.map(async (c) => (await ctx.core.listEntities(c.type)).filter((e) => !c.place || e.parentId === c.place).length),
   ]);
   const nowIso = () => (typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString());
@@ -574,7 +574,7 @@ export async function render(el, ctx) {
         ...counted.map((c, i) => h('div', { class: 'stat' }, h('b', {}, ownCounts[i]), h('span', {}, c.label))),
         h('div', { class: 'stat' }, h('b', {}, eventCount), h('span', {}, 'Events logged')),
         h('div', { class: 'stat' }, h('b', {}, auditCount), h('span', {}, 'Audit entries'))),
-      beds.length ? null : h('div', { class: 'card notice section' },
+      beds.length || sites.length ? null : h('div', { class: 'card notice section' },
         h('p', {}, 'No hospital is loaded on this device.'),
         h('button', { class: 'btn', type: 'button', onclick: async (ev) => {
           ev.target.disabled = true;

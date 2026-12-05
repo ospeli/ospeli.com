@@ -1,7 +1,7 @@
 // Data and audit: export, import and reset this device's data; view and verify the audit trail.
 import { h, fmtTime } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
-import { loadSyntheticHospital, currentHour, HOSPITAL_NAME } from '../core/generator.js';
+import { loadSyntheticHospital, currentHour, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../core/generator.js';
 import { commandByName } from '../core/commands.js';
 import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js';
 import { KPIS } from '../core/kpi.js';
@@ -404,16 +404,24 @@ export async function render(el, ctx) {
 
   const gen = await core.getMeta('generator');
   const genLine = gen ? h('p', { class: 'meta', 'data-test': 'generator-meta' }, `Seed ${gen.seed}, data up to ${fmtTime(gen.end)}.`) : null;
-  const reloadBtn = h('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => {
-    const agentsOn = await core.agentAccessInUse();
-    if (!confirm(`Replace all data on this device with a fresh ${HOSPITAL_NAME}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
-    reloadBtn.disabled = true;
-    await core.reset(ctx.role);
-    const res = await loadSyntheticHospital(core, { end: currentHour() });
-    await core.record(ctx.role, 'data.synthetic-loaded', null, { seed: res.meta.seed, end: res.meta.end });
-    ctx.toast(`${HOSPITAL_NAME} loaded`);
-    location.reload();
-  } }, 'Load a fresh copy');
+  // Load an example site in place of everything on this device: the hospital (the default) or the polyclinic.
+  const loader = (example, label, test) => {
+    const name = EXAMPLES[example].name;
+    const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': test, onclick: async () => {
+      const agentsOn = await core.agentAccessInUse();
+      if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
+      btn.disabled = true;
+      await core.reset(ctx.role);
+      const res = await loadSyntheticHospital(core, { end: currentHour(), example });
+      await core.record(ctx.role, 'data.synthetic-loaded', null, { seed: res.meta.seed, end: res.meta.end, ...(res.meta.example ? { example: res.meta.example } : {}) });
+      ctx.toast(`${name} loaded`);
+      location.reload();
+    } }, label);
+    return btn;
+  };
+  const reloadBtn = loader('hospital', 'Load a fresh copy', 'load-hospital');
+  const polyBtn = loader('polyclinic', `Load ${POLYCLINIC_NAME}`, 'load-polyclinic');
+  const polyLoaded = gen?.example === 'polyclinic';
 
   // A device connected to its site's server keeps a copy it cannot change: export, import and
   // reset belong to the server, so they are not offered here.
@@ -453,8 +461,13 @@ export async function render(el, ctx) {
       h('div', { class: 'card' },
         h('h2', {}, HOSPITAL_NAME),
         h('p', {}, 'A fictional hospital with 6 wards, 120 beds and 30 days of generated activity. Every name and number is synthetic.'),
-        genLine,
+        polyLoaded ? null : genLine,
         h('div', { class: 'actions' }, reloadBtn)),
+      h('div', { class: 'card', 'data-test': 'example-polyclinic' },
+        h('h2', {}, POLYCLINIC_NAME),
+        h('p', {}, 'A fictional polyclinic on two sites under one owner: specialties sharing consulting rooms, a front desk and a waiting area at each site, a pharmacy with stock, an ultrasound room and a physiotherapy room, with 30 days of generated activity. Outpatients only: no wards or beds. Every name and number is synthetic.'),
+        polyLoaded ? genLine : null,
+        h('div', { class: 'actions' }, polyBtn)),
       h('div', { class: 'card' },
         h('h2', {}, 'Reset'),
         h('p', {}, 'Clear all data on this device. This cannot be undone.'),

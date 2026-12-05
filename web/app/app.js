@@ -3,8 +3,8 @@
 import { Core } from './core/core.js';
 import { openStorage } from './core/db.js';
 import { roleById } from './core/model.js';
-import { MODULES, moduleById, parseRoute } from './modules/registry.js';
-import { renderSoon } from './modules/soon.js';
+import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
+import { renderSoon, renderNotHere } from './modules/soon.js';
 import { loadSyntheticHospital, currentHour, setupUnfinished } from './core/generator.js';
 import { runCommand, listCommands, describeCommand, commandByName, CommandError } from './core/commands.js';
 import { waitingDecisions, proposalWords } from './modules/proposals.js';
@@ -225,7 +225,10 @@ async function route(ctx) {
   document.title = `${mod.name} · Ospeli`;
   let pageCleanup = null;
   try {
-    if (mod.load) {
+    const gen = await Promise.resolve(ctx.core.getMeta?.('generator')).catch(() => null);
+    const notHere = gen?.example && NOT_AT_EXAMPLE[gen.example]?.[mod.id];
+    if (notHere) renderNotHere(page, mod, gen.hospital, notHere);
+    else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
       pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to) });
     } else {
@@ -291,6 +294,9 @@ async function showSynthetic(core) {
   // Never a hospital's name beside "No data loaded" (issue #62).
   const name = $('.hospital-name');
   if (name) name.hidden = empty;
+  // The example site's own name (Example General Hospital or Example Polyclinic).
+  const gen = await core.getMeta('generator', null);
+  if (name && gen?.hospital) name.textContent = gen.hospital;
   badge.title = synthetic ? 'This is a fictional hospital. Every name and number is generated.'
     : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
