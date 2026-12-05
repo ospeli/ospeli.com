@@ -160,11 +160,18 @@ export async function flowCounts(run, dept) {
       if (!heldKnown && heldAll) c.received.also = `${heldAll} more on hold`;
       mergeUntimed(untimed);
     } else {
-      // The overview's counts only: a held request has no step there, so it is said on the first tile.
+      // The overview's counts only. Issue #230: the overview gives heldByStage from the same count as
+      // the queue read (openCounts), so a held request is on its stage's tile here too. An overview
+      // without it: the held ones are said on the first tile.
       const o = await read('ospeli_pharmacy_overview', {});
       if (o) {
-        TILES.forEach(([stage, tile, words, show]) => put(tile, o.counts[stage] || 0, words, show));
-        if (o.counts['on-hold']) c.received.also = `${o.counts['on-hold']} more on hold`;
+        const byStage = o.heldByStage || null;
+        TILES.forEach(([stage, tile, words, show]) => {
+          const held = byStage ? byStage[stage] || 0 : 0;
+          put(tile, (o.counts[stage] || 0) + held, words, show);
+          if (held) c[tile].also = `${held} on hold`;
+        });
+        if (!byStage && o.counts['on-hold']) c.received.also = `${o.counts['on-hold']} more on hold`;
       }
     }
   } else if (dept.id === 'laboratory') {

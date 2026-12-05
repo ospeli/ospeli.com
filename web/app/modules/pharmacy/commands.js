@@ -19,7 +19,7 @@ import { deriveBoard } from '../../core/beds.js';
 import {
   KINDS, PRIORITIES, PLANNED, HOLD_REASONS, CANCEL_REASONS, STATE_WORDS, MAX_ITEMS, UNDO_MINUTES, DOUBLE_TAP_MINUTES, WORK_DAY, ESTIMATE_LAST, ESTIMATE_MIN,
   STALL_MINUTES, LATE_HOUR, REQUEST_ID_PATTERN, GUIDE_RULES, PLANNED_BY, RECHECK_REASONS, WARD_CANCEL_REASONS,
-  deriveRequests, stateOf, isOpen, nextRequestId, sortQueue, orderReason, nextStep, undoable, estimateFor, inWorkDay, plannedByMs, dischargeToday, heldMinutes,
+  deriveRequests, stateOf, isOpen, openCounts, nextRequestId, sortQueue, orderReason, nextStep, undoable, estimateFor, inWorkDay, plannedByMs, dischargeToday, heldMinutes,
   dischargeTurnaround, stageTimes, collectionWait, guideOn, ruleLateRequests, ruleWaitingTooLong, whenText, clockText, localDayStart, urgentByWard,
 } from './logic.js';
 
@@ -299,8 +299,8 @@ async function overview(core, input, wards) {
   const everything = deriveRequests(events);
   const all = new Map([...everything].filter(([, r]) => visible(wards)(r)));
   const open = [...all.values()].filter(isOpen);
-  const counts = { raised: 0, started: 0, checked: 0, ready: 0, 'on-hold': 0 };
-  for (const r of open) counts[stateOf(r)] += 1;
+  // Issue #230: the same count as the queue read's (openCounts), held ones by stage included.
+  const { counts, heldByStage } = openCounts(open);
   const turn = dischargeTurnaround(all, { since, until: now, offsetMinutes: off });
   const stages = stageTimes(all, { since, until: now });
   const coll = collectionWait(all, { since, until: now });
@@ -309,10 +309,8 @@ async function overview(core, input, wards) {
   const wardIds = info.wards.map((w) => w.id).filter((w) => !wards || wards.has(w));
   const byWard = wardIds.map((w) => {
     const mine = open.filter((r) => r.wardId === w);
-    const c = { raised: 0, started: 0, checked: 0, ready: 0, 'on-hold': 0 };
-    for (const r of mine) c[stateOf(r)] += 1;
     const t = byWardTurn.get(w);
-    return { wardId: w, wardName: info.wardName(w), open: mine.length, counts: c,
+    return { wardId: w, wardName: info.wardName(w), open: mine.length, counts: openCounts(mine).counts,
       oldestMinutes: mine.length ? Math.floor((nowMs - Math.min(...mine.map((r) => Date.parse(r.raisedAt)))) / MIN) : null,
       turnaround: t ? { value: t.value == null ? null : Math.round(t.value), n: t.n } : { value: null, n: 0 },
       urgent: urgent.get(w) ?? { urgent: 0, n: 0 } };
@@ -337,7 +335,7 @@ async function overview(core, input, wards) {
   const oldest = sortQueue(open.filter((r) => r.stage !== 'ready'), nowMs, off).sort((a, b) => (a.raisedAt < b.raisedAt ? -1 : 1)).slice(0, input.format === 'short' ? 3 : 8)
     .map((r) => requestOut(r, info, nowMs, null, input.format));
   return {
-    asOf: now, synthetic: await synth(core), offsetMinutes: off, counts, open: open.length, byWard, oldest, kpis,
+    asOf: now, synthetic: await synth(core), offsetMinutes: off, counts, heldByStage, open: open.length, byWard, oldest, kpis,
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions },
     planned: PLANNED_LINES.map((x) => ({ ...x })),
     settings: { workDay: `${fmtHM(WORK_DAY.from)} to ${fmtHM(WORK_DAY.to)}`, plannedTimes: TIMES_TEXT, undoMinutes: UNDO_MINUTES, stallMinutes: STALL_MINUTES, lateHour: LATE_HOUR, maxItems: MAX_ITEMS,
@@ -386,11 +384,10 @@ export const COMMANDS = [
       const [events, info] = await Promise.all([core.events(), siteInfo(core)]);
       const all = deriveRequests(events);
       const open = [...all.values()].filter((r) => isOpen(r) && visible(wards)(r) && (!input.wardId || r.wardId === input.wardId));
-      const counts = { raised: 0, started: 0, checked: 0, ready: 0, 'on-hold': 0 };
       // Issue #240: the held ones by the stage they are held at too, so a reader that shows a held
       // request at its stage (the Now strip) counts it even when its row falls past the limit.
-      const heldByStage = { raised: 0, started: 0, checked: 0 };
-      for (const r of open) { counts[stateOf(r)] += 1; if (r.held) heldByStage[r.stage] = (heldByStage[r.stage] || 0) + 1; }
+      // Issue #230: from openCounts, the one count the overview gives too.
+      const { counts, heldByStage } = openCounts(open);
       const off = info.offsetMinutes;
       const working = sortQueue(open.filter((r) => !r.held && r.stage !== 'ready'), nowMs, off).map((r) => ['working', r]);
       const held = open.filter((r) => r.held).sort((a, b) => (a.holdSince < b.holdSince ? -1 : 1)).map((r) => ['on-hold', r]);
@@ -456,6 +453,7 @@ export const COMMANDS = [
       format: FORMAT('the values without their definitions', 'each value with its definition, source and breakdown') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'counts', 'byWard', 'kpis', 'guide', 'planned', 'note'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, offsetMinutes: { type: 'integer' }, counts: { type: 'object' }, open: { type: 'integer' }, byWard: { type: 'array' }, oldest: { type: 'array' },
+      heldByStage: { type: 'object', description: 'The requests on hold (counts["on-hold"]) by the stage they are held at: raised, started, checked, as the queue read gives them.' },
       kpis: { type: 'array', items: KPI_OUT },
       guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: { type: 'object', required: ['rule', 'id', 'text', 'why', 'basis'] } } } },
       planned: { type: 'array' }, settings: { type: 'object' }, note: { type: 'string' } } },

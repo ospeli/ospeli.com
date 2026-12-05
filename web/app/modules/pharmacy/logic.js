@@ -171,6 +171,22 @@ export function deriveRequests(events) {
 }
 export const stateOf = (r) => (r.held ? 'on-hold' : r.stage);
 export const isOpen = (r) => r.stage !== 'collected' && r.stage !== 'cancelled';
+// Issue #230: the one count of open requests that every pharmacy read gives, so Now and the module
+// count the same requests. counts: by state, a held request apart ('on-hold'), as the module's screens
+// show it; heldByStage: the held ones by the stage they are held at, for a screen that shows a held
+// request at its stage (Now). Both add up to open. Which of the two ways a screen shows is not set here.
+export const HELD_STAGES = ['raised', 'started', 'checked'];
+export function openCounts(requests) {
+  const counts = { raised: 0, started: 0, checked: 0, ready: 0, 'on-hold': 0 };
+  const heldByStage = Object.fromEntries(HELD_STAGES.map((s) => [s, 0]));
+  let open = 0;
+  for (const r of requests) {
+    if (!isOpen(r)) continue;
+    open += 1; counts[stateOf(r)] += 1;
+    if (r.held) heldByStage[r.stage] = (heldByStage[r.stage] || 0) + 1;
+  }
+  return { counts, heldByStage, open };
+}
 export function nextRequestId(events) {
   let n = 0;
   for (const e of events) if (e.type === 'pharmacy.request-raised') { const m = /^rx-([0-9]+)$/.exec(String(e.subject)); if (m) n = Math.max(n, Number(m[1])); }

@@ -259,10 +259,13 @@ function queueScreen(ctx) {
     setKids(box,
       props.el,
       offlineNote(),
-      h('div', { class: 'ph-counts', 'data-test': 'counts' },
+      // Issue #230: the strip counts every open request, the held ones on their own count as on the
+      // Turnaround screen, so it adds up to the same total as Now's pharmacy tiles.
+      h('div', { class: 'ph-counts ph-counts-4', 'data-test': 'counts' },
         h('div', { class: 'stat', 'data-count': 'to-start' }, h('span', {}, 'To start'), h('b', {}, String(c.raised))),
         h('div', { class: 'stat', 'data-count': 'in-progress' }, h('span', {}, 'In progress'), h('b', {}, String(c.started + c.checked))),
-        h('div', { class: 'stat', 'data-count': 'ready' }, h('span', {}, 'Ready'), h('b', {}, String(c.ready)))),
+        h('div', { class: 'stat', 'data-count': 'ready' }, h('span', {}, 'Ready'), h('b', {}, String(c.ready))),
+        h('div', { class: 'stat', 'data-count': 'on-hold' }, h('span', {}, 'On hold'), h('b', {}, String(c['on-hold'] || 0)))),
       mayCheck && lists.check.length ? h('section', { class: 'section ph-sec', 'aria-labelledby': 'ph-check-h' }, h('h2', { id: 'ph-check-h' }, `Waiting for your check (${lists.check.length})`),
         h('ol', { class: 'ph-rows', 'data-test': 'check-list' }, lists.check.map((r) => draw1(r, 'check')))) : null,
       mayCheck && lists.check.length ? h('h2', { class: 'ph-sec-h' }, 'Working order') : null,
