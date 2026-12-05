@@ -45,3 +45,11 @@
 .mod-community .cm-rows li { overflow-wrap: anywhere; }
 .mod-community .later-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
 .mod-community .cm-stops + .cm-stops, .mod-community .cm-more + .cm-stops { margin-top: 8px; }
+.mod-community .cm-stop.cm-closed { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 6px 10px; }
+.mod-community .cm-closed .cm-who { grid-column: 1 / -1; }
+.mod-community .cm-closed .cm-who { font-size: 1rem; }
+.mod-community .cm-closed .cm-undo { white-space: nowrap; }
+/* Slice 2: a step saved on the missed queue, with its Undo; recent rows keep their Undo beside the words. */
+.mod-community .cm-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; margin: 8px 0; }
+.mod-community .cm-saved p { margin: 0; }
+.mod-community .cm-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; justify-content: space-between; }

@@ -12,13 +12,13 @@
 import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
 import { WALK_VOCAB, stepsInSeconds, longestWaits, wholeWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
-import { renderWalk } from './walk.js';
+import { renderWalk, aimShort } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
-import { visitWordsBlock } from '../core/visit-words.js';
+import { visitWordsBlock, visitTimes, WAIT_TO_BE_SEEN, DOOR_TO_DOOR } from '../core/visit-words.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
-import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals } from './result-data.js';
+import { recordFromSteps, walkItems, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
 const SOURCE_TEXT = {
@@ -32,6 +32,8 @@ export async function render(el, ctx) {
   const { core } = ctx;
   // #/process/<mapId>/edit/<stepId>: Edit map opened at that step ("Name this step" on the Result tab).
   const atStep = ctx.rest[1] === 'edit' && /^[A-Za-z0-9-]{1,80}$/.test(ctx.rest[2] || '') ? ctx.rest[2] : null;
+  // #/process/<mapId>/edit/<stepId>/role: the same, at the step's role ("Add the role" on the Result tab, #182 item 25).
+  const atRole = !!atStep && ctx.rest[3] === 'role';
   const ui = { mapId: ctx.rest[0] || null, version: 'today', view: phone() ? 'list' : 'map', editing: atStep, busy: false, waitOpen: null, tab: ctx.rest[1] === 'edit' ? 'edit' : 'result' };
   const body = h('div', { 'data-test': 'process-body' });
   // T: how a time reads on the map in view (minutes, or seconds for a map made from a walk).
@@ -207,7 +209,7 @@ export async function render(el, ctx) {
     const nextNo = walked ? rg.count + 1 : 0;
     const againBtn = walked && !walkNow && m.today.steps.length ? h('div', { class: 'walk-again-box' },
       nextPatientBtn(m.id, null, m.walk?.department || null),
-      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim}` : ''} on the same steps. Saved on this device only.`)) : null;
+      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim}` : ''} on the same steps.${nextNo <= rg.aim ? ` ${aimShort(rg.aim)}` : ''} Saved on this device only.`)) : null;
 
     const seg = (id, label, on, onclick, extra = {}) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(on), 'data-test': id, onclick, ...extra }, label);
     // The walks' own records, for the Result tab's bars, table, CSV and the "at" in the headline.
@@ -370,10 +372,13 @@ export async function render(el, ctx) {
     const reason1 = lw1 && topBefore.length === 1 && records?.length === 1 && rg?.walks ? walksLongest(m.today.steps, records, rg).reason : null;
     // The answer's totals (#218): seconds under a minute, as the walk screen says them.
     const tot = oneWalkTotals({ wait: a.wait, work: a.work, elapsed: a.elapsed, notSeen: extra.notSeen, planned: extra.planned });
+    // A clinic visit walked from Arrived to Left names the two visit times on figures (Critic review of #271, problem 2).
+    const vt = measuredView && !rangeView && !moved && records?.length === 1 ? visitTimes(walkItems(m.today.steps, records[0])) : null;
     const answer = rangeView ? rangeAnswer : measuredView ? h('section', { class: `card walk-answer${moved ? ' is-warn' : ''}`, 'data-test': 'walk-answer', 'aria-label': 'What this walk showed' },
       moved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ` The times on this map may be wrong. Walk the next ${nextWord(m.walk?.department)} to get times you can use.`) : null,
       moved ? null : headline(lw1, NO_LONG_WAIT(false), topBefore[0]?.wait, reason1),
       h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, tot.startToFinish), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),
+      vt ? h('p', { class: 'wa-line', 'data-test': 'walk-visit-times' }, h('b', {}, `${WAIT_TO_BE_SEEN} ${minWords(vt.waitToBeSeenSec)}`), ` · ${DOOR_TO_DOOR} ${minWords(vt.doorToDoorSec)}`) : null,
       h('p', { class: 'wa-line', 'data-test': 'walk-totals', 'data-share': tot.share == null ? '' : String(tot.share) }, h('b', {}, tot.waiting), tot.shareText, tot.handsOn),
       tot.plannedLine ? h('p', { class: 'wa-line', 'data-test': 'walk-planned' }, tot.plannedLine) : null,
       tot.notSeenLine ? h('p', { class: 'wa-line', 'data-test': 'walk-not-seen' }, tot.notSeenLine) : null,
@@ -718,7 +723,7 @@ export async function render(el, ctx) {
   await Promise.all([draw(), props.load()]);
   // Opened at a step: the form is at that step, its name field ready.
   // After the app has put the page on screen (it moves the focus to the page first).
-  if (atStep) setTimeout(() => { const f = document.getElementById('st-name'); if (f && ui.editing === atStep) { f.focus(); f.scrollIntoView({ block: 'center' }); } }, 0);
+  if (atStep) setTimeout(() => { const f = document.getElementById(atRole ? 'st-role' : 'st-name'); if (f && ui.editing === atStep) { f.focus(); if (atRole && f.value === 'Not set') f.select(); f.scrollIntoView({ block: 'center' }); } }, 0);
   let t = null;
   const off = core.onChange(({ kind, detail }) => {
     // Our own writes redraw themselves. Redraw for another tab's change, a reset, or an

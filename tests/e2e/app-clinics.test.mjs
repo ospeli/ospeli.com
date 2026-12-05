@@ -733,3 +733,35 @@ test('#185: Clinic day shows bookings cancelled on the day as their own count, b
     await context.close();
   }
 });
+
+// Issue #144 point 4: when nobody had arrived by the planned start (the first booked patient did not come),
+// the clinic card says how soon the first patient was called after the first arrival, beside the start figure,
+// so the clinic is not blamed alone. The headline start figure is unchanged.
+test('#144: a clinic where nobody was here at the start says the first call against the first arrival, beside the start figure (360, 390 and 1280 px)', async () => {
+  for (const width of [360, 390, 1280]) {
+    const { context, page, errors } = await openPage(env, { width, touch: width < 500, clock: CLOCK, path: '#/clinics' });
+    await asRole(page, 'outpatient-manager', 'summary');
+    // Tomorrow's afternoon clinic (Wednesday 11 Nov at the example site, UTC-4, as CLOCK): nobody has arrived yet.
+    const s0 = await run(page, 'ospeli_clinics_day_summary', { date: '2026-11-11' }, 'outpatient-manager');
+    const c0 = s0.clinics.find((c) => (c.state === 'planned' || c.state === 'reduced') && !c.attended && c.start >= '12:00' && c.open.filter((a) => a.state === 'booked').length >= 2);
+    assert.ok(c0, 'the example history has an afternoon clinic tomorrow with patients still to come');
+    const [, second] = c0.open.filter((a) => a.state === 'booked');
+    // On its day, 10 min after its start, the first patient has not come; the second arrives, and is called 10 min later.
+    const startMs = Date.parse(`${c0.date}T${c0.start}:00Z`) + 4 * 3600e3;
+    await page.clock.setSystemTime(new Date(startMs + 10 * 60e3));
+    assert.ok(!(await run(page, 'ospeli_slots_step', { appointmentId: second.appointmentId, step: 'arrived', expectedState: 'booked' }, 'clinic-receptionist')).error);
+    await page.clock.setSystemTime(new Date(startMs + 20 * 60e3));
+    assert.ok(!(await run(page, 'ospeli_slots_step', { appointmentId: second.appointmentId, step: 'called', expectedState: 'arrived' }, 'clinic-nurse')).error);
+    const c1 = (await run(page, 'ospeli_clinics_day_summary', {}, 'outpatient-manager')).clinics.find((c) => c.sessionId === c0.sessionId);
+    assert.deepEqual([Math.round(c1.firstCalledMinutes), c1.nobodyHereAtStart, Math.round(c1.firstCalledFromArrivalMinutes)], [20, true, 10], "the page clock ticks: whole minutes");
+    await asRole(page, 'outpatient-manager', 'referrals');
+    await asRole(page, 'outpatient-manager', 'summary');
+    const line = (await page.locator(`[data-session="${c0.sessionId}"] [data-test="start-end"]`).textContent()).replace(/\s+/g, ' ');
+    assert.ok(line.startsWith('First patient called 20 min after the start. Nobody had arrived by the start; the first patient was called 10 min after the first arrival.'), line);
+    const px = await page.locator(`[data-session="${c0.sessionId}"] [data-test="start-from-arrival"]`).evaluate((x) => parseFloat(getComputedStyle(x).fontSize));
+    assert.ok(px >= 15, `text ${px} px`);
+    assert.equal(await noSideways(page), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
