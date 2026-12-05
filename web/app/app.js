@@ -570,7 +570,6 @@ async function boot() {
     main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
     if (unfinished) await core.reset();
     await startSyntheticHospital(core, { example });
-    await startSyntheticHospital(core);
     // Said on the first screen, so set before it is drawn; the trail entry comes with the events.
     if (marker) {
       await core.setMeta('history-replaced', { at: core.now(), by: 'storage-cleared' });

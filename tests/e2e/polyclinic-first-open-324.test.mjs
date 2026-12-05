@@ -40,6 +40,22 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
   });
 }
 
+// Lane A run 4 (5 Dec): a new phone stores Example Polyclinic's places only. The merge of main's
+// two-part first open (48c6813a) left a second, hospital start beside the polyclinic's, so a new
+// phone also held the hospital's wards and beds.
+test('a new phone stores only Example Polyclinic\'s places: two sites, no beds, no hospital site', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: SATURDAY, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics');
+  const stored = await page.evaluate(async () => {
+    const core = window.ospeli.core;
+    return { sites: (await core.listEntities('site')).map((e) => e.id).sort(), beds: (await core.listEntities('bed')).length };
+  });
+  assert.deepEqual(stored.sites, ['site-central', 'site-riverside'], 'the polyclinic\'s two sites and nothing else');
+  assert.equal(stored.beds, 0, 'no beds on a polyclinic phone');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Example General Hospital stays selectable on the Data page of a new phone', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: SATURDAY, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
   await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics');
