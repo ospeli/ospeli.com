@@ -145,3 +145,33 @@ test('Example Polyclinic: each clinic names its site, and each empty-slot guide 
   const sites = (await h.listEntities('site')).map((x) => x.name);
   for (const c of hq.clinics) assert.ok(sites.length < 2 ? c.siteName === null : sites.includes(c.siteName), `${c.name}: names one of the hospital's own sites`);
 });
+
+// Critic review of #271, problem 2: on a clinic visit's Result the two visit words name figures, not
+// only a glossary. A walk that starts at Arrived, has a step where the clinician sees the patient and
+// ends at Left gives "Wait to be seen" (arrived to the start of that step) and "Door to door"
+// (arrived to leaving). Any other walk gives nothing, and the Result shows what it showed before.
+test('visit times from one walk: wait to be seen and door to door, only on an arrived-seen-left visit', async () => {
+  const { visitTimes } = await import('../../web/app/core/visit-words.js');
+  const visit = [
+    { name: 'Arrived', waitSec: 0, workSec: 0 },
+    { name: 'Checked in at front desk', waitSec: 120, workSec: 180 },
+    { name: 'Waited in waiting area', waitSec: 60, workSec: 600 },
+    { name: 'Seen by clinician', waitSec: 300, workSec: 600 },
+    { name: 'Left', waitSec: 360, workSec: 0 },
+    { name: 'Pharmacy collection', waitSec: 900, workSec: 120, afterVisit: true },
+  ];
+  // 120 + 180 + 60 + 600 + 300 = 1260 s to the clinician; + 600 + 360 = 2220 s to leaving.
+  assert.equal(typeof visitTimes, 'function', 'core/visit-words.js exports visitTimes');
+  assert.deepEqual(visitTimes(visit), { waitToBeSeenSec: 1260, doorToDoorSec: 2220 });
+  assert.equal(visitTimes(visit.slice(1)), null, 'not started at Arrived');
+  assert.equal(visitTimes(visit.slice(0, 4)), null, 'not ended at Left');
+  assert.equal(visitTimes([visit[0], visit[1], visit[4]]), null, 'no step where the clinician sees the patient');
+  assert.equal(visitTimes([]), null);
+});
+
+// Critic review of #271, problem 3: the polyclinic's own page list leaves out community care, which
+// it does not use (no home-visit rounds), as it does wards and beds.
+test('Example Polyclinic: community care says the polyclinic does not use it', () => {
+  assert.match(NOT_AT_EXAMPLE.polyclinic.community || '', /home-visit rounds/);
+  assert.ok(NOT_AT_EXAMPLE.polyclinic.beds, 'beds is a page it does not use');
+});
