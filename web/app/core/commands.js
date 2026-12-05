@@ -1003,7 +1003,7 @@ COMMAND_LIST.push(
       asOf: TIME, synthetic: SYNTHETIC, team: { type: 'string', enum: Object.keys(TEAMS) }, teamName: { type: 'string' },
       rule: { type: 'string', description: 'The rule in plain words. It is fixed; it is not AI.' },
       workOrder: { ...WO_SCHEMA, type: ['object', 'null'], description: 'The suggested work order, or null when nothing is waiting for this team.' },
-      reason: { type: 'string', description: 'Why this one, in plain words.' },
+      reason: { type: 'string', description: 'Why this one, in plain words. On an agent\'s answer that left jobs out (see note), it says it speaks of the wards this agent may see, never of the whole line.' },
       priorityName: { type: 'string', description: 'The priority in words, for example Urgent.' },
       lateText: { type: 'string', description: 'How late it is against its target, in words: "Late by 2 d 3 h" or "Due in 3 h". Targets are examples, set locally.' },
       position: { type: 'integer', minimum: 0, description: 'The place of this job in the line, from 1. 0 when the line is empty.' },
@@ -1018,9 +1018,10 @@ COMMAND_LIST.push(
       const assets = new Map(assetList.map((a) => [a.id, a]));
       const every = [...deriveWorkOrders(events, now).values()];
       const all = every.filter((w) => !allowed || allowed.has(assets.get(w.assetId)?.parentId));
-      const next = suggestNext(all, { team, skip: input.skip || 0, now });
+      const omitted = allowed ? suggestNext(every, { team, now }).total - suggestNext(all, { team, now }).total : 0;
+      // When jobs were left out, the reason speaks of the agent's wards only, never of the whole line (#117, 4 Dec).
+      const next = suggestNext(all, { team, skip: input.skip || 0, now, where: omitted > 0 ? 'in the wards this agent may see' : null });
       const w = next.workOrder;
-      const omitted = allowed ? suggestNext(every, { team, now }).total - next.total : 0;
       // Not "No job is waiting for this team" as fact when jobs were left out (#117).
       if (!w && omitted > 0) next.reason = 'No job is waiting for this team in the wards this agent may see.';
       return {

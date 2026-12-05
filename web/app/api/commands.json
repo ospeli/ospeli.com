@@ -4418,7 +4418,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why this one, in plain words."
+            "description": "Why this one, in plain words. On an agent's answer that left jobs out (see note), it says it speaks of the wards this agent may see, never of the whole line."
           },
           "priorityName": {
             "type": "string",
