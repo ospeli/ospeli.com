@@ -30140,6 +30140,17 @@
                   "type": "integer",
                   "description": "Day summary: patients closed as \"Seen, no times\" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures."
                 },
+                "nobodyHereAtStart": {
+                  "type": "boolean",
+                  "description": "Day summary: true when no patient had arrived by the planned start (the first booked patients missed or came late), so the start figure alone would blame the clinic. Read firstCalledFromArrivalMinutes beside it."
+                },
+                "firstCalledFromArrivalMinutes": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Day summary: minutes from the later of the planned start and the first patient's arrival to the first patient called in; null: nobody called yet. Shown beside the start figure, never instead of it."
+                },
                 "firstCalledAtMost": {
                   "type": "boolean",
                   "description": "Day summary: true when a patient seen with no times arrived before the first recorded call, so the first call may have been sooner than shown."
@@ -30559,6 +30570,17 @@
                 "noTimes": {
                   "type": "integer",
                   "description": "Day summary: patients closed as \"Seen, no times\" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures."
+                },
+                "nobodyHereAtStart": {
+                  "type": "boolean",
+                  "description": "Day summary: true when no patient had arrived by the planned start (the first booked patients missed or came late), so the start figure alone would blame the clinic. Read firstCalledFromArrivalMinutes beside it."
+                },
+                "firstCalledFromArrivalMinutes": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Day summary: minutes from the later of the planned start and the first patient's arrival to the first patient called in; null: nobody called yet. Shown beside the start figure, never instead of it."
                 },
                 "firstCalledAtMost": {
                   "type": "boolean",
