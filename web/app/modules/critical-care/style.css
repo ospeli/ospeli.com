@@ -30,8 +30,9 @@
 .mod-critical-care .cc-ready-line { font-weight: 700; color: var(--sea-ink); margin: 0 0 6px; }
 .mod-critical-care .cc-offered { font-weight: 700; color: var(--sea-ink); margin: 0 0 6px; }
 .mod-critical-care .cc-over { border-left: 4px solid var(--coral); }
-/* Over the limit: dark red on a coral tint, not white on coral (3.7:1; #265). Shell colours only (design pass F). */
-.mod-critical-care .cc-over-pill { background: color-mix(in srgb, var(--coral) 18%, var(--surface)); color: var(--danger); font-size: .9375rem; }
+/* Over the limit: the shell's .pill-bad (dark red on a coral tint, 6:1), not white on coral (3.7:1; #265).
+   No color-mix here: a mixed colour computes as color(srgb …), which contrast checks read wrongly (#308). */
+.mod-critical-care .cc-over-pill { font-size: .9375rem; }
 .mod-critical-care .cc-coral { color: var(--danger); font-weight: 800; }
 .mod-critical-care .cc-planned, .mod-critical-care .cc-offline { margin: 10px 0; }
 .mod-critical-care .cc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; }

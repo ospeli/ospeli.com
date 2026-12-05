@@ -32,6 +32,10 @@
   .mod-clinics .cl-counts .stat { padding: 6px 10px; }
   .mod-clinics .cl-tabs { margin-bottom: 8px; }
   .mod-clinics .cl-pick { margin-bottom: 6px; }
+  /* Today's clinics in one row that slides sideways (the next name shows cut at the edge), not one
+     row each: three clinics took 150 px and pushed the queue under the walk bar (#308). */
+  .mod-clinics .cl-pick { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px; }
+  .mod-clinics .cl-pick .chip-btn { flex: none; white-space: nowrap; }
 }
 
 /* the queue */

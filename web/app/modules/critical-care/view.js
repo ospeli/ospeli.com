@@ -241,7 +241,7 @@ function stepdownScreen(ctx, b, m, act) {
   for (const r of b.ready) {
     const ward = r.wardId ? b.wards.find((w) => w.id === r.wardId)?.name || r.wardId : null;
     const li = h('li', { class: `card cc-row${r.overLimit ? ' cc-over' : ''}`, 'data-code': r.code },
-      h('p', { class: 'cc-row-head' }, h('b', {}, r.label), ` · ${r.bedWord} · waiting ${fmtWait(r.waitMinutes)}`, r.overLimit ? h('span', { class: 'pill cc-over-pill' }, `Over ${lim} h`) : null),
+      h('p', { class: 'cc-row-head' }, h('b', {}, r.label), ` · ${r.bedWord} · waiting ${fmtWait(r.waitMinutes)}`, r.overLimit ? h('span', { class: 'pill pill-bad cc-over-pill' }, `Over ${lim} h`) : null),
       h('p', { class: 'meta' }, ward ? `Ward bed asked for: ${ward} at ${whenSince(r.wardAskedAt, b.asOf, b.offsetMinutes)}` : 'No ward bed asked for yet'),
       r.offeredAt ? h('p', { class: 'cc-offered', 'data-test': 'offered' }, `Ward bed offered: ${wardName(b, r.offeredWardId)} at ${whenSince(r.offeredAt, b.asOf, b.offsetMinutes)}`) : null);
     const acts = h('div', { class: 'cc-acts' });

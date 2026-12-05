@@ -113,7 +113,7 @@ export function howCounted(kpi, { period, eventCount, offsetMinutes }) {
     : `over ${dayWords(Date.parse(period.since), offsetMinutes)} to ${dayWords(Date.parse(period.until) - 1, offsetMinutes)}, site time`;
   const beds = kpi.id === 'occupancy' ? ' Uses today\'s bed count for a past period.' : '';
   const record = RECORD_WORDS[kpi.id] ? ` Counted from ${RECORD_WORDS[kpi.id]}.` : '';
-  return `${MODULE_NAMES[MODULE_OF[kpi.id]]}'s own calculation (the same as its KPI tile), ${range}, from ${eventCount.toLocaleString('en')} events in the event log on this device.${beds}${record}`;
+  return `${MODULE_NAMES[MODULE_OF[kpi.id]]}'s own calculation (the same as its KPI tile), ${range}, from ${eventCount.toLocaleString()} events in the event log on this device.${beds}${record}`;
 }
 
 // Every measure for a period and the period before: (events, { period, bedCount, offsetMinutes }).
