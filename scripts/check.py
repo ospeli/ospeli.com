@@ -210,7 +210,11 @@ _road_planned = " ".join(re.findall(r'<li><span class="wk">(?![^<]*\bnow)[^<]*</
 _agent_files = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("llms.txt", "agents.md") if (ROOT / n).exists()}
 for _id, _nm in _mods:
     _href = f"app/#/{_id}"
-    if not any(f'href="{_href}"' in r for r in _built_rows):
+    # Founder, 2 and 4 Dec 2026 (#308): the public counts stay at eight first versions. A module in
+    # the app that is still in review (docs/MODULE-STATUS.md "building") gets no Built row; instead
+    # the roadmap's "now" entry must name it, open it in the app and say it is "in review".
+    _in_review = bool(_now) and f'href="{_href}"' in _now.group(0) and _nm.rstrip("\\").lower() in _now_text and "in review" in _now_text
+    if not any(f'href="{_href}"' in r for r in _built_rows) and not _in_review:
         errors.append(f"overview.html: the app has the module \"{_nm}\" ({_href}) but the front page has no Built row opening it (issue #118)")
     for r in _preview_rows:
         if f'href="{_href}"' in r or f"<h3>{_nm}</h3>" in r:
