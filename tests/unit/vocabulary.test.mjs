@@ -9,7 +9,7 @@ import { ROLES, roleById, currentWords } from '../../web/app/core/model.js';
 import { generateHospital, HOSPITAL_NAME } from '../../web/app/core/generator.js';
 import { runCommand, listCommands } from '../../web/app/core/commands.js';
 import { KPIS } from '../../web/app/core/kpi.js';
-import { MODULES } from '../../web/app/modules/registry.js';
+import { MODULES, parseRoute } from '../../web/app/modules/registry.js';
 import { ALL_FAULTS, TEAMS, deriveWorkOrders } from '../../web/app/core/workorders.js';
 
 const END = '2026-11-06T18:00:00.000Z';
@@ -55,7 +55,7 @@ test('every role shows its new name and keeps its id', () => {
   ]);
   assert.equal(roleById('bed-manager').home, 'beds');
   assert.equal(roleById('estates-tech').home, 'engineering');
-  assert.equal(roleById('ae-nic').home, 'ae');
+  assert.equal(roleById('ae-nic').home, 'ed'); // the built emergency department board (#266); was the planned 'ae' page
 });
 
 test('ids that stored data and callers rely on are unchanged', () => {
@@ -65,7 +65,10 @@ test('ids that stored data and callers rely on are unchanged', () => {
   assert.ok(entities.some((e) => e.id === 'asset-a1-call-bell-1' && e.kind === 'call-bell'));
   assert.ok(events.some((e) => e.data?.trade === 'estates'));
   assert.ok(Object.keys(TEAMS).includes('estates'));
-  assert.ok(MODULES.some((m) => m.id === 'ae' && m.name === 'Emergency department flow'));
+  // The planned 'ae' page became the built 'ed' board (#266): an old #/ae link still opens it.
+  assert.ok(MODULES.some((m) => m.id === 'ed' && m.load));
+  assert.equal(parseRoute('#/ae').id, 'ed');
+  assert.deepEqual(parseRoute('#/ae/board'), { id: 'ed', rest: ['board'] });
   assert.ok(KPIS.some((k) => k.id === 'decision-to-bed'));
 });
 

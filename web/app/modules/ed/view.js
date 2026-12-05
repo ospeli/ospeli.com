@@ -28,6 +28,14 @@ const MAIN = { [S.arrived]: [S.triaged], [S.triaged]: [S.seen], [S.seen]: [S.adm
 // Stage taps held for Undo, and panels a person opened: kept across redraws while the page is open.
 const pending = new Map(); // code -> { stage, from, label, until, timer }
 const openPanels = new Set();
+// A held tap is also written to this device at once, so a reload, a closed tab or a phone that drops
+// the page in the background never loses it: the next time the board opens, it is saved before
+// anything is drawn. Undo removes it. A blocked store still works for this visit, as before.
+const HELD_KEY = 'ospeli-ed-held';
+const kept = {
+  all() { try { return JSON.parse(localStorage.getItem(HELD_KEY) || '{}') || {}; } catch { return {}; } },
+  put(code, p) { try { const all = kept.all(); if (p) all[code] = { stage: p.stage, from: p.from, label: p.label, until: p.until }; else delete all[code]; if (Object.keys(all).length) localStorage.setItem(HELD_KEY, JSON.stringify(all)); else localStorage.removeItem(HELD_KEY); } catch { /* blocked: held in memory only */ } },
+};
 const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? `${Math.round(k.value * 100)}%` : k.unit === 'hours' ? `${k.value.toFixed(1)} h` : `${Math.round(k.value)} min`);
 
 export async function render(el, ctx) {
@@ -39,6 +47,7 @@ export async function render(el, ctx) {
   const view = page(ctx, screen);
   const root = h('div', { class: 'mod-ed ed', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el);
   el.append(root);
+  await finishKept(ctx);
   await view.load();
   const off = redrawOnChange(ctx, () => view.load());
   const tick = setInterval(() => view.load(), 60e3); // keep the minutes fresh
@@ -49,14 +58,30 @@ export async function render(el, ctx) {
 function flushAll(ctx) {
   for (const [code, p] of pending) { clearTimeout(p.timer); pending.delete(code); saveStage(ctx, code, p).catch(() => {}); }
 }
+// Taps kept on this device from a page that was left during the hold (reload, closed tab): saved now.
+async function finishKept(ctx) {
+  for (const [code, p] of Object.entries(kept.all())) {
+    if (pending.has(code) || saving.has(code)) continue; // still held, or being saved, on this open page
+    try { await saveStage(ctx, code, p); ctx.toast(`${p.label}: ${STAGE_WORDS[p.stage].toLowerCase()} saved (tapped before the page closed)`); } catch (err) {
+      ctx.toast(`${p.label}: ${STAGE_WORDS[p.stage].toLowerCase()} not saved. ${err.message}`);
+      kept.put(code, null);
+    }
+  }
+}
+// Saving twice is harmless: the stage is written only from the stage it was tapped on.
+const saving = new Set();
 async function saveStage(ctx, code, p) {
-  await ctx.run('ospeli_codes_stage', { code, stage: p.stage, expectedStage: p.from });
-  if (FINAL.includes(p.stage)) await ctx.run('ospeli_codes_close', { code, reason: 'Episode finished' });
+  saving.add(code);
+  try {
+    await ctx.run('ospeli_codes_stage', { code, stage: p.stage, expectedStage: p.from });
+    kept.put(code, null);
+    if (FINAL.includes(p.stage)) await ctx.run('ospeli_codes_close', { code, reason: 'Episode finished' });
+  } finally { saving.delete(code); }
 }
 
 function page(ctx, screen) {
   const box = h('div', { class: `ed-${screen}` });
-  const ui = { mode: null, adding: false, ask: false, area: null, level: null };
+  const ui = { mode: null, adding: false, ask: false, area: null, level: null, added: null };
   let data = null; let over = null;
   const props = proposalsCard(ctx, { describe, match: (p) => p.command.startsWith('ospeli_ed_') || (p.command === 'ospeli_codes_stage' && String(p.input?.stage || '').startsWith('ed.')) || (p.command === 'ospeli_codes_open' && p.input?.kind === CODE_KIND) });
   let busy = false;
@@ -92,6 +117,7 @@ function page(ctx, screen) {
       await load();
     }, HOLD_SECONDS * 1000);
     pending.set(r.code, p);
+    kept.put(r.code, p);
     draw();
   }
   function undo(code) {
@@ -99,6 +125,7 @@ function page(ctx, screen) {
     if (!p) return;
     clearTimeout(p.timer);
     pending.delete(code);
+    kept.put(code, null);
     ctx.toast(`Undone: ${p.label} is still at ${STAGE_WORDS[p.from].toLowerCase()}. Nothing was saved.`);
     draw();
   }
@@ -122,8 +149,9 @@ function page(ctx, screen) {
         h('p', { class: 'ed-label' }, 'Waiting for'),
         h('div', { class: 'ed-picks', role: 'group', 'aria-label': 'Waiting for' }, Object.entries(WAITING_FOR).map(([k, w]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(r.waitingFor === k), 'data-cmd': 'ospeli_ed_set_waiting', 'data-waiting': k,
           onclick: () => act('ospeli_ed_set_waiting', { code: r.code, waitingFor: r.waitingFor === k ? null : k }, `${r.label}: ${r.waitingFor === k ? 'cleared' : `waiting for ${w.toLowerCase()}`}`) }, w))),
-        !r.modeWord ? [h('p', { class: 'ed-label' }, 'How the patient came'), h('div', { class: 'ed-picks' }, Object.entries(MODES).map(([k, w]) => h('button', { class: 'chip-btn', type: 'button', 'data-cmd': 'ospeli_ed_arrival_mode', 'data-mode': k,
-          onclick: () => act('ospeli_ed_arrival_mode', { code: r.code, mode: k }, `${r.label}: ${w.toLowerCase()}`) }, w)))] : null,
+        // How the patient came can be put right here (an ambulance saved as "Walked in" starts its handover clock from arrival).
+        [h('p', { class: 'ed-label' }, r.modeWord ? 'How the patient came (tap to correct)' : 'How the patient came'), h('div', { class: 'ed-picks', role: 'group', 'aria-label': 'How the patient came' }, Object.entries(MODES).map(([k, w]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(r.mode === k), 'data-cmd': 'ospeli_ed_arrival_mode', 'data-mode': k,
+          disabled: r.mode === k, onclick: () => act('ospeli_ed_arrival_mode', { code: r.code, mode: k }, `${r.label}: ${w.toLowerCase()}`) }, w)))],
         r.stage === S.arrived ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_codes_close', 'data-test': 'remove',
           onclick: () => act('ospeli_codes_close', { code: r.code, reason: 'Opened in error', expectedStage: S.arrived }, `${r.label}: removed (added by mistake)`) }, 'Added by mistake? Remove') : null);
     };
@@ -143,7 +171,11 @@ function page(ctx, screen) {
   // ---- New arrival ----
   function arrival() {
     if (!mayLog) return null;
-    if (!ui.adding) return h('button', { class: 'btn ed-main ed-new', type: 'button', 'data-test': 'new-arrival', onclick: () => { ui.adding = true; draw(); } }, 'New arrival');
+    // The card just added is marked, and one tap takes the nurse to it: the page never jumps by itself.
+    const justAdded = ui.added && data.patients.find((r) => r.code === ui.added.code && r.stage === S.arrived);
+    if (!ui.adding) return [h('button', { class: 'btn ed-main ed-new', type: 'button', 'data-test': 'new-arrival', onclick: () => { ui.adding = true; draw(); } }, 'New arrival'),
+      justAdded ? h('p', { class: 'ed-added', 'data-test': 'just-added' }, `${justAdded.label} added. `,
+        h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'show-added', onclick: () => box.querySelector(`.ed-card[data-code="${justAdded.code}"]`)?.scrollIntoView({ block: 'center' }) }, `Show ${justAdded.label}`)) : null];
     const add = async (again) => {
       const made = await act('ospeli_codes_open', { kind: CODE_KIND, service: SERVICE, source: 'walk-in', placeId: PLACE, ...(again ? { again: true } : {}) }, null, (err) => {
         if (err.code === 'conflict' && err.detail?.confirm === 'again') { ui.ask = true; return true; }
@@ -152,6 +184,7 @@ function page(ctx, screen) {
       if (!made) { draw(); return; }
       const mode = ui.mode;
       Object.assign(ui, { adding: false, ask: false, mode: null });
+      ui.added = { code: made.code, label: made.label }; // the list puts the longest stay first: a line says where the new card is
       await act('ospeli_ed_arrival_mode', { code: made.code, mode }, `${made.label} arrived (${MODES[mode].toLowerCase()})`);
     };
     return h('section', { class: 'card ed-arrival', 'data-test': 'arrival', 'aria-labelledby': 'ed-arr-h' },
@@ -262,6 +295,8 @@ function page(ctx, screen) {
       body = [escalation(), guideCard(), countsRow(), kpis(), comingLater(), notFor()];
     }
     setKids(box, props.el, body);
+    const added = ui.added && box.querySelector(`.ed-card[data-code="${ui.added.code}"]`);
+    if (added) added.classList.add('is-new');
   }
   return { el: box, load, draw };
 }

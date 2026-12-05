@@ -31,14 +31,15 @@ test('fix 1: every stage that holds patients says whether its wait is timed, in 
     if (s.planned) assert.equal(s.wait, 'untimed', `${d.id} ${s.id}: a planned stage that holds patients is not timed`);
   }
   // What the whole hospital cannot time, from the other departments' stages (not a typed sentence).
-  assert.deepEqual(untimedStages(departmentById('whole-hospital')), ['emergency department steps', 'imaging prep and scan']);
+  // The emergency department's stages are timed on its own strip since A2 slice 1 (#266): only imaging is left.
+  assert.deepEqual(untimedStages(departmentById('whole-hospital')), ['imaging prep and scan']);
 });
 
 test('fix 1: Whole hospital says "Longest timed wait" and names what is not timed; never "Longest wait now"', async () => {
   const dept = departmentById('whole-hospital');
   const line = flowHeadline(dept, await flowCounts(runner(whole()), dept));
   assert.equal(line.text, 'Longest timed wait: 5 h 49 min for a bed (1 patient)');
-  assert.match(line.leftOut, /^Not timed: emergency department steps, imaging prep and scan\./);
+  assert.match(line.leftOut, /^Not timed: imaging prep and scan\. Not on this strip: the emergency department's waits \(timed on its own Now\)\./);
   assert.doesNotMatch(`${line.text} ${line.leftOut}`, /Longest wait now/);
 });
 
@@ -58,11 +59,18 @@ test('fix 2: Whole hospital: the Occupied tile, where the headline points, count
   assert.equal(one.counts.stay.also, '1 patient waiting for a bed');
 });
 
-test('fix 3: Emergency: the timed wait for a ward bed heads the strip and the planned steps are named as not timed', async () => {
+test('fix 3: Emergency: every stage counted and timed from its own board: "Longest wait now", nothing planned, nothing left out', async () => {
   const dept = departmentById('emergency');
-  const line = flowHeadline(dept, await flowCounts(runner({ ospeli_beds_board: beds(349, 20, 10, 5) }), dept));
-  assert.equal(line.text, 'Longest timed wait: 5 h 49 min for a ward bed (1 patient)');
-  assert.equal(line.leftOut, 'Not timed: arrival, assessment and treatment (planned, not built).');
+  const board = { ospeli_ed_board: { asOf: AS_OF, total: 3, truncated: false, patients: [
+    { code: 'pc-00301', stage: 'ed.arrived', minutesIn: 95, admitAt: null }, { code: 'pc-00302', stage: 'ed.triaged', minutesIn: 40, admitAt: null },
+    { code: 'pc-00303', stage: 'ed.decision-admit', minutesIn: 300, admitAt: ago(60) }] } };
+  const line = flowHeadline(dept, await flowCounts(runner(board), dept));
+  assert.equal(line.text, 'Longest wait now: 1 h 35 min for triage since arrival (1 patient)');
+  assert.equal(line.leftOut, '');
+  // A list cut short says how many were not read, so the headline never claims the whole department.
+  const cut = flowHeadline(dept, await flowCounts(runner({ ospeli_ed_board: { ...board.ospeli_ed_board, total: 503 } }), dept));
+  assert.match(cut.text, /^Longest timed wait: 1 h 35 min/);
+  assert.equal(cut.leftOut, 'Not timed: 500 patients not read (the list was cut short).');
 });
 
 test('fix 4: Imaging with one timed wait: "Only timed wait", never "Longest"', async () => {
@@ -79,5 +87,5 @@ test('fix 5: Laboratory says it in one short sentence; Whole hospital keeps one 
   assert.equal(line.none, 'No timed patient wait. Requests are not ranked; each tile shows its oldest.');
   const w = departmentById('whole-hospital');
   const wl = flowHeadline(w, await flowCounts(runner(whole()), w));
-  assert.equal(wl.leftOut, 'Not timed: emergency department steps, imaging prep and scan. Requests are not ranked.');
+  assert.equal(wl.leftOut, 'Not timed: imaging prep and scan. Not on this strip: the emergency department\'s waits (timed on its own Now). Requests are not ranked.');
 });

@@ -32,10 +32,15 @@
 //   Seen · patients · now · with the clinician. Leave · not counted.
 //   Waits with a start time: each patient waiting now (ospeli_clinics_queue, arrived), from the later
 //     of arrival and booked time (crew night 5 item 3), never from an early arrival.
-// Emergency (the emergency department module is planned, not built)
-//   Arrive, Assess, Treat · planned, not built: no tile.
-//   Leave, shown as "Waiting for a ward bed" · patients · now · ospeli_beds_board waiting list, every
-//     patient on it; longest = minutes since the decision to admit (the start the bed board shows).
+// Emergency (ospeli_ed_board, the department's own patient codes in the department now) · patients · now
+//   Arrive, shown as "Waiting for triage" = stage Arrived. Assess, "Triaged, not seen yet" = stage Triaged.
+//   Treat, "Seen, no decision yet" = stage Seen (with the clinician: no wait). Leave, "Waiting for a
+//   ward bed" = Decision: admit or Bed asked for, the same patients as the board's "Waiting for a bed".
+//   Waits with a start time: waiting for triage and to be seen, minutes since arrival; waiting for a
+//   ward bed, minutes since the decision to admit. The bed board's own waiting list is the whole
+//   hospital's (under Key numbers, "Whole hospital"); the two lists are not joined yet.
+// `wholeApart`: a department whose waits are timed on its own strip but not read by the Whole
+//   hospital strip; Whole hospital names it under "Not on this strip" (never as "not timed").
 // Pharmacy (ospeli_pharmacy_overview, open requests by stage) · requests · now
 //   Received = raised, Prepared = being prepared, Checked = checked, Collected = ready to collect.
 //   Requests on hold are in no stage. No wait line: time by stage is on the Pharmacy page.
@@ -79,8 +84,8 @@ export const DEPARTMENTS = [
     stages: [{ id: 'arrive', name: 'Arrive', pages: ['clinics'], unit: 'patient', wait: 'timed' }, { id: 'prep', name: 'Prep', pages: ['diagnostics'], wait: 'untimed' }, { id: 'scan', name: 'Scan', pages: ['engineering', 'diagnostics'], wait: 'untimed' }, { id: 'leave', name: 'Leave', pages: ['transfers'], unit: 'patient', wait: 'timed' }] },
   { id: 'outpatients', place: 'dept-outpatients', name: 'Outpatients and clinics', short: 'Outpatients', hint: 'Booked clinics and their queues', module: 'clinics', pinned: ['clinics', 'feedback', 'diagnostics'], role: 'clinic-receptionist',
     stages: [{ id: 'arrive', name: 'Arrive', tile: 'Booked, not arrived', pages: ['clinics'], unit: 'patient' }, { id: 'wait', name: 'Wait', tile: 'Arrived, waiting', pages: ['clinics'], unit: 'patient', wait: 'timed' }, { id: 'seen', name: 'Seen', tile: 'With clinician', pages: ['clinics', 'diagnostics'], unit: 'patient' }, { id: 'leave', name: 'Leave', pages: ['pharmacy', 'transfers'] }] },
-  { id: 'emergency', place: 'dept-emergency', name: 'Emergency department', short: 'Emergency', hint: 'Walk-in and ambulance arrivals', module: 'ae', pinned: ['beds', 'transfers', 'diagnostics'], role: 'ae-nic', keyNumbers: 'whole-hospital',
-    stages: [{ id: 'arrive', name: 'Arrive', noun: 'arrival', pages: ['transfers'], planned: true, wait: 'untimed' }, { id: 'assess', name: 'Assess', noun: 'assessment', pages: ['diagnostics'], planned: true, wait: 'untimed' }, { id: 'treat', name: 'Treat', noun: 'treatment', pages: ['diagnostics', 'pharmacy'], planned: true, wait: 'untimed' }, { id: 'leave', name: 'Leave', tile: 'Waiting for a ward bed', pages: ['beds', 'transfers'], unit: 'patient', wait: 'timed' }] },
+  { id: 'emergency', place: 'dept-emergency', name: 'Emergency department', short: 'Emergency', hint: 'Walk-in and ambulance arrivals', module: 'ed', pinned: ['ed', 'beds', 'transfers', 'diagnostics'], role: 'ae-nic', keyNumbers: 'whole-hospital', wholeApart: 'the emergency department\'s waits (timed on its own Now)',
+    stages: [{ id: 'arrive', name: 'Arrive', tile: 'Waiting for triage', pages: ['ed'], unit: 'patient', wait: 'timed' }, { id: 'assess', name: 'Assess', tile: 'Triaged, not seen yet', pages: ['ed'], unit: 'patient', wait: 'timed' }, { id: 'treat', name: 'Treat', tile: 'Seen, no decision yet', pages: ['ed', 'diagnostics', 'pharmacy'], unit: 'patient' }, { id: 'leave', name: 'Leave', tile: 'Waiting for a ward bed', pages: ['ed', 'beds', 'transfers'], unit: 'patient', wait: 'timed' }] },
   { id: 'pharmacy', place: null, name: 'Pharmacy', hint: 'Dispensing and discharge medicines', module: 'pharmacy', pinned: ['pharmacy', 'stores'], role: 'pharmacy-technician',
     stages: [{ id: 'received', name: 'Received', tile: 'Not started', pages: ['pharmacy'], unit: 'request' }, { id: 'prepared', name: 'Prepared', tile: 'Being prepared', pages: ['pharmacy', 'stores'], unit: 'request' }, { id: 'checked', name: 'Checked', tile: 'Checked, not ready', pages: ['pharmacy'], unit: 'request' }, { id: 'collected', name: 'Collected', tile: 'Ready to collect', pages: ['pharmacy'], unit: 'request' }] },
   { id: 'laboratory', place: 'dept-laboratory', name: 'Laboratory', hint: 'Samples from asked to done', module: 'diagnostics', pinned: ['diagnostics', 'stores', 'engineering'], role: 'lab-scientist',
@@ -148,7 +153,7 @@ export function roleGroups(roleIds, chosen) {
 // it, then the two boxes. Module ids are from modules/registry.js; planned modules are never
 // listed here: they appear only under "Coming later".
 export const JOURNEY = [
-  { id: 'arrive', name: 'Arrive and book', modules: ['clinics', 'feedback'] },
+  { id: 'arrive', name: 'Arrive and book', modules: ['ed', 'clinics', 'feedback'] },
   { id: 'test', name: 'Test and treat', modules: ['diagnostics', 'pharmacy'] },
   { id: 'stay', name: 'Stay', modules: ['beds', 'maternity', 'critical-care'] },
   { id: 'leave', name: 'Leave and move', modules: ['transfers'], forward: true },
@@ -158,4 +163,4 @@ export const SEE_AND_IMPROVE = ['process'];
 // Pages reached from Me, not from the Journey page.
 export const ME_PAGES = ['agents', 'data'];
 // Shorter words on a Journey chip where the module's full name is long.
-export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy' };
+export const CHIP_NAMES = { ed: 'Emergency department', process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy' };

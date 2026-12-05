@@ -66,3 +66,5 @@
   .mod-ed .ed-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
   .mod-ed .ed-overview > .section, .mod-ed .ed-overview > .ed-counts, .mod-ed .ed-overview > .notice, .mod-ed .ed-overview > .ed-later, .mod-ed .ed-overview > [data-test="proposals"] { grid-column: 1 / -1; }
 }
+.mod-ed .ed-card.is-new { outline: 3px solid var(--sea); outline-offset: 2px; }
+.mod-ed .ed-added { margin: 8px 0 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
