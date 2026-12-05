@@ -294,7 +294,7 @@ function managerScreen(ctx, d, act, props) {
   };
   out.push(h('ul', { class: 'rec-stats', 'data-test': 'counts' }, o.counts.map((c) => h('li', { class: `card rec-stat${c.id === 'missing' && c.count ? ' rec-stat-warn' : ''}`, 'data-count': c.id },
     h('p', { class: 'rec-stat-num' }, String(c.count)), h('p', { class: 'rec-stat-name' }, c.name), h('p', { class: 'meta' }, oldestWords(c)),
-    h('details', { class: 'rec-more' }, h('summary', {}, 'What it counts'), h('p', {}, c.definition), h('p', {}, `Source: ${c.source}.`)))))));
+    h('details', { class: 'rec-more' }, h('summary', {}, 'What it counts'), h('p', {}, c.definition), h('p', {}, `Source: ${c.source}.`))))));
   const long = o.guide.on ? o.guide.suggestions.find((s) => s.rule === 'long-wait') : null;
   out.push(waitingList(ctx, d, act, { overIds: new Set((long?.requests || []).map((r) => r.request)) }));
   if (d.requests?.libraryReady) out.push(h('section', { class: 'section', 'data-test': 'find-section' }, h('h2', {}, 'Find a folder'), finder(ctx, (form) => form.dispatchEvent(new CustomEvent('rec-reload', { bubbles: true }))), folderCard(ctx, d, act)));
