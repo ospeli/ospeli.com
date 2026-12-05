@@ -550,7 +550,7 @@ export const COMMANDS = [
           withoutClinicalText: { type: ['string', 'null'] } } } },
         replyMeasures: {
           type: 'object', required: ['rule', 'measures', 'markedOpen', 'oldestMarkedDays'],
-          description: `The two reply measures as one object (ospeli/ospeli#221): the figure for every complaint, the figure without the ones marked for clinical review, how many were marked, and the oldest mark on a record still open. ${REPLY_RULE}`,
+          description: `The two reply measures as one object (ospeli/ospeli issue 221): the figure for every complaint, the figure without the ones marked for clinical review, how many were marked, and the oldest mark on a record still open. ${REPLY_RULE}`,
           properties: {
             rule: { type: 'string' },
             measures: { type: 'array', items: { type: 'object', required: ['id', 'name', 'unit', 'all', 'withoutMarked', 'marked', 'secondLine'], properties: {
