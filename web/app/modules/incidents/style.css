@@ -1,47 +1,65 @@
-/* Incidents, risk and actions. Every rule starts with .mod-incidents. Shell colours only (brand kit v3.1).
-   Phone first for any member of staff: text 15 px or more, every control at least 44 px tall. */
-.mod-incidents.inc { font-size: 1rem; }
-.mod-incidents .meta, .mod-incidents .chip-btn, .mod-incidents .btn-small, .mod-incidents .pill { font-size: .9375rem; }
+/* Incidents, risk and actions. Every rule starts with .mod-incidents. Shell colours only (brand kit
+   v3.1). Phone first for the report form: text 15 px or more, every control at least 44 px tall,
+   big pick buttons that wrap, no sideways scroll at 360 px. */
+.mod-incidents.inc { font-size: 1rem; max-width: 960px; }
+.mod-incidents .meta, .mod-incidents .stat span, .mod-incidents .inc-hint { font-size: .9375rem; }
+.mod-incidents .card .meta.notice { font-size: 1rem; }
 .mod-incidents .page-head { margin-bottom: 8px; }
 .mod-incidents .inc-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
 .mod-incidents .inc-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
-.mod-incidents .inc-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
-.mod-incidents .inc-lead { border-left: 4px solid var(--seafoam); padding-left: 10px; margin: 0 0 8px; }
-.mod-incidents .inc-steps { font-weight: 800; margin: 0 0 6px; }
-.mod-incidents .inc-counts { font-weight: 800; margin: 0 0 10px; overflow-wrap: anywhere; }
-.mod-incidents .section h2, .mod-incidents .card h2 { font-size: 1.2rem; margin: 0 0 8px; }
-.mod-incidents .card h3 { font-size: 1.05rem; margin: 12px 0 4px; }
-.mod-incidents .btn, .mod-incidents .chip-btn { min-height: 44px; }
-.mod-incidents .chip-btn { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--navy); font-weight: 700; font-family: var(--font); cursor: pointer; text-align: left; }
-.mod-incidents .chip-btn.picked { background: var(--navy); border-color: var(--navy); color: #fff; }
-.mod-incidents .inc-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.mod-incidents .inc-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-incidents .inc-hint { color: var(--ink-soft); margin: 0 0 8px; }
+.mod-incidents .inc-q { font-size: 1.0625rem; margin: 14px 0 6px; }
 .mod-incidents .inc-label { display: block; font-weight: 800; margin: 10px 0 4px; }
-.mod-incidents .inc-form { display: grid; gap: 4px; }
-.mod-incidents .inc-input { width: 100%; box-sizing: border-box; min-height: 44px; font: inherit; font-size: 1rem; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); }
-.mod-incidents .inc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.mod-incidents .inc-rows, .mod-incidents .inc-kpis { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.mod-incidents .inc-kpis { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-.mod-incidents .inc-row, .mod-incidents .inc-kpi { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
-.mod-incidents .inc-row-head { margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
-.mod-incidents .inc-new, .mod-incidents .inc-late { border-left: 4px solid var(--mango); }
-.mod-incidents .inc-wait { display: inline-block; background: var(--mango-tint); color: var(--navy); font-weight: 800; padding: 2px 8px; border-radius: 6px; margin: 4px 0; }
-.mod-incidents .inc-state { font-weight: 700; margin: 4px 0; }
-.mod-incidents .inc-note { background: var(--sand); padding: 6px 10px; border-radius: 8px; white-space: pre-wrap; }
-.mod-incidents .inc-warn { border-left: 4px solid var(--coral); padding: 6px 10px; }
-.mod-incidents .inc-sent { border-left: 4px solid var(--sea); }
-.mod-incidents .inc-band { border-radius: 999px; padding: 2px 10px; font-weight: 800; border: 1.5px solid var(--line-strong); }
-.mod-incidents .inc-band-low { background: var(--wash); color: var(--navy); }
-.mod-incidents .inc-band-moderate { background: var(--sand); color: var(--navy); }
-.mod-incidents .inc-band-high { background: var(--mango-tint); color: var(--navy); border-color: var(--mango); }
-.mod-incidents .inc-band-very-high { background: var(--navy); color: #fff; border-color: var(--navy); }
-.mod-incidents .inc-guide { padding: 12px; margin-bottom: 12px; }
-.mod-incidents .inc-suggestion { border-left: 4px solid var(--seafoam); padding: 4px 10px; }
-.mod-incidents .inc-kpi-name { font-weight: 800; margin: 0; }
-.mod-incidents .inc-kpi-value { font-size: 1.6rem; font-weight: 800; margin: 2px 0; }
-.mod-incidents .inc-kpi-note { font-weight: 700; color: var(--sea-ink); }
-.mod-incidents details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
-.mod-incidents .inc-table { border-collapse: collapse; width: 100%; max-width: 560px; }
-.mod-incidents .inc-table th, .mod-incidents .inc-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-.mod-incidents .inc-table td { text-align: right; }
-.mod-incidents .inc-matrix { margin: 0 0 10px; }
+.mod-incidents .inc-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.mod-incidents .inc-pick { min-height: 48px; padding: 8px 14px; border-radius: 10px; border: 1.5px solid var(--line-strong); background: var(--surface);
+  color: var(--navy); font: inherit; font-size: 1rem; font-weight: 700; text-align: left; cursor: pointer; max-width: 100%; overflow-wrap: anywhere; }
+.mod-incidents .inc-pick.is-on { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-incidents .inc-select, .mod-incidents .inc-input, .mod-incidents .inc-note { display: block; width: 100%; max-width: 480px; min-height: 48px; font: inherit; font-size: 1rem;
+  padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); box-sizing: border-box; }
+.mod-incidents .inc-note { min-height: 72px; }
+.mod-incidents .inc-send { display: block; width: 100%; max-width: 480px; min-height: 56px; margin: 16px 0 8px; font-size: 1.0625rem; }
+.mod-incidents .btn { min-height: 44px; }
+.mod-incidents .btn:disabled { opacity: 1; background: var(--surface); color: var(--ink-soft); border: 1.5px dashed var(--line-strong); cursor: default; }
+.mod-incidents .inc-receipt h2 { margin: 0 0 6px; }
+.mod-incidents .inc-ref { font-size: 1.25rem; margin: 0 0 6px; }
+.mod-incidents .inc-ask { border-left: 4px solid var(--mango); }
+.mod-incidents .section h2, .mod-incidents .card h2 { font-size: 1.2rem; margin: 0 0 6px; }
+.mod-incidents .inc-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0 0 10px; }
+.mod-incidents .inc-counts .stat { padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
+.mod-incidents .inc-counts .stat b { display: block; font-size: 1.45rem; }
+.mod-incidents .inc-counts .stat span { display: block; }
+.mod-incidents .inc-rows, .mod-incidents .inc-sugg, .mod-incidents .inc-bytype { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-incidents .inc-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line);
+  border-left: 6px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.mod-incidents .inc-row.st-new { border-left-color: var(--mango); }
+.mod-incidents .inc-row.st-reviewed { border-left-color: var(--sea); }
+.mod-incidents .inc-row.is-late { border-left-color: var(--coral); }
+.mod-incidents .inc-row.band-very-high, .mod-incidents .inc-row.band-high { border-left-color: var(--coral); }
+.mod-incidents .inc-row.band-medium { border-left-color: var(--mango); }
+.mod-incidents .inc-row.band-low { border-left-color: var(--seafoam); }
+.mod-incidents .inc-row-text { flex: 1 1 260px; min-width: 0; display: grid; gap: 2px; }
+.mod-incidents .inc-row-text p { margin: 0; overflow-wrap: anywhere; }
+.mod-incidents .inc-row-act { flex: 0 1 200px; min-width: 0; display: grid; }
+.mod-incidents .inc-title { font-weight: 800; font-size: 1.0625rem; }
+.mod-incidents .inc-late { color: var(--danger); font-weight: 800; }
+.mod-incidents .inc-start { width: 100%; }
+.mod-incidents .inc-done { width: 100%; justify-self: end; }
+.mod-incidents .inc-more { flex: 1 1 100%; min-width: 0; }
+.mod-incidents .inc-more > summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; color: var(--sea-ink); cursor: pointer; }
+.mod-incidents .inc-form { border-top: 1px solid var(--line); padding: 8px 0; display: grid; gap: 4px; }
+.mod-incidents .inc-form .btn { justify-self: start; margin-top: 6px; }
+.mod-incidents .inc-guide { border-left: 4px solid var(--seafoam); }
+.mod-incidents .inc-sugg p { margin: 0; }
+.mod-incidents .inc-empty { font-weight: 700; }
+.mod-incidents .notice { margin: 10px 0; }
+/* #281: Mark done sits under the row, full width, a different place and look from Start (right). */
+.mod-incidents .inc-done-row { flex: 1 1 100%; min-width: 0; display: grid; border-top: 1px dashed var(--line-strong); padding-top: 8px; }
+.mod-incidents .inc-done-row .inc-done { justify-self: stretch; }
+.mod-incidents .inc-undo { display: grid; gap: 6px; margin-top: 10px; }
+.mod-incidents .inc-undo .btn { justify-self: start; }
+.mod-incidents .inc-undo p { margin: 0; }
+.mod-incidents .inc-actions .inc-row-text { flex: 1 1 170px; }
+.mod-incidents .inc-actions .inc-row-act { flex: 0 0 auto; }
+.mod-incidents .inc-actions .inc-start { width: auto; min-width: 88px; }

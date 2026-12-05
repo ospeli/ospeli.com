@@ -26,11 +26,11 @@ MONTHS = ["Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027", "Mar 2027"]
 #             transfers and vehicles, outpatient clinics, diagnostics, pharmacy operations).
 #   Preview = a clickable demo on fictional data; not yet built on the core.
 #   Planned = designed, nothing to click yet.
-BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7"]
+BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7", "C2"]
 # Founder, 2 Dec 2026: a first version in the app that has not yet passed its Critic and Expert panel
 # verdicts (docs/MODULE-STATUS.md "awaiting review") is labelled "In review" in public, not "Built".
 # Move an id out of IN_REVIEW when MODULE-STATUS records its "built" verdict.
-IN_REVIEW = ["B3", "B4", "E4", "B2", "B5", "A7"]
+IN_REVIEW = ["B3", "B4", "E4", "B2", "B5", "A7", "C2"]
 # Areas with something to click today.
 # Issue #45: an area page lists assistant commands only when the area is Built, and the list is
 # read from the app's own registry (web/app/api/commands.json), so the page and the app cannot
@@ -96,7 +96,7 @@ LIVE = {
     "X1": ("Open the process mapping demo", "../../demo/process-map/"),
     "B1": ("Open the app (engineering)", "../../app/#/engineering"),
     "B3": ("Open the app (cleaning and transport)", "../../app/#/support"),
-    "C2": ("Open the incidents and actions preview", "../../demo/actions/"),
+    "C2": ("Open the app (incidents, risk and actions)", "../../app/#/incidents"),
     "B4": ("Open the app (stores and supplies)", "../../app/#/stores"),
     "X2": ("Open the daily operations report preview", "../../demo/daily-report/"),
     "D4": ("Open the daily operations report preview", "../../demo/daily-report/"),

@@ -20,7 +20,7 @@ const WITNESS_COMMANDS = [
   'ospeli_beds_admit', 'ospeli_beds_finish_clean', 'ospeli_beds_mark_vacated', 'ospeli_beds_start_clean',
   'ospeli_diagnostics_specimen_collect', 'ospeli_diagnostics_specimen_receive',
   'ospeli_facilities_waste_record',
-  'ospeli_incidents_report', 'ospeli_incidents_respond',
+  'ospeli_incidents_report', 'ospeli_incidents_withdraw', // C2 (#281): a report and taking it back are a person's account
   'ospeli_pharmacy_request_collect',
   'ospeli_slots_step',
   'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
@@ -32,6 +32,12 @@ const WITNESS_STEPS = {
   ospeli_slots_session_change: { field: 'change', values: ['held'] },
   ospeli_stores_order_step: { field: 'step', values: ['delivered'] },
 };
+// The shared action object (core/action-commands.js, ospeli/ospeli#274) is offered once a module
+// declares ACTION_SOURCES. Then marking an action done and recording whether it worked are on the rule.
+if (listCommands().some((c) => c.name.startsWith('ospeli_actions_'))) {
+  WITNESS_COMMANDS.push('ospeli_actions_check');
+  WITNESS_STEPS.ospeli_actions_status = { field: 'status', values: ['done'] };
+}
 
 const raw = () => listCommands().map((c) => commandByName(c.name));
 const flaggedWhole = () => raw().filter((c) => c.witness === true).map((c) => c.name).sort();

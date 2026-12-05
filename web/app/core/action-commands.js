@@ -30,7 +30,7 @@ import { roleById, currentWords } from './model.js';
 const WITNESS_REFUSAL = 'People only: a person who was there records this.';
 import {
   ACTION_STATES, OPEN_STATES, SOURCE_KINDS, DROP_REASONS, CHECK_RESULTS, ACTION_ID_PATTERN, DATE_PATTERN, MAX_SOURCES, TITLE_MAX, ACTION_EVENT_TYPES, ACTION_KPIS,
-  actionCatalogue, sourceIdOk, deriveActions, nextActionId, isOpen, isOverdue, checkDue, daysOpen, validDate, localDate, actionKpis,
+  actionCatalogue, sourceIdOk, deriveActions, nextActionId, isOpen, isOverdue, checkDue, daysOpen, validDate, localDate, actionKpis, UNDO_DONE_MINUTES, mayUndoDone,
 } from './actions.js';
 
 const PLACE_KINDS = ['site', 'building', 'department', 'ward', 'bed'];
@@ -53,7 +53,7 @@ export function actionCommands(packs = []) {
   const SOURCE_IN = {
     type: 'object', additionalProperties: false, required: ['kind', 'id'],
     description: `The record this action answers: kind (${kinds.join(', ')}) and that record's id, for example { "kind": "${firstKind}", "id": "${firstKind.slice(0, 3)}-00001" }.`,
-    properties: { kind: { type: 'string', enum: kinds }, id: { ...ID, description: 'The source record\'s id: a short prefix and digits. Never a name.' } },
+    properties: { kind: { type: 'string', enum: kinds, description: `The kind of record: ${kinds.join(', ')}.` }, id: { ...ID, description: 'The source record\'s id: a short prefix and digits. Never a name.' } },
   };
   const PLACE = { ...ID, description: 'Optional: where the action is, a site, building, department, ward or bed id, for example ward-a1. Leave out for a site-wide action.' };
   const TITLE = { type: 'string', minLength: 3, maxLength: TITLE_MAX, description: `What is to be done, in a few words (at most ${TITLE_MAX} characters), for example "Move the drip stands out of the corridor". Never who: no names.` };
@@ -172,8 +172,14 @@ export function actionCommands(packs = []) {
       if (a.status === input.status) return { out: { actionId: a.id, state: a.status }, events: [] };
       if (input.expectedState && a.status !== input.expectedState) throw conflict('This action changed since you opened it. Read it again.', { state: a.status });
       if (a.status === 'dropped' && input.status !== 'open') throw conflict('This action was dropped. Open it again first, then move it on.', { state: a.status });
-      if (a.status === 'done' && input.status !== 'open') throw conflict('This action is done. Open it again first if the work is not finished.', { state: a.status });
       if (a.status === 'done' && a.checkResult) throw conflict('This action has been checked ("did it work") and stays done. Raise a new action for what is still needed.', { state: a.status, checkResult: a.checkResult });
+      // Undo (#281): done back to in progress, by the role that marked it done, within UNDO_DONE_MINUTES and
+      // before "did it work". People only: an agent cannot know the work was not finished.
+      if (a.status === 'done' && input.status === 'in-progress') {
+        // Refused for the action's state first (too late, checked, or done by another role), then people only.
+        if (!mayUndoDone(a, role, c.now)) throw conflict(`This action is done. "Done" can be undone only by the role that marked it, for ${UNDO_DONE_MINUTES} minutes; otherwise open it again first if the work is not finished.`, { state: a.status });
+        if (actor?.type === 'agent') throw new CommandError('forbidden', 'People only: an agent cannot undo "done". The person who marked it done takes it back on screen.', { peopleOnly: true });
+      } else if (a.status === 'done' && input.status !== 'open') throw conflict('This action is done. Open it again first if the work is not finished.', { state: a.status });
       const data = { status: input.status, ...(input.status === 'dropped' ? { reason: input.reason } : {}) };
       return { out: { actionId: a.id, state: input.status }, events: [ev('action.status', a.id, role, c.now, data)], audit: ['action.status', a.id, { ...data, from: a.status }] };
     },
@@ -407,9 +413,9 @@ export function actionCommands(packs = []) {
     }),
     write({
       verb: 'status', witness: { field: 'status', values: ['done'] }, // #227: done is seen, by a person who was there
-      summary: 'Move an action along: open, in-progress, done, or dropped (with a reason from the list). "done" is for people only: an agent may propose in-progress or dropped, never done. A done action can be opened again until its "did it work" check is recorded; a dropped one can be opened again. The same status again changes nothing.',
+      summary: `Move an action along: open, in-progress, done, or dropped (with a reason from the list). "done" is for people only: an agent may propose in-progress or dropped, never done. The role that marked it done may undo that (back to in-progress) for ${UNDO_DONE_MINUTES} minutes, until "did it work" is recorded. A done action can be opened again until its "did it work" check is recorded; a dropped one can be opened again. The same status again changes nothing.`,
       roles: ALL_ROLES, required: ['actionId', 'status'],
-      properties: { actionId: ACTION_ID, status: STATE,
+      properties: { actionId: ACTION_ID, status: { ...STATE, description: 'The new status: open, in-progress, done (people only) or dropped (with a reason).' },
         reason: { type: 'string', enum: DROP_REASONS, description: `Only with "dropped": ${DROP_REASONS.join(', ')}.` },
         expectedState: { ...STATE, description: 'The status the caller last saw. If the action has changed since, the command is refused (conflict). The same status sent twice still answers done.' } },
       example: { input: { actionId: 'act-00001', status: 'in-progress' }, needs: NEED_ACTION },

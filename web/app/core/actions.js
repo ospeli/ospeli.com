@@ -28,6 +28,11 @@ export const ACTION_STATES = {
   dropped: { name: 'Dropped' },
 };
 export const OPEN_STATES = ['open', 'in-progress'];
+// Undo (#281): the role that marked an action done may take it back to in progress for this long,
+// until "did it work" is recorded. After that it is "open it again" (a lead), never an undo.
+export const UNDO_DONE_MINUTES = 10;
+export const mayUndoDone = (a, role, atIso) => a.status === 'done' && !a.checkResult && !!a.doneAt && role === a.doneByRole
+  && Date.parse(atIso) - Date.parse(a.doneAt) <= UNDO_DONE_MINUTES * 60e3;
 // Where an action came from. A module says which of these it raises actions from (ACTION_SOURCES).
 export const SOURCE_KINDS = {
   incident: 'Incident',
@@ -140,13 +145,15 @@ export function deriveActions(events) {
         // Only the steps the commands allow (a merged copy or an edited file may hold others): the
         // same status again, leaving done or dropped other than by reopening, reopening a checked
         // action, and a drop without a listed reason are left out.
-        if (to === a.status || ((a.status === 'done' || a.status === 'dropped') && to !== 'open') || (a.status === 'done' && a.checkResult)
+        const undo = to === 'in-progress' && mayUndoDone(a, e.actorRole, e.at);
+        if (to === a.status || ((a.status === 'done' || a.status === 'dropped') && to !== 'open' && !undo) || (a.status === 'done' && a.checkResult)
           || (to === 'dropped' && !DROP_REASONS.includes(d.reason))) break;
         a.status = to; a.updatedAt = e.at;
         if (to === 'in-progress' && !a.startedAt) a.startedAt = e.at;
         if (to === 'done') Object.assign(a, { doneAt: e.at, doneByRole: e.actorRole, dropReason: null, droppedAt: null });
         if (to === 'dropped') Object.assign(a, { droppedAt: e.at, dropReason: d.reason, doneAt: null, doneByRole: null });
         if (to === 'open') Object.assign(a, { doneAt: null, doneByRole: null, droppedAt: null, dropReason: null });
+        if (undo) Object.assign(a, { doneAt: null, doneByRole: null });
         break;
       }
       case 'action.due-set':

@@ -1,275 +1,228 @@
-// Incidents, risk and actions (module incidents, area C2): its commands without the screen. Report
-// by any role, the note checks and attack tests, the double tap, who may do what, a duplicate
-// counted once, the risk register on a locally set example matrix, follow-up actions on the shared
-// action object, agents (a report and a first response are people only by the witness rule; the
-// rest waits for a person), the guide and its switch, and the synthetic history. Fictional data only.
+// Incidents, risk and actions (module incidents): commands without the screen, every refusal, agent
+// proposals, attack tests, the guide switch, follow-up actions on the core action object, and the
+// synthetic history. The KPIs are recomputed by hand in incidents-kpis.test.mjs. Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { loadSyntheticHospital, generateHospital } from '../../web/app/core/generator.js';
-import { runCommand, CommandError, commandByName, describeCommand } from '../../web/app/core/commands.js';
+import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
-import * as pack from '../../web/app/modules/incidents/commands.js';
-import { deriveIncidents, deriveRisks, matrixOf, bandOf, ruleCluster, ruleTriageWaiting, ruleRiskReviewDue, DEFAULT_MATRIX } from '../../web/app/modules/incidents/logic.js';
+import { ROLES } from '../../web/app/core/model.js';
+import { deriveIncidents, deriveRisks, KPI_FUNCTIONS } from '../../web/app/modules/incidents/logic.js';
+import { deriveActions } from '../../web/app/core/actions.js';
 
-const NOW = '2026-11-06T18:00:00.000Z';
+const END = '2026-11-20T18:00:00.000Z'; // 14:00 at the example site
 const MIN = 60e3;
 const human = (role) => ({ type: 'human', role });
+const agent = (role, name = 'incident-helper') => ({ type: 'agent', role, agent: name });
 const code = (c) => (err) => err instanceof CommandError && err.code === c;
-const out = (name, value) => assert.deepEqual(validate(commandByName(name).output, value), [], `${name}: answer matches its schema`);
 
-async function site({ modules = false, end = NOW } = {}) {
-  let t = Date.parse(end); let ticking = false;
-  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(ticking ? (t += 1000) : t) });
-  await loadSyntheticHospital(core, { end, modules });
-  ticking = true;
-  const run = (name, input, who) => runCommand(core, name, input, typeof who === 'string' ? human(who) : who);
-  return { core, run, advance: (m) => { t += m * MIN; }, now: () => new Date(t).toISOString() };
+async function site({ synthetic = true } = {}) {
+  let t = Date.parse(END);
+  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t) });
+  if (synthetic) await loadSyntheticHospital(core, { end: END });
+  else await loadSyntheticHospital(core, { end: END, modules: false });
+  const run = (name, input, who = 'ops-manager') => runCommand(core, name, input, typeof who === 'string' ? human(who) : who);
+  return { core, run, advance: (m) => { t += m * MIN; } };
 }
-const REPORT = { type: 'equipment', nearMiss: true, placeId: 'ward-a1', immediate: ['equipment-out'] };
-const report = (s, extra = {}, who = 'staff') => s.run('ospeli_incidents_report', { ...REPORT, occurredAt: new Date(Date.parse(s.now()) - 30 * MIN).toISOString(), ...extra }, who);
+const out = (name, value) => assert.deepEqual(validate(commandByName(name).output, value), [], `${name}: answer matches its schema`);
+const REPORT = { type: 'elevator', nearMiss: false, placeId: 'ward-a1', when: 'now', immediate: ['out-of-use', 'told-lead'] };
+const ourEvents = async (core) => (await core.events()).filter((e) => e.type.startsWith('incidents.'));
 
-test('the pack: id, prefixes, the roles it added, and the people-only steps flagged in the registry', () => {
-  assert.equal(pack.id, 'incidents');
-  assert.equal(pack.PREFIX, 'ospeli_incidents_');
-  assert.equal(pack.EVENT_PREFIX, 'incidents.');
-  for (const c of pack.COMMANDS) assert.ok(c.name.startsWith(pack.PREFIX));
-  // The witness rule (#227): a report and a first response are physical facts a person saw.
-  assert.equal(commandByName('ospeli_incidents_report').witness, true);
-  assert.equal(commandByName('ospeli_incidents_respond').witness, true);
-  assert.equal(describeCommand('ospeli_incidents_report').agentsMayCall, false);
-  // A grade, the matrix and the guide switch are a person's choice.
-  for (const n of ['ospeli_incidents_triage', 'ospeli_incidents_matrix_set', 'ospeli_incidents_guide_set']) assert.equal(commandByName(n).agents, false, n);
-  // The shared action commands are published now that a module raises actions from incidents.
-  for (const n of ['ospeli_actions_create', 'ospeli_actions_list', 'ospeli_actions_status', 'ospeli_actions_check']) assert.ok(commandByName(n), n);
-  assert.deepEqual(pack.ACTION_SOURCES.map((s) => s.kind), ['incident']);
-});
-
-test('any role reports from a phone: a reference back, the report on the queue, the place and both times kept', async () => {
-  const s = await site();
-  for (const role of ['staff', 'porter', 'cleaner', 'ward-nurse', 'pharmacist']) {
-    const r = await report(s, { placeId: 'ward-a2', type: 'delay' }, role);
-    assert.equal(r.status, 'done');
-    assert.match(r.incidentId, /^inc-\d{5}$/);
-    out('ospeli_incidents_report', r);
-    s.advance(5);
+test('any role reports an incident from picks; the answer is a reference and the record holds no person', async () => {
+  const { core, run } = await site({ synthetic: false });
+  for (const role of ['porter', 'cleaner', 'ward-nurse', 'receptionist']) {
+    const res = await run('ospeli_incidents_report', { ...REPORT, type: 'spill', placeId: 'dept-emergency', when: 'today' }, role);
+    out('ospeli_incidents_report', res);
+    assert.equal(res.status, 'done');
+    assert.match(res.incidentId, /^inc-\d{5}$/);
   }
-  const q = await s.run('ospeli_incidents_queue', {}, 'safety-lead');
-  out('ospeli_incidents_queue', q);
-  assert.equal(q.total, 5);
-  const one = q.incidents[0];
-  assert.equal(one.state, 'new');
-  assert.equal(one.placeId, 'ward-a2');
-  assert.ok(one.reportedAt > one.occurredAt, 'event time and report time both kept');
-  // The audit keeps ids and picks, never the note.
-  await report(s, { note: 'Elevator stuck between floors two and three', type: 'estate' });
-  const audit = await s.core.db.getAll('audit');
-  assert.ok(!JSON.stringify(audit).includes('Elevator stuck'), 'the note is not in the audit trail');
-});
-
-test('refusals: a time in the future or too long ago, an unknown place or pick, a field it does not know', async () => {
-  const s = await site();
-  await assert.rejects(report(s, { occurredAt: new Date(Date.parse(s.now()) + 60 * MIN).toISOString() }), code('invalid-input'));
-  await assert.rejects(report(s, { occurredAt: '2026-01-01T00:00:00.000Z' }), code('invalid-input'));
-  await assert.rejects(report(s, { placeId: 'ward-zz9' }), code('not-found'));
-  await assert.rejects(report(s, { placeId: 'asset-a1-suction-1' }), code('not-found'));
-  await assert.rejects(report(s, { type: 'blame' }), code('invalid-input'));
-  await assert.rejects(report(s, { immediate: ['sacked-someone'] }), code('invalid-input'));
-  await assert.rejects(report(s, { who: 'Nurse Smith' }), code('invalid-input'));
-  await assert.rejects(report(s, { staffName: 'x' }), code('invalid-input'));
-  await assert.rejects(report(s, { note: 'x'.repeat(141) }), code('invalid-input'));
-});
-
-test('attack: a note naming or identifying a person is refused and nothing is saved', async () => {
-  const s = await site();
-  const n = await s.core.eventCount();
-  for (const note of ['Nurse Smith dropped it, call 555 0101', 'Dr Mensah left the door open', 'email jo@example.org', 'MRN 12345678 patient was moved', 'born 12/03/1950']) {
-    await assert.rejects(report(s, { note }), (err) => err instanceof CommandError, note);
+  const evs = await ourEvents(core);
+  assert.equal(evs.length, 4);
+  for (const e of evs) {
+    assert.deepEqual(Object.keys(e.data).sort(), ['immediate', 'nearMiss', 'occurredAt', 'placeId', 'type'], 'picks, a place and a time only');
+    assert.ok(e.data.occurredAt <= e.at, 'never in the future');
   }
-  assert.equal(await s.core.eventCount(), n, 'nothing saved');
-  // Markup is kept as text, never run (the screen sets text, never HTML).
-  const r = await report(s, { note: '<img src=x onerror=alert(1)> by the elevator' });
-  const q = await s.run('ospeli_incidents_queue', {}, 'safety-lead');
-  assert.equal(q.incidents.find((i) => i.id === r.incidentId).note, '<img src=x onerror=alert(1)> by the elevator');
+  // The audit keeps ids and picks, never typed text.
+  const audit = (await core.auditLog()).filter((a) => a.action === 'incidents.reported');
+  assert.equal(audit.length, 4);
+  assert.ok(audit.every((a) => !('note' in (a.detail || {}))));
 });
 
-test('a double tap saves once: the same report again within two minutes names the first; "again" saves a second', async () => {
-  const s = await site();
-  const at = new Date(Date.parse(s.now()) - 10 * MIN).toISOString();
-  const a = await report(s, { occurredAt: at });
-  await assert.rejects(report(s, { occurredAt: at }), (err) => code('conflict')(err) && err.detail.existing === a.incidentId && err.detail.alreadySaved === true);
-  const b = await report(s, { occurredAt: at, again: true });
-  assert.notEqual(a.incidentId, b.incidentId);
-  // A different role tapping the same thing is a separate report.
-  const c = await report(s, { occurredAt: at }, 'porter');
+test('a short note is checked: a name with a title, a phone number or an email is refused; a place is fine', async () => {
+  const { core, run } = await site({ synthetic: false });
+  for (const note of ['Mr Okafor left the door open', 'call 555-201-3344 about it', 'mail x.y@example.org']) {
+    await assert.rejects(run('ospeli_incidents_report', { ...REPORT, note }, 'porter'), code('invalid-input'), note);
+  }
+  assert.equal((await ourEvents(core)).length, 0, 'nothing kept');
+  const ok = await run('ospeli_incidents_report', { ...REPORT, note: 'Doors close on the second floor, stuck between floors' }, 'porter');
+  assert.equal(ok.status, 'done');
+  await assert.rejects(run('ospeli_incidents_report', { ...REPORT, note: 'x'.repeat(141) }, 'porter'), code('invalid-input'));
+});
+
+test('attack: unknown fields, made-up places and picks, a future time are refused and the id is not echoed', async () => {
+  const { run } = await site({ synthetic: false });
+  await assert.rejects(run('ospeli_incidents_report', { ...REPORT, staffName: 'someone' }, 'porter'), code('invalid-input'));
+  await assert.rejects(run('ospeli_incidents_report', { ...REPORT, patientName: 'someone' }, 'porter'), code('invalid-input'));
+  await assert.rejects(run('ospeli_incidents_report', { ...REPORT, type: 'medication-error' }, 'porter'), code('invalid-input'));
+  await assert.rejects(run('ospeli_incidents_report', { ...REPORT, when: 'tomorrow' }, 'porter'), code('invalid-input'));
+  await assert.rejects(run('ospeli_incidents_report', { ...REPORT, immediate: ['sacked-the-nurse'] }, 'porter'), code('invalid-input'));
+  await assert.rejects(async () => {
+    try { await run('ospeli_incidents_report', { ...REPORT, placeId: 'ward-made-up-zz' }, 'porter'); } catch (err) { assert.ok(!err.message.includes('ward-made-up-zz'), 'never echoes a made-up id'); throw err; }
+  }, code('not-found'));
+  // A bed is not a place to report: ward or department only (a bed may point to a patient).
+  await assert.rejects(run('ospeli_incidents_report', { ...REPORT, placeId: 'bed-a1-01' }, 'porter'), (e) => e instanceof CommandError);
+});
+
+test('the same report again within two minutes is one report (a double tap)', async () => {
+  const { core, run, advance } = await site({ synthetic: false });
+  const a = await run('ospeli_incidents_report', REPORT, 'porter');
+  advance(1);
+  const b = await run('ospeli_incidents_report', REPORT, 'porter');
+  assert.equal(b.incidentId, a.incidentId);
+  assert.deepEqual(b.events, []);
+  advance(3);
+  const c = await run('ospeli_incidents_report', REPORT, 'porter');
   assert.notEqual(c.incidentId, a.incidentId);
+  assert.equal((await ourEvents(core)).length, 2);
 });
 
-test('roles: only the safety lead triages; a charge nurse records a first response; others see no reports, only a count', async () => {
-  const s = await site();
-  const { incidentId } = await report(s);
-  await assert.rejects(s.run('ospeli_incidents_triage', { incidentId, step: 'grade', grade: 'none', response: 'no-further' }, 'ward-nurse'), code('forbidden'));
-  await assert.rejects(s.run('ospeli_incidents_respond', { incidentId, done: ['area-safe'] }, 'porter'), code('forbidden'));
-  const r = await s.run('ospeli_incidents_respond', { incidentId, done: ['area-safe', 'in-charge-told'] }, 'ward-nurse');
-  assert.equal(r.status, 'done');
-  const again = await s.run('ospeli_incidents_respond', { incidentId, done: ['area-safe', 'in-charge-told'] }, 'ward-nurse');
-  assert.deepEqual(again.events, [], 'the same response again writes nothing');
-  const t = await s.run('ospeli_incidents_triage', { incidentId, step: 'grade', grade: 'low', response: 'local-review', factors: ['equipment', 'process'] }, 'safety-lead');
-  assert.equal(t.state, 'triaged');
-  // A regrade needs a reason picked from the list; the same grade again changes nothing.
-  await assert.rejects(s.run('ospeli_incidents_triage', { incidentId, step: 'grade', grade: 'moderate', response: 'local-review' }, 'safety-lead'), code('invalid-input'));
-  await s.run('ospeli_incidents_triage', { incidentId, step: 'grade', grade: 'moderate', response: 'after-action', reason: 'new-facts' }, 'safety-lead');
-  // No grade is ever suggested: the factor list is about systems, never a person.
-  const factors = commandByName('ospeli_incidents_triage').input.properties.factors.items.enum;
-  assert.ok(!factors.some((f) => /\bstaff\b|person|nurse|doctor|who/.test(f)), 'system factors only');
-  // A staff member sees no reports, only that they were received.
-  const mine = await s.run('ospeli_incidents_queue', {}, 'staff');
-  assert.deepEqual([mine.incidents.length, mine.seeAll], [0, false]);
-  assert.ok(mine.received >= 1);
-  const lead = await s.run('ospeli_incidents_queue', { state: 'all' }, 'safety-lead');
-  const inc = lead.incidents.find((i) => i.id === incidentId);
-  assert.deepEqual([inc.grade, inc.response, inc.responses.length, inc.grades.length], ['moderate', 'after-action', 1, 2]);
-  // Close needs a reason; a closed report takes no more response.
-  await s.run('ospeli_incidents_triage', { incidentId, step: 'close', closeReason: 'review-done' }, 'safety-lead');
-  await assert.rejects(s.run('ospeli_incidents_respond', { incidentId, done: ['area-safe'] }, 'ward-nurse'), code('conflict'));
+test('only the leads review and close; a front-line role sees no list of other reports', async () => {
+  const { run } = await site({ synthetic: false });
+  const { incidentId } = await run('ospeli_incidents_report', REPORT, 'porter');
+  await assert.rejects(run('ospeli_incidents_review', { incidentId, impact: 'minor', factors: ['equipment'] }, 'porter'), code('forbidden'));
+  await assert.rejects(run('ospeli_incidents_list', {}, 'porter'), code('forbidden'));
+  await assert.rejects(run('ospeli_incidents_close', { incidentId, reason: 'no-further-action' }, 'ward-nurse'), code('forbidden'));
+  // Review needs at least one system factor; never a person.
+  await assert.rejects(run('ospeli_incidents_review', { incidentId, impact: 'minor', factors: [] }, 'ops-manager'), code('invalid-input'));
+  await assert.rejects(run('ospeli_incidents_review', { incidentId, impact: 'minor', factors: ['the-porter'] }, 'ops-manager'), code('invalid-input'));
+  const r = await run('ospeli_incidents_review', { incidentId, impact: 'moderate', factors: ['equipment', 'process'] }, 'ops-manager');
+  out('ospeli_incidents_review', r);
+  assert.equal(r.state, 'reviewed');
+  // "No further action" needs a review (done); "actions raised" needs an action.
+  await assert.rejects(run('ospeli_incidents_close', { incidentId, reason: 'actions-raised' }, 'ops-manager'), code('conflict'));
+  const list = await run('ospeli_incidents_list', {}, 'quality-lead');
+  out('ospeli_incidents_list', list);
+  const item = list.incidents.find((x) => x.id === incidentId);
+  assert.equal(item.impact, 'moderate');
+  assert.ok(!('reportedByRole' in item), 'a list never says who reported');
 });
 
-test('a duplicate is counted once: it points at the earlier report and leaves the measure and the queue', async () => {
-  const s = await site();
-  const a = await report(s);
-  s.advance(10);
-  const b = await report(s, { type: 'equipment' }, 'porter');
-  await assert.rejects(s.run('ospeli_incidents_triage', { incidentId: a.incidentId, step: 'duplicate', duplicateOf: b.incidentId }, 'safety-lead'), code('invalid-input'), 'points at the earlier one only');
-  await assert.rejects(s.run('ospeli_incidents_triage', { incidentId: b.incidentId, step: 'duplicate', duplicateOf: 'inc-99999' }, 'safety-lead'), code('not-found'));
-  await s.run('ospeli_incidents_triage', { incidentId: b.incidentId, step: 'duplicate', duplicateOf: a.incidentId }, 'safety-lead');
-  const q = await s.run('ospeli_incidents_queue', {}, 'safety-lead');
-  assert.deepEqual(q.incidents.map((i) => i.id), [a.incidentId]);
-  const m = await s.run('ospeli_incidents_measures', { days: 7 }, 'safety-lead');
-  out('ospeli_incidents_measures', m);
-  const k1 = m.kpis.find((k) => k.id === 'inc-reports');
-  assert.deepEqual([k1.value, k1.duplicates], [1, 1]);
-  await assert.rejects(s.run('ospeli_incidents_triage', { incidentId: b.incidentId, step: 'duplicate', duplicateOf: a.incidentId }, 'safety-lead'), code('conflict'));
+test('follow-up actions use the core action object: raise from an incident, then close it as "actions raised"', async () => {
+  const { core, run } = await site({ synthetic: false });
+  const { incidentId } = await run('ospeli_incidents_report', REPORT, 'porter');
+  await run('ospeli_incidents_review', { incidentId, impact: 'major', factors: ['equipment'] }, 'ops-manager');
+  const a = await run('ospeli_actions_create', { title: 'Service contract call-out for the ward elevator', ownerRole: 'estates-tech', source: { kind: 'incident', id: incidentId }, dueDate: '2026-11-27', placeId: 'ward-a1' }, 'ops-manager');
+  assert.equal(a.status, 'done');
+  const closed = await run('ospeli_incidents_close', { incidentId, reason: 'actions-raised' }, 'ops-manager');
+  assert.equal(closed.state, 'closed');
+  const one = await run('ospeli_incidents_list', { status: 'closed' }, 'ops-manager');
+  assert.equal(one.incidents.find((x) => x.id === incidentId).actionsOpen, 1);
+  // The owner role moves its action along on its phone.
+  await run('ospeli_actions_status', { actionId: a.actionId, status: 'in-progress' }, 'estates-tech');
+  await run('ospeli_actions_status', { actionId: a.actionId, status: 'done' }, 'estates-tech');
+  assert.equal(deriveActions(await core.events()).byId.get(a.actionId).status, 'done');
+  // A front-line role cannot raise an action from an incident.
+  await assert.rejects(run('ospeli_actions_create', { title: 'Something to do at the place', ownerRole: 'porter', source: { kind: 'incident', id: incidentId } }, 'porter'), code('forbidden'));
 });
 
-test('risk register: likelihood and impact on the site\'s example matrix, shown beside the score; review dates; the matrix set locally', async () => {
-  const s = await site();
-  assert.deepEqual(DEFAULT_MATRIX, { moderate: 4, high: 8, veryHigh: 15 });
-  assert.deepEqual([bandOf(3, DEFAULT_MATRIX), bandOf(4, DEFAULT_MATRIX), bandOf(12, DEFAULT_MATRIX), bandOf(25, DEFAULT_MATRIX)], ['low', 'moderate', 'high', 'very-high']);
-  const r = await s.run('ospeli_incidents_risk_add', { category: 'estate', placeId: null, title: 'Only one elevator serves the theatres', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-12-01' }, 'safety-lead');
-  assert.match(r.riskId, /^rsk-\d{5}$/);
-  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Mr Jones keeps the elevator key', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-12-01' }, 'safety-lead'), (err) => err instanceof CommandError);
-  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Elevator', ownerRole: 'facilities-manager', likelihood: 6, impact: 4, reviewBy: '2026-12-01' }, 'safety-lead'), code('invalid-input'));
-  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Only one elevator', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-02-30' }, 'safety-lead'), code('invalid-input'));
-  await assert.rejects(s.run('ospeli_incidents_risk_add', { category: 'estate', title: 'Only one elevator', ownerRole: 'facilities-manager', likelihood: 3, impact: 4, reviewBy: '2026-12-01' }, 'porter'), code('forbidden'));
-  let reg = await s.run('ospeli_incidents_risks', {}, 'quality-lead');
-  out('ospeli_incidents_risks', reg);
-  let one = reg.risks.find((x) => x.id === r.riskId);
-  assert.deepEqual([one.likelihood, one.impact, one.score, one.band], [3, 4, 12, 'high']);
-  assert.match(reg.matrix.label, /example matrix, set locally/i);
-  // The site sets its own bands (people only): 12 is now moderate.
-  await assert.rejects(s.run('ospeli_incidents_matrix_set', { moderate: 8, high: 6, veryHigh: 20 }, 'safety-lead'), code('invalid-input'), 'bands go up');
-  await s.run('ospeli_incidents_matrix_set', { moderate: 6, high: 14, veryHigh: 20 }, 'safety-lead');
-  reg = await s.run('ospeli_incidents_risks', {}, 'quality-lead');
-  assert.equal(reg.risks.find((x) => x.id === r.riskId).band, 'moderate');
-  // Review: rescored, a new date; then closed with a reason.
-  await s.run('ospeli_incidents_risk_review', { riskId: r.riskId, step: 'review', likelihood: 2, impact: 4, reviewBy: '2027-01-15' }, 'safety-lead');
-  reg = await s.run('ospeli_incidents_risks', {}, 'quality-lead');
-  one = reg.risks.find((x) => x.id === r.riskId);
-  assert.deepEqual([one.score, one.reviewBy, one.reviews], [8, '2027-01-15', 1]);
-  await s.run('ospeli_incidents_risk_review', { riskId: r.riskId, step: 'close', closeReason: 'controlled' }, 'safety-lead');
-  assert.equal((await s.run('ospeli_incidents_risks', {}, 'quality-lead')).risks.some((x) => x.id === r.riskId), false, 'closed risks leave the open register');
-  const events = await s.core.events({ type: ['incidents.risk-added', 'incidents.risk-reviewed', 'incidents.risk-closed', 'incidents.matrix-set'] });
-  assert.equal(deriveRisks(events, matrixOf(events)).byId.get(r.riskId).closeReason, 'controlled');
+test('a duplicate points at the earlier report and is counted once', async () => {
+  const { core, run, advance } = await site({ synthetic: false });
+  const a = await run('ospeli_incidents_report', REPORT, 'porter');
+  advance(10);
+  const b = await run('ospeli_incidents_report', REPORT, 'cleaner');
+  await assert.rejects(run('ospeli_incidents_close', { incidentId: b.incidentId, reason: 'duplicate' }, 'ops-manager'), code('invalid-input'));
+  await assert.rejects(run('ospeli_incidents_close', { incidentId: b.incidentId, reason: 'duplicate', sameAs: b.incidentId }, 'ops-manager'), code('invalid-input'));
+  await run('ospeli_incidents_close', { incidentId: b.incidentId, reason: 'duplicate', sameAs: a.incidentId }, 'ops-manager');
+  assert.equal(KPI_FUNCTIONS['incidents-reported'](await core.events(), {}).value, 1);
+  await assert.rejects(run('ospeli_incidents_review', { incidentId: b.incidentId, impact: 'minor', factors: ['equipment'] }, 'ops-manager'), code('conflict'));
 });
 
-test('follow-up actions on the shared action object: raised from an incident, owned by a role, done by a person, checked', async () => {
-  const s = await site();
-  const { incidentId } = await report(s, { nearMiss: false });
-  await s.run('ospeli_incidents_triage', { incidentId, step: 'grade', grade: 'low', response: 'local-review' }, 'safety-lead');
-  const a = await s.run('ospeli_actions_create', { title: 'Replace the worn suction tubing on the cart', ownerRole: 'ward-nurse', source: { kind: 'incident', id: incidentId }, dueDate: '2026-11-20', placeId: 'ward-a1' }, 'safety-lead');
-  await assert.rejects(s.run('ospeli_actions_create', { title: 'Another action here', ownerRole: 'ward-nurse', source: { kind: 'incident', id: incidentId } }, 'porter'), code('forbidden'));
-  await s.run('ospeli_actions_status', { actionId: a.actionId, status: 'done' }, 'ward-nurse');
-  await s.run('ospeli_actions_check', { actionId: a.actionId, result: 'worked' }, 'safety-lead');
-  const list = await s.run('ospeli_actions_list', { sourceKind: 'incident', sourceId: incidentId, status: 'all' }, 'safety-lead');
-  assert.deepEqual(list.actions.map((x) => [x.status, x.checkResult]), [['done', 'worked']]);
-  // The queue counts the incident's actions.
-  const q = await s.run('ospeli_incidents_queue', { state: 'all' }, 'safety-lead');
-  assert.deepEqual(q.incidents.find((i) => i.id === incidentId).actions, { open: 0, done: 1 });
+test('risk register: add with likelihood and impact, review on time, close with a reason; titles are checked', async () => {
+  const { core, run } = await site({ synthetic: false });
+  const add = { title: 'Ward elevator breaks down at night', category: 'equipment', placeId: 'ward-a1', ownerRole: 'estates-tech', likelihood: 4, impact: 3, reviewBy: '2026-12-01' };
+  await assert.rejects(run('ospeli_incidents_risk_add', add, 'porter'), code('forbidden'));
+  await assert.rejects(run('ospeli_incidents_risk_add', { ...add, title: 'Dr Mensah keeps leaving it open' }, 'ops-manager'), code('invalid-input'));
+  await assert.rejects(run('ospeli_incidents_risk_add', { ...add, likelihood: 6 }, 'ops-manager'), code('invalid-input'));
+  await assert.rejects(run('ospeli_incidents_risk_add', { ...add, reviewBy: '2026-11-01' }, 'ops-manager'), code('invalid-input'));
+  const r = await run('ospeli_incidents_risk_add', add, 'ops-manager');
+  out('ospeli_incidents_risk_add', r);
+  const list = await run('ospeli_incidents_risks', {}, 'quality-lead');
+  out('ospeli_incidents_risks', list);
+  const risk = list.risks.find((x) => x.id === r.riskId);
+  assert.equal(risk.score, 12);
+  assert.equal(risk.bandName, 'High');
+  assert.match(list.matrix, /Example matrix, set locally/);
+  await run('ospeli_incidents_risk_review', { riskId: r.riskId, likelihood: 2, impact: 3, reviewBy: '2026-12-20' }, 'quality-lead');
+  assert.equal(deriveRisks(await core.events()).get(r.riskId).score, 6);
+  // A risk action uses the core action object, source kind "other" with the risk's id.
+  const act = await run('ospeli_actions_create', { title: 'Second elevator key held at the staff station', ownerRole: 'ward-nurse', source: { kind: 'other', id: r.riskId } }, 'ops-manager');
+  assert.equal(act.status, 'done');
+  await assert.rejects(run('ospeli_incidents_risk_close', { riskId: r.riskId }, 'ops-manager'), code('invalid-input'));
+  await run('ospeli_incidents_risk_close', { riskId: r.riskId, reason: 'controlled' }, 'ops-manager');
+  await assert.rejects(run('ospeli_incidents_risk_review', { riskId: r.riskId, likelihood: 2, impact: 3, reviewBy: '2026-12-30' }, 'ops-manager'), code('conflict'));
 });
 
-test('agents: a report and a first response are refused (people only, nothing queued); triage and switches are people only; a risk waits for a person', async () => {
-  const s = await site();
-  const wards = (await s.core.listEntities('ward')).map((w) => w.id);
-  await s.run('ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, 'coo');
-  await s.run('ospeli_agents_add', { name: 'safety-bot', role: 'safety-lead', wards, days: 30 }, 'coo');
-  const bot = { type: 'agent', role: 'safety-lead', agent: 'safety-bot' };
-  const { incidentId } = await report(s);
-  const n = await s.core.eventCount();
-  await assert.rejects(report(s, {}, bot), (err) => code('forbidden')(err) && err.detail?.witness === true);
-  await assert.rejects(s.run('ospeli_incidents_respond', { incidentId, done: ['area-safe'] }, bot), (err) => code('forbidden')(err) && err.detail?.witness === true);
-  await assert.rejects(s.run('ospeli_incidents_triage', { incidentId, step: 'grade', grade: 'none', response: 'no-further' }, bot), (err) => err instanceof CommandError);
-  await assert.rejects(s.run('ospeli_incidents_guide_set', { on: false }, bot), (err) => err instanceof CommandError);
-  await assert.rejects(s.run('ospeli_incidents_matrix_set', { moderate: 5, high: 10, veryHigh: 20 }, bot), (err) => err instanceof CommandError);
-  const pending = await s.run('ospeli_proposals_list', { status: 'pending' }, 'safety-lead');
-  assert.equal(pending.proposals.length, 0, 'nothing queued');
-  const p = await s.run('ospeli_incidents_risk_add', { category: 'supplies', title: 'Single supplier for dressing packs', ownerRole: 'supply-manager', likelihood: 2, impact: 3, reviewBy: '2026-12-15' }, bot);
+test('an agent may only suggest: its writes wait as proposals and change nothing until a person accepts', async () => {
+  const { core, run } = await site({ synthetic: false });
+  await run('ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'].map((w) => [w, true])) }, 'coo');
+  await run('ospeli_agents_add', { name: 'incident-helper', role: 'ops-manager', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
+  const { incidentId } = await run('ospeli_incidents_report', REPORT, 'porter');
+  const before = (await ourEvents(core)).length;
+  const p = await run('ospeli_incidents_review', { incidentId, impact: 'minor', factors: ['equipment'] }, agent('ops-manager'));
   assert.equal(p.status, 'proposed');
-  const pa = await s.run('ospeli_actions_create', { title: 'Check the spare elevator key is in the box', ownerRole: 'facilities-manager', source: { kind: 'incident', id: incidentId } }, bot);
-  assert.equal(pa.status, 'proposed');
-  assert.equal(await s.core.eventCount(), n, 'nothing written until a person accepts');
-  await s.run('ospeli_proposals_accept', { id: p.proposal.id }, 'safety-lead');
-  assert.equal((await s.run('ospeli_incidents_risks', {}, 'safety-lead')).risks.length, 1);
-  // An agent reads only its wards' reports.
-  await s.run('ospeli_agents_add', { name: 'a1-bot', role: 'safety-lead', wards: ['ward-a2'], days: 30 }, 'coo');
-  const seen = await s.run('ospeli_incidents_queue', {}, { type: 'agent', role: 'safety-lead', agent: 'a1-bot' });
-  assert.equal(seen.incidents.some((i) => i.placeId === 'ward-a1'), false);
+  assert.equal((await ourEvents(core)).length, before, 'nothing recorded yet');
+  const yes = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'ops-manager');
+  assert.equal(yes.status, 'accepted');
+  assert.equal(deriveIncidents(await core.events()).get(incidentId).status, 'reviewed');
+  // The guide switch is for people only.
+  await assert.rejects(run('ospeli_incidents_guide_set', { on: false }, agent('ops-manager')), (e) => e instanceof CommandError);
 });
 
-test('the guide: a cluster of three of a type in one place, reports waiting for triage, risks past review; one switch, the page works the same without it', async () => {
-  const s = await site();
-  for (let i = 0; i < 3; i += 1) { await report(s, { again: true }); s.advance(60); }
-  let m = await s.run('ospeli_incidents_measures', {}, 'safety-lead');
-  const ids = m.guide.suggestions.map((x) => x.rule);
-  assert.ok(ids.includes('cluster'), 'three equipment reports on ward A1 within 30 days');
-  for (const r of m.guide.rules) assert.match(r.basis, /example setting, not a standard/i);
-  await assert.rejects(s.run('ospeli_incidents_guide_set', { on: false }, 'ward-nurse'), code('forbidden'));
-  await s.run('ospeli_incidents_guide_set', { on: false }, 'safety-lead');
-  m = await s.run('ospeli_incidents_measures', {}, 'safety-lead');
-  assert.deepEqual([m.guide.on, m.guide.suggestions.length], [false, 0]);
-  assert.equal(m.kpis.find((k) => k.id === 'inc-reports').value, 3, 'the measures work the same with the guide off');
-  await report(s, { type: 'security' }); // and reporting does too
-  await s.run('ospeli_incidents_guide_set', { on: true }, 'safety-lead');
-  // The rules themselves, on hand-built records.
-  const at = (h) => new Date(Date.parse('2026-11-06T00:00:00Z') - h * 3600e3).toISOString();
-  const inc = (id, h, type = 'fall', placeId = 'ward-b1', extra = {}) => ({ id, type, placeId, reportedAt: at(h), state: 'new', duplicateOf: null, ...extra });
-  assert.deepEqual(ruleCluster([inc('inc-00001', 10), inc('inc-00002', 100), inc('inc-00003', 800)], '2026-11-06T00:00:00Z'), null, 'the third was over 30 days ago (800 hours)');
-  assert.deepEqual(ruleCluster([inc('inc-00001', 10), inc('inc-00002', 100), inc('inc-00003', 200)], '2026-11-06T00:00:00Z')[0].refs, ['inc-00001', 'inc-00002', 'inc-00003']);
-  assert.equal(ruleCluster([inc('inc-00001', 10), inc('inc-00002', 100), inc('inc-00003', 200, 'fall', 'ward-b1', { duplicateOf: 'inc-00001', state: 'duplicate' })], '2026-11-06T00:00:00Z'), null, 'a duplicate counted once');
-  assert.deepEqual(ruleTriageWaiting([inc('inc-00001', 50), inc('inc-00002', 10)], '2026-11-06T00:00:00Z').refs, ['inc-00001']);
-  assert.deepEqual(ruleRiskReviewDue([{ id: 'rsk-00001', reviewBy: '2026-11-05', closedAt: null }, { id: 'rsk-00002', reviewBy: '2026-11-06', closedAt: null }], '2026-11-06').refs, ['rsk-00001']);
+test('the guide switch: off hides suggestions, and everything else works the same', async () => {
+  const { run } = await site();
+  const on = await run('ospeli_incidents_overview', {}, 'ops-manager');
+  out('ospeli_incidents_overview', on);
+  assert.equal(on.guideOn, true);
+  assert.ok(on.suggestions.length >= 1, 'the example history has a suggestion');
+  assert.ok(on.suggestions.some((s) => s.rule === 'repeat' && /third|fourth|fifth/.test(s.text)));
+  await assert.rejects(run('ospeli_incidents_guide_set', { on: false }, 'porter'), code('forbidden'));
+  await run('ospeli_incidents_guide_set', { on: false }, 'quality-lead');
+  const off = await run('ospeli_incidents_overview', {}, 'ops-manager');
+  assert.equal(off.guideOn, false);
+  assert.deepEqual(off.suggestions, []);
+  assert.deepEqual(off.kpis.map((k) => k.value), on.kpis.map((k) => k.value), 'the measures are the same with the guide off');
+  const r = await run('ospeli_incidents_report', REPORT, 'porter');
+  assert.equal(r.status, 'done');
 });
 
-test('synthetic history: incidents, near misses, a cluster, some waiting, risks and actions; it replays cleanly with no names', async () => {
-  const h = generateHospital({ end: NOW });
+test('overview KPIs match the hand-checked functions on the example history', async () => {
+  const { core, run } = await site();
+  const o = await run('ospeli_incidents_overview', { days: 30 }, 'coo');
+  const evs = await core.events();
+  const since = new Date(Date.parse(END) - 30 * 864e5).toISOString();
+  const k = (id) => o.kpis.find((x) => x.id === id);
+  assert.equal(k('incidents-reported').value, KPI_FUNCTIONS['incidents-reported'](evs, { since, until: END }).value);
+  assert.ok(k('incidents-reported').value >= 20, 'a month of example reports');
+  assert.ok(k('incidents-actions-overdue-share').numerator >= 1, 'some example actions are overdue');
+  for (const x of o.kpis) assert.ok(x.definition && x.source, x.id);
+});
+
+test('the example history: operational picks only, every reference valid, no person anywhere', () => {
+  const h = generateHospital({ end: END });
   const mine = h.events.filter((e) => e.type.startsWith('incidents.'));
-  const { all } = deriveIncidents(mine);
-  assert.ok(all.length >= 25, `${all.length} reports`);
-  assert.ok(all.filter((i) => i.nearMiss).length > all.filter((i) => !i.nearMiss).length, 'more near misses than incidents');
-  assert.ok(all.some((i) => i.state === 'new'), 'a few waiting for triage');
-  assert.ok(all.some((i) => i.state === 'duplicate'), 'a duplicate');
-  assert.ok(all.every((i) => i.reportedAt <= NOW && i.occurredAt <= i.reportedAt));
-  assert.ok(ruleCluster(all, NOW), 'the cluster rule fires on the example hospital');
-  assert.ok(deriveRisks(mine, matrixOf(mine)).all.length >= 4, 'risks on the register');
-  const actions = h.events.filter((e) => e.type === 'action.created');
-  assert.ok(actions.length >= 5 && actions.every((e) => e.data.sourceKind === 'incident'), 'actions from incidents');
-  for (const e of mine) assert.ok(!/\b(Mr|Mrs|Ms|Dr|Nurse)\.? [A-Z]/.test(JSON.stringify(e.data)), 'no names');
-  // Through the commands, the example hospital reads back without error.
-  const s = await site({ modules: true });
-  const q = await s.run('ospeli_incidents_queue', { limit: 500 }, 'safety-lead');
-  assert.ok(q.total > 0);
-  const m = await s.run('ospeli_incidents_measures', { days: 30 }, 'safety-lead');
-  for (const k of m.kpis) assert.ok(k.value === null || Number.isFinite(k.value), k.id);
-  const al = await s.run('ospeli_actions_list', { sourceKind: 'incident', overdue: true }, 'safety-lead');
-  assert.ok(al.total >= 1, 'at least one overdue action');
+  assert.ok(mine.length > 30);
+  const inc = deriveIncidents(h.events);
+  assert.equal(mine.filter((e) => e.type === 'incidents.reported').length, inc.size, 'every report reads back');
+  assert.ok([...inc.values()].filter((x) => x.nearMiss).length > [...inc.values()].filter((x) => !x.nearMiss).length / 3, 'plenty of near misses');
+  assert.ok([...inc.values()].some((x) => x.status === 'new'), 'some wait for review');
+  const ROLE_IDS = ROLES.map((r) => r.id);
+  for (const e of mine) assert.ok(ROLE_IDS.includes(e.actorRole));
+  const text = JSON.stringify(mine);
+  assert.ok(!/patient(Name|Id)|staff|name"/i.test(text));
+  const acts = deriveActions(h.events).all;
+  assert.ok(acts.length >= 3, 'example actions from incidents and risks');
+  assert.ok(acts.every((a) => a.sources.every((s) => (s.kind === 'incident' ? inc.has(s.id) : true))));
+  assert.ok(deriveRisks(h.events).size >= 4, 'a few example risks');
 });
