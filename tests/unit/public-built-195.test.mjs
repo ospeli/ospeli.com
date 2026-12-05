@@ -15,7 +15,8 @@ for (const file of ['llms.txt', 'agents.md']) {
   });
 }
 // #315 (4 Dec): fourteen modules in the app, seven of them in review (no verdict yet); the built ones come first.
-test('#195, #315: llms.txt\'s app link says seven of the modules are in review', () => {
-  assert.match(read('llms.txt'), /Modules in the app \(seven of them in review\): \[process maps/);
+// Fifteen and eight with public health operations (ospeli/ospeli#270, 5 Dec).
+test('#195, #315: llms.txt\'s app link says eight of the modules are in review', () => {
+  assert.match(read('llms.txt'), /Modules in the app \(eight of them in review\): \[process maps/);
   assert.match(read('llms.txt'), /; in review: \[cleaning and transport\]/);
 });

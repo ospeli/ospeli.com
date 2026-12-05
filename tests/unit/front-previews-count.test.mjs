@@ -12,7 +12,9 @@ const demos = readdirSync(new URL('demo/', web)).filter((d) => statSync(new URL(
 // since 17 and 18 Nov, issue #118: their pages now link into the app).
 const OLD_PAGES_OF_BUILT = ['bed-board', 'process-map', 'support-tasks', 'stores-stock', 'feedback', 'facilities', 'transport', 'clinics', 'diagnostics', 'pharmacy',
   // In the app since 4 Dec, in review (#315): their demos are the earlier sketches, not previews.
-  'maternity', 'critical-care', 'community'];
+  'maternity', 'critical-care', 'community',
+  // In the app since 5 Dec, in review (ospeli/ospeli#270).
+  'public-health'];
 
 test('#70: the phone previews row and the desktop "And N more" card name the same number of real previews', () => {
   const list = html.split('<nav class="pv-list"')[1].split('</nav>')[0];

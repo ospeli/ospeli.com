@@ -12,13 +12,14 @@ import { startApp } from './helpers.mjs';
 let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
-const ROUTES = ['app/#/beds', 'app/#/engineering', 'app/#/process', 'app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/community'];
+const ROUTES = ['app/#/beds', 'app/#/engineering', 'app/#/process', 'app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/community', 'app/#/public-health'];
 // Issue #315 (4 Dec): a module in the app without a "built" verdict in MODULE-STATUS is tagged
 // "In review", not "Built" (scripts/build_areas.py IN_REVIEW). The rest are tagged Built.
-const IN_REVIEW = ['app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/maternity', 'app/#/critical-care', 'app/#/community'];
+// Public health operations (ospeli/ospeli#270) joined on 5 Dec, in review.
+const IN_REVIEW = ['app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/maternity', 'app/#/critical-care', 'app/#/community', 'app/#/public-health'];
 const tagOf = (r) => (IN_REVIEW.includes(r) ? 'In review' : 'Built');
 
-test('desktop 1280 px: fourteen rows in the app, each opening its module and tagged Built or In review as MODULE-STATUS says; none tagged Preview', async () => {
+test('desktop 1280 px: fifteen rows in the app, each opening its module and tagged Built or In review as MODULE-STATUS says; none tagged Preview', async () => {
   const context = await env.browser.newContext({ viewport: { width: 1280, height: 860 } });
   const page = await context.newPage();
   await page.goto(`${env.base}/overview.html`);
@@ -38,7 +39,7 @@ for (const width of [360, 390]) {
     await page.goto(`${env.base}/overview.html`);
     await page.locator('.pv-wrap > summary').tap();
     const links = await page.$$eval('.pv-list a', (els) => els.map((a) => ({ href: a.getAttribute('href'), tag: getComputedStyle(a, '::after').content, h: a.getBoundingClientRect().height })));
-    for (const r of ['app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/community']) {
+    for (const r of ['app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/community', 'app/#/public-health']) {
       const l = links.find((x) => x.href === r);
       assert.ok(l, `${r} is in the list`);
       assert.equal(l.tag, `"${tagOf(r)}"`);

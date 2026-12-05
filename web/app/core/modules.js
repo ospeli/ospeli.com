@@ -41,10 +41,11 @@ import * as diagnostics from '../modules/diagnostics/commands.js';
 import * as pharmacy from '../modules/pharmacy/commands.js';
 import * as maternity from '../modules/maternity/commands.js';
 import * as community from '../modules/community/commands.js';
+import * as publicHealth from '../modules/public-health/commands.js';
 
 import * as criticalCare from '../modules/critical-care/commands.js';
 
-export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, criticalCare, community];
+export const MODULE_PACKS = [feedback, support, stores, facilities, transfers, clinics, diagnostics, pharmacy, maternity, criticalCare, community, publicHealth];
 
 export const MODULE_COMMANDS = MODULE_PACKS.flatMap((p) => p.COMMANDS || []);
 export const packById = (id) => MODULE_PACKS.find((p) => p.id === id) || null;

@@ -57,6 +57,8 @@ export const ROLES = [
   { id: 'community-nurse', name: 'Community nurse', home: 'community', startsOnHome: true },
   { id: 'clinic-coordinator', name: 'Clinic coordinator', home: 'community', startsOnHome: true },
   { id: 'community-manager', name: 'Community services manager', home: 'community', startsOnHome: true },
+  { id: 'outreach-worker', name: 'Outreach worker', home: 'public-health', startsOnHome: true },
+  { id: 'immunisation-manager', name: 'Immunisation programme manager', home: 'public-health', startsOnHome: true },
 ];
 
 export const roleById = (id) => ROLES.find((r) => r.id === id) || null;
