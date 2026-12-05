@@ -173,7 +173,7 @@ test('#200 items 1 and 2: the emergency department has a walk-in list and one fo
   assert.equal(w.list[0].name, 'Arrived', 'a walk under way keeps its list');
   // "A result" is among the seven reasons, so a wait for imaging has an answer (the list stays at seven).
   assert.ok(before.waitReasons.some((r) => /result/i.test(r.text)));
-  assert.equal(before.waitReasons.length, 7);
+  assert.equal(before.waitReasons.length, 8); // #205 item 4 adds "Supplies, power or system not available"
 });
 
 test('#199 point 1, the other case: a walk whose first tap is not an arrival moment still counts from "Start the walk"', async () => {

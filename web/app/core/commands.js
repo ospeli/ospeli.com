@@ -34,7 +34,7 @@ import {
   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
   WALKS_AIM, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
-  WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk,
+  WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk, WAIT_REASON_LIST, REASON_SOURCES, checkReason,
   visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS,
 } from './walk.js';
 
@@ -1058,6 +1058,15 @@ const VERSION = { type: 'string', enum: MAP_VERSIONS, description: '"today" is t
 const MINUTES = { type: 'integer', minimum: 0, maximum: MAX_MINUTES };
 const STEP_TEXT = { type: 'string', minLength: 1, maxLength: 140 };
 const REVISION = { type: 'integer', minimum: 1, description: 'The map revision the caller last saw (from ospeli_maps_get). If the map changed since, the command is refused (conflict).' };
+// What is kept beside a wait reason (#205 items 2 and 3): the list it came from and where it came
+// from. A reason is one person's impression on one walk: never count, rank or total reasons.
+const NO_COUNT = 'Do not count, rank or total reasons, across steps or walks: each is one person\'s impression on one walk (decision record 2026-11-29). Give the number of walks with any reason you repeat.';
+const REASON_META = {
+  reasonList: { type: 'string', description: `Present with a reason: the id of the list it was picked from (${WAIT_REASON_LIST.id}), an example setting with no standard mapping. Do not map it to a clinical code set.` },
+  reasonListVersion: { type: 'integer', minimum: 1, description: `Present with a reason: the version of that list (now ${WAIT_REASON_LIST.version}). Read the reason in that version's words: version 1 called staff-busy "Staff busy elsewhere".` },
+  waitReasonSource: { type: 'string', enum: REASON_SOURCES, description: `Present with waitReason. observer-impression: what the person walking thought the wait was for. checked-with-team: a person marked it, after the walk, as checked with the team (ospeli_maps_walk_reason_check). ${NO_COUNT}` },
+  stopReasonSource: { type: 'string', enum: REASON_SOURCES, description: 'Present with stopReason: the same as waitReasonSource, for what stopped the step.' },
+};
 const MAP_STEP = {
   type: 'object', required: ['id', 'name', 'role', 'wait', 'work', 'msg', 'par'],
   properties: {
@@ -1081,6 +1090,9 @@ const MAP_STEP = {
     roleFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the role came from. list means it only came with the list step: do not use it to say who does what. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     again: { type: 'boolean', description: 'On a map made from a walk: the step was done again on that visit (its own taps). Nothing is recorded about why.' },
     afterVisit: { type: 'boolean', description: 'The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit\'s last step and is in none of the visit\'s figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard.' },
+    waitReason: { type: 'string', description: `On a map made from a walk: the observer's impression of what the wait before this step was waiting for (a waitReasons id). ${NO_COUNT}` },
+    stopReason: { type: 'string', description: 'On a map made from a walk: the observer\'s impression of what stopped the step.' },
+    ...REASON_META,
   },
 };
 const MAP_STATS = {
@@ -1536,6 +1548,32 @@ COMMAND_LIST.push(
       return {};
     },
   }),
+  // A reason given on a walk is the observer's impression until a person says it was checked with
+  // the team (#205 item 1; decision record 2026-11-29). One tap after the walk, people only, audited.
+  // walk and step say which reason: the walk's number on the map and the step's place in that walk's
+  // record (ospeli_maps_get gives the first walk's steps; later walks are in the map's records).
+  mapWrite({
+    name: 'ospeli_maps_walk_reason_check', audit: (input) => (input.checked ? 'map.reason-checked' : 'map.reason-unchecked'), agents: false,
+    auditDetail: (input) => ({ walk: input.walk, step: input.step, of: input.of }),
+    summary: 'Mark a wait reason recorded on a walk as checked with the team, or take the mark off. Until then a reason is shown and exported as the observer\'s impression. Only the mark is stored: no words. People only: a team check is what people said, not something an agent can know.',
+    required: ['walk', 'step', 'checked'],
+    props: { walk: { type: 'integer', minimum: 1, maximum: MAX_WALKS_PER_MAP, description: 'The walk\'s number on the map, from 1.' },
+      step: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'The step\'s place in that walk, from 1, in the order the steps happened.' },
+      of: { type: 'string', enum: ['wait', 'stop'], description: 'The reason for the wait before the step (default), or for what stopped it.' },
+      checked: { type: 'boolean', description: 'true: checked with the team. false: back to the observer\'s impression.' } },
+    example: { walk: 1, step: 2, of: 'wait', checked: true },
+    mutate(map, input) {
+      const records = walkRecords(map);
+      const rec = records[input.walk - 1];
+      const key = input.of === 'stop' ? 'stopReason' : 'waitReason';
+      const st = rec?.steps[input.step - 1];
+      if (!st?.[key]) throw new CommandError('not-found', `Walk ${input.walk} has no ${input.of === 'stop' ? 'stop' : 'wait'} reason at step ${input.step}.`, { fix: 'ospeli_maps_get shows the steps and their reasons.' });
+      if (map.walks?.length) checkReason(st, key, input.checked);
+      // The first walk's reasons are on the map's own steps too: they are what a one-walk map shows.
+      if (rec.id === map.walk?.id && st.stepId) for (const list of [map.today, map.proposed]) { const t = list.find((x) => x.id === st.stepId); if (t?.[key] === st[key]) checkReason(t, key, input.checked); }
+      return {};
+    },
+  }),
   {
     name: 'ospeli_maps_guide_set',
     summary: 'Switch the process-map guide on or off on this device. With it off, maps, times and editing all still work. People only.',
@@ -1560,7 +1598,7 @@ const WALKS_KEY = 'process-walks';
 const walkStore = (v) => v || { walks: [], nextId: 1 };
 const WALK_ID = { type: 'string', pattern: '^walk-[0-9]{3,}$', maxLength: 16, description: 'A walk id, e.g. walk-001. Leave out to mean the walk in progress on this device.' };
 const REASON_IDS = WAIT_REASONS.map((r) => r.id);
-const REASON_ID_WAIT = { type: 'string', enum: REASON_IDS, description: 'What the wait before this step was waiting for, as the person walking saw it (ospeli_walks_reason). Absent when none was given. One person\'s observation on one walk, not a cause.' };
+const REASON_ID_WAIT = { type: 'string', enum: REASON_IDS, description: `What the wait before this step seemed to be waiting for, as the person walking saw it (ospeli_walks_reason). Absent when none was given. One person\'s impression on one walk, not a cause. ${NO_COUNT}` };
 const REASON_ID_STOP = { type: 'string', enum: REASON_IDS, description: 'What stopped the work on this step the last time it was interrupted, as the person walking saw it. A step interrupted again loses the earlier answer. Absent when none was given.' };
 const NAME_FROM = { type: 'string', enum: NAME_SOURCES, description: 'Where the step name came from. chosen: the person tapped that step. list: it was the step the list offered next and the person did not change it, so it is NOT confirmed by the observer. typed: the person\'s own words. confirmed: it came from the list and the person who walked said at Finish that the names match what they saw on this one walk. Absent: not recorded.' };
 const ROLE_FROM = { type: 'string', enum: NAME_SOURCES, description: 'Where the role came from, kept apart from the name. list: the role the example list gives that step; the person did not choose it, so do not use it to say who does what. chosen or typed: the person\'s own answer. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' };
@@ -1604,7 +1642,7 @@ const WALK_VIEW = {
       interruptions: { type: 'integer', description: 'How many times the work on this step stopped before it was finished.' },
       inWait: { type: 'boolean', description: 'The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged.' },
       notedInWait: { type: 'integer', minimum: 1, description: 'How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait.' },
-      waitReason: REASON_ID_WAIT, stopReason: REASON_ID_STOP,
+      waitReason: REASON_ID_WAIT, stopReason: REASON_ID_STOP, ...REASON_META,
       typed: { type: 'boolean', description: 'true when the step name was typed by the person, not chosen from the words offered.' },
       nameFrom: NAME_FROM, roleFrom: ROLE_FROM, again: STEP_AGAIN, afterVisit: { type: 'boolean', description: 'The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit\'s last step and is in none of the visit\'s figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard.' } } } },
     list: { type: 'array', description: 'First walk in a department with a step list: that list, in its usual order, with what has happened to each step on this walk. An example list a site can change, not a standard, and it never forces an order: ospeli_walks_step_start with listStep starts any of them. Absent on a repeat walk (see repeat.list) and where the department has no list.', items: { type: 'object', required: ['n', 'name', 'state'], properties: {
@@ -1719,7 +1757,8 @@ COMMAND_LIST.push(
       momentWords: { type: 'object', description: 'The main button\'s words for a one-tap moment, by step name, where the bare step name would not say enough, e.g. { "Handed in": "Prescription handed in" }. Words only: the step keeps its name.' },
       usualRoles: { type: 'object', description: 'Department step list only: the role that usually does each step, by step name. An example setting: it is offered already chosen and changed with one tap.' },
       walk: { type: ['object', 'null'] }, now: TIME,
-      waitReasons: { type: 'array', description: `The reasons a person can give for a wait or an interruption with one tap (ospeli_walks_reason). ${WAIT_REASONS_BASIS} They say what was missing, never who.`, items: { type: 'object', required: ['id', 'text'], properties: { id: { type: 'string' }, text: { type: 'string' } } } },
+      waitReasons: { type: 'array', description: `The reasons a person can give for a wait or an interruption with one tap (ospeli_walks_reason): list ${WAIT_REASON_LIST.id}, version ${WAIT_REASON_LIST.version} (waitReasonList). ${WAIT_REASONS_BASIS} They say what was missing, never who. Each is the observer's impression. ${NO_COUNT}`, items: { type: 'object', required: ['id', 'text', 'def'], properties: { id: { type: 'string' }, text: { type: 'string' }, def: { type: 'string', description: 'One line on what the reason means.' } } } },
+      waitReasonList: { type: 'object', required: ['id', 'version'], properties: { id: { type: 'string' }, version: { type: 'integer' } }, description: 'The list waitReasons is, and its version. Every reason given is stored with both.' },
       before: { type: 'array', items: { type: 'string' }, description: 'The points a person confirms before the first tap of a walk, the stop rule first. Fixed text: one set for a walk that follows a patient, and the same six points in other words for a walk that follows a prescription or a sample (thing).' },
       stepChips: { type: 'array', items: { type: 'string' }, description: 'Step names to offer. In a department with a step list: this walk\'s own words first, then the department\'s list from the step offered as next. Otherwise up to 6: ones used on this device first, then example ones.' },
       roleChips: { type: 'array', items: { type: 'string' }, description: 'Roles to offer: the ones used in this walk first. Up to 6 where the department has no list of its own.' } } },
@@ -1731,8 +1770,8 @@ COMMAND_LIST.push(
       const used = [...store.walks].reverse().flatMap((x) => [...x.steps].reverse());
       const mine = w ? [...w.steps].reverse() : [];
       const dept = walkChips(w && w.status === 'walking' ? w : null, w?.department || input.department);
-      if (dept) return { walk: w ? walkView(w, core.now()) : null, now: core.now(), before: walkBefore(dept.thing), waitReasons: WAIT_REASONS, ...dept };
-      return { walk: w ? walkView(w, core.now()) : null, now: core.now(), before: WALK_BEFORE, waitReasons: WAIT_REASONS, titles: WALK_TITLES_GENERAL, follows: 'one patient visit or one item',
+      if (dept) return { walk: w ? walkView(w, core.now()) : null, now: core.now(), before: walkBefore(dept.thing), waitReasons: WAIT_REASONS, waitReasonList: WAIT_REASON_LIST, ...dept };
+      return { walk: w ? walkView(w, core.now()) : null, now: core.now(), before: WALK_BEFORE, waitReasons: WAIT_REASONS, waitReasonList: WAIT_REASON_LIST, titles: WALK_TITLES_GENERAL, follows: 'one patient visit or one item',
         stepChips: uniq([...used.map((s) => s.name), ...WALK_STEP_CHIPS]).slice(0, 6),
         roleChips: uniq([...mine.map((s) => s.role), ...used.map((s) => s.role), ...WALK_ROLE_CHIPS]).slice(0, 6) };
     },
@@ -1765,7 +1804,7 @@ COMMAND_LIST.push(
           if (!map.today.length) throw new CommandError('conflict', 'This map has no steps to walk again.');
           const count = walkRecords(map).length;
           if (count >= MAX_WALKS_PER_MAP) throw new CommandError('conflict', `A map holds at most ${MAX_WALKS_PER_MAP} walks. Start a new first walk for a new map.`);
-          again = { department: WALK_DEPARTMENTS.includes(map.walk.department) ? map.walk.department : null, walk: { plan: map.today.map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}) })), repeatOf: map.id, walkNo: count + 1 } };
+          again = { department: WALK_DEPARTMENTS.includes(map.walk.department) ? map.walk.department : null, walk: { plan: map.today.map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}), ...(x.plannedWait ? { plannedWait: true } : {}) })), repeatOf: map.id, walkNo: count + 1 } };
         }
         const id = `walk-${String(store.nextId).padStart(3, '0')}`;
         const w = newWalk({ id, title: again.walk ? (await loadMap(core, input.mapId)).map.title : input.title || `Walk ${store.nextId}`, at: core.now(), role: actor.role, guidanceSeen: input.guidanceSeen === true, department: input.department || again.department || null, ...again.walk });
@@ -1905,7 +1944,7 @@ COMMAND_LIST.push(
   }),
   walkWrite({
     name: 'ospeli_walks_reason', audit: 'walk.reason-given', required: ['of'],
-    summary: `Say, with one word from a fixed list, what a wait was waiting for or what stopped a step, as the person walking saw it. Never needed: a walk is the same without it. of "wait": the wait that ended when the running step began (or, when no step runs, the wait before the step that ended last). of "stop": the step that was just interrupted. reason null takes the answer away. The list (ospeli_walks_get waitReasons) says what was missing, never who. ${WAIT_REASONS_BASIS}`,
+    summary: `Say, with one word from a fixed list, what a wait was waiting for or what stopped a step, as the person walking saw it. Never needed: a walk is the same without it. of "wait": the wait that ended when the running step began (or, when no step runs, the wait before the step that ended last). of "stop": the step that was just interrupted. reason null takes the answer away. The list (ospeli_walks_get waitReasons) says what was missing, never who. ${WAIT_REASONS_BASIS} The reason is stored with the list's id and version as the observer's impression (waitReasonSource). ${NO_COUNT}`,
     props: { of: { type: 'string', enum: ['wait', 'stop'], description: 'Which answer: the wait before the step, or what stopped the step.' },
       reason: { type: ['string', 'null'], enum: [...REASON_IDS, null], description: 'A reason id from ospeli_walks_get waitReasons, or null to take the answer away.' } },
     mutate: (w, input) => {

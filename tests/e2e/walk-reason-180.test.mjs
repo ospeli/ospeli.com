@@ -46,7 +46,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.clock.fastForward(9 * 60 * 1000); await main(page); await state(page, 'step');
     await page.waitForSelector('[data-test="walk-reason"]');
     assert.equal(await page.locator('[data-test="walk-reason"]').getAttribute('aria-label'), 'What did the patient seem to be waiting for? You can leave this.');
-    assert.deepEqual(await page.locator('[data-reason]').allTextContents(), ['Others ahead in line', 'Staff busy elsewhere', 'Room or equipment', 'A result, information or paperwork', 'An approval or answer', 'Transport or moving', 'Could not tell']);
+    assert.equal(await page.locator('[data-test="walk-reason-defs"] summary').textContent(), 'What these mean', '#205 item 4: one line per chip, folded');
+    assert.deepEqual(await page.locator('[data-reason]').allTextContents(), ['Others ahead in line', 'Staff with other patients or tasks', 'Room or equipment', 'A result, information or paperwork', 'An approval or answer', 'Transport or moving', 'Supplies, power or system not available', 'Could not tell']);
     let f = await fits(page);
     assert.ok(f.mainOn && f.onTop && f.rowAbove, `the main button is on the screen with the row above it (${JSON.stringify(f)})`);
     assert.equal(f.mainH, before.mainH, 'the main button keeps its size');
@@ -113,9 +114,23 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // #180 point 2 (crew night 5): the wait before the step is 9 min; the 3 min it stood still once started is
     // not part of it and is said on the step's row. The reason is said after the wait, in the headline and under the bar.
     const text = await page.textContent('main');
-    assert.ok(text.includes('Longest wait: 9 min before “Seen by a nurse”. Reason recorded on the walk: Room or equipment.'), text.slice(0, 700));
-    assert.equal((await page.textContent('[data-test="walk-longest"]')).replace(/\s+/g, ' ').trim(), 'Longest wait: 9 min before “Seen by a nurse”. Reason recorded on the walk: Room or equipment.');
+    assert.ok(text.includes('Longest wait: 9 min before “Seen by a nurse”. Observer\'s impression: Room or equipment.'), text.slice(0, 700));
+    assert.equal((await page.textContent('[data-test="walk-longest"]')).replace(/\s+/g, ' ').trim(), 'Longest wait: 9 min before “Seen by a nurse”. Observer\'s impression: Room or equipment.');
     assert.match((await page.textContent('[data-test="result-table"]')).replace(/\s+/g, ' '), /wait 9 min · 2 min · stood still 3 min, interrupted 1 time/);
+    // #205: the reason is kept with its list and version as the observer's impression; one tap after the
+    // walk marks it checked with the team, and the result then says so.
+    const map = await page.evaluate(async () => (await window.ospeli.core.getMeta('process-maps')).maps[0]);
+    const rs = map.walks[0].steps.find((x) => x.waitReason === 'room-equipment');
+    assert.deepEqual([rs.reasonList, rs.reasonListVersion, rs.waitReasonSource], ['ospeli-wait-reasons', 2, 'observer-impression']);
+    await page.locator('[data-test="result-reasons"] summary').tap();
+    const chk = page.locator('[data-test="reason-check"]').first();
+    assert.equal(await chk.textContent(), 'Checked with the team');
+    assert.ok((await chk.boundingBox()).height >= 44, '44 px target');
+    await chk.tap();
+    await page.waitForFunction(() => /Checked with the team: Room or equipment/.test(document.querySelector('[data-test="walk-longest"]')?.textContent || ''));
+    const after = await page.evaluate(async () => (await window.ospeli.core.getMeta('process-maps')).maps[0].walks[0].steps.find((x) => x.waitReason === 'room-equipment').waitReasonSource);
+    assert.equal(after, 'checked-with-team');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scroll');
     assert.deepEqual(errors, []);
     await context.close();
   });

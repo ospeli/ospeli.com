@@ -5,7 +5,7 @@
 import { h } from './ui.js';
 import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart } from './result-words.js';
 import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, rowCellWords, CLOCK_START, secWords, walkWaitSec } from './result-data.js';
-import { waitReasonText, infoWords } from '../core/walk.js';
+import { stepReasonSaid, stepReasonSource, infoWords } from '../core/walk.js';
 
 export const PHONE_COLUMNS = 3;
 export const PRINT_COLUMNS = 6;
@@ -42,8 +42,8 @@ export function longestLine(items, pos, { usable = true } = {}) {
   if (!usable) return 'The phone\'s clock changed on this walk: no longest wait is named.';
   const at = pos.map((p) => items[p]);
   if (!at.length) return NO_LONG_WAIT(false);
-  const said = at.length === 1 ? waitReasonText(at[0].rec?.waitReason) : null;
-  if (at.length === 1) return `Longest wait: ${waitWord(at[0])} ${placeOf(at[0])}${said ? `. Reason recorded on the walk: ${said}.` : ''}`;
+  const said = at.length === 1 ? stepReasonSaid(at[0].rec) : null;
+  if (at.length === 1) return `Longest wait: ${waitWord(at[0])} ${placeOf(at[0])}${said ? `. ${said}.` : ''}`;
   return `Longest waits, tied: ${at.map((x) => `${waitWord(x)} ${placeOf(x)}`).join(' and ')}`;
 }
 
@@ -298,6 +298,33 @@ export function changeBox({ count, afterWalk, set }) {
   const open = h('button', { type: 'button', class: 'btn btn-ghost rc-open', 'data-test': 'change-open', 'aria-expanded': 'false', 'aria-controls': 'change-body',
     onclick: () => { body.hidden = !body.hidden; open.setAttribute('aria-expanded', String(!body.hidden)); if (!body.hidden) pick.focus(); } }, 'Mark a change');
   return h('section', { class: 'result-change', 'aria-label': 'Before and after a change', 'data-test': 'change-box' }, open, body);
+}
+
+// Wait reasons to take to the team (#205 item 1, decision record 2026-11-29): every reason given on a
+// walk, each as the observer's impression, with one tap to mark it checked with the team after the
+// walk (ospeli_maps_walk_reason_check, people only, audited). Never a count, a chart or a top reason.
+// records: as the result shows them; stored: the map's own walk records (the command's walk and step
+// numbers are places in those); check(walk, step, of, checked) saves the mark.
+export function reasonsCard({ records, stored, list, check }) {
+  const rows = [];
+  records.forEach((r, k) => {
+    const sr = stored?.[k] || null;
+    for (const x of walkItems(list, r)) {
+      for (const key of ['waitReason', 'stopReason']) {
+        const said = stepReasonSaid(x.rec, key); if (!said) continue;
+        const pos = !sr ? -1 : sr === r ? x.p : sr.steps.findIndex((s) => s.stepId != null && s.stepId === x.rec.stepId);
+        rows.push({ walk: k + 1, step: pos + 1, of: key === 'stopReason' ? 'stop' : 'wait', name: x.name, said, checked: stepReasonSource(x.rec, key) === 'checked-with-team' });
+      }
+    }
+  });
+  if (!rows.length) return null;
+  return h('details', { class: 'result-extras result-reasons', 'data-test': 'result-reasons' },
+    h('summary', {}, h('b', {}, 'Wait reasons: impressions to check with the team')),
+    h('p', { class: 'meta' }, 'Each reason is what the person walking thought. The finding is what the team says. Never use a reason to remove a check without clinical review.'),
+    h('ul', {}, rows.map((x) => h('li', { 'data-test': 'reason-item', 'data-walk': String(x.walk), 'data-of': x.of },
+      `Walk ${x.walk}, ${x.of === 'stop' ? 'what stopped' : 'the wait before'} “${x.name}”: `, h('span', { 'data-test': 'reason-said' }, x.said), ' ',
+      x.step > 0 ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'reason-check', 'data-cmd': 'ospeli_maps_walk_reason_check', 'aria-pressed': String(x.checked),
+        onclick: () => check(x.walk, x.step, x.of, !x.checked) }, x.checked ? 'Not checked after all' : 'Checked with the team') : null))));
 }
 
 // Extra steps and steps done again, listed in words; never dropped.

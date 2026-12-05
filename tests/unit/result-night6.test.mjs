@@ -63,7 +63,7 @@ test('item 2: how many step names and roles came from the list, said once; nothi
 
 test('item 2: the CSV has "name from" and "role from" columns, before the walk Builder\'s last three', async () => {
   const { m, list, rec } = await imagingWalk();
-  assert.deepEqual(CSV_HEAD.slice(-5), ['name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed']);
+  assert.deepEqual(CSV_HEAD.slice(-8), ['name from', 'role from', 'wait reason', 'wait reason source', 'last stop reason', 'last stop reason source', 'reason list and version', 'step name typed']);
   const lines = csvOf({ title: m.title, department: 'Imaging', list, records: [rec], dateOf: () => '2026-11-16' }).trim().split('\r\n');
   const a = CSV_HEAD.indexOf('name from'); const b = CSV_HEAD.indexOf('role from');
   const cols = lines.slice(1).map((l) => [l.split(',')[a], l.split(',')[b]].map((v) => v.replace(/"/g, '')));

@@ -16,7 +16,7 @@ import { renderWalk } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
-import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
+import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox, reasonsCard } from './result-view.js';
 import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
@@ -509,11 +509,19 @@ export async function render(el, ctx) {
         }
       };
       const change = records && model.walks.length ? changeBox({ count: model.walks.length, afterWalk: model.afterWalk, set: setChange }) : null;
+      // A reason given on a walk is the observer's impression until a person marks it checked with the team (#205 item 1).
+      const checkReason = async (walk, step, of, checked) => {
+        if (await run('ospeli_maps_walk_reason_check', { mapId: m.id, walk, step, of, checked, expectedRevision: m.revision })) {
+          ctx.toast(checked ? 'Marked as checked with the team.' : 'Back to the observer\'s impression.'); await drawMap();
+        }
+      };
+      const reasons = records ? reasonsCard({ records, stored: multi ? records : await recordsOf(core, m), list: m.today.steps, check: checkReason }) : null;
       // "Mark a change" is a plain button at the foot of the bars it splits (#189 night 5 item 3).
       panel.append(...[stats, multi ? null : againBtn, barsCard(model, change, read),
         actionsRow({ ctx, model, list: m.today.steps, records: records || [], department: dept, again: multi ? againBtn : null, text: summary }),
         !records ? h('p', { class: 'card meta', 'data-test': 'result-table' }, 'The walks\' step times could not be read on this device.')
           : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model)),
+        reasons,
         h('p', { class: 'print-only print-foot', 'data-test': 'print-foot' }, `${synthetic ? 'Synthetic demo data · no real patients or sites · ' : ''}Printed `, h('span', { class: 'print-date' }, new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })))].filter(Boolean));
       body.replaceChildren(head, panel);
       return;
