@@ -33,8 +33,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(look.title, 'Outpatient CT');
     assert.equal(look.header, '2 walks Imaging · 17–18 Nov 2026'.replace('17–18', look.header.match(/17\s?[–-]\s?18/)[0]));
     assert.ok(look.bottoms.every((y) => y <= look.vh - DOCK), `header, headline and first bar end at ${look.bottoms}, above the dock at ${look.vh - DOCK}`);
-    // ospeli/ospeli#331 (5 Dec): one line more by design, "Helps the patient · other work: not recorded" under the last bar (32 px).
-    if (width === 360) assert.ok(look.tall <= 2.5 * 640 + 32, `the Result tab is ${look.tall} px tall: at most 2.5 screens (1600 px) and the one line of #331`);
+    if (width === 360) assert.ok(look.tall <= 2.5 * 640, `the Result tab is ${look.tall} px tall: at most 2.5 screens (1600 px)`);
     const head = flat(await page.textContent('[data-test="walk-longest"]'));
     assert.equal(head, 'Longest wait: 10 to 13 min before “Scan”, on both walks');
     // The outline: on the walk's own longest wait, in coral, and said in words that match the headline.

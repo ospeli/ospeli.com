@@ -170,7 +170,7 @@ export function barsCard(model, change = null, read = null) {
       const row = h('div', { class: 'bar-row' },
         h('span', { class: 'bar-label' }, `Walk ${w.n} · ${w.when} · ${secWords(w.elapsed)}${w.note}`), bar, nums,
         h('p', { class: 'bar-longest', 'data-test': 'bar-longest' }, w.longest),
-        handsOnLine(w, model),
+        handsOnLine(w, model, read),
         w.after ? h('p', { class: 'bar-after', 'data-test': 'bar-after' }, w.after) : null);
       // Where a person marked the change: one line in words between the last "before" bar and the first "after" bar.
       return model.compare?.both && w.n === model.afterWalk + 1
