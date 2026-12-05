@@ -48,3 +48,15 @@ test('#198 item 10: overview "With Ospeli" lines for things not built today are 
   assert.match(fix, /Planned: a step guide for simple fixes/, 'step guides are planned');
   assert.doesNotMatch(fix.split('Planned:')[0], /step guide/, 'the built part does not name step guides');
 });
+
+// Left over from item 10 (fix crew, 28 Nov): the demo page's maintenance card said "follow a step
+// guide for simple fixes" as if built, while the overview says step guides are planned. Same words both places.
+test('#198 item 10: the demo page does not present step guides for simple fixes as built', () => {
+  const page = readFileSync(join(WEB, 'demo/index.html'), 'utf8');
+  const card = page.match(/<h2>Medical equipment and maintenance<\/h2><p>(.*?)<\/p>/);
+  assert.ok(card, 'the maintenance card is there');
+  const [built] = card[1].split(/Step guides for simple fixes are planned\./);
+  assert.doesNotMatch(built, /step guide/i, 'the built part does not name step guides');
+  assert.match(card[1], /Step guides for simple fixes are planned\./, 'step guides are said to be planned');
+  assert.match(built, /QR code/, 'QR reporting (built) is still named');
+});
