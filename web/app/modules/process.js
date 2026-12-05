@@ -209,7 +209,7 @@ export async function render(el, ctx) {
     const nextNo = walked ? rg.count + 1 : 0;
     const againBtn = walked && !walkNow && m.today.steps.length ? h('div', { class: 'walk-again-box' },
       nextPatientBtn(m.id, null, m.walk?.department || null),
-      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim} to ${rg.aimUpTo}` : ''} on the same steps.${nextNo <= rg.aim ? ` ${aimShort(rg.aim, rg.aimUpTo)}` : ''} Saved on this device only.`)) : null;
+      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim} to ${rg.aimUpTo}` : ''} on the same steps.${nextNo <= rg.aim ? ` ${aimShort}` : ''} Saved on this device only.`)) : null;
 
     const seg = (id, label, on, onclick, extra = {}) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(on), 'data-test': id, onclick, ...extra }, label);
     // The walks' own records, for the Result tab's bars, table, CSV and the "at" in the headline.

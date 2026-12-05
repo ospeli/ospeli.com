@@ -26,9 +26,11 @@ import { fmtClock, fmtSeconds, walkStateLine, sameButtonTwice, timesWords } from
 // Why the walks aim at a number (#182 item 25), while the walk is one of that number: in short on the
 // result after a walk (its first screen has no room for more), in full before the next walk. The
 // number is an example setting (WALKS_AIM in core/walk.js), not a standard.
-// The aim is a span since #327 (8 to 10 walks, pooled from several phones if need be).
+// The aim is a span since #327 (8 to 10 walks, pooled from several phones if need be). The short
+// why does not say the span again, so the note stays on the lines it had (the Result tab's height on
+// a 360 px phone).
 const aimSpan = (aim, upTo) => (upTo && upTo !== aim ? `${aim} to ${upTo}` : `${aim}`);
-export const aimShort = (aim, upTo) => `${aimSpan(aim, upTo)} walks show how the time varies.`;
+export const aimShort = 'They show how the time varies.';
 export const aimWhy = (aim, upTo) => `Why ${aimSpan(aim, upTo)}: walks on different days or at different hours show how the time varies. ${aimSpan(aim, upTo)} is a suggestion, not a rule.`;
 
 const UNDO_MS = 10000;

@@ -98,7 +98,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     assert.equal((await page.textContent('[data-test="walk-badge"]')).trim().toLowerCase(), '4 walks');
     const note = (await page.textContent('[data-test="walk-again-note"]')).replace(/\s+/g, ' ');
     // The note under "Walk the next patient" stays short (the Result tab's height on a phone); the times still to walk are in "How to read this" and on the before-you-walk screen.
-    assert.equal(note, 'Walk 5 of 8 to 10 on the same steps. Saved on this device only.');
+    assert.equal(note, 'Walk 5 of 8 to 10 on the same steps. They show how the time varies. Saved on this device only.');
     assert.match((await page.textContent('[data-test="walk-count"]')).replace(/\s+/g, ' '), /^4 of 8 to 10 walks: shortest to longest\..*Still to walk: evening\.$/);
     await page.locator('[data-test="walk-again-note"]').scrollIntoViewIfNeeded();
     await shot(page, `aim-line-${width}`);
