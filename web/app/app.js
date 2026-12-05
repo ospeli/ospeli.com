@@ -336,7 +336,7 @@ async function showSynthetic(core) {
   // The example site's own name (Example General Hospital or Example Polyclinic).
   const gen = await core.getMeta('generator', null);
   if (name && gen?.hospital) name.textContent = gen.hospital;
-  badge.title = synthetic ? 'This is a fictional hospital. Every name and number is generated.'
+  badge.title = synthetic ? `This is a fictional ${gen?.example === 'polyclinic' ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
     : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
 
