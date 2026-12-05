@@ -41,7 +41,7 @@ export const MODULES = [
 export const NOT_AT_EXAMPLE = {
   polyclinic: {
     beds: 'It has no wards or beds.',
-    ae: 'It has no emergency department.',
+    ed: 'It has no emergency department.',
     transfers: 'It has no vehicles of its own.',
     facilities: 'It has no standby generator or utilities building to check.',
     pharmacy: 'Its pharmacy holds stock (Stores and supplies) but takes no dispensing requests from wards.',
