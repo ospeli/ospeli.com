@@ -481,6 +481,7 @@ COMMAND_LIST.push(
         if (e.actorType !== 'agent' || Date.parse(e.at) < since) continue;
         const r = row(e.agent, e.at);
         if (e.action === 'agent.read') r.reads++;
+        else if (e.action === 'agent.reads') r.reads += Number.isInteger(e.detail?.count) ? e.detail.count : 0; // rolled up by the site server (#81)
         else if (e.action === 'agent.proposed') r.proposals++;
         else if (e.action === 'agent.refused') r.refused += 1 + (e.detail?.repeats?.count || 0);
       }
@@ -2564,16 +2565,22 @@ async function runChecked(core, name, input, actor, opts = {}) {
   }
   if (cmd.kind === 'read') {
     // A read that fails (for example not-found) is audited too: every agent call leaves a trace.
+    // opts.auditRead(who, detail, units), when given, takes a read that succeeded instead of one
+    // entry per read: the site server rolls them up per key and interval (ospeli/ospeli#81 point 2).
+    // units: the wards the read named, or else every ward this agent could see.
+    const recordRead = (detail) => (opts.auditRead && !detail.outcome
+      ? opts.auditRead(who, detail, wardsNamed.length ? [...wardsNamed] : [...allowedWards])
+      : core.recordAs(who, 'agent.read', null, detail));
     let out;
     try {
       out = await cmd.run(core, input, { actor: who, wards: allowedWards });
     } catch (err) {
-      await core.recordAs(who, 'agent.read', null, { command: name, input: await auditInput(core, cmd, input, false), outcome: err instanceof CommandError ? err.code : 'error', ...calledAs });
+      await recordRead({ command: name, input: await auditInput(core, cmd, input, false), outcome: err instanceof CommandError ? err.code : 'error', ...calledAs });
       throw err;
     }
     // How much the agent was shown, so a reviewer can see what a read returned without the data itself.
     const size = cmd.size ? cmd.size(out) : typeof out?.total === 'number' ? { total: out.total, truncated: out.truncated === true } : {};
-    await core.recordAs(who, 'agent.read', null, { command: name, input: await auditInput(core, cmd, input, true), ...size, ...calledAs });
+    await recordRead({ command: name, input: await auditInput(core, cmd, input, true), ...size, ...calledAs });
     return out;
   }
   const ids = { ...(input.bedId ? { bedId: input.bedId } : {}), ...(input.workOrderId ? { workOrderId: input.workOrderId } : {}), ...(input.mapId ? { mapId: input.mapId } : {}), ...(input.taskId ? { taskId: input.taskId } : {}) };
