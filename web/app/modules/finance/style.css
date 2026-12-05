@@ -41,6 +41,18 @@
 .mod-finance .fn-hint, .mod-finance .fn-note { color: var(--ink-soft); overflow-wrap: anywhere; }
 .mod-finance .fn-offline { border-left-color: var(--coral); font-weight: 800; }
 .mod-finance .fn-empty { max-width: 820px; }
+/* The total's warning, Undo after a save, "did this spend pay for an order?", and the finance tasks. */
+.mod-finance .fn-risk { font-weight: 800; margin: 6px 0 2px; overflow-wrap: anywhere; }
+.mod-finance .fn-undo, .mod-finance .fn-paid { background: var(--wash); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0; display: grid; gap: 6px; }
+.mod-finance .fn-undo p, .mod-finance .fn-paid p { margin: 0; }
+.mod-finance .fn-undo .btn, .mod-finance .fn-choices .btn { min-width: 44px; }
+.mod-finance .fn-orders { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-finance .fn-orders li { border-top: 1px solid var(--line); padding-top: 6px; }
+.mod-finance .fn-orders p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.mod-finance .fn-tasks { max-width: 820px; margin: 0 0 12px; }
+.mod-finance .fn-tasks h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.mod-finance .fn-tasks select { min-height: 44px; font: inherit; font-size: 1rem; padding: 6px 10px; border: 1.5px solid var(--line-strong);
+  border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; max-width: 100%; box-sizing: border-box; }
 @media (min-width: 1000px) {
   .mod-finance .fn-lines { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1200px; }
 }

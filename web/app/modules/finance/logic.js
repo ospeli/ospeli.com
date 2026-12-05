@@ -65,11 +65,34 @@ export function wholeUnits(minor) {
 }
 const commas = (n) => String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 export const unitWord = (currency) => (currency === 'XXX' || !currency ? 'units' : currency);
+const oneWord = (currency) => (currency === 'XXX' || !currency ? 'unit' : currency);
+// "1 unit", "2 units", "under 1 unit"; a negative amount keeps its sign ("minus under 1 unit").
 export function money(minor, currency) {
   const a = Math.abs(minor);
-  if (a > 0 && a < 50) return `under 1 ${currency === 'XXX' || !currency ? 'unit' : currency}`;
-  return `${minor < 0 ? 'minus ' : ''}${commas(wholeUnits(a))} ${unitWord(currency)}`;
+  const sign = minor < 0 ? 'minus ' : '';
+  if (a > 0 && a < 50) return `${sign}under 1 ${oneWord(currency)}`;
+  const n = wholeUnits(a);
+  return `${sign}${commas(n)} ${n === 1 ? oneWord(currency) : unitWord(currency)}`;
 }
+// A share as words, one decimal: "99.6%", "0.4%", "100%". Something that is not nothing never reads
+// "0%": below 0.05% it reads "under 0.1%". null when there is nothing to divide by.
+export function pctText(num, den) {
+  const p = pctOneDecimal(num, den);
+  if (p == null) return null;
+  if (num !== 0 && p === 0) return 'under 0.1%';
+  return `${Math.abs(p)}%`;
+}
+// A measure's value as the page shows it.
+export function kpiText(k, currency) {
+  if (k.value == null) return 'None yet';
+  if (k.unit === 'money') return money(k.value, currency);
+  if (k.unit === '%') return `${pctText(k.numerator, k.denominator)} (${k.numerator} of ${k.denominator})`;
+  return `${k.numerator} of ${k.denominator}`;
+}
+
+// Undo: the budget holder may take back an entry they recorded for this long after saving it. After
+// that, the finance officer puts it right (ospeli_budgets_correct). Example setting, not a standard.
+export const UNDO_MINUTES = 15;
 
 // ---- the guide switch: on until a person switches it off ----
 export function guideOn(events) {
@@ -109,7 +132,7 @@ export function monthFigures(line, month) {
   const state = spent > plan ? 'over' : spent + committed > plan ? 'at-risk' : plan === 0 && spent === 0 && committed === 0 ? 'none' : 'on';
   return { plan, spent, committed, left, state };
 }
-const pctWords = (num, den) => { const p = pctOneDecimal(num, den); return p == null ? '' : ` (${p}%)`; };
+const pctWords = (num, den) => { const p = pctText(num, den); return p == null ? '' : ` (${p})`; };
 export function monthWords(f, currency) {
   const m = (x) => money(x, currency);
   if (f.state === 'over') return f.plan === 0 ? `No plan this month, and ${m(f.spent)} spent` : `Over plan by ${m(f.spent - f.plan)}${pctWords(f.spent - f.plan, f.plan)}`;
@@ -152,6 +175,14 @@ export function totalsOf(lines, month, currency) {
       : f.state === 'none' ? 'Nothing planned for this month yet'
         : `On plan this month: ${m(f.left)} left to spend after commitments`;
   return f;
+}
+
+// The warning the total carries: lines that commitments would take over this month, and lines over
+// plan for the year so far by more than the set per cent (the guide's third rule), named.
+export function riskOf(lines, month) {
+  const atRisk = lines.filter((l) => monthFigures(l, month).state === 'at-risk').length;
+  const yearOver = lines.filter((l) => yearFigures(l, month).state === 'over');
+  return { atRisk, overForYear: yearOver.length, words: `${atRisk} at risk this month, ${yearOver.length} over for the year`, overForYearIds: yearOver.map((l) => l.id) };
 }
 
 // ---- the guide's rules, for one line ----

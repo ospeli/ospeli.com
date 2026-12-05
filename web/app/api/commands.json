@@ -35797,7 +35797,7 @@
           },
           "totals": {
             "type": "object",
-            "description": "The month added up: plan, spent, committed, left, state, words."
+            "description": "The month added up: plan, spent, committed, left, state, words; and risk: { atRisk (lines commitments would take over this month), overForYear (lines over plan for the year by more than the set per cent), words, overForYearLines }."
           },
           "lines": {
             "type": "array",
@@ -35808,7 +35808,8 @@
                 "costCentreId",
                 "category",
                 "month",
-                "ytd"
+                "ytd",
+                "openOrders"
               ],
               "properties": {
                 "month": {
@@ -35894,6 +35895,10 @@
                     "object",
                     "null"
                   ]
+                },
+                "openOrders": {
+                  "type": "array",
+                  "description": "Orders on the line not yet paid or released, newest first (at most 10): { entryId, month, amount, open, at, byRole }. When the invoice for one is recorded as spend, release it with ospeli_budgets_commitment_release so the purchase is counted once."
                 }
               }
             }
@@ -36132,6 +36137,76 @@
           "outcome": "Checked: no action needed"
         },
         "needs": "An open flag: ospeli_finance_my_lines lists the open flags (flags); raise one first with ospeli_finance_flag_raise."
+      }
+    },
+    {
+      "name": "ospeli_finance_undo",
+      "summary": "Undo spend or an order the budget holder saved by mistake: a reversing entry takes its amount back out, so every figure is as it was, and the entry stays in the record. Only an entry recorded as the budget holder, within 15 minutes of saving it (example setting, not a standard), once; an order with a release is not undone here. Later, the finance officer puts it right with ospeli_budgets_correct. People only.",
+      "kind": "write",
+      "roles": [
+        "budget-holder"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "entryId"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "pattern": "^be-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "The entry id a save answered with (entryIds or entryId), for example be-00042."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          },
+          "reversalId": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "entryId": "be-99999"
+        },
+        "needs": "An entry the budget holder saved in the last few minutes: record spend with ospeli_budgets_actual_record as the budget holder and use the entryIds it answers with."
       }
     },
     {

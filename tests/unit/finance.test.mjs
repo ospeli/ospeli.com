@@ -251,7 +251,7 @@ test('the pack: opts the budget holder in on every category, pay read-only; the 
   }
   assert.deepEqual(commandByName('ospeli_budgets_set').roles, [FIN]);
   const names = pack.COMMANDS.map((c) => c.name);
-  assert.deepEqual(names, ['ospeli_finance_my_lines', 'ospeli_finance_flag_raise', 'ospeli_finance_flag_clear', 'ospeli_finance_guide_set']);
+  assert.deepEqual(names, ['ospeli_finance_my_lines', 'ospeli_finance_flag_raise', 'ospeli_finance_flag_clear', 'ospeli_finance_undo', 'ospeli_finance_guide_set']);
   assert.deepEqual(pack.COMMANDS.filter((c) => c.kind === 'write' && c.agents !== false).map((c) => c.name), ['ospeli_finance_flag_raise'], 'the only thing an agent may propose is a flag');
   const h = generateHospital({ end: END });
   const mine = h.events.filter((e) => e.type.startsWith('finance.'));

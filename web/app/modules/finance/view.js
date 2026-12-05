@@ -12,6 +12,7 @@ import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
+import { kpiText } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
@@ -28,6 +29,10 @@ const MAX_UNITS = 10000000000; // the shared object's largest amount (1e12 minor
 
 const openPanels = new Set();
 const drafts = new Map(); // what a person typed and has not saved, kept across redraws
+// The last spend or order saved on this page, for Undo; and a spend just saved on a line with orders
+// not yet paid, to ask whether it paid one of them. Kept across redraws, cleared when used.
+let lastSaved = null;
+let paidAsk = null;
 const detailsBox = (label, test, key, ...kids) => h('details', { class: 'fn-more', 'data-test': test, open: openPanels.has(key),
   ontoggle: (e) => { if (e.currentTarget.open) openPanels.add(key); else openPanels.delete(key); } }, h('summary', {}, label), ...kids);
 
@@ -58,6 +63,11 @@ function budgetScreen(ctx) {
     describe: (p) => (p.command === 'ospeli_finance_flag_raise' ? `Flag line ${p.input?.lineId}: ${(data?.picks.flagReasons.find((r) => r.id === p.input?.reason)?.word || p.input?.reason)} (source: ${data?.picks.flagSources.find((s) => s.id === p.input?.source)?.word || p.input?.source})` : null),
   }) : null;
   let data = null; let cats = null;
+  // The finance officer's own tasks: set or change a plan, put an entry right, close last year's lines.
+  const mayTasks = can(ctx.role, 'ospeli_budgets_set');
+  const mayCorrect = can(ctx.role, 'ospeli_budgets_correct');
+  const mayClose = can(ctx.role, 'ospeli_budgets_close');
+  let fin = null; // { entries, lastYear }
   let busy = false;
 
   const load = async () => {
@@ -69,6 +79,12 @@ function budgetScreen(ctx) {
       ui.cc = null; data = await ctx.run('ospeli_finance_my_lines', { limit: 200 });
     }
     if (ui.cc && ui.cc !== SITE && !data.costCentres.some((c) => c.id === ui.cc)) ui.cc = null;
+    if (mayTasks) {
+      const [entries, lastYear] = await Promise.all([
+        ctx.run('ospeli_budgets_entries', { limit: 50 }),
+        mayClose ? ctx.run('ospeli_budgets_list', { year: data.period.year - 1, format: 'detailed', limit: 200 }) : null]);
+      fin = { entries: entries.entries, lastYear: lastYear ? lastYear.lines.filter((l) => !l.closed) : [], lastYearNo: data.period.year - 1 };
+    }
     draw();
     if (props) await props.load();
   };
@@ -79,7 +95,7 @@ function budgetScreen(ctx) {
     try {
       const out = await ctx.run(cmd, input);
       ctx.toast(out?.status === 'proposed' ? `Suggested: ${words}. It waits for a person.` : `Saved: ${words}`);
-      if (done) done();
+      if (done) done(out);
     } catch (err) {
       ctx.toast(err.detail?.confirm === 'again' ? 'Already saved a moment ago: nothing new was saved.' : `Not saved. ${err.message}`);
     } finally {
@@ -87,7 +103,10 @@ function budgetScreen(ctx) {
       await load();
     }
   }
-  const mayOn = (line, verb) => !line.pay && !!cats?.categories.find((c) => c.id === line.category)?.roles[verb].includes(ctx.role);
+  // A budget holder records on the lines of the ward or department they picked, never from the whole
+  // site view (a safe default on this screen; who holds which line is not yet recorded anywhere).
+  const mayOn = (line, verb) => !line.pay && !line.closed && (finance || ui.cc !== SITE) && !!cats?.categories.find((c) => c.id === line.category)?.roles[verb].includes(ctx.role);
+  const mayRelease = can(ctx.role, 'ospeli_budgets_commitment_release');
   const m = (minor) => `${commas(whole(minor))} ${data.unitWord}`;
 
   function recordBox(line, verb) {
@@ -105,7 +124,13 @@ function budgetScreen(ctx) {
         const v = Number(box.querySelector(`[data-line="${line.lineId}"] [data-test="amount-${verb}"]`).value.trim());
         e.currentTarget.disabled = true;
         const body = verb === 'spend' ? { entries: [{ lineId: line.lineId, month: data.period.month, amount: v * 100 }], source: 'entered' } : { lineId: line.lineId, month: data.period.month, amount: v * 100 };
-        act(cmd, body, `${verb === 'spend' ? 'spend' : 'order'} of ${commas(v)} ${data.unitWord} on ${line.categoryName}`, { done: () => { drafts.delete(key); openPanels.delete(key); } });
+        const words = `${verb === 'spend' ? 'spend' : 'order'} of ${commas(v)} ${data.unitWord} on ${line.categoryName}`;
+        act(cmd, body, words, { done: (out) => {
+          drafts.delete(key); openPanels.delete(key);
+          const entryId = out?.entryIds?.[0] ?? out?.entryId ?? null;
+          lastSaved = out?.status === 'done' && entryId && can(ctx.role, 'ospeli_finance_undo') ? { entryId, lineId: line.lineId, words } : null;
+          paidAsk = verb === 'spend' && out?.status === 'done' ? { lineId: line.lineId, amount: v * 100, entryId } : null;
+        } });
       } }, ok ? `Save ${commas(n)} ${data.unitWord}` : 'Type an amount first');
     return detailsBox(verb === 'spend' ? 'Record spend' : 'Record an order', `record-${verb}`, key,
       h('div', { class: 'fn-record' }, h('label', { class: 'fn-label' }, `Record ${word} for ${monthName(data.period.calendarMonth)}, in whole ${data.unitWord}`, input), save));
@@ -122,6 +147,33 @@ function budgetScreen(ctx) {
     }
     return h('div', { class: 'fn-flag', 'data-test': 'flag', 'data-flag': f.flagId }, kids);
   }
+  // Undo the last spend or order saved here: one tap, a reversing entry, the entry stays in the record.
+  function undoBox(line) {
+    if (!lastSaved || lastSaved.lineId !== line.lineId) return null;
+    const s = lastSaved;
+    return h('div', { class: 'fn-undo', 'data-test': 'undo-box', role: 'status' }, h('p', {}, `Saved: ${s.words}.`),
+      h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_finance_undo', 'data-test': 'undo', disabled: offline(),
+        onclick: (e) => { e.currentTarget.disabled = true; lastSaved = null; if (paidAsk?.entryId === s.entryId) paidAsk = null; act('ospeli_finance_undo', { entryId: s.entryId }, `${s.words} taken back`); } }, 'Undo'));
+  }
+  const orderWords = (o) => `Order of ${m(o.open)}${o.open !== o.amount ? ` (of ${m(o.amount)})` : ''}, ${o.month === data.period.month ? 'this month' : `month ${o.month} of the year`}`;
+  const release = (o, amount, reason, label) => h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_budgets_commitment_release', 'data-order': o.entryId, disabled: offline(),
+    onclick: (e) => { e.currentTarget.disabled = true; paidAsk = null; act('ospeli_budgets_commitment_release', { commitmentId: o.entryId, amount, reason }, `${orderWords(o).toLowerCase()}: ${reason.toLowerCase()}`); } }, label);
+  // Just recorded spend on a line with orders not yet paid: did it pay one? Until an order is marked
+  // paid it still counts as committed, so the purchase would be counted twice.
+  function paidBox(line) {
+    if (!paidAsk || paidAsk.lineId !== line.lineId || !mayRelease || !line.openOrders?.length) return null;
+    const amt = paidAsk.amount;
+    return h('div', { class: 'fn-paid', 'data-test': 'paid-ask' },
+      h('p', {}, h('b', {}, 'Did this spend pay for an order? '), 'An order counts as committed until it is marked paid, so the money would be counted twice.'),
+      h('div', { class: 'fn-choices' }, line.openOrders.slice(0, 3).map((o) => release(o, Math.min(o.open, amt), 'Spent: the actual is recorded', `${orderWords(o)}: paid`)),
+        h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-test': 'paid-no', onclick: () => { paidAsk = null; draw(); } }, 'No, not for an order')));
+  }
+  function ordersBox(line) {
+    if (!mayRelease || !line.openOrders?.length || line.closed) return null;
+    return detailsBox(`Orders not yet paid (${line.openOrders.length})`, 'orders', `orders:${line.lineId}`,
+      h('ul', { class: 'fn-orders' }, line.openOrders.map((o) => h('li', { 'data-order': o.entryId }, h('p', {}, orderWords(o)),
+        h('div', { class: 'fn-choices' }, release(o, o.open, 'Spent: the actual is recorded', 'Paid: invoice recorded'), release(o, o.open, 'Cancelled', 'Cancelled'))))));
+  }
   function lineCard(line) {
     const f = line.month;
     const actions = [mayOn(line, 'spend') ? recordBox(line, 'spend') : null, mayOn(line, 'commit') ? recordBox(line, 'commit') : null].filter(Boolean);
@@ -135,7 +187,11 @@ function budgetScreen(ctx) {
       h('p', { class: 'meta' }, line.ytd.words),
       flagLine(line),
       line.pay ? h('p', { class: 'meta fn-hint' }, 'Pay is a total for the place, recorded by the finance officer. No one person\'s pay is held here.') : null,
-      actions.length ? h('div', { class: 'fn-actions' }, actions) : null);
+      line.closed ? h('p', { class: 'meta fn-hint', 'data-test': 'closed' }, 'Closed: nothing more is recorded on this line.') : null,
+      undoBox(line), paidBox(line),
+      actions.length ? h('div', { class: 'fn-actions' }, actions) : null,
+      ordersBox(line),
+      !finance && ui.cc === SITE && !line.pay && can(ctx.role, 'ospeli_budgets_actual_record') ? h('p', { class: 'meta fn-hint' }, 'To record, pick your ward or department above.') : null);
   }
   function guideCard() {
     const g = data.guide;
@@ -155,9 +211,71 @@ function budgetScreen(ctx) {
     return h('section', { class: 'card fn-guide', 'data-test': 'guide', 'data-on': String(g.on) }, kids);
   }
   function kpiCard() {
-    const val = (k) => (k.value == null ? 'None yet' : k.unit === 'money' ? m(k.value) : k.unit === '%' ? `${Math.round(k.value * 100)}% (${k.numerator} of ${k.denominator})` : `${k.numerator} of ${k.denominator}`);
+    const val = (k) => (k.value == null ? 'None yet' : k.unit === 'money' ? m(k.value) : kpiText(k, data.currency));
     return detailsBox('Measures and what they count', 'kpis', 'kpis', h('div', { class: 'fn-kpis' }, data.kpis.map((k) => h('div', { class: 'fn-kpi', 'data-kpi': k.id },
       h('p', {}, h('b', {}, k.name), `: ${val(k)}`), h('p', { class: 'meta' }, k.definition), h('p', { class: 'meta' }, `Leaves out: ${k.leavesOut}`), h('p', { class: 'meta' }, `Source: ${k.source}. ${k.targetText}`)))));
+  }
+  const catWord = (id) => cats?.categories.find((c) => c.id === id)?.name || id;
+  const placeWord = (id) => data.costCentres.find((c) => c.id === id)?.name || id;
+  const KIND = { actual: 'Spend', commitment: 'Order', release: 'Order released', reversal: 'Taken back' };
+  function setPlanBox() {
+    const key = 'set-plan';
+    const d = drafts.get(key) || { cc: '', cat: '', total: '' };
+    const keep = () => drafts.set(key, d);
+    const parse = () => (/^\d{1,13}$/.test(d.total.trim()) && Number(d.total.trim()) * 100 <= 12e12 ? Number(d.total.trim()) : null);
+    const label = (n) => (d.cc && d.cat && n != null ? `Save a plan of ${commas(n)} ${data.unitWord} for the year` : 'Pick the place and category, then type the year\'s total');
+    const n = parse();
+    const ok = !!(d.cc && d.cat && n != null);
+    const save = h('button', { class: 'btn fn-save', type: 'button', 'data-cmd': 'ospeli_budgets_set', 'data-test': 'save-plan', disabled: !ok || offline(),
+      onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        const n = parse();
+        if (!(d.cc && d.cat && n != null)) return;
+        const year = data.period.year;
+        let revision = 0;
+        try { revision = (await ctx.run('ospeli_budgets_list', { year, costCentreId: d.cc, category: d.cat, format: 'detailed' })).lines[0]?.revision ?? 0; } catch { revision = 0; }
+        act('ospeli_budgets_set', { costCentreId: d.cc, category: d.cat, year, split: 'even', total: n * 100, ...(revision ? { expectedRevision: revision } : {}) },
+          `plan for ${year} of ${commas(n)} ${data.unitWord} for ${catWord(d.cat)}, ${placeWord(d.cc)}`, { done: (out) => { if (out?.status === 'done') { drafts.delete(key); openPanels.delete(key); } } });
+      } }, label(n));
+    const sel = (label, test, value, opts, on) => h('label', { class: 'fn-label' }, label, h('select', { 'data-test': test, onchange: (e) => { on(e.currentTarget.value); keep(); draw(); } },
+      h('option', { value: '', disabled: true, selected: !value }, 'Pick one'), opts.map(([v, w]) => h('option', { value: v, selected: value === v }, w))));
+    return detailsBox(`Set or change a plan for ${data.period.year}`, 'set-plan', key, h('div', { class: 'fn-record' },
+      sel('Ward or department', 'plan-cc', d.cc, data.costCentres.map((c) => [c.id, c.name]), (v) => { d.cc = v; }),
+      sel('Category', 'plan-cat', d.cat, (cats?.categories || []).map((c) => [c.id, c.name]), (v) => { d.cat = v; }),
+      h('label', { class: 'fn-label' }, `The year's total, in whole ${data.unitWord} (spread evenly over the 12 months)`,
+        h('input', { class: 'fn-amount', type: 'text', inputmode: 'numeric', autocomplete: 'off', 'data-test': 'plan-total', value: d.total,
+          oninput: (e) => { d.total = e.currentTarget.value; keep(); const b = e.currentTarget.closest('.fn-record').querySelector('[data-test="save-plan"]'); const v = parse(); b.disabled = !(d.cc && d.cat && v != null) || offline(); b.textContent = label(v); } })),
+      save));
+  }
+  function entriesBox() {
+    const mine = fin.entries.filter((en) => ui.cc === SITE || !ui.cc || data.lines.some((l) => l.lineId === en.lineId)).slice(0, 10);
+    return detailsBox('Latest entries, and putting one right', 'entries', 'entries', mine.length ? h('ul', { class: 'fn-orders' }, mine.map((en) => {
+      const line = data.lines.find((l) => l.lineId === en.lineId);
+      const where = line ? `${line.categoryName}, ${line.costCentreName}` : en.lineId;
+      const kids = [h('p', {}, h('b', {}, `${KIND[en.kind] || en.kind} ${m(en.amount)}`), ` · ${where} · month ${en.month} · ${roleById(en.byRole)?.name || 'a role'}${en.reversedBy ? ' · taken back' : ''}`)];
+      if (mayCorrect && !en.reversedBy && en.kind !== 'reversal' && !(en.kind === 'commitment' && en.open !== en.amount)) {
+        const key = `correct:${en.id}`;
+        kids.push(detailsBox('Put right', 'correct', key, h('p', { class: 'fn-hint' }, 'A reversing entry takes the amount back out; the entry stays in the record. Why?'),
+          h('div', { class: 'fn-choices' }, cats.picks.correctReasons.map((r) => h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_budgets_correct', 'data-reason': r, disabled: offline(),
+            onclick: (e) => { e.currentTarget.disabled = true; openPanels.delete(key); act('ospeli_budgets_correct', { entryId: en.id, reason: r }, `${KIND[en.kind].toLowerCase()} of ${m(en.amount)} taken back: ${r.toLowerCase()}`); } }, r)))));
+      }
+      return h('li', { 'data-entry': en.id, 'data-test': 'entry' }, kids);
+    })) : h('p', {}, 'No entries here yet.'));
+  }
+  function closeBox() {
+    if (!mayClose) return null;
+    const list = fin.lastYear.filter((l) => ui.cc === SITE || !ui.cc || l.costCentreId === ui.cc);
+    return detailsBox(`Close the lines of ${fin.lastYearNo}`, 'close-year', 'close-year', h('p', { class: 'fn-hint' }, `Once the year ${fin.lastYearNo} is over and its figures are in, close each line: after that nothing is recorded on it.`),
+      list.length ? h('ul', { class: 'fn-orders' }, list.map((l) => h('li', { 'data-close': l.lineId }, h('p', {}, `${catWord(l.category)}, ${l.costCentreName}: spent ${m(l.ytd.actual)} of ${m(l.ytd.budget)}`),
+        h('button', { class: 'btn btn-small btn-ghost', type: 'button', 'data-cmd': 'ospeli_budgets_close', 'data-test': 'close-line', disabled: offline(),
+          onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_budgets_close', { lineId: l.lineId }, `${catWord(l.category)}, ${l.costCentreName} closed for ${fin.lastYearNo}`); } }, 'Close this line'))))
+        : h('p', {}, `No open lines of ${fin.lastYearNo} here.`));
+  }
+  function tasksCard() {
+    if (!fin) return null;
+    return h('section', { class: 'card fn-tasks', 'data-test': 'finance-tasks' }, h('h2', {}, 'Finance tasks'),
+      h('p', { class: 'meta' }, 'Set a plan, put an entry right, close last year. Each is saved in the record with your role.'),
+      setPlanBox(), mayCorrect ? entriesBox() : null, closeBox());
   }
   function picker() {
     const opts = [h('option', { value: '', disabled: true, selected: !ui.cc }, 'Pick your ward or department')];
@@ -181,12 +299,15 @@ function budgetScreen(ctx) {
         h('dl', { class: 'fn-figs fn-figs-big' },
           h('div', {}, h('dt', {}, 'Plan'), h('dd', {}, m(t.plan))),
           h('div', {}, h('dt', {}, 'Committed, not yet spent'), h('dd', { 'data-test': 'total-committed' }, m(t.committed))),
-          h('div', {}, h('dt', {}, 'Spent'), h('dd', { 'data-test': 'total-spent' }, m(t.spent))))) : h('p', { class: 'card fn-empty', 'data-test': 'pick-first' }, 'Pick your ward or department above to see your lines.'),
+          h('div', {}, h('dt', {}, 'Spent'), h('dd', { 'data-test': 'total-spent' }, m(t.spent)))),
+        h('p', { class: 'fn-risk', 'data-test': 'total-risk' }, t.risk.words),
+        t.risk.overForYearLines.length ? h('p', { class: 'fn-hint', 'data-test': 'year-over' }, `Over plan for the year: ${t.risk.overForYearLines.map((l) => `${l.categoryName}${ui.cc === SITE ? `, ${l.costCentreName}` : ''}`).join('; ')}.`) : null) : h('p', { class: 'card fn-empty', 'data-test': 'pick-first' }, 'Pick your ward or department above to see your lines.'),
       showLines && !holderRoles.includes(ctx.role) ? h('p', { class: 'fn-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the lines. Spend is recorded by: ${roleNames(holderRoles)}.`) : null,
       showLines ? (data.lines.length ? h('ul', { class: 'fn-lines' }, data.lines.map(lineCard)) : h('p', { class: 'card fn-empty', 'data-test': 'no-lines' }, 'No budget lines here yet. The finance officer sets them.')) : null,
       showLines ? guideCard() : null,
       props ? props.el : null,
       showLines ? kpiCard() : null,
+      mayTasks && showLines ? tasksCard() : null,
       h('p', { class: 'meta fn-note' }, data.notFor));
   }
   return { el: box, load };
