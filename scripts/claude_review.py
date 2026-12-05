@@ -23,6 +23,8 @@ MODEL = os.environ.get("REVIEW_MODEL", "claude-sonnet-5-5")
 MAX_DIFF_CHARS = int(os.environ.get("REVIEW_MAX_DIFF_CHARS", "60000"))
 MAX_TOKENS = 1500
 BANNED = ["NCRHA", "ERHA", "APCL", "Doctors Inn", "Doctors' Inn", "Sooknarine"]
+# Files that hold the banned-name guard lists themselves.
+GUARD_FILES = {"scripts/claude_review.py", "scripts/check.py", ".github/workflows/claude-review.yml"}
 TEST_PATH = re.compile(r"(^|/)(tests?|e2e|__tests__)/|\.(test|spec)\.(m?js|py)$")
 ASSERT = re.compile(r"\b(expect\(|assert[\w.]*\(|t\.(is|ok|deepEqual|equal|true|false|throws)\b)")
 
@@ -44,7 +46,7 @@ def deterministic(base):
             current = None
             continue
         if line.startswith("+") and not line.startswith("+++"):
-            for name in BANNED:
+            for name in ([] if current in GUARD_FILES else BANNED):
                 if re.search(rf"\b{re.escape(name)}\b", line, re.I):
                     findings.append(f"Banned name '{name}' added in {current}: {line[1:].strip()[:120]}")
             if current and TEST_PATH.search(current) and ASSERT.search(line):
