@@ -31,15 +31,17 @@ export function handsOnWords(split, thing = 'patient') {
   return `Hands-on: ${helpsWord(thing)} ${secWords(split.helpsSec)} · ${OTHER_WORD} ${secWords(split.otherSec)}${split.notMarkedSec ? ` · not marked ${secWords(split.notMarkedSec)}` : ''}`;
 }
 // One line under a walk's bar (result-view.js barsCard). w: one walk of resultModel; model: the whole
-// result (its walks and department). A walk with marks gets its own line. When no walk on the map has
-// any mark (walks made before the split), the "not recorded" line is said once, under the last bar,
-// so a map of old walks grows by one line only (the Result's 2.5-screen rule on a phone).
-export function handsOnLine(w, model) {
+// result (its walks and department); read: the Result's "How to read this" box, when there is one.
+// A walk with marks gets its own line. When no walk on the map has any mark (walks made before the
+// split), nothing is added under the bars: "not recorded" is said once, as a line of "How to read
+// this", so the Result keeps its 2.5-screen height on a phone. With no such box it goes under the last bar.
+export function handsOnLine(w, model, read = null) {
   const split = handsOnSplit(w.items);
   const any = model.walks.some((x) => handsOnSplit(x.items).recorded);
   if (!split.recorded && !any && w.n !== model.walks.length) return null;
-  const several = !any && model.walks.length > 1;
   const words = handsOnWords(split, walkVocab(model.deptId)?.thing || 'patient');
-  return h('p', { class: 'bar-hands-on', style: 'margin:2px 0 0;font-size:.9375rem;color:var(--ink);overflow-wrap:anywhere', 'data-test': 'bar-hands-on', 'data-recorded': String(split.recorded), ...(several ? { 'data-walks': 'all', 'aria-label': `On every walk on this map: ${words}.` } : {}),
-    ...(split.recorded ? { 'data-sec': `${split.helpsSec},${split.otherSec},${split.notMarkedSec}` } : {}) }, words);
+  const list = !any ? read?.querySelector('[data-test="read-this"] ul') : null;
+  if (list) { list.append(h('li', { 'data-test': 'bar-hands-on', 'data-recorded': 'false', 'data-walks': 'all' }, `${words} on ${model.walks.length === 1 ? 'this walk' : 'these walks'}.`)); return null; }
+  return h('p', { class: 'bar-hands-on', style: 'margin:2px 0 0;font-size:.9375rem;color:var(--ink);overflow-wrap:anywhere', 'data-test': 'bar-hands-on', 'data-recorded': String(split.recorded),
+    ...(split.recorded ? { 'data-sec': `${split.helpsSec},${split.otherSec},${split.notMarkedSec}` } : { 'data-walks': 'all' }) }, words);
 }

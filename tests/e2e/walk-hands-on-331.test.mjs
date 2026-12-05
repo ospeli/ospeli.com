@@ -115,13 +115,18 @@ for (const [width, height] of [[360, 640], [1280, 800]]) {
     const { context, page, errors } = await openPage(env, { width, height, path: '#/process', touch: width < 1000, department: 'imaging', clock: '2026-11-17T09:00:00Z', locale: 'en-GB', timezoneId: 'UTC' });
     await walkIt(page, WALK1);
     await page.goto(`${env.appUrl}#/process/map-001`);
-    await page.waitForSelector('[data-test="bar-hands-on"]');
-    const line = (await page.textContent('[data-test="bar-hands-on"]')).replace(/\s+/g, ' ').trim();
-    assert.equal(line, 'Helps the patient · other work: not recorded');
+    // Said once, in "How to read this" (one tap away), so a map of old walks is no taller (#331, lead review).
+    await page.waitForSelector('[data-test="read-this"] [data-test="bar-hands-on"]', { state: 'attached' });
+    assert.equal(await page.locator('.bar-row [data-test="bar-hands-on"]').count(), 0, 'nothing added under the bars');
+    await page.locator('[data-test="read-this"] summary').click();
+    const el = page.locator('[data-test="read-this"] [data-test="bar-hands-on"]');
+    assert.ok(await el.isVisible(), 'seen once "How to read this" is open');
+    const line = (await el.textContent()).replace(/\s+/g, ' ').trim();
+    assert.equal(line, 'Helps the patient · other work: not recorded on this walk.');
     assert.equal(await page.locator('[data-test="bar-hands-on"]').count(), 1);
-    assert.equal(await page.getAttribute('[data-test="bar-hands-on"]', 'data-recorded'), 'false');
+    assert.equal(await el.getAttribute('data-recorded'), 'false');
     assert.doesNotMatch(line, /\b0 s\b|\b0 min\b/);
-    await page.locator('[data-test="bar-hands-on"]').scrollIntoViewIfNeeded();
+    await el.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}/result-old-walk-${width}.png` });
     assert.deepEqual(errors, []);
     await context.close();
@@ -161,13 +166,13 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
   });
 }
 
-test('360x640: two walks saved before the split: "not recorded" is said once, under the last bar, never zero', async () => {
+test('360x640: two walks saved before the split: "not recorded" is said once, in "How to read this", never zero', async () => {
   const { context, page, errors } = await openPage(env, { width: 360, height: 640, path: '#/process', touch: true, department: 'imaging', clock: '2026-11-17T09:00:00Z', locale: 'en-GB', timezoneId: 'UTC' });
   await twoWalkMap(page);
   await page.goto(`${env.appUrl}#/process/map-001`);
-  await page.waitForSelector('[data-test="bar-hands-on"]');
-  const lines = await page.evaluate(() => [...document.querySelectorAll('[data-test="bar-hands-on"]')].map((e) => ({ text: e.textContent, all: e.dataset.walks, walk: [...document.querySelectorAll('.bar-row')].findIndex((r) => r.contains(e)) + 1 })));
-  assert.deepEqual(lines, [{ text: 'Helps the patient · other work: not recorded', all: 'all', walk: 2 }]);
+  await page.waitForSelector('[data-test="read-this"] [data-test="bar-hands-on"]', { state: 'attached' });
+  const lines = await page.evaluate(() => [...document.querySelectorAll('[data-test="bar-hands-on"]')].map((e) => ({ text: e.textContent, all: e.dataset.walks, inRead: !!e.closest('[data-test="read-this"]') })));
+  assert.deepEqual(lines, [{ text: 'Helps the patient · other work: not recorded on these walks.', all: 'all', inRead: true }]);
   assert.deepEqual(errors, []);
   await context.close();
 });
