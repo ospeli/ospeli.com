@@ -13,6 +13,7 @@ import { ROLES } from '../../web/app/core/model.js';
 import { MODULE_PACKS } from '../../web/app/core/modules.js';
 import * as actions from '../../web/app/core/actions.js';
 import { actionCommands } from '../../web/app/core/action-commands.js';
+import { WALK_ACTIONS } from '../../web/app/core/walk-actions.js';
 
 const END = '2026-11-06T18:00:00.000Z'; // 14:00 on 6 Nov on the example site (UTC-4)
 const TODAY = '2026-11-06';
@@ -71,9 +72,11 @@ test('a pack\'s action sources are checked when they are added, and joined when 
 
 test('commands are offered only when a module declares a source, and follow the command rules', () => {
   assert.deepEqual(actionCommands([]), [], 'no source, no commands');
-  const declared = MODULE_PACKS.some((p) => (p.ACTION_SOURCES || []).length);
+  // The core's process walk is a source too (core/walk-actions.js, #326), beside the modules' packs.
+  const ACTION_PACKS = [...MODULE_PACKS, WALK_ACTIONS];
+  const declared = ACTION_PACKS.some((p) => (p.ACTION_SOURCES || []).length);
   const offered = listCommands().filter((c) => c.name.startsWith('ospeli_actions_')).map((c) => c.name);
-  assert.deepEqual(offered, declared ? actionCommands(MODULE_PACKS).map((c) => c.name) : []);
+  assert.deepEqual(offered, declared ? actionCommands(ACTION_PACKS).map((c) => c.name) : []);
   for (const p of MODULE_PACKS) for (const c of p.COMMANDS || []) assert.ok(!c.name.startsWith('ospeli_actions_'), `${p.id} writes no action command of its own`);
   assert.deepEqual(CMD_LIST.map((c) => c.name).sort(), ['ospeli_actions_check', 'ospeli_actions_check_correct', 'ospeli_actions_create', 'ospeli_actions_due_set', 'ospeli_actions_get', 'ospeli_actions_kpis',
     'ospeli_actions_link', 'ospeli_actions_list', 'ospeli_actions_sources', 'ospeli_actions_status', 'ospeli_actions_update']);
