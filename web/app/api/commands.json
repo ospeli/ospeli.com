@@ -18999,7 +18999,9 @@
         "cleaner",
         "support-supervisor",
         "storekeeper",
-        "supply-manager"
+        "supply-manager",
+        "outreach-worker",
+        "immunisation-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
