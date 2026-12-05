@@ -564,6 +564,11 @@ _known = ROOT.parent / "tests" / "premerge-known.json"
 if not _known.exists():
     errors.append("tests/premerge-known.json: missing (the browser checklist's list of faults already in the app)")
 
+# Issue #315: one status per area on every public page, from build_areas.py BUILT and IN_REVIEW
+# (and MODULE-STATUS.md in the planning repo when it sits beside this one).
+import public_status
+errors.extend(public_status.problems())
+
 for e in errors:
     print("FAIL", e)
 print(f"Checked {len(pages)} pages, {len(errors)} problems")
