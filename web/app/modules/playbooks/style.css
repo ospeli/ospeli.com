@@ -61,3 +61,18 @@
   .mod-playbooks.pb-print .pb-defs dt { margin-top: 3pt; }
   .mod-playbooks.pb-print .pb-defs dt, .mod-playbooks.pb-print .pb-defs dd, .mod-playbooks.pb-print .pb-meta, .mod-playbooks.pb-print .pb-rest, .mod-playbooks.pb-print .pb-notfor { font-size: 8pt; color: #000; }
 }
+/* Few records (panel B3), what the figures rest on, and taking back an action saved by mistake. */
+.mod-playbooks .pb-care { margin: 0; padding: 8px 12px; border-left: 6px solid var(--mango); border-radius: 8px; background: var(--surface); font-size: 1rem; overflow-wrap: anywhere; }
+.mod-playbooks .pb-dropped b { text-decoration: line-through; font-weight: 700; }
+.mod-playbooks .pb-print-only { display: none; }
+.mod-playbooks .pb-back { display: grid; gap: 10px; }
+.mod-playbooks .pb-back h2 { margin: 0; font-size: 1.125rem; }
+.mod-playbooks .pb-back-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.mod-playbooks .pb-back-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 1rem; overflow-wrap: anywhere; }
+.mod-playbooks .pb-back-list li > span { flex: 1 1 200px; min-width: 0; }
+.mod-playbooks .pb-save:disabled { background: var(--surface); color: var(--ink-soft); border: 1.5px dashed var(--line-strong); cursor: not-allowed; }
+@media print {
+  .mod-playbooks.pb-print .pb-dropped { display: none !important; }
+  .mod-playbooks.pb-print .pb-print-only { display: block; }
+  .mod-playbooks.pb-print .pb-care { border: 0; border-left: 3pt solid #000; padding: 2pt 6pt; font-size: 8.5pt; color: #000; background: #fff; }
+}

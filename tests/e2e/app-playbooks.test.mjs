@@ -178,3 +178,122 @@ test('the report prints alone, with its definitions, on one page of A4 and of Le
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+// ---- Expert panel (lane B run 4) B1 to B4 and the Critic's blockers (ospeli/ospeli#289) ----
+
+test('B1: from a first open as the outpatient manager at 390 px, Journey has the monthly report; a search for "monthly report" finds it and a tap opens it', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, clock: CLOCK, touch: true, department: 'outpatients' });
+  try {
+    await setRole(page, 'outpatient-manager');
+    await waitUntil(page, async (r) => (await window.ospeli.core.getMeta('role')) === r, 'outpatient-manager');
+    await page.evaluate(() => { location.hash = '#/journey'; });
+    await page.waitForSelector('#main .journey');
+    const chip = page.locator('#main .journey a[data-module="playbooks"]');
+    assert.equal(await chip.count(), 1, 'a Journey chip for the monthly report');
+    await page.locator('[data-test="journey-search"]').fill('monthly report');
+    assert.equal(await chip.isVisible(), true, 'the search finds it');
+    assert.ok((await chip.boundingBox()).height >= 44, 'a 44 px target');
+    await chip.tap();
+    await page.waitForSelector('.mod-playbooks [data-test="report-sheet"]');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('B2, B3, B4 and N2 at 390 px: no "from 0" on the seeded reports, left before being seen above 0 and as the command says, few records said outside the closed section and on paper', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 780, clock: CLOCK, touch: true, department: 'outpatients' });
+  try {
+    await asRole(page, 'outpatient-manager');
+    for (const month of ['2026-12', '2026-11']) {
+      await page.locator('[data-test="pick-month"]').selectOption(month);
+      await page.waitForFunction((m) => document.querySelector('.mod-playbooks')?.dataset.month === m, month);
+      const sheet = await page.locator('[data-test="report-sheet"]').textContent();
+      assert.doesNotMatch(sheet, /from 0\b/, `${month}: no comparison with a period the log does not cover`);
+      assert.match(sheet, /No records before 4 November: no fair comparison/);
+    }
+    assert.match(await page.locator('[data-test="report-sheet"] h2').textContent(), /^Outpatients: November 2026 \(records from 4 November\)$/);
+    // B4: the seeded November report shows patients who left before being seen, as the command counts them.
+    const want = await cmd(page, 'ospeli_playbooks_report', { month: '2026-11', departmentId: 'dept-outpatients' }, 'outpatient-manager');
+    const left = want.figures.find((f) => f.id === 'left-unseen').value;
+    assert.ok(left > 0, 'someone left before being seen in November');
+    assert.equal(await page.locator('[data-test="fig-left-unseen"] .pb-value').textContent(), `${left} patients`);
+    // The figures rest on: shown on the sheet itself, not only inside the closed section.
+    assert.equal(await page.locator('[data-test="definitions"] .pb-rest').count(), 0);
+    assert.equal(await page.locator('[data-test="report-sheet"] .pb-rest').isVisible(), true);
+    assert.equal(await page.locator('[data-test="care"]').count(), 0, 'November rests on many waits: no care line');
+    // N2 and B3: the Emergency department has no booked clinic sessions and few waits.
+    await page.locator('[data-test="pick-department"]').selectOption('dept-emergency');
+    await page.waitForFunction(() => document.querySelector('.mod-playbooks')?.dataset.department === 'dept-emergency');
+    assert.match(await page.locator('[data-test="fig-patients-seen"]').textContent(), /Not counted here: no booked clinic sessions/);
+    const care = page.locator('[data-test="report-sheet"] > [data-test="care"]');
+    assert.equal(await care.isVisible(), true, 'the care line is on the sheet, outside the closed section');
+    assert.match(await care.textContent(), /^Few records this month: read with care\./);
+    await page.evaluate(() => { window.print = () => {}; });
+    await tap(page, '[data-test="print"]');
+    assert.match(await page.locator('.print-sheet-root').textContent(), /Few records this month: read with care/, 'the care line is on paper');
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    assert.deepEqual(await phoneProblems(page), []);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('Critic 2: a double tap on Save 120 ms apart saves one action and says only "Action saved." in plain words', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 780, clock: CLOCK, touch: true, department: 'outpatients' });
+  try {
+    await asRole(page, 'ops-manager');
+    await page.locator('[data-test="pick-month"]').selectOption('2026-11');
+    await page.waitForFunction(() => document.querySelector('.mod-playbooks')?.dataset.month === '2026-11');
+    await page.evaluate(() => { window.__toasts = []; new MutationObserver(() => { const t = document.querySelector('#toast').textContent; if (t && window.__toasts.at(-1) !== t) window.__toasts.push(t); }).observe(document.querySelector('#toast'), { childList: true, characterData: true, subtree: true }); });
+    // Three times: the second tap may land while the first is saving, or just after it is saved.
+    const titles = ['Open a second check-in desk on clinic mornings', 'Walk one eye clinic visit again in December', 'Call the eye clinic patients in booked order'];
+    for (const [i, title] of titles.entries()) {
+      await page.locator('[data-test="action-what"]').fill(title);
+      await page.locator('[data-test="action-who"]').selectOption('clinic-receptionist');
+      await page.locator('[data-test="action-when"]').fill('2026-12-18');
+      const btn = page.locator('[data-test="save-action"]');
+      await btn.scrollIntoViewIfNeeded();
+      const box = await btn.boundingBox();
+      const x = box.x + box.width / 2; const y = box.y + box.height / 2;
+      await page.touchscreen.tap(x, y);
+      await page.waitForTimeout(120);
+      await page.touchscreen.tap(x, y);
+      await page.waitForFunction((n) => document.querySelectorAll('[data-test="report-sheet"] [data-test="action"]').length >= n, i + 1);
+      await page.waitForTimeout(800);
+      assert.equal(await page.locator('[data-test="report-sheet"] [data-test="action"]').count(), i + 1, `${title}: saved once`);
+    }
+    const toasts = await page.evaluate(() => window.__toasts);
+    assert.deepEqual(toasts.filter((t) => t !== 'Action saved.'), [], `only "Action saved." is said: ${JSON.stringify(toasts)}`);
+    assert.ok(toasts.length >= 1 && toasts.every((t) => !/input\.|Not saved/.test(t)));
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('Critic 3: an action saved by mistake is taken back on the page at 390 px (44 px target); the log keeps both entries; paper leaves it out', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 780, clock: CLOCK, touch: true, department: 'outpatients' });
+  try {
+    await asRole(page, 'ops-manager');
+    await page.locator('[data-test="pick-month"]').selectOption('2026-11');
+    await page.waitForFunction(() => document.querySelector('.mod-playbooks')?.dataset.month === '2026-11');
+    await page.locator('[data-test="action-what"]').fill('Walk one clinic visit again in December');
+    await page.locator('[data-test="action-who"]').selectOption('porter');
+    await page.locator('[data-test="action-when"]').fill('2026-12-18');
+    await tap(page, '[data-test="save-action"]');
+    await page.waitForSelector('[data-test="report-sheet"] [data-test="action"]');
+    const back = page.locator('[data-test="take-back"]');
+    assert.equal(await back.count(), 1, 'a way to take it back');
+    await back.scrollIntoViewIfNeeded();
+    assert.ok((await back.boundingBox()).height >= 44, 'a 44 px target');
+    await back.tap();
+    await page.waitForFunction(() => /· Dropped$/.test(document.querySelector('[data-test="report-sheet"] [data-test="action"]')?.textContent || ''));
+    const log = await page.evaluate(async () => (await window.ospeli.core.events()).filter((e) => e.type.startsWith('action.')).map((e) => [e.type, e.data?.status ?? null, e.data?.reason ?? null]));
+    assert.deepEqual(log, [['action.created', null, null], ['action.status', 'dropped', 'Raised by mistake']]);
+    assert.equal(await page.locator('[data-test="take-back"]').count(), 0, 'nothing left to take back');
+    await page.evaluate(() => { window.print = () => {}; });
+    await tap(page, '[data-test="print"]');
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('.print-sheet-root [data-test="action"]').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').length), 0, 'an action taken back is not on paper');
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    assert.deepEqual(await phoneProblems(page), []);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});

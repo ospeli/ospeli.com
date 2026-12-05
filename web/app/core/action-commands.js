@@ -49,7 +49,7 @@ export function actionCommands(packs = []) {
   const OWNER = { type: 'string', enum: ALL_ROLES, description: `The ROLE that does the action, never a person: ${ALL_ROLES.join(', ')}.` };
   const SOURCE_IN = {
     type: 'object', additionalProperties: false, required: ['kind', 'id'],
-    description: `The record this action answers: kind (${kinds.join(', ')}) and that record's id, for example { "kind": "${firstKind}", "id": "${firstKind.slice(0, 3)}-00001" }.`,
+    description: `The record this action answers: kind (${kinds.join(', ')}) and that record's id, for example { "kind": "${firstKind}", "id": "${sources.get(firstKind).idExamples[0]}" }.`,
     properties: { kind: { type: 'string', enum: kinds, description: `The kind of record: ${kinds.join(', ')}.` }, id: { ...ID, description: 'The source record\'s id: a short prefix and digits. Never a name.' } },
   };
   const PLACE = { ...ID, description: 'Optional: where the action is, a site, building, department, ward or bed id, for example ward-a1. Leave out for a site-wide action.' };
@@ -91,7 +91,7 @@ export function actionCommands(packs = []) {
   function sourceFor(source) {
     const src = sources.get(source.kind);
     if (!src) throw invalid(`Actions are not raised from ${source.kind} on this site. Raised from: ${kinds.join(', ')}.`, { kinds });
-    if (!sourceIdOk(src, source.id)) throw invalid(`That is not the shape of ${SOURCE_KINDS[source.kind].toLowerCase()} id on this site: a short prefix and digits, for example ${source.kind.slice(0, 3)}-00001.`);
+    if (!sourceIdOk(src, source.id)) throw invalid(`That is not the shape of ${SOURCE_KINDS[source.kind].toLowerCase()} id on this site: for example ${src.idExamples[0]}.`);
     return src;
   }
   function dateFor(field, value, a, c) {
@@ -276,7 +276,7 @@ export function actionCommands(packs = []) {
     return { id, title, ownerRole, status, dueDate, overdue, placeId, sources: src, createdAt, checkResult };
   }
   const NEED_ACTION = 'An action. act-00001 is an example id: ospeli_actions_list lists the actions, and ospeli_actions_create raises one.';
-  const exampleSource = { kind: firstKind, id: `${firstKind.slice(0, 3)}-00001` };
+  const exampleSource = { kind: firstKind, id: sources.get(firstKind).idExamples[0] };
 
   const list = [
     {
@@ -420,7 +420,7 @@ export function actionCommands(packs = []) {
       summary: `Link an action to one more record it answers (an audit finding and an incident that need the same fix), up to ${MAX_SOURCES}. The same link again changes nothing. An agent may propose it; a person decides.`,
       roles: raiseRoles, required: ['actionId', 'source'],
       properties: { actionId: ACTION_ID, source: SOURCE_IN },
-      example: { input: { actionId: 'act-00001', source: { kind: firstKind, id: `${firstKind.slice(0, 3)}-00002` } }, needs: NEED_ACTION },
+      example: { input: { actionId: 'act-00001', source: { kind: firstKind, id: sources.get(firstKind).idExamples[1] } }, needs: NEED_ACTION },
     }),
     write({
       verb: 'check', people: true,

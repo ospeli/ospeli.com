@@ -13,7 +13,7 @@
 import { CommandError, ALL_ROLES, TIME, SYNTHETIC, WRITE_STATUS, EVENT_SEQS, isSynthetic } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import {
-  KPIS, GUIDE_RULES, GUIDE_SUBJECT, MAPS_KEY, MONTH_PATTERN, REPORT_KIND, FEEDBACK_KINDS, buildReport, guideOn, guideSuggestions,
+  KPIS, GUIDE_RULES, GUIDE_SUBJECT, REPORT_ID_PATTERN, MAPS_KEY, MONTH_PATTERN, REPORT_KIND, FEEDBACK_KINDS, buildReport, guideOn, guideSuggestions,
   monthOf, monthsOffered, monthName, whereWords, waitText, changeWords, validMonth,
 } from './logic.js';
 
@@ -25,8 +25,8 @@ export { KPIS };
 // Who writes the report's action, and checks later that it worked. Roles that exist today; the
 // owner of an action may be any role.
 export const REPORT_ROLES = ['ops-manager', 'coo', 'outpatient-manager'];
-// The report's id, rep-YYYYMM, has the core's default source-id shape (a short prefix and digits).
-export const ACTION_SOURCES = [{ kind: REPORT_KIND, roles: REPORT_ROLES }];
+// The report's id is rep-YYYYMM of a real month: an id of a month that cannot be is refused.
+export const ACTION_SOURCES = [{ kind: REPORT_KIND, roles: REPORT_ROLES, idPattern: REPORT_ID_PATTERN, idExamples: ['rep-202611', 'rep-202610'] }];
 
 const NOT_FOR = 'Operations only: counts of patients and minutes of waiting at a department, never a person, a diagnosis or a clinical decision. The guide suggests words for an action; a person decides what is done, who does it and by when.';
 
@@ -53,8 +53,9 @@ async function state(core) {
 const FIGURE_OUT = { type: 'object', required: ['id', 'name', 'unit', 'definition', 'source', 'value', 'before', 'change'], properties: {
   id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, definition: { type: 'string' }, counts: { type: 'string' }, outOf: { type: 'string' }, leavesOut: { type: 'string' },
   source: { type: 'string', description: 'Where the definition comes from: "local definition" for every figure in this slice.' },
-  value: { type: ['integer', 'null'], description: 'This period. null: nothing to measure.' }, before: { type: ['integer', 'null'], description: 'The period before (the same days while the month is running).' },
-  change: { type: 'string', description: 'The change in plain words.' } } };
+  value: { type: ['integer', 'null'], description: 'This period. null: nothing to measure, no records for the period, or (patients seen and left) a department with no booked clinic sessions.' },
+  before: { type: ['integer', 'null'], description: 'The period before (the same days while the month is running). null when the site\'s records start after its first day: it is never read as 0.' },
+  change: { type: 'string', description: 'The change in plain words, for example "Up 3 from 2 patients", "No records before 4 November: no fair comparison" or "Not counted here: no booked clinic sessions".' } } };
 const WAIT_OUT = { type: ['object', 'null'], properties: {
   minutes: { type: 'integer' }, atLeast: { type: 'boolean' }, from: { type: 'string', enum: ['clinic', 'walk'] }, where: { type: 'string' }, text: { type: 'string' } } };
 
@@ -66,15 +67,21 @@ export const COMMANDS = [
     input: { type: 'object', additionalProperties: false, properties: {
       month: { type: 'string', pattern: MONTH_PATTERN, maxLength: 7, description: 'The month, as YYYY-MM on the site\'s own calendar, for example "2026-11". Default: this month so far.' },
       departmentId: { type: 'string', pattern: '^dept-[a-z0-9-]+$', maxLength: 64, description: 'The department, for example dept-outpatients. Default: the department with the most clinic sessions. The answer lists the departments.' } } },
-    output: { type: 'object', required: ['asOf', 'synthetic', 'month', 'department', 'reportId', 'period', 'figures', 'longestWait', 'guide', 'departments', 'months', 'notFor'], properties: {
+    output: { type: 'object', required: ['asOf', 'synthetic', 'month', 'department', 'reportId', 'period', 'figures', 'longestWait', 'care', 'guide', 'departments', 'months', 'notFor'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, month: { type: 'string' }, monthName: { type: 'string' },
       department: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string' }, name: { type: 'string' } } },
       reportId: { type: 'string', description: 'The report\'s id, rep-YYYYMM: send it as the source id (kind "report") to ospeli_actions_create, with the department as placeId.' },
-      period: { type: 'object', required: ['since', 'until', 'partial', 'label', 'previous'], properties: { since: TIME, until: TIME, partial: { type: 'boolean' }, label: { type: 'string' }, previous: { type: 'object' } } },
+      period: { type: 'object', required: ['since', 'until', 'partial', 'label', 'covered', 'recordsFrom', 'previous'], properties: { since: TIME, until: TIME, partial: { type: 'boolean' },
+        label: { type: 'string', description: 'The period in words; says when the records start if after its first day, for example "November 2026 (records from 4 November)".' },
+        covered: { type: 'boolean', description: 'true: the site\'s records start on or before the period\'s first day.' },
+        recordsFrom: { type: ['string', 'null'], description: 'When the site\'s first clinic, feedback or walk record was made (ISO time); null: none yet.' },
+        previous: { type: 'object', description: 'The period before, with covered: false when the records start after its first day (its figures are then null).' } } },
       figures: { type: 'array', items: FIGURE_OUT },
       longestWait: { type: 'object', required: ['now', 'before'], properties: { now: WAIT_OUT, before: WAIT_OUT } },
-      feedbackByKind: { type: 'array', items: { type: 'object', required: ['kind', 'name', 'value', 'before'], properties: { kind: { type: 'string' }, name: { type: 'string' }, value: { type: 'integer' }, before: { type: 'integer' } } } },
+      feedbackByKind: { type: 'array', items: { type: 'object', required: ['kind', 'name', 'value', 'before'], properties: { kind: { type: 'string' }, name: { type: 'string' }, value: { type: ['integer', 'null'] }, before: { type: ['integer', 'null'] } } } },
       completeness: { type: 'object', description: 'What the figures rest on: patients called (with a wait), walks finished, walks left out because their clock was set back, feedback items.' },
+      care: { type: 'object', required: ['flag', 'setting', 'basis'], description: 'Few records: when the longest wait rests on fewer waits than the setting, flag is true and text says "Few records this month: read with care". Shown on the sheet and on paper.',
+        properties: { flag: { type: 'boolean' }, setting: { type: 'integer' }, waits: { type: 'integer' }, text: { type: ['string', 'null'] }, basis: { type: 'string' } } },
       guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' },
         suggestions: { type: 'array', items: { type: 'object', required: ['rule', 'text', 'why', 'basis'], properties: { rule: { type: 'string' }, text: { type: 'string' }, why: { type: 'string' }, basis: { type: 'string' } } } } } },
       departments: { type: 'array', items: { type: 'object', required: ['id', 'name'] } },
@@ -94,15 +101,17 @@ export const COMMANDS = [
       const r = buildReport(st.events, st.maps, { placeId: dept.id, month, now: st.now, offsetMinutes: st.offsetMinutes });
       if (!r) throw new CommandError('invalid-input', `${monthName(month)} has not started yet on this site's calendar. Pick this month or one before it.`, { thisMonth: monthOf(st.now, st.offsetMinutes) });
       const words = await serviceWords();
+      const how = (k) => ({ noRecordsBefore: r.period.previous.covered ? null : r.period.recordsFromDay, notCounted: !r.hasSessions && (k.id === 'patients-seen' || k.id === 'left-unseen') });
       const wait = (x) => (x ? { minutes: x.minutes, atLeast: x.atLeast, from: x.from, where: whereWords(x, { serviceWords: words }), text: waitText(x) } : null);
       const on = guideOn(st.events);
       return {
         asOf: st.now, synthetic: await isSynthetic(core), month, monthName: r.period.monthName, department: dept, reportId: r.reportId,
-        period: { since: r.period.since, until: r.period.until, partial: r.period.partial, label: r.period.label, previous: { ...r.period.previous } },
-        figures: KPIS.map((k) => ({ ...k, value: r.now.values[k.id], before: r.before.values[k.id], change: changeWords(r.now.values[k.id], r.before.values[k.id], k.unit) })),
+        period: { since: r.period.since, until: r.period.until, partial: r.period.partial, label: r.period.label, covered: r.period.covered, recordsFrom: r.period.recordsFrom, previous: { ...r.period.previous } },
+        figures: KPIS.map((k) => ({ ...k, value: r.now.values[k.id], before: r.before.values[k.id], change: changeWords(r.now.values[k.id], r.before.values[k.id], k.unit, how(k)) })),
         longestWait: { now: wait(r.now.longest), before: wait(r.before.longest) },
         feedbackByKind: Object.entries(FEEDBACK_KINDS).map(([kind, name]) => ({ kind, name, value: r.now.feedback[kind], before: r.before.feedback[kind] })),
         completeness: { now: r.now.completeness, before: r.before.completeness },
+        care: { ...r.care },
         guide: { on, rules: GUIDE_RULES.map((x) => ({ ...x })), suggestions: guideSuggestions(r, { on }) },
         departments: st.departments, months: monthsOffered(st.now, st.offsetMinutes).map((m) => ({ month: m, name: monthName(m) })),
         notFor: NOT_FOR,

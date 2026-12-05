@@ -401,6 +401,7 @@ const REFERRALS_PER_WEEK = { 'general-medicine': 48, diabetes: 20, eye: 20, ante
 const MISSED_SHARE = { 'general-medicine': 0.07, diabetes: 0.2, eye: 0.06, antenatal: 0.04 };
 const BUNCHED = { 'general-medicine': 0.75, diabetes: 0.25, eye: 0.2, antenatal: 0.15 };
 const PLACE = 'dept-outpatients';
+const LEAVES_AFTER_MINUTES = 180;
 export function seed({ r, startMs, endMs, entities }) {
   const site = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null);
   if (!entities.some((e) => e.id === PLACE) || !site) return []; // an older example hospital: no history
@@ -553,6 +554,17 @@ export function seed({ r, startMs, endMs, entities }) {
       const called = Math.max(freeAt, arrived + 2 * MIN);
       const finished = called + Math.max(6, Math.round(r.lognormal(a.slotType === 'new' ? 17 : 12, 0.35))) * MIN;
       freeAt = finished + MIN;
+      // Some patients facing a very long wait leave before being called (ospeli/ospeli#289 B4): every
+      // other one whose wait would pass LEAVES_AFTER_MINUTES goes between 30 and 1 minutes before it,
+      // marked "Left before being seen" at the desk. No random draw is added and the clinic's later
+      // calls keep their times, so the rest of the history (and every other screen's example) stays as it was.
+      const n = Number(a.id.slice(4));
+      if (called - arrived > LEAVES_AFTER_MINUTES * MIN && n % 2 === 1) {
+        a.left = true;
+        push(arrived, 'appointment.arrived', a.id, 'clinic-receptionist');
+        push(arrived + (LEAVES_AFTER_MINUTES - 30 + (n % 30)) * MIN, 'appointment.cancelled', a.id, 'clinic-receptionist', { by: 'patient', reason: LEFT_REASON });
+        continue;
+      }
       push(arrived, 'appointment.arrived', a.id, 'clinic-receptionist');
       push(called, 'appointment.called', a.id, 'clinic-nurse');
       push(finished, 'appointment.finished', a.id, 'clinic-nurse');
@@ -565,6 +577,9 @@ export function seed({ r, startMs, endMs, entities }) {
       if (c.appts.at(-1) !== a) continue;
       const t = (a.finishedAt || at(a.s.date, a.slot) + 2 * HOUR) + r.int(5, 60) * MIN;
       if (t >= endMs) continue;
+      // A patient who left before being seen keeps the episode open (to be booked again by the clerk);
+      // the same draws are made as for anyone else, so the rest of the history does not move.
+      if (a.left) { if (!(a.slotType === 'new' && r.chance(0.3))) r.chance(0.85); continue; }
       if (a.missed) { if (r.chance(0.5)) book(c, t + DAY, addDays(dateOf(t), 2), { bookedFrom: 'rebook', rebookOf: a.id }); continue; }
       if (a.slotType === 'new' && r.chance(0.3)) { book(c, t, addDays(dateOf(t), 14), { slotType: 'follow-up', bookedFrom: 'recall' }); continue; }
       if (r.chance(0.85)) push(t, 'code.closed', c.code, 'booking-clerk', { reason: 'Episode finished' });

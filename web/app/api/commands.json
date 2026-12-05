@@ -23361,7 +23361,7 @@
               "kind",
               "id"
             ],
-            "description": "The record this action answers: kind (report) and that record's id, for example { \"kind\": \"report\", \"id\": \"rep-00001\" }.",
+            "description": "The record this action answers: kind (report) and that record's id, for example { \"kind\": \"report\", \"id\": \"rep-202611\" }.",
             "properties": {
               "kind": {
                 "type": "string",
@@ -23467,7 +23467,7 @@
           "ownerRole": "ward-nurse",
           "source": {
             "kind": "report",
-            "id": "rep-00001"
+            "id": "rep-202611"
           },
           "dueDate": "2026-12-31",
           "placeId": "ward-a1"
@@ -23906,7 +23906,7 @@
               "kind",
               "id"
             ],
-            "description": "The record this action answers: kind (report) and that record's id, for example { \"kind\": \"report\", \"id\": \"rep-00001\" }.",
+            "description": "The record this action answers: kind (report) and that record's id, for example { \"kind\": \"report\", \"id\": \"rep-202611\" }.",
             "properties": {
               "kind": {
                 "type": "string",
@@ -23983,7 +23983,7 @@
           "actionId": "act-00001",
           "source": {
             "kind": "report",
-            "id": "rep-00002"
+            "id": "rep-202610"
           }
         },
         "needs": "An action. act-00001 is an example id: ospeli_actions_list lists the actions, and ospeli_actions_create raises one."
@@ -34050,6 +34050,7 @@
           "period",
           "figures",
           "longestWait",
+          "care",
           "guide",
           "departments",
           "months",
@@ -34097,6 +34098,8 @@
               "until",
               "partial",
               "label",
+              "covered",
+              "recordsFrom",
               "previous"
             ],
             "properties": {
@@ -34114,10 +34117,23 @@
                 "type": "boolean"
               },
               "label": {
-                "type": "string"
+                "type": "string",
+                "description": "The period in words; says when the records start if after its first day, for example \"November 2026 (records from 4 November)\"."
+              },
+              "covered": {
+                "type": "boolean",
+                "description": "true: the site's records start on or before the period's first day."
+              },
+              "recordsFrom": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When the site's first clinic, feedback or walk record was made (ISO time); null: none yet."
               },
               "previous": {
-                "type": "object"
+                "type": "object",
+                "description": "The period before, with covered: false when the records start after its first day (its figures are then null)."
               }
             }
           },
@@ -34166,18 +34182,18 @@
                     "integer",
                     "null"
                   ],
-                  "description": "This period. null: nothing to measure."
+                  "description": "This period. null: nothing to measure, no records for the period, or (patients seen and left) a department with no booked clinic sessions."
                 },
                 "before": {
                   "type": [
                     "integer",
                     "null"
                   ],
-                  "description": "The period before (the same days while the month is running)."
+                  "description": "The period before (the same days while the month is running). null when the site's records start after its first day: it is never read as 0."
                 },
                 "change": {
                   "type": "string",
-                  "description": "The change in plain words."
+                  "description": "The change in plain words, for example \"Up 3 from 2 patients\", \"No records before 4 November: no fair comparison\" or \"Not counted here: no booked clinic sessions\"."
                 }
               }
             }
@@ -34263,10 +34279,16 @@
                   "type": "string"
                 },
                 "value": {
-                  "type": "integer"
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 },
                 "before": {
-                  "type": "integer"
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 }
               }
             }
@@ -34274,6 +34296,35 @@
           "completeness": {
             "type": "object",
             "description": "What the figures rest on: patients called (with a wait), walks finished, walks left out because their clock was set back, feedback items."
+          },
+          "care": {
+            "type": "object",
+            "required": [
+              "flag",
+              "setting",
+              "basis"
+            ],
+            "description": "Few records: when the longest wait rests on fewer waits than the setting, flag is true and text says \"Few records this month: read with care\". Shown on the sheet and on paper.",
+            "properties": {
+              "flag": {
+                "type": "boolean"
+              },
+              "setting": {
+                "type": "integer"
+              },
+              "waits": {
+                "type": "integer"
+              },
+              "text": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "basis": {
+                "type": "string"
+              }
+            }
           },
           "guide": {
             "type": "object",
