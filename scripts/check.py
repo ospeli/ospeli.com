@@ -287,6 +287,10 @@ for name in AGENT_FILES:
     text = re.sub(r"\s+", " ", f.read_text(encoding="utf-8"))
     if "not a security boundary" not in text:
         errors.append(f"{name}: must say that in the browser demo the agent rules are kept by the app's own code and are not a security boundary (issue #64)")
+    # The screens' door (issue #64, browser half) refuses a page script's change as a person, but a
+    # script can still go round the commands: a file that says the first must say the second.
+    if re.search(r"as a person is refused", text) and "go round the commands" not in text:
+        errors.append(f"{name}: says a page script's change as a person is refused; it must also say a script can still go round the commands (issue #64)")
     for sentence in re.split(r"(?<=[.!?])\s+", text):
         for rx, what in ABSOLUTE:
             if rx.search(sentence) and not ABSOLUTE_OK.search(sentence):

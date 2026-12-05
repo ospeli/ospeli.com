@@ -8,6 +8,8 @@
 //   is recorded and waits for a person. Agents never write to the event log themselves.
 // - Agent access is off by default, for the hospital and for each ward.
 // - Every agent read and proposal is in the audit trail with actor type "agent".
+// - In the browser app a person's change runs only through the app's own screens (claimPeopleDoor,
+//   issue #64). This closes the front door to a page script; it is not a security boundary.
 // - Nothing leaves the device: commands run against the local core only.
 
 import { validate } from './schema.js';
@@ -681,7 +683,7 @@ COMMAND_LIST.push(
     output: { type: 'object', required: ['status', 'proposal'], properties: {
       status: { type: 'string', enum: ['accepted', 'expired'] }, proposal: PROPOSAL, result: { type: 'object' },
       message: { type: 'string', description: 'Why an expired proposal could not run.' } } },
-    async run(core, input, { actor }) {
+    async run(core, input, { actor, door }) {
       const p = await pendingProposal(core, input.id);
       if (!mayDecide(p, actor.role)) throw new CommandError('forbidden', `${roleById(actor.role).name} cannot run ${p.command}.`);
       // A role that may not do this job leaves the proposal waiting for one that may (#127).
@@ -708,7 +710,8 @@ COMMAND_LIST.push(
       let ran = null;
       try {
         // proposedAt: a command's "minutes ago" counts back from when the agent proposed it (#157).
-        ran = await runCommand(core, p.command, args, actor, { proposedAt: p.at });
+        // door: the person accepted on the app's own screens, so the change runs through the same door (#64).
+        ran = await runCommand(core, p.command, args, actor, { proposedAt: p.at, ...(door ? { door } : {}) });
         const proposal = await core.decideProposal(p.id, actor, { status: 'accepted', events: ran.events || [], command: p.command });
         return { status: 'accepted', proposal, result: ran };
       } catch (err) {
@@ -2219,6 +2222,36 @@ function normaliseActor(actor) {
   return type === 'agent' ? { type, role: actor.role, agent: actor.agent, ...via } : { type, role: actor.role, ...via };
 }
 
+// The door for people in the browser app (issue #64, browser half). The page's own screens claim
+// it once at start and keep the key in their module scope; from then on a person's change
+// (any command that is not a read) runs only with that key. A page script that imports these
+// modules and calls runCommand as { type: 'human' } is refused, nothing changes, and the trail
+// records the attempt as a refused call from an unlisted caller, never as a person. The claim
+// sits on the page itself (a property that cannot be changed or removed), so a second copy of
+// this module loaded from another address sees it too. Where nobody claims the door (the site
+// server, which knows who is calling from its keys and console; unit tests) people's calls run
+// as before.
+// Not a security boundary: a script in the page can still go round the commands, by calling a
+// command's own code or by writing to the browser's storage, and a script that runs before the
+// app can change anything. The site server is where who-is-calling is checked.
+const PEOPLE_DOOR = '__ospeliPeopleDoor';
+let doorKey = null;
+export function claimPeopleDoor() {
+  if (doorKey || globalThis[PEOPLE_DOOR] !== undefined) throw new CommandError('forbidden', 'The door for people is already claimed in this page.');
+  const key = Object.freeze({});
+  Object.defineProperty(globalThis, PEOPLE_DOOR, { value: Object.freeze({ holds: (k) => k === key }), writable: false, configurable: false, enumerable: false });
+  doorKey = key;
+  return key;
+}
+// Only plain property reads and ===, so a script that changes the browser's built-in functions
+// before it loads a second copy of this module cannot make the copy skip the check.
+function fromScreens(opts) {
+  const door = globalThis[PEOPLE_DOOR];
+  if (door === undefined) return true;
+  const k = opts ? opts.door : undefined;
+  return k !== undefined && k !== null && (k === doorKey || door.holds(k) === true);
+}
+
 // Every refused agent call leaves an audit entry (issue #27), whatever the reason: unknown
 // command, unknown or wrong role, bad input, agents off, not on the list. Nothing the agent
 // typed is stored: the command name only if it is a real one, the agent's name only if a person
@@ -2244,6 +2277,7 @@ const REFUSAL_WHY = {
   'outside-wards': 'The call named a place outside any ward, and the agent is not allowed on every ward.',
   'site-wide': 'The command gives hospital-wide numbers, and the agent is not allowed on every ward.',
   'queue-full': 'The agent already has the most proposals one agent may have waiting.',
+  'not-from-screens': 'A script in the page, not the app\'s own screens, tried to make a change as a person.',
 };
 export async function auditRefusal(core, name, input, actor, err) {
   const cmd = commandByName(name);
@@ -2314,7 +2348,15 @@ function oneAtATime(core, fn) {
   return run;
 }
 export async function runCommand(core, name, input = {}, actor, opts = {}) {
-  if (actor?.type !== 'agent') return runChecked(core, name, input, actor, opts);
+  if (actor?.type !== 'agent') {
+    try {
+      return await runChecked(core, name, input, actor, opts);
+    } catch (err) {
+      // A person's change from outside the app's screens (#64) is recorded, never as a person.
+      if (err instanceof CommandError && err.refusal && err.reason === 'not-from-screens') await auditRefusal(core, name, input, { role: actor.role }, err);
+      throw err;
+    }
+  }
   const checked = () => runChecked(core, name, input, actor, opts);
   try {
     return await (commandByName(name)?.kind === 'read' ? checked() : oneAtATime(core, checked));
@@ -2342,6 +2384,9 @@ async function runChecked(core, name, input, actor, opts = {}) {
   let who;
   try { who = normaliseActor(actor); } catch (err) { err.refusal = true; err.reason = 'actor'; throw err; }
   if (who.type === 'human') {
+    if (cmd.kind !== 'read' && !fromScreens(opts)) {
+      refuse('forbidden', 'A person\'s change runs only from the app\'s own screens. An agent uses window.ospeli.run, which records it as an agent. Nothing was changed.', { fromScreens: false }, 'not-from-screens');
+    }
     if (!cmd.roles.includes(who.role)) refuse('forbidden', `${roleById(who.role).name} cannot run ${name}.`, { roles: cmd.roles });
     const errs = validate(cmd.input, input ?? {});
     if (errs.length) refuse('invalid-input', errs.join('; '), { errors: errs });
@@ -2349,7 +2394,7 @@ async function runChecked(core, name, input, actor, opts = {}) {
     // forgets to repeat it still cannot save a personal detail (security sweep, 17 Nov).
     if (cmd.check) cmd.check(input);
     if (opts.dryRun) return { status: 'dry-run', command: name, would: cmd.kind === 'read' ? 'run as a read' : 'run now and change data' };
-    return cmd.run(core, input ?? {}, { actor: who, wards: null, ...(opts.proposedAt ? { proposedAt: opts.proposedAt } : {}) });
+    return cmd.run(core, input ?? {}, { actor: who, wards: null, ...(opts.proposedAt ? { proposedAt: opts.proposedAt } : {}), ...(doorKey && opts.door === doorKey ? { door: opts.door } : {}) });
   }
 
   // Agents: off by default, per hospital and per ward; only agents on the site's list, in the
