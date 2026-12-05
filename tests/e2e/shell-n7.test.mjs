@@ -2,8 +2,9 @@
 // Now tells an emergency department the truth, and a page that cannot load says so. Persona: a
 // first-time emergency department receptionist, 360 px, one hand. Synthetic example hospital;
 // made-up walk steps and proposals at a fictional site.
-//   1. Now for the emergency department (#200 item 4): "From your walks" first, the one honest
-//      tile, and the ward numbers under "Whole hospital", not as the department's own.
+//   1. Now for the emergency department (#200 item 4; since #266 the department has its own board):
+//      the four tiles from its board first, the board one tap away on the first screen, nothing
+//      "planned, not built", and the ward numbers under "Whole hospital", not as the department's own.
 //   2. No "AT ASKED" on "Needs you" (#198 point 6).
 //   3. A page whose code cannot be fetched says so, with "Try again" (audit 28 Nov, offline).
 //   4. Large text (1.3x): Stores does not scroll sideways at 360 px (audit 28 Nov).
@@ -27,38 +28,40 @@ const ED_STEPS = [{ wait: 30, work: 60, name: 'Arrived', role: 'Patient' }, { wa
 
 // ---------------------------------------------------------------- 1. Now for the emergency department
 for (const [width, height] of [[360, 740], [390, 844], [1280, 860]]) {
-  test(`${width}x${height}: Emergency, no walk yet: "From your walks" first with "Walk a visit now", the ward-bed tile, and ward numbers under "Whole hospital"`, async () => {
+  test(`${width}x${height}: Emergency: its own four tiles first, the board one tap away on the first screen, nothing planned, and ward numbers under "Whole hospital"`, async () => {
     const { page, context, errors } = await openPage(env, { width, height, touch: width < 900, department: 'emergency', clock: CLOCK });
     await page.waitForSelector('[data-test="now-flow"]');
     await page.waitForSelector('#kpi-h');
     const o = await order(page);
-    assert.equal(o[0], 'walks', `From your walks comes first: ${o}`);
+    assert.equal(o[0], 'strip', `the department's own strip comes first: ${o}`);
     assert.equal(o.at(-1), 'keys', `the numbers that are not the department's own come last: ${o}`);
-    assert.equal(await page.textContent('#walks-h'), 'From your walks');
-    const go1 = page.locator('[data-test="now-walk-start"]');
-    assert.equal(await go1.textContent(), 'Walk a visit now');
-    assert.equal(await go1.getAttribute('href'), '#/process/walk');
-    assert.ok((await go1.boundingBox()).height >= 44, 'a 44 px target');
-    assert.match(await page.textContent('[data-test="now-walks"]'), /No walk yet/);
-    // The one honest tile stays.
-    assert.deepEqual(await page.locator('.flow-tile .flow-name').allTextContents(), ['Waiting for a ward bed']);
+    assert.ok(!o.includes('walks'), 'no walk yet: "From your walks" is not shown, as for every department with its own module');
+    assert.deepEqual(await page.locator('.flow-tile .flow-name').allTextContents(), ['Waiting for triage', 'Triaged, not seen yet', 'Seen, no decision yet', 'Waiting for a ward bed']);
+    // The board is one tap away, on the first screen (Critic on #266: it was below the fold).
+    const board = page.locator('#main a.flow-tile[href="#/ed"]').first();
+    const box = await board.boundingBox();
+    assert.ok(box && box.y + box.height <= height, `a link to the board on the first screen (bottom at ${box && box.y + box.height})`);
+    assert.ok(box.height >= 44, 'a 44 px target');
+    assert.doesNotMatch(await page.textContent('#main'), /planned, not built/i);
     // The ward numbers say whose they are, and the words "Key numbers" are not used for them.
     assert.equal(await page.textContent('#kpi-h'), 'Whole hospital');
     assert.match(await page.textContent('[data-test="kpi-whose"]'), /not the emergency department's own/);
     assert.doesNotMatch(await page.textContent('#main'), /Key numbers/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
-    if (width < 900) { await go1.tap(); await route(page, '#/process/walk'); }
+    if (width < 900) { await board.tap(); await page.waitForFunction(() => document.documentElement.dataset.route?.startsWith('#/ed') && document.querySelector('main .ed')); }
     assert.deepEqual(errors, []);
     await context.close();
   });
 }
 
-test('360x740: Emergency after one walk: the walk line is first, with See map, and no "Walk a visit now"', async () => {
+test('360x740: Emergency after one walk: the walk line is shown after the department\'s own strip (#266), with See map, and no "Walk a visit now"', async () => {
   const { page, context, errors } = await openPage(env, { width: 360, height: 740, touch: true, department: 'emergency', clock: CLOCK });
   await walkIt(page, ED_STEPS, { title: 'Walk-in visit', department: 'emergency' });
   await go(page, '#/journey'); await go(page, '#/home');
   await page.waitForSelector('[data-test="now-walk-line"]');
-  assert.equal((await order(page))[0], 'walks');
+  const o = await order(page);
+  assert.equal(o[0], 'strip', `${o}`);
+  assert.ok(o.indexOf('walks') > 0, `the walk line is on Now: ${o}`);
   assert.match(await page.textContent('[data-test="now-walk-line"]'), /^Walk-in visit: longest wait 10 min before Triage$/);
   assert.equal(await page.locator('[data-test="now-walk-map"]').count(), 1);
   assert.equal(await page.locator('[data-test="now-walk-start"]').count(), 0);

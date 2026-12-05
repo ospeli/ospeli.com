@@ -22049,9 +22049,10 @@
               "outpatient-referral",
               "maternity-stay",
               "critical-care-stay",
-              "community-programme"
+              "community-programme",
+              "ed-attendance"
             ],
-            "description": "Only this kind of episode: outpatient-referral, maternity-stay, critical-care-stay, community-programme."
+            "description": "Only this kind of episode: outpatient-referral, maternity-stay, critical-care-stay, community-programme, ed-attendance."
           },
           "service": {
             "type": "string",
@@ -22069,9 +22070,10 @@
               "wound-care",
               "long-term-review",
               "new-baby",
-              "home-equipment"
+              "home-equipment",
+              "emergency"
             ],
-            "description": "Only this service: general-medicine, diabetes, eye, antenatal, maternity-care, ed, theatres, ward, other-hospital, after-hospital, wound-care, long-term-review, new-baby, home-equipment."
+            "description": "Only this service: general-medicine, diabetes, eye, antenatal, maternity-care, ed, theatres, ward, other-hospital, after-hospital, wound-care, long-term-review, new-baby, home-equipment, emergency."
           },
           "state": {
             "type": "string",
@@ -22646,6 +22648,7 @@
       "kind": "write",
       "roles": [
         "bed-manager",
+        "ae-nic",
         "booking-clerk",
         "outpatient-manager",
         "midwife-in-charge",
@@ -22671,9 +22674,10 @@
               "outpatient-referral",
               "maternity-stay",
               "critical-care-stay",
-              "community-programme"
+              "community-programme",
+              "ed-attendance"
             ],
-            "description": "The kind of episode: outpatient-referral (Outpatient referral), maternity-stay (Maternity stay), critical-care-stay (Critical care referral), community-programme (Community programme). ospeli_codes_kinds lists each with its services, stages and roles."
+            "description": "The kind of episode: outpatient-referral (Outpatient referral), maternity-stay (Maternity stay), critical-care-stay (Critical care referral), community-programme (Community programme), ed-attendance (Emergency attendance). ospeli_codes_kinds lists each with its services, stages and roles."
           },
           "service": {
             "type": "string",
@@ -22691,9 +22695,10 @@
               "wound-care",
               "long-term-review",
               "new-baby",
-              "home-equipment"
+              "home-equipment",
+              "emergency"
             ],
-            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating theatres), ward (A ward), other-hospital (Another hospital), after-hospital (After a hospital stay), wound-care (Wound care visits), long-term-review (Long-term condition review), new-baby (New baby visits), home-equipment (Home equipment check). Each kind of episode has its own list (ospeli_codes_kinds)."
+            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating theatres), ward (A ward), other-hospital (Another hospital), after-hospital (After a hospital stay), wound-care (Wound care visits), long-term-review (Long-term condition review), new-baby (New baby visits), home-equipment (Home equipment check), emergency (Emergency department). Each kind of episode has its own list (ospeli_codes_kinds)."
           },
           "source": {
             "type": "string",
@@ -22793,6 +22798,7 @@
       "roles": [
         "midwife-in-charge",
         "bed-manager",
+        "ae-nic",
         "booking-clerk",
         "outpatient-manager",
         "cc-nic",
@@ -22826,9 +22832,17 @@
               "birthing-room",
               "postnatal",
               "ready-home",
-              "cc.referred"
+              "cc.referred",
+              "ed.arrived",
+              "ed.triaged",
+              "ed.seen",
+              "ed.decision-admit",
+              "ed.decision-home",
+              "ed.bed-asked",
+              "ed.departed",
+              "ed.left-before-seen"
             ],
-            "description": "The stage reached: referral.accepted, assessment, assessment.back, birthing-room, postnatal, ready-home, cc.referred. Each kind has its own stages and order (ospeli_codes_kinds); ospeli_codes_get lists the stages that may come next for one code."
+            "description": "The stage reached: referral.accepted, assessment, assessment.back, birthing-room, postnatal, ready-home, cc.referred, ed.arrived, ed.triaged, ed.seen, ed.decision-admit, ed.decision-home, ed.bed-asked, ed.departed, ed.left-before-seen. Each kind has its own stages and order (ospeli_codes_kinds); ospeli_codes_get lists the stages that may come next for one code."
           },
           "placeId": {
             "type": "string",
@@ -23035,6 +23049,7 @@
       "kind": "write",
       "roles": [
         "bed-manager",
+        "ae-nic",
         "booking-clerk",
         "outpatient-manager",
         "midwife-in-charge",
@@ -36441,6 +36456,890 @@
               "type": "integer"
             },
             "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "on": false
+        }
+      }
+    },
+    {
+      "name": "ospeli_ed_board",
+      "summary": "The emergency department now: each patient code in the department, longest in the department first, with its stage, minutes since arrival, how the patient came, the area, what the patient is waiting for and the stages that may come next; counts at the top (in the department, waiting for triage, waiting to be seen, waiting for a bed, ambulances waiting to hand over); ambulance handovers of the last day; the escalation level. Never sorted by clinical need: no triage category is held. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "type": "string",
+            "enum": [
+              "resus",
+              "majors",
+              "minors",
+              "waiting",
+              "corridor"
+            ],
+            "description": "Only patients in this area: resus (Resuscitation), majors (Majors), minors (Minors), waiting (Waiting room), corridor (Corridor). An area is a place, never a priority."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "At most this many patients. Default 200, 500 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "counts",
+          "patients",
+          "total",
+          "truncated",
+          "escalation"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "counts": {
+            "type": "object"
+          },
+          "patients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "label",
+                "stage",
+                "minutesIn"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What to call the patient on screen, for example \"Patient P12\". Never a name."
+                },
+                "stage": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "stageWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What the stage means the patient waits for next, for example \"Waiting to be seen\"."
+                },
+                "arrivedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 40
+                },
+                "minutesIn": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Whole minutes since arrival."
+                },
+                "mode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "modeWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "handedOver": {
+                  "type": "boolean"
+                },
+                "handoverAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "doorMinutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Ambulance arrivals only: minutes from arrival to handover, or to now while still waiting."
+                },
+                "area": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "areaWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "waitingFor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "waitingWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "admitAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hoursSinceDecision": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "bedAsked": {
+                  "type": "boolean"
+                },
+                "nextStages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The stages that may be marked next (ospeli_codes_stage)."
+                }
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          },
+          "recentHandovers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "label",
+                "stage",
+                "minutesIn"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "What to call the patient on screen, for example \"Patient P12\". Never a name."
+                },
+                "stage": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "stageWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What the stage means the patient waits for next, for example \"Waiting to be seen\"."
+                },
+                "arrivedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 40
+                },
+                "minutesIn": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Whole minutes since arrival."
+                },
+                "mode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "modeWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "handedOver": {
+                  "type": "boolean"
+                },
+                "handoverAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "doorMinutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Ambulance arrivals only: minutes from arrival to handover, or to now while still waiting."
+                },
+                "area": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "areaWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "waitingFor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "waitingWord": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "admitAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hoursSinceDecision": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "bedAsked": {
+                  "type": "boolean"
+                },
+                "nextStages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The stages that may be marked next (ospeli_codes_stage)."
+                }
+              }
+            }
+          },
+          "escalation": {
+            "type": "object"
+          },
+          "handoverMinutes": {
+            "type": "integer",
+            "description": "Example setting, not a standard."
+          },
+          "picks": {
+            "type": "object"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {}
+      }
+    },
+    {
+      "name": "ospeli_ed_overview",
+      "summary": "The department in numbers for the operations manager and the charge nurse: the five measures with their definitions and sources (time in department within the local limit, ED time to triage, decision to admit to departure, ambulance handover time, left before being seen), the escalation level with the triggers met now and the last changes with the role that decided, and the guide's suggestions with their basis (empty while the guide is off). Measures the department's flow, never a person. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "The period for the measures: the last this many days. Default 7."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "short",
+              "detailed"
+            ],
+            "description": "short: measure values only. detailed (default): with each measure's definition, what it counts, leaves out, its source and target."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "period",
+          "counts",
+          "kpis",
+          "escalation",
+          "guide"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "period": {
+            "type": "object"
+          },
+          "counts": {
+            "type": "object"
+          },
+          "kpis": {
+            "type": "array"
+          },
+          "escalation": {
+            "type": "object"
+          },
+          "guide": {
+            "type": "object",
+            "required": [
+              "on",
+              "rules",
+              "suggestions"
+            ],
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "rules": {
+                "type": "array"
+              },
+              "suggestions": {
+                "type": "array"
+              }
+            }
+          },
+          "comingLater": {
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "format": "short"
+        }
+      }
+    },
+    {
+      "name": "ospeli_ed_arrival_mode",
+      "summary": "Record how a patient came: walked in, ambulance or other. An ambulance arrival starts the handover clock from the arrival time and shows on \"Ambulance handover\" until it is handed over. People only: it sets what a time measure counts.",
+      "kind": "write",
+      "roles": [
+        "ae-nic"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "mode"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "An emergency department patient code, for example pc-00012: from ospeli_ed_board. Never a name or record number."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "walk-in",
+              "ambulance",
+              "other"
+            ],
+            "description": "Pick one: walk-in, ambulance, other."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          },
+          "code": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "code": "pc-00001",
+          "mode": "ambulance"
+        },
+        "needs": "A patient code in the department now: ospeli_ed_board lists them, and ospeli_codes_open (kind ed-attendance) makes one. pc-00001 is an example id."
+      }
+    },
+    {
+      "name": "ospeli_ed_handover_done",
+      "summary": "Mark an ambulance arrival as handed over: the crew is free to leave. Stamps the time now. Only for a patient who came by ambulance and has not been handed over; the same tap twice answers done and writes nothing. People only: an agent never stamps a time.",
+      "kind": "write",
+      "roles": [
+        "ae-nic"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "An emergency department patient code, for example pc-00012: from ospeli_ed_board. Never a name or record number."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          },
+          "code": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "code": "pc-00001"
+        },
+        "needs": "A patient code in the department now: ospeli_ed_board lists them, and ospeli_codes_open (kind ed-attendance) makes one. pc-00001 is an example id. It must have come by ambulance (ospeli_ed_arrival_mode) and not be handed over yet."
+      }
+    },
+    {
+      "name": "ospeli_ed_set_waiting",
+      "summary": "Set where a patient is (the area) and what the patient is waiting for, from pick lists; null clears either. A place and a reason, never a priority. An agent's change waits as a proposal for a person.",
+      "kind": "write",
+      "roles": [
+        "ae-nic"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "An emergency department patient code, for example pc-00012: from ospeli_ed_board. Never a name or record number."
+          },
+          "area": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "resus",
+              "majors",
+              "minors",
+              "waiting",
+              "corridor",
+              null
+            ],
+            "description": "The area: resus, majors, minors, waiting, corridor; null clears it."
+          },
+          "waitingFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "doctor",
+              "test-result",
+              "specialist",
+              "bed",
+              "transport",
+              "other",
+              null
+            ],
+            "description": "What the patient is waiting for: doctor, test-result, specialist, bed, transport, other; null clears it."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          },
+          "code": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "code": "pc-00001",
+          "waitingFor": "doctor"
+        },
+        "needs": "A patient code in the department now: ospeli_ed_board lists them, and ospeli_codes_open (kind ed-attendance) makes one. pc-00001 is an example id."
+      }
+    },
+    {
+      "name": "ospeli_ed_escalation_set",
+      "summary": "Set the department's escalation level (four example levels, named locally: Level 1: normal; Level 2: busy; Level 3: under pressure; Level 4: full capacity). Always a person's decision: the guide may suggest a level, an agent's change waits as a proposal, and the role that decided is recorded. Send expectedLevel, the level you last saw.",
+      "kind": "write",
+      "roles": [
+        "ae-nic",
+        "ops-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "level"
+        ],
+        "properties": {
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "The new level, 1 to 4."
+          },
+          "expectedLevel": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "The level the caller last saw. If it changed since, the command is refused (conflict)."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          },
+          "code": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "level": 2
+        }
+      }
+    },
+    {
+      "name": "ospeli_ed_guide_set",
+      "summary": "Switch the emergency department guide on or off. The guide is three fixed rules (long waits after a decision to admit, crowding triggers met, an ambulance waiting past the handover limit) that suggest; a person decides. With it off everything else works the same. People only.",
+      "kind": "write",
+      "roles": [
+        "ops-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "true: show the guide's suggestions. false: none."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          },
+          "code": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
           }
         }
       },

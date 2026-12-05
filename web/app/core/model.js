@@ -21,7 +21,7 @@ export const ROLES = [
   { id: 'ward-nurse', name: 'Ward nurse', home: 'beds' },
   { id: 'bed-manager', name: 'Patient flow coordinator', home: 'beds' },
   { id: 'estates-tech', name: 'Facilities technician', home: 'engineering' },
-  { id: 'ae-nic', name: 'Emergency department charge nurse', home: 'ae' },
+  { id: 'ae-nic', name: 'Emergency department charge nurse', home: 'ed' },
   { id: 'ops-manager', name: 'Operations manager', home: 'dashboard' },
   { id: 'coo', name: 'COO', home: 'dashboard' },
   // Roles added with a module (module crew). New roles go at the end: the order is kept in stored data.

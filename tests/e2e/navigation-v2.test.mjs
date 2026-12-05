@@ -124,12 +124,16 @@ test('Journey: the spine, the two boxes, the department\'s module marked in word
   for (const t of await page.locator('.j-chip[data-planned]').allTextContents()) assert.match(t, /Planned$/);
   // Search narrows the page to what matches, and says so when nothing does.
   await page.fill('[data-test="journey-search"]', 'bed');
-  assert.deepEqual(await page.locator('.j-spine .j-chip:visible').evaluateAll((els) => els.map((e) => e.dataset.module)), ['beds', 'maternity', 'critical-care']); // maternity's and critical care's beds match "bed" too (swarm 4 Dec)
+  assert.deepEqual(await page.locator('.j-spine .j-chip:visible').evaluateAll((els) => els.map((e) => e.dataset.module)), ['ed', 'beds', 'maternity', 'critical-care']); // maternity's and critical care's beds match "bed" too (swarm 4 Dec); the emergency department board's waits for a bed (#266)
+  // The emergency department board is on the spine under "Arrive and book" (#266); the old planned page is gone from Journey.
+  await page.fill('[data-test="journey-search"]', 'emergency');
+  assert.deepEqual(await page.locator('.j-chip:visible').evaluateAll((els) => els.map((e) => `${e.closest('.j-stage')?.querySelector('h2')?.textContent || ''} ${e.getAttribute('href')}`)), ['Arrive and book #/ed']);
+  assert.equal(await page.locator('.j-chip[data-module="ae"]').count(), 0);
   await page.fill('[data-test="journey-search"]', 'zzzz');
   assert.equal(await page.locator('.j-chip:visible').count(), 0);
   assert.equal(await page.locator('[data-test="journey-none"]').isVisible(), true);
   await page.fill('[data-test="journey-search"]', '');
-  assert.equal(await page.locator('.j-spine .j-chip:visible').count(), JOURNEY.flatMap((s) => s.modules).length); // every spine module (6 before maternity, swarm 4 Dec)
+  assert.equal(await page.locator('.j-spine .j-chip:visible').count(), JOURNEY.flatMap((s) => s.modules).length); // every spine module (6 before maternity, swarm 4 Dec; 9 with the emergency department board, #266)
   // Search in the top bar opens the Journey page with the box ready to type in.
   await page.evaluate(() => { location.hash = '#/home'; });
   await page.waitForFunction(() => document.documentElement.dataset.route === '#/home');

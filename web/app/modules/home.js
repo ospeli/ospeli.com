@@ -30,7 +30,7 @@ export function keyNumbersFor(dept) {
   return { own: false, heading: departmentShort(of),
     words: `Numbers for the ${departmentShort(of).toLowerCase()} (beds and work orders), not the ${dept.name.toLowerCase()}'s own.` };
 }
-// Until a department's own module is built (Emergency: planned), Now has nothing of its own to
+// Until a department's own module is built (none today: Emergency has its board since 4 Dec), Now has nothing of its own to
 // count but the walks, so "From your walks" comes first (crew night 7 item 1, #200 item 4).
 export const walksFirst = (dept) => !!dept?.module && !moduleById(dept.module)?.load;
 // The words over a card on "Needs you": the stage's tile words where it has them ("In the lab"),
@@ -38,7 +38,6 @@ export const walksFirst = (dept) => !!dept?.module && !moduleById(dept.module)?.
 export const stageWhere = (s) => (!s ? 'Elsewhere' : s.tile || `At ${s.name}`);
 const inPlace = (place, id) => place === '*' || (place === 'ward-*' ? /^ward-/.test(id || '') : !!place && id === place);
 const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
-const maxOf = (list, f) => list.reduce((m, x) => (f(x) > (m ? f(m) : -1) ? x : m), null);
 const minutesSince = (iso, nowIso) => Math.max(0, Math.round((Date.parse(nowIso) - Date.parse(iso)) / 60000));
 
 // What the flow strip counts. The tile dictionary (unit, time window, source states) is at the top
@@ -111,23 +110,31 @@ export async function flowCounts(run, dept) {
       put('seen', sum(today, (x) => x.counts?.withClinician), 'with the clinician');
       await clinicWaits(['wait', 'seen'], today);
     }
-  } else if (dept.id === 'emergency' || dept.id === 'wards') {
-    const [beds, board] = await Promise.all([read('ospeli_beds_board', { format: 'short' }), dept.id === 'wards' ? read('ospeli_transfers_board', { limit: 500 }) : null]);
+  } else if (dept.id === 'emergency') {
+    // The department's own board: each patient code in the department now, by stage.
+    const ed = await read('ospeli_ed_board', { limit: 500 });
+    if (ed) {
+      const at = (...stages) => ed.patients.filter((p) => stages.includes(p.stage));
+      const triage = at('ed.arrived'); const seen = at('ed.triaged'); const treat = at('ed.seen'); const bed = at('ed.decision-admit', 'ed.bed-asked');
+      put('arrive', triage.length, 'arrived, waiting for triage', '');
+      put('assess', seen.length, 'triaged, waiting to be seen', '');
+      put('treat', treat.length, 'seen, no decision yet', '');
+      put('leave', bed.length, 'decided to admit, waiting for a ward bed', '');
+      timed(['arrive', 'assess'], triage, (p) => p.minutesIn, 'for triage since arrival', 'patient', 'waiting for triage with no arrival time');
+      timed(['assess', 'treat'], seen, (p) => p.minutesIn, 'to be seen since arrival', 'patient', 'waiting to be seen with no arrival time');
+      timed(['treat', 'leave'], bed, (p) => (p.admitAt ? minutesSince(p.admitAt, ed.asOf) : null), 'for a ward bed since the decision to admit', 'patient', 'waiting for a ward bed with no decision time');
+      if (ed.truncated) untimed.push({ n: ed.total - ed.patients.length, unit: 'patient', words: 'not read (the list was cut short)' });
+    }
+  } else if (dept.id === 'wards') {
+    const [beds, board] = await Promise.all([read('ospeli_beds_board', { format: 'short' }), read('ospeli_transfers_board', { limit: 500 })]);
     if (beds) {
       // From the decision to admit, the start the bed board shows as "waiting".
       const bedMin = (x) => (x.decisionAt ? minutesSince(x.decisionAt, beds.asOf) : null);
-      if (dept.id === 'emergency') {
-        put('leave', beds.waiting.length, 'waiting for a ward bed', '');
-        timed(['treat', 'leave'], beds.waiting, bedMin, 'for a ward bed', 'patient', 'waiting for a ward bed');
-        const top = maxOf(waits, (w) => w.minutes);
-        if (top) c.leave.longest = top.minutes;
-      } else {
-        const b = wardBedCounts(beds.wards);
-        put('arrive', beds.waiting.length, 'waiting for a bed');
-        put('stay', b.stay, 'occupied, no discharge date');
-        put('ready', b.expected, 'occupied, with a discharge date');
-        timed(['arrive', 'stay'], beds.waiting, bedMin, 'for a bed', 'patient', 'waiting for a bed');
-      }
+      const b = wardBedCounts(beds.wards);
+      put('arrive', beds.waiting.length, 'waiting for a bed');
+      put('stay', b.stay, 'occupied, no discharge date');
+      put('ready', b.expected, 'occupied, with a discharge date');
+      timed(['arrive', 'stay'], beds.waiting, bedMin, 'for a bed', 'patient', 'waiting for a bed');
     }
     if (board) {
       const out = board.waiting.filter((j) => inPlace(dept.place, j.pickup?.id));
@@ -251,6 +258,8 @@ export function flowHeadline(dept, flow) {
     ...flow.untimed.map((u) => `${plural(u.n, u.unit)} ${u.words}`),
   ].filter(Boolean);
   if (notTimed.length) left.push(`Not timed: ${notTimed.join(', ')}.`);
+  const apart = dept.every ? DEPARTMENTS.filter((d) => d !== dept && d.wholeApart).map((d) => d.wholeApart) : [];
+  if (apart.length) left.push(`Not on this strip: ${andList(apart)}.`);
   const w = flow.wait;
   const requests = flow.waits.some((x) => x.unit === 'request');
   // Requests are never ranked with people's waits (night 5 item 2): their age stays on their tile ("oldest …").

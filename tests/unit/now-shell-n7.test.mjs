@@ -28,8 +28,9 @@ test('item 1: the same rule for every department: Key numbers shown elsewhere na
   }
 });
 
-test('item 1: "From your walks" comes first where the department\'s own module is planned, not built (Emergency only today)', () => {
-  assert.deepEqual(DEPARTMENTS.filter(walksFirst).map((d) => d.id), ['emergency']);
+test('item 1: "From your walks" comes first where the department\'s own module is planned, not built (none since the emergency department board, #266)', () => {
+  assert.deepEqual(DEPARTMENTS.filter(walksFirst).map((d) => d.id), []);
+  assert.equal(walksFirst({ module: 'dashboard' }), true, 'a department whose module is planned still gets its walks first');
 });
 
 test('item 2: a heading on "Needs you" uses the stage\'s tile words, never a stage name such as "Asked" or "Received"', () => {
