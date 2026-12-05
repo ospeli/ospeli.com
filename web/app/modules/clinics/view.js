@@ -13,6 +13,7 @@ import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES } from './commands.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
+import { visitWordsBlock } from '../../core/visit-words.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -300,9 +301,13 @@ function queueScreen(ctx) {
     }
     if (c.date !== data.date) return drawLook(c);
     const n = c.counts;
+    // Clinics at more than one place today (the Example Polyclinic's two sites): each chip names its
+    // place, so two "General medicine 08:30" read apart (Critic review of #271, problem 1).
+    const manyPlaces = new Set(data.clinics.map((x) => x.placeId).filter(Boolean)).size > 1;
+    const placeOf = (x) => (manyPlaces && x.name?.includes(', ') ? `, ${x.name.slice(x.name.indexOf(', ') + 2)}` : '');
     const pick = data.clinics.length > 1 ? h('div', { class: 'cl-pick', role: 'group', 'aria-label': 'Which clinic' }, data.clinics.map((x) => h('button', {
       class: 'chip-btn', type: 'button', 'aria-pressed': String(x.sessionId === data.sessionId), 'data-session': x.sessionId,
-      onclick: () => { ui.sessionId = x.sessionId; ui.active.clear(); ui.stay.clear(); load(); } }, `${x.serviceWord.replace(/ clinic$/, '')} ${x.start}`))) : null;
+      onclick: () => { ui.sessionId = x.sessionId; ui.active.clear(); ui.stay.clear(); load(); } }, `${x.serviceWord.replace(/ clinic$/, '')} ${x.start}${placeOf(x)}`))) : null;
     // A row done before this visit folds away; a row this person saw open keeps its place, so a
     // second tap never lands on the row that moved up under it.
     // The desk works the patients still to come; the nurse works everyone here or to come. A row
@@ -661,6 +666,7 @@ function summaryScreen(ctx) {
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       guideCard(ctx, data.guide, act),
       kpiSection(data),
+      visitWordsBlock(h, { card: true }),
       laterBox(data.planned),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
   }

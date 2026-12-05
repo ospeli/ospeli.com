@@ -111,7 +111,7 @@ export function usedSlots(d, { since, until, service = null }) {
 // 3. Referral to first appointment: days from referral accepted to the first finished visit,
 //    median, by service; with the referrals still waiting beside it. Helper stageToFirstAttended.
 export const referralToFirst = (codesD, index, { since, until, minGroup = MIN_GROUP }) => stageToFirstAttended(codesD, index, { stage: ACCEPTED, since, until, kind: CODE_KIND, minGroup });
-// 4. Waiting time in clinic: arrived to called, median minutes. Helper waitInClinic.
+// 4. Wait to be seen (core/visit-words.js): arrived to called, median minutes. Helper waitInClinic.
 export const clinicWait = (d, { since, until, service = null }) => waitInClinic(clinicView(d, service), { since, until, sessionType: SESSION_TYPE });
 //    Beside it (#185): called against the later of arrival and the booked time. Helper waitPastBooked.
 export const clinicWaitPastBooked = (d, { since, until, service = null }) => waitPastBooked(clinicView(d, service), { since, until, sessionType: SESSION_TYPE });
@@ -230,7 +230,7 @@ export function moveTargets(sessions, { service, exceptSessionId, bookings, nowM
 }
 // The neutral list from the derived record (pack) …
 export const sessionsFromDerived = (d) => [...clinicView(d).sessions.values()].map((s) => ({
-  id: s.id, service: s.service, state: s.state, released: s.released, startMs: s.startMs, start: s.start, date: s.date,
+  id: s.id, service: s.service, placeId: s.placeId || null, state: s.state, released: s.released, startMs: s.startMs, start: s.start, date: s.date,
   slots: slotTimes(s).map((time) => ({ time, taken: Boolean(placeTaken(d, s, { slotTime: time })) })) }));
 // … and from what ospeli_slots_sessions answers (screens).
 export const sessionsFromRead = (list) => (list || []).filter((s) => s.sessionType === SESSION_TYPE && s.timed !== false).map((s) => ({
@@ -289,7 +289,8 @@ export function ruleMissedHigh(d, { now, serviceWords = {} }) {
 }
 
 // Rule 2. Prefilled bookings for a person to tap; the guide never books.
-export function ruleEmptySoon(d, codesD, index, { now, serviceWords = {}, offsetMinutes = 0 }) {
+// placeWords: { placeId: name }, given only when clinics run at more than one place; the card then names it.
+export function ruleEmptySoon(d, codesD, index, { now, serviceWords = {}, offsetMinutes = 0, placeWords = {} }) {
   const out = [];
   const offered = new Set();
   const nowMs = Date.parse(now);
@@ -312,7 +313,7 @@ export function ruleEmptySoon(d, codesD, index, { now, serviceWords = {}, offset
         input: { sessionId: s.id, slotTime: free[i].slotTime, code: w.code, slotType: 'new', bookedFrom: w.rebookOf ? 'rebook' : 'referral', ...(w.rebookOf ? { rebookOf: w.rebookOf } : {}) } });
     }
     out.push({ rule: 'empty-soon', id: `empty-soon:${s.id}`, service: s.service, sessionId: s.id,
-      text: `${free.length} empty slot${free.length === 1 ? '' : 's'} in the ${word} on ${shortDate(date)}: offer ${n === 1 ? 'it' : 'them'} to the longest-waiting referrals.`,
+      text: `${free.length} empty slot${free.length === 1 ? '' : 's'} in the ${word}${placeWords[s.placeId] ? ` at ${placeWords[s.placeId]}` : ''} on ${shortDate(date)}: offer ${n === 1 ? 'it' : 'them'} to the longest-waiting referrals.`,
       why: `${list.length} referral${list.length === 1 ? ' is' : 's are'} waiting for a first ${word} appointment (the longest: ${waitedWords(list[0].waitingDays)}). Offered in the waiting list's own order, by wait only, in sessions of the same service.`,
       basis: GUIDE_RULES[1].basis, action: actions[0], actions });
   }
