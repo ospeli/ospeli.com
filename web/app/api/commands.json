@@ -36819,6 +36819,440 @@
       }
     },
     {
+      "name": "ospeli_maternity_transfer_out",
+      "summary": "Record that a baby left the neonatal care spaces for another unit now: where to (a generic pick, never a hospital's name) and why (a pick: No neonatal care space free; Not enough staff to open a care space; Care not offered here (the clinical team's decision); Going back nearer home; Another reason). No name, age or clinical detail. People only: a person who was there records it. The same picks again within 2 minutes is refused with detail { confirm: \"again\" } (a double tap, or twins): send again: true if it is another baby. A slip can be taken back within 10 minutes with ospeli_maternity_transfer_undo. Ospeli records the transfer; whether a baby is moved is the clinical team's decision.",
+      "kind": "write",
+      "roles": [
+        "neonatal-nic",
+        "midwife-in-charge",
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "to"
+        ],
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The maternity unit's ward id, for example ward-c1. Leave out for the first maternity unit of the site. ospeli_maternity_board lists the units."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no-care-space",
+              "staffing",
+              "care-not-here",
+              "nearer-home",
+              "other"
+            ],
+            "description": "Why: no-care-space (No neonatal care space free), staffing (Not enough staff to open a care space), care-not-here (Care not offered here (the clinical team's decision)), nearer-home (Going back nearer home), other (Another reason)."
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "network",
+              "specialist",
+              "other-unit"
+            ],
+            "description": "Where to: network (Another hospital in the network), specialist (A specialist centre), other-unit (Another unit on this site)."
+          },
+          "again": {
+            "type": "boolean",
+            "description": "true: this is another baby, though one left the same way in the last 2 minutes."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "unitId": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "reason": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "reason": "no-care-space",
+          "to": "network"
+        }
+      }
+    },
+    {
+      "name": "ospeli_maternity_transfer_undo",
+      "summary": "Take back a transfer out tapped by mistake, within 10 minutes: it is left out of the log and the measure. Nothing is erased: the step and the undo both stay in the record. People only.",
+      "kind": "write",
+      "roles": [
+        "neonatal-nic",
+        "midwife-in-charge",
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seq"
+        ],
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The maternity unit's ward id, for example ward-c1. Leave out for the first maternity unit of the site. ospeli_maternity_board lists the units."
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The transfer out to take back: undoSeq on ospeli_maternity_transfers, or the seq ospeli_maternity_transfer_out returned."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "unitId": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "seq": 1
+        },
+        "needs": "A transfer out recorded in the last 10 minutes. ospeli_maternity_transfer_out returns its seq."
+      }
+    },
+    {
+      "name": "ospeli_maternity_transfers",
+      "summary": "The transfers out of the neonatal care spaces: each in the period, newest first, with when, where to and why (picks only, no name, age or clinical detail), the role that recorded it, and the \"Transfers out for capacity\" measure with its definition and the count for each reason. Slips taken back are left out and counted. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The maternity unit's ward id, for example ward-c1. Leave out for the first maternity unit of the site. ospeli_maternity_board lists the units."
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "The period: the last this many days. Default 30."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "At most this many transfers out. Default 50, 200 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "unit",
+          "transfers",
+          "kpi",
+          "total",
+          "truncated"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "unit": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "period": {
+            "type": "object"
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "seq",
+                "at",
+                "reason",
+                "to",
+                "forCapacity",
+                "undoSeq"
+              ],
+              "properties": {
+                "seq": {
+                  "type": "integer"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 40
+                },
+                "clock": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "reasonWord": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "toWord": {
+                  "type": "string"
+                },
+                "recordedByName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "forCapacity": {
+                  "type": "boolean"
+                },
+                "undoSeq": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The seq to send to ospeli_maternity_transfer_undo while it may still be taken back (10 minutes), else null."
+                }
+              }
+            }
+          },
+          "kpi": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "unit",
+                  "value"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "null when nothing was counted in the period."
+                  },
+                  "n": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "waiting": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "notMarked": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "numerator": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "denominator": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "uncountedHours": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "definition": {
+                    "type": "string"
+                  },
+                  "counts": {
+                    "type": "string"
+                  },
+                  "outOf": {
+                    "type": "string"
+                  },
+                  "leavesOut": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "targetText": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "picks": {
+            "type": "object"
+          },
+          "note": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "days": 30
+        }
+      }
+    },
+    {
       "name": "ospeli_critcare_board",
       "summary": "The critical care unit now, for the charge nurse's phone and the bed meeting: each bed (open or closed, staffed or not, occupied by which patient code, ready to step down), the counts, referrals waiting for a bed with their wait, patients ready to step down waiting for a ward bed with hours waiting, and the guide's suggestions. Read-only.",
       "kind": "read",
