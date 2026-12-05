@@ -74,6 +74,7 @@ function runner(ctx, reload) {
 const proposalWords = (p) => {
   const i = p.input || {};
   if (p.command === 'ospeli_community_missed_next_step') return `Next step for missed visit ${i.appointmentId}: ${i.step}`;
+  if (p.command === 'ospeli_community_missed_next_step_undo') return `Undo the next step for missed visit ${i.appointmentId}: ${i.step}`;
   if (p.command === 'ospeli_slots_step') return `Visit ${i.appointmentId}: ${i.step}${i.reason ? ` (${i.reason})` : ''}`;
   if (p.command === 'ospeli_slots_cancel') return `Visit ${i.appointmentId} not visited: ${i.reason}`;
   return null;
@@ -83,7 +84,7 @@ const proposals = (ctx) => proposalsCard(ctx, { describe: proposalWords, match: 
 // ---------------------------------------------------------------- Today's round (phone first)
 function roundScreen(ctx) {
   const box = h('div', { class: 'cm-round' });
-  const ui = { round: remembered(), lock: new Map(), notFor: null, notPick: null };
+  const ui = { round: remembered(), lock: new Map(), notFor: null, notPick: null, follow: false };
   const mayStep = can(ctx.role, 'ospeli_slots_step');
   const mayUndo = can(ctx.role, 'ospeli_slots_step_correct');
   let data = null;
@@ -101,7 +102,7 @@ function roundScreen(ctx) {
     const isLocked = locked(s);
     return h('button', { class: `btn cm-step cm-${kind}${current ? ' cm-main' : ' btn-ghost'}`, type: 'button', 'data-cmd': steps[0].command, 'data-step': kind, 'data-test': kind,
       disabled: isLocked || offline(),
-      onclick: (e) => { e.currentTarget.disabled = true; lock(s); act(steps, toast); } }, isLocked ? 'Saved' : word);
+      onclick: (e) => { e.currentTarget.disabled = true; ui.follow = true; lock(s); act(steps, toast); } }, isLocked ? 'Saved' : word);
   }
   function notVisitedBox(s) {
     if (!s.actions.notVisited.length) return null;
@@ -112,7 +113,7 @@ function roundScreen(ctx) {
       h('div', { class: 'cm-choices' }, s.actions.notVisited.map((n) => h('button', { class: `btn btn-small btn-ghost${chosen?.id === n.id ? ' is-on' : ''}`, type: 'button',
         'aria-pressed': String(chosen?.id === n.id), 'data-pick': n.id, onclick: () => { ui.notFor = s.appointmentId; ui.notPick = n.id; draw(); } }, n.word))),
       h('button', { class: 'btn cm-confirm', type: 'button', 'data-cmd': chosen?.command || 'ospeli_slots_step', 'data-test': 'not-visited-confirm', disabled: !chosen || offline() || locked(s),
-        onclick: (e) => { e.currentTarget.disabled = true; ui.notFor = null; ui.notPick = null; lock(s); act([chosen], `${s.label}: not visited, ${chosen.word.toLowerCase()}`); } },
+        onclick: (e) => { e.currentTarget.disabled = true; ui.notFor = null; ui.notPick = null; ui.follow = true; lock(s); act([chosen], `${s.label}: not visited, ${chosen.word.toLowerCase()}`); } },
       chosen ? `Save: ${chosen.word}` : 'Pick a reason first'));
   }
   function stopRow(s, current) {
@@ -123,6 +124,7 @@ function roundScreen(ctx) {
       h('div', { class: 'cm-stop-text' },
         h('p', { class: 'cm-who' }, h('b', {}, `${s.order}. ${s.label}`), h('span', { class: 'cm-st' }, s.stopWord)),
         where ? h('p', { class: 'meta' }, where) : null,
+        s.replannedFromWord ? h('p', { class: 'meta', 'data-test': 'replan-origin' }, s.replannedFromWord) : null,
         t.arrived || t.done ? h('p', { class: 'meta cm-times' }, [t.arrived ? `Arrived ${t.arrived}` : null, t.done ? `Done ${t.done}` : null].filter(Boolean).join(' · ')) : null),
       mayStep && (a.arrived || a.done || a.undo) ? h('div', { class: 'cm-act' },
         a.arrived ? bigButton(s, 'arrived', 'Arrived', [a.arrived], current, `${s.label}: arrived`) : null,
@@ -131,6 +133,17 @@ function roundScreen(ctx) {
           onclick: (e) => { e.currentTarget.disabled = true; act(a.undo.steps || [a.undo], `${s.label}: "${a.undo.word}" undone`); } }, `Undo "${a.undo.word}"`) : null) : null,
       mayStep && s.undoNote ? h('p', { class: 'cm-hint', 'data-test': 'undo-note' }, s.undoNote) : null,
       mayStep && (current || s.stop === 'arrived') ? notVisitedBox(s) : null);
+  }
+  // A stop the nurse just closed, while her Undo is offered: one short row that keeps the Undo, so
+  // the next stop's main button stays above the dock on a small phone (#306).
+  function closedRow(s) {
+    const t = s.times;
+    const a = s.actions;
+    return h('li', { class: `cm-stop cm-closed st-${s.stop}`, 'data-appointment': s.appointmentId, 'data-stop': s.stop, 'data-test': 'stop' },
+      h('p', { class: 'cm-who' }, h('b', {}, `${s.order}. ${s.label}`), h('span', { class: 'cm-st' }, s.stopWord)),
+      t.arrived || t.done ? h('p', { class: 'meta cm-times' }, [t.arrived ? `Arrived ${t.arrived}` : null, t.done ? `Done ${t.done}` : null].filter(Boolean).join(' · ')) : h('span', {}),
+      mayUndo && a.undo ? h('button', { class: 'btn btn-ghost btn-small cm-undo', type: 'button', 'data-cmd': a.undo.command, 'data-test': 'undo', disabled: offline(),
+        onclick: (e) => { e.currentTarget.disabled = true; act(a.undo.steps || [a.undo], `${s.label}: "${a.undo.word}" undone`); } }, `Undo "${a.undo.word}"`) : null);
   }
   // Stops before the current one with a final status fold into one line, so the current stop's
   // big button is on the first screen of a phone (#269). A stop the nurse just closed stays in view
@@ -144,7 +157,7 @@ function roundScreen(ctx) {
     return h('div', {},
       fold.length ? detailsBox(`Earlier stops: ${done} done, ${fold.length - done} not visited`, 'earlier', `earlier:${r.sessionId}`,
         h('ol', { class: 'cm-stops' }, fold.map((s) => stopRow(s, false)))) : null,
-      h('ol', { class: 'cm-stops' }, shown.map((s) => stopRow(s, s === current))));
+      h('ol', { class: 'cm-stops' }, shown.map((s) => (before.includes(s) && s.stop !== 'arrived' && mayStep ? closedRow(s) : stopRow(s, s === current)))));
   }
   function draw() {
     if (!data) return;
@@ -170,6 +183,18 @@ function roundScreen(ctx) {
       }),
       others.length ? h('section', { class: 'card cm-other' }, h('h2', {}, 'Also today'), h('ul', {}, others.map((s) => h('li', {}, `${s.name} ${s.start} to ${s.end}: ${s.stateName}${s.reason ? `, ${s.reason}` : ''}`)))) : null,
       h('p', { class: 'meta cm-note' }, data.addressNote, ' ', data.note));
+    if (ui.follow) { ui.follow = false; requestAnimationFrame(keepMainAboveDock); }
+  }
+  // After the nurse's own tap moves the round on, the next stop's main button must not sit behind
+  // the dock, where a tap would open another screen (#306). Scroll just enough, never sideways.
+  function keepMainAboveDock() {
+    const btn = box.querySelector('[data-test="current-stop"] .cm-main');
+    if (!btn || !box.isConnected) return;
+    const dock = document.querySelector('#dock');
+    const r = dock?.getBoundingClientRect();
+    const limit = (r && r.height && getComputedStyle(dock).position === 'fixed' ? r.top : window.innerHeight) - 8;
+    const over = btn.getBoundingClientRect().bottom - limit;
+    if (over > 0) window.scrollBy({ top: over, left: 0, behavior: 'instant' });
   }
   return { el: box, load, draw };
 }
@@ -177,7 +202,8 @@ function roundScreen(ctx) {
 // ---------------------------------------------------------------- Missed queue (clinic coordinator)
 function missedScreen(ctx) {
   const box = h('div', { class: 'cm-missed' });
-  const ui = { for: null, pick: null };
+  const ui = { for: null, pick: null, last: null };
+  const REPLAN = 'replan';
   const mayPick = can(ctx.role, 'ospeli_community_missed_next_step');
   const props = mayPick ? proposals(ctx) : null;
   let data = null;
@@ -196,11 +222,29 @@ function missedScreen(ctx) {
       m.flagged ? h('p', { class: 'cm-suggest', 'data-test': 'suggestion' }, `Guide suggests: ${m.suggest}. A person decides.`) : null,
       mayPick ? h('div', { class: 'cm-next' },
         h('p', { class: 'cm-hint' }, 'What happens next? Pick one.'),
-        h('div', { class: 'cm-choices' }, data.picks.nextSteps.map((st) => h('button', { class: `btn btn-small btn-ghost${chosen === st ? ' is-on' : ''}`, type: 'button', 'aria-pressed': String(chosen === st), 'data-pick': st,
-          onclick: () => { ui.for = m.appointmentId; ui.pick = st; draw(); } }, st))),
-        h('button', { class: 'btn cm-confirm', type: 'button', 'data-cmd': 'ospeli_community_missed_next_step', 'data-test': 'next-step-confirm', disabled: !chosen || offline(),
-          onclick: (e) => { e.currentTarget.disabled = true; ui.for = null; ui.pick = null; act([{ command: 'ospeli_community_missed_next_step', input: { appointmentId: m.appointmentId, step: chosen } }], `${m.label}: ${chosen}`); } },
-        chosen ? `Save: ${chosen}` : 'Pick a next step first')) : null);
+        m.replanNote ? h('p', { class: 'meta', 'data-test': 'replan-none' }, m.replanNote) : null,
+        h('div', { class: 'cm-choices' },
+          // Slice 2: put the visit on its round's next planned day (the shared booking), for a role that books.
+          m.replan ? h('button', { class: `btn btn-small btn-ghost cm-replan${chosen === REPLAN ? ' is-on' : ''}`, type: 'button', 'aria-pressed': String(chosen === REPLAN), 'data-pick': REPLAN, 'data-test': 'replan',
+            onclick: () => { ui.for = m.appointmentId; ui.pick = REPLAN; draw(); } }, `Re-plan: ${m.replan.word}`) : null,
+          data.picks.nextSteps.map((st) => h('button', { class: `btn btn-small btn-ghost${chosen === st ? ' is-on' : ''}`, type: 'button', 'aria-pressed': String(chosen === st), 'data-pick': st,
+            onclick: () => { ui.for = m.appointmentId; ui.pick = st; draw(); } }, st))),
+        h('button', { class: 'btn cm-confirm', type: 'button', 'data-cmd': chosen === REPLAN ? m.replan.command : 'ospeli_community_missed_next_step', 'data-test': 'next-step-confirm', disabled: !chosen || offline(),
+          onclick: (e) => {
+            e.currentTarget.disabled = true; ui.for = null; ui.pick = null; ui.last = m.appointmentId;
+            if (chosen === REPLAN) act([{ command: m.replan.command, input: m.replan.input }], `${m.label}: re-planned on ${m.replan.word}`);
+            else act([{ command: 'ospeli_community_missed_next_step', input: { appointmentId: m.appointmentId, step: chosen } }], `${m.label}: ${chosen}`);
+          } },
+        chosen === REPLAN ? `Save: re-plan on ${m.replan.word}` : chosen ? `Save: ${chosen}` : 'Pick a next step first')) : null);
+  }
+  // Undo of the next step shown now (a pick, or a re-plan before its round starts), #269 slice 2.
+  const undoButton = (m) => (m.undo ? h('button', { class: 'btn btn-ghost btn-small cm-undo', type: 'button', 'data-cmd': m.undo.command, 'data-test': 'next-step-undo', disabled: offline(),
+    onclick: (e) => { e.currentTarget.disabled = true; if (ui.last === m.appointmentId) ui.last = null; act([{ command: m.undo.command, input: m.undo.input }], `${m.label}: "${m.undo.word}" undone, back on the queue`); } }, `Undo "${m.undo.word}"`) : null);
+  function lastSaved() {
+    const m = ui.last && data.recent.find((x) => x.appointmentId === ui.last);
+    if (!m || !m.undo) return null;
+    return h('div', { class: 'card cm-saved', 'data-test': 'last-saved', 'data-appointment': m.appointmentId },
+      h('p', {}, `Saved: ${m.label}, ${m.nextStep.step}.`), undoButton(m));
   }
   function draw() {
     if (!data) return;
@@ -208,10 +252,11 @@ function missedScreen(ctx) {
       h('p', { class: 'meta', 'data-test': 'missed-line' }, `${data.total} missed visit${data.total === 1 ? '' : 's'} with no next step yet. Aim: a next step within ${data.windowWorkingDays} working days (example setting, not a standard).`),
       offline() ? h('p', { class: 'card notice cm-offline', role: 'status' }, 'No connection: changes wait until you are back in signal.') : null,
       mayPick ? null : h('p', { class: 'cm-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the queue. Next steps are for: ${roleNames('ospeli_community_missed_next_step')}.`),
+      lastSaved(),
       data.items.length ? h('ol', { class: 'cm-misses' }, data.items.map(item)) : h('p', { class: 'card cm-empty', 'data-test': 'no-missed' }, 'No missed visit is waiting for a next step.'),
       data.guide.on ? null : h('p', { class: 'meta' }, 'The guide is off: the queue is oldest first.'),
       data.recent.length ? detailsBox(`Next steps in the last seven days (${data.recent.length})`, 'recent', 'recent',
-        h('ul', { class: 'cm-rows' }, data.recent.map((m) => h('li', { 'data-appointment': m.appointmentId }, `${m.label} (${m.date}): ${m.nextStep.step}, ${m.nextStep.clock}`)))) : null,
+        h('ul', { class: 'cm-rows' }, data.recent.map((m) => h('li', { 'data-appointment': m.appointmentId }, h('span', { 'data-test': 'recent-words' }, `${m.label} (${m.date}): ${m.nextStep.step}, ${m.nextStep.clock}`), undoButton(m))))) : null,
       props ? props.el : null,
       h('p', { class: 'meta cm-note' }, data.note));
   }
@@ -230,7 +275,8 @@ function summaryScreen(ctx) {
     if (k.id === 'visits-completed') return `${k.numerator ?? 0} of ${k.denominator ?? 0} visits. Not done: ${b.noAnswer} no answer, ${b.notReached} not reached, ${b.otherMissed} other, ${b.stillOpen} still to visit. Patient asked to cancel (left out): ${b.byPatient}.`;
     if (k.id === 'sessions-held') return `${k.numerator ?? 0} of ${k.denominator ?? 0} sessions. ${Object.entries(b.cancelledByReason || {}).map(([r, n]) => `Cancelled, ${r}: ${n}`).join('. ') || 'None cancelled'}. Reduced: ${b.reduced}. Not marked held: ${b.notMarked}. Running or to come (left out): ${b.running}.`;
     if (k.id === 'missed-with-next-step') return `${k.numerator ?? 0} of ${k.denominator ?? 0} missed visits. Late: ${b.late}. None yet: ${b.none}. Still inside the window (left out): ${b.withinWindow}.`;
-    if (k.id === 'missed-home-visits') return `${k.numerator ?? 0} of ${k.denominator ?? 0} home visits due.`;
+    if (k.id === 'missed-home-visits') return `${k.numerator ?? 0} of ${k.denominator ?? 0} home visits due. Not reached (in the count): ${b.notReached ?? 0}.`;
+    if (k.id === 'replanned-done') return `${k.numerator ?? 0} of ${k.denominator ?? 0} re-planned visits. Not done: ${b.notDone ?? 0}. Still to come (left out): ${b.stillToCome ?? 0}.`;
     return '';
   };
   function draw() {
