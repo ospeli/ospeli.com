@@ -4,7 +4,7 @@
 .mod-feedback .fb-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
 .mod-feedback .fb-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .95rem; }
-.mod-feedback .fb-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-feedback .fb-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-feedback .fb-empty { margin: 0 0 14px; }
 .mod-feedback .fb-hint { font-size: .9375rem; color: var(--ink-soft); margin: 6px 0 0; }
 .mod-feedback .meta { font-size: .9rem; color: var(--ink-soft); }
@@ -66,7 +66,7 @@
 .mod-feedback .fbc-themes { display: flex; flex-wrap: wrap; gap: 8px; }
 .mod-feedback .fbc-theme { min-height: 48px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface);
   font: inherit; font-size: 1rem; font-weight: 700; color: var(--navy); cursor: pointer; }
-.mod-feedback .fbc-theme[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-feedback .fbc-theme[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-feedback .fbc-in textarea { font: inherit; font-size: 1.0625rem; width: 100%; min-height: 88px; border: 1.5px solid var(--line-strong); border-radius: 12px; padding: 10px; background: var(--surface); color: var(--ink); }
 .mod-feedback .fbc-urgent { border-left: 4px solid var(--mango); padding: 4px 0 4px 12px; }
 .mod-feedback .fbc-send { width: 100%; min-height: 58px; font-size: 1.15rem; background: var(--sea-ink); border-color: var(--sea-ink); }
@@ -89,14 +89,14 @@
 .mod-feedback .fb-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .mod-feedback .fb-row { display: grid; gap: 2px 14px; grid-template-columns: minmax(0, 1fr); min-height: 44px; padding: 10px 12px; border: 1px solid var(--line);
   border-left: 5px solid var(--sea); border-radius: 10px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 400; font-size: .95rem; }
-.mod-feedback .fb-row:hover { box-shadow: 0 2px 10px rgba(11,47,78,.10); }
+.mod-feedback .fb-row:hover { box-shadow: 0 2px 10px color-mix(in srgb, var(--navy) 10%, transparent); }
 .mod-feedback .fb-row.is-over { border-left-color: var(--coral); }
 .mod-feedback .fb-row.is-soon { border-left-color: var(--mango); }
 .mod-feedback .fb-row.is-clinical { border-left-color: var(--seafoam); border-left-style: dashed; }
 .mod-feedback .fb-row-top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
 .mod-feedback .fb-row-what, .mod-feedback .fb-row-owner { color: var(--ink-soft); }
 .mod-feedback .fb-row-due { font-weight: 800; }
-.mod-feedback .fb-row.is-over .fb-row-due { color: #A3301A; }
+.mod-feedback .fb-row.is-over .fb-row-due { color: var(--danger); }
 @media (min-width: 900px) {
   .mod-feedback .fb-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; }
 }
@@ -122,19 +122,19 @@
   .mod-feedback:has([data-test="age-list"]) .fb-print,
   .mod-feedback:has([data-test="age-list"]) [data-test="clinical-days"] { display: none !important; }
   .mod-feedback .fb-age-head { margin: 0 0 4pt; }
-  .mod-feedback .fb-age-title { font-size: 12pt; color: #000; }
+  .mod-feedback .fb-age-title { font-size: 12pt; color: var(--ink); }
   .mod-feedback .fb-rows[data-test="age-list"] { gap: 0; }
   .mod-feedback .fb-rows[data-test="age-list"] .fb-row { grid-template-columns: 1.1fr 1.4fr 1.2fr 1.6fr 1.1fr; gap: 0 6pt; align-items: center; min-height: 0; padding: 1.5pt 4pt;
-    border: 0; border-bottom: .5pt solid #888; border-radius: 0; font-size: 8.5pt; line-height: 1.25; color: #000; box-shadow: none; break-inside: avoid; }
+    border: 0; border-bottom: .5pt solid color-mix(in srgb, var(--ink) 45%, var(--surface)); border-radius: 0; font-size: 8.5pt; line-height: 1.25; color: var(--ink); box-shadow: none; break-inside: avoid; }
   .mod-feedback .fb-rows[data-test="age-list"] .fb-row-top { flex-wrap: nowrap; justify-content: flex-start; white-space: nowrap; }
   .mod-feedback .fb-rows[data-test="age-list"] .fb-row-age { white-space: nowrap; }
-  .mod-feedback .fb-rows[data-test="age-list"] .fb-row-what, .mod-feedback .fb-rows[data-test="age-list"] .fb-row-owner, .mod-feedback .fb-rows[data-test="age-list"] .fb-row-due { color: #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mod-feedback .fb-rows[data-test="age-list"] .chip { font-size: 7.5pt; padding: 0 3pt; background: none; border: .5pt solid #555; color: #000; }
+  .mod-feedback .fb-rows[data-test="age-list"] .fb-row-what, .mod-feedback .fb-rows[data-test="age-list"] .fb-row-owner, .mod-feedback .fb-rows[data-test="age-list"] .fb-row-due { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mod-feedback .fb-rows[data-test="age-list"] .chip { font-size: 7.5pt; padding: 0 3pt; background: none; border: .5pt solid var(--ink-soft); color: var(--ink); }
 }
-.mod-feedback .chip.fb-st-received { background: #FDE9C4; color: #5C3B00; }
+.mod-feedback .chip.fb-st-received { background: var(--mango-tint); color: var(--ink); }
 .mod-feedback .chip.fb-st-acknowledged { background: var(--wash); }
-.mod-feedback .chip.fb-st-replied { background: var(--sea-ink); color: #fff; }
-.mod-feedback .chip.fb-st-closed, .mod-feedback .chip.fb-st-recorded, .mod-feedback .chip.fb-st-shared { background: #E4E9EE; }
+.mod-feedback .chip.fb-st-replied { background: var(--sea-ink); color: var(--surface); }
+.mod-feedback .chip.fb-st-closed, .mod-feedback .chip.fb-st-recorded, .mod-feedback .chip.fb-st-shared { background: color-mix(in srgb, var(--navy) 10%, var(--surface)); }
 .mod-feedback .fb-guide { margin-top: 20px; border-left: 5px solid var(--seafoam); }
 .mod-feedback .fb-guide h2 { margin: 0; }
 .mod-feedback .fb-sugg { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
@@ -164,7 +164,7 @@
 .mod-feedback .fb-typed { display: block; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sand); border-radius: 8px; padding: 6px 10px; margin: 4px 0 0; }
 .mod-feedback .fb-clinical-note { background: var(--wash); border-left: 5px solid var(--seafoam); border-radius: 10px; padding: 10px 12px; font-weight: 700; }
 .mod-feedback .fb-due { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
-.mod-feedback .fb-due .is-late b { color: #A3301A; }
+.mod-feedback .fb-due .is-late b { color: var(--danger); }
 .mod-feedback .fb-timeline { margin: 0 0 8px; padding-left: 20px; display: grid; gap: 4px; }
 .mod-feedback .fb-step { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 8px 0; border-top: 1px solid var(--line); }
 .mod-feedback .fb-step:first-of-type { border-top: 0; }
@@ -221,3 +221,14 @@
   .mod-feedback :is(.meta, .chip, .chip-btn, th, td, .btn-small, .eyebrow, small, summary, .fb-kpi-of, .fb-kpi-name, .fb-def p, .fb-facts dt, .fb-row,
     .proposal-item, .proposals .meta, label, select, .stat span, .fb-hint) { font-size: .9375rem; }
 }
+/* The five faces and the thank-you tick: paint from the shell's colour variables (design pass A, 4 Dec 2026). */
+.mod-feedback .fbf-bg { stroke: var(--navy); }
+.mod-feedback .fbf-bg-1 { fill: var(--coral); }
+.mod-feedback .fbf-bg-2 { fill: var(--mango); }
+.mod-feedback .fbf-bg-3 { fill: var(--sand); }
+.mod-feedback .fbf-bg-4 { fill: var(--seafoam); }
+.mod-feedback .fbf-bg-5 { fill: var(--sea); }
+.mod-feedback .fbf-ink { fill: var(--navy); }
+.mod-feedback .fbf-line { stroke: var(--navy); }
+.mod-feedback .fbc-tick-bg { fill: var(--sea); }
+.mod-feedback .fbc-tick-mark { stroke: var(--surface); }

@@ -55,6 +55,9 @@ export async function render(el, ctx) {
   // The shell moves the page's children into <main>, so the module's class goes on its own wrapper too.
   el.append(h('div', { class: 'mod-support sup', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el));
   await view.load();
+  // On a phone the screens are one row that scrolls sideways (as in Stores, #113): bring this screen's tab into the row.
+  const cur = tabs?.querySelector('[aria-current="page"]');
+  if (cur) requestAnimationFrame(() => { if (tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, cur.offsetLeft - tabs.offsetLeft - 8); });
 
   const off = redrawOnChange(ctx, () => view.load());
   const tick = setInterval(() => view.load(), 60e3); // keep the waits fresh
@@ -454,7 +457,7 @@ function askScreen(ctx, { places, names }) {
   const whereLabel = h('label', { for: 'ask-where' }, 'Where');
   const bedField = h('div', { class: 'field' }, h('label', { for: 'ask-bed' }, 'Bed (if it is for one bed)'), bed);
   const toField = h('div', { class: 'field' }, h('label', { for: 'ask-to' }, 'To'), to);
-  const kindBox = h('div', { class: 'sup-choices', role: 'group', 'aria-labelledby': 'ask-h' });
+  const kindBox = h('div', { class: 'sup-choices sup-kinds', role: 'group', 'aria-labelledby': 'ask-h' });
   const detailLabel = h('span', { id: 'ask-detail-l', class: 'label' }, 'Detail');
   const detailBox = h('div', { class: 'sup-choices', role: 'group', 'aria-labelledby': 'ask-detail-l' });
   const detailField = h('div', { class: 'field' }, detailLabel, detailBox);

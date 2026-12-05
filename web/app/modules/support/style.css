@@ -9,15 +9,25 @@
 .mod-support .sup-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
 .mod-support .sup-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
-.mod-support .sup-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-support .sup-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+/* On a phone the screens are one row that scrolls sideways, as in Stores (#113): two wrapped rows pushed
+   "Ask" under the floating dock on a 360 px first screen (navigation-v2 conformance, ospeli/ospeli#277). */
+@media (max-width: 599px) {
+  .mod-support .sup-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; margin-bottom: 10px; }
+  .mod-support .sup-tabs::-webkit-scrollbar { display: none; }
+  .mod-support .sup-tabs a { flex: none; white-space: nowrap; scroll-snap-align: start; }
+  /* What is needed: two to a row, so the form and its "Ask" button sit on the first screen. */
+  .mod-support .sup-choices.sup-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mod-support .sup-kinds .sup-choice { text-align: center; justify-content: center; line-height: 1.2; padding: 6px 8px; }
+}
 
 /* one job */
 .mod-support .sup-what, .mod-support .sup-where, .mod-support .sup-wait, .mod-support .sup-pos { margin: 0; overflow-wrap: anywhere; }
 .mod-support .sup-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .mod-support .sup-where { font-size: 1.0625rem; }
 .mod-support .sup-wait { font-weight: 700; color: var(--ink); }
-.mod-support .sup-wait.is-started { color: #0B4A3A; }
-.mod-support .chip.sup-urgent { background: #FBE3DE; color: #8A2412; }
+.mod-support .sup-wait.is-started { color: var(--sea-ink); }
+.mod-support .chip.sup-urgent { background: color-mix(in srgb, var(--coral) 16%, var(--surface)); color: var(--danger); }
 .mod-support .sup-pos { color: var(--ink-soft); font-size: .9375rem; }
 .mod-support .sup-counts { margin: 0 0 10px; }
 
@@ -25,7 +35,7 @@
 .mod-support .sup-card { display: grid; gap: 8px; background: var(--surface); border: 1.5px solid var(--navy); border-left: 8px solid var(--sea); border-radius: var(--radius);
   padding: 14px; margin: 0 0 16px; max-width: 640px; min-width: 0; }
 .mod-support .sup-card.is-urgent { border-left-color: var(--coral); }
-.mod-support .sup-card.is-mine { background: #E6F4F3; }
+.mod-support .sup-card.is-mine { background: var(--wash); }
 .mod-support .sup-card p { margin: 0; }
 .mod-support .sup-label { font-weight: 800; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .08em; font-size: .9375rem; }
 .mod-support .sup-card .sup-what b { font-size: 1.45rem; line-height: 1.2; }
@@ -87,13 +97,13 @@
 .mod-support .sup-elements li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--line); border-left: 5px solid var(--line-strong);
   border-radius: 10px; padding: 6px 8px 6px 12px; background: var(--surface); }
 .mod-support .sup-elements li.is-pass { border-left-color: var(--sea); }
-.mod-support .sup-elements li.is-fail { border-left-color: var(--coral); background: #FDF0EC; }
+.mod-support .sup-elements li.is-fail { border-left-color: var(--coral); background: color-mix(in srgb, var(--coral) 16%, var(--surface)); }
 .mod-support .sup-el-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .mod-support .sup-pf { display: flex; gap: 6px; flex: none; }
 .mod-support .sup-hint { margin: 0; font-size: .9375rem; color: var(--ink-soft); }
 .mod-support .sup-mark { font: inherit; font-weight: 800; min-height: 48px; min-width: 64px; border-radius: 10px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--navy); cursor: pointer; }
-.mod-support .sup-mark.sup-pass[aria-pressed="true"] { background: var(--sea-ink); border-color: var(--sea-ink); color: #fff; }
-.mod-support .sup-mark.sup-fail[aria-pressed="true"] { background: #A3301A; border-color: #A3301A; color: #fff; }
+.mod-support .sup-mark.sup-pass[aria-pressed="true"] { background: var(--sea-ink); border-color: var(--sea-ink); color: var(--surface); }
+.mod-support .sup-mark.sup-fail[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: var(--surface); }
 .mod-support .sup-score { font-size: 1.15rem; font-weight: 800; margin: 0; }
 .mod-support .sup-result { border-left: 5px solid var(--sea); margin-top: 6px; }
 .mod-support .sup-result.is-below { border-left-color: var(--coral); }
@@ -102,23 +112,23 @@
 .mod-support .sup-areas > li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
 .mod-support .sup-areas summary { flex-wrap: wrap; gap: 4px 10px; color: var(--ink); padding: 6px 0; }
 .mod-support .sup-area-name { font-weight: 800; flex: 1 1 160px; }
-.mod-support .chip.sup-below { background: #FBE3DE; color: #8A2412; }
-.mod-support .chip.sup-ok { background: #DDF1EA; color: #0B4A3A; }
+.mod-support .chip.sup-below { background: color-mix(in srgb, var(--coral) 16%, var(--surface)); color: var(--danger); }
+.mod-support .chip.sup-ok { background: var(--wash); color: var(--sea-ink); }
 .mod-support .sup-audit-list { margin: 0 0 10px; padding-left: 18px; display: grid; gap: 4px; }
 .mod-support .sup-audit .notice, .mod-support .sup-board .notice { margin: 10px 0; }
 .mod-support .btn-small { font-size: .9375rem; }
 
 /* After review (Domain and Adoption leads): the job this phone has looks different at once; the
    done button is a different colour and shape from the start button and is greyed while it pauses. */
-.mod-support .sup-card.is-mine { background: #E6F4F3; border-color: var(--sea-ink); border-left-color: var(--sea-ink); border-width: 2px 2px 2px 10px; }
-.mod-support .sup-have { color: #0B4A3A; font-size: 1.05rem; }
+.mod-support .sup-card.is-mine { background: var(--wash); border-color: var(--sea-ink); border-left-color: var(--sea-ink); border-width: 2px 2px 2px 10px; }
+.mod-support .sup-have { color: var(--sea-ink); font-size: 1.05rem; }
 .mod-support .sup-have::before { content: "✓ "; }
-.mod-support .sup-confirm { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; font-weight: 800; color: #0B4A3A; }
+.mod-support .sup-confirm { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; font-weight: 800; color: var(--sea-ink); }
 .mod-support .btn.sup-done { background: var(--sea-ink); border-color: var(--sea-ink); border-radius: 999px; }
-.mod-support .btn.sup-done:hover { background: #05514F; }
-.mod-support .btn.sup-done:disabled { background: #E4E4E4; border-color: #B8B8B8; color: #4A5968; border-style: dashed; cursor: default; }
-.mod-support .chip.sup-next { background: #fff; color: var(--navy); box-shadow: inset 0 0 0 1.5px var(--navy); }
-.mod-support .sup-fact { margin: 0; font-weight: 700; color: #5C3B00; background: #FDF1D9; border-radius: 8px; padding: 2px 8px; justify-self: start; font-size: .9375rem; }
+.mod-support .btn.sup-done:hover { background: color-mix(in srgb, var(--sea-ink) 70%, var(--navy)); }
+.mod-support .btn.sup-done:disabled { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; cursor: default; }
+.mod-support .chip.sup-next { background: var(--surface); color: var(--navy); box-shadow: inset 0 0 0 1.5px var(--navy); }
+.mod-support .sup-fact { margin: 0; font-weight: 700; color: var(--ink); background: var(--mango-tint); border-radius: 8px; padding: 2px 8px; justify-self: start; font-size: .9375rem; }
 .mod-support .sup-handback > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 800; color: var(--sea-ink); }
 .mod-support .sup-handback p { margin: 0 0 6px; }
 .mod-support .sup-reasons { display: grid; gap: 6px; }
@@ -149,8 +159,8 @@
 .mod-support .sup-num { font: inherit; font-size: 1.25rem; font-weight: 800; width: 4.2em; min-height: 48px; text-align: center; border: 1.5px solid var(--line-strong); border-radius: 10px;
   background: var(--surface); color: var(--ink); -moz-appearance: textfield; appearance: textfield; }
 .mod-support .sup-num::-webkit-outer-spin-button, .mod-support .sup-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.mod-support .sup-num[aria-invalid="true"] { border-color: #A3301A; }
-.mod-support .sup-bad { color: #8A2412; font-weight: 700; font-size: .9375rem; }
+.mod-support .sup-num[aria-invalid="true"] { border-color: var(--danger); }
+.mod-support .sup-bad { color: var(--danger); font-weight: 700; font-size: .9375rem; }
 .mod-support .btn.sup-topup { min-height: 56px; font-size: 1.1rem; width: 100%; background: var(--surface); color: var(--navy); border: 2px solid var(--navy); }
 .mod-support .sup-ask-topup { display: grid; gap: 6px; }
 .mod-support .sup-ask-topup p { margin: 0; }
