@@ -12,9 +12,10 @@ import { startApp } from './helpers.mjs';
 let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
-const ROUTES = ['app/#/beds', 'app/#/engineering', 'app/#/process', 'app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care'];
+const ROUTES = ['app/#/beds', 'app/#/engineering', 'app/#/process', 'app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/community', 'app/#/theatres'];
+// Fifteen since community care (0d00830) and operating rooms (module/theatres-3) each added a Built row.
 
-test('desktop 1280 px: thirteen Built rows, each opening its module in the app; none of them tagged Preview', async () => {
+test('desktop 1280 px: fifteen Built rows, each opening its module in the app; none of them tagged Preview', async () => {
   const context = await env.browser.newContext({ viewport: { width: 1280, height: 860 } });
   const page = await context.newPage();
   await page.goto(`${env.base}/overview.html`);
@@ -33,7 +34,7 @@ for (const width of [360, 390]) {
     await page.goto(`${env.base}/overview.html`);
     await page.locator('.pv-wrap > summary').tap();
     const links = await page.$$eval('.pv-list a', (els) => els.map((a) => ({ href: a.getAttribute('href'), tag: getComputedStyle(a, '::after').content, h: a.getBoundingClientRect().height })));
-    for (const r of ['app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy']) {
+    for (const r of ['app/#/stores', 'app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/community', 'app/#/theatres']) {
       const l = links.find((x) => x.href === r);
       assert.ok(l, `${r} is in the list`);
       assert.equal(l.tag, '"Built"');

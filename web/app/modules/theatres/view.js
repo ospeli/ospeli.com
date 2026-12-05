@@ -79,7 +79,7 @@ const proposals = (ctx) => proposalsCard(ctx, { describe: proposalWords, match: 
 // ---------------------------------------------------------------- Today's lists (phone first)
 function todayScreen(ctx) {
   const box = h('div', { class: 'th-today' });
-  const ui = { theatre: remembered(), lock: new Map(), cancelFor: null, cancelReason: null };
+  const ui = { theatre: remembered(), lock: new Map(), tapped: new Set(), cancelFor: null, cancelReason: null };
   const mayStamp = can(ctx.role, 'ospeli_slots_step');
   // Undo goes through the shared undo for the step: an appointment step or a patient code stage.
   const mayUndo = can(ctx.role, 'ospeli_slots_step_correct') && can(ctx.role, 'ospeli_codes_stage_correct');
@@ -104,6 +104,7 @@ function todayScreen(ctx) {
       onclick: (e) => {
         e.currentTarget.disabled = true;
         ui.lock.set(c.appointmentId, Date.now() + LOCK_MS);
+        ui.tapped.add(c.appointmentId);
         setTimeout(() => draw(), LOCK_MS + 50);
         act(s.command, s.input, `${c.label}: ${s.word.toLowerCase()}`);
       } }, locked ? 'Saved' : s.word);
@@ -114,7 +115,7 @@ function todayScreen(ctx) {
       h('p', { class: 'th-label' }, 'Safety checklist: recorded as done or not done'),
       data.picks.pauses.map((p) => {
         const rec = c.checklist[p.id];
-        const btn = (done, word) => h('button', { class: `btn btn-small th-yn${rec?.done === done ? ' is-on' : ''}`, type: 'button', 'data-cmd': 'ospeli_theatres_checklist_record', 'data-pause': p.id, 'data-done': String(done),
+        const btn = (done, word) => h('button', { class: `btn btn-small th-yn${rec?.done === done ? ' is-on' : ' btn-ghost'}`, type: 'button', 'data-cmd': 'ospeli_theatres_checklist_record', 'data-pause': p.id, 'data-done': String(done),
           'aria-pressed': String(rec?.done === done), disabled: !mayCheck || !c.mayRecordChecklist || offline(),
           onclick: () => act('ospeli_theatres_checklist_record', { appointmentId: c.appointmentId, pause: p.id, done }, `${c.label}: ${p.word.toLowerCase()} ${done ? 'done' : 'not done'}`) }, word);
         return h('div', { class: 'th-pause', 'data-pause': p.id },
@@ -166,19 +167,24 @@ function todayScreen(ctx) {
     }
     return kids;
   }
-  // The current case first, with its one big button on the first screen; then the cases still to come;
-  // finished cases folded into one line (opened with one tap, for "Left recovery" and the checklist);
-  // cancelled cases last.
-  function caseRows(l, current) {
-    if (!l.cases.length) return [];
+  // A case stamped a moment ago stays at the top, where it was tapped, with its Undo; then the current
+  // case with its one big button, on the first screen even at 360 by 640; then the list's start line;
+  // then the cases still to come; finished cases folded into one line (opened with one tap, for
+  // "Left recovery" and the checklist); cancelled cases last.
+  function caseRows(l, current, start) {
+    if (!l.cases.length) return [start];
     // A case finished a moment ago stays in view while its Undo is offered to everyone.
     const done = l.cases.filter((c) => c !== current && c.state === 'finished' && !c.undo?.recent);
     const cancelled = l.cases.filter((c) => c !== current && c.cancelled);
-    const toCome = l.cases.filter((c) => c !== current && !done.includes(c) && !cancelled.includes(c));
+    const rest = l.cases.filter((c) => c !== current && !done.includes(c) && !cancelled.includes(c));
+    const recent = rest.filter((c) => c.undo?.recent && (ui.lock.get(c.appointmentId) || ui.tapped.has(c.appointmentId)));
+    const toCome = rest.filter((c) => !recent.includes(c));
     const recovering = done.filter((c) => c.next).length;
     const ol = (cs) => h('ol', { class: 'th-cases' }, cs.map((c) => caseRow(c, c === current)));
     return [
-      current || toCome.length ? ol([...(current ? [current] : []), ...toCome]) : null,
+      recent.length || current ? ol([...recent, ...(current ? [current] : [])]) : null,
+      start,
+      toCome.length ? ol(toCome) : null,
       done.length ? detailsBox(`Done: ${done.length} case${done.length === 1 ? '' : 's'}${recovering ? ` (${recovering} not yet out of recovery)` : ''}`, 'done-cases', `done:${l.sessionId}`, ol(done)) : null,
       cancelled.length ? ol(cancelled) : null,
     ];
@@ -188,9 +194,10 @@ function todayScreen(ctx) {
     const lists = data.lists.filter((l) => l.theatre === ui.theatre);
     const s = data.summary;
     setKids(box,
-      h('p', { class: 'meta', 'data-test': 'day-line' }, `Today: ${s.lists} lists, ${s.lateStarts} started late, ${s.cancelledOnTheDay} cancelled on the day, ${s.inTheatreNow} in theatre now.`),
-      h('div', { class: 'th-pick', role: 'group', 'aria-label': 'Theatre' }, data.theatres.map((t) => h('button', { class: `btn btn-small th-chip${t.id === ui.theatre ? ' is-on' : ''}`, type: 'button', 'data-theatre': t.id,
-        'aria-pressed': String(t.id === ui.theatre), onclick: () => { ui.theatre = t.id; remember(t.id); draw(); } }, t.name))),
+      // One row of four: "Theatre" once, then each number; the chosen one is filled, the others plain.
+      h('div', { class: 'th-pick', role: 'group', 'aria-label': 'Theatre' }, h('span', { class: 'th-pick-word', 'aria-hidden': 'true' }, 'Theatre'),
+        data.theatres.map((t) => h('button', { class: `btn btn-small th-chip${t.id === ui.theatre ? ' is-on' : ' btn-ghost'}`, type: 'button', 'data-theatre': t.id, 'aria-label': t.name,
+          'aria-pressed': String(t.id === ui.theatre), onclick: () => { ui.theatre = t.id; remember(t.id); draw(); } }, t.name.replace(/^Theatre\s+/, '')))),
       offline() ? h('p', { class: 'card notice th-offline', role: 'status' }, data.offlineNote) : null,
       mayStamp ? null : h('p', { class: 'th-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the lists. Stamps are for: ${roleNames('ospeli_slots_step')}.`),
       lists.length ? null : h('p', { class: 'card th-empty', 'data-test': 'no-list' }, 'No list in this theatre today.'),
@@ -200,9 +207,10 @@ function todayScreen(ctx) {
         return h('section', { class: `card th-list${l.state === 'cancelled' ? ' is-given' : ''}`, 'data-session': l.sessionId, 'data-test': 'list' },
           h('h2', {}, `${l.serviceWord}`, h('span', { class: 'th-when' }, ` ${l.start} to ${l.end}`)),
           h('p', { class: 'meta' }, `${l.theatreName} · ${l.stateName} · ${l.counts.done} of ${l.counts.cases - l.counts.cancelled} done`),
-          startLine(l),
-          ...caseRows(l, current));
+          ...caseRows(l, current, startLine(l)));
       }),
+      // The day line for the daily meeting, under the lists so the current case comes first.
+      h('p', { class: 'meta', 'data-test': 'day-line' }, `Today: ${s.lists} lists, ${s.lateStarts} started late, ${s.cancelledOnTheDay} cancelled on the day, ${s.inTheatreNow} in theatre now.`),
       data.guide.on && data.guide.suggestions.length && mayLate ? h('section', { class: 'card th-guide', 'data-test': 'guide' }, h('h2', {}, 'Guide'),
         h('ul', {}, data.guide.suggestions.map((g) => h('li', {}, g.text, h('span', { class: 'meta' }, ` ${g.basis}`))))) : null,
       props ? props.el : null,

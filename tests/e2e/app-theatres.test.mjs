@@ -215,6 +215,49 @@ test('390 x 844: the current case comes first and its main button is on the firs
   await context.close();
 });
 
+// Critic run 4 and Expert panel (#263) blocker 1: at 360 x 640 the main button sat under the dock in every
+// theatre, and the chosen theatre chip looked like the others. For each theatre, at 360 x 640 and 390 x 844:
+// (i) the current case's main button is between the header and the dock; (ii) after tapping it, that
+// case's Undo is too; (iii) the four chips sit on one row; (iv) the chosen chip looks different.
+for (const [width, height] of [[360, 640], [390, 844]]) {
+  test(`${width} x ${height}: in every theatre the main button and then its Undo are clear of the dock; the chips are one row and the chosen one stands out`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '#/theatres' });
+    await asRole(page, 'theatre-coordinator');
+    const free = () => page.evaluate(() => [document.querySelector('header')?.getBoundingClientRect().bottom ?? 0, document.querySelector('#dock')?.getBoundingClientRect().top ?? window.innerHeight]);
+    let seen = 0;
+    for (const th of ['theatre-1', 'theatre-2', 'theatre-3', 'theatre-4']) {
+      await page.locator(`[data-theatre="${th}"]`).tap();
+      await page.waitForSelector(`[data-theatre="${th}"][aria-pressed="true"]`);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const chips = await page.$$eval('.th-chip', (els) => els.map((e) => ({ top: Math.round(e.getBoundingClientRect().top), on: e.getAttribute('aria-pressed') === 'true', bg: getComputedStyle(e).backgroundColor })));
+      assert.equal(chips.length, 4);
+      assert.equal(new Set(chips.map((c) => c.top)).size, 1, `${th}: the four chips sit on one row (${chips.map((c) => c.top).join(', ')})`);
+      const on = chips.find((c) => c.on);
+      assert.ok(chips.filter((c) => !c.on).every((c) => c.bg !== on.bg), `${th}: the chosen chip's background (${on.bg}) differs from the others`);
+      const main = page.locator('[data-test="current-case"] [data-test="stamp"].th-main').first();
+      if (!(await main.count())) continue;
+      seen++;
+      const [top, bottom] = await free();
+      const b = await main.boundingBox();
+      assert.ok(b.y >= top && b.y + b.height <= Math.min(height, bottom), `${th}: main button "${(await main.textContent()).trim()}" at ${Math.round(b.y)} to ${Math.round(b.y + b.height)} px, free space ${Math.round(top)} to ${Math.round(Math.min(height, bottom))} px`);
+      const id = await page.locator('[data-test="current-case"]').first().getAttribute('data-appointment');
+      await main.tap();
+      const undo = page.locator(`[data-appointment="${id}"] [data-test="undo"]`);
+      await undo.waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      // Read from the page as it is drawn now (the row is drawn again when the save lands).
+      const u = await page.evaluate((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && { y: r.top, height: r.height }; }, `[data-appointment="${id}"] [data-test="undo"]`);
+      assert.ok(u, `${th}: Undo is shown for the case just stamped`);
+      assert.ok(u.y >= top && u.y + u.height <= Math.min(height, bottom), `${th}: Undo at ${Math.round(u.y)} to ${Math.round(u.y + u.height)} px, free space ${Math.round(top)} to ${Math.round(Math.min(height, bottom))} px`);
+      assert.deepEqual(await phoneProblems(page), [], `${th}: targets and text`);
+      assert.ok(await noSideways(page) <= 0, `${th}: no sideways scroll`);
+    }
+    assert.ok(seen >= 2, `at least two theatres have a case to stamp (${seen})`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
 // Critic, 4 Dec (#263) blocking 3: Undo "Out of theatre" on the phone.
 test('390 px: "Out of theatre" tapped by mistake is undone with one tap; both stay in the log', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/theatres' });
