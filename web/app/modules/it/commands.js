@@ -28,12 +28,16 @@ import { deriveActions } from '../../core/actions.js';
 import {
   TEAM, PROBLEMS, URGENCY, URGENT_DETAIL, CHECK_AREAS, CHECK_AREA_IDS, CHECK_RESULTS, CHECK_ID_PATTERN, GUIDE_SUBJECT, READ_TYPES, GUIDE_RULES,
   PICKUP_MINUTES, REPEAT_COUNT, REPEAT_HOURS, KPI_FUNCTIONS, itReports, deriveChecks, nextCheckId, actionsFor, guideOn, guideSuggestions,
+  WITHDRAW_REASONS, PASSWORD_LINE, AFTER_SENT,
 } from './logic.js';
+import { seedIt } from './seed.js';
 
 export const id = 'it';
 export const PREFIX = 'ospeli_it_';
 export const EVENT_PREFIX = 'it.';
 export { PROBLEMS, URGENCY, CHECK_AREAS };
+// Thirty days of fictional IT history for the example hospital (see seed.js).
+export const seed = seedIt;
 
 const DESK = 'it-desk';
 const LEAD = 'it-lead';
@@ -78,8 +82,8 @@ export const KPIS = [
 ];
 const NOT_FOR = 'Operations only: Ospeli holds no clinical content and no patient or staff details. A report is picks only (what, where, how urgent for work); call the desk for anything that needs words. A security check records an area and a result: Ospeli does not scan or test systems, and the named controls are a basis for an operational check, never a claim of compliance or certification.';
 const COMING_LATER = [
+  { id: 'status', name: 'A system status list (up, slow or down, since when, the areas affected), and declaring and ending downtime: planned' },
   { id: 'devices', name: 'Devices as assets, with repeat faults per device (when the shared asset object takes a module\'s kinds)' },
-  { id: 'outages', name: 'System outages and downtime: start, end and the wards affected' },
   { id: 'access', name: 'Access requests for starters and leavers, as tasks' },
 ];
 
@@ -105,6 +109,14 @@ const CHECK_OUT = { type: 'object', required: ['id', 'area', 'result', 'at'], pr
   result: { type: 'string', enum: Object.keys(CHECK_RESULTS) }, resultWord: { type: 'string' }, placeId: { type: ['string', 'null'] }, placeName: { type: ['string', 'null'] },
   at: TIME, byRole: { type: 'string', description: 'The role that recorded it. No person is recorded.' },
   actions: { type: 'object', description: 'Follow-up actions raised from this check: open (or in progress), done, dropped.' } } };
+
+// A check may be taken back while it stands and has no follow-up open, in progress or done.
+function withdrawable(events, checkId) {
+  const c = deriveChecks(events, { withWithdrawn: true }).find((x) => x.id === checkId);
+  if (!c) throw new CommandError('not-found', 'No security check with that id. ospeli_it_desk lists the checks, for example itc-00001.');
+  if (c.withdrawnAt) throw conflict('This check was already taken back.');
+  if (actionsFor(deriveActions(events).all, checkId).some((a) => a.status !== 'dropped')) throw conflict('This check has a follow-up. Drop the follow-up first ("Raised by mistake"), then take the check back.');
+}
 
 async function desk(core, input) {
   const st = await state(core);
@@ -137,7 +149,8 @@ async function desk(core, input) {
   const places = [...st.entities.values()].filter((e) => e.type === 'ward' || e.type === 'department')
     .map((e) => ({ id: e.id, name: currentWords(e.name), type: e.type })).sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'ward' ? -1 : 1));
   return { ...out,
-    picks: { problems: PROBLEMS.map((p) => ({ ...p })), urgency: [...URGENCY], urgentDetail: URGENT_DETAIL, places, checkAreas: CHECK_AREAS.map((a) => ({ ...a })), checkResults: { ...CHECK_RESULTS } },
+    picks: { problems: PROBLEMS.map((p) => ({ ...p })), urgency: [...URGENCY], urgentDetail: URGENT_DETAIL, places, checkAreas: CHECK_AREAS.map((a) => ({ ...a })), checkResults: { ...CHECK_RESULTS },
+      withdrawReasons: [...WITHDRAW_REASONS], passwordLine: PASSWORD_LINE, afterSent: { ...AFTER_SENT } },
     settings: { pickupMinutes: PICKUP_MINUTES, repeatCount: REPEAT_COUNT, repeatHours: REPEAT_HOURS, note: 'Example settings, not standards.' },
     comingLater: COMING_LATER.map((c) => ({ ...c })), note: NOT_FOR };
 }
@@ -184,6 +197,27 @@ export const COMMANDS = [
     example: { input: { area: 'patching', result: 'gaps', placeId: 'ward-a1' } },
   },
   {
+    name: 'ospeli_it_check_withdraw',
+    summary: 'Take back a security check recorded by mistake (the wrong area, place or result), with a reason from the list. The check stays in the log, marked withdrawn; the measures and the guide leave it out. To correct one, withdraw it and record it again. A check whose follow-up is still open or done cannot be withdrawn: drop the follow-up first. People only: the person who recorded it, or the lead.',
+    kind: 'write', roles: [LEAD, DESK], approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['checkId', 'reason'], properties: {
+      checkId: { type: 'string', pattern: CHECK_ID_PATTERN, description: 'The check to take back, for example itc-00001 (ospeli_it_desk lists the checks).' },
+      reason: { type: 'string', enum: WITHDRAW_REASONS, description: `Why: ${WITHDRAW_REASONS.join(', ')}.` } } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, checkId: { type: 'string' }, events: EVENT_SEQS } },
+    target: (input) => ({ id: input.checkId, word: 'check' }),
+    async precheck(core, input) { withdrawable(await core.events(), input.checkId); },
+    async run(core, input, { actor }) {
+      const recs = await core.appendChecked(async (events) => {
+        withdrawable(events, input.checkId);
+        return [ev('it.check-withdrawn', input.checkId, actor.role, core.now(), { reason: input.reason })];
+      });
+      await core.recordAs(actor, 'it.check-withdrawn', input.checkId, { reason: input.reason });
+      return { status: 'done', checkId: input.checkId, events: recs.map((r) => r.seq) };
+    },
+    // Runs as written on a fresh example hospital: itc-00001 is its first security check, with no follow-up.
+    example: { input: { checkId: 'itc-00001', reason: WITHDRAW_REASONS[0] } },
+  },
+  {
     name: 'ospeli_it_guide_set',
     summary: 'Switch the IT guide on or off for this site. The guide is three fixed rules (a "cannot work at all" report waiting too long; several reports of one problem at one place; a security check with gaps and no follow-up) that suggest; a person decides. With it off everything else works the same. People only.',
     kind: 'write', roles: [LEAD], approval: true, agents: false,
@@ -201,3 +235,4 @@ export const COMMANDS = [
     example: { input: { on: false } },
   },
 ];
+

@@ -21,7 +21,9 @@ const agent = (role) => ({ type: 'agent', agent: 'desk-helper', role });
 async function site() {
   let t = Date.parse(END);
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
-  await loadHospital(core, { end: END });
+  // The example hospital without the modules' synthetic history, so every count below starts from
+  // nothing and is checked by hand. The IT history itself is tested in it-way-back-299.test.mjs.
+  await loadHospital(core, { end: END, modules: false });
   return core;
 }
 async function agentsOn(core, role) {
@@ -31,17 +33,17 @@ async function agentsOn(core, role) {
 }
 const rejects = async (p, code) => { await assert.rejects(p, (err) => { assert.equal(err.code, code, err.message); return true; }); };
 
-test('the module is configuration on the shared core: five kinds of task for the IT service desk, actions from security checks', () => {
+test('the module is configuration on the shared core: six kinds of task for the IT service desk, actions from security checks', () => {
   assert.deepEqual(pack.TASK_TEAMS, { 'it-desk': 'IT service desk' });
-  assert.deepEqual(pack.TASK_KINDS.map((k) => k.id), ['it-login', 'it-printer', 'it-network', 'it-device', 'it-app']);
+  assert.deepEqual(pack.TASK_KINDS.map((k) => k.id), ['it-login', 'it-printer', 'it-network', 'it-device', 'it-app', 'it-suspicious']);
   for (const k of pack.TASK_KINDS) {
     assert.deepEqual(k.requestRoles, ALL_ROLES, `${k.id}: any member of staff may report`);
     assert.deepEqual(k.doRoles, ['it-desk', 'it-lead']);
     assert.deepEqual(k.details, URGENCY, `${k.id}: how urgent for work is a pick, never typed`);
   }
   assert.deepEqual(pack.ACTION_SOURCES, [{ kind: 'audit', roles: ['it-lead', 'it-desk'], checkRoles: ['it-lead'] }]);
-  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_it_desk', 'ospeli_it_check_record', 'ospeli_it_guide_set']);
-  for (const n of ['ospeli_it_check_record', 'ospeli_it_guide_set']) assert.equal(commandByName(n).agents, false, `${n} is people only`);
+  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_it_desk', 'ospeli_it_check_record', 'ospeli_it_check_withdraw', 'ospeli_it_guide_set']);
+  for (const n of ['ospeli_it_check_record', 'ospeli_it_check_withdraw', 'ospeli_it_guide_set']) assert.equal(commandByName(n).agents, false, `${n} is people only`);
   for (const k of pack.KPIS) assert.match(k.source, /local definition/, `${k.id}: no standard sets it, so it says so`);
 });
 

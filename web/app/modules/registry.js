@@ -26,7 +26,7 @@ export const MODULES = [
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
   { id: 'maternity', name: 'Maternity and children\'s flow', summary: 'The maternity unit\'s flow board: waiting in assessment, in a birthing room, in a postnatal bed, ready to go home, with birthing rooms and neonatal care spaces as counts.', commands: ['ospeli_maternity_', 'ospeli_codes_'], load: () => import('./maternity/view.js') },
   { id: 'critical-care', name: 'Critical care capacity', summary: 'The unit\'s beds open, staffed and occupied, referrals waiting for a bed, and patients ready to step down waiting for a ward bed.', commands: ['ospeli_critcare_'], load: () => import('./critical-care/view.js') },
-  { id: 'it', name: 'IT, digital and cyber', summary: 'Report an IT problem in three taps, the service desk queue with ages, and follow-ups from security checks.', commands: ['ospeli_it_', 'ospeli_actions_'], load: () => import('./it/view.js') },
+  { id: 'it', name: 'IT, digital and cyber', summary: 'Report an IT problem in three taps (cannot log in, a printer, Wi-Fi, a computer, an app, a suspicious email), the IT service desk queue with ages, and follow-ups from security checks.', commands: ['ospeli_it_', 'ospeli_actions_'], load: () => import('./it/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];

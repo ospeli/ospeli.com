@@ -24,12 +24,21 @@ export const PROBLEMS = [
   { id: 'it-network', word: 'Network or Wi-Fi', hint: 'No connection, very slow', repeatable: false },
   { id: 'it-device', word: 'Computer or device', hint: 'Will not start, screen, keyboard, scanner', repeatable: true },
   { id: 'it-app', word: 'App or system', hint: 'An app will not open, an error, frozen', repeatable: true },
+  // A suspected attack is the first cyber report staff must be able to make in seconds (#299 panel
+  // blocker 2). It always goes to the front of the desk's queue, whatever the urgency for work.
+  { id: 'it-suspicious', word: 'Suspicious email, link or message', hint: 'A strange email, a link clicked by mistake, a message asking for a password', repeatable: true, urgent: true },
 ];
 export const PROBLEM_IDS = PROBLEMS.map((p) => p.id);
 // How urgent it is for work: the third tap. Stored as the task's detail (a pick, never free text).
 // The first one also puts the report at the front of the desk's queue (priority urgent).
 export const URGENCY = ['Cannot work at all', 'Can work, but slowly', 'Can wait'];
 export const URGENT_DETAIL = URGENCY[0];
+// What the person sees after sending, for the kinds that need a word of advice. Plain words, no blame.
+export const PASSWORD_LINE = 'Never type or tell anyone a password here. The IT desk will never ask for it.';
+export const AFTER_SENT = {
+  'it-suspicious': 'Do not forward it, and do not click it again. Leave the computer on and do not switch it off. The IT desk will call or come.',
+  'it-login': PASSWORD_LINE,
+};
 
 // Security check areas. Each names its basis; picks only, nothing typed.
 const CSF = 'NIST Cybersecurity Framework (CSF) 2.0, 2024';
@@ -49,8 +58,12 @@ export const CHECK_RESULTS = { ok: 'No gaps found', gaps: 'Gaps found' };
 export const CHECK_ID_PATTERN = '^itc-[0-9]{5,}$';
 const CHECK_ID = new RegExp(CHECK_ID_PATTERN);
 
+// A check recorded by mistake is withdrawn with a picked reason; the check stays in the log, and the
+// measures and the guide leave it out. The way to correct one is to withdraw it and record it again.
+export const WITHDRAW_REASONS = ['Recorded by mistake', 'Wrong result picked', 'Wrong area or place'];
+
 export const GUIDE_SUBJECT = 'it-guide';
-export const READ_TYPES = ['it.check-recorded', 'it.guide-set'];
+export const READ_TYPES = ['it.check-recorded', 'it.check-withdrawn', 'it.guide-set'];
 
 // Example settings, not standards. A site sets its own.
 export const PICKUP_MINUTES = 30;       // an "Cannot work at all" report should be picked up within this
@@ -71,16 +84,21 @@ const inPeriod = (iso, since, until) => !!iso && (since == null || iso >= since)
 export function itReports(events) {
   return deriveTasks(events).all.filter((t) => PROBLEM_IDS.includes(t.kind));
 }
-// Security checks: { id, area, result, placeId, at, byRole }, oldest first. A malformed event is left out.
-export function deriveChecks(events) {
+// Security checks: { id, area, result, placeId, at, byRole }, oldest first. A malformed event is left out,
+// and so is a check withdrawn as recorded by mistake (unless withWithdrawn: then it carries withdrawnAt).
+export function deriveChecks(events, { withWithdrawn = false } = {}) {
   const out = [];
   const seen = new Set();
+  const gone = new Map();
+  for (const e of events) if (e?.type === 'it.check-withdrawn' && WITHDRAW_REASONS.includes(e.data?.reason) && !gone.has(e.subject)) gone.set(e.subject, e);
   for (const e of events) {
     if (e?.type !== 'it.check-recorded' || !CHECK_ID.test(e.subject) || seen.has(e.subject)) continue;
+    if (gone.has(e.subject) && !withWithdrawn) { seen.add(e.subject); continue; }
     const d = e.data || {};
     if (!CHECK_AREA_IDS.includes(d.area) || !Object.hasOwn(CHECK_RESULTS, d.result)) continue;
     seen.add(e.subject);
-    out.push({ id: e.subject, area: d.area, result: d.result, placeId: typeof d.placeId === 'string' ? d.placeId : null, at: e.at, byRole: e.actorRole });
+    out.push({ id: e.subject, area: d.area, result: d.result, placeId: typeof d.placeId === 'string' ? d.placeId : null, at: e.at, byRole: e.actorRole,
+      ...(gone.has(e.subject) ? { withdrawnAt: gone.get(e.subject).at, withdrawnReason: gone.get(e.subject).data.reason } : {}) });
   }
   return out;
 }

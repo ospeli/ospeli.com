@@ -124,6 +124,12 @@ export function proposalsCard(ctx, { describe: describeOwn, match = () => true, 
 const DECIDED_ON = [['ospeli_beds_', 'beds'], ['ospeli_workorders_', 'engineering'], ['ospeli_maps_', 'process'],
   ...MODULES.flatMap((m) => [].concat(m.commands || []).map((prefix) => [prefix, m.id]))];
 const moduleOf = (command) => DECIDED_ON.find(([prefix]) => command.startsWith(prefix))?.[1] || null;
+// True when this proposal belongs on another module's page (#299: an IT problem report is a shared
+// task, so its ospeli_tasks_* proposals go to the IT queue, not Cleaning and transport's board).
+export function decidedElsewhere(p, moduleId, { itTaskIds = new Set() } = {}) {
+  const home = SCREENS.it.isItProposal(p, { itTaskIds }) ? 'it' : moduleOf(p.command);
+  return !!home && home !== moduleId;
+}
 export async function waitingDecisions(ctx) {
   let list = [];
   try { list = (await ctx.run('ospeli_proposals_list', { status: 'pending', limit: 200 })).proposals.filter((p) => p.canDecide); } catch { list = []; }
@@ -131,9 +137,13 @@ export async function waitingDecisions(ctx) {
   if (list.some((p) => p.command.startsWith('ospeli_stock_'))) {
     try { linenIds = new Set((await ctx.run('ospeli_stock_items', { category: 'linen', limit: 500 })).items.map((i) => i.id)); } catch { /* no linen on this site */ }
   }
+  let itTaskIds = new Set();
+  if (list.some((p) => p.command.startsWith('ospeli_tasks_') && p.input?.taskId)) {
+    try { itTaskIds = new Set((await ctx.run('ospeli_tasks_list', { team: 'it-desk', state: 'open', limit: 500 })).tasks.map((t) => t.id)); } catch { /* no IT desk on this site */ }
+  }
   const byHref = new Map();
   for (const p of list) {
-    const at = decideAt(p, ctx.role, moduleOf, { linenIds });
+    const at = decideAt(p, ctx.role, moduleOf, { linenIds, itTaskIds });
     if (!at) continue;
     const href = at.screen ? `#/${at.moduleId}/${at.screen}` : `#/${at.moduleId}`;
     const page = byHref.get(href) || { id: at.moduleId, screen: at.screen, screenName: at.screen ? SCREENS[at.moduleId].TITLES[at.screen] : null, href, count: 0 };

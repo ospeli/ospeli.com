@@ -55,3 +55,12 @@
 .mod-it .it-kpi { min-width: 0; }
 .mod-it .it-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
 .mod-it .it-raise { display: grid; gap: 4px; margin-top: 8px; }
+/* #299: the confirmation where the person is looking, a way back from each main tap, and the cyber report. */
+.mod-it .it-saved { display: grid; gap: 6px; scroll-margin-top: 12px; }
+.mod-it .it-saved p { margin: 0; }
+.mod-it .it-advice { font-weight: 800; }
+.mod-it .it-step { scroll-margin-top: 12px; }
+.mod-it .it-what.it-cyber { border-color: var(--coral); }
+.mod-it .it-undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-left-color: var(--sea); }
+.mod-it .it-undo p { margin: 0; }
+.mod-it .it-takeback, .mod-it .it-withdraw, .mod-it .it-drop { justify-self: start; }

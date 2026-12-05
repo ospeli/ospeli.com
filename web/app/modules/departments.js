@@ -153,9 +153,10 @@ export const JOURNEY = [
   { id: 'stay', name: 'Stay', modules: ['beds', 'maternity', 'critical-care'] },
   { id: 'leave', name: 'Leave and move', modules: ['transfers'], forward: true },
 ];
-export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering'];
+// IT is here so any member of staff finds where to report a problem (ospeli/ospeli#299).
+export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering', 'it'];
 export const SEE_AND_IMPROVE = ['process'];
 // Pages reached from Me, not from the Journey page.
 export const ME_PAGES = ['agents', 'data'];
 // Shorter words on a Journey chip where the module's full name is long.
-export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy' };
+export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy', it: 'IT problems' };

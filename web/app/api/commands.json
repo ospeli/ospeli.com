@@ -16601,9 +16601,10 @@
               "it-printer",
               "it-network",
               "it-device",
-              "it-app"
+              "it-app",
+              "it-suspicious"
             ],
-            "description": "One kind of task: bed-clean, patient-move, item-run, equipment-move, room-clean, it-login, it-printer, it-network, it-device, it-app. Leave out for every kind."
+            "description": "One kind of task: bed-clean, patient-move, item-run, equipment-move, room-clean, it-login, it-printer, it-network, it-device, it-app, it-suspicious. Leave out for every kind."
           },
           "locationId": {
             "type": "string",
@@ -16696,7 +16697,8 @@
                     "it-printer",
                     "it-network",
                     "it-device",
-                    "it-app"
+                    "it-app",
+                    "it-suspicious"
                   ]
                 },
                 "kindName": {
@@ -17268,7 +17270,7 @@
     },
     {
       "name": "ospeli_tasks_request",
-      "summary": "Ask a team to do a job at a place: patient move, specimen or item run, equipment move, room or area clean, cannot log in, printer, network or wi-fi, computer or device, app or system. It joins that team's queue. If the same job is already open for the same place, nothing new is opened: the answer is a conflict that names it in detail.existing. A bed clean is never asked for here: it starts by itself when a bed is vacated.",
+      "summary": "Ask a team to do a job at a place: patient move, specimen or item run, equipment move, room or area clean, cannot log in, printer, network or wi-fi, computer or device, app or system, suspicious email, link or message. It joins that team's queue. If the same job is already open for the same place, nothing new is opened: the answer is a conflict that names it in detail.existing. A bed clean is never asked for here: it starts by itself when a bed is vacated.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -17331,7 +17333,8 @@
               "it-printer",
               "it-network",
               "it-device",
-              "it-app"
+              "it-app",
+              "it-suspicious"
             ],
             "description": "What is needed. ospeli_tasks_kinds lists each kind with the details to pick from."
           },
@@ -36624,6 +36627,73 @@
           "area": "patching",
           "result": "gaps",
           "placeId": "ward-a1"
+        }
+      }
+    },
+    {
+      "name": "ospeli_it_check_withdraw",
+      "summary": "Take back a security check recorded by mistake (the wrong area, place or result), with a reason from the list. The check stays in the log, marked withdrawn; the measures and the guide leave it out. To correct one, withdraw it and record it again. A check whose follow-up is still open or done cannot be withdrawn: drop the follow-up first. People only: the person who recorded it, or the lead.",
+      "kind": "write",
+      "roles": [
+        "it-lead",
+        "it-desk"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "checkId",
+          "reason"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string",
+            "pattern": "^itc-[0-9]{5,}$",
+            "description": "The check to take back, for example itc-00001 (ospeli_it_desk lists the checks)."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Recorded by mistake",
+              "Wrong result picked",
+              "Wrong area or place"
+            ],
+            "description": "Why: Recorded by mistake, Wrong result picked, Wrong area or place."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "checkId": "itc-00001",
+          "reason": "Recorded by mistake"
         }
       }
     },

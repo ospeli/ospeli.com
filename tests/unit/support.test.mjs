@@ -11,6 +11,7 @@ import { computeKpi } from '../../web/app/core/kpi.js';
 import { validate } from '../../web/app/core/schema.js';
 import { deriveTasks } from '../../web/app/core/tasks.js';
 import * as pack from '../../web/app/modules/support/commands.js';
+import { MODULE_PACKS } from '../../web/app/core/modules.js';
 import {
   bedTurnaround, porterRequestToDone, auditScore, deriveAudits, nextAuditId, guideOn, ruleCleansFirst, ruleTeamBusy, ruleAuditFailedTwice,
   AUDIT_ELEMENTS, PASS_MARK,
@@ -386,11 +387,15 @@ test('synthetic jobs: valid kinds, places and roles; ids unique and in time orde
   const { entities, events } = generateHospital({ end: END });
   const places = new Set(entities.filter((e) => ['ward', 'bed', 'department'].includes(e.type)).map((e) => e.id));
   const kinds = new Map(pack.TASK_KINDS.map((k) => [k.id, k]));
-  const asks = events.filter((e) => e.type === 'task.requested');
+  // Only cleaning and transport's own jobs: another module's seeded tasks (IT problem reports, #299)
+  // are that module's to test. A kind no module declares still fails below.
+  const others = new Set(MODULE_PACKS.filter((p) => p.id !== pack.id).flatMap((p) => (p.TASK_KINDS || []).map((k) => k.id)));
+  const theirs = new Set(events.filter((e) => e.type === 'task.requested' && others.has(e.data?.kind)).map((e) => e.subject));
+  const asks = events.filter((e) => e.type === 'task.requested' && !theirs.has(e.subject));
   assert.ok(asks.length > 1000, `${asks.length} jobs in 30 days`);
   assert.deepEqual(asks.map((e) => e.subject), asks.map((_, i) => `task-${String(i + 1).padStart(5, '0')}`), 'ids unique, from task-00001, in time order');
   const at = new Map();
-  for (const e of events.filter((x) => x.type.startsWith('task.'))) {
+  for (const e of events.filter((x) => x.type.startsWith('task.') && !theirs.has(x.subject))) {
     assert.ok(e.at <= END, `${e.subject} ${e.type} is not after the end time`);
     const d = e.data || {};
     if (e.type === 'task.requested') {
@@ -422,12 +427,12 @@ test('synthetic jobs: valid kinds, places and roles; ids unique and in time orde
   assert.ok(k.breakdown.every((b) => b.n > 0 && b.value > 0));
   // At the end time the seeded transport queue is within the usual level. (This test's clock ticks on
   // while the hospital loads, so the waits are worked out at the end time itself.)
-  const waiting = deriveTasks(events).all.filter((t) => t.state === 'requested' && pack.TASK_KINDS.find((x) => x.id === t.kind).team === 'transport');
+  const waiting = deriveTasks(events).all.filter((t) => t.state === 'requested' && pack.TASK_KINDS.find((x) => x.id === t.kind)?.team === 'transport');
   const longest = Math.max(...waiting.map((t) => (Date.parse(END) - Date.parse(t.requestedAt)) / 60000));
   assert.deepEqual(ruleTeamBusy([{ id: 'transport', name: 'Transport', waiting: waiting.length, longestWaitMinutes: longest }]), [], `${waiting.length} waiting, longest ${longest} min`);
-  // A person's next request follows the seeded ids.
+  // A person's next request follows the seeded ids (every module's: IT's reports follow cleaning and transport's, #299).
   const next = await run('ospeli_tasks_request', { kind: 'equipment-move', locationId: 'ward-a1', toLocationId: 'ward-c1', detail: 'Empty bed' }, 'ward-nurse');
-  assert.equal(next.taskId, `task-${String(asks.length + 1).padStart(5, '0')}`);
+  assert.equal(next.taskId, `task-${String(asks.length + theirs.size + 1).padStart(5, '0')}`);
 });
 
 test('two patients from one ward are two moves; one bed asked twice is refused with words that name the open job and its bed', async () => {

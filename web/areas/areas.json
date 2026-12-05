@@ -3201,62 +3201,61 @@
   "name": "IT, digital and cyber",
   "group": "Finance and digital",
   "month": "Feb 2027",
-  "oneLine": "Tracks system status, IT faults, access reviews and backup tests, with a downtime plan.",
+  "oneLine": "Report an IT problem from a phone, one service desk queue, and security checks with follow-ups. System status and downtime are planned.",
   "today": "IT faults are often reported by phone and can be forgotten. It is often unclear which systems are down, which accounts should have been closed, or whether backups restore. Downtime can mean hunting for paper forms.",
   "todaySystem": "A service desk tool handles tickets, but clinical areas often cannot see system status, and downtime forms are kept separately.",
-  "withOspeli": "IT faults use the same work-order engine as facilities. A status board shows systems up or down; access, patches and backup tests are tracked. Downtime mode switches staff to printable fallbacks.",
+  "withOspeli": "In the app today, a first version in review: any member of staff reports an IT problem from a phone in three taps (what, where, how urgent for work), including a suspicious email or link, with nowhere to type; the IT service desk works one queue with ages; people record security checks (updates, backups and a test restore, leavers' accounts) and raise follow-up actions for the gaps. Planned: a board of systems up, slow or down, downtime mode with printable fallbacks, and devices as assets. Ospeli does not scan or test systems.",
   "people": [
    {
     "role": "Charge nurse",
-    "does": "Reports a broken device or system by QR scan; sees system status."
+    "does": "Reports an IT problem or a suspicious email on a phone in three taps. Planned: sees which systems are down."
    },
    {
     "role": "IT service desk analyst",
-    "does": "Works the ticket queue, updates status, uses fix guides, closes with cause."
+    "does": "Works the queue by urgency for work and age: picks up, hands back with a reason, marks fixed, with an Undo."
    },
    {
     "role": "IT lead (in-house or supplier)",
-    "does": "Tracks uptime, patching, backups and supplier tickets; declares and ends downtime."
+    "does": "Records security checks, raises follow-ups for the gaps and sees the desk's measures. Planned: declares and ends downtime."
    },
    {
     "role": "Information security lead",
-    "does": "Runs access reviews, logs security incidents, checks leaver access is removed."
+    "does": "Records checks on leavers' accounts and shared logins and follows up the gaps. Planned: access reviews and incident records."
    },
    {
     "role": "Operations manager",
-    "does": "Sees which services are affected by downtime and approves the continuity plan."
+    "does": "Planned: sees which services are affected by downtime."
    }
   ],
   "screens": [
    {
     "name": "Report IT fault (phone)",
-    "shows": "Scan a device QR or pick a system, describe the problem, add a photo."
+    "shows": "Pick what is wrong, where, and how urgent for work, with no typing; a suspicious email or link goes to the front. Planned: scan a device code."
    },
    {
-    "name": "System status board",
+    "name": "System status board (planned)",
     "shows": "Each clinical and business system up, degraded or down, since when, and departments affected."
    },
    {
     "name": "Service desk queue",
-    "shows": "Open IT tickets by priority, age, time left on target and assignee role."
+    "shows": "Open IT reports, \"cannot work at all\" and suspicious emails first, with ages; pick up, hand back with a reason, fixed with an Undo."
    },
    {
-    "name": "Downtime mode",
+    "name": "Downtime mode (planned)",
     "shows": "Active downtime, paper forms to print, catch-up entry list once systems return."
    },
    {
-    "name": "Access and patch review",
-    "shows": "Accounts of leavers still active, overdue access reviews, devices missing patches."
+    "name": "Security checks and follow-ups",
+    "shows": "Checks a person did (updates, backups and a test restore, leavers' accounts, screen locks), gaps found, and follow-up actions to done and \"did it work\". Planned: per-device patch lists and access reviews."
    }
   ],
   "captures": [
-   "System down and up events, giving true availability",
-   "IT ticket raised, assigned and resolved, with cause",
-   "Backup restore test date and result, proving recovery works",
-   "Account created and removed, linked to start and leave dates",
-   "Patch applied per device or system, showing exposure",
-   "Downtime start, end and catch-up completed, for continuity review",
-   "Security incident reported and closed, with actions"
+   "IT problem reported, picked up, handed back and fixed, by role and never by name",
+   "Security check recorded by a person: area, result and place (Ospeli does not scan or test systems)",
+   "Follow-up actions from a check: raised, started, done and \"did it work\"",
+   "Planned: system down and up events, for availability",
+   "Planned: downtime start, end and catch-up completed, for continuity review",
+   "Planned: account removed for leavers and patch applied per device"
   ],
   "kpis": [
    {

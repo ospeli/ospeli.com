@@ -22,6 +22,14 @@
 //
 // Picks only, roles only: no names, no patient or staff details. Synthetic data only: the example
 // hospital is fictional.
+//
+// Lane B run 6 (#299), when the module got its synthetic history (the Critic's and panel's blocker: a
+// cold open had an empty queue): a fresh example hospital now holds about a month of IT reports, three
+// of them open, and a few security checks with no gaps. Each assertion that took an empty start for
+// granted is now made against what was there before the test's own taps (a baseline from the same
+// stored log), and a record is the test's own (the newest), never the first in the log. No assertion is
+// dropped or loosened. The recount also knows the sixth kind (a suspicious email) and a check taken back
+// (it.check-withdrawn), as the definitions on the screen now say.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
@@ -37,7 +45,7 @@ const MIN = 60e3;
 const HOUR = 36e5;
 const DAY = 864e5;
 const URGENT = 'Cannot work at all';
-const PROBLEM_KINDS = ['it-login', 'it-printer', 'it-network', 'it-device', 'it-app'];
+const PROBLEM_KINDS = ['it-login', 'it-printer', 'it-network', 'it-device', 'it-app', 'it-suspicious'];
 const netNoise = (e) => /net::|Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e);
 
 // ---------------------------------------------------------------- page helpers
@@ -143,7 +151,7 @@ const kpiText = (page, id) => page.locator(`[data-kpi="${id}"] > b`).textContent
 // The queue tiles: open, waiting, "cannot work" (open reports marked "Cannot work at all"), longest wait.
 // The period: the last 28 days up to now.
 const LOG_TYPES = ['task.requested', 'task.started', 'task.released', 'task.completed', 'task.cancelled', 'task.prioritised',
-  'it.check-recorded', 'it.guide-set', 'action.created', 'action.status', 'action.checked', 'action.source-linked'];
+  'it.check-recorded', 'it.check-withdrawn', 'it.guide-set', 'action.created', 'action.status', 'action.checked', 'action.source-linked'];
 const storedLog = (page) => page.evaluate(async (types) => ({
   events: (await window.ospeli.core.events({ type: types })).map((e) => ({ type: e.type, subject: e.subject, at: e.at, actorRole: e.actorRole, data: e.data || {} })),
   now: new Date(Date.now()).toISOString(),
@@ -164,6 +172,7 @@ function recount({ events, now }) {
       case 'task.completed': if (live) Object.assign(r, { state: 'fixed', fixedAt: Date.parse(e.at), pickedAt: r.pickedAt ?? Date.parse(e.at) }); break;
       case 'task.cancelled': if (live) r.state = 'cancelled'; break;
       case 'it.check-recorded': if (!checks.has(e.subject)) checks.set(e.subject, { id: e.subject, result: d.result, at: Date.parse(e.at) }); break;
+      case 'it.check-withdrawn': if (checks.has(e.subject)) checks.get(e.subject).withdrawn = true; break;
       case 'it.guide-set': guideOn = d.on; break;
       case 'action.created': actions.set(e.subject, { id: e.subject, from: d.sourceKind === 'audit' ? [d.sourceId] : [], status: 'open' }); break;
       case 'action.source-linked': if (actions.has(e.subject) && d.kind === 'audit') actions.get(e.subject).from.push(d.id); break;
@@ -186,6 +195,7 @@ function recount({ events, now }) {
     if (r.state === 'cancelled') continue;
     if (t > r.at + 30 * MIN) den += 1;
   }
+  for (const [id, c] of [...checks]) if (c.withdrawn) checks.delete(id); // taken back: left out of every count
   const followUps = (c) => [...actions.values()].filter((a) => a.from.includes(c.id));
   const gaps = [...checks.values()].filter((c) => c.result === 'gaps' && inP(c.at));
   const covered = gaps.filter((c) => followUps(c).some((a) => a.status !== 'dropped')).length;
@@ -264,6 +274,7 @@ for (const width of WIDTHS) {
   test(`at ${width} px the IT service desk picks up and fixes a report with no network, and the work survives reloads with no network`, async () => {
     const { context, page, errors } = await openPage(env, { width, height: 800, touch: true, clock: CLOCK, path: '#/it' });
     await offlineCopyReady(page);
+    const base = recount(await storedLog(page)).queue; // the example hospital's own open reports
     const r = (await must(page, 'ospeli_tasks_request', { kind: 'it-printer', locationId: 'ward-a1', detail: URGENT, priority: 'urgent' }, 'ward-nurse')).taskId;
     await context.setOffline(true);
     await reloadOffline(page);
@@ -288,7 +299,7 @@ for (const width of WIDTHS) {
     assert.match(age1, /Being worked on/);
     assert.match(await row().locator('[data-test="age"]').textContent(), /Being worked on/, 'still being worked on after the reload');
     assert.deepEqual(await typed(page, LOG_TYPES), log1, 'the stored log is the same after the reload');
-    assert.equal(await page.locator('[data-test="open-count"]').textContent(), '1');
+    assert.equal(await page.locator('[data-test="open-count"]').textContent(), String(base.open + 1));
 
     // Still usable with no network: Fixed works, and that too survives a reload.
     const fixed = row().locator('[data-cmd="ospeli_tasks_complete"]');
@@ -296,8 +307,9 @@ for (const width of WIDTHS) {
     await fixed.tap();
     await page.waitForFunction((t) => !document.querySelector(`[data-task="${t}"]`), r, { timeout: UI });
     await reloadOffline(page);
-    await ready(page, 'empty');
-    assert.equal(await page.locator('[data-test="open-count"]').textContent(), '0');
+    await ready(page, 'queue');
+    await page.waitForFunction((t) => !document.querySelector(`[data-task="${t}"]`), r, { timeout: UI });
+    assert.equal(await page.locator('[data-test="open-count"]').textContent(), String(base.open));
     const done = (await typed(page, ['task.completed'])).filter((e) => e.subject === r);
     assert.equal(done.length, 1, 'fixed once, kept after the reload');
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
@@ -316,6 +328,8 @@ for (const width of WIDTHS) {
     await reloadOffline(page);
     await asRole(page, 'it-lead', 'checks');
     await ready(page, 'record-check');
+    const checksBefore = await typed(page, ['it.check-recorded']);
+    const actsBefore = await typed(page, ['action.created']);
     await page.locator('#it-area').selectOption('backups');
     await page.locator('#it-check-place').selectOption('ward-a2');
     await page.locator('[data-result="gaps"]').tap();
@@ -323,8 +337,8 @@ for (const width of WIDTHS) {
     await ready(page, 'raise');
     await page.locator('[data-cmd="ospeli_actions_create"]').tap();
     await page.waitForFunction(() => document.querySelector('[data-kpi="it-gaps-with-action"] > b')?.textContent === '100%', null, { timeout: UI });
-    const checks = await typed(page, ['it.check-recorded']);
-    const acts = await typed(page, ['action.created']);
+    const checks = (await typed(page, ['it.check-recorded'])).slice(checksBefore.length);
+    const acts = (await typed(page, ['action.created'])).slice(actsBefore.length);
     assert.equal(checks.length, 1, 'the check is saved with no network');
     assert.deepEqual(checks[0].data, { area: 'backups', result: 'gaps', placeId: 'ward-a2' });
     assert.equal(acts.length, 1, 'the follow-up is saved with no network');
@@ -360,7 +374,8 @@ test('the desk picks up the wrong report and hands it back as "Started by mistak
   await asRole(page, 'it-desk', 'queue');
   await ready(page, 'queue');
   const order0 = await page.locator('.it-job').evaluateAll((els) => els.map((e) => e.dataset.task));
-  assert.deepEqual(order0, [a, b]);
+  assert.deepEqual(order0.filter((id) => id === a || id === b), [a, b], 'the urgent one before the one that can wait');
+  const r0 = recount(await storedLog(page));
   await page.locator(`[data-task="${a}"] [data-cmd="ospeli_tasks_start"]`).tap();
   await page.waitForFunction((t) => document.querySelector(`[data-task="${t}"]`)?.classList.contains('st-started'), a);
   const relBefore = await typed(page, ['task.released']);
@@ -378,10 +393,11 @@ test('the desk picks up the wrong report and hands it back as "Started by mistak
   // Both entries stay in the log; the measure counts no pick-up.
   assert.equal((await typed(page, ['task.started'])).filter((e) => e.subject === a).length, 1);
   const r = recount(await storedLog(page));
-  assert.equal(r.kpis['it-minutes-to-pickup'].n, 0);
+  assert.equal(r.kpis['it-minutes-to-pickup'].n, r0.kpis['it-minutes-to-pickup'].n, 'no pick-up counted for it');
   const desk = await run(page, 'ospeli_it_desk', { format: 'short' }, 'it-lead');
-  assert.equal(desk.kpis.find((k) => k.id === 'it-minutes-to-pickup').value, null);
-  assert.equal(desk.queue.waiting, 2);
+  assert.equal(desk.kpis.find((k) => k.id === 'it-minutes-to-pickup').value, r.kpis['it-minutes-to-pickup'].value);
+  assert.equal(desk.queue.waiting, r0.queue.waiting);
+  assert.equal(desk.queue.waiting, r.queue.waiting);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -393,6 +409,7 @@ test('DEFECT if red: the desk taps "Fixed" on the wrong report and the screen of
   await asRole(page, 'it-desk', 'queue');
   await ready(page, 'queue');
   await page.waitForFunction((t) => document.querySelector(`[data-task="${t}"] [data-cmd="ospeli_tasks_complete"]`)?.disabled === false, a, { timeout: UI });
+  const r0 = recount(await storedLog(page));
   await page.locator(`[data-task="${a}"] [data-cmd="ospeli_tasks_complete"]`).tap();
   await page.waitForFunction((t) => !document.querySelector(`[data-task="${t}"]`), a, { timeout: UI });
   const before = await typed(page, LOG_TYPES);
@@ -401,8 +418,8 @@ test('DEFECT if red: the desk taps "Fixed" on the wrong report and the screen of
   await back.tap();
   await newEvents(page, LOG_TYPES, before);
   await page.waitForSelector(`[data-task="${a}"]`, { timeout: UI });
-  assert.equal((await run(page, 'ospeli_it_desk', { format: 'short' }, 'it-lead')).queue.open, 1, 'the report is open again');
-  assert.equal(recount(await storedLog(page)).kpis['it-hours-to-fix'].n, 0, 'and no fix is counted');
+  assert.equal((await run(page, 'ospeli_it_desk', { format: 'short' }, 'it-lead')).queue.open, r0.queue.open, 'the report is open again');
+  assert.equal(recount(await storedLog(page)).kpis['it-hours-to-fix'].n, r0.kpis['it-hours-to-fix'].n, 'and no fix is counted');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -411,13 +428,14 @@ test('DEFECT if red: a member of staff sends an IT report by mistake and the rep
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/it' });
   await asRole(page, 'ward-nurse', 'report');
   await ready(page, 'step-what');
+  const open0 = recount(await storedLog(page)).queue.open;
   await page.locator('[data-what="it-device"]').tap();
   await page.locator('#it-where').selectOption('ward-a1');
   await page.waitForSelector('[data-test="where-now"]');
   await page.locator('[data-urgency="1"]').tap();
   await ready(page, 'saved');
   await ready(page, 'open-here');
-  const [req] = await typed(page, ['task.requested']);
+  const req = (await typed(page, ['task.requested'])).at(-1); // the nurse's own report, the newest
   const cancelBefore = await typed(page, ['task.cancelled']);
   const scope = page.locator('.mod-it');
   const back = await wayBack(page, scope, /undo|take (it )?back|withdraw|cancel|sent by mistake|asked for by mistake|not needed/i);
@@ -428,7 +446,7 @@ test('DEFECT if red: a member of staff sends an IT report by mistake and the rep
   assert.equal(got[0].subject, req.subject);
   assert.equal(got[0].actorRole, 'ward-nurse');
   await page.waitForFunction(() => !document.querySelector('[data-test="open-here"]'), null, { timeout: UI });
-  assert.equal((await run(page, 'ospeli_it_desk', { format: 'short' }, 'it-lead')).queue.open, 0);
+  assert.equal((await run(page, 'ospeli_it_desk', { format: 'short' }, 'it-lead')).queue.open, open0);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -442,7 +460,8 @@ test('DEFECT if red: the lead records a security check by mistake and the screen
   await page.locator('[data-result="gaps"]').tap();
   await page.locator('[data-cmd="ospeli_it_check_record"]').tap();
   await ready(page, 'raise');
-  const [chk] = await typed(page, ['it.check-recorded']);
+  const allChecks = await typed(page, ['it.check-recorded']);
+  const chk = allChecks.at(-1); // the lead's own check, the newest
   await page.waitForSelector('[data-rule="gaps-no-action"]', { timeout: UI });
   const before = await typed(page, LOG_TYPES);
   const row = page.locator(`[data-check="${chk.subject}"]`);
@@ -451,7 +470,7 @@ test('DEFECT if red: the lead records a security check by mistake and the screen
   await back.tap();
   const got = await newEvents(page, LOG_TYPES, before);
   assert.ok(got.length >= 1, 'the way back is written to the log beside the check');
-  assert.equal((await typed(page, ['it.check-recorded'])).length, 1, 'the check itself stays in the log');
+  assert.equal((await typed(page, ['it.check-recorded'])).length, allChecks.length, 'the check itself stays in the log');
   await page.waitForFunction(() => !document.querySelector('[data-rule="gaps-no-action"]'), null, { timeout: UI });
   assert.equal(await kpiText(page, 'it-gaps-with-action'), 'None yet', 'a check taken back is not counted');
   assert.deepEqual(errors, []);
@@ -487,14 +506,18 @@ test('DEFECT if red: the lead raises a follow-up by mistake and drops it on the 
 for (const width of WIDTHS) {
   test(`at ${width} px after a working afternoon, the lead's five measures, the guide and the check rows, and the desk's queue tiles, equal a recount from the stored log; guide on and off`, async () => {
     const { context, page, errors } = await openPage(env, { width, height: 800, touch: true, clock: CLOCK, path: '#/it' });
+    const seeded = await storedLog(page);
     const ids = await workingAfternoon(page);
     await asRole(page, 'it-lead', 'checks');
     await ready(page, 'kpis');
     await page.waitForSelector(`[data-check="${ids.c1}"] [data-action]`, { timeout: UI });
-    const r = recount(await storedLog(page));
-    // The afternoon as planned (so the recount is not trivially empty).
-    assert.deepEqual([r.kpis['it-open-reports'].value, r.kpis['it-minutes-to-pickup'].n, r.kpis['it-hours-to-fix'].n, r.kpis['it-urgent-picked-up'].num, r.kpis['it-urgent-picked-up'].den, r.kpis['it-gaps-with-action'].num, r.kpis['it-gaps-with-action'].den],
-      [3, 2, 2, 1, 3, 1, 2]);
+    const log = await storedLog(page);
+    const r = recount(log);
+    // The afternoon as planned (so the recount is not trivially empty): what it added to the example
+    // hospital's own history, both counted at the same moment.
+    const r0 = recount({ events: seeded.events, now: log.now });
+    const counts = (x) => [x.kpis['it-open-reports'].value, x.kpis['it-minutes-to-pickup'].n, x.kpis['it-hours-to-fix'].n, x.kpis['it-urgent-picked-up'].num, x.kpis['it-urgent-picked-up'].den, x.kpis['it-gaps-with-action'].num, x.kpis['it-gaps-with-action'].den];
+    assert.deepEqual(counts(r).map((v, i) => v - counts(r0)[i]), [3, 2, 2, 1, 3, 1, 2]);
     for (const [id, k] of Object.entries(r.kpis)) assert.equal(await kpiText(page, id), shown(k), `${id} on the screen equals the recount`);
     // The module's own read says the same.
     const desk = await run(page, 'ospeli_it_desk', {}, 'it-lead');
@@ -560,7 +583,8 @@ for (const width of WIDTHS) {
     const { context, page, errors } = await openPage(env, { width, height: 800, touch: true, clock: CLOCK, path: '#/it' });
     await asRole(page, 'it-lead');
     assert.equal(await page.locator('.mod-it').getAttribute('data-screen'), 'checks', 'the lead opens on the checks');
-    await ready(page, 'no-checks');
+    await ready(page, 'checks');
+    assert.equal(await page.locator('.it-check.r-gaps').count(), 0, 'no check with gaps yet');
     assert.equal(await kpiText(page, 'it-gaps-with-action'), 'None yet');
     // 1. The check: area, ward, result, save.
     const save = page.locator('[data-cmd="ospeli_it_check_record"]');
@@ -572,7 +596,7 @@ for (const width of WIDTHS) {
     assert.deepEqual(await phoneProblems(page), [], 'record a check: phone rules');
     await save.tap();
     await ready(page, 'raise');
-    const [chk] = await typed(page, ['it.check-recorded']);
+    const chk = (await typed(page, ['it.check-recorded'])).at(-1); // the lead's own check, the newest
     assert.equal(chk.actorRole, 'it-lead');
     assert.deepEqual(chk.data, { area: 'leavers', result: 'gaps', placeId: 'ward-a2' });
     await page.waitForSelector(`[data-rule="gaps-no-action"]`, { timeout: UI });
@@ -612,7 +636,8 @@ for (const width of WIDTHS) {
     // 4. The desk queue, one tap away.
     await page.locator('.it-tabs a[data-screen="queue"]').tap();
     await page.waitForFunction(() => document.querySelector('.mod-it')?.dataset.screen === 'queue', null, { timeout: UI });
-    await ready(page, 'empty');
+    await ready(page, 'queue');
+    assert.equal(await page.locator('.it-job').count(), recount(await storedLog(page)).queue.open, 'one row per open report');
     assert.ok(await noSideways(page) <= 0, 'queue: no sideways scroll');
     assert.deepEqual(errors, []);
     await context.close();

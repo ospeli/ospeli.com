@@ -10,10 +10,17 @@
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
-import { proposalsCard } from '../proposals.js';
+import { proposalsCard, decidedElsewhere } from '../proposals.js';
 import { TASK_RULES, auditsLeftOutWords } from './logic.js';
 import { CHECK_TIMES } from '../../core/kit.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
+import { TASK_TEAMS, TASK_KINDS } from './commands.js';
+
+// Only this module's own teams' jobs and kinds: another module's shared tasks (IT problem reports,
+// team it-desk, ospeli/ospeli#299) are worked and asked for on that module's page.
+const OWN_TEAMS = new Set([...Object.keys(TASK_TEAMS), ...TASK_KINDS.map((k) => k.team)]); // transport, and the core's cleaning team
+const ownList = (list) => ({ ...list, tasks: list.tasks.filter((t) => OWN_TEAMS.has(t.team)) });
+const ownKinds = (kinds) => ({ ...kinds, kinds: kinds.kinds.filter((k) => OWN_TEAMS.has(k.team)), teams: kinds.teams.filter((t) => OWN_TEAMS.has(t.id)) });
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
@@ -260,9 +267,14 @@ function boardScreen(ctx, { names }) {
   const box = h('div', { class: 'sup-board' });
   const ui = { team: 'all' };
   let data = null;
-  const props = proposalsCard(ctx, { match: (p) => shownOn(p).includes('board'), describe: (p) => describeProposal(p, data, names) });
+  let others = new Set(); // ids of other teams' open tasks (IT reports), for the proposals card
+  const itTaskIds = () => others;
+  // A proposal on an IT problem report (a shared task of the IT desk) is decided on the IT queue (#299).
+  const props = proposalsCard(ctx, { match: (p) => shownOn(p).includes('board') && !decidedElsewhere(p, 'support', { itTaskIds: itTaskIds() }), describe: (p) => describeProposal(p, data, names) });
   const load = async () => {
-    const [list, kinds, ov] = await Promise.all([ctx.run('ospeli_tasks_list', { limit: 500 }), ctx.run('ospeli_tasks_kinds', {}), ctx.run('ospeli_support_overview', { days: 7 })]);
+    const [all, every, ov] = await Promise.all([ctx.run('ospeli_tasks_list', { limit: 500 }), ctx.run('ospeli_tasks_kinds', {}), ctx.run('ospeli_support_overview', { days: 7 })]);
+    const list = ownList(all); const kinds = ownKinds(every);
+    others = new Set(all.tasks.filter((t) => !OWN_TEAMS.has(t.team)).map((t) => t.id));
     data = { list, kinds, kindById: new Map(kinds.kinds.map((k) => [k.id, k])), ov, tasks: new Map(list.tasks.map((t) => [t.id, t])) };
     draw();
     await props.load();
@@ -546,7 +558,8 @@ function askScreen(ctx, { places, names }) {
   }
 
   const load = async () => {
-    const [list, kinds, ov] = await Promise.all([ctx.run('ospeli_tasks_list', { limit: 500 }), ctx.run('ospeli_tasks_kinds', {}), ctx.run('ospeli_support_overview', { days: 1, format: 'short' })]);
+    const [all, every, ov] = await Promise.all([ctx.run('ospeli_tasks_list', { limit: 500 }), ctx.run('ospeli_tasks_kinds', {}), ctx.run('ospeli_support_overview', { days: 1, format: 'short' })]);
+    const list = ownList(all); const kinds = ownKinds(every);
     data = { list, kinds, kindById: new Map(kinds.kinds.map((k) => [k.id, k])), marks: ov.marks };
     if (!form.childElementCount && !build()) return;
     drawForm();
