@@ -6,11 +6,11 @@
 //
 // People decide, Ospeli suggests. An agent may read, and may PROPOSE a new action or a change
 // (owner, due date, place, a source, in progress, dropped): the proposal waits for a person and is
-// checked again when the person accepts. Two steps are for people only and are refused to an agent
-// outright: marking an action done, and recording whether it worked.
-// TODO(#227): when the witness rule from ospeli/ospeli#227 (branch fix/227-2) lands, move these two
-// people-only steps onto it instead of the per-command refusal used here (agents: false on
-// ospeli_actions_check, detail.peopleOnly in the precheck of ospeli_actions_status for "done").
+// checked again when the person accepts. Two steps record a physical fact and are people only by the
+// witness rule (ospeli/ospeli#227, the one registry flag in core/commands.js): marking an action done
+// (witness: { field: 'status', values: ['done'] } on ospeli_actions_status) and recording whether it
+// worked (witness: true on ospeli_actions_check). The core refuses an agent's call and queues nothing;
+// the decisions below keep a second lock with the same words.
 //
 // Measure flows, never people: the owner is a role id, never a person. The title is the only typed
 // text: it is checked for personal details (kit.checkTypedText) before it is kept, and reads that
@@ -25,6 +25,9 @@ import {
   NOT_A_NAME, checkTypedText, isSynthetic, OUTSIDE_WARDS, everyWardOrOutside, OMITTED, OMITTED_NOTE, omittedOut, sameMoment,
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
+// The rule's own words (core/commands.js has the same text as WITNESS_WORDS; it imports this file, so
+// the words are kept here as well and a test checks they match).
+const WITNESS_REFUSAL = 'People only: a person who was there records this.';
 import {
   ACTION_STATES, OPEN_STATES, SOURCE_KINDS, DROP_REASONS, CHECK_RESULTS, ACTION_ID_PATTERN, DATE_PATTERN, MAX_SOURCES, TITLE_MAX, ACTION_EVENT_TYPES, ACTION_KPIS,
   actionCatalogue, sourceIdOk, deriveActions, nextActionId, isOpen, isOverdue, checkDue, daysOpen, validDate, localDate, actionKpis,
@@ -158,9 +161,9 @@ export function actionCommands(packs = []) {
 
     status(c, input, role, actor) {
       const a = actionOr404(c, input.actionId);
-      // People only: an agent cannot know that the work is finished. TODO(#227): the witness rule.
+      // Witness rule (#227): an agent cannot know that the work is finished. The core refuses first; this is the second lock.
       if (input.status === 'done' && actor?.type === 'agent') {
-        throw new CommandError('forbidden', 'People only: an agent cannot mark an action done. The person who did it, or who saw it done, marks it on screen. An agent may propose "in-progress".', { peopleOnly: true });
+        throw new CommandError('forbidden', `${WITNESS_REFUSAL} An agent cannot mark an action done: the person who did it, or who saw it done, marks it on screen. An agent may propose "in-progress".`, { peopleOnly: true, witness: true });
       }
       const roles = input.status === 'dropped' || (input.status === 'open' && !isOpen(a)) ? editRoles(a) : doRoles(a);
       may(roles, role, input.status === 'dropped' ? 'drop this action' : `mark this action ${ACTION_STATES[input.status].name.toLowerCase()}`);
@@ -196,8 +199,8 @@ export function actionCommands(packs = []) {
     },
 
     check(c, input, role, actor) {
-      // People only (agents: false refuses an agent before this runs; this is the second lock).
-      if (actor?.type === 'agent') throw new CommandError('forbidden', 'People only: whether an action worked is recorded by a person.', { peopleOnly: true });
+      // Witness rule (#227): the core refuses an agent before this runs; this is the second lock.
+      if (actor?.type === 'agent') throw new CommandError('forbidden', `${WITNESS_REFUSAL} Whether an action worked is recorded by a person who looked.`, { peopleOnly: true, witness: true });
       const a = actionOr404(c, input.actionId);
       may(checkRoles(a), role, 'record whether this action worked');
       if (a.status !== 'done') throw conflict('Only a done action is checked. Mark it done first.', { state: a.status });
@@ -225,9 +228,9 @@ export function actionCommands(packs = []) {
     return a ? wardsOfPlace(core, a.placeId) : null;
   }
 
-  function write({ verb, summary, roles, required, properties, people = false, typed = false, example, wardOf }) {
+  function write({ verb, summary, roles, required, properties, witness, typed = false, example, wardOf }) {
     return {
-      name: `ospeli_actions_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}),
+      name: `ospeli_actions_${verb}`, summary, kind: 'write', roles, approval: true, ...(witness ? { witness } : {}),
       input: { type: 'object', additionalProperties: false, required, properties },
       output: WRITE_OUT,
       ...(typed ? { check: checkTitle } : {}),
@@ -403,7 +406,7 @@ export function actionCommands(packs = []) {
       example: { input: { actionId: 'act-00001', ownerRole: 'bed-manager' }, needs: NEED_ACTION },
     }),
     write({
-      verb: 'status',
+      verb: 'status', witness: { field: 'status', values: ['done'] }, // #227: done is seen, by a person who was there
       summary: 'Move an action along: open, in-progress, done, or dropped (with a reason from the list). "done" is for people only: an agent may propose in-progress or dropped, never done. A done action can be opened again until its "did it work" check is recorded; a dropped one can be opened again. The same status again changes nothing.',
       roles: ALL_ROLES, required: ['actionId', 'status'],
       properties: { actionId: ACTION_ID, status: STATE,
@@ -426,7 +429,7 @@ export function actionCommands(packs = []) {
       example: { input: { actionId: 'act-00001', source: { kind: firstKind, id: `${firstKind.slice(0, 3)}-00002` } }, needs: NEED_ACTION },
     }),
     write({
-      verb: 'check', people: true,
+      verb: 'check', witness: true, // #227: whether it worked is seen, by a person who looked
       summary: 'Record whether a done action worked: worked, partly or did-not. People only: a person who looked records it on screen; an agent is refused. Recorded once; the same result again changes nothing.',
       roles: checkRolesAll, required: ['actionId', 'result'],
       properties: { actionId: ACTION_ID, result: { type: 'string', enum: Object.keys(CHECK_RESULTS), description: `${Object.entries(CHECK_RESULTS).map(([k, v]) => `${k} (${v})`).join(', ')}.` } },
