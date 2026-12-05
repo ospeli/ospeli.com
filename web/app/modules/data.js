@@ -199,6 +199,19 @@ const MARK_WORDS = {
   same: (r) => `The same. Entries 1 to ${r.seq} are the ones that were there when this mark was taken. ${r.since ? `${nEntries(r.since)} added since.` : 'Nothing added since.'} This says nothing about the event log.`,
 };
 
+// What an import's note says about the file's event log (issue #71, built on #283). Only events
+// covered by the check code the file's own export recorded were checked; the rest may have been
+// changed. Said in the lasting note beside the pill, so it is still there after a reload.
+const nEvents = (n) => `${n} ${n === 1 ? 'event' : 'events'}`;
+export function eventsCheckedWords(r) {
+  if (!r || r.by !== 'import' || !Number.isInteger(r.events) || !Number.isInteger(r.eventsChecked)) return '';
+  const { events: all, eventsChecked: ok } = r;
+  if (!all) return '';
+  if (ok >= all) return `All ${nEvents(all)} in the file matched the check code its export recorded. `;
+  if (!ok) return `None of the ${nEvents(all)} in the file could be checked: the file has no check code from an export (an older export, or its export entry was taken off). They may have been changed. `;
+  return `The first ${ok} of the ${nEvents(all)} in the file matched the check code its export recorded. The ${nEvents(all - ok)} after it ${all - ok === 1 ? 'was' : 'were'} not checked and may have been changed. `;
+}
+
 export async function render(el, ctx) {
   const { core } = ctx;
   const status = h('p', { class: 'meta', 'data-test': 'import-status', role: 'status' });
@@ -237,7 +250,7 @@ export async function render(el, ctx) {
     } else if (res.replaced) {
       chain.className = 'pill';
       chain.textContent = `History replaced on ${new Date(res.replaced.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
-      chainNote.textContent = `The earlier history on this device was replaced ${res.replaced.by === 'storage-cleared' ? 'after the browser cleared this device\'s storage. Nobody chose it' : res.replaced.by === 'import' ? 'by an import' : 'by a reset or a fresh copy'}. ${res.entries ? `Self-check passed on the ${n} here now. ` : ''}${NO_COPY}`;
+      chainNote.textContent = `The earlier history on this device was replaced ${res.replaced.by === 'storage-cleared' ? 'after the browser cleared this device\'s storage. Nobody chose it' : res.replaced.by === 'import' ? 'by an import' : 'by a reset or a fresh copy'}. ${eventsCheckedWords(res.replaced)}${res.entries ? `Self-check passed on the ${n} here now. ` : ''}${NO_COPY}`;
     } else if (!res.entries) {
       chain.className = 'pill';
       chain.textContent = 'No entries yet';
@@ -476,7 +489,7 @@ export async function render(el, ctx) {
     h('section', { class: 'section', 'aria-labelledby': 'audit-h' },
       h('div', { class: 'page-head' },
         h('div', {}, h('h2', { id: 'audit-h' }, 'Audit trail'),
-          h('p', {}, 'Role changes, data actions and agent activity are recorded here by role, never by person, and agent activity is marked as an agent\u2019s. Bed and work-order changes are kept in the event log, which this self-check does not cover. Each entry carries a check code from the one before, which catches accidental damage. It does not yet show whether history was rewritten or shortened on purpose, unless you kept a trail mark (below), and then only for the entries up to that mark.')),
+          h('p', {}, 'Role changes, data actions and agent activity are recorded here by role, never by person, and agent activity is marked as an agent\u2019s. Bed and work-order changes are kept in the event log, which this self-check does not cover; an import checks it against the check code its export recorded. Each entry carries a check code from the one before, which catches accidental damage. It does not yet show whether history was rewritten or shortened on purpose, unless you kept a trail mark (below), and then only for the entries up to that mark.')),
         h('div', { class: 'audit-check' }, chain, chainNote)),
       h('details', { class: 'audit-what', 'data-test': 'audit-what' },
         h('summary', {}, 'What does this check?'),
