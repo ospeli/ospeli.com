@@ -1,0 +1,204 @@
+diff --git a/tests/e2e/ribbon-clock-213.test.mjs b/tests/e2e/ribbon-clock-213.test.mjs
+index 0e16e8a..64ea28a 100644
+--- a/tests/e2e/ribbon-clock-213.test.mjs
++++ b/tests/e2e/ribbon-clock-213.test.mjs
+@@ -48,7 +48,7 @@ async function timeStep(page, name) {
+   await page.tap(main); await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
+ }
+ async function leave(page) {
+-  await page.tap('[data-test="walk-leave"]'); await route(page, '#/home');
++  await page.tap('[data-test="walk-leave"]'); await route(page, '#/journey');
+   await page.waitForFunction(() => { const r = document.querySelector('#walk-ribbon'); return r && !r.hidden; });
+ }
+ const easy = (r, when) => {
+diff --git a/tests/e2e/shell-n6.test.mjs b/tests/e2e/shell-n6.test.mjs
+index 80ae3ff..4302e21 100644
+--- a/tests/e2e/shell-n6.test.mjs
++++ b/tests/e2e/shell-n6.test.mjs
+@@ -41,7 +41,7 @@ async function walkArrived(page) {
+   await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
+   assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting');
+   await page.tap('[data-test="walk-leave"]');
+-  await route(page, '#/home');
++  await route(page, '#/journey');
+ }
+ 
+ // ---------------------------------------------------------------- 1. one tap means one thing
+diff --git a/tests/e2e/walk-ed-199.test.mjs b/tests/e2e/walk-ed-199.test.mjs
+index fa87747..cca3219 100644
+--- a/tests/e2e/walk-ed-199.test.mjs
++++ b/tests/e2e/walk-ed-199.test.mjs
+@@ -178,7 +178,7 @@ test('390x844: "Arrival by ambulance" picks its own list, "Results back" is one
+   await page.tap(main); await drawnAs(page, 'Handover from ambulance crew starts');
+   // A step that is not on the list: timed, named from the role words, and then shown in the list.
+   await page.clock.fastForward(30 * 1000);
+-  await page.tap('[data-test="walk-other"]'); await page.waitForSelector('[data-test="walk"][data-state="step"]');
++  await page.tap('[data-test="walk-list-other"]'); await page.waitForSelector('[data-test="walk"][data-state="step"]');
+   await page.clock.fastForward(60 * 1000); await page.tap(main);
+   await page.waitForSelector('[data-test="walk-sheet"]');
+   await page.tap('[data-test="walk-own"]'); await page.fill('#wk-name', 'Moved to a trolley');
+diff --git a/tests/e2e/walk-extra-step-219.test.mjs b/tests/e2e/walk-extra-step-219.test.mjs
+index aa05a18..cfcde51 100644
+--- a/tests/e2e/walk-extra-step-219.test.mjs
++++ b/tests/e2e/walk-extra-step-219.test.mjs
+@@ -42,7 +42,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
+     await page.clock.fastForward(60 * 1000); await tap(main); await drawnAs(page, 'Picked starts');
+     // The wait before "Picked": 78 s, then the call.
+     await page.clock.fastForward(78 * 1000);
+-    await tap('[data-test="walk-other"]');
++    await tap('[data-test="walk-list-other"]');
+     await page.waitForSelector('[data-test="walk-extra"]');
+     let [w] = await stored(page);
+     assert.ok(w.current && !w.current.name, 'the clock started at the tap, before any name');
+@@ -108,7 +108,7 @@ test('360x640: "Name it later" closes the extra step\'s sheet, and the step is n
+   await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
+   await page.clock.fastForward(20 * 1000); await page.tap(main); await drawnAs(page, 'Entered starts');
+   await page.clock.fastForward(40 * 1000);
+-  await page.tap('[data-test="walk-other"]');
++  await page.tap('[data-test="walk-list-other"]');
+   await page.waitForSelector('[data-test="walk-extra"]');
+   await page.tap('[data-test="walk-extra-later"]');
+   await page.waitForFunction(() => !document.querySelector('[data-test="walk-extra"]'));
+@@ -129,7 +129,7 @@ test('360x640: "Step done" with the extra step\'s sheet half answered keeps what
+   await page.clock.fastForward(20 * 1000); await page.tap(main); await drawnAs(page, 'Entered starts');
+   await page.clock.fastForward(40 * 1000);
+   // A name and the tick, no role: "Step done" keeps both; the role is asked when the step has ended.
+-  await page.tap('[data-test="walk-other"]');
++  await page.tap('[data-test="walk-list-other"]');
+   await page.waitForSelector('[data-test="walk-extra"]');
+   await page.fill('#wk-xname', 'Phoned the ward');
+   await page.tap('#wk-xmsg');
+@@ -141,7 +141,7 @@ test('360x640: "Step done" with the extra step\'s sheet half answered keeps what
+   // Words that look like a person's name: the question is the whole sheet, on the screen, and the step runs on.
+   await page.tap('[data-test="walk-later"]');
+   await page.clock.fastForward(30 * 1000);
+-  await page.tap('[data-test="walk-other"]');
++  await page.tap('[data-test="walk-list-other"]');
+   await page.waitForSelector('[data-test="walk-extra"]');
+   await page.fill('#wk-xname', 'Asked Mary Jones');
+   await page.tap('[data-test="walk-extra-roles"] [data-chip="xrole"]');
+diff --git a/tests/e2e/walk-first-night1.test.mjs b/tests/e2e/walk-first-night1.test.mjs
+index fc53976..1bd9410 100644
+--- a/tests/e2e/walk-first-night1.test.mjs
++++ b/tests/e2e/walk-first-night1.test.mjs
+@@ -152,8 +152,8 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
+   await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
+   await page.clock.fastForward(30 * 1000);
+   // A step that is not on the list: its button is in the bar, in sight, and the step is named after it ends.
+-  { const o = await page.locator('[data-test="walk-other"]').boundingBox(); assert.ok(o.y >= 0 && o.y + o.height <= 640 && o.height >= 44, `"+ Another step" is on the screen (${o.y} to ${o.y + o.height})`); }
+-  await page.tap('[data-test="walk-other"]'); await state(page, 'step');
++  { const o = await page.locator('[data-test="walk-list-other"]').boundingBox(); assert.ok(o.y >= 0 && o.y + o.height <= 640 && o.height >= 44, `"+ Another step" is on the screen (${o.y} to ${o.y + o.height})`); }
++  await page.tap('[data-test="walk-list-other"]'); await state(page, 'step');
+   assert.equal(await page.textContent('[data-test="walk-main"]'), 'Step done');
+   assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1);
+   await note('step, undo offered');
+@@ -179,7 +179,7 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
+   // nothing is pre-chosen now.) With "Arrived" tapped first (one-tap moment, #199 point 1) the list offers "Registered"
+   // next, so its words start there (they started at "Arrived" while nothing on the list had been tapped).
+   await page.clock.fastForward(30 * 1000);
+-  await page.tap('[data-test="walk-other"]'); await state(page, 'step');
++  await page.tap('[data-test="walk-list-other"]'); await state(page, 'step');
+   await page.clock.fastForward(30 * 1000);
+   await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk-sheet"]');
+   assert.deepEqual((await page.locator('[data-test="walk-row-name"] [data-chip]').allTextContents()).slice(0, 3), ['Sent to the other desk', 'Registered', 'Safety questions']);
+@@ -378,7 +378,7 @@ test('390 px: "No, new step" after an interruption starts a new step, and a name
+   await page.clock.fastForward(30 * 1000);
+   await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
+   await page.clock.fastForward(30 * 1000);
+-  await page.tap('[data-test="walk-other"]'); await state(page, 'step');
++  await page.tap('[data-test="walk-list-other"]'); await state(page, 'step');
+   await page.clock.fastForward(30 * 1000);
+   await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk-sheet"]');
+   await openMore(page);
+diff --git a/tests/e2e/walk-reason-180.test.mjs b/tests/e2e/walk-reason-180.test.mjs
+index 506518e..458f635 100644
+--- a/tests/e2e/walk-reason-180.test.mjs
++++ b/tests/e2e/walk-reason-180.test.mjs
+@@ -88,7 +88,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
+     // Left alone again: the row goes with the next tap on the main button and nothing is kept.
+     // The step after it is a step not on the list ("+ Another step"), so it ends with no name.
+     assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0);
+-    await page.clock.fastForward(4 * 60 * 1000); await page.locator('[data-test="walk-other"]').tap(); await state(page, 'step');
++    await page.clock.fastForward(4 * 60 * 1000); await page.locator('[data-test="walk-list-other"]').tap(); await state(page, 'step');
+     await page.waitForSelector('[data-test="walk-reason"]');
+     // On a phone of ordinary height every answer is in sight, none slid off the side (a short phone has one row that slides).
+     if (height > 720) assert.ok(await page.evaluate(() => [...document.querySelectorAll('[data-reason]')].every((e) => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= window.innerWidth && b.top >= 0; })), 'all seven reasons are on the screen');
+diff --git a/tests/e2e/walk-ribbon.test.mjs b/tests/e2e/walk-ribbon.test.mjs
+index c0dfe26..22c6934 100644
+--- a/tests/e2e/walk-ribbon.test.mjs
++++ b/tests/e2e/walk-ribbon.test.mjs
+@@ -39,7 +39,7 @@ async function walkOneStep(page) {
+   assert.deepEqual([named.name, named.role], ['Arrived', 'Patient'], 'the step is named, as it was after the two chip taps');
+   assert.equal(await ribbonShown(page), false, 'no ribbon on the walk itself');
+   await page.tap('[data-test="walk-leave"]');
+-  await route(page, '#/home');
++  await route(page, '#/journey');
+ }
+ 
+ for (const [width, height] of [[360, 640], [390, 844]]) {
+@@ -99,7 +99,7 @@ test('390 px: a tap on the band opens the walk; the button does the next tap thr
+   await route(page, '#/process/walk');
+   await page.waitForSelector('[data-test="walk"]');
+   assert.equal(await ribbonShown(page), false, 'hidden on the walk page');
+-  await page.tap('[data-test="walk-leave"]'); await route(page, '#/home');
++  await page.tap('[data-test="walk-leave"]'); await route(page, '#/journey');
+   // The ribbon starts the step the walk's list offers next, by name, as the walk screen's main
+   // button does (crew night 6 item 1; was "Step starts" and "Hands-on: step 2"): hands-on, step 2.
+   await page.clock.fastForward(30000);
+@@ -126,7 +126,7 @@ test('390 px: a tap on the band opens the walk; the button does the next tap thr
+   assert.equal(w.state, 'waiting'); assert.equal(w.steps.length, 2); assert.equal(w.steps[1].workSec, 45);
+   // Paused: "I am back" from the ribbon.
+   await page.tap('[data-test="walk-pause"]'); await page.waitForSelector('[data-test="walk"][data-state="paused"]');
+-  await page.tap('[data-test="walk-leave"]'); await route(page, '#/home');
++  await page.tap('[data-test="walk-leave"]'); await route(page, '#/journey');
+   assert.equal(await page.textContent('[data-test="ribbon-words"]'), 'Paused');
+   assert.equal((await page.textContent('[data-test="ribbon-act"]')).trim(), 'I am back');
+   await page.locator('[data-test="ribbon-act"]').tap();
+diff --git a/tests/e2e/walk-sheet.test.mjs b/tests/e2e/walk-sheet.test.mjs
+index ce1a93e..9fbe26d 100644
+--- a/tests/e2e/walk-sheet.test.mjs
++++ b/tests/e2e/walk-sheet.test.mjs
+@@ -180,7 +180,7 @@ test('360x640, a step not on the list: its button is on the screen while waiting
+   const { context, page, errors } = await begin(env);
+   await startWalk(page);
+   const onScreen = (when) => page.evaluate((w) => {
+-    const e = document.querySelector('[data-test="walk-other"]'); if (!e) return `${w}: no button`;
++    const e = document.querySelector('[data-test="walk-list-other"]'); if (!e) return `${w}: no button`;
+     const b = e.getBoundingClientRect();
+     if (!(b.top >= 0 && b.bottom <= window.innerHeight && b.left >= 0 && b.right <= window.innerWidth)) return `${w}: off the screen (${b.top} to ${b.bottom})`;
+     if (!e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))) return `${w}: something lies over it`;
+@@ -193,7 +193,7 @@ test('360x640, a step not on the list: its button is on the screen while waiting
+   await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
+   assert.equal(await onScreen('after one step'), null);
+   await page.clock.fastForward(30 * 1000);
+-  await page.tap('[data-test="walk-other"]'); await state(page, 'step');
++  await page.tap('[data-test="walk-list-other"]'); await state(page, 'step');
+   assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Step done');
+   await page.clock.fastForward(60 * 1000);
+   await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
+diff --git a/tests/e2e/walk-take-home-220.test.mjs b/tests/e2e/walk-take-home-220.test.mjs
+index 7802220..99aacb6 100644
+--- a/tests/e2e/walk-take-home-220.test.mjs
++++ b/tests/e2e/walk-take-home-220.test.mjs
+@@ -142,7 +142,7 @@ test('360x640: a step of one\'s own sits after the step it followed, and "Check
+   await page.clock.fastForward(30000); await page.tap(main); await drawnAs(page, 'Entered done');
+   await page.clock.fastForward(60000); await page.tap(main); await drawnAs(page, 'Picked starts');
+   // A step that is not on the list, straight after "Entered": timed, and left without a name.
+-  await page.clock.fastForward(20000); await page.tap('[data-test="walk-other"]');
++  await page.clock.fastForward(20000); await page.tap('[data-test="walk-list-other"]');
+   await page.waitForSelector('[data-test="walk"][data-state="step"]');
+   await page.clock.fastForward(45000); await page.tap(main);
+   await page.waitForSelector('[data-test="walk-sheet"]');
+diff --git a/tests/e2e/walk-typed-188.test.mjs b/tests/e2e/walk-typed-188.test.mjs
+index 4bc7bd0..2d09e46 100644
+--- a/tests/e2e/walk-typed-188.test.mjs
++++ b/tests/e2e/walk-typed-188.test.mjs
+@@ -18,7 +18,7 @@ const stored = (page) => page.evaluate(async () => (await window.ospeli.core.get
+ // whose naming sheet is where #188's checks apply.
+ async function otherStep(page) {
+   await page.clock.fastForward(60000);
+-  await page.locator('[data-test="walk-other"]').tap(); await state(page, 'step');
++  await page.locator('[data-test="walk-list-other"]').tap(); await state(page, 'step');
+   await page.clock.fastForward(60000);
+   await page.locator('[data-test="walk-main"]').tap(); await state(page, 'waiting');
+   await page.waitForSelector('[data-test="walk-sheet"]');
