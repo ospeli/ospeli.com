@@ -8,6 +8,8 @@ import { ROLES } from './model.js';
 import { MODULE_PACKS } from './modules.js';
 import { SLOT_EVENT_TYPES } from './slots.js';
 import { CODE_EVENT_TYPES } from './codes.js';
+import { ACTION_EVENT_TYPES } from './actions.js';
+import { DOCUMENT_EVENT_TYPES } from './documents.js';
 
 export const HOSPITAL_NAME = 'Example General Hospital';
 export const DEFAULT_SEED = 20261106;
@@ -302,7 +304,9 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
   // stream, so adding one never changes the events above or another module's. It may only write
   // its own kinds of event, task.* for the shared task object, stock.* when it lists stock
   // items, slot.*, session.* and appointment.* when it declares a type of session, and code.*
-  // when it declares a kind of episode.
+  // when it declares a kind of episode, and action.* for the kinds of source it declares, and
+  // document.* for documents of the kinds it declares (DOCUMENT_KINDS), never another's.
+  const docsOf = {};
   for (const p of modules ? MODULE_PACKS : []) {
     if (typeof p.seed !== 'function') continue;
     const mine = p.seed({ r: rng((seed ^ hashOf(p.id)) >>> 0), startMs, endMs, days, entities, events: raw.map((e) => ({ ...e })) }) || [];
@@ -310,9 +314,16 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
       const stock = Array.isArray(p.STOCK_ITEMS) && p.STOCK_ITEMS.length > 0;
       const sessions = Array.isArray(p.SESSION_TYPES) && p.SESSION_TYPES.length > 0;
       const codes = Array.isArray(p.CODE_KINDS) && p.CODE_KINDS.length > 0;
+      // action.* only for the kinds of source the pack declares (ACTION_SOURCES), never another's.
+      const actions = Array.isArray(p.ACTION_SOURCES) && p.ACTION_SOURCES.length > 0 && ACTION_EVENT_TYPES.includes(e?.type)
+        && (e.type !== 'action.created' || p.ACTION_SOURCES.some((s) => s.kind === e.data?.sourceKind));
+      // document.* only for documents the pack's own seed added, of a kind the pack declares.
+      const docKinds = Array.isArray(p.DOCUMENT_KINDS) ? p.DOCUMENT_KINDS.map((k) => k.id) : [];
+      if (e?.type === 'document.added' && docKinds.includes(e.data?.kind)) (docsOf[p.id] ??= new Set()).add(e.subject);
+      const documents = DOCUMENT_EVENT_TYPES.includes(e?.type) && !!docsOf[p.id]?.has(e.subject);
       const ok = typeof e?.type === 'string' && (e.type.startsWith(p.EVENT_PREFIX) || (e.type.startsWith('task.') && Array.isArray(p.TASK_KINDS) && p.TASK_KINDS.length) || (e.type.startsWith('stock.') && stock)
-        || (sessions && SLOT_EVENT_TYPES.includes(e.type) && !e.type.startsWith('code.')) || (codes && CODE_EVENT_TYPES.includes(e.type)));
-      if (!ok) throw new Error(`module ${p.id}: a seed may only write ${p.EVENT_PREFIX}* events${p.TASK_KINDS?.length ? ' and task.* events' : ''}${stock ? ' and stock.* events' : ''}${sessions ? ' and slot.*, session.* and appointment.* events' : ''}${codes ? ' and code.* events' : ''}, not ${e?.type}`);
+        || (sessions && SLOT_EVENT_TYPES.includes(e.type) && !e.type.startsWith('code.')) || (codes && CODE_EVENT_TYPES.includes(e.type)) || actions || documents);
+      if (!ok) throw new Error(`module ${p.id}: a seed may only write ${p.EVENT_PREFIX}* events${p.TASK_KINDS?.length ? ' and task.* events' : ''}${stock ? ' and stock.* events' : ''}${sessions ? ' and slot.*, session.* and appointment.* events' : ''}${codes ? ' and code.* events' : ''}${p.ACTION_SOURCES?.length ? ' and action.* events for its own sources' : ''}${docKinds.length ? ' and document.* events for documents of its own kinds' : ''}, not ${e?.type}`);
       push(e.t, e.type, e.subject, e.actorRole, e.data ?? null);
     }
   }

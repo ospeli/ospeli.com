@@ -1,0 +1,45 @@
+/* Governance and accreditation. Every rule starts with .mod-governance. Shell colours only (brand kit v3.1).
+   Phone first for the document owner: text 15 px or more, every control at least 44 px tall. */
+.mod-governance.gov { font-size: 1rem; }
+.mod-governance .meta, .mod-governance .chip-btn, .mod-governance .stat span, .mod-governance .pill, .mod-governance .btn { font-size: .9375rem; }
+.mod-governance .page-head { margin-bottom: 8px; }
+.mod-governance .gov-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.mod-governance .gov-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
+  background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
+.mod-governance .gov-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-governance .gov-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.mod-governance .gov-stats .stat { padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; display: grid; gap: 2px; }
+.mod-governance .gov-stats .stat b { font-size: 1.45rem; }
+.mod-governance .gov-lead, .mod-governance .gov-self { max-width: 760px; }
+.mod-governance .gov-self { border-left: 4px solid var(--seafoam); padding-left: 10px; font-weight: 700; margin: 0 0 10px; }
+.mod-governance .gov-rows, .mod-governance .gov-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-governance .gov-row { padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+.mod-governance .gov-row-head { margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-governance .gov-std-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
+.mod-governance .gov-item { border-top: 1px solid var(--line); padding: 8px 0 0; min-width: 0; overflow-wrap: anywhere; }
+.mod-governance .gov-item p { margin: 0 0 4px; }
+.mod-governance .gov-warn { border-left: 4px solid var(--mango); }
+.mod-governance .pill.gov-past { background: var(--mango-tint); border: 1.5px solid var(--mango); color: var(--navy); font-weight: 800; }
+.mod-governance .pill.gov-review { background: var(--wash); border: 1.5px solid var(--seafoam); color: var(--navy); font-weight: 800; }
+.mod-governance .pill.gov-ok { background: var(--surface); border: 1.5px solid var(--sea-ink); color: var(--sea-ink); font-weight: 800; }
+.mod-governance .gov-quiet { color: var(--ink-soft); font-weight: 700; margin: 6px 0 0; }
+.mod-governance .btn, .mod-governance .chip-btn, .mod-governance .gov-select, .mod-governance .gov-input { min-height: 44px; }
+.mod-governance .chip-btn { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--navy); font-weight: 700; font-family: var(--font); cursor: pointer; }
+.mod-governance .chip-btn.picked, .mod-governance .gov-status.picked { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-governance .gov-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.mod-governance .gov-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mod-governance .gov-form { display: grid; gap: 6px; margin-top: 10px; min-width: 0; }
+.mod-governance .gov-label { font-weight: 800; margin: 6px 0 2px; }
+.mod-governance .gov-select, .mod-governance .gov-input { width: 100%; max-width: 520px; font: inherit; font-size: 1rem; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.mod-governance .gov-filters { display: grid; gap: 6px; margin: 0 0 12px; }
+.mod-governance .gov-dept { padding: 12px; margin: 0 0 10px; min-width: 0; }
+.mod-governance .gov-counts { font-weight: 800; margin: 0 0 6px; overflow-wrap: anywhere; }
+.mod-governance .gov-chapter { margin: 0 0 16px; }
+.mod-governance .gov-detail { margin-top: 10px; display: grid; gap: 6px; }
+.mod-governance .gov-detail h3 { margin: 10px 0 2px; font-size: 1.05rem; }
+.mod-governance .gov-guide { padding: 12px; margin: 0 0 12px; }
+.mod-governance .gov-sugg { border-left: 4px solid var(--mango); padding-left: 10px; }
+@media (max-width: 480px) {
+  .mod-governance .gov-stats { grid-template-columns: 1fr; }
+  .mod-governance .gov-acts .btn, .mod-governance .gov-form .btn { width: 100%; }
+}

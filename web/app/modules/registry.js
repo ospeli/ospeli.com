@@ -26,6 +26,7 @@ export const MODULES = [
   { id: 'pharmacy', name: 'Pharmacy operations', summary: 'The dispensing queue stage by stage, and discharge medicines asked for early by the ward, marked ready for collection.', commands: ['ospeli_pharmacy_'], load: () => import('./pharmacy/view.js') },
   { id: 'maternity', name: 'Maternity and children\'s flow', summary: 'The maternity unit\'s flow board: waiting in assessment, in a birthing room, in a postnatal bed, ready to go home, with birthing rooms and neonatal care spaces as counts.', commands: ['ospeli_maternity_', 'ospeli_codes_'], load: () => import('./maternity/view.js') },
   { id: 'critical-care', name: 'Critical care capacity', summary: 'The unit\'s beds open, staffed and occupied, referrals waiting for a bed, and patients ready to step down waiting for a ward bed.', commands: ['ospeli_critcare_'], load: () => import('./critical-care/view.js') },
+  { id: 'governance', name: 'Governance and accreditation', summary: 'The policy and procedure register by department with review dates, the standards checklist with linked documents, and actions from each gap.', commands: ['ospeli_governance_', 'ospeli_documents_', 'ospeli_actions_'], load: () => import('./governance/view.js') },
   { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
@@ -67,6 +68,8 @@ export const ROLE_MODULES = {
   'neonatal-nic': ['maternity'],
   'cc-nic': ['critical-care'],
   'cc-manager': ['critical-care'],
+  'document-owner': ['governance'],
+  'quality-manager': ['governance'],
 };
 
 export const moduleById = (id) => MODULES.find((m) => m.id === id) || null;

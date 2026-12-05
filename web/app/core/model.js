@@ -54,6 +54,8 @@ export const ROLES = [
   { id: 'neonatal-nic', name: 'Neonatal unit charge nurse', home: 'maternity', startsOnHome: true },
   { id: 'cc-nic', name: 'Critical care charge nurse', home: 'critical-care', startsOnHome: true },
   { id: 'cc-manager', name: 'Critical care manager', home: 'critical-care', startsOnHome: true },
+  { id: 'document-owner', name: 'Document owner', home: 'governance', startsOnHome: true },
+  { id: 'quality-manager', name: 'Quality manager', home: 'governance', startsOnHome: true },
 ];
 
 export const roleById = (id) => ROLES.find((r) => r.id === id) || null;
