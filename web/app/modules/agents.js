@@ -151,12 +151,12 @@ export async function render(el, ctx) {
         can ? h('button', { type: 'button', class: 'btn', 'data-test': 'agents-add', onclick: () => openAdd(view) }, 'Add an agent') : null) : null,
       strangers.length ? h('section', { class: 'card ag-card', 'data-test': 'agents-strangers' },
         h('h2', {}, 'Refused in the last 7 days'),
-        h('p', { class: 'ag-text' }, 'Calls from agents that are not on your list. Their names are not kept. Each try is in the audit trail.'),
+        h('p', { class: 'ag-text' }, 'Calls from agents that are not on your list. Their names are not kept. Their tries are recorded in the audit trail. The same refusal again within a minute is not a new row: it is counted, and the count goes on the next row for it.'),
         h('ul', { class: 'ag-list' }, strangers.map((r) => h('li', { class: 'ag-row' }, h('span', {}, r.agent === 'unlisted' ? 'Not on the list' : r.agent), h('span', {}, `${r.refused} refused · ${ago(r.lastAt, now)}`))))) : null,
       h('details', { class: 'ag-details' },
         h('summary', {}, h('b', {}, 'Agents are named, not verified')),
         h('p', { class: 'ag-text' }, 'The list is a control and a record, not security. This app runs in your browser with no server, so an agent gives its name and there is no secret key to check it. Keys are planned with the site server. Until then, treat agents here as named, not verified.'),
-        h('p', { class: 'ag-text' }, 'Every agent read, suggestion and refused call is in the audit trail, marked as an agent. ', h('a', { href: '#/data' }, 'Open Data and audit'), '.')),
+        h('p', { class: 'ag-text' }, 'Every agent read and suggestion is in the audit trail, marked as an agent, and so are refused calls. The same refusal again within a minute is not a new row: it is counted, and the count goes on the next row for it. ', h('a', { href: '#/data' }, 'Open Data and audit'), '.')),
     ].filter(Boolean));
   }
 
