@@ -12,6 +12,7 @@ failure = CONCERNS) that the merge run treats as a hold.
 
 Usage: python scripts/claude_review.py [--base origin/main] [--dry-run]
 """
+import hashlib
 import json
 import os
 import re
@@ -22,9 +23,21 @@ import urllib.request
 MODEL = os.environ.get("REVIEW_MODEL", "claude-sonnet-5-5")
 MAX_DIFF_CHARS = int(os.environ.get("REVIEW_MAX_DIFF_CHARS", "60000"))
 MAX_TOKENS = 1500
-BANNED = ["NCRHA", "ERHA", "APCL", "Doctors Inn", "Doctors' Inn", "Sooknarine"]
-# Files that hold the banned-name guard lists themselves.
-GUARD_FILES = {"scripts/claude_review.py", "scripts/check.py", ".github/workflows/claude-review.yml"}
+# Banned names (real employer, sites, people) are kept only as short SHA-256 hashes of their
+# lower-case words, so this public repository never prints them. A line is flagged when any run
+# of 1 to 3 of its words hashes to one of these. Add a name: hash its words joined by one space.
+BANNED_HASHES = {"60eb4c2e2eb3d996", "cb9aebd2455f24b0", "55cf35b79679c41b",
+                 "4af22cb7c6308b04", "65ba26943a5ce67d"}
+WORD = re.compile(r"[a-z0-9]+")
+
+
+def banned_hits(text):
+    words = WORD.findall(text.lower().replace("'", "").replace("\u2019", ""))
+    for n in (1, 2, 3):
+        for i in range(len(words) - n + 1):
+            if hashlib.sha256(" ".join(words[i:i + n]).encode()).hexdigest()[:16] in BANNED_HASHES:
+                return True
+    return False
 TEST_PATH = re.compile(r"(^|/)(tests?|e2e|__tests__)/|\.(test|spec)\.(m?js|py)$")
 ASSERT = re.compile(r"\b(expect\(|assert[\w.]*\(|t\.(is|ok|deepEqual|equal|true|false|throws)\b)")
 
@@ -46,9 +59,8 @@ def deterministic(base):
             current = None
             continue
         if line.startswith("+") and not line.startswith("+++"):
-            for name in ([] if current in GUARD_FILES else BANNED):
-                if re.search(rf"\b{re.escape(name)}\b", line, re.I):
-                    findings.append(f"Banned name '{name}' added in {current}: {line[1:].strip()[:120]}")
+            if banned_hits(line[1:]):
+                findings.append(f"A banned real name was added in {current} (line not printed)")
             if current and TEST_PATH.search(current) and ASSERT.search(line):
                 added_asserts[current] = added_asserts.get(current, 0) + 1
         elif line.startswith("-") and not line.startswith("---"):
