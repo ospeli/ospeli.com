@@ -157,6 +157,9 @@ export function occupancy(events, { since, until }) {
   const { beds } = deriveUnit(events.filter((e) => ms(e.at) < u), { onStep: (at, b) => add(ms(at), b) });
   add(u, beds);
   const r = (x) => Math.round(x * 100) / 100;
+  // No critical care record before the period ends: the unit's beds are only configuration, so
+  // there is nothing to count yet ("None yet"), not 0% (ospeli/ospeli#302).
+  if (!events.some((e) => ms(e.at) < u)) return { value: null, numerator: null, denominator: null, staffedValue: null, staffedDenominator: null };
   return { value: open ? occupied / open : null, numerator: r(occupied), denominator: r(open),
     staffedValue: staffed ? occupied / staffed : null, staffedDenominator: r(staffed) };
 }

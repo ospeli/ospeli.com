@@ -100,6 +100,37 @@
 @media (min-width: 900px) {
   .mod-feedback .fb-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; }
 }
+/* By total age (ospeli/ospeli#221 item 8): a title and a print button; on paper, the list alone on one A4 page. */
+.mod-feedback .fb-age-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 10px; }
+.mod-feedback .fb-age-title { margin: 0; font-size: 1rem; font-weight: 800; flex: 1 1 16rem; min-width: 0; }
+.mod-feedback .fb-print { min-height: 44px; font-size: 1rem; }
+.mod-feedback .fb-row-age { font-weight: 700; }
+@media (min-width: 900px) {
+  .mod-feedback .fb-rows[data-test="age-list"] .fb-row { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); }
+}
+@media print {
+  /* The app's bars and the A4 page come from app.css ([data-print-alone]); this sheet styles only its own page. */
+  .mod-feedback:has([data-test="age-list"]) .fb-tabs,
+  .mod-feedback:has([data-test="age-list"]) .fb-empty,
+  .mod-feedback:has([data-test="age-list"]) .fb-views,
+  .mod-feedback:has([data-test="age-list"]) .fb-counts,
+  .mod-feedback:has([data-test="age-list"]) #fb-q-h,
+  .mod-feedback:has([data-test="age-list"]) .fb-guide,
+  .mod-feedback:has([data-test="age-list"]) section[aria-labelledby="fb-kpi-h"],
+  .mod-feedback:has([data-test="age-list"]) .fb-settings,
+  .mod-feedback:has([data-test="age-list"]) .fb-notfor,
+  .mod-feedback:has([data-test="age-list"]) .fb-print,
+  .mod-feedback:has([data-test="age-list"]) [data-test="clinical-days"] { display: none !important; }
+  .mod-feedback .fb-age-head { margin: 0 0 4pt; }
+  .mod-feedback .fb-age-title { font-size: 12pt; color: #000; }
+  .mod-feedback .fb-rows[data-test="age-list"] { gap: 0; }
+  .mod-feedback .fb-rows[data-test="age-list"] .fb-row { grid-template-columns: 1.1fr 1.4fr 1.2fr 1.6fr 1.1fr; gap: 0 6pt; align-items: center; min-height: 0; padding: 1.5pt 4pt;
+    border: 0; border-bottom: .5pt solid #888; border-radius: 0; font-size: 8.5pt; line-height: 1.25; color: #000; box-shadow: none; break-inside: avoid; }
+  .mod-feedback .fb-rows[data-test="age-list"] .fb-row-top { flex-wrap: nowrap; justify-content: flex-start; white-space: nowrap; }
+  .mod-feedback .fb-rows[data-test="age-list"] .fb-row-age { white-space: nowrap; }
+  .mod-feedback .fb-rows[data-test="age-list"] .fb-row-what, .mod-feedback .fb-rows[data-test="age-list"] .fb-row-owner, .mod-feedback .fb-rows[data-test="age-list"] .fb-row-due { color: #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mod-feedback .fb-rows[data-test="age-list"] .chip { font-size: 7.5pt; padding: 0 3pt; background: none; border: .5pt solid #555; color: #000; }
+}
 .mod-feedback .chip.fb-st-received { background: #FDE9C4; color: #5C3B00; }
 .mod-feedback .chip.fb-st-acknowledged { background: var(--wash); }
 .mod-feedback .chip.fb-st-replied { background: var(--sea-ink); color: #fff; }

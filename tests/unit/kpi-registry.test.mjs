@@ -159,6 +159,8 @@ const PAGES = [
   { module: 'critical-care', cmd: 'ospeli_critcare_measures', role: 'ops-manager', input: { days: 30 }, days: 30, untilPlus: 1 },
 ];
 
+const SHARE_PAGES = new Set(['clinics', 'critical-care']);
+
 for (const pg of PAGES) {
   test(`${pg.module}: each counted KPI equals the page's own number for the same window (example hospital)`, async () => {
     const { core, run } = await hospital();
@@ -178,7 +180,10 @@ for (const pg of PAGES) {
         ? computeAt(entry, await core.events(), { ...period, now: NOW, offsetMinutes: OFF, utcOffsetMinutes: OFF, entities })
         : await kpis.get(entry.id, { since: period.since, until: period.until });
       assert.equal(got.counted, true);
-      assert.deepEqual(got.value, row.value ?? null, `${entry.id}: registry ${got.value} = page ${row.value}`);
+      // Every "%" KPI in the registry reads 0 to 100 (#302); the clinics and critical care pages show
+      // a share from 0 to 1, so their page value is put on the same scale before the exact compare.
+      const pageValue = row.value == null ? null : SHARE_PAGES.has(pg.module) && entry.unit === '%' ? row.value * 100 : row.value;
+      assert.deepEqual(got.value, pageValue, `${entry.id}: registry ${got.value} = page ${row.value}`);
       if (row.numerator !== undefined) assert.deepEqual(got.numerator, row.numerator ?? null, `${entry.id} numerator`);
       if (row.denominator !== undefined) assert.deepEqual(got.denominator, row.denominator ?? null, `${entry.id} denominator`);
       checked += 1;

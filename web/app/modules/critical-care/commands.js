@@ -393,7 +393,10 @@ export function seed({ r, startMs, endMs, entities, events }) {
 // ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
 // The same functions as ospeli_critcare_measures, over [since, until). core/kpi-registry.js reads
 // this; no KPI definition above changes.
+// Every "%" KPI in the registry reads 0 to 100, as the other modules give it (#302); this page's
+// own functions give a share from 0 to 1, so the share is scaled here, at the registry boundary.
+const toPercent = (fn) => (events, opts) => { const r = fn(events, opts); return { ...r, value: r.value == null ? null : r.value * 100 }; };
 const ccKpi = (fn) => (events, { since, until, offsetMinutes = 0 }) => fn(events.filter((e) => READ_TYPES.includes(e.type)), { since, until, offsetMinutes });
 export const KPI_COMPUTE = {
-  'cc-occupancy': ccKpi(occupancy), 'cc-step-down-delay': ccKpi(stepDownDelay), 'cc-out-of-hours': ccKpi(outOfHours), 'cc-turned-away': ccKpi(turnedAway), 'cc-bed-wait': ccKpi(bedWait),
+  'cc-occupancy': toPercent(ccKpi(occupancy)), 'cc-step-down-delay': ccKpi(stepDownDelay), 'cc-out-of-hours': toPercent(ccKpi(outOfHours)), 'cc-turned-away': toPercent(ccKpi(turnedAway)), 'cc-bed-wait': ccKpi(bedWait),
 };
