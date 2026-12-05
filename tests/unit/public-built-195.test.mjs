@@ -14,6 +14,8 @@ for (const file of ['llms.txt', 'agents.md']) {
     assert.match(text, /In the app today/);
   });
 }
-test('#195: llms.txt\'s app link says eight of the modules are first versions', () => {
-  assert.match(read('llms.txt'), /Modules in the app \(eight of them first versions\): \[process maps/);
+// #315 (4 Dec): fourteen modules in the app, seven of them in review (no verdict yet); the built ones come first.
+test('#195, #315: llms.txt\'s app link says seven of the modules are in review', () => {
+  assert.match(read('llms.txt'), /Modules in the app \(seven of them in review\): \[process maps/);
+  assert.match(read('llms.txt'), /; in review: \[cleaning and transport\]/);
 });
