@@ -63,6 +63,8 @@ export function recordFromSteps(list, walk) {
       ...(s.waitReason ? { waitReason: s.waitReason } : {}), ...(s.stopReason ? { stopReason: s.stopReason } : {}), ...(s.typed ? { typed: true } : {}),
       // From the walk (Builder, 27 Nov): the step was done again on that visit; where its name and role came from (#170).
       ...(s.again ? { again: true } : {}), ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}),
+      // The tap that ended the step was made on the walk ribbon, not the walk screen (#185 point 6).
+      ...(s.endedFrom ? { endedFrom: s.endedFrom } : {}),
       ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
       // "Note the time" during the wait before it (#219): a count only.
       ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}) })),
