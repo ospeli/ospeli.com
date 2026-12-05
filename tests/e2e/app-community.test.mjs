@@ -160,12 +160,12 @@ test('the clinic coordinator\'s first five minutes on a 390 px touch phone: the 
   await context.close();
 });
 
-test('the community services manager at 1280 px: today, the four measures with definitions, the guide off and on', async () => {
+test('the community services manager at 1280 px: today, the five measures with definitions, the guide off and on', async () => {
   const { context, page, errors } = await openPage(env, { width: 1280, clock: CLOCK, path: '#/community' });
   await asRole(page, 'community-manager');
   assert.equal(await page.locator('.cm').getAttribute('data-screen'), 'summary');
   await page.waitForSelector('[data-test="guide"]');
-  assert.equal(await page.locator('.cm-kpi').count(), 4);
+  assert.equal(await page.locator('.cm-kpi').count(), 5, 'four measures and, from slice 2, re-planned visits done');
   assert.match(await page.locator('[data-test="today"]').textContent(), /North round/);
   await page.locator('[data-test="def-visits-completed"] summary').click();
   assert.match(await page.locator('[data-test="def-visits-completed"]').textContent(), /Source: local definition/);
@@ -173,7 +173,7 @@ test('the community services manager at 1280 px: today, the four measures with d
   await page.locator('[data-test="guide-switch"]').click();
   await page.waitForFunction(() => /^Off\./.test(document.querySelector('[data-test="guide-state"]')?.textContent || ''));
   assert.equal(await page.locator('[data-test="suggestions"]').count(), 0, 'no suggestions with the guide off');
-  assert.equal(await page.locator('.cm-kpi').count(), 4, 'the measures stay');
+  assert.equal(await page.locator('.cm-kpi').count(), 5, 'the measures stay');
   await page.locator('[data-test="guide-switch"]').click();
   await page.waitForFunction(() => /^On\./.test(document.querySelector('[data-test="guide-state"]')?.textContent || ''));
   assert.ok(await page.locator('[data-test="page-coming-later"] [data-later="register"]').count() === 1, 'the register is labelled coming later');
@@ -318,3 +318,123 @@ test('no coral on any community screen for any role: coral is for a true alarm o
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// #306 (Expert panel blocker 2): right after Done, the next stop's main button and the closed stop's
+// Undo sit above the dock, so a tap on the button never lands on the dock (which would open Walk).
+const dockTopOf = (page) => page.evaluate(() => { const d = document.querySelector('#dock'); const x = d?.getBoundingClientRect(); return x && x.height && getComputedStyle(d).position === 'fixed' ? x.top : window.innerHeight; });
+for (const [width, height, touch] of [[360, 640, true], [390, 844, true], [1280, 860, false]]) {
+  test(`${width} x ${height}: after Arrived then Done on the East round, the next stop's main button and the Undo are clear of the dock (#306)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch, clock: CLOCK, path: '#/community' });
+    const tap = (loc) => (touch ? loc.tap() : loc.click());
+    await asRole(page, 'community-nurse');
+    await tap(page.locator('[data-round="round-east"]'));
+    await page.waitForSelector('[data-round="round-east"][aria-pressed="true"]');
+    const id = await page.locator('[data-test="current-stop"]').getAttribute('data-appointment');
+    if (await page.locator(`[data-appointment="${id}"][data-stop="to-visit"]`).count()) {
+      await tap(page.locator(`[data-appointment="${id}"] [data-test="arrived"]`));
+      await page.waitForSelector(`[data-appointment="${id}"][data-stop="arrived"]`);
+    }
+    await waitUntil(page, (a) => { const b = document.querySelector(`[data-appointment="${a}"] [data-test="done"]`); return b && !b.disabled; }, id);
+    await tap(page.locator(`[data-appointment="${id}"] [data-test="done"]`));
+    await page.waitForSelector(`[data-appointment="${id}"][data-stop="done"]`);
+    // Wait for the 3 s lock to end and the screen to settle, as the nurse would, without scrolling.
+    await page.waitForTimeout(3300);
+    const next = page.locator('[data-test="current-stop"]');
+    const nextId = await next.getAttribute('data-appointment');
+    assert.notEqual(nextId, id, 'a new current stop');
+    await waitUntil(page, () => { const b = document.querySelector('[data-test="current-stop"] .cm-main'); return b && !b.disabled; });
+    const dockTop = await dockTopOf(page);
+    const b = await next.locator('.cm-main').first().boundingBox();
+    assert.ok(b.y >= 0 && b.y + b.height <= dockTop, `(i) next stop's main button ${Math.round(b.y)} to ${Math.round(b.y + b.height)} px, dock from ${Math.round(dockTop)} px`);
+    const hit = await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); const m = document.querySelector('[data-test="current-stop"] .cm-main'); return el === m || m.contains(el) ? 'button' : `${el?.tagName}.${el?.className}`; }, [b.x + b.width / 2, b.y + b.height / 2]);
+    assert.equal(hit, 'button', '(ii) a tap at its centre lands on the button');
+    const u = await page.locator(`[data-appointment="${id}"] [data-test="undo"]`).boundingBox();
+    assert.ok(u, 'the closed stop keeps its Undo');
+    assert.ok(u.y >= 0 && u.y + u.height <= dockTop, `(iii) the closed stop's Undo ${Math.round(u.y)} to ${Math.round(u.y + u.height)} px, dock from ${Math.round(dockTop)} px`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, true, 'no sideways scroll');
+    if (touch) assert.deepEqual(await phoneProblems(page), []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+// #305 (Expert panel blocker 1): a stop the nurse marks "Not reached" reaches the clinic coordinator's
+// missed queue, where a person picks the next step.
+test('390 px touch: a stop marked "Not reached: round ran out of time" is on the coordinator\'s missed queue and takes a next step (#305)', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/community' });
+  await asRole(page, 'community-nurse');
+  await page.locator('[data-round="round-north"]').tap();
+  await page.waitForSelector('[data-round="round-north"][aria-pressed="true"]');
+  // The current stop, once it is still to visit (finish one already arrived first, as the nurse would).
+  let id = await page.locator('[data-test="current-stop"]').getAttribute('data-appointment');
+  if (await page.locator(`[data-appointment="${id}"][data-stop="arrived"]`).count()) {
+    await waitUntil(page, (a) => { const b = document.querySelector(`[data-appointment="${a}"] [data-test="done"]`); return b && !b.disabled; }, id);
+    await page.locator(`[data-appointment="${id}"] [data-test="done"]`).tap();
+    await page.waitForSelector(`[data-appointment="${id}"][data-stop="done"]`);
+    id = await page.locator('[data-test="current-stop"]').getAttribute('data-appointment');
+  }
+  await page.waitForSelector(`[data-appointment="${id}"][data-stop="to-visit"]`);
+  await page.locator(`[data-appointment="${id}"] [data-test="not-visited"] summary`).tap();
+  await page.locator(`[data-appointment="${id}"] [data-pick="not-reached"]`).tap();
+  await page.locator(`[data-appointment="${id}"] [data-test="not-visited-confirm"]`).tap();
+  await page.waitForSelector(`[data-appointment="${id}"][data-stop="not-visited"]`);
+  assert.deepEqual((await events(page, id)).map((e) => e[0]).slice(-1), ['appointment.cancelled']);
+  // The clinic coordinator's queue has it, with its reason; a next step takes it off.
+  await asRole(page, 'clinic-coordinator', 'missed');
+  await page.waitForSelector('.cm [data-test="missed-line"]');
+  const item = page.locator(`[data-test="missed-item"][data-appointment="${id}"]`);
+  assert.equal(await item.count(), 1, 'the not reached visit is on the coordinator\'s queue');
+  assert.match(await item.textContent(), /Not reached: round ran out of time/);
+  assert.deepEqual(await phoneProblems(page), []);
+  const w = await run(page, 'ospeli_community_missed_next_step', { appointmentId: id, step: 'Book again' }, 'clinic-coordinator');
+  assert.ok(!w.error, w.message);
+  const q = await run(page, 'ospeli_community_missed', { limit: 200 }, 'clinic-coordinator');
+  assert.ok(!q.items.some((x) => x.appointmentId === id), 'off the queue once a next step is recorded');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Slice 2 (#269, swarm run 9): the clinic coordinator re-plans a missed visit onto its round's next
+// planned day from the queue, then undoes it; picks a next step and undoes that too (Critic run 9,
+// finding 2). Every tap lands (above the dock), 44 px targets and 15 px text on phones.
+for (const [width, height, touch] of [[360, 640, true], [390, 844, true], [1280, 860, false]]) {
+  test(`${width} x ${height}: the coordinator re-plans a missed visit onto its round's next day and undoes it, then picks a next step and undoes it; back on the queue each time, nothing erased (#269 slice 2)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch, clock: CLOCK, path: '#/community' });
+    const tap = (loc) => (touch ? loc.tap() : loc.click());
+    await asRole(page, 'clinic-coordinator', 'missed');
+    await page.waitForSelector('.cm [data-test="missed-line"]');
+    const first = page.locator('[data-test="missed-item"]:has([data-test="replan"])').first();
+    const id = await first.getAttribute('data-appointment');
+    const word = (await first.locator('[data-test="replan"]').textContent()).replace(/^Re-plan: /, '');
+    assert.match(word, /^(North|East) round, (Mon|Tue|Wed|Thu|Fri) \d+ Nov, (North|East) \d$/);
+    await tap(first.locator('[data-test="replan"]'));
+    const confirm = page.locator(`[data-test="missed-item"][data-appointment="${id}"] [data-test="next-step-confirm"]`);
+    assert.equal(await confirm.textContent(), `Save: re-plan on ${word}`);
+    await tap(confirm);
+    await page.waitForSelector(`[data-test="last-saved"][data-appointment="${id}"]`);
+    assert.equal(await page.locator(`[data-test="missed-item"][data-appointment="${id}"]`).count(), 0, 'off the queue');
+    const q = await run(page, 'ospeli_community_missed', { limit: 200 }, 'clinic-coordinator');
+    const rec = q.recent.find((x) => x.appointmentId === id);
+    assert.match(rec.nextStep.step, /^Re-planned: /);
+    const newId = rec.undo.input.appointmentId;
+    assert.deepEqual((await events(page, newId)).map((e) => e[0]), ['appointment.booked']);
+    if (touch) assert.deepEqual(await phoneProblems(page), []);
+    // Undo the re-plan from the "Saved" line: back on the queue; the booking stays in the log, cancelled as booked in error.
+    await tap(page.locator('[data-test="last-saved"] [data-test="next-step-undo"]'));
+    await page.waitForSelector(`[data-test="missed-item"][data-appointment="${id}"]`);
+    assert.deepEqual((await events(page, newId)).map((e) => e[0]), ['appointment.booked', 'appointment.cancelled']);
+    // Pick a next step, then undo it the same way.
+    const item = page.locator(`[data-test="missed-item"][data-appointment="${id}"]`);
+    await tap(item.locator('[data-pick="Try contact again (outside Ospeli)"]'));
+    await tap(item.locator('[data-test="next-step-confirm"]'));
+    await page.waitForSelector(`[data-test="last-saved"][data-appointment="${id}"]`);
+    assert.equal(await page.locator(`[data-test="missed-item"][data-appointment="${id}"]`).count(), 0);
+    await tap(page.locator('[data-test="last-saved"] [data-test="next-step-undo"]'));
+    await page.waitForSelector(`[data-test="missed-item"][data-appointment="${id}"]`);
+    assert.deepEqual((await events(page, id)).map((e) => e[0]).slice(-2), ['community.missed-next-step', 'community.missed-next-step-undone'], 'nothing erased');
+    assert.equal(await noSideways(page) <= 0, true, 'no sideways scroll');
+    if (touch) assert.deepEqual(await phoneProblems(page), []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

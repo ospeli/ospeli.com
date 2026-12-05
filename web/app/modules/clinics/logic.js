@@ -199,6 +199,9 @@ export function dayOf(d, s, now) {
     toCome: count((a) => a.state === 'booked'), waitingNow: waiting.length, longestWaitMinutes: waiting.length ? Math.max(...waiting) : null,
     withClinician: count((a) => a.state === 'called'), leftBeforeSeen: count((a) => a.state === 'cancelled' && a.arrivedAt),
     firstCalledMinutes: first.minutes, overrunMinutes: open.length ? null : end.minutes, // only once nobody is still booked, waiting or in
+    // #144 point 4: when nobody had arrived by the planned start (the first booked patients missed or came
+    // late), the start figure alone blames the clinic; beside it, the first call against the first arrival.
+    firstCalledFromArrivalMinutes: first.minutesFromFirstArrival, nobodyHereAtStart: first.nobodyHereAtStart === true,
     // Patients closed as "Seen, no times" have no call or finish time: the start figure may be later than
     // the truth (atMost) and the overrun only the earliest the clinic can have ended (atLeast).
     noTimes: count((a) => a.state === 'finished' && a.noTimes), firstCalledAtMost: Boolean(first.atMost), overrunAtLeast: !open.length && Boolean(end.atLeast),

@@ -757,6 +757,24 @@ test('#144 start punctuality: a clinic counted late on its first recorded call, 
   assert.deepEqual(startPunctuality(d, { since: SINCE, until: NOW }), { value: 0.5, numerator: 2, denominator: 4, nobodyCalled: 0, noCallTimes: 0, lateMaybe: 1 });
 });
 
+test('#144 point 4 on the module: when the first booked patient missed and nobody was here at the start, the day gives the first call against the first arrival beside the start figure', async () => {
+  // Monday's general medicine clinic (09:00) from the hand-built log, changed: pc-00001 (09:00) never comes and is
+  // recorded as missed at 09:15. pc-00002 arrives 09:10 and is called 09:25: 25 min after the start, but 15 min
+  // after the first patient was here. Tuesday's clinic is unchanged: pc-00004 arrived 12:50, before the start.
+  const E = handLog().filter((e) => !(e.subject === 'apt-00001' && e.type !== 'appointment.booked'));
+  E.push(ev('appointment.no-show', 'apt-00001', at('2026-11-02', '09:15'), { reason: 'Did not arrive' }, 'clinic-receptionist'));
+  const { run } = await site(E.sort((x, y) => Date.parse(x.at) - Date.parse(y.at)));
+  const mon = await run('ospeli_clinics_day_summary', { date: '2026-11-02' }, 'outpatient-manager');
+  out('ospeli_clinics_day_summary', mon);
+  const c = mon.clinics.find((x) => x.sessionId === 'ses-00001');
+  assert.deepEqual([c.state, c.missed, c.firstCalledMinutes, c.nobodyHereAtStart, c.firstCalledFromArrivalMinutes], ['held', 2, 25, true, 15]);
+  const tue = (await run('ospeli_clinics_day_summary', { date: '2026-11-03' }, 'outpatient-manager')).clinics.find((x) => x.sessionId === 'ses-00002');
+  assert.deepEqual([tue.firstCalledMinutes, tue.nobodyHereAtStart, tue.firstCalledFromArrivalMinutes], [30, false, 30], 'a patient was here before the start: both figures are the same');
+  // The measure itself is unchanged: the headline stays against the planned start.
+  const sp = mon.kpis.find((k) => k.id === 'clinic-start-punctuality');
+  assert.deepEqual([sp.numerator, sp.denominator], [1, 3], 'Monday now late on the start figure (25 > 15), as defined');
+});
+
 test('#193: an arrived patient\'s time past the booked time counts from the later of arrival and the booked time; a late arrival does not make the clinic read as running late', async () => {
   // Today (Fri 6 Nov) at 14:00: a general medicine clinic from 13:20, slots 13:20, 13:40, 14:00.
   //   pc-00011 booked 13:40, arrived 13:35 (early): 20 min past the booked time at 14:00.

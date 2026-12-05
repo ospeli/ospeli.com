@@ -25,6 +25,7 @@ import {
   CODE_KIND, SERVICE, GUIDE_SUBJECT, CAPACITY_EVENT, GUIDE_EVENT, WENT_HOME, OPENED_IN_ERROR, COLUMNS, STAGES, BACK_TO, UNDO_MINUTES, COUNT_KEYS, COUNTS_OLD_HOURS, GUIDE_RULES,
   guideOn, isMaternityUnit, countsAt, boardOf, assessmentWait, readyToLeft, careSpaceOccupancy, flowCounts, guideSuggestions,
   CLOSURE_STARTED, CLOSURE_ENDED, CLOSURE_TAKEN_BACK, CLOSURE_TYPES, CLOSURE_REASONS, CLOSURE_DECIDERS, closuresOf, closureHours,
+  TRANSFER_OUT, TRANSFER_TAKEN_BACK, TRANSFER_TYPES, TRANSFER_REASONS, TRANSFER_PLACES, CAPACITY_REASONS, AGAIN_MINUTES, transfersOutOf, transfersForCapacity,
 } from './logic.js';
 
 export const id = 'maternity';
@@ -35,6 +36,7 @@ const FLOW_ROLES = ['midwife-in-charge', 'bed-manager'];
 const COUNT_ROLES = ['midwife-in-charge', 'neonatal-nic', 'bed-manager'];
 const GUIDE_ROLES = ['bed-manager', 'ops-manager'];
 const CLOSE_ROLES = ['midwife-in-charge', 'bed-manager'];
+const TRANSFER_ROLES = ['neonatal-nic', 'midwife-in-charge', 'bed-manager'];
 
 export const CODE_CLOSE_REASONS = [WENT_HOME];
 export const CODE_KINDS = [
@@ -64,17 +66,23 @@ export const KPIS = [
     counts: 'Hours closed to admissions in the period.', outOf: 'Hours in the period.',
     leavesOut: `Closures taken back as a slip within ${UNDO_MINUTES} minutes (counted beside it).`,
     source: 'local definition', target: null, targetText: NO_TARGET },
+  { id: 'transfers-out-capacity', name: 'Transfers out for capacity', unit: '%',
+    definition: 'Babies transferred out of the neonatal care spaces because no care space was free, divided by all babies transferred out, in the period, from the transfers out recorded. Shown with the count for each reason.',
+    counts: 'Transfers out in the period with the reason "No neonatal care space free".',
+    outOf: 'All transfers out in the period, whatever the reason.',
+    leavesOut: `Transfers out taken back as a slip within ${UNDO_MINUTES} minutes (counted beside it). "Not enough staff to open a care space" is counted in the total and shown apart, not as capacity.`,
+    source: 'local definition', target: null, targetText: NO_TARGET },
 ];
 const PLANNED = [
   { id: 'children-ward', name: 'Children\'s ward and neonatal unit as their own boards', note: 'Planned, not built yet: the example hospital has one maternity ward; the neonatal unit is shown as counts.' },
-  { id: 'transfers', name: 'Transfers in and out, with reason category', note: 'Planned, not built yet.' },
+  { id: 'transfers', name: 'Transfers in, and transfer requests and acceptance', note: 'Planned, not built yet: transfers out of the neonatal care spaces are recorded now; vehicle journeys are in Transfers and vehicles.' },
   { id: 'mother-baby', name: 'Mother and baby codes kept together across moves', note: 'Planned, not built yet.' },
 ];
 const NOT_FOR = 'Not for clinical decisions: Ospeli does not assess labour, decide or rank who is seen or moved, or judge whether a baby is accepted. Holds no names, dates of birth or record numbers: a patient is a code. Measures the unit\'s flow, never a midwife or nurse.';
 const OFFLINE = 'No connection needed: this works on the phone and keeps what you save.';
 
 // ---- the record, read once per call ----
-const READ_TYPES = [...new Set([...CODE_EVENT_TYPES, CAPACITY_EVENT, GUIDE_EVENT, ...CLOSURE_TYPES])];
+const READ_TYPES = [...new Set([...CODE_EVENT_TYPES, CAPACITY_EVENT, GUIDE_EVENT, ...CLOSURE_TYPES, ...TRANSFER_TYPES])];
 const BED_TYPES = ['bed.allocated', 'bed.allocation-cancelled', 'bed.back-in-service', 'bed.clean-started', 'bed.clean-stopped', 'bed.cleaned', 'bed.out-of-service', 'bed.requested', 'bed.vacated',
   'patient.admitted', 'patient.discharged', 'patient.expected-discharge', 'patient.expected-discharge-cancelled', 'ae.decision-to-admit'];
 async function state(core) {
@@ -159,6 +167,37 @@ async function closureWrite(core, input, actor, decide, make) {
   });
   return { res, recs };
 }
+
+// ---- transfers out from the neonatal care spaces ----
+const transferEvents = (st) => st.events.filter((e) => TRANSFER_TYPES.includes(e.type));
+function transferKpi(st, unit, p) {
+  const k = transfersForCapacity(transferEvents(st), { ...p, unitId: unit.id });
+  const def = KPIS.find((x) => x.id === 'transfers-out-capacity');
+  return { id: def.id, name: def.name, unit: '%', value: k.value == null ? null : Math.round(k.value * 1000) / 10, numerator: k.numerator, denominator: k.denominator, n: k.denominator, takenBack: k.takenBack, byReason: k.byReason,
+    definition: def.definition, counts: def.counts, outOf: def.outOf, leavesOut: def.leavesOut, source: def.source, targetText: def.targetText };
+}
+function decideTransfer(st, input) {
+  const unit = unitOr(st, input.unitId, { need: true });
+  if (!input.again) {
+    const prev = transfersOutOf(transferEvents(st), unit.id).findLast((x) => !x.takenBack);
+    if (prev && prev.reason === input.reason && prev.to === input.to && Date.parse(st.now) - Date.parse(prev.at) <= AGAIN_MINUTES * MIN) {
+      throw new CommandError('conflict', `A baby was recorded as transferred out the same way ${Math.max(0, Math.round((Date.parse(st.now) - Date.parse(prev.at)) / MIN))} minutes ago. If this is another baby, send it again with again: true; if it was a double tap, nothing more is needed.`, { confirm: 'again', at: prev.at });
+    }
+  }
+  return { unit };
+}
+function decideTransferUndo(st, input) {
+  const unit = unitOr(st, input.unitId, { need: true });
+  const x = transfersOutOf(transferEvents(st), unit.id).find((y) => y.seq != null && y.seq === input.seq);
+  const how = `Only a transfer out recorded in the last ${UNDO_MINUTES} minutes can be taken back. ospeli_maternity_transfers gives it as undoSeq.`;
+  if (!x || x.takenBack) throw new CommandError('conflict', `That is not a transfer out that can be taken back. ${how}`);
+  if (Date.parse(st.now) - Date.parse(x.at) > UNDO_MINUTES * MIN) throw new CommandError('conflict', `That transfer out is more than ${UNDO_MINUTES} minutes old, so it stays.`);
+  return { unit, x };
+}
+const TRANSFER_ROW = { type: 'object', required: ['seq', 'at', 'reason', 'to', 'forCapacity', 'undoSeq'], properties: {
+  seq: { type: 'integer' }, at: TIME, clock: { type: 'string' }, date: { type: 'string' }, reason: { type: 'string' }, reasonWord: { type: 'string' }, to: { type: 'string' }, toWord: { type: 'string' },
+  recordedByName: NULLABLE('string'), forCapacity: { type: 'boolean' },
+  undoSeq: { type: ['integer', 'null'], description: `The seq to send to ospeli_maternity_transfer_undo while it may still be taken back (${UNDO_MINUTES} minutes), else null.` } } };
 
 // ---- the board ----
 async function board(core, input) {
@@ -400,12 +439,80 @@ export const COMMANDS = [
     },
     example: { input: { days: 30 } },
   },
+  {
+    name: 'ospeli_maternity_transfer_out',
+    summary: `Record that a baby left the neonatal care spaces for another unit now: where to (a generic pick, never a hospital's name) and why (a pick: ${Object.values(TRANSFER_REASONS).join('; ')}). No name, age or clinical detail. People only: a person who was there records it. The same picks again within ${AGAIN_MINUTES} minutes is refused with detail { confirm: "again" } (a double tap, or twins): send again: true if it is another baby. A slip can be taken back within ${UNDO_MINUTES} minutes with ospeli_maternity_transfer_undo. Ospeli records the transfer; whether a baby is moved is the clinical team's decision.`,
+    kind: 'write', roles: TRANSFER_ROLES, approval: true, witness: true, // #227: a person who was there records this
+    input: { type: 'object', additionalProperties: false, required: ['reason', 'to'], properties: {
+      unitId: UNIT,
+      reason: { type: 'string', enum: Object.keys(TRANSFER_REASONS), description: `Why: ${Object.entries(TRANSFER_REASONS).map(([k, w]) => `${k} (${w})`).join(', ')}.` },
+      to: { type: 'string', enum: Object.keys(TRANSFER_PLACES), description: `Where to: ${Object.entries(TRANSFER_PLACES).map(([k, w]) => `${k} (${w})`).join(', ')}.` },
+      again: { type: 'boolean', description: `true: this is another baby, though one left the same way in the last ${AGAIN_MINUTES} minutes.` } } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, unitId: { type: 'string' }, at: TIME, reason: { type: 'string' }, to: { type: 'string' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
+    wardOf: defaultUnitId,
+    async precheck(core, input) { decideTransfer(await state(core), input); },
+    async run(core, input, { actor }) {
+      const data = { reason: input.reason, to: input.to };
+      const { res, recs } = await closureWrite(core, input, actor, decideTransfer, (r) => ev(TRANSFER_OUT, r.unit.id, actor, core, data));
+      await core.recordAs(actor, TRANSFER_OUT, res.unit.id, data);
+      return { status: 'done', unitId: res.unit.id, at: recs[0].at, ...data, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { reason: 'no-care-space', to: 'network' } },
+  },
+  {
+    name: 'ospeli_maternity_transfer_undo',
+    summary: `Take back a transfer out tapped by mistake, within ${UNDO_MINUTES} minutes: it is left out of the log and the measure. Nothing is erased: the step and the undo both stay in the record. People only.`,
+    kind: 'write', roles: TRANSFER_ROLES, approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['seq'], properties: { unitId: UNIT,
+      seq: { type: 'integer', minimum: 1, description: 'The transfer out to take back: undoSeq on ospeli_maternity_transfers, or the seq ospeli_maternity_transfer_out returned.' } } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, unitId: { type: 'string' }, events: EVENT_SEQS } },
+    async precheck(core, input) { decideTransferUndo(await state(core), input); },
+    async run(core, input, { actor }) {
+      const { res, recs } = await closureWrite(core, input, actor, decideTransferUndo, (r) => ev(TRANSFER_TAKEN_BACK, r.unit.id, actor, core, { seq: r.x.seq }));
+      await core.recordAs(actor, TRANSFER_TAKEN_BACK, res.unit.id, { seq: res.x.seq });
+      return { status: 'done', unitId: res.unit.id, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { seq: 1 }, needs: 'A transfer out recorded in the last 10 minutes. ospeli_maternity_transfer_out returns its seq.' },
+  },
+  {
+    name: 'ospeli_maternity_transfers',
+    summary: 'The transfers out of the neonatal care spaces: each in the period, newest first, with when, where to and why (picks only, no name, age or clinical detail), the role that recorded it, and the "Transfers out for capacity" measure with its definition and the count for each reason. Slips taken back are left out and counted. Read-only.',
+    kind: 'read', roles: ALL_ROLES, approval: false,
+    input: { type: 'object', additionalProperties: false, properties: {
+      unitId: UNIT,
+      days: { type: 'integer', minimum: 1, maximum: 90, description: 'The period: the last this many days. Default 30.' },
+      limit: LIMIT(50, 200, 'transfers out') } },
+    output: { type: 'object', required: ['asOf', 'synthetic', 'unit', 'transfers', 'kpi', 'total', 'truncated'], properties: {
+      asOf: TIME, synthetic: SYNTHETIC, unit: { type: ['object', 'null'] }, period: { type: 'object' },
+      transfers: { type: 'array', items: TRANSFER_ROW }, kpi: { anyOf: [KPI_OUT, { type: 'null' }] },
+      picks: { type: 'object' }, note: { type: 'string' }, total: TOTAL, truncated: TRUNCATED } },
+    wardOf: defaultUnitId,
+    async run(core, input) {
+      const st = await state(core);
+      const unit = unitOr(st, input.unitId);
+      const synthetic = await isSynthetic(core);
+      const picks = { reasons: { ...TRANSFER_REASONS }, places: { ...TRANSFER_PLACES }, capacityReasons: [...CAPACITY_REASONS], undoMinutes: UNDO_MINUTES, againMinutes: AGAIN_MINUTES };
+      if (!unit) return { asOf: st.now, synthetic, unit: null, transfers: [], kpi: null, picks, total: 0, truncated: false, note: 'No maternity unit on this site yet: no ward is marked as one.' };
+      const days = input.days ?? 30;
+      const p = { since: new Date(Date.parse(st.now) - days * DAY).toISOString(), until: st.now };
+      const lo = Date.parse(p.since); const nowMs = Date.parse(st.now);
+      const list = transfersOutOf(transferEvents(st), unit.id)
+        .filter((x) => !x.takenBack && Date.parse(x.at) >= lo && Date.parse(x.at) <= nowMs)
+        .reverse()
+        .map((x) => ({ seq: x.seq, at: x.at, clock: hhmm(st, x.at), date: localDate(x.at, st.offsetMinutes), reason: x.reason, reasonWord: TRANSFER_REASONS[x.reason], to: x.to, toWord: TRANSFER_PLACES[x.to],
+          recordedByName: roleName(x.byRole), forCapacity: CAPACITY_REASONS.includes(x.reason), undoSeq: nowMs - Date.parse(x.at) <= UNDO_MINUTES * MIN ? x.seq : null }));
+      const pg = page(list, input.limit, 50);
+      return { asOf: st.now, synthetic, unit: { id: unit.id, name: unitName(unit) }, period: { ...p, days }, transfers: pg.items, kpi: transferKpi(st, unit, p), picks, total: pg.total, truncated: pg.truncated };
+    },
+    example: { input: { days: 30 } },
+  },
 ];
 
 // Most examples run as written on a fresh example hospital (it has counts and a maternity ward).
 // Reopening and taking a step back need a closure first: made the way a person would on screen.
 export async function prepareExample(core, command, { run }) {
   if (command.name === 'ospeli_maternity_reopen') { await run('ospeli_maternity_close', { reason: 'staffing', decidedBy: 'midwife-in-charge' }, 'midwife-in-charge').catch(() => {}); return {}; }
+  if (command.name === 'ospeli_maternity_transfer_undo') { const out = await run('ospeli_maternity_transfer_out', { reason: 'other', to: 'network', again: true }, 'neonatal-nic'); return { seq: out.events[0] }; }
   if (command.name === 'ospeli_maternity_closure_undo') { const out = await run('ospeli_maternity_close', { reason: 'staffing', decidedBy: 'midwife-in-charge' }, 'midwife-in-charge'); return { seq: out.events[0] }; }
   return {};
 }
@@ -479,6 +586,16 @@ export function seed({ r, startMs, endMs, entities, events = [] }) {
     const decidedBy = r.weighted([['midwife-in-charge', 6], ['bed-manager', 3], ['ops-manager', 1]]);
     push(t, CLOSURE_STARTED, unit.id, 'midwife-in-charge', { reason, decidedBy });
     push(t + Math.min(10 * HOUR, r.lognormal(3, 0.5) * HOUR), CLOSURE_ENDED, unit.id, 'midwife-in-charge', null);
+  }
+
+  // Transfers out of the neonatal care spaces (slice 3): about one a week, mostly for want of a
+  // care space, recorded by the neonatal unit charge nurse. Drawn last, so everything above is the same.
+  const why = [['no-care-space', 5], ['staffing', 1], ['care-not-here', 2], ['nearer-home', 2]];
+  for (const back of [27, 22, 16, 11, 6, 2]) {
+    const t = endMs - back * DAY + r.int(1, 22) * HOUR;
+    if (t <= startMs + HOUR) continue;
+    const reason = r.weighted(why);
+    push(t, TRANSFER_OUT, unit.id, r.chance(0.8) ? 'neonatal-nic' : 'bed-manager', { reason, to: reason === 'care-not-here' ? 'specialist' : r.weighted([['network', 4], ['other-unit', 1]]) });
   }
   return out;
 }
