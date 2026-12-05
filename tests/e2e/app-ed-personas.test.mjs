@@ -334,3 +334,148 @@ for (const width of [360, 390]) {
     await context.close();
   });
 }
+
+// ---- What Lane A added on module/ed at 8298f12 (#266 leftovers), as the charge nurse meets it ----
+// (Swarm Lane C run 5, 4 Dec 2026.) On a 360 by 640 and a 390 by 844 touch phone:
+//   - Now for the emergency department: the four tiles equal a recount from the event log, the board
+//     is one tap away on the first screen, and a new arrival adds one to "Waiting for triage";
+//   - the card just added is marked, and "Show" brings it into view (the page never jumps by itself);
+//   - how the patient came can be corrected (walked in, then ambulance), stored once;
+//   - the Journey page's "Emergency department" chip under "Arrive and book" opens the board; the
+//     old #/ae link opens the board too;
+//   - a stage tapped then the page reloaded during the hold is saved on the next open and says so;
+//     a stage tapped, undone, then the page reloaded is never saved.
+const nowCounts = (events, now) => {
+  const here = attendances(events).filter((a) => a.open && !a.endStage);
+  const n = (...st) => here.filter((a) => st.includes(a.stage)).length;
+  return { arrive: n('ed.arrived'), assess: n('ed.triaged'), treat: n('ed.seen'), leave: n('ed.decision-admit', 'ed.bed-asked') };
+};
+const shownNow = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-test="now-flow"] .flow-tile[data-stage]')].map((t) => [t.dataset.stage, Number(t.querySelector('.flow-n')?.textContent)])));
+async function toNow(page) {
+  await page.evaluate(() => { location.hash = '#/home'; });
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/home' && document.querySelectorAll('[data-test="now-flow"] .flow-tile[data-stage]').length === 4);
+}
+async function nowMatchesLog(page, what) {
+  const want = nowCounts(await storedEvents(page), await page.evaluate(() => window.ospeli.core.now()));
+  // A redraw started by the last write may still be on its way: ask again for a short while.
+  let shown;
+  for (let i = 0; i < 50; i++) { shown = await shownNow(page); if (JSON.stringify(shown) === JSON.stringify(want)) break; await new Promise((r) => setTimeout(r, 100)); }
+  assert.deepEqual(shown, want, `${what}: Now's four emergency tiles equal a recount from the event log`);
+  return want;
+}
+
+for (const [width, height] of [[360, 640], [390, 844]]) {
+  test(`the charge nurse on a ${width}x${height} phone: Now counts the department from its own board, a new arrival is marked with Show, how the patient came is corrected, and the Journey chip and #/ae open the board`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, department: 'emergency', clock: CLOCK });
+    await setRole(page, 'ae-nic');
+    await toNow(page);
+    const was = await nowMatchesLog(page, 'first open');
+    assert.ok(await noSideways(page) <= 0, `Now scrolls sideways at ${width} px`);
+    assert.doesNotMatch(await page.textContent('[data-test="now-flow"]'), /planned|not built|not counted yet/);
+    const tile = page.locator('[data-test="now-flow"] a.flow-tile[data-stage="arrive"]');
+    const tb = await tile.boundingBox();
+    assert.ok(tb.height >= 44 && tb.y + tb.height <= height, `"Waiting for triage" is a 44 px link on the first screen (bottom at ${Math.round(tb.y + tb.height)})`);
+    await tile.tap();
+    await page.waitForFunction(() => document.querySelector('.ed')?.dataset.screen === 'board' && document.querySelector('[data-test="counts"]'));
+
+    // A walk-in: the line under New arrival names the card, and Show brings it into view.
+    const code = await addWalkIn(page);
+    const added = page.locator('[data-test="just-added"]');
+    await added.waitFor();
+    const show = page.locator('[data-test="show-added"]');
+    const label = (await show.textContent()).replace(/^Show /, '');
+    assert.ok(label && label !== (await show.textContent()), 'Show names the card');
+    assert.equal(await added.textContent(), `${label} added. Show ${label}`, 'the line names the card just added');
+    const sb = await show.boundingBox();
+    assert.ok(sb.height >= 44 && sb.y + sb.height <= height, `Show is a 44 px target on the first screen at ${width}x${height}`);
+    assert.equal(await page.locator(`.ed-card[data-code="${code}"].is-new`).count(), 1, 'the new card is marked');
+    await show.tap();
+    await page.waitForFunction((c) => { const r = document.querySelector(`.ed-card[data-code="${c}"]`)?.getBoundingClientRect(); return r && r.top < window.innerHeight && r.bottom > 0; }, code);
+    assert.ok(await noSideways(page) <= 0, `the board scrolls sideways at ${width} px`);
+    assert.deepEqual(await phoneProblems(page), [], `targets and text with the new card marked at ${width}x${height}`);
+
+    // How the patient came: "Walked in" was wrong; it was an ambulance. Corrected under More, stored once.
+    const card = page.locator(`.ed-card[data-code="${code}"]`);
+    await card.locator('[data-test="more"] summary').tap();
+    const walked = card.locator('[data-test="more"] [data-mode="walk-in"]');
+    assert.equal(await walked.getAttribute('aria-pressed'), 'true', 'Walked in is the one chosen');
+    assert.ok(await walked.isDisabled(), 'the mode already chosen cannot be tapped again');
+    const n0 = (await page.evaluate((c) => window.ospeli.core.events({ type: 'ed.arrival-mode', subject: c }), code)).length;
+    await card.locator('[data-test="more"] [data-mode="ambulance"]').tap();
+    await page.waitForFunction((c) => /Ambulance/.test(document.querySelector(`.ed-card[data-code="${c}"] .ed-facts`)?.textContent || ''), code);
+    const modes = (await page.evaluate(() => window.ospeli.core.events({ type: 'ed.arrival-mode' }))).filter((e) => e.subject === code);
+    assert.equal(modes.length, n0 + 1, 'one correction stored');
+    assert.equal(modes.at(-1).data.mode, 'ambulance');
+    assert.equal(attendances(await storedEvents(page)).find((a) => a.code === code).mode, 'ambulance', 'the recount reads the corrected mode');
+    assert.equal(await card.locator('[data-test="handover"]').count(), 1, 'an ambulance patient now has its handover button');
+    assert.deepEqual(await phoneProblems(page), [], `the open More panel at ${width}x${height}`);
+
+    // Now again: one more waiting for triage, still equal to the log.
+    await toNow(page);
+    const after = await nowMatchesLog(page, 'after the arrival');
+    assert.equal(after.arrive, was.arrive + 1, 'the new arrival is counted on Now');
+
+    // Journey: "Emergency department" under "Arrive and book" opens the board.
+    await page.evaluate(() => { location.hash = '#/journey'; });
+    const chip = page.locator('.j-spine .j-chip[data-module="ed"]');
+    await chip.waitFor();
+    assert.equal(await chip.locator('.j-chip-name').textContent(), 'Emergency department');
+    assert.equal(await chip.evaluate((e) => e.closest('.j-stage').querySelector('h2').textContent), 'Arrive and book');
+    assert.equal(await page.locator('.j-chip[data-module="ae"]').count(), 0, 'the old planned page is gone from Journey');
+    await chip.scrollIntoViewIfNeeded();
+    assert.ok((await chip.boundingBox()).height >= 44, 'the chip is a 44 px target');
+    assert.ok(await noSideways(page) <= 0, `Journey scrolls sideways at ${width} px`);
+    await chip.tap();
+    await page.waitForFunction((c) => document.querySelector('.ed')?.dataset.screen === 'board' && document.querySelector(`.ed-card[data-code="${c}"]`), code);
+    // An old link to the planned page opens the same board.
+    await page.evaluate(() => { location.hash = '#/home'; });
+    await page.waitForFunction(() => document.documentElement.dataset.route === '#/home');
+    await page.evaluate(() => { location.hash = '#/ae'; });
+    await page.waitForFunction(() => document.documentElement.dataset.route?.startsWith('#/ed') && document.querySelector('main .ed [data-test="counts"]'));
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test(`the charge nurse on a ${width}x${height} phone: a tap left in its hold by a reload is saved on the next open and says so; a tap undone before a reload is never saved`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, department: 'emergency', clock: CLOCK });
+    await go(page, 'ae-nic', 'board');
+    const a = await addWalkIn(page);
+    // A second patient a moment later: the board asks whether it is another patient (a double-tap guard).
+    const before = Number(await page.locator('[data-count="in"] b').textContent());
+    await page.tap('[data-test="new-arrival"]');
+    await page.tap('[data-test="arrival"] [data-mode="walk-in"]');
+    await page.tap('[data-test="add-arrival"]');
+    await page.tap('[data-test="again-yes"]');
+    await page.waitForFunction((n) => Number(document.querySelector('[data-count="in"] b')?.textContent) === n + 1, before);
+    const b = await page.evaluate(async () => (await window.ospeli.core.events({ type: 'code.opened' })).at(-1).subject);
+    const stagesOf = async (c) => attendances(await storedEvents(page)).find((x) => x.code === c).stages.map((s) => s.stage);
+    // Patient b: Triaged, then Undo, then a reload. Nothing is saved, now or later.
+    await page.locator(`.ed-card[data-code="${b}"] [data-stage="ed.triaged"]`).tap();
+    await page.locator(`.ed-card[data-code="${b}"] [data-test="undo"]`).tap();
+    await page.waitForFunction((c) => document.querySelector(`.ed-card[data-code="${c}"]`)?.dataset.stage === 'ed.arrived' && document.querySelector(`.ed-card[data-code="${c}"] [data-stage="ed.triaged"]`), b);
+    // Patient a: Triaged, and the page is reloaded inside the 5 second hold.
+    await page.locator(`.ed-card[data-code="${a}"] [data-stage="ed.triaged"]`).tap();
+    await page.locator(`.ed-card[data-code="${a}"] [data-test="undo"]`).waitFor();
+    await page.reload({ timeout: 120000 });
+    await page.waitForSelector('html[data-ready="true"]', { timeout: 120000 });
+    await page.waitForFunction(() => document.querySelector('.ed')?.dataset.screen === 'board' && document.querySelector('[data-test="counts"]'), null, { timeout: 120000 });
+    await page.waitForFunction(() => /triaged saved \(tapped before the page closed\)/.test(document.querySelector('#toast')?.textContent || ''));
+    assert.match(await page.textContent('#toast'), /^.+: triaged saved \(tapped before the page closed\)$/, 'the nurse is told the held tap was saved');
+    await page.clock.runFor(HOLD_MS);
+    assert.deepEqual(await stagesOf(a), ['ed.arrived', 'ed.triaged'], 'the held tap is stored once');
+    assert.equal(await page.getAttribute(`.ed-card[data-code="${a}"]`, 'data-stage'), 'ed.triaged');
+    assert.deepEqual(await stagesOf(b), ['ed.arrived'], 'Undo before the reload: nothing stored');
+    assert.equal(await page.getAttribute(`.ed-card[data-code="${b}"]`, 'data-stage'), 'ed.arrived');
+    assert.equal(await page.evaluate(() => localStorage.getItem('ospeli-ed-held')), null, 'nothing is left held on the device');
+    // A second reload saves nothing again.
+    const n = await page.evaluate(() => window.ospeli.core.eventCount());
+    await page.reload({ timeout: 120000 });
+    await page.waitForSelector('html[data-ready="true"]', { timeout: 120000 });
+    await page.waitForFunction(() => document.querySelector('[data-test="counts"]'), null, { timeout: 120000 });
+    await page.clock.runFor(HOLD_MS);
+    assert.equal(await page.evaluate(() => window.ospeli.core.eventCount()), n, 'a second reload writes nothing');
+    assert.ok(await noSideways(page) <= 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
