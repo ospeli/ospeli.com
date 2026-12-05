@@ -48,7 +48,15 @@ export const OPEN_APPOINTMENT_STATES = ['booked', 'arrived', 'called'];
 export const NO_TIMES_NAME = 'Seen, no times';
 // A step marked by mistake can be undone by a person: the step it undoes, and the state it goes back to.
 // Nothing is erased: the wrong step and the undo both stay in the log.
-export const UNDO_STEPS = { arrived: 'booked', called: 'arrived', 'no-show': 'booked' };
+export const UNDO_STEPS = { arrived: 'booked', called: 'arrived', finished: 'called', 'no-show': 'booked', cancelled: 'booked' };
+// Undo "finished" only for a type of session that says so (undoFinished: true), such as an operating
+// list, where "finished" is "out of theatre" tapped on the wrong case. A clinic visit keeps it final.
+export const undoFinishedFor = (type) => type?.undoFinished === true;
+// Undo "cancelled" only for a type of session that says so (undoCancelled: true), such as a home-visit
+// round, where "could not visit" is tapped at the door and may be the wrong stop. Only a cancel made
+// before the patient arrived, on the session's own day, while its place is still free. Elsewhere a
+// cancel stays final: book again instead.
+export const undoCancelledFor = (type) => type?.undoCancelled === true;
 export const UNDO_REASON_DEFAULT = 'Marked by mistake';
 // "Patient arrived late" is for a missed appointment only: the patient came after it was recorded.
 export const UNDO_REASONS = [UNDO_REASON_DEFAULT, 'Patient arrived late'];
@@ -71,8 +79,9 @@ export const SLOT_EVENT_TYPES = [
   'slot.template-set', 'session.planned', 'session.held', 'session.cancelled', 'session.reduced', 'session.released',
   'appointment.booked', 'appointment.moved', 'appointment.cancelled', 'appointment.arrived', 'appointment.called', 'appointment.finished',
   'appointment.no-show', 'appointment.reminder-recorded', 'appointment.seen-no-times', 'appointment.step-undone',
-  // Read only, never written here: the patient code object's own events.
-  'code.opened', 'code.closed',
+  // Read only, never written here: the patient code object's own events (its stages, so a finished
+  // visit is not undone under a stage marked after it).
+  'code.opened', 'code.closed', 'code.stage', 'code.stage-undone',
 ];
 
 const TYPE_ID = /^[a-z][a-z0-9-]{1,30}$/;
@@ -123,6 +132,8 @@ export function slotCatalogue(packs = [], roleIds = []) {
         const sv = st.services && typeof st.services === 'object' ? Object.entries(st.services) : [];
         if (!sv.length || !sv.every(([id, w]) => TYPE_ID.test(id) && shortWord(w))) bad('services, when given, is a pick list { id: word } with at least one service');
       }
+      if (st.undoFinished != null && typeof st.undoFinished !== 'boolean') bad('undoFinished must be true or false');
+      if (st.undoCancelled != null && typeof st.undoCancelled !== 'boolean') bad('undoCancelled must be true or false');
       if (st.areas != null) {
         if (st.timed) bad('areas are for a session with a visit order, not for timed slots');
         if (!Array.isArray(st.areas) || !st.areas.length || !st.areas.every((a) => typeof a === 'string' && a.length <= 20 && AREA.test(a))) bad('areas must be short zone codes such as "North 2": letters, then an optional number, never an address');
@@ -268,10 +279,14 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
         const a = appointments.get(e.subject);
         if (!a || a.state !== d.undo || !UNDO_STEPS[d.undo]) break;
         if (d.undo === 'no-show' && !openSession(a.sessionId)) break;
-        const stepAt = d.undo === 'arrived' ? a.arrivedAt : d.undo === 'called' ? a.calledAt : a.closedAt;
+        if (d.undo === 'finished' && (a.noTimes || !undoFinishedFor(sessionTypes.get(a.sessionType)) || !openSession(a.sessionId))) break;
+        if (d.undo === 'cancelled' && (a.arrivedAt || a.rebookedBy || !undoCancelledFor(sessionTypes.get(a.sessionType)) || !openSession(a.sessionId))) break;
+        const stepAt = d.undo === 'arrived' ? a.arrivedAt : d.undo === 'called' ? a.calledAt : d.undo === 'finished' ? a.finishedAt : a.closedAt;
         a.corrections.push({ undo: d.undo, reason: UNDO_REASONS.includes(d.reason) ? d.reason : UNDO_REASON_DEFAULT, at: e.at, byRole: e.actorRole, stepAt });
         if (d.undo === 'arrived') Object.assign(a, { state: 'booked', arrivedAt: null });
         else if (d.undo === 'called') Object.assign(a, { state: 'arrived', calledAt: null });
+        else if (d.undo === 'finished') Object.assign(a, { state: 'called', finishedAt: null, closedAt: null, attendedAt: null });
+        else if (d.undo === 'cancelled') Object.assign(a, { state: 'booked', closedAt: null, cancelBy: null, cancelReason: null });
         else Object.assign(a, { state: 'booked', closedAt: null, noShowReason: null });
         break;
       }

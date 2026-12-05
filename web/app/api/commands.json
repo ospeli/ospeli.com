@@ -60,7 +60,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -314,7 +317,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -458,7 +464,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1684,7 +1693,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1782,7 +1794,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1992,7 +2007,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2171,7 +2189,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2299,7 +2320,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": false,
@@ -2560,7 +2584,10 @@
               "midwife-in-charge",
               "neonatal-nic",
               "cc-nic",
-              "cc-manager"
+              "cc-manager",
+              "community-nurse",
+              "clinic-coordinator",
+              "community-manager"
             ],
             "description": "The one role this agent works for. It is refused if it claims another."
           },
@@ -2750,7 +2777,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -2829,7 +2859,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3039,7 +3072,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3244,7 +3280,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3454,7 +3493,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3620,7 +3662,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4218,7 +4263,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4722,7 +4770,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4881,7 +4932,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -5697,7 +5751,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6176,7 +6233,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6323,7 +6383,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6438,7 +6501,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6601,7 +6667,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6770,7 +6839,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6904,7 +6976,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7028,7 +7103,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7143,7 +7221,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7258,7 +7339,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7365,7 +7449,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7479,7 +7566,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7562,7 +7652,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -7724,7 +7817,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8351,7 +8447,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8950,7 +9049,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -9549,7 +9651,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10148,7 +10253,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10767,7 +10875,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11366,7 +11477,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11971,7 +12085,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -12642,7 +12759,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13271,7 +13391,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13870,7 +13993,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -14479,7 +14605,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15092,7 +15221,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15691,7 +15823,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -16301,7 +16436,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -16471,7 +16609,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17406,7 +17547,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17536,7 +17680,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17692,7 +17839,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17821,7 +17971,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19514,7 +19667,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19728,7 +19884,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19752,9 +19911,11 @@
           "sessionType": {
             "type": "string",
             "enum": [
-              "clinic"
+              "clinic",
+              "home-visit-round",
+              "outreach-day"
             ],
-            "description": "Only this type of session: clinic. Leave out for every type."
+            "description": "Only this type of session: clinic, home-visit-round, outreach-day. Leave out for every type."
           },
           "placeId": {
             "type": "string",
@@ -19768,9 +19929,11 @@
               "general-medicine",
               "diabetes",
               "eye",
-              "antenatal"
+              "antenatal",
+              "round-north",
+              "round-east"
             ],
-            "description": "Only sessions held for this service: general-medicine, diabetes, eye, antenatal."
+            "description": "Only sessions held for this service: general-medicine, diabetes, eye, antenatal, round-north, round-east."
           },
           "state": {
             "type": "string",
@@ -20040,7 +20203,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -20310,7 +20476,9 @@
       "summary": "Plan one session: a type, a place, a date and who runs it (a role, never a person). From a template (send templateId) it takes the template's start, length and slots as they stand on that date; a later change to the template never rewrites it. Without a template, send start and minutes, and slotMinutes for timed slots or capacity for a visit order. The same session planned twice answers with the first.",
       "kind": "write",
       "roles": [
-        "outpatient-manager"
+        "outpatient-manager",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20327,9 +20495,11 @@
           "sessionType": {
             "type": "string",
             "enum": [
-              "clinic"
+              "clinic",
+              "home-visit-round",
+              "outreach-day"
             ],
-            "description": "The type of session: clinic (Clinic). ospeli_slots_types lists each with who may plan, book and mark steps."
+            "description": "The type of session: clinic (Clinic), home-visit-round (Home-visit round), outreach-day (Outreach day). ospeli_slots_types lists each with who may plan, book and mark steps."
           },
           "service": {
             "type": "string",
@@ -20337,9 +20507,11 @@
               "general-medicine",
               "diabetes",
               "eye",
-              "antenatal"
+              "antenatal",
+              "round-north",
+              "round-east"
             ],
-            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
+            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), round-north (North round), round-east (East round). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
           },
           "placeId": {
             "type": "string",
@@ -20385,7 +20557,9 @@
               "type": "string",
               "enum": [
                 "new",
-                "follow-up"
+                "follow-up",
+                "home-visit",
+                "outreach-visit"
               ]
             },
             "description": "Only without a template: the slot types this session offers. Leave out to offer every type."
@@ -20399,7 +20573,9 @@
           "runByRole": {
             "type": "string",
             "enum": [
-              "clinic-nurse"
+              "clinic-nurse",
+              "community-nurse",
+              "clinic-coordinator"
             ],
             "description": "The role that runs the session, one of the type's runByRoles (ospeli_slots_types). A role, never a person."
           },
@@ -20488,7 +20664,9 @@
       "summary": "Change a planned session: \"held\" records that it ran (on or after its day; refused while any patient has no final status, and the answer lists each one with what can be done), \"reduced\" makes it smaller with a reason (a smaller capacity, or free slots taken out; never below what is booked), \"cancelled\" ends it with a reason, \"released\" opens a session planned from a not-released template for booking. Cancel is refused while any booking is still open, and the answer lists them, so nobody vanishes from a list. Held and cancelled are final.",
       "kind": "write",
       "roles": [
-        "outpatient-manager"
+        "outpatient-manager",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20640,7 +20818,9 @@
       "kind": "write",
       "roles": [
         "booking-clerk",
-        "outpatient-manager"
+        "outpatient-manager",
+        "community-nurse",
+        "clinic-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20689,9 +20869,11 @@
             "type": "string",
             "enum": [
               "new",
-              "follow-up"
+              "follow-up",
+              "home-visit",
+              "outreach-visit"
             ],
-            "description": "The type of slot: new (New), follow-up (Follow-up). A session may offer only some of them (its slotTypes in ospeli_slots_sessions)."
+            "description": "The type of slot: new (New), follow-up (Follow-up), home-visit (Home visit), outreach-visit (Outreach visit). A session may offer only some of them (its slotTypes in ospeli_slots_sessions)."
           },
           "bookedFrom": {
             "type": "string",
@@ -20810,7 +20992,9 @@
       "kind": "write",
       "roles": [
         "booking-clerk",
-        "outpatient-manager"
+        "outpatient-manager",
+        "community-nurse",
+        "clinic-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -20936,6 +21120,8 @@
       "roles": [
         "booking-clerk",
         "outpatient-manager",
+        "community-nurse",
+        "clinic-coordinator",
         "clinic-receptionist",
         "clinic-nurse"
       ],
@@ -21066,7 +21252,9 @@
       "roles": [
         "clinic-receptionist",
         "clinic-nurse",
-        "outpatient-manager"
+        "outpatient-manager",
+        "community-nurse",
+        "clinic-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -21189,12 +21377,14 @@
     },
     {
       "name": "ospeli_slots_step_correct",
-      "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
+      "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"finished\": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: \"out of theatre\" tapped on the wrong case; a clinic visit stays final). Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Undo \"cancelled\": back to booked, only for a type of session set up to allow it (a home-visit round: \"could not visit\" tapped on the wrong stop), only for a cancel made before the patient arrived, on the same day, while its place is free; elsewhere book again. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
       "kind": "write",
       "roles": [
         "clinic-receptionist",
         "clinic-nurse",
-        "outpatient-manager"
+        "outpatient-manager",
+        "community-nurse",
+        "clinic-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -21218,9 +21408,11 @@
             "enum": [
               "arrived",
               "called",
-              "no-show"
+              "finished",
+              "no-show",
+              "cancelled"
             ],
-            "description": "The step to undo, which must be the state the appointment is in now: arrived, called or no-show."
+            "description": "The step to undo, which must be the state the appointment is in now: arrived, called, finished or cancelled (each only where the type of session allows it) or no-show."
           },
           "reason": {
             "type": "string",
@@ -21317,7 +21509,9 @@
       "kind": "write",
       "roles": [
         "booking-clerk",
-        "outpatient-manager"
+        "outpatient-manager",
+        "community-nurse",
+        "clinic-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -21458,9 +21652,11 @@
               "general-medicine",
               "diabetes",
               "eye",
-              "antenatal"
+              "antenatal",
+              "round-north",
+              "round-east"
             ],
-            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
+            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), round-north (North round), round-east (East round). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
           },
           "placeId": {
             "type": "string",
@@ -21500,7 +21696,9 @@
               "type": "string",
               "enum": [
                 "new",
-                "follow-up"
+                "follow-up",
+                "home-visit",
+                "outreach-visit"
               ]
             },
             "description": "The slot types this session offers. A booking must pick one of them."
@@ -21632,7 +21830,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21830,7 +22031,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21844,9 +22048,10 @@
             "enum": [
               "outpatient-referral",
               "maternity-stay",
-              "critical-care-stay"
+              "critical-care-stay",
+              "community-programme"
             ],
-            "description": "Only this kind of episode: outpatient-referral, maternity-stay, critical-care-stay."
+            "description": "Only this kind of episode: outpatient-referral, maternity-stay, critical-care-stay, community-programme."
           },
           "service": {
             "type": "string",
@@ -21859,9 +22064,14 @@
               "ed",
               "theatres",
               "ward",
-              "other-hospital"
+              "other-hospital",
+              "after-hospital",
+              "wound-care",
+              "long-term-review",
+              "new-baby",
+              "home-equipment"
             ],
-            "description": "Only this service: general-medicine, diabetes, eye, antenatal, maternity-care, ed, theatres, ward, other-hospital."
+            "description": "Only this service: general-medicine, diabetes, eye, antenatal, maternity-care, ed, theatres, ward, other-hospital, after-hospital, wound-care, long-term-review, new-baby, home-equipment."
           },
           "state": {
             "type": "string",
@@ -22137,7 +22347,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -22437,7 +22650,8 @@
         "outpatient-manager",
         "midwife-in-charge",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "clinic-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -22456,9 +22670,10 @@
             "enum": [
               "outpatient-referral",
               "maternity-stay",
-              "critical-care-stay"
+              "critical-care-stay",
+              "community-programme"
             ],
-            "description": "The kind of episode: outpatient-referral (Outpatient referral), maternity-stay (Maternity stay), critical-care-stay (Critical care referral). ospeli_codes_kinds lists each with its services, stages and roles."
+            "description": "The kind of episode: outpatient-referral (Outpatient referral), maternity-stay (Maternity stay), critical-care-stay (Critical care referral), community-programme (Community programme). ospeli_codes_kinds lists each with its services, stages and roles."
           },
           "service": {
             "type": "string",
@@ -22471,9 +22686,14 @@
               "ed",
               "theatres",
               "ward",
-              "other-hospital"
+              "other-hospital",
+              "after-hospital",
+              "wound-care",
+              "long-term-review",
+              "new-baby",
+              "home-equipment"
             ],
-            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating theatres), ward (A ward), other-hospital (Another hospital). Each kind of episode has its own list (ospeli_codes_kinds)."
+            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating theatres), ward (A ward), other-hospital (Another hospital), after-hospital (After a hospital stay), wound-care (Wound care visits), long-term-review (Long-term condition review), new-baby (New baby visits), home-equipment (Home equipment check). Each kind of episode has its own list (ospeli_codes_kinds)."
           },
           "source": {
             "type": "string",
@@ -22576,7 +22796,9 @@
         "booking-clerk",
         "outpatient-manager",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -22702,6 +22924,112 @@
       }
     },
     {
+      "name": "ospeli_codes_due_set",
+      "summary": "Set or clear the date by which an open code is due to be seen again. A person sets it, from an interval decided outside Ospeli; no rule and no agent ever sets or changes it. Ospeli only lists what is overdue.",
+      "kind": "write",
+      "roles": [
+        "community-nurse",
+        "clinic-coordinator"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "dueBy"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "dueBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "maxLength": 10,
+            "description": "The date, as YYYY-MM-DD on the site's own calendar, for example \"2026-12-01\". null clears it."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "label": {
+            "type": "string",
+            "description": "What to call the code on screen, for example \"Patient P12\"."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stage the code is left at."
+          },
+          "dueBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "otherCode": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A patient code Ospeli made, for example pc-00001: from ospeli_codes_list, or the answer of ospeli_codes_open. Never a name, a record number or a date of birth."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "code": "pc-00001",
+          "dueBy": "2026-12-01"
+        },
+        "needs": "An open patient code. pc-00001 is an example id: ospeli_codes_list lists the open codes, and ospeli_codes_open makes one."
+      }
+    },
+    {
       "name": "ospeli_codes_close",
       "summary": "Close a patient code when the episode ends, with a reason from the list (\"Opened in error\" for a code made by mistake). Refused while the code still has an appointment open, and the answer lists them, so nobody vanishes from a list. Closed is final: a new referral is a new code. The same close sent twice answers done.",
       "kind": "write",
@@ -22711,7 +23039,8 @@
         "outpatient-manager",
         "midwife-in-charge",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "clinic-coordinator"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -24464,7 +24793,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24588,7 +24920,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24859,7 +25194,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25158,7 +25496,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25490,7 +25831,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25773,7 +26117,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26207,7 +26554,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26593,7 +26943,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -27374,7 +27727,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -28831,7 +29187,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29233,7 +29592,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29699,7 +30061,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -30011,7 +30376,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31166,7 +31534,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31410,7 +31781,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31778,7 +32152,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32021,7 +32398,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32266,7 +32646,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -33097,7 +33480,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -33636,7 +34022,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -33766,7 +34155,10 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -34551,6 +34943,769 @@
           },
           "proposal": {
             "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "on": false
+        }
+      }
+    },
+    {
+      "name": "ospeli_community_round",
+      "summary": "Today's home-visit rounds and outreach days, each stop in visit order by patient code (\"Patient P12\", never a name) with its zone code, programme and state (to visit, arrived, done, not visited and why), and the shared commands a person taps: Arrived, Done (two shared steps), a \"could not visit\" pick, and Undo for a slip. No address, route or phone number: the address list stays in the site's own system. Read-only.",
+      "kind": "read",
+      "roles": [
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "maxLength": 10,
+            "description": "The day to show. Default: today. As YYYY-MM-DD on the site's own calendar."
+          },
+          "round": {
+            "type": "string",
+            "enum": [
+              "round-north",
+              "round-east"
+            ],
+            "description": "Only this round: round-north, round-east."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40,
+            "description": "At most this many sessions. Default 10, 40 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "date",
+          "sessions",
+          "total",
+          "truncated",
+          "picks"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "date": {
+            "type": "string"
+          },
+          "rounds": {
+            "type": "array"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "sessionId",
+                "sessionType",
+                "name",
+                "date",
+                "start",
+                "state",
+                "counts"
+              ],
+              "properties": {
+                "sessionId": {
+                  "type": "string"
+                },
+                "sessionType": {
+                  "type": "string"
+                },
+                "round": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "stateName": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "counts": {
+                  "type": "object"
+                },
+                "stops": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "appointmentId",
+                      "code",
+                      "label",
+                      "state",
+                      "stop",
+                      "actions"
+                    ],
+                    "properties": {
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "What to call the patient on screen, for example \"Patient P12\". Never a name."
+                      },
+                      "order": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "area": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "A zone code such as \"North 2\", never an address."
+                      },
+                      "programme": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "programmeWord": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "stop": {
+                        "type": "string",
+                        "enum": [
+                          "to-visit",
+                          "arrived",
+                          "done",
+                          "not-visited"
+                        ]
+                      },
+                      "stopWord": {
+                        "type": "string"
+                      },
+                      "times": {
+                        "type": "object",
+                        "description": "The site's own clock (HH:MM): arrived, done, closed; null until then."
+                      },
+                      "actions": {
+                        "type": "object",
+                        "description": "The shared commands a person taps: arrived (ospeli_slots_step), done.steps (ospeli_slots_step \"called\" then \"finished\", each safe to send again), notVisited (a pick, each one shared command: a no-show with a reason or a cancel), undo (ospeli_slots_step_correct: steps in order; for a few minutes, or for the clinic coordinator until the round is held). null or [] when not offered."
+                      },
+                      "undoNote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "When Undo is no longer offered to this role: who can still undo the step."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          },
+          "picks": {
+            "type": "object"
+          },
+          "offlineNote": {
+            "type": "string"
+          },
+          "addressNote": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {}
+      }
+    },
+    {
+      "name": "ospeli_community_missed",
+      "summary": "The missed queue: every missed home visit or outreach visit (no answer at the door, or another miss) with no next step yet, oldest first, with how many visits that code missed in a row. With the guide on, a code missed twice or more in a row goes to the top with the suggestion \"Return to the clinician to decide\"; nothing is ever closed by a rule. Also the next steps recorded in the last seven days. The window for a next step is 2 working days (example setting). Read-only.",
+      "kind": "read",
+      "roles": [
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "At most this many missed visits. Default 30, 200 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "items",
+          "total",
+          "truncated",
+          "picks",
+          "guide"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "items": {
+            "type": "array"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          },
+          "recent": {
+            "type": "array"
+          },
+          "picks": {
+            "type": "object"
+          },
+          "windowWorkingDays": {
+            "type": "integer"
+          },
+          "guide": {
+            "type": "object"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "limit": 10
+        }
+      }
+    },
+    {
+      "name": "ospeli_community_summary",
+      "summary": "How community care is going: today's rounds and outreach days with stops done and not visited, the missed queue size and age, the four measures (visits completed as planned, sessions held as planned, missed visits with a next step, missed home visits) with definitions and sources, and the guide's suggestions with their basis (empty while the guide is off). Rounds and sessions, never a person. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "The period: the last this many days. Default 28."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "short",
+              "detailed"
+            ],
+            "description": "short: figures only. detailed (default): with definitions, sources, settings and what is coming later."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "period",
+          "today",
+          "kpis",
+          "guide"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "period": {
+            "type": "object"
+          },
+          "today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "sessionId",
+                "sessionType",
+                "name",
+                "date",
+                "start",
+                "state",
+                "counts"
+              ],
+              "properties": {
+                "sessionId": {
+                  "type": "string"
+                },
+                "sessionType": {
+                  "type": "string"
+                },
+                "round": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "stateName": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "counts": {
+                  "type": "object"
+                },
+                "stops": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "appointmentId",
+                      "code",
+                      "label",
+                      "state",
+                      "stop",
+                      "actions"
+                    ],
+                    "properties": {
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "What to call the patient on screen, for example \"Patient P12\". Never a name."
+                      },
+                      "order": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "area": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "A zone code such as \"North 2\", never an address."
+                      },
+                      "programme": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "programmeWord": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "stop": {
+                        "type": "string",
+                        "enum": [
+                          "to-visit",
+                          "arrived",
+                          "done",
+                          "not-visited"
+                        ]
+                      },
+                      "stopWord": {
+                        "type": "string"
+                      },
+                      "times": {
+                        "type": "object",
+                        "description": "The site's own clock (HH:MM): arrived, done, closed; null until then."
+                      },
+                      "actions": {
+                        "type": "object",
+                        "description": "The shared commands a person taps: arrived (ospeli_slots_step), done.steps (ospeli_slots_step \"called\" then \"finished\", each safe to send again), notVisited (a pick, each one shared command: a no-show with a reason or a cancel), undo (ospeli_slots_step_correct: steps in order; for a few minutes, or for the clinic coordinator until the round is held). null or [] when not offered."
+                      },
+                      "undoNote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "When Undo is no longer offered to this role: who can still undo the step."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "missedQueue": {
+            "type": "object"
+          },
+          "kpis": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "unit",
+                "value"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "null when nothing was counted in the period."
+                },
+                "numerator": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "denominator": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "beside": {
+                  "type": "object",
+                  "description": "The counts shown beside the figure (left out, by reason, and so on)."
+                },
+                "definition": {
+                  "type": "string"
+                },
+                "counts": {
+                  "type": "string"
+                },
+                "outOf": {
+                  "type": "string"
+                },
+                "leavesOut": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "targetText": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "guide": {
+            "type": "object",
+            "required": [
+              "on",
+              "rules",
+              "suggestions"
+            ],
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "rules": {
+                "type": "array"
+              },
+              "suggestions": {
+                "type": "array"
+              }
+            }
+          },
+          "comingLater": {
+            "type": "array"
+          },
+          "settings": {
+            "type": "object"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "format": "short"
+        }
+      }
+    },
+    {
+      "name": "ospeli_community_missed_next_step",
+      "summary": "Record what happens next after a missed visit, picked from a list: Book again; Try contact again (outside Ospeli); Return to the clinician to decide; Closed by the clinician. A person picks; Ospeli never closes or drops a patient for missing visits, and \"Closed by the clinician\" only records a decision the clinician made outside Ospeli. Booking the visit again is the shared booking (ospeli_slots_book with rebookOf), which also counts as a next step. A different pick later replaces the shown step; the same pick again writes nothing.",
+      "kind": "write",
+      "roles": [
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "step"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string",
+            "pattern": "^apt-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A visit (an appointment on a round) id, for example apt-00001. ospeli_community_missed lists each missed visit with its id."
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "Book again",
+              "Try contact again (outside Ospeli)",
+              "Return to the clinician to decide",
+              "Closed by the clinician"
+            ],
+            "description": "Pick one: Book again; Try contact again (outside Ospeli); Return to the clinician to decide; Closed by the clinician."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "appointmentId": "apt-70001",
+          "step": "Return to the clinician to decide"
+        },
+        "needs": "A missed visit: ospeli_community_missed lists each one with its id."
+      }
+    },
+    {
+      "name": "ospeli_community_guide_set",
+      "summary": "Switch the community care guide on or off for this site. The guide is two fixed rules (a code missed twice or more in a row goes to the top of the missed queue with \"return to the clinician to decide\"; a round running past its planned end on several recent days) that suggest; a person decides. With it off everything else works the same. People only.",
+      "kind": "write",
+      "roles": [
+        "community-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "true: show the guide's suggestions. false: none."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "on"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
           }
         }
       },
