@@ -109,9 +109,16 @@ async function state(core) {
   const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
-  return { events, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places };
+  return { events, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length };
 }
 const placeName = (s, id_) => { const p = id_ ? s.places.get(id_) : null; return p ? currentWords(p.name) : null; };
+// The site a place sits in, named only when the record holds more than one site (the Example
+// Polyclinic runs the same clinic at two sites at once; a one-site hospital names none). Critic, #271.
+const siteName = (st, id_) => {
+  if (st.siteCount < 2) return null;
+  for (let p = id_ ? st.places.get(id_) : null, n = 0; p && n < 12; p = p.parentId ? st.places.get(p.parentId) : null, n++) if (p.type === 'site') return currentWords(p.name);
+  return null;
+};
 const clinicName = (st, s) => `${SERVICES[s.service] || 'Clinic'}${placeName(st, s.placeId) ? `, ${placeName(st, s.placeId)}` : ''}`;
 const hhmmAt = (ms, offsetMinutes) => new Date(ms + offsetMinutes * MIN).toISOString().slice(11, 16);
 // Minutes past the booked slot time now (0 before it). Not arrived: from the booked time. Arrived: from the later
@@ -159,7 +166,7 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
   missedFrom: NULLABLE('string'), rebook: { type: 'boolean', description: 'This booking replaces a cancelled or missed one.' } } };
 const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 'start', 'state'], properties: {
   sessionId: { type: 'string' }, service: { type: 'string' }, serviceWord: { type: 'string' }, name: { type: 'string', description: 'The clinic: a service at a place, never a person.' },
-  placeId: NULLABLE('string'), date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
+  placeId: NULLABLE('string'), siteName: { ...NULLABLE('string'), description: 'The site the clinic runs at, when the record holds more than one site; null otherwise.' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
   runningNow: { type: 'boolean' }, counts: { type: 'object', description: 'toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes (arrived to now) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting).' },
   noTimes: { type: 'integer', description: 'Day summary: patients closed as "Seen, no times" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures.' },
   firstCalledAtMost: { type: 'boolean', description: 'Day summary: true when a patient seen with no times arrived before the first recorded call, so the first call may have been sooner than shown.' },
@@ -172,7 +179,7 @@ function clinicOut(st, s) {
   const day = dayOf(st.d, s, st.now);
   const nowMs = Date.parse(st.now);
   const past = (s.appointments || []).map((id) => st.d.appointments.get(id)).filter((a) => a?.state === 'arrived').map((a) => pastBooked(st, a));
-  return { sessionId: s.id, service: s.service, serviceWord: SERVICES[s.service] || s.service, name: clinicName(st, s), placeId: s.placeId, date: s.date, start: s.start,
+  return { sessionId: s.id, service: s.service, serviceWord: SERVICES[s.service] || s.service, name: clinicName(st, s), placeId: s.placeId, siteName: siteName(st, s.placeId), date: s.date, start: s.start,
     // #195: a planned clinic between its start and end with anyone arrived reads what is happening, not the booking state.
     end: hhmmAt(s.endMs, st.offsetMinutes), state: s.state, reason: s.reason,
     stateName: s.state === 'planned' && nowMs >= s.startMs && nowMs < s.endMs && day.attended > 0 ? RUNNING_NOW : CLINIC_STATE_NAMES[s.state],
@@ -297,7 +304,7 @@ async function daySummary(core, input) {
   const on = guideOn(st.events);
   const words = { serviceWords: SERVICES, offsetMinutes: st.offsetMinutes };
   const suggestions = on ? [
-    ...ruleEmptySoon(st.d, st.codesD, st.index, { now: st.now, ...words }),
+    ...ruleEmptySoon(st.d, st.codesD, st.index, { now: st.now, ...words, siteOf: (placeId) => siteName(st, placeId) }),
     ...ruleMissedHigh(st.d, { now: st.now, ...words }),
     ...ruleArrivalsBunched(st.d, { now: st.now, ...words }),
   ] : [];

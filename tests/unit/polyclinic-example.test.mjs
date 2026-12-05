@@ -121,3 +121,27 @@ test('every module with no history at the polyclinic says on its page that the p
     assert.match(why, /^It(s)? /, `${id}: a plain sentence about the polyclinic`);
   }
 });
+
+// Critic of 4 Dec (ospeli/ospeli#271, problem 1): two sites run the same clinic at the same time, so a
+// clinic chip and a guide card must name the site, or "General medicine 08:30" reads twice and
+// an empty-slot card cannot be told from its twin. A record with one site names none.
+test('Example Polyclinic: each clinic names its site, and each empty-slot guide card names the site of its session', async () => {
+  const { runCommand } = await import('../../web/app/core/commands.js');
+  const at = '2026-11-10T15:00:00.000Z';
+  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(at) });
+  await loadSyntheticHospital(core, { end: at, example: 'polyclinic' });
+  const q = await runCommand(core, 'ospeli_clinics_queue', {}, { type: 'human', role: 'clinic-receptionist' });
+  const gm = q.clinics.filter((c) => c.service === q.clinics.find((x) => x.sessionId === 'ses-50930').service && c.start === '08:30');
+  assert.deepEqual(gm.map((c) => c.siteName).sort(), ['Central site', 'Riverside site']);
+  const s = await runCommand(core, 'ospeli_clinics_day_summary', { date: '2026-11-11' }, { type: 'human', role: 'outpatient-manager' });
+  const empty = s.guide.suggestions.filter((x) => x.rule === 'empty-soon');
+  assert.ok(empty.length >= 2);
+  for (const x of empty) assert.match(x.text, / at (Central|Riverside) site on /, x.text);
+  assert.equal(new Set(empty.map((x) => x.text)).size, empty.length, 'no two guide cards read the same');
+
+  const h = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(at) });
+  await loadSyntheticHospital(h, { end: at });
+  const hq = await runCommand(h, 'ospeli_clinics_queue', {}, { type: 'human', role: 'clinic-receptionist' });
+  const sites = (await h.listEntities('site')).map((x) => x.name);
+  for (const c of hq.clinics) assert.ok(sites.length < 2 ? c.siteName === null : sites.includes(c.siteName), `${c.name}: names one of the hospital's own sites`);
+});

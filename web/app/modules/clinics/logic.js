@@ -230,7 +230,7 @@ export function moveTargets(sessions, { service, exceptSessionId, bookings, nowM
 }
 // The neutral list from the derived record (pack) …
 export const sessionsFromDerived = (d) => [...clinicView(d).sessions.values()].map((s) => ({
-  id: s.id, service: s.service, state: s.state, released: s.released, startMs: s.startMs, start: s.start, date: s.date,
+  id: s.id, service: s.service, state: s.state, released: s.released, startMs: s.startMs, start: s.start, date: s.date, placeId: s.placeId,
   slots: slotTimes(s).map((time) => ({ time, taken: Boolean(placeTaken(d, s, { slotTime: time })) })) }));
 // … and from what ospeli_slots_sessions answers (screens).
 export const sessionsFromRead = (list) => (list || []).filter((s) => s.sessionType === SESSION_TYPE && s.timed !== false).map((s) => ({
@@ -289,7 +289,7 @@ export function ruleMissedHigh(d, { now, serviceWords = {} }) {
 }
 
 // Rule 2. Prefilled bookings for a person to tap; the guide never books.
-export function ruleEmptySoon(d, codesD, index, { now, serviceWords = {}, offsetMinutes = 0 }) {
+export function ruleEmptySoon(d, codesD, index, { now, serviceWords = {}, offsetMinutes = 0, siteOf = () => null }) {
   const out = [];
   const offered = new Set();
   const nowMs = Date.parse(now);
@@ -311,8 +311,9 @@ export function ruleEmptySoon(d, codesD, index, { now, serviceWords = {}, offset
       actions.push({ command: 'ospeli_slots_book', label: `Book ${w.label} (${waitedWords(w.waitingDays)}) at ${free[i].slotTime}`,
         input: { sessionId: s.id, slotTime: free[i].slotTime, code: w.code, slotType: 'new', bookedFrom: w.rebookOf ? 'rebook' : 'referral', ...(w.rebookOf ? { rebookOf: w.rebookOf } : {}) } });
     }
+    const site = siteOf(s.placeId); // two sites: the card names the session's site (Critic, #271)
     out.push({ rule: 'empty-soon', id: `empty-soon:${s.id}`, service: s.service, sessionId: s.id,
-      text: `${free.length} empty slot${free.length === 1 ? '' : 's'} in the ${word} on ${shortDate(date)}: offer ${n === 1 ? 'it' : 'them'} to the longest-waiting referrals.`,
+      text: `${free.length} empty slot${free.length === 1 ? '' : 's'} in the ${word}${site ? ` at ${site}` : ''} on ${shortDate(date)}: offer ${n === 1 ? 'it' : 'them'} to the longest-waiting referrals.`,
       why: `${list.length} referral${list.length === 1 ? ' is' : 's are'} waiting for a first ${word} appointment (the longest: ${waitedWords(list[0].waitingDays)}). Offered in the waiting list's own order, by wait only, in sessions of the same service.`,
       basis: GUIDE_RULES[1].basis, action: actions[0], actions });
   }

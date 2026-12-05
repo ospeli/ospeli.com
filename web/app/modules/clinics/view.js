@@ -303,7 +303,7 @@ function queueScreen(ctx) {
     const n = c.counts;
     const pick = data.clinics.length > 1 ? h('div', { class: 'cl-pick', role: 'group', 'aria-label': 'Which clinic' }, data.clinics.map((x) => h('button', {
       class: 'chip-btn', type: 'button', 'aria-pressed': String(x.sessionId === data.sessionId), 'data-session': x.sessionId,
-      onclick: () => { ui.sessionId = x.sessionId; ui.active.clear(); ui.stay.clear(); load(); } }, `${x.serviceWord.replace(/ clinic$/, '')} ${x.start}`))) : null;
+      onclick: () => { ui.sessionId = x.sessionId; ui.active.clear(); ui.stay.clear(); load(); } }, `${x.serviceWord.replace(/ clinic$/, '')} ${x.start}${x.siteName ? `, ${x.siteName.replace(/ site$/, '')}` : ''}`))) : null; // two sites: the chip names the site (#271)
     // A row done before this visit folds away; a row this person saw open keeps its place, so a
     // second tap never lands on the row that moved up under it.
     // The desk works the patients still to come; the nurse works everyone here or to come. A row

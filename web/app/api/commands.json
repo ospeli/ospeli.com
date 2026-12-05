@@ -29281,6 +29281,13 @@
                     "null"
                   ]
                 },
+                "siteName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The site the clinic runs at, when the record holds more than one site; null otherwise."
+                },
                 "date": {
                   "type": "string"
                 },
@@ -29691,6 +29698,13 @@
                     "string",
                     "null"
                   ]
+                },
+                "siteName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The site the clinic runs at, when the record holds more than one site; null otherwise."
                 },
                 "date": {
                   "type": "string"
