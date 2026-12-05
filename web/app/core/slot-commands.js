@@ -611,7 +611,7 @@ export function slotCommands(packs = []) {
     },
     {
       name: 'ospeli_slots_appointments',
-      summary: 'The appointments of one session, in slot or visit order, or every appointment of one patient code: state, the times of each step, minutes waited since arriving and whether it is overdue. Codes and picks only: no name or other personal detail is held. Read-only.',
+      summary: 'The appointments of one session, in slot or visit order, or every appointment of one patient code: state, the times of each step, minutes waited since arriving and whether it is overdue. Codes and picks only: no direct identifiers. The site holds the list that links a code to a person; code and list together are personal data. Read-only.',
       kind: 'read', roles: ALL_ROLES, approval: false,
       input: { type: 'object', additionalProperties: false, properties: {
         sessionId: { ...SESSION_ID, description: 'The session whose appointments to list. Send this or code.' },

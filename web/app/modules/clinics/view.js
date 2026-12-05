@@ -12,6 +12,7 @@ import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES } from './commands.js';
+import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -383,6 +384,7 @@ function referralsScreen(ctx) {
       onError: (err) => { if (err.detail?.confirm === 'again') { ui.ask = { service, source, label: err.message }; return true; } return false; } });
     return h('section', { class: 'card cl-form', 'data-test': 'open-referral', 'aria-label': 'Add a new referral' },
       h('p', { class: 'cl-hint' }, 'Ospeli gives it a new patient number. No name, date of birth or reason for the visit is kept.'),
+      h('p', { class: 'cl-hint', 'data-test': 'site-list' }, SITE_LIST_WORDS),
       h('p', { class: 'cl-label' }, 'Which clinic?'),
       h('div', { class: 'cl-choices', role: 'group', 'aria-label': 'Which clinic' }, Object.entries(SERVICES).map(([id, word]) => h('button', {
         class: 'chip-btn', type: 'button', 'aria-pressed': String(service === id), 'data-service': id, onclick: () => { ui.picked.service = id; ui.ask = null; draw(); } }, word))),
@@ -452,7 +454,7 @@ function referralsScreen(ctx) {
     const done = ui.bookedNow.get(r.code);
     const removed = ui.removedNow.has(r.code);
     const head = h('div', { class: 'cl-row-text' },
-      h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord)),
+      h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord), r.clash ? h('span', { class: 'chip cl-long', 'data-test': 'clash', title: 'Opened twice, on two devices that were not connected: it may be two people. Check both against your site\'s own list.' }, 'Opened twice: check your list') : null),
       h('p', { class: 'cl-state' }, h('b', { 'data-test': 'waited' }, cap(waitedWords(r.waitingDays))), long && !done && !removed ? h('span', { class: 'chip cl-long' }, 'Long wait') : null,
         r.appointments && !done ? h('span', { class: 'chip' }, r.lastAttendedAt ? 'Seen before' : 'Missed or cancelled before') : null));
     const keep = (el) => { const px = ui.keepHeight.get(r.code); if (px) el.style.minHeight = `${px}px`; return el; };
@@ -491,13 +493,14 @@ function referralsScreen(ctx) {
       const at = data.at.get(id);
       const words = at ? slotWords(at.date, at.slotTime) : 'a later date';
       return h('li', { class: 'cl-ref is-booked', 'data-code': r.code, 'data-service': r.service, 'data-state': 'booked' },
-        h('div', { class: 'cl-row-text' }, h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord)), h('p', { class: 'cl-booked' }, `Booked: ${words}`)),
+        h('div', { class: 'cl-row-text' }, h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord), r.clash ? h('span', { class: 'chip cl-long', 'data-test': 'clash', title: 'Opened twice, on two devices that were not connected: it may be two people. Check both against your site\'s own list.' }, 'Opened twice: check your list') : null), h('p', { class: 'cl-booked' }, `Booked: ${words}`)),
         at && at.atMs > nowMs ? h('div', { class: 'cl-row-act' }, mistakeBooking(r, id, words)) : null);
     };
     const counts = (id) => (id === 'all' ? first.length : first.filter((r) => r.service === id).length);
     setKids(box,
       props.el,
       h('p', { class: 'cl-hint cl-note', 'data-test': 'order-note' }, 'Longest wait first, by wait only: Ospeli does not judge how urgent a referral is. Each referral gets a new number, and Ospeli cannot know whether two numbers are the same person.'),
+      h('p', { class: 'cl-hint cl-note', 'data-test': 'site-list' }, SITE_LIST_WORDS),
       mayOpen ? detailsBox('Add a new referral', 'open-referral-box', 'open-form', openForm()) : null,
       h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Which clinic' }, [['all', 'All clinics'], ...Object.entries(SERVICES)].map(([id, word]) => h('button', {
         class: 'chip-btn', type: 'button', 'aria-pressed': String(ui.service === id), 'data-filter': id,

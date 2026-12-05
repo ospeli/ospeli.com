@@ -10,6 +10,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { CODE_KIND } from './logic.js';
+import { SITE_LIST_WORDS } from '../../core/codes.js';
 
 const TITLES = { unit: 'Update unit', stepdown: 'Step-down tracker', board: 'Critical care board', planned: 'Planned admissions' };
 function screensFor(role) {
@@ -129,6 +130,7 @@ function unitScreen(ctx, b, act) {
     const k = 'new-ref';
     if (ui.open === k) {
       refs.append(h('div', { class: 'card cc-form', 'data-test': 'new-referral' }, h('p', { class: 'cc-label' }, 'Where did the referral come from?'), choices('origin', b.picks.from),
+        h('p', { class: 'meta', 'data-test': 'site-list' }, SITE_LIST_WORDS),
         btn(ui.picks.origin ? `Add referral from ${b.picks.from[ui.picks.origin].toLowerCase()}` : 'Pick where it came from first', 'ospeli_codes_open',
           () => act('ospeli_codes_open', { kind: CODE_KIND, service: ui.picks.origin, source: ui.picks.origin === 'other-hospital' ? 'transfer-in' : 'referral' }, 'Referral added: waiting for a bed.'), { test: 'save-referral', disabled: !ui.picks.origin }),
         btn('Cancel', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' })));

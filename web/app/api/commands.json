@@ -20003,7 +20003,7 @@
     },
     {
       "name": "ospeli_slots_appointments",
-      "summary": "The appointments of one session, in slot or visit order, or every appointment of one patient code: state, the times of each step, minutes waited since arriving and whether it is overdue. Codes and picks only: no name or other personal detail is held. Read-only.",
+      "summary": "The appointments of one session, in slot or visit order, or every appointment of one patient code: state, the times of each step, minutes waited since arriving and whether it is overdue. Codes and picks only: no direct identifiers. The site holds the list that links a code to a person; code and list together are personal data. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -21793,7 +21793,7 @@
     },
     {
       "name": "ospeli_codes_list",
-      "summary": "Patient codes, longest waiting first: the kind of episode, service, stage, whole days waited, whether an appointment is booked, when the patient last attended, and any due-by date a person set. Filter by kind, service, state, not booked or overdue. Codes and picks only: no name or other personal detail is held. Read-only.",
+      "summary": "Patient codes, longest waiting first: the kind of episode, service, stage, whole days waited, whether an appointment is booked, when the patient last attended, and any due-by date a person set. Filter by kind, service, state, not booked or overdue. Codes and picks only: no direct identifiers. The site holds the list that links a code to a person; code and list together are personal data. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -22071,6 +22071,10 @@
                   },
                   "description": "Codes that move with this one."
                 },
+                "clash": {
+                  "type": "boolean",
+                  "description": "true: this code was opened twice, on devices that were not connected, and may be two people. The first opening is shown; a person checks both against the site's own list."
+                },
                 "nextStages": {
                   "type": "array",
                   "items": {
@@ -22084,6 +22088,9 @@
           "counts": {
             "type": "object",
             "description": "For the same kind and service, before the other filters and the limit: open, closed, notBooked (open with no appointment open) and overdue."
+          },
+          "note": {
+            "type": "string"
           }
         }
       },
@@ -22320,6 +22327,10 @@
                 },
                 "description": "Codes that move with this one."
               },
+              "clash": {
+                "type": "boolean",
+                "description": "true: this code was opened twice, on devices that were not connected, and may be two people. The first opening is shown; a person checks both against the site's own list."
+              },
               "nextStages": {
                 "type": "array",
                 "items": {
@@ -22418,7 +22429,7 @@
     },
     {
       "name": "ospeli_codes_open",
-      "summary": "Open a patient code for a new episode: a kind, a service from the list and how it began. Ospeli makes the code (pc-00001, shown as \"Patient P1\"); none can be typed in. A new referral is always a new code: two codes are never matched as one person. It holds no name, no date of birth, no contact and no reason for the visit. The same opening within two minutes asks before making a second code.",
+      "summary": "Open a patient code for a new episode: a kind, a service from the list and how it began. Ospeli makes the code (pc-00001, shown as \"Patient P1\"); none can be typed in. A new referral is always a new code: two codes are never matched as one person. It holds no name, no date of birth, no contact and no reason for the visit: no direct identifiers. The site holds the list that links a code to a person; code and list together are personal data. The same opening within two minutes asks before making a second code.",
       "kind": "write",
       "roles": [
         "bed-manager",

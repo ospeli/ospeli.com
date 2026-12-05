@@ -12,7 +12,7 @@ import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { codeLabel } from '../../core/codes.js';
+import { codeLabel, SITE_LIST_WORDS } from '../../core/codes.js';
 import { CODE_KINDS } from './commands.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -133,6 +133,7 @@ export async function render(el, ctx) {
       h('div', { class: 'mat-picks', role: 'group', 'aria-labelledby': 'mat-arr-q', 'data-test': 'arrival-source' }, Object.entries(picks).map(([id, word]) =>
         h('button', { class: 'mat-pick', type: 'button', 'aria-pressed': String(ui.source === id), 'data-value': id, onclick: () => { ui.source = id; draw(); } }, word))),
       h('p', { class: 'meta' }, 'A code is made for the stay ("Patient P…"). No name, date of birth or record number.'),
+      h('p', { class: 'meta', 'data-test': 'site-list' }, SITE_LIST_WORDS),
       h('div', { class: 'mat-row' },
         h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_codes_open', 'data-test': 'arrival-save', disabled: !ui.source || ui.busy, onclick: () => send(false) },
           ui.source ? 'Save arrival' : 'Pick how they arrived'),
