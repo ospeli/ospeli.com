@@ -26,7 +26,15 @@ export const EVENT = {
   replyDateAgreed: 'feedback.reply-date-agreed', // data { date: 'YYYY-MM-DD' site local, dueAt: the end of that day }
   updateGiven: 'feedback.update-given',          // data { date: 'YYYY-MM-DD' site local: the day it was given }
   entryUndone: 'feedback.entry-undone',          // data { entry: 'reply-date' | 'update', date, of: the time the undone entry was made }
+  // ospeli/ospeli#340 (pilot pack P10), additive only: feedback.closed may also carry
+  // { followUpDate: 'YYYY-MM-DD' site local, followUpRole: a role id } on a complaint, and
+  // { onTheSpot: true, whatWasDone: checked short text } on a concern sorted out on the spot.
 };
+// A complaint closes only with a follow-up date and the role that follows it up (#340). One
+// withdrawn by the person has nothing to follow up with them.
+export const needsFollowUp = (r, outcome) => r.kind === 'complaint' && outcome !== 'withdrawn';
+export const FOLLOW_UP_REFUSAL = 'Add a follow-up date and who follows it up before closing.';
+export const WHAT_WAS_DONE_REFUSAL = 'What was done? Add a few words about how it was sorted out on the spot, never who.';
 
 export const RECORD_ID_PATTERN = '^fb-[0-9]{5}$';
 export const ACTION_ID_PATTERN = '^fb-[0-9]{5}-a[0-9]{1,2}$';
@@ -153,7 +161,15 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
     const line = (step, extra = {}) => r.timeline.push({ step, at: e.at, role: e.actorRole, ...extra });
     if (e.type === EVENT.acknowledged) { r.acknowledgedAt = e.at; r.ackChannel = d.channel ?? null; r.stage = 'acknowledged'; line('acknowledged', { channel: d.channel }); }
     else if (e.type === EVENT.replied) { r.repliedAt = e.at; r.replyChannel = d.channel ?? null; r.stage = 'replied'; line('replied', { channel: d.channel }); }
-    else if (e.type === EVENT.closed) { r.closedAt = e.at; r.outcome = d.outcome ?? null; r.stage = 'closed'; line('closed', { outcome: d.outcome }); }
+    else if (e.type === EVENT.closed) {
+      r.closedAt = e.at; r.outcome = d.outcome ?? null; r.stage = 'closed';
+      // #340 service recovery, additive only: a record gains these fields only when its close carries
+      // them, so an older log replays to exactly the record it made before. Read them with `?? null`.
+      if (d.onTheSpot) r.onTheSpot = true;
+      if (d.whatWasDone != null) r.whatWasDone = d.whatWasDone;
+      if (d.followUpDate != null) { r.followUpDate = d.followUpDate; r.followUpRole = d.followUpRole ?? null; }
+      line('closed', { outcome: d.outcome });
+    }
     else if (e.type === EVENT.ownerSet) { r.ownerRole = d.ownerRole; line('owner-set', { ownerRole: d.ownerRole }); }
     else if (e.type === EVENT.clinical && !r.clinical) { r.clinical = true; r.clinicalAt = e.at; r.clinicalPeriods.push({ from: e.at, to: null }); line('clinical-review'); }
     else if (e.type === EVENT.clinicalReturned && r.clinical) { r.clinical = false; r.clinicalAt = null; r.clinicalPeriods.at(-1).to = e.at; line('clinical-review-returned'); }

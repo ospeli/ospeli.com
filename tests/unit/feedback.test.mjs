@@ -96,7 +96,7 @@ test('a receptionist logs a concern, a compliment and a card in one call each; t
   assert.deepEqual([got.record.kind, got.record.rating, got.record.theme, got.record.channel], ['card', 2, null, 'card']);
   assert.equal(got.replyTemplate, null, 'no template for a card');
   // A concern sorted out on the spot is closed at once and never timed.
-  const spot = await run(core, LOG, { kind: 'concern', channel: 'in-person', serviceId: 'dept-emergency', theme: 'environment', resolvedNow: true }, 'ward-nurse');
+  const spot = await run(core, LOG, { kind: 'concern', channel: 'in-person', serviceId: 'dept-emergency', theme: 'environment', resolvedNow: true, whatWasDone: 'Area cleaned' }, 'ward-nurse');
   assert.equal(spot.stage, 'closed');
   const g2 = await run(core, GET, { recordId: spot.recordId }, 'patient-liaison');
   assert.deepEqual(g2.timeline.map((x) => x.step), ['received', 'closed']);
@@ -207,7 +207,7 @@ test('a complaint moves received, acknowledged, replied, closed; each step only 
   assert.equal(r.stage, 'replied');
   await assert.rejects(run(core, UPD, { recordId: id, step: 'close', outcome: 'resolved' }, 'ward-nurse'), code('forbidden'));
   await assert.rejects(run(core, UPD, { recordId: id, step: 'close', outcome: 'resolved' }, 'coo'), code('forbidden'));
-  await run(core, UPD, { recordId: id, step: 'close', outcome: 'partly-resolved' }, 'quality-lead');
+  await run(core, UPD, { recordId: id, step: 'close', outcome: 'partly-resolved', followUpDate: '2026-12-31', followUpRole: 'ward-nurse' }, 'quality-lead'); // #340: a complaint closes with a follow-up
   await assert.rejects(run(core, UPD, { recordId: id, step: 'reply', channel: 'email' }, 'patient-liaison'), code('conflict', /closed/));
   const got = await run(core, GET, { recordId: id }, 'ward-nurse');
   assert.deepEqual(got.timeline.map((x) => [x.step, x.role]), [['received', 'patient-liaison'], ['acknowledged', 'patient-liaison'], ['owner-set', 'patient-liaison'], ['replied', 'ward-nurse'], ['closed', 'quality-lead']]);
