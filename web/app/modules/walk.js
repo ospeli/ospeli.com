@@ -21,7 +21,8 @@
 // record keeps where each name and role came from (#170): a tapped row is "chosen", the main
 // button's step is "from the list", and the list's role is "from the list" until a person picks one.
 import { h } from './ui.js';
-import { fmtClock, fmtSeconds, walkStateLine, sameButtonTwice } from '../core/walk.js';
+import { fmtClock, walkStateLine, sameButtonTwice } from '../core/walk.js';
+import { stepTime } from '../core/durations.js';
 
 const UNDO_MS = 10000;
 
@@ -210,7 +211,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       first(list, ui[kind]).map((c) => chip(kind, c)));
     return h('section', { class: `walk-sheet${ui.more ? ' is-more' : ''}`, 'data-test': 'walk-sheet', 'aria-labelledby': 'wk-sheet-h' },
       h('div', { class: 'walk-sheet-head' },
-        h('h2', { id: 'wk-sheet-h' }, `Step ${last.n}: ${fmtSeconds(last.workSec)}`),
+        h('h2', { id: 'wk-sheet-h' }, `Step ${last.n}: ${stepTime(last.workSec)}`),
         h('p', { class: 'walk-sheet-hint', 'data-test': 'walk-sheet-hint' }, ui.roleOnly ? `Tap the role that did “${ui.name}”.` : offered ? 'Next on the list. Tap another if not.' : w.canResume ? 'Name the step that was interrupted.' : 'Name this step. The clock keeps running.')),
       // The reason a save was refused sits at the top of the sheet, where it is seen without sliding the sheet.
       ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : null,
@@ -341,7 +342,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     }
     return h('p', { class: 'walk-saved', 'data-test': 'walk-saved' },
       // The number is the step's place on the saved list, the same number the list and "Next" use (#181 point 3).
-      h('span', {}, `Step ${last.listStep || last.n} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : fmtSeconds(last.workSec))),
+      h('span', {}, `Step ${last.listStep || last.n} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : stepTime(last.workSec))),
       h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-change', onclick: () => { ui.sheet = 'pick'; draw(); } }, 'Change'));
   }
   // Repeat walk: the list step that comes next (or is running), above the timer.
@@ -356,7 +357,8 @@ export async function renderWalk(box, ctx, againOf = null) {
   // The tap-through sheet: the department's step list as rows. While waiting, a row starts its step
   // now; while a step runs, its own row ends it and the others wait. Every row says what happened to
   // its step on this walk in words (never by colour alone): the wait before it and its hands-on time.
-  const min = (sec) => (sec < 60 ? 'under 1 min' : `${Math.round(sec / 60)} min`);
+  // One step's time by the one rounding rule (core/durations.js stepTime, #329): "2 min 31 s" here as on the Result.
+  const min = stepTime;
   function listBox(w, { starts, done }) {
     const step = w.state === 'step';
     // A repeat walk has the same rows, over its own saved list (#201 item 1): each row says what this
@@ -373,9 +375,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     for (const x of w.steps) { const n = rowOf(x); if (n != null && rows.some((p) => p.n === n)) anchor = n; else if (n == null) ownAfter.set(anchor, [...(ownAfter.get(anchor) || []), x]); }
     // The row of the step the walk began with: it has no wait before it, and says so.
     const firstRow = (p) => !!w.steps[0]?.moment && (rp ? w.steps[0].listStep === p.n : w.steps[0].listN === p.n - 1);
-    // On a repeat walk a row gives its times as the saved line beside it does: with seconds under 5 min,
-    // so one step never reads "2 min 30 s" in one place and "3 min" in another (Domain lead, 30 Nov 2026).
-    const dur = (sec) => (rp && sec < 300 ? fmtSeconds(sec) : min(sec));
+    // Every row gives its times as the saved line beside it and the Result do: with seconds under 5 min,
+    // so one step never reads "2 min 30 s" in one place and "3 min" in another (Domain lead, 30 Nov 2026; #329).
+    const dur = stepTime;
     const row = (p) => {
       const running = p.state === 'running';
       const word = running ? 'Timing now' : p.state === 'next' && !step ? 'Next' : p.state === 'did-not-happen' ? 'Did not happen' : '';
