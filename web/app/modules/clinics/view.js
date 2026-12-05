@@ -609,6 +609,11 @@ function summaryScreen(ctx) {
     const startWords = c.firstCalledMinutes == null ? (c.noTimes ? 'No call time recorded.' : 'Nobody called yet.')
       : c.firstCalledAtMost ? (c.firstCalledMinutes <= 0 ? 'First recorded call on time.' : `First recorded call ${fmtWait(c.firstCalledMinutes)} after the start; the first patient may have been seen sooner.`)
       : c.firstCalledMinutes <= 0 ? 'First patient called on time.' : `First patient called ${fmtWait(c.firstCalledMinutes)} after the start.`;
+    // #144 point 4: the first booked patients missed or came late, so nobody was here at the start. The start
+    // figure stays the headline; beside it, the first call against the first arrival, so the clinic is not blamed alone.
+    const fromArrival = c.nobodyHereAtStart && c.firstCalledMinutes > 0 && c.firstCalledFromArrivalMinutes != null
+      ? h('span', { 'data-test': 'start-from-arrival' }, Math.round(c.firstCalledFromArrivalMinutes) <= 0 ? ' Nobody had arrived by the start; the first patient was called as soon as one arrived.'
+        : ` Nobody had arrived by the start; the first patient was called ${fmtWait(c.firstCalledFromArrivalMinutes)} after the first arrival.`) : null;
     const endWords = c.overrunMinutes == null ? null
       : c.overrunAtLeast ? (c.overrunMinutes > 0 ? `Last recorded finish ${fmtWait(c.overrunMinutes)} after the planned end, at least.` : 'Last recorded finish by the planned end; the clinic may have ended later.')
       : c.overrunMinutes > 0 ? `Last patient finished ${fmtWait(c.overrunMinutes)} after the planned end.` : 'Finished by the planned end.';
@@ -632,7 +637,7 @@ function summaryScreen(ctx) {
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
         h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${fmtWait(c.counts.longestWaitMinutes)}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
-        h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, endWords ? ` ${endWords}` : ''),
+        h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? ` ${endWords}` : ''),
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
         closeOut(c),
         h('div', { class: 'cl-reasons' },
