@@ -165,8 +165,13 @@ export function recount({ events, offset, places, now }, cc) {
   const unit = currency === 'XXX' ? 'units' : currency;
   const whole = (x) => Math.sign(x) * Math.floor((Math.abs(x) + 50) / 100);
   const fig = (x) => `${commas(whole(x))} ${unit}`.replace(/^-0 /, '0 ');
-  const words = (x) => { const a = Math.abs(x); return a > 0 && a < 50 ? `under 1 ${currency === 'XXX' ? 'unit' : currency}` : `${x < 0 ? 'minus ' : ''}${commas(whole(a))} ${unit}`; };
-  const pct = (num, den) => { if (!den) return ''; const v = Math.sign(num / den) * Math.round(Math.abs((num * 1000) / den)) / 10; return ` (${v}%)`; };
+  // Lane C run 6: words and shares follow the panel's blocker 2, built by lane B run 6 (ospeli/ospeli#297):
+  // "1 unit" in the singular, a minus kept on an amount under 1 unit, and a share that is not nothing
+  // never reads "0%" ("under 0.1%"). Run 4's recount said "1 units" and "(0%)", which the panel ruled wrong.
+  const one = currency === 'XXX' ? 'unit' : currency;
+  const words = (x) => { const a = Math.abs(x); const sign = x < 0 ? 'minus ' : ''; if (a > 0 && a < 50) return `${sign}under 1 ${one}`; const n = whole(a); return `${sign}${commas(n)} ${n === 1 ? one : unit}`; };
+  const share = (num, den) => { const v = Math.round(Math.abs((num * 1000) / den)) / 10; return num !== 0 && v === 0 ? 'under 0.1%' : `${v}%`; };
+  const pct = (num, den) => (den ? ` (${share(num, den)})` : '');
   const monthOf = (l) => {
     const plan = l.plan[month - 1]; const spent = l.spent[month - 1]; const committed = l.committed[month - 1];
     const left = plan - spent - committed;
@@ -228,7 +233,7 @@ export function recount({ events, offset, places, now }, cc) {
         'lines-over-plan': `Lines over plan this month: ${used.length ? `${over} of ${used.length}` : 'None yet'}`,
         'committed-not-spent': `Committed but not yet spent, this month: ${fig(t.committed)}`,
         'left-after-commitments': `Left to spend after commitments: ${fig(t.left)}`,
-        'flags-checked': `Flags checked by a person: ${raised.length ? `${Math.round((cleared / raised.length) * 100)}% (${cleared} of ${raised.length})` : 'None yet'}`,
+        'flags-checked': `Flags checked by a person: ${raised.length ? `${share(cleared, raised.length)} (${cleared} of ${raised.length})` : 'None yet'}`,
       },
       guideOn: String(guide),
       suggestions: sugg.sort(), // the guide's own order is not a figure: compared as a set
@@ -465,6 +470,136 @@ test('DEFECT #297 blocker 7 (the headline hides risk): at 390x844 the total card
   assert.ok(want.counts.atRisk + want.counts.ytdOver > 0, 'the example site has lines at risk or over for the year');
   const words = await page.locator('.fn [data-test="total"]').textContent();
   assert.match(words, new RegExp(`${want.counts.atRisk} at risk this month, ${want.counts.ytdOver} over for the year`), `the total card says: "${words}"`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// ================================================================ lane C run 6: what lane B run 6 added (#297)
+// Lane B added Undo, "Did this spend pay for an order?", "Orders not yet paid" (Paid, Cancelled) and the
+// headline counts. Each is tested here by touch on a phone, every figure against the same recount.
+const tapOpen = async (loc) => { if (!(await loc.getAttribute('open') !== null)) await loc.locator(':scope > summary').tap(); };
+const orderButtons = (page, id) => page.locator(`${lineSel(id)} [data-cmd="ospeli_budgets_commitment_release"]:visible`);
+
+// Undo of an order (not only spend), at 360 by touch: the order is taken back and every figure returns.
+test('at 360x640 the budget holder records an order by mistake and Undo takes it back: every figure as before, the order stays in the log', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/finance' });
+  await asRole(page, 'budget-holder');
+  await pick(page, 'dept-estates');
+  const before = await screenEqualsRecount(page, 'dept-estates', '360 px, before the order');
+  const slip = await record(page, UTIL, 'commit', 650);
+  await screenEqualsRecount(page, 'dept-estates', '360 px, after the order typed by mistake');
+  const undo = page.locator(`${lineSel(UTIL)} [data-test="undo"]`);
+  await undo.waitFor({ timeout: 5000 });
+  assert.ok((await undo.boundingBox()).height >= 44, 'Undo is at least 44 px tall');
+  await undo.tap();
+  const rev = await waitUntil(page, async (s) => (await window.ospeli.core.events()).find((e) => e.type === 'budget.entry-reversed' && e.data?.reverses === s) || null, slip.subject);
+  assert.deepEqual([rev.actorRole, rev.data.amount], ['budget-holder', 65000]);
+  assert.deepEqual((await screenEqualsRecount(page, 'dept-estates', '360 px, after Undo')).screen, before.screen, 'every figure is back');
+  assert.equal(await page.locator('.fn [data-test="undo"]').count(), 0, 'no second Undo');
+  assert.deepEqual(await phoneProblems(page), []);
+  assert.ok(await noSideways(page) <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// "Orders not yet paid" > Cancelled, at 360 by touch: the order's open amount leaves committed; spend does not move.
+test('at 360x640 the budget holder cancels an open order from "Orders not yet paid": committed drops by the order, spent does not move, every figure equals the recount', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/finance' });
+  await asRole(page, 'budget-holder');
+  await pick(page, 'dept-estates');
+  const order = await record(page, UTIL, 'commit', 320);
+  const a = await screenEqualsRecount(page, 'dept-estates', '360 px, after the order');
+  await tapOpen(page.locator(`${lineSel(UTIL)} [data-test="orders"]`));
+  const row = page.locator(`${lineSel(UTIL)} [data-test="orders"] li[data-order="${order.subject}"]`);
+  assert.match(await row.locator('p').first().textContent(), /^Order of 320 units, this month$/);
+  const cancel = row.getByRole('button', { name: 'Cancelled' });
+  assert.ok((await cancel.boundingBox()).height >= 44, 'Cancelled is at least 44 px tall');
+  await cancel.tap();
+  const rel = await waitUntil(page, async (s) => (await window.ospeli.core.events()).find((e) => e.type === 'budget.commitment-released' && e.data?.commitmentId === s) || null, order.subject);
+  assert.deepEqual([rel.actorRole, rel.data.amount, rel.data.reason], ['budget-holder', 32000, 'Cancelled']);
+  const b = await screenEqualsRecount(page, 'dept-estates', '360 px, after Cancelled');
+  assert.equal(b.counts.committed, a.counts.committed - 32000);
+  assert.equal(b.counts.spent, a.counts.spent);
+  assert.equal(await row.count(), 0, 'the cancelled order is no longer listed');
+  assert.deepEqual(await phoneProblems(page), []);
+  assert.ok(await noSideways(page) <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Part of an order paid: an invoice smaller than the order releases only the invoice; the rest stays open.
+test('at 390x844 an invoice of 200 for an order of 500, marked paid with one tap, releases 200 and leaves 300 of the order open', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/finance' });
+  await asRole(page, 'budget-holder');
+  await pick(page, 'dept-estates');
+  const start = await screenEqualsRecount(page, 'dept-estates', 'before');
+  const order = await record(page, UTIL, 'commit', 500);
+  await record(page, UTIL, 'spend', 200);
+  const ask = page.locator(`${lineSel(UTIL)} [data-test="paid-ask"]`);
+  await ask.waitFor({ timeout: 5000 });
+  const paid = ask.locator(`[data-order="${order.subject}"]`);
+  assert.match(await paid.textContent(), /^Order of 500 units, this month: paid$/);
+  await paid.tap();
+  const rel = await waitUntil(page, async (s) => (await window.ospeli.core.events()).find((e) => e.type === 'budget.commitment-released' && e.data?.commitmentId === s) || null, order.subject);
+  assert.equal(rel.data.amount, 20000, 'only the invoice is released');
+  const end = await screenEqualsRecount(page, 'dept-estates', 'after paid');
+  assert.equal(end.counts.committed, start.counts.committed + 30000, 'the other 300 of the order is still committed');
+  assert.equal(end.counts.spent, start.counts.spent + 20000);
+  await tapOpen(page.locator(`${lineSel(UTIL)} [data-test="orders"]`));
+  assert.match(await page.locator(`${lineSel(UTIL)} [data-test="orders"] li[data-order="${order.subject}"] p`).first().textContent(), /^Order of 300 units \(of 500 units\), this month$/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Undo after the spend was marked as paying an order. Undo promises "every figure as it was" before the
+// Save; with the order's release left in place, the order vanishes from committed as well.
+// RED today (lane C run 6, #297): the purchase disappears from both committed and spent. Defect:
+// web/app/modules/finance/view.js line 160 clears only paidAsk when an order is marked paid, so the
+// Undo of line 155 is still offered for that spend; web/app/modules/finance/commands.js line 187 refuses
+// Undo of an order with a release, but not of the spend the release was for.
+for (const { width, height } of PHONES) {
+  test(`DEFECT (Undo after "paid" drops the order, #297): at ${width}x${height} the holder records spend, marks it as paying an order, then taps Undo: every figure is back to before the spend (the order is committed again), or Undo is not offered`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '#/finance' });
+    await asRole(page, 'budget-holder');
+    await pick(page, 'dept-estates');
+    const order = await record(page, UTIL, 'commit', 400);
+    const before = await screenEqualsRecount(page, 'dept-estates', `${width} px, after the order`);
+    const slip = await record(page, UTIL, 'spend', 400);
+    const paid = page.locator(`${lineSel(UTIL)} [data-test="paid-ask"] [data-order="${order.subject}"]`);
+    await paid.waitFor({ timeout: 5000 });
+    await paid.tap();
+    await waitUntil(page, async (s) => (await window.ospeli.core.events()).some((e) => e.type === 'budget.commitment-released' && e.data?.commitmentId === s), order.subject);
+    await screenEqualsRecount(page, 'dept-estates', `${width} px, after paid`);
+    const undo = page.locator(`${lineSel(UTIL)} [data-test="undo"]`);
+    if (await undo.count()) {
+      await undo.tap();
+      await waitUntil(page, async (s) => (await window.ospeli.core.events()).some((e) => e.type === 'budget.entry-reversed' && e.data?.reverses === s), slip.subject);
+      const after = await screenEqualsRecount(page, 'dept-estates', `${width} px, after Undo`);
+      assert.deepEqual(after.lineFigures[UTIL], before.lineFigures[UTIL], 'Undo of the spend leaves the order committed again, as before the spend');
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+// The headline for the budget holder's own department, after an order tips a line (blocker 7 was tested
+// for the whole site only).
+test('at 360x640 the budget holder\'s total card counts their own lines at risk this month and over for the year, before and after an order tips a second line', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: CLOCK, path: '#/finance' });
+  await asRole(page, 'budget-holder');
+  await pick(page, 'dept-estates');
+  const say = async (want) => {
+    const words = await page.locator('.fn [data-test="total"]').textContent();
+    assert.match(words, new RegExp(`${want.counts.atRisk} at risk this month, ${want.counts.ytdOver} over for the year`), `the total card says: "${words}"`);
+  };
+  const a = await screenEqualsRecount(page, 'dept-estates', 'before');
+  await say(a);
+  const f = a.lineFigures[UTIL];
+  assert.equal(f.state, 'on', 'utilities starts on plan');
+  await record(page, UTIL, 'commit', Math.ceil((f.left + 100) / 100));
+  const b = await screenEqualsRecount(page, 'dept-estates', 'after the order');
+  assert.equal(b.counts.atRisk, a.counts.atRisk + 1, 'the order puts utilities at risk');
+  await say(b);
   assert.deepEqual(errors, []);
   await context.close();
 });
