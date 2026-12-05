@@ -7,6 +7,8 @@
 .mod-records .rec-h3 { font-size: 1.05rem; margin: 12px 0 4px; }
 .mod-records .btn, .mod-records .chip-btn, .mod-records summary { min-height: 44px; }
 .mod-records .btn { font-size: 1rem; }
+/* A button that cannot be used yet says so by its look, not only its words (a brief pause after a save keeps its own look). */
+.mod-records .btn:disabled:not([data-settling]) { background: var(--sand); color: var(--ink-soft); border: 1.5px dashed var(--line-strong); cursor: not-allowed; opacity: 1; }
 .mod-records .chip-btn { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--navy); font-weight: 700; font-family: var(--font); cursor: pointer; }
 .mod-records .chip-btn.picked { background: var(--navy); border-color: var(--navy); color: #fff; }
 .mod-records .rec-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }

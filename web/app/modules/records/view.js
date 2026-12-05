@@ -95,8 +95,8 @@ export async function render(el, ctx) {
     const wait = ui.lockUntil - Date.now();
     if (wait > 0) {
       const locked = [...body.querySelectorAll('button[data-lock]:not([disabled])')];
-      for (const b of locked) b.disabled = true;
-      unlock = setTimeout(() => { for (const b of locked) if (b.isConnected) b.disabled = false; }, wait);
+      for (const b of locked) { b.disabled = true; b.dataset.settling = ''; }
+      unlock = setTimeout(() => { for (const b of locked) if (b.isConnected) { b.disabled = false; delete b.dataset.settling; } }, wait);
     }
     root.dataset.drawn = String(Number(root.dataset.drawn || 0) + 1);
     if (ui.scroll) { ui.scroll = false; body.querySelector('[data-test="folder"]')?.scrollIntoView({ block: 'start' }); }
@@ -158,7 +158,7 @@ function folderCard(ctx, d, act) {
     h('p', { class: 'rec-now', 'data-test': 'now' }, f.state === 'missing' ? `Cannot find since ${when(f.since, f.asOf, off)} (${fmtWait(f.sinceMinutes)} ago). Last recorded: ${f.placeName}.` : `Now: ${f.placeName} · since ${when(f.since, f.asOf, off)} (${fmtWait(f.sinceMinutes)} ago)`));
   if (ui.said) card.append(h('p', { class: 'rec-said', role: 'status', 'data-test': 'said' }, ui.said));
   if (f.state === 'missing') card.append(h('div', { class: 'rec-check', 'data-test': 'check-places' }, h('p', { class: 'rec-label' }, 'Places to check:'), h('ol', {}, f.checkPlaces.map((p) => h('li', {}, p.name)))));
-  if (f.requests.length) card.append(h('ul', { class: 'rec-asked', 'data-test': 'asked' }, f.requests.map((r) => h('li', {}, `Asked for: ${r.toName}, waiting ${fmtWait(r.waitMinutes)}${r.neededBy ? `, needed by ${when(r.neededBy, f.asOf, off)}` : ''}`))));
+  if (f.requests.length) card.append(h('ul', { class: 'rec-asked', 'data-test': 'asked' }, f.requests.map((r) => h('li', {}, `Asked for: ${r.toName}, waiting ${fmtWait(r.waitMinutes)}${r.neededBy ? `, needed by ${when(r.neededBy, f.asOf, off)}${Date.parse(r.neededBy) < Date.parse(f.asOf) ? ' (late)' : ''}` : ''}`))));
   if (!mayMove) { card.append(h('p', { class: 'meta' }, `${roleNames('ospeli_records_folder_move')} move folders.`)); return card; }
   const acts = h('div', { class: 'rec-acts' });
   const move = (step, extra, words) => act('ospeli_records_folder_move', { folder: f.folder, step, ...extra }, words);
@@ -220,7 +220,7 @@ function waitingList(ctx, d, act, { overIds = new Set(), opener = true } = {}) {
     const k = `cancel:${r.request}`;
     const li = h('li', { class: `card rec-row${overIds.has(r.request) ? ' rec-over' : ''}`, 'data-request': r.request, 'data-folder': r.folder },
       h('p', { class: 'rec-row-head' }, h('b', {}, r.folderLabel), ` to ${r.toName}`, overIds.has(r.request) ? h('span', { class: 'pill rec-over-pill' }, 'Over 60 min') : null),
-      h('p', { class: 'meta' }, `Waiting ${fmtWait(r.waitMinutes)}${r.neededBy ? ` · needed by ${when(r.neededBy, q.asOf, off)}` : ' · as soon as possible'} · ${r.folderStateWord || 'Unknown folder'}`));
+      h('p', { class: 'meta' }, `Waiting ${fmtWait(r.waitMinutes)}${r.neededBy ? ` · needed by ${when(r.neededBy, q.asOf, off)}${Date.parse(r.neededBy) < Date.parse(q.asOf) ? ' (late)' : ''}` : ' · as soon as possible'} · ${r.folderStateWord || 'Unknown folder'}`));
     const row = h('div', { class: 'rec-acts' });
     if (opener) row.append(btn(`Open ${r.folderLabel}`, null, openFolder(r.folder), { cls: 'btn btn-ghost', test: `open-${r.folder}`, lock: false }));
     if (mayCancel) row.append(btn(ui.open === k ? 'Keep it' : 'Cancel request', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost', test: 'cancel-open', lock: false }));
