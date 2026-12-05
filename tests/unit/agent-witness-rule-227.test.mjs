@@ -20,6 +20,7 @@ const WITNESS_COMMANDS = [
   'ospeli_beds_admit', 'ospeli_beds_finish_clean', 'ospeli_beds_mark_vacated', 'ospeli_beds_start_clean',
   'ospeli_diagnostics_specimen_collect', 'ospeli_diagnostics_specimen_receive',
   'ospeli_facilities_waste_record',
+  'ospeli_maternity_transfer_out', // A7 slice 3: a baby left the neonatal care spaces; a person who was there records it
   'ospeli_pharmacy_request_collect',
   'ospeli_slots_step',
   'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
