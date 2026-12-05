@@ -9,8 +9,13 @@
 // checked again when the person accepts. Two steps record a physical fact and are people only by the
 // witness rule (ospeli/ospeli#227, the one registry flag in core/commands.js): marking an action done
 // (witness: { field: 'status', values: ['done'] } on ospeli_actions_status) and recording whether it
-// worked (witness: true on ospeli_actions_check). The core refuses an agent's call and queues nothing;
-// the decisions below keep a second lock with the same words.
+// worked (witness: true on ospeli_actions_check), and putting a wrong "did it work" answer right
+// (witness: true on ospeli_actions_check_correct). The core refuses an agent's call and queues
+// nothing; the decisions below keep a second lock with the same words.
+// A tap made by mistake can be taken back by a person (#274), as in walks and clinics: the role that
+// marked an action done may open it again until it is checked (an agent may not use that path), and
+// a check role may correct the "did it work" answer. Nothing is erased: the wrong step and the
+// take-back both stay in the log and the audit, and every count is worked out again from the log.
 //
 // Measure flows, never people: the owner is a role id, never a person. The title is the only typed
 // text: it is checked for personal details (kit.checkTypedText) before it is kept, and reads that
@@ -165,7 +170,15 @@ export function actionCommands(packs = []) {
       if (input.status === 'done' && actor?.type === 'agent') {
         throw new CommandError('forbidden', `${WITNESS_REFUSAL} An agent cannot mark an action done: the person who did it, or who saw it done, marks it on screen. An agent may propose "in-progress".`, { peopleOnly: true, witness: true });
       }
-      const roles = input.status === 'dropped' || (input.status === 'open' && !isOpen(a)) ? editRoles(a) : doRoles(a);
+      let roles = input.status === 'dropped' || (input.status === 'open' && !isOpen(a)) ? editRoles(a) : doRoles(a);
+      // Taking back one's own "done" (#274): the role that marked it done may open it again, as a
+      // person only. An agent cannot know the tap was a mistake any more than it can know the work is done.
+      if (input.status === 'open' && a.status === 'done' && a.doneByRole && role === a.doneByRole && !roles.includes(role)) {
+        if (actor?.type === 'agent') {
+          throw new CommandError('forbidden', `${WITNESS_REFUSAL} Only the person who marked this action done takes the tap back, on screen. An agent cannot.`, { peopleOnly: true, witness: true });
+        }
+        roles = [...roles, role];
+      }
       may(roles, role, input.status === 'dropped' ? 'drop this action' : `mark this action ${ACTION_STATES[input.status].name.toLowerCase()}`);
       if (input.status === 'dropped' && !input.reason) throw invalid(`An action is dropped with a reason from the list: ${DROP_REASONS.join(', ')}.`, { reasons: DROP_REASONS });
       if (input.status !== 'dropped' && input.reason != null) throw invalid('A reason is given only when an action is dropped: leave it out.');
@@ -207,6 +220,18 @@ export function actionCommands(packs = []) {
       if (a.checkResult === input.result) return { out: { actionId: a.id, state: a.status, checkResult: a.checkResult }, events: [] };
       if (a.checkResult) throw conflict(`This action was already checked as "${CHECK_RESULTS[a.checkResult]}". A check is recorded once; raise a new action if more is needed.`, { checkResult: a.checkResult });
       return { out: { actionId: a.id, state: a.status, checkResult: input.result }, events: [ev('action.checked', a.id, role, c.now, { result: input.result })], audit: ['action.checked', a.id, { result: input.result }] };
+    },
+
+    // A "did it work" answer recorded by mistake, put right by a person (#274). The first answer stays in the log.
+    check_correct(c, input, role, actor) {
+      // Witness rule (#227): the core refuses an agent before this runs; this is the second lock.
+      if (actor?.type === 'agent') throw new CommandError('forbidden', `${WITNESS_REFUSAL} Whether an action worked is corrected by a person who looked.`, { peopleOnly: true, witness: true });
+      const a = actionOr404(c, input.actionId);
+      may(checkRoles(a), role, 'correct whether this action worked');
+      if (a.status !== 'done' || !a.checkResult) throw conflict('This action has no "did it work" answer to correct. Record one with ospeli_actions_check.', { state: a.status, checkResult: a.checkResult });
+      if (a.checkResult === input.result) return { out: { actionId: a.id, state: a.status, checkResult: a.checkResult }, events: [] };
+      const data = { result: input.result, from: a.checkResult };
+      return { out: { actionId: a.id, state: a.status, checkResult: input.result }, events: [ev('action.check-corrected', a.id, role, c.now, data)], audit: ['action.check-corrected', a.id, data] };
     },
   };
 
@@ -434,6 +459,13 @@ export function actionCommands(packs = []) {
       roles: checkRolesAll, required: ['actionId', 'result'],
       properties: { actionId: ACTION_ID, result: { type: 'string', enum: Object.keys(CHECK_RESULTS), description: `${Object.entries(CHECK_RESULTS).map(([k, v]) => `${k} (${v})`).join(', ')}.` } },
       example: { input: { actionId: 'act-00001', result: 'worked' }, needs: `${NEED_ACTION} It must be done: ospeli_actions_status with "done".` },
+    }),
+    write({
+      verb: 'check_correct', witness: true, // #227: whether it worked is seen, by a person who looked
+      summary: 'Put right a "did it work" answer recorded by mistake: the new result (worked, partly or did-not) replaces it. Only on a done action that has been checked, by a role that may check it. Nothing is erased: the first answer and the correction both stay in the log with the time and the role, and the "checked as worked" share is worked out again. People only: an agent is refused. The same result again changes nothing.',
+      roles: checkRolesAll, required: ['actionId', 'result'],
+      properties: { actionId: ACTION_ID, result: { type: 'string', enum: Object.keys(CHECK_RESULTS), description: `The right answer: ${Object.entries(CHECK_RESULTS).map(([k, v]) => `${k} (${v})`).join(', ')}.` } },
+      example: { input: { actionId: 'act-00001', result: 'did-not' }, needs: `${NEED_ACTION} It must be done and checked: ospeli_actions_status with "done", then ospeli_actions_check.` },
     }),
   ];
   return list;

@@ -75,7 +75,7 @@ test('commands are offered only when a module declares a source, and follow the 
   const offered = listCommands().filter((c) => c.name.startsWith('ospeli_actions_')).map((c) => c.name);
   assert.deepEqual(offered, declared ? actionCommands(MODULE_PACKS).map((c) => c.name) : []);
   for (const p of MODULE_PACKS) for (const c of p.COMMANDS || []) assert.ok(!c.name.startsWith('ospeli_actions_'), `${p.id} writes no action command of its own`);
-  assert.deepEqual(CMD_LIST.map((c) => c.name).sort(), ['ospeli_actions_check', 'ospeli_actions_create', 'ospeli_actions_due_set', 'ospeli_actions_get', 'ospeli_actions_kpis',
+  assert.deepEqual(CMD_LIST.map((c) => c.name).sort(), ['ospeli_actions_check', 'ospeli_actions_check_correct', 'ospeli_actions_create', 'ospeli_actions_due_set', 'ospeli_actions_get', 'ospeli_actions_kpis',
     'ospeli_actions_link', 'ospeli_actions_list', 'ospeli_actions_sources', 'ospeli_actions_status', 'ospeli_actions_update']);
   for (const c of CMD_LIST) {
     assert.equal(c.input.additionalProperties, false, `${c.name}: refuses fields it does not know`);
@@ -90,6 +90,7 @@ test('commands are offered only when a module declares a source, and follow the 
     if (c.input.properties.title) assert.equal(typeof c.check, 'function', `${c.name}: takes a title, so it is checked`);
   }
   assert.equal(CMDS.ospeli_actions_check.witness, true, 'did it work: people only, by the witness rule (#227)');
+  assert.equal(CMDS.ospeli_actions_check_correct.witness, true, 'correcting did it work: people only, by the witness rule (#227, #274)');
   assert.ok(CMDS.ospeli_actions_list.freeText && CMDS.ospeli_actions_get.freeText, 'reads that return titles are marked freeText');
   assert.equal(CMDS.ospeli_actions_kpis.siteWide, true);
   // Each KPI has a written definition and names its source.

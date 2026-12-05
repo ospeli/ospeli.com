@@ -34,7 +34,7 @@ const WITNESS_STEPS = {
 // The shared action object (core/action-commands.js, ospeli/ospeli#274) is offered once a module
 // declares ACTION_SOURCES. Then marking an action done and recording whether it worked are on the rule.
 if (listCommands().some((c) => c.name.startsWith('ospeli_actions_'))) {
-  WITNESS_COMMANDS.push('ospeli_actions_check');
+  WITNESS_COMMANDS.push('ospeli_actions_check', 'ospeli_actions_check_correct');
   WITNESS_STEPS.ospeli_actions_status = { field: 'status', values: ['done'] };
 }
 

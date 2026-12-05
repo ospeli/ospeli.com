@@ -90,13 +90,14 @@ test('adv: roles that may not act are refused, and nothing is written', async ()
   // Status is open to every role by the list, but only editors and the owner move it.
   for (const s of ['in-progress', 'done']) await assert.rejects(status(core, 'act-00001', s, 'coo'), code('forbidden'), `coo: ${s}`);
   await assert.rejects(status(core, 'act-00001', 'dropped', 'coo', { reason: 'No longer needed' }), code('forbidden'));
-  // The owner role moves its own action on, but cannot drop it, change it or reopen it once done.
+  // The owner role moves its own action on, but cannot drop it, change it, or reopen a done that
+  // another role marked (it may take back only its own tap: action-takeback-274, #274).
   await assert.rejects(status(core, 'act-00001', 'dropped', 'porter', { reason: 'No longer needed' }), code('forbidden'));
   await assert.rejects(run(core, 'ospeli_actions_update', { actionId: 'act-00001', ownerRole: 'cleaner' }, 'porter'), code('forbidden'));
   await assert.rejects(run(core, 'ospeli_actions_due_set', { actionId: 'act-00001', dueDate: '2026-11-30' }, 'porter'), code('forbidden'));
   assert.equal((await actionEvents(core)).length, n, 'no refusal wrote anything');
-  await status(core, 'act-00001', 'done', 'porter');
-  await assert.rejects(status(core, 'act-00001', 'open', 'porter'), code('forbidden'), 'reopening a done action is for editors');
+  await status(core, 'act-00001', 'done', 'ops-manager');
+  await assert.rejects(status(core, 'act-00001', 'open', 'porter'), code('forbidden'), 'reopening a done another role marked is for editors');
   // "Did it work": only the check roles (here ops-manager), not the other raising role, not the owner.
   await assert.rejects(run(core, 'ospeli_actions_check', { actionId: 'act-00001', result: 'worked' }, 'ward-nurse'), code('forbidden'));
   await assert.rejects(run(core, 'ospeli_actions_check', { actionId: 'act-00001', result: 'worked' }, 'porter'), code('forbidden'));

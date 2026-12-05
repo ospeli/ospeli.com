@@ -18,6 +18,8 @@
 //   action.due-set        { dueDate }   YYYY-MM-DD, or null to clear it
 //   action.source-linked  { kind, id }  one more record this action answers (an audit and an incident)
 //   action.checked        { result: worked | partly | did-not }   only on a done action, by a person
+//   action.check-corrected { result, from }  a wrong "did it work" answer put right, by a person. Both
+//                         the first answer and the correction stay in the log; the latest one counts.
 
 import { roleById } from './model.js';
 
@@ -49,7 +51,7 @@ export const DATE_PATTERN = '^[0-9]{4}-[0-9]{2}-[0-9]{2}$';
 export const DEFAULT_SOURCE_ID_PATTERN = '^[a-z][a-z0-9]{0,15}-[0-9]{1,8}$';
 export const MAX_SOURCES = 5;
 export const TITLE_MAX = 80;
-export const ACTION_EVENT_TYPES = ['action.created', 'action.updated', 'action.status', 'action.due-set', 'action.source-linked', 'action.checked'];
+export const ACTION_EVENT_TYPES = ['action.created', 'action.updated', 'action.status', 'action.due-set', 'action.source-linked', 'action.checked', 'action.check-corrected'];
 
 const ACTION_ID = new RegExp(ACTION_ID_PATTERN);
 const DATE = new RegExp(DATE_PATTERN);
@@ -159,6 +161,12 @@ export function deriveActions(events) {
         break;
       case 'action.checked':
         if (a.status === 'done' && Object.hasOwn(CHECK_RESULTS, d.result)) Object.assign(a, { checkResult: d.result, checkedAt: e.at, checkedByRole: e.actorRole, updatedAt: e.at });
+        break;
+      case 'action.check-corrected':
+        // Only a done action that has a check, and only to a different listed result (as the command allows).
+        if (a.status === 'done' && a.checkResult && Object.hasOwn(CHECK_RESULTS, d.result) && d.result !== a.checkResult) {
+          Object.assign(a, { checkResult: d.result, checkedAt: e.at, checkedByRole: e.actorRole, updatedAt: e.at });
+        }
         break;
       default: break;
     }

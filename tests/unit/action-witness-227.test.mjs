@@ -27,6 +27,7 @@ const CMDS = Object.fromEntries(actionCommands([PACK]).map((c) => [c.name, c]));
 // The decision per command (listed in the branch's issue). A command leaves this list only by a person's decision.
 const WITNESS = {
   ospeli_actions_check: true,
+  ospeli_actions_check_correct: true, // #274: putting a wrong "did it work" right is seen too
   ospeli_actions_status: { field: 'status', values: ['done'] },
 };
 
@@ -87,7 +88,8 @@ test('#226: an export holding every action event type imports again at the same 
   await run(core, 'ospeli_actions_due_set', { actionId: 'act-00001', dueDate: '2026-11-30' });
   await run(core, 'ospeli_actions_link', { actionId: 'act-00001', source: { kind: 'incident', id: 'inc-00002' } });
   await run(core, 'ospeli_actions_status', { actionId: 'act-00001', status: 'done' });
-  await run(core, 'ospeli_actions_check', { actionId: 'act-00001', result: 'worked' });
+  await run(core, 'ospeli_actions_check', { actionId: 'act-00001', result: 'did-not' });
+  await run(core, 'ospeli_actions_check_correct', { actionId: 'act-00001', result: 'worked' });
   const out = await core.exportData();
   assert.equal(out.version, EXPORT_VERSION, 'the action object does not move the export version, so no upgrade step is needed');
   assert.deepEqual([...new Set(out.events.map((e) => e.type).filter((t) => t.startsWith('action.')))].sort(), [...ACTION_EVENT_TYPES].sort());

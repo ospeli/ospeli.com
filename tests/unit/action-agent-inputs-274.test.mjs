@@ -58,7 +58,9 @@ test('every action command example runs as written once its needs line is put in
       // The needs line says how an action is raised; "did it work" also needs it done first.
       assert.match(c.example.needs, /ospeli_actions_create/, `${c.name}: the needs line says how an action is raised`);
       const { actionId } = await run(core, create.name, structuredClone(create.example.input), create.roles[0]);
-      if (c.name === 'ospeli_actions_check') await run(core, 'ospeli_actions_status', { actionId, status: 'done' }, create.roles[0]);
+      if (c.name === 'ospeli_actions_check' || c.name === 'ospeli_actions_check_correct') await run(core, 'ospeli_actions_status', { actionId, status: 'done' }, create.roles[0]);
+      // Correcting "did it work" needs a first answer, different from the example's.
+      if (c.name === 'ospeli_actions_check_correct') await run(core, 'ospeli_actions_check', { actionId, result: input.result === 'worked' ? 'partly' : 'worked' }, CMDS.ospeli_actions_check.roles[0]);
       input.actionId = actionId;
     }
     const out = await run(core, c.name, input, c.roles[0]);
