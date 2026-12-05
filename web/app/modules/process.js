@@ -18,6 +18,7 @@ import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
 import { visitWordsBlock } from '../core/visit-words.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
+import { paceCard } from './result-pace.js';
 import { recordFromSteps, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
@@ -515,6 +516,8 @@ export async function render(el, ctx) {
       const change = records && model.walks.length ? changeBox({ count: model.walks.length, afterWalk: model.afterWalk, set: setChange }) : null;
       // "Mark a change" is a plain button at the foot of the bars it splits (#189 night 5 item 3).
       panel.append(...[stats, multi ? null : againBtn, barsCard(model, change, read),
+        // Demand beside the map (#330): arrivals an hour from Clinics and the steps slower than that pace.
+        records ? paceCard({ ctx, core, m, records, list: m.today.steps }) : null,
         actionsRow({ ctx, model, list: m.today.steps, records: records || [], department: dept, again: multi ? againBtn : null, text: summary }),
         !records ? h('p', { class: 'card meta', 'data-test': 'result-table' }, 'The walks\' step times could not be read on this device.')
           : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model)),
