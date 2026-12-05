@@ -33,7 +33,7 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
     assert.ok(board.waiting.length > 0, 'the example hospital has patients waiting for a bed');
     assert.match(await head(page), /^Longest timed wait: .+ for a bed \(1 patient( waiting this long)?\)$/);
     const key = await page.textContent('[data-test="flow-key"]');
-    assert.match(key, / · Not timed: emergency department steps, imaging prep and scan\./);
+    assert.match(key, / · Not timed: imaging prep and scan\. Not on this strip: the emergency department's waits \(timed on its own Now\)\./);
     assert.doesNotMatch(key, /Requests are not ranked with patient waits/, 'the long request sentence is gone');
     const stay = page.locator('.flow-tile[data-stage="stay"]');
     const also = stay.locator('[data-test="flow-also"]');
@@ -46,13 +46,17 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
     await context.close();
   });
 
-  test(`${width} px: Emergency is headed by its timed wait for a ward bed and names its planned steps as not timed`, async () => {
+  test(`${width} px: Emergency is headed by its longest wait from its own board, with every stage counted and nothing planned (#266)`, async () => {
     const { page, context, errors } = await openPage(env, { width, height, touch: true, department: 'emergency', clock: CLOCK });
     await show(page, 'emergency');
-    const board = await asHuman(page, 'ospeli_beds_board', { format: 'short' }, 'ae-nic');
-    const top = Math.max(...board.waiting.map((x) => Math.round((Date.parse(board.asOf) - Date.parse(x.decisionAt)) / 60000)));
-    assert.match(await head(page), new RegExp(`^Longest timed wait: ${fmt(top)} for a ward bed \\(1 patient( waiting this long)?\\)$`));
-    assert.match(await page.textContent('[data-test="flow-key"]'), / · Not timed: arrival, assessment and treatment \(planned, not built\)\.$/);
+    const board = await asHuman(page, 'ospeli_ed_board', { limit: 500 }, 'ae-nic');
+    const at = (...st) => board.patients.filter((p) => st.includes(p.stage));
+    const waits = [...at('ed.arrived').map((p) => [p.minutesIn, 'for triage since arrival']), ...at('ed.triaged').map((p) => [p.minutesIn, 'to be seen since arrival']),
+      ...at('ed.decision-admit', 'ed.bed-asked').map((p) => [Math.round((Date.parse(board.asOf) - Date.parse(p.admitAt)) / 60000), 'for a ward bed since the decision to admit'])];
+    assert.ok(waits.length > 0, 'the example hospital has patients waiting in the emergency department');
+    const top = waits.reduce((a, b) => (b[0] > a[0] ? b : a));
+    assert.equal(await head(page), `Longest wait now: ${fmt(top[0])} ${top[1]} (1 patient)`);
+    assert.doesNotMatch(await page.textContent('[data-test="now-flow"]'), /planned|not built|not counted yet/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
     assert.deepEqual(errors, []);
     await context.close();

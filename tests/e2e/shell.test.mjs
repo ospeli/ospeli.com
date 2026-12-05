@@ -76,17 +76,22 @@ test('phone dock opens Journey with every page and marks the current page', asyn
   await page.waitForSelector('#main .journey');
   assert.equal(await page.getAttribute('#dock [data-dock="journey"]', 'aria-current'), 'page');
   assert.equal(await page.locator('#dock [data-dock="home"][aria-current]').count(), 0);
-  // A module not built yet (Engineering was built on night 4, so Emergency department flow stands in), under "Coming later".
+  // A module not built yet, under "Coming later" (Engineering was built on night 4, then Emergency
+  // department flow stood in until its board was built, #266; the Operations dashboard stands in now).
   await page.locator('[data-test="coming-later"] > summary').scrollIntoViewIfNeeded();
   await page.click('[data-test="coming-later"] > summary');
-  await page.locator('[data-test="coming-later"] a[data-module="ae"]').scrollIntoViewIfNeeded();
-  await page.click('[data-test="coming-later"] a[data-module="ae"]');
-  await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Emergency department flow');
+  assert.equal(await page.locator('[data-test="coming-later"] a[data-module="ae"]').count(), 0, 'the emergency department is built, not under "Coming later"');
+  await page.locator('[data-test="coming-later"] a[data-module="dashboard"]').scrollIntoViewIfNeeded();
+  await page.click('[data-test="coming-later"] a[data-module="dashboard"]');
+  await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Operations dashboard');
   assert.equal(await page.locator('#main .journey').count(), 0);
   // The page sits under Journey: the dock marks Journey as where the person is.
   assert.equal(await page.getAttribute('#dock [data-dock="journey"]', 'aria-current'), 'true');
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.route), '#/ae');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.route), '#/dashboard');
   assert.match(await page.locator('main').textContent(), /Planned, not built yet/); // was "Coming in week 2" (issue #53: no build-month labels)
+  // An old link to the planned emergency department page opens the built board.
+  await page.evaluate(() => { location.hash = '#/ae'; });
+  await page.waitForFunction(() => document.documentElement.dataset.route?.startsWith('#/ed') && document.querySelector('main .ed'));
   await context.close();
 });
 

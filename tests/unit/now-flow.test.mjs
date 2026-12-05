@@ -97,15 +97,31 @@ test('(d) every stage that can carry a number names its unit; planned stages car
   }
 });
 
-test('(e) Emergency: one honest tile, waiting for a ward bed, with its longest wait; the rest planned, not built', async () => {
+// A2 slice 1 (ospeli/ospeli#266): the emergency department's own board counts its four stages; no
+// stage is "planned, not built" any more. Was: one tile from the bed board, the rest planned.
+const edBoard = () => ({ ospeli_ed_board: { asOf: AS_OF, total: 6, truncated: false, patients: [
+  { code: 'pc-00201', stage: 'ed.decision-admit', minutesIn: 420, admitAt: ago(370) },
+  { code: 'pc-00202', stage: 'ed.seen', minutesIn: 200, admitAt: null },
+  { code: 'pc-00203', stage: 'ed.triaged', minutesIn: 130, admitAt: null },
+  { code: 'pc-00204', stage: 'ed.bed-asked', minutesIn: 90, admitAt: ago(30) },
+  { code: 'pc-00205', stage: 'ed.arrived', minutesIn: 50, admitAt: null },
+  { code: 'pc-00206', stage: 'ed.arrived', minutesIn: 20, admitAt: null }] } });
+test('(e) Emergency: four tiles from the department\'s own board, every one counted, the bed wait timed from the decision to admit', async () => {
   const dept = departmentById('emergency');
-  assert.deepEqual(dept.stages.filter((s) => !s.planned).map((s) => s.tile), ['Waiting for a ward bed']);
-  const flow = await flowCounts(runner(wardsAnswers()), dept);
-  assert.deepEqual(Object.keys(flow.counts), ['leave']);
-  assert.equal(flow.counts.leave.n, 2);
-  assert.equal(flow.counts.leave.longest, 370);
+  assert.equal(dept.module, 'ed');
+  assert.deepEqual(dept.stages.filter((s) => s.planned), [], 'no stage is planned, not built');
+  assert.deepEqual(dept.stages.map((s) => s.tile), ['Waiting for triage', 'Triaged, not seen yet', 'Seen, no decision yet', 'Waiting for a ward bed']);
+  const flow = await flowCounts(runner(edBoard()), dept);
+  assert.deepEqual(Object.fromEntries(Object.entries(flow.counts).map(([k, v]) => [k, v.n])), { arrive: 2, assess: 1, treat: 1, leave: 2 });
+  assert.deepEqual(flow.wait.between, ['treat', 'leave']);
+  assert.equal(flow.asOf, AS_OF);
   const line = flowHeadline(dept, flow);
-  assert.equal(line.leftOut, 'Not timed: arrival, assessment and treatment (planned, not built).');
+  assert.equal(line.text, 'Longest wait now: 6 h 10 min for a ward bed since the decision to admit (1 patient)');
+  assert.equal(line.leftOut, '');
+  assert.doesNotMatch(JSON.stringify(line), /planned|not built/);
+  // The bed board is not read for the department's own strip: its waiting list is the whole hospital's.
+  const bedOnly = await flowCounts(runner(wardsAnswers()), dept);
+  assert.deepEqual(bedOnly.counts, {}, 'with no board to read, nothing is counted, nothing invented');
 });
 
 test('(c) the strip carries the time its numbers were read: the earliest asOf of the reads used', async () => {

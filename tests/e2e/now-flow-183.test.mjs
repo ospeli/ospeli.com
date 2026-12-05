@@ -95,23 +95,25 @@ test('(d) every tile in every department names its unit (or says it is not count
   await context.close();
 });
 
-test('(e) Emergency shows one honest tile, waiting for a ward bed with its longest wait, and says the rest is planned, not built', async () => {
+test('(e) Emergency shows four tiles from its own board (#266): each number equals the board, the board is one tap away, nothing is planned, not built', async () => {
   const { page, context, errors } = await openPage(env, { width: 360, height: 640, touch: true, department: 'emergency', clock: CLOCK });
   await page.waitForSelector('[data-test="now-flow"]');
   const tiles = page.locator('.flow-tile');
-  assert.equal(await tiles.count(), 1);
-  const board = await asHuman(page, 'ospeli_beds_board', { format: 'short' }, 'ae-nic');
-  const t = tiles.first();
-  assert.equal(await t.locator('.flow-name').textContent(), 'Waiting for a ward bed');
-  assert.equal(await t.locator('.flow-n').textContent(), String(board.waiting.length));
-  assert.equal(await t.locator('.flow-unit').textContent(), board.waiting.length === 1 ? 'patient' : 'patients');
-  if (board.waiting.length) assert.match(await t.locator('[data-test="flow-longest"]').textContent(), /^longest (\d+ min|\d+ h( \d+ min)?|under 1 min)$/);
-  // Now review fix 3: the timed wait for a ward bed heads the strip, so the bar leads into the one tile (was: no bar).
-  assert.equal(await page.locator('[data-test="flow-wait-bar"]').count(), board.waiting.length ? 1 : 0, 'one tile: the bar leads into it when its wait heads the strip');
-  assert.match(await page.textContent('[data-test="flow-key"]'), /Not timed: arrival, assessment and treatment \(planned, not built\)\./);
-  assert.doesNotMatch(await page.textContent('[data-test="now-flow"]'), /not counted yet/);
-  const box = await t.boundingBox();
-  assert.ok(box.height >= 44 && box.width > 300, 'one tile across the strip');
+  assert.equal(await tiles.count(), 4);
+  const board = await asHuman(page, 'ospeli_ed_board', { limit: 500 }, 'ae-nic');
+  const n = (...st) => board.patients.filter((p) => st.includes(p.stage)).length;
+  const want = [['arrive', 'Waiting for triage', n('ed.arrived')], ['assess', 'Triaged, not seen yet', n('ed.triaged')], ['treat', 'Seen, no decision yet', n('ed.seen')], ['leave', 'Waiting for a ward bed', n('ed.decision-admit', 'ed.bed-asked')]];
+  for (const [id, name, count] of want) {
+    const t = page.locator(`.flow-tile[data-stage="${id}"]`);
+    assert.equal(await t.locator('.flow-name').textContent(), name);
+    assert.equal(await t.locator('.flow-n').textContent(), String(count), `${name}: the board's count`);
+    assert.equal(await t.locator('.flow-unit').textContent(), count === 1 ? 'patient' : 'patients');
+  }
+  // The board's own "Waiting for a bed" is the same number as the Leave tile (Critic on #266: two numbers a tap apart).
+  assert.equal(board.counts.waitingBed, want[3][2]);
+  assert.equal(await page.getAttribute('.flow-tile[data-stage="arrive"]', 'href'), '#/ed');
+  assert.doesNotMatch(await page.textContent('[data-test="now-flow"]'), /planned|not built|not counted yet/);
+  for (const b of await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))) assert.ok(b.height >= 44 && b.width >= 44);
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -11,7 +11,6 @@ export const MODULES = [
   { id: 'welcome', name: 'Set up this phone', summary: 'Three questions: the kind of place, where you work, your job.', shell: true, load: () => import('./welcome.js') },
   { id: 'beds', name: 'Bed board', week: 1, summary: 'Live bed state by ward, with flow KPIs.', load: () => import('./beds.js') },
   { id: 'engineering', name: 'Engineering', week: 2, summary: 'Report faults and run the work-order queue.', load: () => import('./engineering.js') },
-  { id: 'ae', name: 'Emergency department flow', week: 2, summary: 'Arrival to decision timeline and pressure level.', soon: 'Follow each attendance from arrival to triage, seen, decision and bed, with the department pressure level and action cards.' },
   { id: 'process', name: 'Process maps', week: 3, summary: 'See where time goes, and try a change safely.', load: () => import('./process.js') },
   { id: 'dashboard', name: 'Operations dashboard', week: 3, summary: 'Top KPIs, flow today and run charts.', soon: 'Top-row KPIs, flow today, discharges by hour and run charts with control limits.' },
   { id: 'incidents', name: 'Incidents and actions', week: 3, summary: 'Report, triage and track actions.', soon: 'Report an incident, triage it, and track actions with owners and due dates.' },
@@ -57,9 +56,9 @@ export const NOT_AT_EXAMPLE = {
 // Which modules each role uses most, in order. Shown first on the Today page.
 export const ROLE_MODULES = {
   'ward-nurse': ['beds', 'stores', 'support', 'transfers', 'engineering', 'incidents', 'sops', 'diagnostics', 'pharmacy'],
-  'bed-manager': ['beds', 'ae', 'dashboard', 'playbooks', 'pharmacy'],
+  'bed-manager': ['beds', 'ed', 'dashboard', 'playbooks', 'pharmacy'],
   'estates-tech': ['engineering', 'facilities', 'sops', 'incidents'],
-  'ae-nic': ['ed', 'ae', 'beds', 'transfers', 'incidents', 'sops', 'diagnostics'],
+  'ae-nic': ['ed', 'beds', 'transfers', 'incidents', 'sops', 'diagnostics'],
   'ops-manager': ['dashboard', 'ed', 'process', 'incidents', 'playbooks', 'reporting'],
   coo: ['dashboard', 'playbooks', 'incidents', 'knowledge', 'reporting'],
   'patient-liaison': ['feedback'],
@@ -112,8 +111,12 @@ export function shortcutsFor(role) {
 }
 
 // Parse "#/beds" or "#/beds/ward-1" into { id, rest }.
+// Pages that moved: an old link still opens the page that replaced it (the planned "Emergency
+// department flow" page, #/ae, is now the built emergency department board, #/ed).
+export const MOVED = { ae: 'ed' };
 export function parseRoute(hash) {
   const parts = String(hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (MOVED[parts[0]]) parts[0] = MOVED[parts[0]];
   const id = parts[0] && moduleById(parts[0]) ? parts[0] : 'home';
   return { id, rest: parts[0] && moduleById(parts[0]) ? parts.slice(1) : [] };
 }
