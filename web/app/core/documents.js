@@ -20,6 +20,9 @@
 //   document.retired         { reason }                                   the whole document is withdrawn
 //   document.review-date-set { reviewBy }                                 a person sets the next review date
 //   document.linked          { placeId } or { moduleId }                  where it applies, or which module uses it
+//   document.review-returned { version, reason }                          in review -> draft: a reviewer sends it back
+//   document.undone          { step, version?, placeId?, moduleId? }      a person takes back a step done by mistake
+//                            (step: review-sent, approved, retired or linked). The wrong step stays in the log.
 
 const DAY = 864e5;
 
@@ -41,9 +44,14 @@ export const DOCUMENT_STATES = {
 };
 // Why a whole document was withdrawn. A pick, never text.
 export const RETIRE_REASONS = ['No longer needed', 'Replaced by another document', 'Merged into another document', 'Added in error', 'Other'];
+// Why a version in review goes back to draft. A pick, never text.
+export const RETURN_REASONS = ['Changes needed', 'Sent for review by mistake', 'Other'];
+// The people-only steps a person can take back (ospeli_documents_undo), as with slots and walks.
+export const UNDO_STEPS = ['review-sent', 'approved', 'retired', 'linked'];
 export const DOCUMENT_EVENT_TYPES = [
   'document.added', 'document.version-drafted', 'document.review-sent', 'document.approved',
   'document.superseded', 'document.retired', 'document.review-date-set', 'document.linked',
+  'document.review-returned', 'document.undone',
 ];
 export const DOCUMENT_PLACE_TYPES = ['site', 'building', 'department', 'ward', 'bed'];
 
@@ -117,6 +125,8 @@ export const localDate = (iso, offsetMinutes = 0) => new Date(Date.parse(iso) + 
 //              reviewDateSetAt, links: [{ placeId } | { moduleId }] }
 export function deriveDocuments(events) {
   const docs = new Map();
+  // What each retirement changed, so an undo puts back exactly that: { inForce, versions: [[version, status]] }.
+  const beforeRetire = new Map();
   const live = (id) => { const d = docs.get(id); return d && !d.retired ? d : null; };
   const latest = (d) => d.versions[d.versions.length - 1];
   const version = (d, n) => d.versions.find((v) => v.version === n) || null;
@@ -186,6 +196,7 @@ export function deriveDocuments(events) {
       case 'document.retired': {
         const d = live(e.subject);
         if (!d) break;
+        beforeRetire.set(d.id, { inForce: d.inForce, versions: d.versions.filter((v) => v.status !== 'retired').map((v) => [v, v.status]) });
         for (const v of d.versions) if (v.status !== 'retired') Object.assign(v, { status: 'retired', retiredAt: e.at });
         Object.assign(d, { retired: true, retiredAt: e.at, retireReason: RETIRE_REASONS.includes(x.reason) ? x.reason : null, inForce: null });
         break;
@@ -200,6 +211,39 @@ export function deriveDocuments(events) {
         if (!d || d.links.length >= MAX_LINKS) break;
         const link = plainId(x.placeId) ? { placeId: x.placeId } : (typeof x.moduleId === 'string' && KIND_ID.test(x.moduleId) ? { moduleId: x.moduleId } : null);
         if (link && !d.links.some((l) => l.placeId === link.placeId && l.moduleId === link.moduleId)) d.links.push(link);
+        break;
+      }
+      case 'document.review-returned': {
+        const d = live(e.subject); const v = d && version(d, x.version);
+        if (v && v.status === 'review' && RETURN_REASONS.includes(x.reason)) Object.assign(v, { status: 'draft', reviewSentAt: null });
+        break;
+      }
+      case 'document.undone': {
+        if (x.step === 'retired') {
+          const d = docs.get(e.subject); const was = d && d.retired ? beforeRetire.get(d.id) : null;
+          if (!was) break;
+          for (const [v, status] of was.versions) Object.assign(v, { status, retiredAt: null });
+          Object.assign(d, { retired: false, retiredAt: null, retireReason: null, inForce: was.inForce });
+          beforeRetire.delete(d.id);
+          break;
+        }
+        const d = live(e.subject);
+        if (!d) break;
+        if (x.step === 'review-sent') {
+          const v = version(d, x.version);
+          if (v && v.status === 'review') Object.assign(v, { status: 'draft', reviewSentAt: null });
+        } else if (x.step === 'approved') {
+          // Only the newest version, while it is the one in force: the one it replaced is in force again.
+          const v = version(d, x.version);
+          if (!v || v.status !== 'approved' || v !== latest(d) || d.inForce !== v.version) break;
+          const prev = d.versions.find((o) => o.status === 'retired' && o.supersededBy === v.version) || null;
+          if (prev) Object.assign(prev, { status: 'approved', retiredAt: null, supersededBy: null });
+          Object.assign(v, { status: 'review', approvedAt: null, approvedByRole: null });
+          d.inForce = prev ? prev.version : null;
+        } else if (x.step === 'linked') {
+          const i = d.links.findIndex((l) => (x.placeId != null ? l.placeId === x.placeId : x.moduleId != null && l.moduleId === x.moduleId));
+          if (i >= 0) d.links.splice(i, 1);
+        }
         break;
       }
       default: break;

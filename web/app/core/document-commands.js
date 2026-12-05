@@ -6,7 +6,8 @@
 //
 // People decide, Ospeli suggests. An agent may read, and may propose adding a document, drafting
 // a new version or setting a review date: each waits for a person and is checked again when the
-// person accepts. Sending for review, approving, retiring and linking are for people only.
+// person accepts. Sending for review, returning from review, approving, retiring, linking and
+// taking any of these back (undo) are for people only (agents: false).
 // They are decisions, not physical facts a person saw, so no command here carries the witness
 // flag (ospeli/ospeli#227): nothing in the register is recorded by being there.
 // Not a clinical record and not file storage: a title, picks, dates and an optional short summary.
@@ -19,7 +20,7 @@ import {
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 import {
-  DOCUMENT_ID_PATTERN, DATE_PATTERN, REFERENCE_PATTERN, TITLE_MAX, SUMMARY_MAX, MAX_LINKS, DOCUMENT_STATES, RETIRE_REASONS, DOCUMENT_EVENT_TYPES,
+  DOCUMENT_ID_PATTERN, DATE_PATTERN, REFERENCE_PATTERN, TITLE_MAX, SUMMARY_MAX, MAX_LINKS, DOCUMENT_STATES, RETIRE_REASONS, RETURN_REASONS, UNDO_STEPS, DOCUMENT_EVENT_TYPES,
   DOCUMENT_PLACE_TYPES, DOCUMENT_KPIS, documentCatalogue, deriveDocuments, nextDocumentId, validDate, localDate, latestVersion, inForceVersion,
   documentStatus, pastReview, approvedInDate, pastReviewCount, approvedInDateShare, daysInReview,
 } from './documents.js';
@@ -81,6 +82,16 @@ export function documentCommands(packs = []) {
     const p = await placeOrNull(core, id);
     if (!p) throw new CommandError('not-found', 'No place with that id. Use a site, building, department, ward or bed id, for example dept-outpatients.');
     return p.id;
+  }
+  // The newest event of this document that `pred` picks: how an undo or return already done is
+  // told apart from a step never taken, so the same tap sent again answers done.
+  const lastOf = (c, id, pred) => { for (let i = c.events.length - 1; i >= 0; i--) { const e = c.events[i]; if (e.subject === id && pred(e)) return e; } return null; };
+  const isUndo = (step, more = () => true) => (e) => e.type === 'document.undone' && e.data?.step === step && more(e.data);
+  function versionOf(d, n) {
+    if (!Number.isInteger(n)) throw invalid('Send the version (from ospeli_documents_get).');
+    const v = d.versions.find((x) => x.version === n);
+    if (!v) throw new CommandError('not-found', `This document has no version ${n}.`, { latest: latestVersion(d).version });
+    return v;
   }
   function reviewDateOk(c, reviewBy) {
     if (!validDate(reviewBy)) throw invalid('reviewBy is not a real date. Use YYYY-MM-DD, for example "2027-06-30".');
@@ -153,6 +164,76 @@ export function documentCommands(packs = []) {
         audit: ['document.approved', d.id, { kind: d.kind, version: v.version, ...(old ? { superseded: old.version } : {}) }] };
     },
 
+    async review_return(c, input, role) {
+      const d = docOr404(c, input.documentId);
+      const k = kindOf(d.kind);
+      may(k.approveRoles, role, `return ${k.word.toLowerCase()} from review`);
+      const v = versionOf(d, input.version);
+      const out = { documentId: d.id, version: v.version, status: 'draft' };
+      if (v.status === 'draft' && !d.retired) {
+        // Returned already (a double tap): done, nothing written twice.
+        const last = lastOf(c, d.id, (e) => e.data?.version === v.version && (e.type === 'document.review-sent' || e.type === 'document.review-returned' || isUndo('review-sent')(e)));
+        if (last?.type === 'document.review-returned') return { out, events: [] };
+      }
+      liveDoc(c, d.id);
+      if (v.status !== 'review') throw conflict(`Version ${v.version} is ${DOCUMENT_STATES[v.status].name.toLowerCase()}, not in review.`, { status: v.status });
+      return { out, events: [ev('document.review-returned', d.id, role, c.now, { version: v.version, reason: input.reason })],
+        audit: ['document.review-returned', d.id, { kind: d.kind, version: v.version, reason: input.reason }] };
+    },
+
+    // Take back a people-only step done by mistake. A new event: the wrong step stays in the log.
+    async undo(c, input, role) {
+      const d = docOr404(c, input.documentId);
+      const k = kindOf(d.kind);
+      const step = input.undo;
+      const done = (extra = {}) => ({ out: { documentId: d.id, version: latestVersion(d).version, status: documentStatus(d), ...extra }, events: [] });
+      const write = (data, status) => ({ out: { documentId: d.id, version: latestVersion(d).version, status },
+        events: [ev('document.undone', d.id, role, c.now, { step, ...data })], audit: ['document.undone', d.id, { kind: d.kind, step, ...data }] });
+      if (step === 'retired') {
+        may(k.approveRoles, role, `bring back ${k.word.toLowerCase()}`);
+        if (!d.retired) {
+          if (lastOf(c, d.id, (e) => e.type === 'document.retired' || isUndo('retired')(e))?.type === 'document.undone') return done();
+          throw conflict('This document is not retired.', { status: documentStatus(d) });
+        }
+        const back = deriveDocuments([...c.events, ev('document.undone', d.id, role, c.now, { step })]).get(d.id);
+        return write({}, documentStatus(back));
+      }
+      if (step === 'linked') {
+        may(k.editRoles, role, `unlink ${k.word.toLowerCase()}`);
+        if ((input.placeId == null) === (input.moduleId == null)) throw invalid('Send one of placeId or moduleId: the link to take back.');
+        const link = input.placeId != null ? { placeId: input.placeId } : { moduleId: input.moduleId };
+        const same = (l) => (link.placeId != null ? l?.placeId === link.placeId : l?.moduleId === link.moduleId);
+        liveDoc(c, d.id);
+        if (!d.links.some(same)) {
+          if (lastOf(c, d.id, (e) => (e.type === 'document.linked' && same(e.data)) || isUndo('linked', same)(e))?.type === 'document.undone') return done();
+          throw conflict('This document is not linked there.', { links: d.links });
+        }
+        return write(link, documentStatus(d));
+      }
+      const v = versionOf(d, input.version);
+      if (step === 'review-sent') {
+        may(k.editRoles, role, `take back sending ${k.word.toLowerCase()} for review`);
+        liveDoc(c, d.id);
+        if (v.status !== 'review') {
+          const last = lastOf(c, d.id, (e) => e.data?.version === v.version && (e.type === 'document.review-sent' || e.type === 'document.review-returned' || isUndo('review-sent')(e)));
+          if (v.status === 'draft' && last?.type === 'document.undone') return done({ version: v.version });
+          throw conflict(`Version ${v.version} is ${DOCUMENT_STATES[v.status].name.toLowerCase()}, not in review.`, { status: v.status });
+        }
+        return { ...write({ version: v.version }, 'draft'), out: { documentId: d.id, version: v.version, status: 'draft' } };
+      }
+      // step === 'approved'
+      may(k.approveRoles, role, `take back approving ${k.word.toLowerCase()}`);
+      liveDoc(c, d.id);
+      if (v.status !== 'approved' || d.inForce !== v.version) {
+        const last = lastOf(c, d.id, (e) => e.data?.version === v.version && (e.type === 'document.approved' || isUndo('approved')(e)));
+        if (v.status === 'review' && last?.type === 'document.undone') return done({ version: v.version });
+        throw conflict(`Version ${v.version} is ${DOCUMENT_STATES[v.status].name.toLowerCase()}, not the version in force.`, { status: v.status, inForce: d.inForce });
+      }
+      if (v !== latestVersion(d)) throw conflict(`Version ${latestVersion(d).version} was drafted after this approval. Finish or take back that one first.`, { version: latestVersion(d).version });
+      const prev = d.versions.find((o) => o.supersededBy === v.version && o.status === 'retired');
+      return { ...write({ version: v.version }, 'review'), out: { documentId: d.id, version: v.version, status: 'review', inForce: prev?.version ?? null } };
+    },
+
     async retire(c, input, role) {
       const d = docOr404(c, input.documentId);
       const k = kindOf(d.kind);
@@ -190,7 +271,7 @@ export function documentCommands(packs = []) {
 
   const WRITE_OUT = { type: 'object', required: ['status'], properties: {
     status: WRITE_STATUS, documentId: DOC_ID, version: { type: 'integer' },
-    documentStatus: STATUS, reviewBy: NULLABLE('string'), superseded: { type: ['integer', 'null'], description: 'The version that was in force and is now retired by this approval.' },
+    documentStatus: STATUS, inForce: { type: ['integer', 'null'], description: 'Undo of an approval: the version in force again.' }, reviewBy: NULLABLE('string'), superseded: { type: ['integer', 'null'], description: 'The version that was in force and is now retired by this approval.' },
     events: { ...EVENT_SEQS, description: 'Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice.' }, proposal: PROPOSAL_OUT } };
 
   // Where a document sits decides which agents may touch it: a ward's document is that ward's
@@ -268,18 +349,18 @@ export function documentCommands(packs = []) {
   const first = all[0];
   const kindsRead = {
     name: 'ospeli_documents_kinds',
-    summary: 'The kinds of controlled document this site keeps in its register (policy, procedure, checklist, form, guide, and any a module adds), with the roles that may edit and approve each, the statuses, and the reasons to pick from when retiring one. Read-only.',
+    summary: 'The kinds of controlled document this site keeps in its register (policy, procedure, checklist, form, guide, and any a module adds), with the roles that may edit and approve each, the statuses, and the reasons to pick from when retiring one or returning one from review. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {} },
-    output: { type: 'object', required: ['kinds', 'statuses', 'retireReasons'], properties: {
+    output: { type: 'object', required: ['kinds', 'statuses', 'retireReasons', 'returnReasons'], properties: {
       kinds: { type: 'array', items: { type: 'object', required: ['id', 'word', 'editRoles', 'approveRoles'], properties: {
         id: { type: 'string' }, word: { type: 'string' }, module: NULLABLE('string'), editRoles: { type: 'array', items: { type: 'string' } }, approveRoles: { type: 'array', items: { type: 'string' } } } } },
-      statuses: { type: 'array', items: { type: 'string' } }, retireReasons: { type: 'array', items: { type: 'string' } }, note: { type: 'string' } } },
+      statuses: { type: 'array', items: { type: 'string' } }, retireReasons: { type: 'array', items: { type: 'string' } }, returnReasons: { type: 'array', items: { type: 'string' } }, note: { type: 'string' } } },
     async run() {
       return {
         kinds: all.map((k) => ({ id: k.id, word: k.word, module: k.module, editRoles: [...k.editRoles], approveRoles: [...k.approveRoles] })),
-        statuses: Object.keys(DOCUMENT_STATES), retireReasons: [...RETIRE_REASONS],
-        note: 'The register holds what a document is and its state, never the document itself, and never a clinical record. Approving and retiring are for people only.',
+        statuses: Object.keys(DOCUMENT_STATES), retireReasons: [...RETIRE_REASONS], returnReasons: [...RETURN_REASONS],
+        note: 'The register holds what a document is and its state, never the document itself, and never a clinical record. Approving, retiring, returning from review and undo are for people only.',
       };
     },
     example: { input: {} },
@@ -394,6 +475,24 @@ export function documentCommands(packs = []) {
       summary: 'Send a draft version for review. People only. The same version sent again answers done and writes nothing.',
       required: ['documentId', 'version'], properties: { documentId: DOC_ID, version: VERSION },
       example: { input: { documentId: 'doc-00001', version: 1 }, needs: `${NEED_DOC} The version must be a draft.` },
+    }),
+    write({
+      verb: 'review_return', roles: union('approveRoles'), people: true, target: (input) => ({ id: input.documentId, word: 'document' }),
+      summary: `Send a version in review back to draft, with a reason from the list (${RETURN_REASONS.join(', ')}), so it can be changed and sent again. People only. Nothing is erased: the send and the return both stay in the log. The same return sent twice answers done and writes nothing.`,
+      required: ['documentId', 'version', 'reason'],
+      properties: { documentId: DOC_ID, version: VERSION, reason: { type: 'string', enum: RETURN_REASONS, description: `Pick one: ${RETURN_REASONS.join(', ')}.` } },
+      example: { input: { documentId: 'doc-00001', version: 1, reason: RETURN_REASONS[0] }, needs: `${NEED_DOC} The version must be in review.` },
+    }),
+    write({
+      verb: 'undo', roles: ALL_ROLES.filter((r) => all.some((k) => k.editRoles.includes(r) || k.approveRoles.includes(r))), people: true,
+      target: (input) => ({ id: input.documentId, word: 'document' }),
+      summary: 'Take back a step done by mistake: review-sent (the version goes back to draft), approved (the newest version goes back to review and the one it replaced is in force again; refused once a newer version is drafted), retired (the document comes back as it was) or linked (the link is removed). People only; an agent can never undo. Nothing is erased: the wrong step and the undo both stay in the log, and the measures are counted from it. The same undo sent twice answers done.',
+      required: ['documentId', 'undo'],
+      properties: { documentId: DOC_ID, undo: { type: 'string', enum: UNDO_STEPS, description: `The step to take back: ${UNDO_STEPS.join(', ')}.` },
+        version: { ...VERSION, description: 'For review-sent and approved: the version.' },
+        placeId: { ...ID, description: 'For linked: the place link to take back.' },
+        moduleId: { type: 'string', enum: moduleIds.length ? moduleIds : ['none'], description: 'For linked: the module link to take back.' } },
+      example: { input: { documentId: 'doc-00001', undo: 'linked', placeId: 'ward-a1' }, needs: `${NEED_DOC} It must be linked to that place.` },
     }),
     // Approve and retire are people-only DECISIONS (agents: false), not physical facts someone saw,
     // so they do not carry the witness flag of #227 (decided 4 Dec; document-witness-227.test.mjs).

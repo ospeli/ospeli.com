@@ -19,7 +19,7 @@ import * as docs from '../../web/app/core/documents.js';
 
 const PACK = { id: 'c3docs', DOCUMENT_KINDS: [] };
 MODULE_PACKS.push(PACK);
-const { runCommand, listCommands, CommandError } = await import('../../web/app/core/commands.js');
+const { runCommand, listCommands, commandByName, CommandError } = await import('../../web/app/core/commands.js');
 
 const END = '2026-11-06T18:00:00.000Z'; // Friday 14:00 on the example site (UTC-4): today is 2026-11-06
 const human = (role) => ({ type: 'human', role });
@@ -119,8 +119,11 @@ test('offline reload in the middle: a write made, the app closed, the same write
 // no such command, so each mistake below is permanent. These tests look for any people-only
 // ospeli_documents_* write whose input takes `undo` naming the step; the lead may choose another
 // shape, and then only undoFor() needs changing.
+// listCommands() gives the published description (agentsMayCall, not the registry's `agents` flag),
+// so the command found there is read back from the registry itself (commandByName) for the checks.
 function undoFor(step) {
-  return listCommands().find((c) => c.name.startsWith('ospeli_documents_') && c.kind === 'write' && c.input?.properties?.undo?.enum?.includes(step)) || null;
+  const c = listCommands().find((x) => x.name.startsWith('ospeli_documents_') && x.kind === 'write' && x.input?.properties?.undo?.enum?.includes(step));
+  return c ? commandByName(c.name) : null;
 }
 async function undo(core, step, input, role) {
   const c = undoFor(step);

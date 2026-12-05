@@ -25,7 +25,8 @@ const human = (role) => ({ type: 'human', role });
 const DOC = () => listCommands().filter((c) => c.name.startsWith('ospeli_documents_')).map((c) => c.name);
 
 // The decision per command (listed in the branch's issue). Changed only by a person's decision.
-const PEOPLE_ONLY_DECISIONS = ['ospeli_documents_approve', 'ospeli_documents_link', 'ospeli_documents_retire', 'ospeli_documents_review_send'];
+// review_return and undo added 4 Dec (core/document-2, #272 #273): taking a step back is a decision too.
+const PEOPLE_ONLY_DECISIONS = ['ospeli_documents_approve', 'ospeli_documents_link', 'ospeli_documents_retire', 'ospeli_documents_review_return', 'ospeli_documents_review_send', 'ospeli_documents_undo'];
 const AGENT_MAY_PROPOSE = ['ospeli_documents_add', 'ospeli_documents_review_date_set', 'ospeli_documents_version_draft'];
 
 test('#227: no document command carries the witness flag; the people-only ones are decisions, refused as people only', () => {
@@ -74,6 +75,11 @@ test('#226: an export holding every document event type imports again at the sam
   await run('approve', { documentId, version: 2 }, 'coo'); // supersedes version 1
   await run('review_date_set', { documentId, reviewBy: '2027-12-31' });
   await run('link', { documentId, placeId: 'ward-a1' });
+  await run('version_draft', { documentId });
+  await run('review_send', { documentId, version: 3 });
+  await run('review_return', { documentId, version: 3, reason: 'Changes needed' }, 'coo');
+  await run('link', { documentId, placeId: 'ward-b1' });
+  await run('undo', { documentId, undo: 'linked', placeId: 'ward-b1' });
   await run('retire', { documentId, reason: 'No longer needed' }, 'coo');
   const out = await core.exportData();
   assert.equal(out.version, EXPORT_VERSION, 'the register does not move the export version, so no upgrade step is needed');
