@@ -4,6 +4,8 @@
 //   charge midwife (phone): the unit's flow board, one big "New arrival" button, each patient by
 //     code with the moves that may come next, Undo right after a slip; then the counts
 //   neonatal unit charge nurse (phone): the counts first (care spaces open and in use), then the board
+//   closures to admissions (slice 2): a plain line at the top while the unit is closed, with Reopen;
+//     "Close to admissions…" asks why and who decided before it saves; Undo for a slip; the log
 //   patient flow coordinator, operations manager and others: what needs attention (the guide), the
 //     counts, the board side by side at 1280 px, the measures and the guide switch
 // Operations only: places, times and counts. No clinical detail is asked for or shown.
@@ -41,6 +43,7 @@ export async function render(el, ctx) {
   const mayClose = can(role, 'ospeli_codes_close');
   const mayCount = can(role, 'ospeli_maternity_counts_set');
   const mayGuide = can(role, 'ospeli_maternity_guide_set');
+  const mayCloseUnit = can(role, 'ospeli_maternity_close');
 
   const root = h('div', { class: 'mod-maternity mat', 'data-role': role, 'data-view': manager ? 'manager' : 'front-line' });
   const stale = await exampleDataNotice(ctx.core);
@@ -48,12 +51,15 @@ export async function render(el, ctx) {
   el.append(root);
 
   // What this person opened or picked survives a redraw (after a save, or another tab's change).
-  const ui = { arrival: false, source: null, ask: null, open: null, leaving: null, reason: null, counting: false, counts: null, busy: false, saved: null, msg: null };
-  let data = null;
+  const ui = { arrival: false, source: null, ask: null, open: null, leaving: null, reason: null, counting: false, counts: null, busy: false, saved: null, msg: null,
+    closing: false, closeWhy: null, closeWho: null };
+  let data = null; let log = null;
   const props = proposalsCard(ctx, { match: (p) => /^ospeli_(maternity_|codes_)/.test(p.command), describe: (p) => describeProposal(p) });
 
   const load = async () => {
-    try { data = await ctx.run('ospeli_maternity_board', {}); } catch (err) { data = null; ui.msg = `Could not read the board. ${err.message}`; }
+    try {
+      [data, log] = await Promise.all([ctx.run('ospeli_maternity_board', {}), ctx.run('ospeli_maternity_closures', { limit: manager ? 10 : 3 }).catch(() => null)]);
+    } catch (err) { data = null; ui.msg = `Could not read the board. ${err.message}`; }
     draw();
     await props.load();
   };
@@ -84,6 +90,8 @@ export async function render(el, ctx) {
     const i = p.input || {};
     if (p.command === 'ospeli_maternity_counts_set') return `Suggested counts: ${Object.entries(COUNT_WORDS).filter(([k]) => i[k] != null).map(([k, w]) => `${w} ${i[k]}`).join(', ')}`;
     if (p.command === 'ospeli_codes_open') return 'Suggested: a new arrival in the assessment area';
+    if (p.command === 'ospeli_maternity_close') return `Suggested: close to admissions (${(data?.picks?.closureReasons?.[i.reason] || i.reason || '').toLowerCase()})`;
+    if (p.command === 'ospeli_maternity_reopen') return 'Suggested: reopen to admissions';
     if (p.command === 'ospeli_codes_stage') return `Suggested: ${String(i.code || '').replace(/^pc-0*/, 'Patient P')} ${(MOVE_WORDS[i.stage] || i.stage || '').toLowerCase()}`;
     if (p.command === 'ospeli_codes_close') return `Suggested: ${String(i.code || '').replace(/^pc-0*/, 'Patient P')} left the unit (${i.reason})`;
     return null;
@@ -165,6 +173,62 @@ export async function render(el, ctx) {
       h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_codes_close', 'data-test': 'leave-save', disabled: !ui.reason || ui.busy,
         onclick: () => { const reason = ui.reason; ui.leaving = null; ui.open = null; act('ospeli_codes_close', { code: s.code, reason, expectedStage: s.stage }, `${s.label} left the unit (${reason.toLowerCase()})`); } },
       ui.reason ? `Save: ${ui.reason.toLowerCase()}` : 'Pick how they left'));
+  }
+
+  // ---- closures to admissions ----
+  const undoClosure = (words) => (out) => (out.events?.[0] ? { cmd: 'ospeli_maternity_closure_undo', input: { seq: out.events[0] }, words } : null);
+  // While closed: one plain line at the top of the page, for everyone, with Reopen for those who may.
+  function closedBanner() {
+    const c = data?.closure;
+    if (!c?.closed) return null;
+    return h('section', { class: 'card mat-closed', 'data-test': 'closed-banner', role: 'status' },
+      h('p', { class: 'mat-closed-head' }, `Closed to admissions since ${c.sinceClock}`),
+      h('p', {}, `Why: ${c.reasonWord}. Decided by: ${c.decidedByName}.`),
+      mayCloseUnit ? h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_maternity_reopen', 'data-test': 'reopen', disabled: ui.busy,
+        onclick: () => act('ospeli_maternity_reopen', {}, 'open to admissions again', undoClosure('reopening taken back: still closed')) }, 'Reopen to admissions') : null);
+  }
+  function closuresCard() {
+    const c = data?.closure;
+    if (!c) return null;
+    const k = c.kpi;
+    const body = [];
+    if (!c.closed) body.push(h('p', { class: 'mat-open-line', 'data-test': 'closure-state' }, 'Open to admissions.'));
+    else body.push(h('p', { class: 'meta', 'data-test': 'closure-state' }, `Closed since ${c.sinceClock} (shown at the top of the page).`));
+    if (mayCloseUnit && !c.closed) body.push(ui.closing ? closeForm() : h('button', { class: 'btn btn-ghost mat-move', type: 'button', 'data-test': 'close-open', onclick: () => { ui.closing = true; ui.closeWhy = null; ui.closeWho = null; draw(); } }, 'Close to admissions…'));
+    if (!mayCloseUnit) body.push(h('p', { class: 'meta', 'data-test': 'who-can-close' }, `Closures are recorded by: ${roleNames(commandByName('ospeli_maternity_close').roles)}.`));
+    if (k) {
+      body.push(h('div', { class: 'mat-kpi', 'data-kpi': k.id },
+        h('p', { class: 'mat-kpi-name' }, `${k.name}, last ${data.period.days} days`), h('p', { class: 'mat-kpi-val' }, pct(k.value)),
+        h('p', { class: 'meta' }, `${Math.round(k.numerator)} of ${Math.round(k.denominator)} hours closed; ${k.n} ${k.n === 1 ? 'closure' : 'closures'}${k.takenBack ? `; ${k.takenBack} taken back as a slip, left out` : ''}.`),
+        k.definition ? h('details', { class: 'mat-def' }, h('summary', {}, 'How it is worked out'),
+          h('p', {}, k.definition), h('p', {}, `Counts: ${k.counts}`), h('p', {}, `Out of: ${k.outOf}`), h('p', {}, `Leaves out: ${k.leavesOut}`), h('p', {}, `Source: ${k.source}. ${k.targetText}`)) : null));
+    }
+    if (log?.closures) {
+      body.push(h('h3', {}, `Closures log, last ${log.period?.days ?? 30} days`));
+      body.push(log.closures.length ? h('ul', { class: 'mat-list mat-log', 'data-test': 'closures-log' }, log.closures.map((x) => h('li', { class: 'mat-log-row', 'data-test': 'closure' },
+        h('p', {}, h('b', {}, `${x.closedDate} ${x.closedClock}`), x.openNow ? ' to now' : ` to ${x.reopenedClock}`, ` · ${x.hours < 1 ? `${Math.round(x.hours * 60)} min` : `${Math.round(x.hours * 10) / 10} h`}`),
+        h('p', { class: 'meta' }, `${x.reasonWord}. Decided by: ${x.decidedByName}.`))))
+        : h('p', { class: 'meta' }, 'No closures in this period.'));
+      if (log.truncated) body.push(h('p', { class: 'meta' }, `Showing the latest ${log.closures.length} of ${log.total}.`));
+    }
+    return h('section', { class: 'card mat-sec', 'data-test': 'closures' }, h('h2', {}, 'Closures to admissions'), ...body);
+  }
+  function closeForm() {
+    const reasons = data.picks.closureReasons; const who = data.picks.deciders;
+    const ready = ui.closeWhy && ui.closeWho;
+    return h('div', { class: 'mat-form', 'data-test': 'close-form' },
+      h('p', { class: 'mat-q', id: 'mat-cl-why' }, 'Why is the unit closing to admissions?'),
+      h('div', { class: 'mat-picks', role: 'group', 'aria-labelledby': 'mat-cl-why', 'data-test': 'close-reason' }, Object.entries(reasons).map(([id, w]) =>
+        h('button', { class: 'mat-pick', type: 'button', 'aria-pressed': String(ui.closeWhy === id), 'data-value': id, onclick: () => { ui.closeWhy = id; draw(); } }, w))),
+      h('p', { class: 'mat-q', id: 'mat-cl-who' }, 'Who decided?'),
+      h('div', { class: 'mat-picks', role: 'group', 'aria-labelledby': 'mat-cl-who', 'data-test': 'close-who' }, who.map((r) =>
+        h('button', { class: 'mat-pick', type: 'button', 'aria-pressed': String(ui.closeWho === r.id), 'data-value': r.id, onclick: () => { ui.closeWho = r.id; draw(); } }, r.name))),
+      h('p', { class: 'meta' }, 'A role, never a name. Arrivals can still be recorded while the unit is closed.'),
+      h('div', { class: 'mat-row' },
+        h('button', { class: 'btn mat-save', type: 'button', 'data-cmd': 'ospeli_maternity_close', 'data-test': 'close-save', disabled: !ready || ui.busy,
+          onclick: () => { const input = { reason: ui.closeWhy, decidedBy: ui.closeWho }; ui.closing = false; act('ospeli_maternity_close', input, `closed to admissions (${reasons[input.reason].toLowerCase()})`, undoClosure('closure taken back')); } },
+        !ui.closeWhy ? 'Pick why' : !ui.closeWho ? 'Pick who decided' : 'Save: closed to admissions'),
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { ui.closing = false; draw(); } }, 'Cancel')));
   }
 
   function boardSection() {
@@ -251,9 +315,9 @@ export async function render(el, ctx) {
   // ---------------------------------------------------------------- the page
   function draw() {
     if (!data) { setKids(root, head(), savedLine()); return; }
-    if (!manager && role === 'neonatal-nic') setKids(root, head(), props.el, savedLine(), countsCard(), guideCard(), boardSection(), measures(), footer());
-    else if (!manager) setKids(root, head(), props.el, savedLine(), arrivalCard(), boardSection(), countsCard(), guideCard(), measures(), footer());
-    else setKids(root, head(), props.el, savedLine(), guideCard(), countsCard(), arrivalCard(), boardSection(), measures(), footer());
+    if (!manager && role === 'neonatal-nic') setKids(root, head(), props.el, savedLine(), closedBanner(), countsCard(), guideCard(), boardSection(), closuresCard(), measures(), footer());
+    else if (!manager) setKids(root, head(), props.el, savedLine(), closedBanner(), arrivalCard(), boardSection(), closuresCard(), countsCard(), guideCard(), measures(), footer());
+    else setKids(root, head(), props.el, savedLine(), closedBanner(), guideCard(), closuresCard(), countsCard(), arrivalCard(), boardSection(), measures(), footer());
     if (ui.justSaved) {
       ui.justSaved = false;
       const sv = root.querySelector('[data-test="saved"]');

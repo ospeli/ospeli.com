@@ -32826,7 +32826,7 @@
     },
     {
       "name": "ospeli_maternity_board",
-      "summary": "The maternity unit's flow board now: each place (waiting in the assessment area, in a birthing room, in a postnatal bed, ready to go home) with the patients in it by code (\"Patient P5012\", never a name) and how long they have been there; birthing rooms open and in use; neonatal care spaces open, in use and free as last declared; the postnatal ward's beds from the bed board; arrivals and leavings today; three measures with definitions and sources; and the guide's suggestions with their basis (empty while the guide is off). Moves are marked with ospeli_codes_stage, arrivals with ospeli_codes_open, leaving with ospeli_codes_close. Places, times and counts only: no clinical detail. Read-only.",
+      "summary": "The maternity unit's flow board now: whether the unit is closed to admissions (since when, why, which role decided); each place (waiting in the assessment area, in a birthing room, in a postnatal bed, ready to go home) with the patients in it by code (\"Patient P5012\", never a name) and how long they have been there; birthing rooms open and in use; neonatal care spaces open, in use and free as last declared; the postnatal ward's beds from the bed board; arrivals and leavings today; three measures with definitions and sources; and the guide's suggestions with their basis (empty while the guide is off). Moves are marked with ospeli_codes_stage, arrivals with ospeli_codes_open, leaving with ospeli_codes_close. Places, times and counts only: no clinical detail. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -33176,6 +33176,159 @@
               }
             }
           },
+          "closure": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "closed",
+                  "since",
+                  "reason",
+                  "undo"
+                ],
+                "properties": {
+                  "closed": {
+                    "type": "boolean",
+                    "description": "true while the unit is closed to admissions."
+                  },
+                  "since": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sinceClock": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reasonWord": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "decidedBy": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "decidedByName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "recordedByName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "undo": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "description": "The latest closing or reopening, while it may still be taken back (10 minutes): { seq, what: start | end, at }. Send seq to ospeli_maternity_closure_undo."
+                  },
+                  "kpi": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "name",
+                      "unit",
+                      "value"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "unit": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "null when nothing was counted in the period."
+                      },
+                      "n": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "waiting": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "notMarked": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "numerator": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "denominator": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "uncountedHours": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "definition": {
+                        "type": "string"
+                      },
+                      "counts": {
+                        "type": "string"
+                      },
+                      "outOf": {
+                        "type": "string"
+                      },
+                      "leavesOut": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "targetText": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the unit is closed to admissions now, since when, why and which role decided; the step an undo may take back; and the \"Unit closure hours\" measure for the period. null when the site has no maternity unit."
+          },
           "picks": {
             "type": "object"
           },
@@ -33309,7 +33462,7 @@
     },
     {
       "name": "ospeli_maternity_guide_set",
-      "summary": "Switch the maternity guide on or off for this site. The guide is three fixed rules (several waiting long in the assessment area, neonatal care spaces nearly full, ready to go home and still here) that suggest; a person decides. With it off everything else works the same. People only.",
+      "summary": "Switch the maternity guide on or off for this site. The guide is four fixed rules (several waiting long in the assessment area, neonatal care spaces nearly full, ready to go home and still here, closed again and again for the same reason) that suggest; a person decides. With it off everything else works the same. People only.",
       "kind": "write",
       "roles": [
         "bed-manager",
@@ -33360,6 +33513,518 @@
       "example": {
         "input": {
           "on": false
+        }
+      }
+    },
+    {
+      "name": "ospeli_maternity_close",
+      "summary": "Record that the maternity unit is closed to admissions now, with a reason picked from the list and the role that decided (a role, never a person). It stays closed until ospeli_maternity_reopen. Ospeli records the closure; it does not decide it, and arrivals can still be recorded while closed. Refused if the unit is already closed. A slip can be taken back within 10 minutes with ospeli_maternity_closure_undo.",
+      "kind": "write",
+      "roles": [
+        "midwife-in-charge",
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "decidedBy"
+        ],
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The maternity unit's ward id, for example ward-c1. Leave out for the first maternity unit of the site. ospeli_maternity_board lists the units."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no-birthing-room",
+              "no-postnatal-bed",
+              "neonatal-full",
+              "staffing",
+              "infection-control",
+              "building-equipment",
+              "other"
+            ],
+            "description": "Why: no-birthing-room (No birthing room free), no-postnatal-bed (No postnatal bed free), neonatal-full (Neonatal care spaces full), staffing (Not enough staff on shift), infection-control (Infection control measures), building-equipment (Building or equipment problem), other (Another reason)."
+          },
+          "decidedBy": {
+            "type": "string",
+            "enum": [
+              "midwife-in-charge",
+              "bed-manager",
+              "ops-manager",
+              "coo"
+            ],
+            "description": "The role that decided the closure, for example midwife-in-charge (Charge midwife) or ops-manager. A role, never a person."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "unitId": {
+            "type": "string"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "reason": {
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "reason": "neonatal-full",
+          "decidedBy": "bed-manager"
+        }
+      }
+    },
+    {
+      "name": "ospeli_maternity_reopen",
+      "summary": "Record that the maternity unit is open to admissions again, ending the closure in force. Refused if the unit is not closed. A slip can be taken back within 10 minutes with ospeli_maternity_closure_undo.",
+      "kind": "write",
+      "roles": [
+        "midwife-in-charge",
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The maternity unit's ward id, for example ward-c1. Leave out for the first maternity unit of the site. ospeli_maternity_board lists the units."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "unitId": {
+            "type": "string"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "closedSince": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {},
+        "needs": "The unit closed to admissions. ospeli_maternity_board shows closure.closed; ospeli_maternity_close closes it."
+      }
+    },
+    {
+      "name": "ospeli_maternity_closure_undo",
+      "summary": "Take back the unit's latest closing or reopening, tapped by mistake, within 10 minutes: a closing taken back is left out of the log and the measure; a reopening taken back means the closure runs on. Nothing is erased: the step and the undo both stay in the record. People only.",
+      "kind": "write",
+      "roles": [
+        "midwife-in-charge",
+        "bed-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seq"
+        ],
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The maternity unit's ward id, for example ward-c1. Leave out for the first maternity unit of the site. ospeli_maternity_board lists the units."
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The step to take back: closure.undo.seq on ospeli_maternity_board."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "closed"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "unitId": {
+            "type": "string"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "took": {
+            "type": "string",
+            "enum": [
+              "start",
+              "end"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "seq": 1
+        },
+        "needs": "A closing or reopening of the unit in the last 10 minutes. ospeli_maternity_board gives its seq as closure.undo.seq."
+      }
+    },
+    {
+      "name": "ospeli_maternity_closures",
+      "summary": "The closures log of the maternity unit: each closure to admissions in the period, newest first, with its start and end, hours, reason and the role that decided (never a person), and the \"Unit closure hours\" measure with its definition. Slips taken back are left out and counted. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The maternity unit's ward id, for example ward-c1. Leave out for the first maternity unit of the site. ospeli_maternity_board lists the units."
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "The period: the last this many days. Default 30."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "At most this many closures. Default 50, 200 at most. \"total\" and \"truncated\" in the answer say if there are more."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "unit",
+          "closures",
+          "kpi",
+          "total",
+          "truncated"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "unit": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "period": {
+            "type": "object"
+          },
+          "closures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "closedAt",
+                "reopenedAt",
+                "hours",
+                "reason",
+                "decidedBy",
+                "openNow"
+              ],
+              "properties": {
+                "closedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 40
+                },
+                "closedClock": {
+                  "type": "string"
+                },
+                "closedDate": {
+                  "type": "string"
+                },
+                "reopenedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "null while still closed."
+                },
+                "reopenedClock": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hours": {
+                  "type": "number"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "reasonWord": {
+                  "type": "string"
+                },
+                "decidedBy": {
+                  "type": "string"
+                },
+                "decidedByName": {
+                  "type": "string"
+                },
+                "recordedByName": {
+                  "type": "string"
+                },
+                "reopenedByName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "openNow": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "kpi": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "unit",
+                  "value"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "null when nothing was counted in the period."
+                  },
+                  "n": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "waiting": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "notMarked": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "numerator": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "denominator": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "uncountedHours": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "definition": {
+                    "type": "string"
+                  },
+                  "counts": {
+                    "type": "string"
+                  },
+                  "outOf": {
+                    "type": "string"
+                  },
+                  "leavesOut": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "targetText": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are in all, before the limit."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the limit cut the list short. Narrow the filters or raise the limit."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "days": 30
         }
       }
     },
