@@ -62,7 +62,7 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
     await context.close();
   });
 
-  test(`${width} px: Imaging's one timed wait is "Only timed wait"; Laboratory's line is one short sentence; only Wards says "Longest wait now"`, async () => {
+  test(`${width} px: Imaging's one timed wait is "Only timed wait"; Laboratory's line is one short sentence; only Wards and Emergency say "Longest wait now"`, async () => {
     const { page, context, errors } = await openPage(env, { width, height, touch: true, department: 'imaging', clock: CLOCK });
     await show(page, 'imaging');
     const tasks = await asHuman(page, 'ospeli_tasks_list', { kind: 'patient-move', limit: 500 }, 'radiographer');
@@ -75,7 +75,9 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
     for (const d of DEPARTMENTS) {
       await show(page, d.id);
       const t = await head(page);
-      if (d.id !== 'wards') assert.doesNotMatch(String(t), /Longest wait now/, `${d.id}: "${t}"`);
+      // Emergency counts and times every stage where people wait from its own board since #266 (the rule is unchanged: every stage counted and timed).
+      if (d.id === 'emergency') assert.match(String(t), /^Longest wait now: /, `${d.id}: "${t}"`);
+      else if (d.id !== 'wards') assert.doesNotMatch(String(t), /Longest wait now/, `${d.id}: "${t}"`);
     }
     assert.deepEqual(errors, []);
     await context.close();
