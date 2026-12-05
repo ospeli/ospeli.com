@@ -105,7 +105,7 @@ function todayScreen(ctx) {
   const mayUndo = can(ctx.role, 'ospeli_publichealth_undo');
   const props = mayReport ? proposals(ctx) : null;
   // What the person has opened, picked or typed: kept across every redraw.
-  const ui = { open: null, outcome: null, reason: null, lines: {}, temps: {}, below: {}, justSaved: null, confirm: null };
+  const ui = { open: null, outcome: null, reason: null, lines: {}, temps: {}, below: {}, justSaved: null, showSaved: false, confirm: null };
   let data = null;
   const load = async () => {
     data = await ctx.run('ospeli_publichealth_today', { limit: 50 });
@@ -154,7 +154,7 @@ function todayScreen(ctx) {
         const input = ui.outcome === 'held' ? { sessionId: s.sessionId, outcome: 'held', lines: heldLines().lines } : { sessionId: s.sessionId, outcome: 'not-held', reason: ui.reason };
         const words = ui.outcome === 'held' ? `${s.place}: held, ${input.lines.reduce((n, l) => n + l.dosesGiven, 0)} doses given` : `${s.place}: not held (${ui.reason})`;
         e.currentTarget.disabled = true;
-        act('ospeli_publichealth_session_report', input, words, { onDone: (out) => { resetForm(); if (out?.status === 'done') { savedHere.add(s.sessionId); ui.justSaved = s.sessionId; } } });
+        act('ospeli_publichealth_session_report', input, words, { onDone: (out) => { resetForm(); if (out?.status === 'done') { savedHere.add(s.sessionId); ui.justSaved = s.sessionId; ui.showSaved = true; } } });
       } });
     function updateSave() {
       let text; let ok = false; let problem = '';
@@ -251,6 +251,12 @@ function todayScreen(ctx) {
       const sel = f.item ? `[data-item="${f.item}"][data-field="${f.field}"]` : f.dev ? `[data-device="${f.dev}"] [data-test="temp-input"]` : null;
       const again = sel ? box.querySelector(sel) : null;
       if (again) { again.focus(); try { again.setSelectionRange(f.pos, f.pos); } catch { /* not a text field */ } }
+    }
+    // Right after a Save, bring the saved card (sorted first) into view once, so the Undo the person
+    // sees is the one for the session just saved, not another session's lower down (ospeli/ospeli#270).
+    if (ui.showSaved) {
+      ui.showSaved = false;
+      box.querySelector(`[data-test="session"][data-session="${ui.justSaved}"]`)?.scrollIntoView({ block: 'start' });
     }
   }
   return { el: box, load };
