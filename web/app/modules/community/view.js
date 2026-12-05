@@ -256,7 +256,7 @@ function missedScreen(ctx) {
       data.items.length ? h('ol', { class: 'cm-misses' }, data.items.map(item)) : h('p', { class: 'card cm-empty', 'data-test': 'no-missed' }, 'No missed visit is waiting for a next step.'),
       data.guide.on ? null : h('p', { class: 'meta' }, 'The guide is off: the queue is oldest first.'),
       data.recent.length ? detailsBox(`Next steps in the last seven days (${data.recent.length})`, 'recent', 'recent',
-        h('ul', { class: 'cm-rows' }, data.recent.map((m) => h('li', { 'data-appointment': m.appointmentId }, h('span', {}, `${m.label} (${m.date}): ${m.nextStep.step}, ${m.nextStep.clock}`), undoButton(m))))) : null,
+        h('ul', { class: 'cm-rows' }, data.recent.map((m) => h('li', { 'data-appointment': m.appointmentId }, h('span', { 'data-test': 'recent-words' }, `${m.label} (${m.date}): ${m.nextStep.step}, ${m.nextStep.clock}`), undoButton(m))))) : null,
       props ? props.el : null,
       h('p', { class: 'meta cm-note' }, data.note));
   }

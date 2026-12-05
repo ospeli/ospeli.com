@@ -456,7 +456,8 @@ for (const width of WIDTHS) {
     // Each one is listed under "Next steps in the last seven days" with the pick.
     const recent = page.locator('[data-test="recent"]');
     if (!(await page.locator('[data-test="recent"][open]').count())) await recent.locator('summary').tap();
-    for (const [id, step] of picked) assert.match(await recent.locator(`li[data-appointment="${id}"]`).textContent(), new RegExp(`: ${step.replace(/[()]/g, '\\$&')}, \\d\\d:\\d\\d$`));
+    // Slice 2: each row also has its Undo button, so the words are read from the row's words.
+    for (const [id, step] of picked) assert.match(await recent.locator(`li[data-appointment="${id}"] [data-test="recent-words"]`).textContent(), new RegExp(`: ${step.replace(/[()]/g, '\\$&')}, \\d\\d:\\d\\d$`));
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
     // The measures: the queue is empty and no missed visit in the period is left without a step.
     await openSummary(page, 'clinic-coordinator');
