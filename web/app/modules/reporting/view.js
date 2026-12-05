@@ -19,7 +19,8 @@ const SITE = 'site-main';
 // id (#262).
 const PAGE_NAMES = { feedback: 'Patient feedback', support: 'Cleaning and transport', stores: 'Stores and supplies', facilities: 'Facilities and utilities',
   transfers: 'Transfers and vehicles', clinics: 'Outpatient clinics', diagnostics: 'Diagnostics', pharmacy: 'Pharmacy operations',
-  maternity: 'Maternity and children\'s flow', 'critical-care': 'Critical care capacity', ed: 'Emergency department board' };
+  maternity: 'Maternity and children\'s flow', 'critical-care': 'Critical care capacity', community: 'Community care',
+  'public-health': 'Public health operations', ed: 'Emergency department board' };
 const pageName = (id) => PAGE_NAMES[id] || String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const STATUS_WORDS = { 'not-started': 'Not started', drafted: 'Draft, waiting to be checked', checked: 'Checked' };
 let chosen = 'last-week'; // kept while the page redraws
