@@ -8,6 +8,14 @@
 //     a stop saved with no network are all still there after a second reload with no network;
 //   - "Arrived" tapped by mistake (on the current stop, and on a stop further down) is undone: the stop
 //     goes back, both stay in the log, the count and the measures are as before, and a reload keeps it.
+// Added in lane C run 4 (after ed89584, real Undo for Done and every cancel; Journey entry), at
+// 360 by 640 and 390 by 844:
+//   - a wrong Done goes back to Arrived; a wrong "Patient asked to cancel", "Not reached" and "No answer"
+//     go back to visit; nothing erased; then an offline reload keeps every undo, and an Undo made with
+//     no network survives a second offline reload;
+//   - after five minutes the nurse's Undo goes, a line names the clinic coordinator, who can still undo;
+//   - from a first open: a department, Journey, "Community care" under "Leave and move" opens the module,
+//     and as community nurse the round's main button is on the first screen.
 // Every measure tile, the "Today" lines, the missed queue line and the round's count are checked
 // against a recount made here, straight from the stored event log, without the module's own code
 // (logic.js, commands.js) or the shared slots code. Synthetic data only: the example site is fictional.
@@ -168,14 +176,19 @@ export function recount({ events, offset, now }) {
       }
       case 'appointment.arrived': if (v?.state === 'booked') Object.assign(v, { state: 'arrived', arrived: t }); break;
       case 'appointment.called': if (v?.state === 'arrived') v.state = 'called'; break;
-      case 'appointment.finished': if (v?.state === 'called') Object.assign(v, { state: 'finished', closed: t }); break;
-      case 'appointment.seen-no-times': if (v && (v.state === 'arrived' || v.state === 'called')) Object.assign(v, { state: 'finished', closed: t }); break;
+      case 'appointment.finished': if (v?.state === 'called') Object.assign(v, { state: 'finished', closed: t, noTimes: false }); break;
+      case 'appointment.seen-no-times': if (v && (v.state === 'arrived' || v.state === 'called')) Object.assign(v, { state: 'finished', closed: t, noTimes: true }); break;
       case 'appointment.no-show': if (v?.state === 'booked') Object.assign(v, { state: 'no-show', closed: t, noShowReason: d.reason ?? null }); break;
       case 'appointment.step-undone':
         if (!v || v.state !== d.undo) break;
         if (d.undo === 'arrived') Object.assign(v, { state: 'booked', arrived: null });
         else if (d.undo === 'called') v.state = 'arrived';
         else if (d.undo === 'no-show' && isOpenSession(v.session)) Object.assign(v, { state: 'booked', closed: null, noShowReason: null });
+        // #269 (ed89584): on a home-visit round only, while the round is not marked held, a wrong Done
+        // goes back to "called" (then "called" back to Arrived), and a cancel made before arrival, whose
+        // place was not given to another booking, goes back to visit.
+        else if (d.undo === 'finished' && v.type === ROUND && !v.noTimes && isOpenSession(v.session)) Object.assign(v, { state: 'called', closed: null });
+        else if (d.undo === 'cancelled' && v.type === ROUND && !v.arrived && !rebookAt.has(v.id) && isOpenSession(v.session)) Object.assign(v, { state: 'booked', closed: null, cancelBy: null, cancelReason: null });
         break;
       case 'appointment.cancelled':
         if (v && ['booked', 'arrived', 'called'].includes(v.state)) Object.assign(v, { state: 'cancelled', closed: t, cancelBy: d.by ?? null, cancelReason: d.reason ?? null });
@@ -554,6 +567,191 @@ for (const width of WIDTHS) {
     await openSummary(page, 'community-manager');
     const after = await summaryEqualsRecount(page, `${width} px, after Undo`);
     assert.deepEqual(after, before, 'every count is as before the slips');
+    assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+// ---------------------------------------------------------------- run 4: Undo of Done and of every cancel (ospeli/ospeli#269, ed89584)
+// Real phone screens: 360 by 640 and 390 by 844.
+const PHONES = [[360, 640], [390, 844]];
+const PICK_WORDS = { 'no-answer': 'No answer at the door', 'patient-cancelled': 'Patient asked to cancel', 'not-reached': 'Not reached: round ran out of time' };
+// Tap Undo on a stop and wait for the stop to show the state it goes back to.
+async function undo(page, id, word, backTo) {
+  const sel = `${stopSel(id)} [data-test="undo"]:not([disabled])`;
+  await page.waitForSelector(sel, { timeout: 15000 });
+  assert.equal(await page.locator(sel).textContent(), `Undo "${word}"`);
+  await page.locator(sel).tap();
+  await page.waitForSelector(`${stopSel(id)}[data-stop="${backTo}"]`, { timeout: 15000 });
+}
+// The app's offline copy in charge of the page (as in the offline test above).
+async function offlineCopyInCharge(page) {
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  for (let i = 0; i < 5 && !(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))); i++) {
+    await page.reload();
+    await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  }
+  assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), 'the offline copy is in charge');
+}
+const appointmentTypes = async (page, id) => (await eventsOf(page, id)).filter(([t]) => t.startsWith('appointment.')).map(([t, r]) => `${t} ${r}`);
+
+for (const [width, height] of PHONES) {
+  test(`${width} x ${height} touch: a wrong Done goes back to Arrived, and a wrong "Patient asked to cancel", "Not reached" and "No answer" go back to visit; nothing erased; the count and measures equal the recount; an offline reload after Undo (and an Undo made offline) keeps it`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '#/community' });
+    await openSummary(page, 'community-manager');
+    const before = await summaryEqualsRecount(page, `${width} px, before`);
+    await asRole(page, 'community-nurse');
+    await pickRound(page, 'round-north');
+    const north = (await roundData(page)).sessions.find((s) => s.round === 'round-north');
+    const toVisit = north.stops.filter((s) => s.stop === 'to-visit');
+    assert.ok(toVisit.length >= 3, 'three stops or more to visit');
+    const [a, b, c] = toVisit.map((s) => s.appointmentId);
+    const count0 = await roundCountEqualsRecount(page, north.sessionId, `${width} px, start`);
+    // 1. Done by mistake: Undo "Done" takes the stop back to Arrived, with the arrival time kept.
+    await arrive(page, a);
+    await finish(page, a);
+    const arrivedAt = (await page.locator(`${stopSel(a)} .cm-times`).textContent()).match(/^Arrived (\d\d:\d\d)/)[1];
+    assert.notEqual(await roundCountEqualsRecount(page, north.sessionId, `${width} px, after the wrong Done`), count0, 'the wrong Done is counted');
+    await undo(page, a, 'Done', 'arrived');
+    assert.equal(await page.locator(`${stopSel(a)} .cm-times`).textContent(), `Arrived ${arrivedAt}`, 'back to Arrived, the arrival time kept, no Done time');
+    assert.equal(await page.locator(`${stopSel(a)}[data-test="current-stop"]`).count(), 1, 'the stop is the current one again');
+    assert.deepEqual(await appointmentTypes(page, a), ['appointment.booked clinic-coordinator', 'appointment.arrived community-nurse', 'appointment.called community-nurse',
+      'appointment.finished community-nurse', 'appointment.step-undone community-nurse', 'appointment.step-undone community-nurse'], 'the wrong Done and its undo both stay in the log');
+    assert.equal(await roundCountEqualsRecount(page, north.sessionId, `${width} px, after Undo "Done"`), count0, 'the count is as before');
+    // The real Done, once.
+    await finish(page, a);
+    // 2. Each "could not visit" pick tapped on the wrong stop goes back to visit.
+    const logB = ['appointment.booked clinic-coordinator'];
+    for (const pick of ['patient-cancelled', 'not-reached', 'no-answer']) {
+      await page.waitForSelector(`${stopSel(b)}[data-test="current-stop"]`, { timeout: 15000 });
+      await notVisited(page, b, pick, PICK_WORDS[pick]);
+      await undo(page, b, 'Not visited', 'to-visit');
+      logB.push(`${pick === 'no-answer' ? 'appointment.no-show' : 'appointment.cancelled'} community-nurse`, 'appointment.step-undone community-nurse');
+      assert.deepEqual(await appointmentTypes(page, b), logB, `${pick}: the wrong pick and its undo both stay in the log`);
+      assert.equal(await page.locator(`${stopSel(b)} [data-test="undo"]`).count(), 0, `${pick}: no second Undo`);
+      await roundCountEqualsRecount(page, north.sessionId, `${width} px, after undo of ${pick}`);
+    }
+    await page.waitForSelector(`${stopSel(b)}[data-test="current-stop"][data-stop="to-visit"]`);
+    assert.ok(await page.locator(`${stopSel(b)} [data-test="arrived"]`).evaluate((x) => x.classList.contains('cm-main')), 'Arrived is the big button again');
+    assert.deepEqual(await phoneProblems(page), [], `${width} px: targets and text`);
+    assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
+    // The measures: only the one real Done has moved anything.
+    await openSummary(page, 'community-manager');
+    const online = await summaryEqualsRecount(page, `${width} px, after the undos`);
+    assert.deepEqual(online, { ...before, done1: before.done1 + 1, stillOpen: before.stillOpen - 1 }, 'every count as before, but one more visit done');
+    // 3. Offline reload after Undo: every undo is still there.
+    await asRole(page, 'community-nurse');
+    await offlineCopyInCharge(page);
+    await context.setOffline(true);
+    await reloadOffline(page);
+    assert.equal(await page.evaluate(() => navigator.onLine), false, 'no network');
+    await page.waitForSelector('[data-round="round-north"][aria-pressed="true"]');
+    await page.waitForSelector(`${stopSel(b)}[data-test="current-stop"][data-stop="to-visit"]`);
+    assert.equal(await page.locator(stopSel(a)).getAttribute('data-stop'), 'done');
+    assert.deepEqual(await appointmentTypes(page, b), logB, 'the stored log is the same after the offline reload');
+    // An Undo made with no network, then reloaded again with no network.
+    await notVisited(page, b, 'not-reached', PICK_WORDS['not-reached']);
+    await undo(page, b, 'Not visited', 'to-visit');
+    await arrive(page, c);
+    await finish(page, c);
+    await undo(page, c, 'Done', 'arrived');
+    await reloadOffline(page);
+    assert.equal(await page.evaluate(() => navigator.onLine), false, 'still no network');
+    await page.waitForSelector('[data-round="round-north"][aria-pressed="true"]');
+    assert.equal(await page.locator(stopSel(b)).getAttribute('data-stop'), 'to-visit', 'the offline undo of a cancel is kept');
+    assert.equal(await page.locator(stopSel(c)).getAttribute('data-stop'), 'arrived', 'the offline undo of Done is kept');
+    assert.equal(await page.locator(`${stopSel(c)}[data-test="current-stop"]`).count(), 1, 'the arrived stop is the current one');
+    await roundCountEqualsRecount(page, north.sessionId, `${width} px, offline after the second reload`);
+    await openSummary(page, 'community-manager');
+    assert.deepEqual(await summaryEqualsRecount(page, `${width} px, offline`), online, 'offline: the same counts as before the offline undos');
+    await context.setOffline(false);
+    assert.deepEqual(errors.filter((e) => !/net::|Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e)), []);
+    await context.close();
+  });
+}
+
+// After the nurse's few minutes: Undo goes, a line says who can still undo, and the clinic coordinator can.
+for (const [width, height] of PHONES) {
+  test(`${width} x ${height} touch: after five minutes the nurse's Undo "Done" goes and a line names the clinic coordinator, who can still undo it; the measures equal the recount`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '#/community' });
+    await openSummary(page, 'community-manager');
+    const before = await summaryEqualsRecount(page, `${width} px, before`);
+    await asRole(page, 'community-nurse');
+    await pickRound(page, 'round-north');
+    const north = (await roundData(page)).sessions.find((s) => s.round === 'round-north');
+    const a = north.stops.find((s) => s.stop === 'to-visit').appointmentId;
+    await arrive(page, a);
+    await finish(page, a);
+    await page.waitForSelector(`${stopSel(a)} [data-test="undo"]`);
+    await page.clock.fastForward('06:00');
+    // Drawn again (as a nurse coming back to the page does).
+    await asRole(page, 'community-nurse', 'round');
+    await pickRound(page, 'round-north');
+    // The closed stop has folded into "Earlier stops"; a person opens it.
+    const earlier = page.locator(`[data-session="${north.sessionId}"] [data-test="earlier"]`);
+    if (await earlier.count() && !(await earlier.evaluate((d) => d.open))) await earlier.locator('summary').tap();
+    await page.waitForSelector(`${stopSel(a)} [data-test="undo-note"]`);
+    assert.equal(await page.locator(`${stopSel(a)} [data-test="undo"]`).count(), 0, 'no Undo for the nurse after five minutes');
+    assert.equal(await page.locator(`${stopSel(a)} [data-test="undo-note"]`).textContent(), 'Tapped by mistake? The clinic coordinator can undo "Done" today, until the round is marked held.');
+    assert.deepEqual(await phoneProblems(page), [], `${width} px: targets and text`);
+    // The coordinator, on the round screen.
+    await asRole(page, 'clinic-coordinator', 'round');
+    await pickRound(page, 'round-north');
+    const e2 = page.locator(`[data-session="${north.sessionId}"] [data-test="earlier"]`);
+    if (await e2.count() && !(await e2.evaluate((d) => d.open))) await e2.locator('summary').tap();
+    await undo(page, a, 'Done', 'arrived');
+    assert.deepEqual((await eventsOf(page, a)).slice(-2), [['appointment.step-undone', 'clinic-coordinator'], ['appointment.step-undone', 'clinic-coordinator']], 'the undo is the coordinator\'s');
+    await roundCountEqualsRecount(page, north.sessionId, `${width} px, after the coordinator's undo`);
+    assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
+    await openSummary(page, 'community-manager');
+    const after = await summaryEqualsRecount(page, `${width} px, after`);
+    assert.deepEqual(after, before, 'every count as before the wrong Done (the stop is arrived, still to visit)');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+// ---------------------------------------------------------------- run 4: the Journey entry, from a first open
+for (const [width, height] of PHONES) {
+  test(`${width} x ${height} touch, first open: a department, then Journey, then "Community care" under "Leave and move" opens the module; as community nurse the round's main button is on the first screen`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, department: null });
+    await page.waitForSelector('#dept-sheet[open]');
+    const drawn = await page.evaluate(() => Number(document.documentElement.dataset.drawn || 0));
+    await page.locator('#dept-sheet [data-dept="wards"]').tap();
+    // Wait for the shell to draw the page again for the department and its role, as chooseDepartment()
+    // in helpers.mjs does, then a second (a person reads the "Role set to" message). In Chromium's touch
+    // emulation a dock tap within about a second of the sheet closing sometimes gives touchstart and
+    // touchend but no click; on a settled page it never did (8 of 8). Reported on #269, not confirmed on a real phone.
+    await page.waitForFunction((was) => !document.querySelector('#dept-sheet[open]') && document.documentElement.dataset.role === 'ward-nurse'
+      && Number(document.documentElement.dataset.drawn || 0) > was, drawn);
+    await page.waitForTimeout(1000);
+    await page.locator('#dock [data-dock="journey"]').tap();
+    await page.waitForSelector('#main .journey');
+    const stage = page.locator('#main .journey .j-leave');
+    assert.equal(await stage.locator('h2').textContent(), 'Leave and move');
+    const chip = stage.locator('a[data-module="community"]');
+    assert.equal(await chip.count(), 1, 'one Community care chip under "Leave and move"');
+    assert.equal((await chip.textContent()).trim(), 'Community care');
+    assert.ok((await chip.evaluate((x) => x.getBoundingClientRect().height)) >= 44, 'the chip is 44 px or more');
+    assert.equal(await page.locator('#main .journey [data-test="coming-later"] a[data-module="community"]').count(), 0, 'not under "Coming later"');
+    await chip.scrollIntoViewIfNeeded();
+    await chip.tap();
+    await page.waitForFunction(() => document.documentElement.dataset.route === '#/community');
+    await page.waitForSelector('.cm [data-test="guide"]');
+    assert.equal(await page.locator('.cm button[data-cmd^="ospeli_slots"]').count(), 0, 'a ward nurse reads the summary and has no round button');
+    // The community nurse (role chosen under Me), back by Journey.
+    await setRole(page, 'community-nurse');
+    await page.locator('#dock [data-dock="journey"]').tap();
+    await page.waitForSelector('#main .journey .j-leave a[data-module="community"]');
+    await page.locator('#main .journey .j-leave a[data-module="community"]').scrollIntoViewIfNeeded();
+    await page.locator('#main .journey .j-leave a[data-module="community"]').tap();
+    await page.waitForSelector('.cm[data-screen="round"] [data-test="current-stop"] .cm-main');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const box = await page.locator('[data-test="current-stop"] .cm-main').first().boundingBox();
+    const dockTop = await page.evaluate(() => { const d = document.querySelector('#dock'); const x = d?.getBoundingClientRect(); return x && x.height && getComputedStyle(d).position === 'fixed' ? x.top : window.innerHeight; });
+    assert.ok(box.y >= 0 && box.y + box.height <= dockTop, `main button ${Math.round(box.y)} to ${Math.round(box.y + box.height)} px, dock from ${Math.round(dockTop)} px`);
+    assert.deepEqual(await phoneProblems(page), []);
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
     assert.deepEqual(errors, []);
     await context.close();
