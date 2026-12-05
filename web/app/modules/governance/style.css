@@ -39,6 +39,8 @@
 .mod-governance .gov-detail h3 { margin: 10px 0 2px; font-size: 1.05rem; }
 .mod-governance .gov-guide { padding: 12px; margin: 0 0 12px; }
 .mod-governance .gov-sugg { border-left: 4px solid var(--mango); padding-left: 10px; }
+.mod-governance .gov-later { padding: 0 12px; margin: 12px 0 0; }
+.mod-governance .gov-later summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 800; color: var(--sea-ink); }
 @media (max-width: 480px) {
   .mod-governance .gov-stats { grid-template-columns: 1fr; }
   .mod-governance .gov-acts .btn, .mod-governance .gov-form .btn { width: 100%; }

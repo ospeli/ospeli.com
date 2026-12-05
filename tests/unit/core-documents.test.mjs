@@ -51,7 +51,9 @@ async function agentsOn(core, wards, role = 'ops-manager', name = 'doc-bot') {
 }
 
 test('the register is offered only once a module opts in, and a module\'s kinds are checked', () => {
-  assert.equal(offeredBefore, 0, 'no module in the build opts in yet: no ospeli_documents_* command');
+  // Offered exactly when a module in the build opts in (C4 governance is the first, 4 Dec); none otherwise.
+  const optedIn = MODULE_PACKS.some((p) => p.DOCUMENT_KINDS != null);
+  assert.equal(offeredBefore > 0, optedIn, optedIn ? 'a module opts in: the ospeli_documents_* commands are offered' : 'no module opts in: no ospeli_documents_* command');
   assert.deepEqual(documentCommands([]), []);
   const names = listCommands().filter((c) => c.name.startsWith('ospeli_documents_')).map((c) => c.name);
   assert.deepEqual(names, documentCommands(MODULE_PACKS).map((c) => c.name));

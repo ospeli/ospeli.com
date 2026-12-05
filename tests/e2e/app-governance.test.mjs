@@ -21,9 +21,14 @@ before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
 const CLOCK = '2026-11-20T18:00:00Z';
-const ROLES = { 'document-owner': ['mine', 'register', 'standards', 'planned'], 'quality-manager': ['standards', 'approvals', 'register', 'planned'], 'ward-nurse': ['register', 'standards', 'planned'] };
+const ROLES = { 'document-owner': ['mine', 'register', 'standards'], 'quality-manager': ['standards', 'approvals', 'register'], 'ward-nurse': ['register', 'standards'] };
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 async function go(page, role, screen) {
+  // The same address again draws nothing new: step off the page first.
+  if (await page.evaluate((s) => location.hash === `#/governance/${s}`, screen)) {
+    await page.evaluate(() => { location.hash = '#/journey'; });
+    await page.waitForSelector('[data-test="journey"]');
+  }
   await setRole(page, role);
   await waitUntil(page, async (r) => (await window.ospeli.core.getMeta('role')) === r, role);
   await page.evaluate((s) => { const x = document.querySelector('.mod-governance'); if (x) x.dataset.stale = 'true'; location.hash = `#/governance/${s}`; }, screen);
@@ -69,6 +74,10 @@ test('every role and screen: no sideways scroll and no console error at 360, 390
         await go(page, role, s);
         assert.ok(await noSideways(page) <= 0, `${role} ${s} at ${width}: no sideways scroll`);
         if (width < 500 && role !== 'ward-nurse') assert.deepEqual(await phoneProblems(page), [], `${role} ${s} at ${width}: targets 44 px and text 15 px`);
+        // Planned parts: one closed "Coming later (n)" and no planned line outside it.
+        const later = await page.evaluate(() => { const b = document.querySelectorAll('.mod-governance [data-test="page-coming-later"]'); return { n: b.length, open: b[0]?.open, summary: b[0]?.querySelector('summary').textContent.trim(), items: b[0]?.querySelectorAll('li').length,
+          outside: [...document.querySelectorAll('.mod-governance *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && /planned, not built yet|coming later:/i.test(c.textContent)) && !b[0]?.contains(e)).length }; });
+        assert.deepEqual(later, { n: 1, open: false, summary: `Coming later (${later.items})`, items: later.items, outside: 0 }, `${role} ${s}`);
       }
     }
     // An open standard, at phone width too.
@@ -168,7 +177,6 @@ test('a role with no rights sees no action button and one line saying who can; t
   assert.match(await page.locator('[data-test="who-can"]').textContent(), /set by: Quality manager/);
   await tap(page, '[data-std="std-0101"] [data-test="open"]');
   for (const c of ['ospeli_governance_assess', 'ospeli_governance_evidence_link', 'ospeli_actions_create', 'ospeli_governance_guide_set']) assert.equal(await page.locator(`.mod-governance [data-cmd="${c}"]`).count(), 0, c);
-  await go(page, 'quality-manager', 'approvals');
   await go(page, 'quality-manager', 'standards');
   assert.ok(await page.locator('[data-test="guide"] .gov-sugg').count() > 0);
   await tap(page, '[data-test="guide-switch"]');

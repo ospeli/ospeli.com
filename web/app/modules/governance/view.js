@@ -4,7 +4,7 @@
 //   #/governance/approvals   Waiting for approval (quality manager, executive): approve
 //   #/governance/register    The policy and procedure register by department (everyone)
 //   #/governance/standards   Standards checklist (quality manager): status, evidence, actions from a gap, Undo
-//   #/governance/planned     Coming later
+//   Planned parts sit on every screen under one closed "Coming later (n)".
 // The status of a standard is the site's own self-assessment, set by a person. An accreditor judges
 // compliance; Ospeli does not. The standards are an invented example set.
 import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
@@ -12,12 +12,12 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 
-const TITLES = { mine: 'My documents', approvals: 'Waiting for approval', register: 'Register by department', standards: 'Standards checklist', planned: 'Coming later' };
+const TITLES = { mine: 'My documents', approvals: 'Waiting for approval', register: 'Register by department', standards: 'Standards checklist' };
 function screensFor(role) {
-  if (role === 'document-owner') return ['mine', 'register', 'standards', 'planned'];
-  if (role === 'quality-manager') return ['standards', 'approvals', 'register', 'planned'];
-  if (can(role, 'ospeli_documents_approve')) return ['approvals', 'register', 'standards', 'planned'];
-  return ['register', 'standards', 'planned'];
+  if (role === 'document-owner') return ['mine', 'register', 'standards'];
+  if (role === 'quality-manager') return ['standards', 'approvals', 'register'];
+  if (can(role, 'ospeli_documents_approve')) return ['approvals', 'register', 'standards'];
+  return ['register', 'standards'];
 }
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
@@ -48,7 +48,6 @@ export async function render(el, ctx) {
   root.addEventListener('gov-redraw', () => draw(last));
   root.addEventListener('gov-reload', () => view.load());
   const view = { async load() {
-    if (screen === 'planned') { draw({ m: await ctx.run('ospeli_governance_measures', {}) }); return; }
     const reg = screen === 'mine' ? { show: 'mine' } : screen === 'approvals' ? { show: 'in-review' } : screen === 'register' ? { show: ui.show, ...(ui.dept ? { departmentId: ui.dept } : {}) } : {};
     const [m, r, s, all] = await Promise.all([
       ctx.run('ospeli_governance_measures', {}),
@@ -76,12 +75,12 @@ export async function render(el, ctx) {
     if (d.m?.today) ui.today = d.m.today;
     const kids = [];
     if (offline()) kids.push(h('p', { class: 'card notice', role: 'status' }, 'No connection: changes wait until you are back in signal.'));
-    if (d.m && screen !== 'planned') kids.push(measuresStrip(d.m));
+    if (d.m) kids.push(measuresStrip(d.m));
     if (screen === 'mine') kids.push(...mineScreen(ctx, d, act));
     if (screen === 'approvals') kids.push(...approvalsScreen(ctx, d, act));
     if (screen === 'register') kids.push(...registerScreen(ctx, d));
     if (screen === 'standards') kids.push(...standardsScreen(ctx, d, act));
-    if (screen === 'planned') kids.push(...plannedScreen(d.m));
+    if (d.m) kids.push(comingLater(d.m));
     setKids(body, ...kids);
     root.dataset.drawn = String(Number(root.dataset.drawn || 0) + 1);
   }
@@ -150,7 +149,7 @@ function mineActions(ctx, d, today, act) {
 // ---- Waiting for approval ----
 function approvalsScreen(ctx, { r }, act) {
   const docs = r.departments.flatMap((g) => g.documents.map((d) => ({ ...d, deptName: g.name })));
-  const out = [h('p', { class: 'meta gov-lead' }, 'Approve a version so it is in force. The role that wrote a document never approves it. Send back: coming with the next update of the shared document register.')];
+  const out = [h('p', { class: 'meta gov-lead' }, 'Approve a version so it is in force. The role that wrote a document never approves it.')];
   if (!can(ctx.role, 'ospeli_documents_approve')) out.push(h('p', { class: 'notice card', 'data-test': 'who-can' }, `Approving is for: ${roleNames('ospeli_documents_approve')}.`));
   if (!docs.length) out.push(h('p', { class: 'card empty-state', 'data-test': 'approvals-empty' }, 'Nothing is waiting for approval.'));
   else out.push(h('ul', { class: 'gov-rows', 'data-test': 'approvals' }, docs.map((d) => h('li', { class: 'card gov-row', 'data-doc': d.id },
@@ -279,6 +278,11 @@ function guideCard(ctx, m, s, docs, act) {
     h('p', { class: 'meta' }, 'Fixed rules that suggest; a person decides.'),
     can(ctx.role, 'ospeli_governance_guide_set') ? btn(on ? 'Switch the guide off' : 'Switch the guide on', 'ospeli_governance_guide_set', () => act([['ospeli_governance_guide_set', { on: !on }]], on ? 'Guide off.' : 'Guide on.'), { cls: 'btn btn-ghost', test: 'guide-switch' }) : null);
 }
-function plannedScreen(m) {
-  return [h('ul', { class: 'gov-rows' }, (m?.planned || []).map((p) => h('li', { class: 'card gov-row' }, h('h2', {}, p.name), h('p', {}, p.note))))];
+// Everything planned, not built yet, in one closed box at the foot of each screen.
+function comingLater(m) {
+  const items = [...(m.planned || []), { id: 'send-back', name: 'Send back for changes', note: 'Coming with the next update of the shared document register: the approver sends a version back with a picked reason.' }];
+  return h('details', { class: 'card gov-later', 'data-test': 'page-coming-later' },
+    h('summary', {}, `Coming later (${items.length})`),
+    h('p', { class: 'meta' }, 'Planned, not built yet.'),
+    h('ul', { class: 'gov-list' }, items.map((p) => h('li', { class: 'gov-item', 'data-planned': p.id }, h('b', {}, p.name), h('p', { class: 'meta' }, p.note)))));
 }

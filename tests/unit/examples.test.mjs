@@ -200,6 +200,18 @@ async function prepare(core, c) {
     if (name === 'ospeli_actions_check') await runCommand(core, 'ospeli_actions_status', { actionId, status: 'done' }, human(create.roles[0]));
     return { actionId };
   }
+  // The shared controlled document (offered once a module declares DOCUMENT_KINDS, first by C4
+  // governance): add one with the add example as written, then take it as far as the step needs
+  // (a draft to send, a version in review to approve, an approved version to draft again from).
+  if (name.startsWith('ospeli_documents_')) {
+    assert.match(c.example.needs, /ospeli_documents_add/, `${name}: the needs line says how a document is added`);
+    const doc = (n) => listCommands().find((x) => x.name === `ospeli_documents_${n}`);
+    const add = doc('add');
+    const { documentId } = await runCommand(core, add.name, structuredClone(add.example.input), human(add.roles[0]));
+    if (name === 'ospeli_documents_approve' || name === 'ospeli_documents_version_draft') await runCommand(core, 'ospeli_documents_review_send', { documentId, version: 1 }, human(add.roles[0]));
+    if (name === 'ospeli_documents_version_draft') await runCommand(core, 'ospeli_documents_approve', { documentId, version: 1 }, human(doc('approve').roles[0]));
+    return { documentId };
+  }
   // A module's own commands: the module says how to put in place what its example needs.
   const pack = MODULE_PACKS.find((p) => name.startsWith(p.PREFIX));
   if (pack) {
