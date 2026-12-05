@@ -540,10 +540,8 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('p', { class: 'meta walk-before-foot' }, (again ? again.momentFirst : data.ready) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
   }
 
-  // The top of the walk: the way out that leaves the walk running, and what is being walked.
+  // The top of the walk: what is being walked. The way out is at the bottom, in the bar (#201 item 3).
   const top = (sub) => h('div', { class: 'walk-top' },
-    // A plain full-width button, not a heading with a chevron (#187 item 2): it was read as a fold-away section.
-    h('a', { class: 'btn btn-ghost walk-leave', href: '#/home', 'data-test': 'walk-leave' }, h('span', { class: 'walk-leave-mark', 'aria-hidden': 'true' }), 'Hide walk (keeps timing)'),
     h('h1', { id: 'wk-h', class: 'sr-only' }, 'Walk in progress'),
     h('p', { class: 'walk-sub', 'data-test': 'walk-sub' }, sub));
   // The state word and the clock, in the pinned bar with the main button.
@@ -574,6 +572,12 @@ export async function renderWalk(box, ctx, againOf = null) {
     h('span', { class: 'walk-meta' }, h('span', { 'data-test': 'walk-total' }, `Whole walk ${fmtClock(w.ready ? 0 : secsSince(w.clockFrom || w.startedAt))}`), ` · ${w.steps.length} ${w.steps.length === 1 ? 'step' : 'steps'} saved`)));
   // Three places that never move: Pause, Undo, and the one other choice the moment offers.
   const side = (a, b, c) => h('div', { class: 'walk-side' }, [a, b, c].map((x) => x || h('span', { class: 'walk-slot', 'aria-hidden': 'true' })));
+  // The top row of the bar (Adoption lead, 4 Dec, on #201): the way out at the thumb's end of the screen,
+  // and "Finish walk" above the clock, away from Pause and Undo. The way out opens Journey, so any
+  // module is two taps from the walk, and the walk keeps timing.
+  const navRow = (finishBtn) => h('div', { class: 'walk-nav', 'data-test': 'walk-nav' },
+    h('a', { class: 'btn btn-ghost walk-leave', href: '#/journey', 'data-test': 'walk-leave', onclick: () => ctx.toast('Walk still timing.') }, h('span', { 'aria-hidden': 'true' }, '‹ '), 'Other pages'),
+    finishBtn || h('span', { class: 'walk-slot', 'aria-hidden': 'true' }));
 
   function paint() {
     const w = data?.walk;
@@ -592,6 +596,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('p', { class: 'walk-def', 'data-test': 'walk-def' }, `Paused: nothing is counted. This time shows on the map as “not seen”. ${w.under === 'step' ? 'The step carries on when you are back.' : 'The wait carries on when you are back.'}`),
         h('p', { class: 'meta walk-foot' }, 'Time the steps, never the people. People decide; Ospeli suggests.'),
         h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
+          navRow(null),
           now('Paused', w),
           side(null, Date.now() < ui.undoUntil ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { ui.undoUntil = 0; say('Undone. Not paused.'); ctx.toast('Undone. Not paused.'); draw(); } }) : null, null),
           h('button', { type: 'button', class: 'btn walk-main', 'data-test': 'walk-main', 'data-cmd': 'ospeli_walks_resume',
@@ -697,8 +702,10 @@ export async function renderWalk(box, ctx, againOf = null) {
               yes?.focus({ preventScroll: true });
             };
     const finishBtn = h('button', { type: 'button', class: 'btn btn-ghost walk-finish', 'data-test': 'walk-finish', disabled: w.steps.length && !step ? null : true, onclick: askFinish }, 'Finish walk');
-    // When the main button is "Finish walk" there is no second one beside Pause.
-    const finishInBar = !third && !step && w.steps.length > 0 && !allDone;
+    // "Finish walk" is never in the row with Pause and Undo (#201 item 2): it has its own place in the bar's
+    // top row (navRow), greyed while a step runs. When the main button is "Finish walk" there is no second one.
+    const finishInBar = false;
+    const finishUp = !allDone && !ui.confirm;
     // "Time it again?": asked when a row already timed is tapped. Both times are kept when the answer is yes.
     const againBox = () => h('div', { class: 'walk-confirm', role: 'alertdialog', 'aria-labelledby': 'wk-again-h', 'data-test': 'walk-again-ask' },
       h('p', { id: 'wk-again-h' }, h('b', {}, `Time “${ui.askAgain.name}” again?`), ' It is already timed. Both times are kept.'),
@@ -740,7 +747,6 @@ export async function renderWalk(box, ctx, againOf = null) {
         : walkStateLine('waiting', data.thing)),
       step ? h('p', { class: 'meta walk-foot walk-which', 'data-test': 'walk-which' }, 'Step interrupted: the work stopped. Pause: you stepped out.') : null,
       h('div', { class: 'walk-end' },
-        finishInBar || ui.confirm || allDone ? null : finishBtn,
         !w.steps.length || step ? h('p', { class: 'meta' }, step ? 'Mark the step done before you finish.' : 'Time one step before you finish.') : null),
       h('p', { class: 'meta walk-foot' }, 'Time the steps, never the people. People decide; Ospeli suggests.'),
       // What the walk follows can be said or changed at any time (a repeat walk carries its map's title).
@@ -779,6 +785,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       // Pinned to the bottom of the screen: the naming sheet (or the line that says what was saved),
       // then Pause, Undo and the one other choice, then the main button. It never scrolls away.
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
+        navRow(finishUp ? finishBtn : null),
         ui.askAgain ? againBox() : ui.confirm ? confirmBox() : ui.extra && step && w.ownRunning ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
           : ui.flash ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
             // A list step: one short line (Adoption lead, 27 Nov), which says at the moment of saving what
@@ -794,8 +801,8 @@ export async function renderWalk(box, ctx, againOf = null) {
               onclick: () => { const f = ui.flash; resetSheet(); ui.sheet = true; ui.name = f.name || ''; ui.role = f.role || ''; ui.picked = { name: true, role: true }; ui.from = { name: f.nameFrom || null, role: f.roleFrom || null }; ui.typed = !!f.name && !data.stepChips.includes(f.name); ui.flash = null; draw(); } }, 'Change')) : null,
         // Never beside the naming sheet or the finish question: those come first.
         !ui.confirm && !showSheet ? (w.askReason ? reasonRow(w) : reasonLine(w)) : null,
-        // Never out of sight (Adoption lead): the way to a step that is not on the list, while waiting.
-        listed && !step && !ui.confirm && !showSheet && !w.askReason ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true, list: {} }) }, '+ Another step, not on the list') : null,
+        // A step that is not on the list starts from the list's own "+ Another step" row: the bar's second
+        // button for it gave its room to the way out and Finish (Adoption lead, 4 Dec, on #201).
         // While something waits (#219): one tap beside the clock notes that something happened in this wait (a call,
         // a query). A time only, no words; the wait is not ended or split. Offered once a step is saved: before
         // that the screen keeps to its few words, and what waits is mostly the observer.

@@ -41,7 +41,7 @@ async function walkArrived(page) {
   await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
   assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting');
   await page.tap('[data-test="walk-leave"]');
-  await route(page, '#/home');
+  await route(page, '#/journey');
 }
 
 // ---------------------------------------------------------------- 1. one tap means one thing

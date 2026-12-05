@@ -142,7 +142,7 @@ test('360x640: a step of one\'s own sits after the step it followed, and "Check 
   await page.clock.fastForward(30000); await page.tap(main); await drawnAs(page, 'Entered done');
   await page.clock.fastForward(60000); await page.tap(main); await drawnAs(page, 'Picked starts');
   // A step that is not on the list, straight after "Entered": timed, and left without a name.
-  await page.clock.fastForward(20000); await page.tap('[data-test="walk-other"]');
+  await page.clock.fastForward(20000); await page.tap('[data-test="walk-list-other"]');
   await page.waitForSelector('[data-test="walk"][data-state="step"]');
   await page.clock.fastForward(45000); await page.tap(main);
   await page.waitForSelector('[data-test="walk-sheet"]');

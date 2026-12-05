@@ -18,7 +18,7 @@ const stored = (page) => page.evaluate(async () => (await window.ospeli.core.get
 // whose naming sheet is where #188's checks apply.
 async function otherStep(page) {
   await page.clock.fastForward(60000);
-  await page.locator('[data-test="walk-other"]').tap(); await state(page, 'step');
+  await page.locator('[data-test="walk-list-other"]').tap(); await state(page, 'step');
   await page.clock.fastForward(60000);
   await page.locator('[data-test="walk-main"]').tap(); await state(page, 'waiting');
   await page.waitForSelector('[data-test="walk-sheet"]');

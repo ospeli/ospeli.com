@@ -42,7 +42,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.clock.fastForward(60 * 1000); await tap(main); await drawnAs(page, 'Picked starts');
     // The wait before "Picked": 78 s, then the call.
     await page.clock.fastForward(78 * 1000);
-    await tap('[data-test="walk-other"]');
+    await tap('[data-test="walk-list-other"]');
     await page.waitForSelector('[data-test="walk-extra"]');
     let [w] = await stored(page);
     assert.ok(w.current && !w.current.name, 'the clock started at the tap, before any name');
@@ -108,7 +108,7 @@ test('360x640: "Name it later" closes the extra step\'s sheet, and the step is n
   await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
   await page.clock.fastForward(20 * 1000); await page.tap(main); await drawnAs(page, 'Entered starts');
   await page.clock.fastForward(40 * 1000);
-  await page.tap('[data-test="walk-other"]');
+  await page.tap('[data-test="walk-list-other"]');
   await page.waitForSelector('[data-test="walk-extra"]');
   await page.tap('[data-test="walk-extra-later"]');
   await page.waitForFunction(() => !document.querySelector('[data-test="walk-extra"]'));
@@ -129,7 +129,7 @@ test('360x640: "Step done" with the extra step\'s sheet half answered keeps what
   await page.clock.fastForward(20 * 1000); await page.tap(main); await drawnAs(page, 'Entered starts');
   await page.clock.fastForward(40 * 1000);
   // A name and the tick, no role: "Step done" keeps both; the role is asked when the step has ended.
-  await page.tap('[data-test="walk-other"]');
+  await page.tap('[data-test="walk-list-other"]');
   await page.waitForSelector('[data-test="walk-extra"]');
   await page.fill('#wk-xname', 'Phoned the ward');
   await page.tap('#wk-xmsg');
@@ -141,7 +141,7 @@ test('360x640: "Step done" with the extra step\'s sheet half answered keeps what
   // Words that look like a person's name: the question is the whole sheet, on the screen, and the step runs on.
   await page.tap('[data-test="walk-later"]');
   await page.clock.fastForward(30 * 1000);
-  await page.tap('[data-test="walk-other"]');
+  await page.tap('[data-test="walk-list-other"]');
   await page.waitForSelector('[data-test="walk-extra"]');
   await page.fill('#wk-xname', 'Asked Mary Jones');
   await page.tap('[data-test="walk-extra-roles"] [data-chip="xrole"]');

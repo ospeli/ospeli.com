@@ -88,7 +88,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // Left alone again: the row goes with the next tap on the main button and nothing is kept.
     // The step after it is a step not on the list ("+ Another step"), so it ends with no name.
     assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0);
-    await page.clock.fastForward(4 * 60 * 1000); await page.locator('[data-test="walk-other"]').tap(); await state(page, 'step');
+    await page.clock.fastForward(4 * 60 * 1000); await page.locator('[data-test="walk-list-other"]').tap(); await state(page, 'step');
     await page.waitForSelector('[data-test="walk-reason"]');
     // On a phone of ordinary height every answer is in sight, none slid off the side (a short phone has one row that slides).
     if (height > 720) assert.ok(await page.evaluate(() => [...document.querySelectorAll('[data-reason]')].every((e) => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= window.innerWidth && b.top >= 0; })), 'all seven reasons are on the screen');

@@ -48,7 +48,7 @@ async function timeStep(page, name) {
   await page.tap(main); await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
 }
 async function leave(page) {
-  await page.tap('[data-test="walk-leave"]'); await route(page, '#/home');
+  await page.tap('[data-test="walk-leave"]'); await route(page, '#/journey');
   await page.waitForFunction(() => { const r = document.querySelector('#walk-ribbon'); return r && !r.hidden; });
 }
 const easy = (r, when) => {

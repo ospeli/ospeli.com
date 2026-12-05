@@ -178,7 +178,7 @@ test('390x844: "Arrival by ambulance" picks its own list, "Results back" is one 
   await page.tap(main); await drawnAs(page, 'Handover from ambulance crew starts');
   // A step that is not on the list: timed, named from the role words, and then shown in the list.
   await page.clock.fastForward(30 * 1000);
-  await page.tap('[data-test="walk-other"]'); await page.waitForSelector('[data-test="walk"][data-state="step"]');
+  await page.tap('[data-test="walk-list-other"]'); await page.waitForSelector('[data-test="walk"][data-state="step"]');
   await page.clock.fastForward(60 * 1000); await page.tap(main);
   await page.waitForSelector('[data-test="walk-sheet"]');
   await page.tap('[data-test="walk-own"]'); await page.fill('#wk-name', 'Moved to a trolley');

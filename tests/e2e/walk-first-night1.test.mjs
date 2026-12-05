@@ -151,9 +151,14 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
   await page.tap('[data-test="walk-main"]');
   await page.waitForFunction(() => document.querySelector('[data-test="walk-list-row"][data-n="1"]')?.dataset.state === 'timed');
   await page.clock.fastForward(30 * 1000);
-  // A step that is not on the list: its button is in the bar, in sight, and the step is named after it ends.
-  { const o = await page.locator('[data-test="walk-other"]').boundingBox(); assert.ok(o.y >= 0 && o.y + o.height <= 640 && o.height >= 44, `"+ Another step" is on the screen (${o.y} to ${o.y + o.height})`); }
-  await page.tap('[data-test="walk-other"]'); await state(page, 'step');
+  // A step that is not on the list: since #201 (Adoption lead, 4 Dec) its button is the list's own row (the bar's
+  // gave its room to "‹ Other pages" and Finish). Scrolled to, it sits in sight above the bar, and the step is named after it ends.
+  await page.evaluate(async () => {
+    const e = document.querySelector('[data-test="walk-list-other"]'); const over = e.getBoundingClientRect().bottom - document.querySelector('[data-test="walk-bar"]').getBoundingClientRect().top;
+    if (over > 0) { window.scrollBy(0, over + 8); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
+  });
+  { const o = await page.locator('[data-test="walk-list-other"]').boundingBox(); const bar = await page.locator('[data-test="walk-bar"]').boundingBox(); assert.ok(o.y >= 0 && o.y + o.height <= bar.y && o.height >= 44, `"+ Another step" is on the screen, clear of the bar (${o.y} to ${o.y + o.height}, bar from ${bar.y})`); }
+  await page.tap('[data-test="walk-list-other"]'); await state(page, 'step');
   assert.equal(await page.textContent('[data-test="walk-main"]'), 'Step done');
   assert.equal(await page.locator('[data-test="walk-undo"]').count(), 1);
   await note('step, undo offered');
@@ -179,7 +184,7 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
   // nothing is pre-chosen now.) With "Arrived" tapped first (one-tap moment, #199 point 1) the list offers "Registered"
   // next, so its words start there (they started at "Arrived" while nothing on the list had been tapped).
   await page.clock.fastForward(30 * 1000);
-  await page.tap('[data-test="walk-other"]'); await state(page, 'step');
+  await page.tap('[data-test="walk-list-other"]'); await state(page, 'step');
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk-sheet"]');
   assert.deepEqual((await page.locator('[data-test="walk-row-name"] [data-chip]').allTextContents()).slice(0, 3), ['Sent to the other desk', 'Registered', 'Safety questions']);
@@ -378,7 +383,7 @@ test('390 px: "No, new step" after an interruption starts a new step, and a name
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
   await page.clock.fastForward(30 * 1000);
-  await page.tap('[data-test="walk-other"]'); await state(page, 'step');
+  await page.tap('[data-test="walk-list-other"]'); await state(page, 'step');
   await page.clock.fastForward(30 * 1000);
   await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk-sheet"]');
   await openMore(page);

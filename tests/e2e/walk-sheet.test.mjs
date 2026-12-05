@@ -176,11 +176,17 @@ test('360x640, done again: a list step timed a second time is its own step with 
   await context.close();
 });
 
+// Since #201 (Adoption lead, 4 Dec) the bar's own "+ Another step" gave its room to "‹ Other pages" and
+// Finish; the list's "+ Another step" row is the one way in. It is reached by scrolling the list, and then
+// it sits clear of the pinned bar, in full, with nothing over it.
 test('360x640, a step not on the list: its button is on the screen while waiting, and the step is named after it ends with nothing chosen for the person', async () => {
   const { context, page, errors } = await begin(env);
   await startWalk(page);
-  const onScreen = (when) => page.evaluate((w) => {
-    const e = document.querySelector('[data-test="walk-other"]'); if (!e) return `${w}: no button`;
+  const onScreen = (when) => page.evaluate(async (w) => {
+    const e = document.querySelector('[data-test="walk-list-other"]'); if (!e) return `${w}: no button`;
+    const barTop = document.querySelector('[data-test="walk-bar"]').getBoundingClientRect().top;
+    const over = e.getBoundingClientRect().bottom - barTop;
+    if (over > 0) { window.scrollBy(0, over + 8); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
     const b = e.getBoundingClientRect();
     if (!(b.top >= 0 && b.bottom <= window.innerHeight && b.left >= 0 && b.right <= window.innerWidth)) return `${w}: off the screen (${b.top} to ${b.bottom})`;
     if (!e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))) return `${w}: something lies over it`;
@@ -193,7 +199,7 @@ test('360x640, a step not on the list: its button is on the screen while waiting
   await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
   assert.equal(await onScreen('after one step'), null);
   await page.clock.fastForward(30 * 1000);
-  await page.tap('[data-test="walk-other"]'); await state(page, 'step');
+  await page.tap('[data-test="walk-list-other"]'); await state(page, 'step');
   assert.equal((await page.textContent('[data-test="walk-main"]')).trim(), 'Step done');
   await page.clock.fastForward(60 * 1000);
   await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
