@@ -17,6 +17,7 @@ import {
   EVENT, RECORD_ID_PATTERN, ACTION_ID_PATTERN, NOTE_MAX, KINDS, CHANNELS, STAFF_CHANNELS, REPLY_CHANNELS, THEMES, FACES, STAGES, OUTCOMES,
   ACTION_KINDS, OWNER_ROLES, DUE_IN_DAYS, SETTINGS, settingsText, deriveRecords, nextRecordId, isTimed, isOpen, timing, sortQueue,
   KPIS as KPI_LIST, KPI_FUNCTIONS, roleLabel, ownerText, leftOutText, withoutClinicalText, themesBoard, monthBounds, monthOf, GUIDE_RULES, GUIDE_LEFT_OUT, guideReplyDue, replyTemplate,
+  agreedReplyOf, lastUpdateOf, updatesGivenOf, undoableEntry, guideUpdateDue, newDateText, localDate, dayEnd, isDate, UNDO_MINUTES, UPDATE_EVERY_DAYS, NEW_DATE_MAX_DAYS,
 } from './logic.js';
 
 export const id = 'feedback';
@@ -103,6 +104,10 @@ const RECORD = {
     acknowledgedAt: { type: ['string', 'null'] }, repliedAt: { type: ['string', 'null'] }, closedAt: { type: ['string', 'null'] },
     outcome: { type: ['string', 'null'] }, sharedAt: { type: ['string', 'null'] }, loggedByRole: { type: 'string' },
     actionsOpen: { type: 'integer' }, actionsTotal: { type: 'integer' },
+    agreedReplyDate: { type: ['string', 'null'], description: 'A new reply date agreed with the person who complained (site local day), the latest standing; null when none. The reply due date and the measures stay against the first date.' },
+    agreedReplyDueAt: { type: ['string', 'null'], description: 'The end of agreedReplyDate, site local time.' },
+    updatesGiven: { type: 'integer', description: 'How many updates to the person who complained are recorded (a date each; what was said is not kept).' },
+    lastUpdateOn: { type: ['string', 'null'], description: 'The day of the last update given to the person who complained (site local); null when none.' },
   },
 };
 const WRITE_OUT = { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, recordId: RECORD_ID, stage: STAGE, events: EVENT_SEQS, proposal: PROPOSAL_OUT } };
@@ -132,7 +137,8 @@ function replyMeasures(kpis, open, now) {
   const part = (x) => ({ value: x.value, numerator: x.numerator, denominator: x.denominator });
   return {
     rule: REPLY_RULE,
-    measures: kpis.filter((k) => k.withoutClinical).map((k) => ({ id: k.id, name: k.name, unit: k.unit, all: part(k), withoutMarked: part(k.withoutClinical), marked: k.withoutClinical.marked, secondLine: k.withoutClinicalText })),
+    measures: kpis.filter((k) => k.withoutClinical).map((k) => ({ id: k.id, name: k.name, unit: k.unit, all: part(k), withoutMarked: part(k.withoutClinical), marked: k.withoutClinical.marked, secondLine: k.withoutClinicalText,
+      newDate: k.id === 'feedback-responses-on-time' ? { agreed: k.newDate?.agreed ?? 0, met: k.newDate?.met ?? 0 } : null, newDateLine: k.newDateText ?? null })),
     markedOpen: open.filter((r) => r.clinical).length,
     oldestMarkedDays: oldestMarked(open, now),
   };
@@ -155,6 +161,7 @@ function out(r, svc, now, short = false) {
     ratingName: r.rating ? FACES[r.rating - 1][1] : null, note: r.note, typedBy: recordTypedBy(r), acknowledgedAt: r.acknowledgedAt, repliedAt: r.repliedAt,
     closedAt: r.closedAt, outcome: r.outcome, sharedAt: r.sharedAt, loggedByRole: r.loggedByRole,
     actionsOpen: r.actions.filter((a) => !a.closedAt).length, actionsTotal: r.actions.length,
+    agreedReplyDate: agreedReplyOf(r)?.date ?? null, agreedReplyDueAt: agreedReplyOf(r)?.dueAt ?? null, updatesGiven: updatesGivenOf(r), lastUpdateOn: lastUpdateOf(r),
   };
 }
 const ev = (type, subject, role, at, data = null) => ({ type, subject, actorRole: role, at, data });
@@ -275,6 +282,88 @@ function verifyAction(records, input, role, now) {
   return { r, a, dueAt: a.dueAt };
 }
 
+// ospeli/ospeli#221 items 4 and 5: a new reply date agreed with the person who complained, and an
+// update given to them. Each is a date and nothing else: what was said is not kept. The owner role or
+// a lead records it; it is people only (the witness flag: a person who was there knows it). A person
+// may take back their own latest entry within UNDO_MINUTES (a correction event; history is kept).
+const ENTRY_WORD = { 'reply-date': 'new reply date', update: 'update given' };
+function verifyContact(records, input, role, now, offsetMinutes, entry) {
+  const r = records.get(input.recordId);
+  if (!r) throw notFound();
+  const id = r.id.toUpperCase();
+  if (!isTimed(r)) throw new CommandError('conflict', `${id} is a ${KINDS[r.kind].name.toLowerCase()}: no one is waiting for a reply. This is for a complaint or a concern.`);
+  if (role && !(LEADS.includes(role) || role === r.ownerRole)) {
+    throw new CommandError('forbidden', `${roleName(role)} cannot record this on ${id}. It is for the owner role (${roleName(r.ownerRole)}) or ${roleNames(LEADS)}.`, { roles: [...new Set([...LEADS, r.ownerRole])] });
+  }
+  if (input.undo === true) {
+    if (input.date != null) throw new CommandError('invalid-input', 'An undo takes no date: leave out date.');
+    const u = undoableEntry(r, entry, role, now);
+    if (!u.entry) throw new CommandError('conflict', `Nothing to undo on ${id}: only the latest ${ENTRY_WORD[entry]}, within ${UNDO_MINUTES} minutes of entering it.`);
+    if (role && !u.own) throw new CommandError('forbidden', `Undo is for a person's own entry tapped by mistake: the latest ${ENTRY_WORD[entry]} on ${id} was entered by ${roleName(u.entry.role)}.`);
+    return { r, undo: u.entry };
+  }
+  if (r.stage === 'closed') throw new CommandError('conflict', `${id} is closed. Nothing more can be recorded on it.`, { stage: r.stage });
+  if (input.date != null && !isDate(input.date)) throw new CommandError('invalid-input', 'date is a day such as 2026-12-14, in site local time.');
+  const today = localDate(now, offsetMinutes);
+  if (entry === 'reply-date') {
+    if (input.date == null) throw new CommandError('invalid-input', 'Add date: the new reply date agreed with the person who complained, such as 2026-12-14.');
+    if (r.repliedAt) throw new CommandError('conflict', `A full reply is already recorded on ${id}: a new reply date is for a reply still to come.`, { stage: r.stage });
+    const first = localDate(r.replyDueAt, offsetMinutes);
+    if (input.date <= first) throw new CommandError('invalid-input', `The new reply date must be after the first reply due date (${first}). The first date is kept, and the measure stays against it.`, { firstDue: first });
+    if (input.date < today) throw new CommandError('invalid-input', `${input.date} is in the past. Use the date agreed with the person who complained: today or later.`);
+    if (Date.parse(input.date) - Date.parse(today) > NEW_DATE_MAX_DAYS * DAY) throw new CommandError('invalid-input', `${input.date} is more than ${NEW_DATE_MAX_DAYS} days ahead. Check the date.`);
+    if (agreedReplyOf(r)?.date === input.date) throw new CommandError('conflict', `${input.date} is already the new reply date agreed on ${id}.`);
+    return { r, date: input.date, dueAt: dayEnd(input.date, offsetMinutes) };
+  }
+  const date = input.date ?? today;
+  if (date > today) throw new CommandError('invalid-input', `${date} is in the future. Use the day the update was given.`);
+  const got = localDate(r.receivedAt, offsetMinutes);
+  if (date < got) throw new CommandError('invalid-input', `${date} is before ${id} was received (${got}).`);
+  if (r.updates.some((x) => !x.undone && x.date === date)) throw new CommandError('conflict', `An update on ${date} is already recorded on ${id}.`);
+  return { r, date };
+}
+// What a person may do now about the person who complained, so the screen shows only buttons that will work.
+function contactSteps(r, role, now) {
+  const may = isOpen(r) && (LEADS.includes(role) || role === r.ownerRole);
+  const own = (entry) => (LEADS.includes(role) || role === r.ownerRole) && undoableEntry(r, entry, role, now).own;
+  return { agreeDate: may && !r.repliedAt, update: may, undoDate: own('reply-date'), undoUpdate: own('update'), undoMinutes: UNDO_MINUTES };
+}
+function contactCommand({ name, entry, summary, dateText, example, write }) {
+  return {
+    name, summary,
+    // #227: only a person who was there (who agreed the date, or gave the update) knows it.
+    kind: 'write', roles: UPDATE_ROLES, approval: true, witness: true,
+    input: {
+      type: 'object', additionalProperties: false, required: ['recordId'],
+      properties: {
+        recordId: RECORD_ID,
+        date: { type: 'string', pattern: '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$', maxLength: 10, description: dateText },
+        undo: { type: 'boolean', description: `true: take back your own latest ${ENTRY_WORD[entry]}, entered by mistake in the last ${UNDO_MINUTES} minutes. Send no date with it.` },
+      },
+    },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, recordId: RECORD_ID, date: { type: 'string' }, undone: { type: 'string', description: 'The day of the entry taken back.' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
+    target: (input) => ({ id: input.recordId, word: 'record' }),
+    wardOf: recordWardOf,
+    async precheck(core, input, { actor } = {}) {
+      const { records, offsetMinutes } = await load(core);
+      verifyContact(records, input, actor?.role, core.now(), offsetMinutes, entry);
+    },
+    async run(core, input, { actor }) {
+      const offsetMinutes = await siteOffset(core);
+      let res = null;
+      const recs = await core.appendChecked(async (evs) => {
+        const now = core.now();
+        res = verifyContact(deriveRecords(evs, { offsetMinutes }), input, actor.role, now, offsetMinutes, entry);
+        if (res.undo) return [ev(EVENT.entryUndone, res.r.id, actor.role, now, { entry, date: res.undo.date, of: res.undo.at })];
+        return [ev(write, res.r.id, actor.role, now, entry === 'reply-date' ? { date: res.date, dueAt: res.dueAt } : { date: res.date })];
+      });
+      await core.recordAs(actor, res.undo ? 'feedback.entry-undone' : write, input.recordId, res.undo ? { entry, date: res.undo.date } : { date: res.date });
+      return { status: 'done', recordId: input.recordId, ...(res.undo ? { undone: res.undo.date } : { date: res.date }), events: recs.map((x) => x.seq) };
+    },
+    example,
+  };
+}
+
 const recordWardOf = async (core, input) => {
   const r = (await load(core)).records.get(input.recordId);
   return r ? wardOfPlace(core, r.serviceId) : null;
@@ -353,12 +442,13 @@ export const COMMANDS = [
         counts: { type: 'object', description: 'Open complaints and concerns the caller may see, before filters and the limit.', properties: { open: { type: 'integer' }, overdue: { type: 'integer' }, dueSoon: { type: 'integer' }, clinicalReview: { type: 'integer' }, clinicalOldestDays: { type: ['integer', 'null'], description: 'Whole days since the longest-marked open record was marked for clinical review; null when none is.' }, mine: { type: 'integer' } } },
         settings: { type: 'string', description: 'The due-date settings in words: example settings, not a standard.' }, guideOn: { type: 'boolean' },
         suggestions: { type: 'array', description: 'Guide rule reply-due-soon, for the caller\'s role. Empty when the guide is off.', items: { type: 'object' } },
+        updatesDue: { type: 'array', description: `Guide rule update-due, for the caller's role (the owner role, the Patient relations lead, the Quality lead): records marked as passed to clinical review with no update to the person who complained for ${UPDATE_EVERY_DAYS} days (an example setting, not a standard), asking "Is an update due?". It never asks whether the review is finished. Empty when the guide is off.`, items: { type: 'object' } },
         notFor: { type: 'string' },
       },
     },
     async run(core, input, { actor, wards }) {
       const now = core.now();
-      const { records, services: svc } = await load(core);
+      const { records, services: svc, offsetMinutes } = await load(core);
       const mine = [...records.values()].filter((r) => visibleTo(r, svc, wards));
       const open = mine.filter(isOpen);
       const view = input.view || 'open';
@@ -394,7 +484,10 @@ export const COMMANDS = [
           clinicalOldestDays: oldestMarked(open, now),
           mine: open.filter((r) => r.ownerRole === actor.role).length,
         },
-        settings: settingsText(), guideOn: on, suggestions, notFor: NOT_FOR,
+        settings: settingsText(), guideOn: on, suggestions,
+        updatesDue: on ? guideUpdateDue(open, now, { offsetMinutes }).filter((s) => s.forRoles.includes(actor.role))
+          .map((s) => { const name = svc.get(records.get(s.recordId).serviceId)?.name || null; return { ...s, serviceName: name, ownerName: roleName(s.ownerRole), ownerText: ownerText(s.ownerRole, name) }; }) : [],
+        notFor: NOT_FOR,
       };
     },
     example: { input: { view: 'open', format: 'short', limit: 20 } },
@@ -413,6 +506,9 @@ export const COMMANDS = [
         actions: { type: 'array', items: { type: 'object', properties: { id: ACTION_ID, what: { type: 'string' }, whatName: { type: 'string' }, ownerRole: { type: 'string' }, ownerName: { type: 'string' }, dueAt: TIME, note: { type: ['string', 'null'] }, typedBy: TYPED_BY, agreedAt: TIME, closedAt: { type: ['string', 'null'] }, late: { type: 'boolean' } } } },
         next: { type: 'array', items: { type: 'string', enum: Object.keys(STEPS) }, description: 'Steps the caller\'s role can take now (ospeli_experience_record_update).' },
         mayAgreeActions: { type: 'boolean' }, settings: { type: 'string' }, guideOn: { type: 'boolean' },
+        contact: { type: 'object', description: 'What the caller\'s role may record now about the person who complained: agreeDate (ospeli_experience_reply_date_set), update (ospeli_experience_update_given), and undoDate / undoUpdate (their own latest entry, within undoMinutes). People only.',
+          properties: { agreeDate: { type: 'boolean' }, update: { type: 'boolean' }, undoDate: { type: 'boolean' }, undoUpdate: { type: 'boolean' }, undoMinutes: { type: 'integer' } } },
+        updateDue: { type: ['object', 'null'], description: 'Guide rule update-due for this record: "Is an update due?" (a record marked as passed to clinical review with no update in the example interval). null when not, or when the guide is off.' },
         replyTemplate: { type: ['object', 'null'], description: 'Guide rule reply-template: { text, label, basis }. A fixed template, not a model. null when the guide is off or the record is not a complaint or concern.' },
         notFor: { type: 'string' },
       },
@@ -420,15 +516,17 @@ export const COMMANDS = [
     wardOf: recordWardOf,
     async run(core, input, { actor, wards }) {
       const now = core.now();
-      const { records, services: svc } = await load(core);
+      const { records, services: svc, offsetMinutes } = await load(core);
       const r = records.get(input.recordId);
       if (!r || !visibleTo(r, svc, wards)) throw notFound();
       const t = timing(r, now);
       const on = await guideOn(core);
       const svcName = svc.get(r.serviceId)?.name || r.serviceId;
       const detail = (x) => (x.channel ? (x.step === 'received' ? CHANNELS[x.channel] : REPLY_CHANNELS[x.channel]) || x.channel : x.outcome ? OUTCOMES[x.outcome] || x.outcome
-        : x.ownerRole ? roleName(x.ownerRole) : x.actionId ? ACTION_KINDS[r.actions.find((a) => a.id === x.actionId)?.what] || x.actionId : null);
-      const stepName = { received: 'Received', acknowledged: 'Acknowledged', replied: 'Reply sent', closed: 'Closed', 'owner-set': 'Owner set', 'clinical-review': MARKED, 'clinical-review-returned': 'Returned from clinical review', shared: 'Shared with the service', 'action-agreed': 'Action agreed', 'action-closed': 'Action closed' };
+        : x.ownerRole ? roleName(x.ownerRole) : x.actionId ? ACTION_KINDS[r.actions.find((a) => a.id === x.actionId)?.what] || x.actionId
+        : x.entry ? `${x.entry === 'reply-date' ? 'New reply date' : 'Update given'} ${x.date}` : x.step === 'update-given' ? `Given on ${x.date}` : x.date ? `Reply by ${x.date}` : null);
+      const stepName = { received: 'Received', acknowledged: 'Acknowledged', replied: 'Reply sent', closed: 'Closed', 'owner-set': 'Owner set', 'clinical-review': MARKED, 'clinical-review-returned': 'Returned from clinical review', shared: 'Shared with the service', 'action-agreed': 'Action agreed', 'action-closed': 'Action closed',
+        'reply-date-agreed': 'New reply date agreed with the person who complained', 'update-given': 'Update given to the person who complained', 'entry-undone': 'Undone: entered by mistake' };
       return {
         asOf: now, synthetic: await isSynthetic(core), record: out(r, svc, now),
         timeline: r.timeline.map((x) => ({ step: x.step, stepName: stepName[x.step] || x.step, at: x.at, role: x.role, roleName: roleName(x.role), detail: detail(x) })),
@@ -437,6 +535,8 @@ export const COMMANDS = [
         actions: r.actions.map((a) => ({ id: a.id, what: a.what, whatName: ACTION_KINDS[a.what] || a.what, ownerRole: a.ownerRole, ownerName: roleName(a.ownerRole), dueAt: a.dueAt, note: a.note, typedBy: a.note == null ? null : a.agreedByRole, agreedAt: a.agreedAt, closedAt: a.closedAt, late: a.closedAt ? a.closedAt > a.dueAt : now > a.dueAt })),
         next: nextSteps(r, actor.role),
         mayAgreeActions: isTimed(r) && (LEADS.includes(actor.role) || actor.role === r.ownerRole),
+        contact: contactSteps(r, actor.role, now),
+        updateDue: on ? guideUpdateDue([r], now, { offsetMinutes }).map((s) => ({ ...s, ownerName: roleName(s.ownerRole) }))[0] || null : null,
         settings: settingsText(), guideOn: on,
         replyTemplate: on && isTimed(r) ? { text: replyTemplate(r, { serviceName: svcName }), label: 'Template, filled from the record\'s picks. Not sent and not stored: copy it and edit it outside Ospeli.', basis: GUIDE_RULES[1].basis } : null,
         notFor: NOT_FOR,
@@ -523,6 +623,18 @@ export const COMMANDS = [
       needs: 'A complaint or concern. fb-00001 is an example id: ospeli_experience_queue_list with { "view": "open" } lists open records with their ids, and ospeli_experience_complaint_log logs one.',
     },
   },
+  contactCommand({
+    name: 'ospeli_experience_reply_date_set', entry: 'reply-date', write: EVENT.replyDateAgreed,
+    summary: `Record a new reply date agreed with the person who complained: a date and nothing else. The first reply due date is kept: the record is still late against it, and the reply measures stay against it; beside "Responses on time" the screen says how many had a new date agreed and how many of those were met. For an open complaint or concern with no reply recorded yet; the date is after the first reply due date, today or later, and at most ${NEW_DATE_MAX_DAYS} days ahead. The owner role or the Patient relations lead or the Quality lead. undo: true takes back your own latest new date, within ${UNDO_MINUTES} minutes. People only: a person who was there records this; an agent's call is refused and nothing is queued.`,
+    dateText: 'The new reply date agreed with the person who complained, site local, for example 2026-12-14.',
+    example: { input: { recordId: 'fb-00001', date: '2026-12-20' }, needs: 'An open complaint or concern with no reply recorded, and a date after its first reply due date. fb-00001 is an example id: ospeli_experience_queue_list with { "view": "open" } lists open records with their ids and reply due dates, and ospeli_experience_complaint_log logs one.' },
+  }),
+  contactCommand({
+    name: 'ospeli_experience_update_given', entry: 'update', write: EVENT.updateGiven,
+    summary: `Record that an update was given to the person who complained: one tap, a date, nothing else (what was said is not kept). Leave out date for today; a date up to today for an update given earlier (the log keeps both the day it was given and when it was entered). For an open complaint or concern. With the guide on, a record marked as passed to clinical review with no update for ${UPDATE_EVERY_DAYS} days (an example setting) is asked about: "Is an update due?". The owner role or the Patient relations lead or the Quality lead. undo: true takes back your own latest update entry, within ${UNDO_MINUTES} minutes. People only: a person who was there records this; an agent's call is refused and nothing is queued.`,
+    dateText: 'The day the update was given, site local, for example 2026-12-14. Leave out for today. Not in the future, not before the record was received.',
+    example: { input: { recordId: 'fb-00001' }, needs: 'An open complaint or concern. fb-00001 is an example id: ospeli_experience_queue_list with { "view": "open" } lists open records with their ids, and ospeli_experience_complaint_log logs one.' },
+  }),
   {
     name: 'ospeli_experience_themes_get',
     summary: 'The themes board: counts of complaints, concerns, compliments and feedback cards by theme and by service for a month (or the last 30 days), with compliments beside complaints so the picture is balanced, how many complaints and concerns were marked for clinical review (a count, no detail), the five-face card ratings, and the four KPIs with their definitions and sources. Counts only: no "higher than usual" flag in this version. Also the pick lists (services, channels, themes) a form needs. No typed text is returned. Read-only.',
@@ -547,7 +659,9 @@ export const COMMANDS = [
         byService: { type: 'array', items: { type: 'object' } }, ratings: { type: 'array', items: { type: 'integer' }, description: 'Card counts for faces 1 to 5.' },
         kpis: { type: 'array', items: { type: 'object', required: ['id', 'name', 'unit', 'definition', 'source'], properties: { id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, dayNote: { type: 'string', description: 'On a day-count KPI: due dates count working days, the figure counts every day.' }, definition: { type: 'string' }, source: { type: 'string' }, value: { type: ['number', 'null'] }, numerator: { type: ['integer', 'null'] }, denominator: { type: 'integer' },
           withoutClinical: { type: 'object', description: 'Response time and responses on time only: the same measure without the complaints that were with clinical review at their deciding moment, and how many (marked). Every complaint counts in value; never quote one of these without the other.', properties: { marked: { type: 'integer' }, value: { type: ['number', 'null'] }, numerator: { type: ['integer', 'null'] }, denominator: { type: 'integer' } } },
-          withoutClinicalText: { type: ['string', 'null'] } } } },
+          withoutClinicalText: { type: ['string', 'null'] },
+          newDate: { type: 'object', description: 'Responses on time only, and only when one was agreed (ospeli/ospeli#221 item 4): of the complaints counted, how many had a new reply date agreed with the person who complained (agreed), and how many of those were replied to by it (met). The headline stays against the first date.', properties: { agreed: { type: 'integer' }, met: { type: 'integer' } } },
+          newDateText: { type: ['string', 'null'], description: 'The line beside the measure: "n had a new date agreed; m of those were met". null when none was.' } } } },
         replyMeasures: {
           type: 'object', required: ['rule', 'measures', 'markedOpen', 'oldestMarkedDays'],
           description: `The two reply measures as one object (ospeli/ospeli#221): the figure for every complaint, the figure without the ones marked for clinical review, how many were marked, and the oldest mark on a record still open. ${REPLY_RULE}`,
@@ -558,7 +672,9 @@ export const COMMANDS = [
               all: { type: 'object', description: 'Every complaint, marked or not: the headline.', properties: { value: { type: ['number', 'null'] }, numerator: { type: ['integer', 'null'] }, denominator: { type: 'integer' } } },
               withoutMarked: { type: 'object', description: 'The same measure without the complaints that were with clinical review at their deciding moment.', properties: { value: { type: ['number', 'null'] }, numerator: { type: ['integer', 'null'] }, denominator: { type: 'integer' } } },
               marked: { type: 'integer', description: 'How many complaints in this measure were with clinical review at their deciding moment.' },
-              secondLine: { type: ['string', 'null'], description: 'The line shown beside the headline; null when none was marked.' } } } },
+              secondLine: { type: ['string', 'null'], description: 'The line shown beside the headline; null when none was marked.' },
+              newDate: { type: ['object', 'null'], description: 'Responses on time only: how many had a new reply date agreed with the person who complained, and how many of those were met. The headline stays against the first date. null on response time.', properties: { agreed: { type: 'integer' }, met: { type: 'integer' } } },
+              newDateLine: { type: ['string', 'null'], description: '"n had a new date agreed; m of those were met"; null when none was.' } } } },
             markedOpen: { type: 'integer', description: 'Open complaints and concerns marked as passed to clinical review now.' },
             oldestMarkedDays: { type: ['integer', 'null'], description: 'Whole days since the longest-marked open record was marked; null when none is.' },
           },
@@ -579,7 +695,7 @@ export const COMMANDS = [
       const board = themesBoard(all, { ...period, offsetMinutes });
       const keep = new Set(all.map((r) => r.id));
       const mine = events.filter((e) => e.type.startsWith(EVENT_PREFIX) && keep.has(e.subject));
-      const kpis = KPI_LIST.map((k) => { const v = KPI_FUNCTIONS[k.id](mine, { since: period.since, until: period.until, now, offsetMinutes }); return { ...k, ...v, leftOutText: leftOutText(v.leftOut), withoutClinicalText: withoutClinicalText({ ...k, ...v }) }; });
+      const kpis = KPI_LIST.map((k) => { const v = KPI_FUNCTIONS[k.id](mine, { since: period.since, until: period.until, now, offsetMinutes }); return { ...k, ...v, leftOutText: leftOutText(v.leftOut), withoutClinicalText: withoutClinicalText({ ...k, ...v }), newDateText: newDateText(v) }; });
       const named = (row) => ({ ...row, serviceName: svc.get(row.serviceId)?.name || row.serviceId });
       const on = await guideOn(core);
       const result = {
@@ -622,8 +738,10 @@ export const COMMANDS = [
 
 // Put in place what an example needs, the way a person would on screen: one complaint, logged at the desk.
 export async function prepareExample(core, command, { run }) {
-  if (['ospeli_experience_record_update', 'ospeli_experience_action_set'].includes(command.name)) {
+  if (['ospeli_experience_record_update', 'ospeli_experience_action_set', 'ospeli_experience_reply_date_set', 'ospeli_experience_update_given'].includes(command.name)) {
     const made = await run('ospeli_experience_complaint_log', { kind: 'complaint', channel: 'letter', serviceId: 'dept-outpatients', theme: 'communication' }, 'patient-liaison');
+    // A new reply date is after the first reply due date (about two weeks): thirty days on.
+    if (command.name === 'ospeli_experience_reply_date_set') return { recordId: made.recordId, date: new Date(Date.parse(made.replyDueAt) + 16 * DAY).toISOString().slice(0, 10) };
     return { recordId: made.recordId };
   }
   return {};
