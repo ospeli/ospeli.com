@@ -16,12 +16,12 @@
 import {
   CommandError, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS, OUTSIDE_WARDS, OMITTED, OMITTED_NOTE, omittedOut, isSynthetic, idsHint,
 } from '../../core/kit.js';
-import { CATEGORIES, FINANCE_ROLES, LINE_ID_PATTERN, COST_CENTRE_TYPES, YEAR_MIN, YEAR_MAX, deriveBudgets, periodOf, calendarMonth, daysIn, categoryById } from '../../core/budgets.js';
+import { CATEGORIES, FINANCE_ROLES, LINE_ID_PATTERN, ENTRY_ID_PATTERN, COST_CENTRE_TYPES, YEAR_MIN, YEAR_MAX, deriveBudgets, periodOf, calendarMonth, daysIn, categoryById, nextEntryId } from '../../core/budgets.js';
 import { currentWords } from '../../core/model.js';
 import {
   GUIDE_SUBJECT, READ_TYPES, FLAG_ID_PATTERN, GUIDE_RULES, RULE_IDS, ruleById, FLAG_SOURCES, FLAG_SOURCE_IDS, CLEAR_OUTCOMES, PACE_FROM_DAY, PACE_PCT, YTD_OVER_PCT,
   KPIS, guideOn, deriveFlags, openFlagOn, nextFlagId, monthFigures, monthWords, yearFigures, yearWords, lineOrder, totalsOf, ruleCheck, suggestions, unitWord,
-  linesOverPlan, committedNotSpent, leftAfterCommitments, flagsChecked, wholeUnits,
+  linesOverPlan, committedNotSpent, leftAfterCommitments, flagsChecked, wholeUnits, riskOf, UNDO_MINUTES,
 } from './logic.js';
 
 export const id = 'finance';
@@ -67,6 +67,13 @@ function atOf(st, year, month) {
   const days = daysIn(year, month, st.b.settings.yearStartMonth);
   return { year, month, isNow, days, day: isNow ? st.day : days };
 }
+// The orders (commitments) on a line not yet paid or released, newest first: the invoice for one of
+// them is recorded as spend, and the order is then released so the purchase is counted once.
+function openOrdersOf(st, line) {
+  return [...st.b.entries.values()].filter((en) => en.lineId === line.id && en.kind === 'commitment' && !en.reversedBy && en.amount > en.released)
+    .sort((a, b) => b.seq - a.seq || (a.id < b.id ? 1 : -1)).slice(0, 10)
+    .map((en) => ({ entryId: en.id, month: en.month, amount: en.amount, open: en.amount - en.released, at: en.at, byRole: en.byRole }));
+}
 const flagOut = (st, f) => f && ({ flagId: f.id, lineId: f.lineId, reason: f.reason, reasonWords: ruleById(f.reason)?.name || f.reason, source: f.source,
   sourceWords: FLAG_SOURCES.find((s) => s.id === f.source)?.word || f.source, month: f.month, seen: f.seen, at: f.at, byRole: f.byRole, cleared: f.cleared });
 
@@ -74,7 +81,7 @@ function rowOf(st, line, at, short) {
   const cur = st.b.settings.currency;
   const m = monthFigures(line, at.month); const y = yearFigures(line, at.month);
   const base = { lineId: line.id, costCentreId: line.costCentreId, costCentreName: placeName(st, line.costCentreId), category: line.category, categoryName: catName(line.category),
-    pay: categoryById(line.category)?.pay === true, month: { ...m, words: monthWords(m, cur) }, ytd: { ...y, words: yearWords(y, cur) }, flag: flagOut(st, openFlagOn(st.flags, line.id)) };
+    pay: categoryById(line.category)?.pay === true, month: { ...m, words: monthWords(m, cur) }, ytd: { ...y, words: yearWords(y, cur) }, flag: flagOut(st, openFlagOn(st.flags, line.id)), closed: line.closed === true, openOrders: openOrdersOf(st, line) };
   if (short) return base;
   return { ...base, budgeted: line.budgeted, yearPlan: line.months.reduce((s, x) => s + x, 0), wardId: wardOfLine(st, line) };
 }
@@ -103,7 +110,9 @@ async function myLines(core, input, wards) {
   const chosen = mine.filter((l) => !input.costCentreId || l.costCentreId === input.costCentreId);
   const rows = chosen.map((l) => rowOf(st, l, at, input.format === 'short')).sort(lineOrder);
   const cut = page(rows, input.limit, 50);
-  const totals = totalsOf(chosen, month, cur);
+  const risk = riskOf(chosen, month);
+  const totals = { ...totalsOf(chosen, month, cur), risk: { atRisk: risk.atRisk, overForYear: risk.overForYear, words: risk.words,
+    overForYearLines: risk.overForYearIds.map((lid) => { const l = st.b.lines.get(lid); return { lineId: lid, categoryName: catName(l.category), costCentreName: placeName(st, l.costCentreId), words: yearWords(yearFigures(l, month), cur) }; }) } };
   const ids = chosen.map((l) => l.id);
   const kv = {
     'lines-over-plan': linesOverPlan(chosen, month), 'committed-not-spent': committedNotSpent(chosen, month), 'left-after-commitments': leftAfterCommitments(chosen, month),
@@ -158,6 +167,31 @@ function decideClear(st, input, role) {
   if (f.cleared) throw conflict(`This flag was already cleared: ${f.cleared.outcome}.`, { outcome: f.cleared.outcome });
   return { events: [ev('finance.flag-cleared', f.id, role, st.now, { outcome: input.outcome })], out: { flagId: f.id }, audit: ['finance.flag-cleared', f.id, { lineId: f.lineId, outcome: input.outcome }] };
 }
+// Undo: the budget holder takes back an entry recorded as their own role, soon after saving it, with
+// the shared object's reversing entry (budget.entry-reversed): the entry stays in the record and every
+// figure returns to what it was. The shared reader (deriveBudgets) must accept the reversal as its own,
+// or nothing is saved. Later, or for anyone else's entry, the finance officer puts it right
+// (ospeli_budgets_correct). People only.
+function decideUndo(st, input, role) {
+  const en = st.b.entries.get(input.entryId);
+  if (!en) throw new CommandError('not-found', 'No budget entry with that id. Undo takes back the spend or order you saved last; ospeli_budgets_entries lists the entries.');
+  if (!['actual', 'commitment'].includes(en.kind)) throw conflict(`Only spend or an order can be undone; this entry is ${en.kind === 'release' ? 'a release' : 'a reversing entry'}.`);
+  if (en.reversedBy) throw conflict('This entry was already taken back. Nothing more was changed.', { reversedBy: en.reversedBy });
+  const line = st.b.lines.get(en.lineId);
+  const verb = en.kind === 'actual' ? 'spend' : 'commit';
+  if (en.byRole !== role || !BUDGET_CATEGORIES[line.category]?.roles[verb].includes(role)) {
+    throw new CommandError('forbidden', 'Undo takes back only spend or an order recorded as your own role. The finance officer puts other entries right (ospeli_budgets_correct).');
+  }
+  if (line.closed) throw conflict('This line is closed: nothing moves on it.', { closed: true });
+  if (Date.parse(st.now) - Date.parse(en.at) > UNDO_MINUTES * 60e3) throw conflict(`Undo is for ${UNDO_MINUTES} minutes after saving. Ask the finance officer to put the entry right (ospeli_budgets_correct).`);
+  if (en.kind === 'commitment' && en.released > 0) throw conflict('Part of this order is already released, so it cannot be undone here. Ask the finance officer to put it right (ospeli_budgets_correct).');
+  const reversalId = nextEntryId(st.events);
+  const e = ev('budget.entry-reversed', reversalId, role, st.now, { reverses: en.id, amount: en.amount, currency: st.b.settings.currency, reason: 'Other', undo: true });
+  const check = deriveBudgets([...st.events, e]);
+  if (check.problems !== st.b.problems || check.entries.get(en.id)?.reversedBy !== reversalId) throw conflict('The shared budget record would not take this reversal. Nothing was saved; ask the finance officer.');
+  return { events: [e], out: { reversalId, entryId: en.id, lineId: en.lineId, amount: en.amount },
+    audit: ['finance.entry-undone', reversalId, { reverses: en.id, lineId: en.lineId, amount: en.amount, kind: en.kind }] };
+}
 function writeCommand({ name, summary, roles, people = false, required, properties, out = {}, target, wardOf, decide, example }) {
   return {
     name, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}),
@@ -175,6 +209,7 @@ function writeCommand({ name, summary, roles, people = false, required, properti
   };
 }
 const LINE_ID = { type: 'string', pattern: LINE_ID_PATTERN, maxLength: 120, description: 'A budget line id from ospeli_finance_my_lines, for example bl-2026-equipment-repairs-dept-estates (year, category, cost centre).' };
+const ENTRY_ID = { type: 'string', pattern: ENTRY_ID_PATTERN, maxLength: 20, description: 'The entry id a save answered with (entryIds or entryId), for example be-00042.' };
 const FLAG_ID = { type: 'string', pattern: FLAG_ID_PATTERN, maxLength: 20, description: 'A flag id from ospeli_finance_my_lines (flags), for example ff-00001.' };
 async function wardOfLineId(core, input) {
   const m = /^bl-\d{4}-(.+)$/.exec(input.lineId || '');
@@ -202,8 +237,9 @@ export const COMMANDS = [
       asOf: TIME, synthetic: SYNTHETIC, currency: { type: 'string' }, unitWord: { type: 'string', description: 'What to call the money on screen: "units" while the site has no currency (XXX).' }, minorPerUnit: { type: 'integer' },
       period: { type: 'object', description: '{ year, month, calendarMonth (YYYY-MM), day (of the month now), days, isNow }' },
       costCentres: { type: 'array', description: 'Every cost centre with a line this year: { id, name, type, lines, over, atRisk } (this month).' },
-      costCentre: { type: ['object', 'null'] }, totals: { type: 'object', description: 'The month added up: plan, spent, committed, left, state, words.' },
-      lines: { type: 'array', items: { type: 'object', required: ['lineId', 'costCentreId', 'category', 'month', 'ytd'], properties: { month: FIGS, ytd: FIGS, flag: { type: ['object', 'null'] } } } },
+      costCentre: { type: ['object', 'null'] }, totals: { type: 'object', description: 'The month added up: plan, spent, committed, left, state, words; and risk: { atRisk (lines commitments would take over this month), overForYear (lines over plan for the year by more than the set per cent), words, overForYearLines }.' },
+      lines: { type: 'array', items: { type: 'object', required: ['lineId', 'costCentreId', 'category', 'month', 'ytd', 'openOrders'], properties: { month: FIGS, ytd: FIGS, flag: { type: ['object', 'null'] },
+        openOrders: { type: 'array', description: 'Orders on the line not yet paid or released, newest first (at most 10): { entryId, month, amount, open, at, byRole }. When the invoice for one is recorded as spend, release it with ospeli_budgets_commitment_release so the purchase is counted once.' } } } },
       total: TOTAL, truncated: TRUNCATED, flags: { type: 'array', description: 'Open flags on these lines, each with its reason, source, the figures seen when raised and the role that raised it.' },
       kpis: { type: 'array', items: { type: 'object', required: ['id', 'name', 'unit', 'value'] } },
       guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', description: 'Each: rule, lineId, text, why (the numbers), basis, source.' } } },
@@ -235,6 +271,16 @@ export const COMMANDS = [
     decide: decideClear,
     example: { input: { flagId: 'ff-00001', outcome: CLEAR_OUTCOMES[0] }, needs: 'An open flag: ospeli_finance_my_lines lists the open flags (flags); raise one first with ospeli_finance_flag_raise.' },
   }),
+  writeCommand({
+    name: 'ospeli_finance_undo', roles: [HOLDER], people: true,
+    summary: `Undo spend or an order the budget holder saved by mistake: a reversing entry takes its amount back out, so every figure is as it was, and the entry stays in the record. Only an entry recorded as the budget holder, within ${UNDO_MINUTES} minutes of saving it (example setting, not a standard), once; an order with a release is not undone here. Later, the finance officer puts it right with ospeli_budgets_correct. People only.`,
+    required: ['entryId'],
+    properties: { entryId: ENTRY_ID },
+    out: { reversalId: { type: 'string' }, entryId: { type: 'string' }, lineId: { type: 'string' }, amount: { type: 'integer' } },
+    target: (input) => ({ id: input.entryId, word: 'entry' }),
+    decide: decideUndo,
+    example: { input: { entryId: 'be-99999' }, needs: 'An entry the budget holder saved in the last few minutes: record spend with ospeli_budgets_actual_record as the budget holder and use the entryIds it answers with.' },
+  }),
   {
     name: 'ospeli_finance_guide_set',
     summary: 'Switch the finance guide on or off for this site. The guide is three fixed rules (commitments would take the month over; spending ahead of the month; over plan for the year so far) that suggest a line to look at, and flags are raised from them; a person decides. With it off nothing is suggested or flagged, and everything else works the same. People only.',
@@ -256,6 +302,12 @@ export const COMMANDS = [
 
 // The flag to clear: a person records a commitment that takes a line over this month, then flags it.
 export async function prepareExample(core, command, { run }) {
+  if (command.name === 'ospeli_finance_undo') {
+    const st = await state(core);
+    const line = [...st.b.lines.values()].find((l) => l.year === st.period.year && !categoryById(l.category).pay);
+    const r = await run('ospeli_budgets_actual_record', { entries: [{ lineId: line.id, month: st.period.month, amount: 4200 }], source: 'entered' }, HOLDER);
+    return { entryId: r.entryIds[0] };
+  }
   if (command.name !== 'ospeli_finance_flag_clear') return {};
   const st = await state(core);
   const line = [...st.b.lines.values()].find((l) => l.year === st.period.year && !categoryById(l.category).pay && !openFlagOn(st.flags, l.id) && monthFigures(l, st.period.month).state === 'on');

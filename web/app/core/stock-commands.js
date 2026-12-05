@@ -159,9 +159,9 @@ export function stockCommands(packs = []) {
   const WRITE_OUT = (props = {}) => ({ type: 'object', required: ['status'], properties: { status: WRITE_STATUS, events: EVENT_SEQS, proposal: PROPOSAL_OUT, ...props } });
   // One write: verify (for a person, a proposal, a dry run and an acceptance), then one checked
   // append and one audit entry holding ids and picks only.
-  function write({ name, summary, verbs, people = false, props, required, out = {}, target, ward = 'placeId', check, verify, make, snapshot, example }) {
+  function write({ name, summary, verbs, people = false, witness, props, required, out = {}, target, ward = 'placeId', check, verify, make, snapshot, example }) {
     return {
-      name, summary, kind: 'write', approval: true, ...(people ? { agents: false } : {}), roles: union(...verbs),
+      name, summary, kind: 'write', approval: true, ...(people ? { agents: false } : {}), ...(witness ? { witness } : {}), roles: union(...verbs),
       input: { type: 'object', additionalProperties: false, required, properties: props },
       output: WRITE_OUT(out), ...(target ? { target } : {}), ...(check ? { check } : {}), ...(snapshot ? { snapshot } : {}), wardOf: ward === 'request' || ward === 'stockOut' ? wardOfRecord(ward) : wardOf(ward),
       async precheck(core, input, { actor } = {}) { await verify(await ctx(core, input, actor?.role)); },
@@ -180,9 +180,9 @@ export function stockCommands(packs = []) {
     };
   }
   // A movement at one place: receive, use, write off, hold, release.
-  function movement({ name, summary, verb, type, word, people, extra = {}, required = [], take = null, date = false, linesWhat, data = () => ({}), example }) {
+  function movement({ name, summary, verb, type, word, people, witness, extra = {}, required = [], take = null, date = false, linesWhat, data = () => ({}), example }) {
     return write({
-      name, summary, verbs: [verb], people, required: ['placeId', 'lines', ...required],
+      name, summary, verbs: [verb], people, witness, required: ['placeId', 'lines', ...required],
       props: { placeId: PLACE(`Where the stock is.`), lines: LINES(1, { date }, linesWhat), ...extra, again: AGAIN },
       out: { placeId: ID, lines: { type: 'integer', description: 'How many lines were saved.' } },
       target: (input) => ({ id: input.placeId, word: 'place' }),
@@ -347,8 +347,8 @@ export function stockCommands(packs = []) {
 
     // ---------------------------------------------------------------- count, request, issue
     write({
-      name: 'ospeli_stock_count',
-      summary: 'Record a count of stock at a place: for each line, how many are there and usable now (stock on hold is not counted). Only the lines counted change. Every counted item that is then under its fill-to level, with no request already open, goes on one new request to the store in the same step, for exactly what is short. An agent\'s call becomes a proposal for a person.',
+      name: 'ospeli_stock_count', witness: true, // #227: counted or handed over by a person who was there
+      summary: 'Record a count of stock at a place: for each line, how many are there and usable now (stock on hold is not counted). Only the lines counted change. Every counted item that is then under its fill-to level, with no request already open, goes on one new request to the store in the same step, for exactly what is short. People only: a person who was there records this; an agent\'s call is refused.',
       verbs: ['count'], required: ['placeId', 'lines'],
       props: {
         placeId: PLACE('The place counted.'), lines: LINES(0, { date: true }, 'What was counted: the number there now, 0 when there is none.'),
@@ -440,8 +440,8 @@ export function stockCommands(packs = []) {
       example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 10 }] }, needs: 'No request already open for that item at that place. ospeli_stock_requests with { "placeId": "ward-a1" } shows what is open.' },
     }),
     write({
-      name: 'ospeli_stock_issue',
-      summary: 'Issue stock against a request: it leaves the supplying place and arrives at the place that asked. Leave lines out to issue everything still owed in full; send lines to issue part, and the rest stays open. Refused above what was asked or above what the supplier has usable. An agent\'s call becomes a proposal for a person.',
+      name: 'ospeli_stock_issue', witness: true, // #227: counted or handed over by a person who was there
+      summary: 'Issue stock against a request: it leaves the supplying place and arrives at the place that asked. Leave lines out to issue everything still owed in full; send lines to issue part, and the rest stays open. Refused above what was asked or above what the supplier has usable. People only: a person who was there records this; an agent\'s call is refused.',
       verbs: ['issue'], required: ['requestId'], ward: 'request',
       props: { requestId: REQUEST_ID,
         lines: LINES(1, {}, 'What is issued now, for a part issue or for batched items. Leave out to issue everything still owed.'),
@@ -503,8 +503,8 @@ export function stockCommands(packs = []) {
 
     // ---------------------------------------------------------------- movements at one place
     movement({
-      name: 'ospeli_stock_receive', verb: 'receive', type: 'stock.received', word: 'receive', date: true, required: ['source'],
-      summary: 'Record stock arriving at a place from outside the site: a purchase delivered, a donation, or a transfer from another organisation. For a batched item give the batch and its expiry date. It records the receipt only: it approves no purchase and keeps no price or supplier. An agent\'s call becomes a proposal for a person.',
+      name: 'ospeli_stock_receive', witness: true, verb: 'receive', type: 'stock.received', word: 'receive', date: true, required: ['source'],
+      summary: 'Record stock arriving at a place from outside the site: a purchase delivered, a donation, or a transfer from another organisation. For a batched item give the batch and its expiry date. It records the receipt only: it approves no purchase and keeps no price or supplier. People only: a person who was there records this; an agent\'s call is refused.',
       linesWhat: 'What arrived.',
       extra: { source: { type: 'string', enum: RECEIVE_SOURCES, description: `Where it came from: ${RECEIVE_SOURCES.join(', ')}.` },
         // An id's shape only (letters, a dash, digits), so a phone or record number typed here is refused and never reaches the log or the trail.
@@ -513,7 +513,7 @@ export function stockCommands(packs = []) {
       example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 20 }], source: RECEIVE_SOURCES[0] } },
     }),
     movement({
-      name: 'ospeli_stock_use', verb: 'use', type: 'stock.used', word: 'record use of', take: {},
+      name: 'ospeli_stock_use', witness: true, verb: 'use', type: 'stock.used', word: 'record use of', take: {},
       summary: 'Record stock used at a place, in the item\'s own unit (for example vials opened at a session). Use is not waste: waste goes through ospeli_stock_write_off. It records a number of things used, never who received them and never a dose. An agent\'s call becomes a proposal for a person.',
       linesWhat: 'What was used.', extra: { ref: REF }, data: (input) => ({ ref: input.ref ?? null }),
       example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 1 }] }, needs: NEED_ITEM },
@@ -539,8 +539,8 @@ export function stockCommands(packs = []) {
       example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 1 }] }, needs: 'Stock on hold at the place. ospeli_stock_levels shows onHold for each item, and ospeli_stock_hold puts stock on hold.' },
     }),
     write({
-      name: 'ospeli_stock_transfer',
-      summary: 'Move stock from one place on the site to another in one step (between wards, between stores, out to a session and back): it leaves the first place and arrives at the second together, so it can never be half done. Refused above what is usable. An agent\'s call becomes a proposal for a person.',
+      name: 'ospeli_stock_transfer', witness: true, // #227: counted or handed over by a person who was there
+      summary: 'Move stock from one place on the site to another in one step (between wards, between stores, out to a session and back): it leaves the first place and arrives at the second together, so it can never be half done. Refused above what is usable. People only: a person who was there records this; an agent\'s call is refused.',
       verbs: ['transfer'], required: ['fromPlaceId', 'toPlaceId', 'lines'], ward: ['fromPlaceId', 'toPlaceId'],
       props: { fromPlaceId: PLACE('Where the stock leaves.'), toPlaceId: PLACE('Where it arrives.'), lines: LINES(1, {}, 'What is moved.'), ref: REF, again: AGAIN },
       out: { transferId: { type: 'string', pattern: TRANSFER_ID_PATTERN }, lines: { type: 'integer' } },
