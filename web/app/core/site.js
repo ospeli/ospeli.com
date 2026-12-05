@@ -26,7 +26,7 @@ export class MirrorAdapter {
   _own(store, records) {
     if (store !== 'meta' || records.some((r) => SITE_META.includes(r.id) || r.id === SYNC_STATE)) throw new Error(READ_ONLY);
   }
-  async put(store, record) { this._own(store, [record]); return this.inner.put(store, record); }
+  async put(store, record, opts) { this._own(store, [record]); return this.inner.put(store, record, opts); }
   async putMany(store, records) { this._own(store, records); return this.inner.putMany(store, records); }
   async add() { throw new Error(READ_ONLY); }
   async addMany() { throw new Error(READ_ONLY); }

@@ -130,6 +130,8 @@ export function skipNext(walk) {
   const i = nextPlanIndex(walk);
   if (i == null) throw new Error('Every step on the list has been timed or marked.');
   walk.skipped.push(i);
+  // When it was tapped, counted in ended steps: undo takes it back once nothing tapped after it is left (#158 point 2).
+  walk.skipTaps = [...(walk.skipTaps || []), { i, steps: walk.steps.length }];
   walk.last = 'skip';
   return i;
 }
@@ -621,6 +623,10 @@ export function undoLast(walk) {
   if (walk.last === 'resume' && pauses.length && pauses[pauses.length - 1].endAt) { delete pauses[pauses.length - 1].endAt; walk.last = null; return 'resume'; }
   if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
   if (walk.last === 'skip' && walk.skipped?.length) { walk.skipped.pop(); walk.last = null; return 'skip'; }
+  // The newest "did not happen" still standing, when every tap made after it has been taken back
+  // (nothing runs and no step has ended since): it is the last tap now (#158 point 2).
+  const skipTap = !walk.current && walk.skipped?.length && (walk.skipTaps || []).filter((t) => walk.skipped.includes(t.i)).pop();
+  if (skipTap && skipTap.i === walk.skipped[walk.skipped.length - 1] && skipTap.steps === walk.steps.length) { walk.skipped.pop(); walk.last = null; return 'skip'; }
   // A note made during a wait is a tap like any other (#219).
   if (walk.last === 'note' && walk.waitNotes?.length) { walk.waitNotes.pop(); if (!walk.waitNotes.length) delete walk.waitNotes; walk.last = null; return 'note'; }
   walk.last = null;
@@ -1140,7 +1146,7 @@ export function suggestWalks(list, ranges, { sameHour = false } = {}) {
   if (ranges.count < ranges.aim || sameHour) {
     out.push({ id: 'walks-more', kind: 'ask', title: ranges.count < ranges.aim ? `${ranges.count} of ${ranges.aim} walks so far` : 'Every walk started at about the same hour',
       text: 'Walk it again on another day or at another hour. The same steps can take a different time when the service is busier or quieter.',
-      why: sameHour ? 'The walks on this map all started within the same hour of the day.' : 'Calculated from the number of walks on this map.', basis: RANGE_BASIS.when });
+      why: sameHour ? 'The walks on this map all started within an hour of each other\'s time of day.' : 'Calculated from the number of walks on this map.', basis: RANGE_BASIS.when });
   }
   const gaps = ranges.steps.filter((s) => s.happened < s.of || s.again || s.wait.n < s.happened);
   const left = ranges.walks.filter((w) => !w.usable || !w.complete);

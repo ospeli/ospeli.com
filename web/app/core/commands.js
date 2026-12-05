@@ -1220,7 +1220,16 @@ const mapSummary = (m) => {
 };
 // The walks of a map and their ranges (issue #124 item 1). sameHour: every walk began within the same hour of the day.
 const rangesOf = (map) => walkRanges(map.today, walkRecords(map));
-const sameHourOf = (records) => records.length > 1 && new Set(records.map((r) => new Date(r.startedAt).getHours())).size === 1;
+// The times of day are minutes since local midnight, on a 24-hour circle (23:40 and 00:20 are 40
+// minutes apart): every walk began within 60 minutes of the others when the largest gap between
+// neighbouring start times leaves 60 minutes or less for all of them (#158 point 3).
+const sameHourOf = (records) => {
+  if (records.length < 2) return false;
+  const mins = records.map((r) => { const d = new Date(r.startedAt); return d.getHours() * 60 + d.getMinutes(); }).sort((a, b) => a - b);
+  let gap = mins[0] + 1440 - mins[mins.length - 1];
+  for (let i = 1; i < mins.length; i++) gap = Math.max(gap, mins[i] - mins[i - 1]);
+  return 1440 - gap <= 60;
+};
 // A map made from one walk gets the walk's own guide: it asks, and offers no change to try.
 const visibleSuggestions = (map, list, version = 'today') => (map.walk
   // Two or more walks: the guide reads the range on the walks' own version; a what-if keeps the one-walk questions.
@@ -1267,7 +1276,7 @@ COMMAND_LIST.push(
       range: { type: 'object', description: `Present when the map was made from a walk: every walk of this step list, and the lowest and highest value across them (ospeli_walks_start with mapId adds a walk). Local definitions, not a standard: a range is lowest to highest, never an average; no percentage is given for more than one walk; totals use the walks walked to their end on a clock that did not move back; the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list. ${WALKS_AIM} walks is the aim before reading a range (example setting). Two or three walks are examples, not a measurement of the service.`,
         required: ['count', 'aim', 'walks', 'totals', 'steps', 'longest'], properties: {
           count: { type: 'integer' }, usable: { type: 'integer', description: 'Walks whose clock did not move back.' }, complete: { type: 'integer', description: 'Usable walks that were walked to the end of the list.' }, aim: { type: 'integer' },
-          sameHour: { type: 'boolean', description: 'true when every walk began within the same hour of the day on this device\'s clock.' },
+          sameHour: { type: 'boolean', description: 'true when every walk began within 60 minutes of the others\' time of day on this device\'s clock (23:40 and 00:20 are 40 minutes apart).' },
           walks: { type: 'array', items: { type: 'object', required: ['n', 'id', 'startedAt', 'elapsedSec', 'waitSec', 'workSec'], properties: {
             n: { type: 'integer' }, id: { type: 'string' }, startedAt: TIME, finishedAt: TIME, usable: { type: 'boolean' }, complete: { type: 'boolean' }, clockMoved: { type: 'boolean' }, stoppedEarly: { type: 'boolean', description: 'List steps were left when the walk was finished and were not said to be missing: left out of the totals.' },
             guidanceSeen: { type: 'boolean' }, elapsedSec: { type: 'integer' }, waitSec: { type: 'integer' }, workSec: { type: 'integer' }, notSeenSec: { type: 'integer' }, plannedWaitSec: { type: 'integer' },
@@ -1682,14 +1691,20 @@ function walkWrite({ name, summary, props = {}, required = [], audit, mutate, ex
         try { extra = mutate(w, input, now) || {}; } catch (err) { if (err instanceof CommandError) throw err; throw new CommandError('conflict', err.message, { state: walkState(w) }); }
         // A finish whose second write failed left a map of this walk behind (#129). Deleting the walk
         // takes that map with it, so "its taps are not kept" is true (#141). Read and written with
-        // getMeta and setMeta: a nested updateMeta would wait for this turn for ever.
+        // swapMeta: a nested updateMeta would wait for this turn for ever, and a map written by
+        // another tab meanwhile is read again, not overwritten (#158).
         if (extra.dropMapsOfWalk) {
-          const maps = mapStore(await core.getMeta(MAPS_KEY, null));
-          const kept = maps.maps.filter((m) => m.walk?.id !== extra.dropMapsOfWalk);
-          // A repeat walk's failed finish left a record on its map, not a map: that record goes too.
-          let records = 0;
-          for (const m of kept) if (m.walks?.some((r) => r.id === extra.dropMapsOfWalk)) { m.walks = m.walks.filter((r) => r.id !== extra.dropMapsOfWalk); records += 1; }
-          if (kept.length !== maps.maps.length || records) { extra.audit = { ...(extra.audit || {}), ...(kept.length !== maps.maps.length ? { mapsRemoved: maps.maps.length - kept.length } : {}), ...(records ? { recordsRemoved: records } : {}) }; maps.maps = kept; await core.setMeta(MAPS_KEY, maps); }
+          const audit0 = extra.audit;
+          await core.swapMeta(MAPS_KEY, (raw) => {
+            const maps = mapStore(raw);
+            const kept = maps.maps.filter((m) => m.walk?.id !== extra.dropMapsOfWalk);
+            // A repeat walk's failed finish left a record on its map, not a map: that record goes too.
+            let records = 0;
+            for (const m of kept) if (m.walks?.some((r) => r.id === extra.dropMapsOfWalk)) { m.walks = m.walks.filter((r) => r.id !== extra.dropMapsOfWalk); records += 1; }
+            extra.audit = audit0;
+            if (kept.length !== maps.maps.length || records) { extra.audit = { ...(audit0 || {}), ...(kept.length !== maps.maps.length ? { mapsRemoved: maps.maps.length - kept.length } : {}), ...(records ? { recordsRemoved: records } : {}) }; maps.maps = kept; }
+            return raw == null ? raw : maps;
+          });
         }
         store.walks[i] = w;
         view = walkView(w, now);
@@ -1964,7 +1979,8 @@ COMMAND_LIST.push(
       // One storage step (#107): the walk is checked, the map is made and the walk is closed inside
       // one turn of the write queue, so a second finish, a delete or a tap that arrives at the same
       // moment either runs before all of it or after all of it. The map is read and written with
-      // getMeta and setMeta here; a nested updateMeta would wait for this turn for ever.
+      // swapMeta here: a nested updateMeta would wait for this turn for ever, and a map written by
+      // another tab between the read and the write is read again, not overwritten (#158).
       let view = null; let mapId = null; let confirmed = null;
       await core.updateMeta(WALKS_KEY, async (raw) => {
         const store = walkStore(raw);
@@ -1977,42 +1993,40 @@ COMMAND_LIST.push(
         // and a step after the visit (a report signed later) is kept apart.
         const finishedAt = visitEndAt(w);
         if (input.namesConfirmed === true) confirmed = confirmNames(w, now);
-        const maps = mapStore(await core.getMeta(MAPS_KEY, null));
-        // A repeat walk is added to the map it repeats: no new map (issue #124 item 1). The first
-        // walk's record is written beside it the first time, so the map holds every walk it shows.
-        // A record of this walk left by a finish that failed part-way is made again in place.
-        const home = w.plan ? maps.maps.find((x) => x.id === w.repeatOf && x.walk) : null;
-        if (home) {
-          const records = walkRecords(home).filter((r) => r.id !== w.id);
-          home.walks = [...records, recordFromWalk(w, { finishedAt, leftover: input.leftover })];
-          home.revision += 1; home.updatedAt = now;
-          await core.setMeta(MAPS_KEY, maps);
-          mapId = home.id;
-          w.status = 'finished'; w.finishedAt = finishedAt; w.mapId = mapId;
-          view = walkView(w, now);
-          return store;
-        }
-        // The map is written before the walk. If the walk's own write then fails (a full device),
-        // the walk stays open and its map is already there: a second finish makes that map again
-        // in place instead of a second map (#129).
-        const left = maps.maps.findIndex((x) => x.walk?.id === w.id);
-        if (left >= 0) mapId = maps.maps[left].id;
-        else { mapId = `map-${String(maps.nextId).padStart(3, '0')}`; maps.nextId += 1; }
-        const m = newMap({ id: mapId, from: 'blank', title: w.title, at: now, role: actor.role });
-        m.from = 'walk';
-        m.today = mapStepsFromWalk(w, mapId); m.proposed = JSON.parse(JSON.stringify(m.today)); m.nextStep = m.today.length + 1;
-        const tot = walkTotals({ ...w, finishedAt });
-        m.walk = { id: w.id, startedAt: visitStartAt(w), finishedAt, ...(clockMoved(w) ? { clockMoved: true } : {}),
-          ...(tot.notSeenSec ? { notSeenSec: tot.notSeenSec } : {}), guidanceSeen: !!w.guidanceSeenAt, ...(w.department ? { department: w.department } : {}), ...(w.namesConfirmedAt ? { namesConfirmedAt: w.namesConfirmedAt } : {}) };
-        // A repeat walk whose map was deleted meanwhile becomes a first walk of a new map.
-        m.walks = [recordFromWalk({ ...w, plan: null }, { finishedAt, mapId })];
-        // A person may have opened the left-behind map and named a step or marked a wait. What a
-        // person changed is kept: the map is made again in place only while nobody has touched it (#141).
-        const touched = left >= 0 && maps.maps[left].revision > 1;
-        if (!touched) {
+        await core.swapMeta(MAPS_KEY, (raw) => {
+          const maps = mapStore(raw);
+          // A repeat walk is added to the map it repeats: no new map (issue #124 item 1). The first
+          // walk's record is written beside it the first time, so the map holds every walk it shows.
+          // A record of this walk left by a finish that failed part-way is made again in place.
+          const home = w.plan ? maps.maps.find((x) => x.id === w.repeatOf && x.walk) : null;
+          if (home) {
+            const records = walkRecords(home).filter((r) => r.id !== w.id);
+            home.walks = [...records, recordFromWalk(w, { finishedAt, leftover: input.leftover })];
+            home.revision += 1; home.updatedAt = now;
+            mapId = home.id;
+            return maps;
+          }
+          // The map is written before the walk. If the walk's own write then fails (a full device),
+          // the walk stays open and its map is already there: a second finish makes that map again
+          // in place instead of a second map (#129).
+          const left = maps.maps.findIndex((x) => x.walk?.id === w.id);
+          if (left >= 0) mapId = maps.maps[left].id;
+          else { mapId = `map-${String(maps.nextId).padStart(3, '0')}`; maps.nextId += 1; }
+          const m = newMap({ id: mapId, from: 'blank', title: w.title, at: now, role: actor.role });
+          m.from = 'walk';
+          m.today = mapStepsFromWalk(w, mapId); m.proposed = JSON.parse(JSON.stringify(m.today)); m.nextStep = m.today.length + 1;
+          const tot = walkTotals({ ...w, finishedAt });
+          m.walk = { id: w.id, startedAt: visitStartAt(w), finishedAt, ...(clockMoved(w) ? { clockMoved: true } : {}),
+            ...(tot.notSeenSec ? { notSeenSec: tot.notSeenSec } : {}), guidanceSeen: !!w.guidanceSeenAt, ...(w.department ? { department: w.department } : {}), ...(w.namesConfirmedAt ? { namesConfirmedAt: w.namesConfirmedAt } : {}) };
+          // A repeat walk whose map was deleted meanwhile becomes a first walk of a new map.
+          m.walks = [recordFromWalk({ ...w, plan: null }, { finishedAt, mapId })];
+          // A person may have opened the left-behind map and named a step or marked a wait. What a
+          // person changed is kept: the map is made again in place only while nobody has touched it (#141).
+          const touched = left >= 0 && maps.maps[left].revision > 1;
+          if (touched) return raw;
           if (left >= 0) maps.maps[left] = m; else maps.maps.push(m);
-          await core.setMeta(MAPS_KEY, maps);
-        }
+          return maps;
+        });
         w.status = 'finished'; w.finishedAt = finishedAt; w.mapId = mapId;
         view = walkView(w, now);
         return store;
