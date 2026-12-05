@@ -343,9 +343,12 @@ export async function render(el, ctx) {
   // data-role lets a test (and a browser agent) see which role this queue was drawn for.
   const queue = h('section', { class: 'section wo-queue', 'aria-labelledby': 'queue-h', 'data-test': 'wo-queue', 'data-role': ctx.role },
     h('h2', { id: 'queue-h' }, 'Work-order queue'),
-    counts,
+    // #256: under the technician's card the counts line follows the sort and filter buttons, so on a
+    // phone the buttons are not half under the dock on the first screen (with the card's spacing in app.css).
+    doNext ? null : counts,
     doNext ? card : rules,
     h('div', { class: 'wo-controls' }, sortRow, filterRow),
+    doNext ? counts : null,
     list,
     doNext ? rules : null);
   const reportSection = canReport ? h('section', { class: 'section' }, form)

@@ -1,14 +1,16 @@
 // Ospeli app service worker: precache the shell so the app opens offline.
 // Strategy: serve from cache at once, refresh the cache from the network in the background.
 // Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
-const VERSION = 'ospeli-app-v260';
+const VERSION = 'ospeli-app-v285';
 const PRECACHE = [
+  'core/decision-line.js',
   './',
   'index.html',
   'app.css',
   'app.js',
   'boot.js',
   'manifest.webmanifest',
+  'core/visit-words.js',
   'core/audit.js',
   'core/locked-file.js',
   'core/core.js',
@@ -101,10 +103,6 @@ const PRECACHE = [
   'modules/critical-care/logic.js',
   'modules/critical-care/view.js',
   'modules/critical-care/style.css',
-  'modules/public-health/commands.js',
-  'modules/public-health/logic.js',
-  'modules/public-health/view.js',
-  'modules/public-health/style.css',
   'fonts/nunito-latin-400-normal.woff2',
   'fonts/nunito-latin-600-normal.woff2',
   'fonts/nunito-latin-700-normal.woff2',
@@ -114,6 +112,14 @@ const PRECACHE = [
   '../favicon.svg',
   '../brand/icons/ospeli_app_180.png',
   '../brand/icons/ospeli_app_192.png',
+  'modules/community/commands.js',
+  'modules/community/logic.js',
+  'modules/community/view.js',
+  'modules/community/style.css',
+  'modules/public-health/commands.js',
+  'modules/public-health/logic.js',
+  'modules/public-health/view.js',
+  'modules/public-health/style.css',
 ];
 
 const APP_PAGE = new URL('./', self.location).pathname;

@@ -194,5 +194,5 @@ export function since(iso, now) {
   return `${Math.floor(hrs / 24)} d ${hrs % 24} h`;
 }
 
-// A short, non-identifying reference for a synthetic encounter id: "enc-004512" -> "Patient 4512".
+// A short reference with no direct identifier (the site's own list links it to a person) for a synthetic encounter id: "enc-004512" -> "Patient 4512".
 export const encounterLabel = (enc) => (enc ? `Patient ${String(enc).replace(/^enc-0*/, '')}` : '');

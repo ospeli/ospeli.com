@@ -97,12 +97,26 @@ export function scheduleTargets(schedule, { assets, places }) {
 const CHECK_ID = /^chk-(\d{5,})$/;
 const OUTAGE_ID = /^out-(\d{5,})$/;
 const WASTE_ID = /^wst-(\d{5,})$/;
+// A check saved by a slip (a fuel level picked at 60 instead of 70) may be undone by a person this
+// long after it was saved (ospeli/ospeli#216 point 2). Example setting, not a standard.
+export const CHECK_UNDO_MINUTES = 5;
+export const CHECK_UNDO_REASONS = ['Tapped by mistake', 'Wrong reading picked', 'Wrong place or generator'];
+
 // facilities.check-recorded, subject = check id: { checkKind, assetId or placeId, result, runMinutes, levelPct, levelBand }.
+// facilities.check-undone, subject = check id: { reason } (#216): that check is taken back. It stays
+// in the log as it was; every read here leaves it out (withUndone: keep it, marked undone). An undo
+// that comes before its check, or names no check, changes nothing.
 // Anything that does not fit the fixed lists (an edited import) is left out.
-export function deriveChecks(events) {
+export function deriveChecks(events, { withUndone = false } = {}) {
   const out = [];
   const seen = new Set();
+  const byId = new Map();
   for (const e of events) {
+    if (e.type === 'facilities.check-undone') {
+      const c = byId.get(e.subject);
+      if (c && !c.undone) c.undone = { at: e.at, byRole: e.actorRole, reason: CHECK_UNDO_REASONS.includes(e.data?.reason) ? e.data.reason : null };
+      continue;
+    }
     if (e.type !== 'facilities.check-recorded' || !CHECK_ID.test(e.subject) || seen.has(e.subject)) continue;
     const d = e.data || {};
     const kind = CHECK_KINDS[d.checkKind];
@@ -116,9 +130,10 @@ export function deriveChecks(events) {
     if (kind.needs.includes('levelBand')) { if (!GAS_BANDS[d.levelBand]) continue; c.levelBand = d.levelBand; }
     if (d.load != null) { if (d.checkKind !== 'generator-test' || !LOADS[d.load]) continue; c.load = d.load; }
     seen.add(e.subject);
+    byId.set(e.subject, c);
     out.push(c);
   }
-  return out.sort((a, b) => ms(a.at) - ms(b.at));
+  return (withUndone ? out : out.filter((c) => !c.undone)).sort((a, b) => ms(a.at) - ms(b.at));
 }
 
 export const nextId = (prefix, events, type) => {
@@ -147,9 +162,20 @@ export const CAUSES = {
   weather: 'Weather',
   'planned-shutdown': 'Planned shutdown',
 };
+// When a power outage ends, one pick (ospeli/ospeli#152 facilities 1): did the standby supply carry the
+// load? A mains failure the standby supply carried and a true loss of supply are different events.
+// Optional: an outage ended without it is "not said". Power only.
+export const STANDBY = {
+  yes: 'Yes, standby carried the load',
+  partly: 'Partly',
+  no: 'No, standby did not carry it',
+  'none-here': 'No standby supply here',
+};
+// The parts the power hours are split into: on standby, partly, no supply (no, or none here), not said.
+export const STANDBY_PART = { yes: 'carried', partly: 'partly', no: 'noSupply', 'none-here': 'noSupply' };
 export const AGO_MINUTES = [0, 15, 30, 60, 120, 240, 480, 720]; // up to 12 hours: an outage found at shift change
 export const agoText = (m) => (m === 0 ? 'Just now' : m < 60 ? `${m} min ago` : m === 60 ? '1 hour ago' : `${m / 60} hours ago`);
-// facilities.outage-started, subject = outage id: { utility, placeId, cause }; facilities.outage-ended: { cause }.
+// facilities.outage-started, subject = outage id: { utility, placeId, cause }; facilities.outage-ended: { cause, standby (power only) }.
 export function deriveOutages(events) {
   const map = new Map();
   for (const e of events) {
@@ -157,7 +183,7 @@ export function deriveOutages(events) {
       const d = e.data || {};
       if (!UTILITIES[d.utility] || !isId(d.placeId) || !CAUSES[d.cause]) continue;
       map.set(e.subject, { id: e.subject, utility: d.utility, placeId: d.placeId, cause: d.cause, startedAt: e.at, startedByRole: e.actorRole, endedAt: null, endedByRole: null,
-        startBackdatedMinutes: AGO_MINUTES.includes(d.backdatedMinutes) ? d.backdatedMinutes : 0, endBackdatedMinutes: 0 });
+        startBackdatedMinutes: AGO_MINUTES.includes(d.backdatedMinutes) ? d.backdatedMinutes : 0, endBackdatedMinutes: 0, standby: null });
     } else if (e.type === 'facilities.outage-ended') {
       const o = map.get(e.subject);
       if (!o || o.endedAt) continue;
@@ -165,6 +191,7 @@ export function deriveOutages(events) {
       o.endedByRole = e.actorRole;
       o.endBackdatedMinutes = AGO_MINUTES.includes(e.data?.backdatedMinutes) ? e.data.backdatedMinutes : 0;
       if (CAUSES[e.data?.cause]) o.cause = e.data.cause;
+      if (o.utility === 'power' && STANDBY[e.data?.standby]) o.standby = e.data.standby;
     }
   }
   return map;
@@ -256,7 +283,8 @@ export function measureStart(checks, since) {
 // still open counts up to `until` and is marked open. Planned shutdowns are summed apart.
 export function outageHours(outages, { since, until }) {
   const s = ms(since); const u = ms(until);
-  const by = Object.fromEntries(Object.entries(UTILITIES).map(([id, name]) => [id, { id, name, hours: 0, plannedHours: 0, outages: 0, open: 0 }]));
+  const by = Object.fromEntries(Object.entries(UTILITIES).map(([id, name]) => [id, { id, name, hours: 0, plannedHours: 0, outages: 0, open: 0,
+    ...(id === 'power' ? { standby: { carried: 0, partly: 0, noSupply: 0, notSaid: 0 } } : {}) }]));
   for (const o of (outages instanceof Map ? [...outages.values()] : outages)) {
     const a = Math.max(ms(o.startedAt), s);
     const b = Math.min(o.endedAt ? ms(o.endedAt) : u, u);
@@ -264,6 +292,8 @@ export function outageHours(outages, { since, until }) {
     const h = Math.max(0, b - a) / HOUR;
     const row = by[o.utility];
     if (o.cause === 'planned-shutdown') row.plannedHours += h; else row.hours += h;
+    // Unplanned power hours split by the standby pick (ospeli/ospeli#152): an open outage is not said yet.
+    if (row.standby && o.cause !== 'planned-shutdown') row.standby[STANDBY_PART[o.standby] || 'notSaid'] += h;
     row.outages += 1;
     if (!o.endedAt || ms(o.endedAt) > u) row.open += 1;
   }

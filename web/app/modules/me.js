@@ -1,6 +1,7 @@
 // Me (navigation v2): what is about the person and this device, not about the patient's journey.
 // Role (job title), appearance, AI helpers with their off switches, data and audit, and what is
-// coming later. The role is set here once; it is no longer asked on first open.
+// coming later. A planned feature (the dark theme too) is said only in the Coming later row
+// (design audit 4 Dec, template rule). The role is set here once; it is no longer asked on first open.
 import { h } from './ui.js';
 import { MODULES, moduleById } from './registry.js';
 import { ROLES, roleById } from '../core/model.js';
@@ -41,11 +42,10 @@ export async function render(el, ctx) {
       home?.load ? h('p', { class: 'me-home' }, h('a', { href: `#/${home.id}`, 'data-test': 'me-role-home' }, `Open ${home.name}`)) : null),
     h('section', { class: 'card', 'aria-labelledby': 'me-look-h', 'data-test': 'me-appearance' },
       h('h2', { id: 'me-look-h' }, 'Appearance'),
-      h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.'),
-      h('p', { class: 'meta' }, 'A dark theme is planned, not built yet.')),
+      h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.')),
     row('#/agents', 'AI helpers', `${aiOn == null ? '' : `Now: ${aiOn ? 'on, suggest only' : 'off'}. `}AI helpers (agents) can read and suggest; a person decides each time. Off until you turn it on. Open it: the off switch is first on the page.`, 'me-agents'),
     row('#/data', 'Data and audit', 'Export, import, reset and the audit trail.', 'me-data'),
-    row('#/journey', `Coming later (${planned})`, 'Pages that are planned and not built yet. They are listed at the end of the Journey page.', 'me-later'),
+    row('#/journey', `Coming later (${planned})`, 'Pages that are planned and not built yet. They are listed at the end of the Journey page. A dark theme is planned too.', 'me-later'),
     h('section', { class: 'card', 'aria-labelledby': 'me-dev-h' },
       h('h2', { id: 'me-dev-h' }, 'On this device'),
       h('p', { id: 'storage-status', 'data-test': 'storage-status' }, ctx.storageText())));

@@ -12,6 +12,8 @@
 // system. Two codes are never matched as one person: a new referral is a new code, and Ospeli
 // cannot and must not know that two codes are the same person.
 // Measure flows, never people: every event records the role that acted, never a named person.
+// No direct identifiers is not anonymous: each site keeps its own list that links a code to a
+// person, and code plus that list is personal data (decision record 2026-11-20, issue #151).
 //
 // What is written where. Arrived, called and finished belong to the appointment (core/slots.js)
 // and are written once, there; a code's timeline reads them by code. A stay in a bed keeps its
@@ -30,6 +32,9 @@ export const ENCOUNTER_ID_PATTERN = '^enc-[0-9]{6,}$';
 export const ANY_CODE_PATTERN = '^(pc-[0-9]{5,}|enc-[0-9]{6,})$';
 export const DATE_PATTERN = '^[0-9]{4}-[0-9]{2}-[0-9]{2}$';
 export const STAGE_ID_PATTERN = '^[a-z][a-z0-9.-]{1,40}$';
+
+// What every screen and summary that opens or lists codes says (decision record 2026-11-20, #151).
+export const SITE_LIST_WORDS = 'Ospeli does not identify patients. Your site holds the list that links a code to a person; code and list together are personal data.';
 
 export const CODE_STATES = { open: { name: 'Open' }, closed: { name: 'Closed' } };
 // How the episode began. A pick, never text.
@@ -139,8 +144,9 @@ export function validDate(date) {
 // The site's own date at a moment.
 export const localDate = (iso, offsetMinutes = 0) => new Date(Date.parse(iso) + offsetMinutes * MIN).toISOString().slice(0, 10);
 
-// A short, non-identifying label: "pc-00012" -> "Patient P12". The P keeps it apart from a stay
-// on the bed board ("Patient 4512"), so a clinic and a ward never seem to mean the same person.
+// A short label with no direct identifier (the site's own list links it to a person): "pc-00012" ->
+// "Patient P12". The P keeps it apart from a stay on the bed board ("Patient 4512"), so a clinic
+// and a ward never seem to mean the same person.
 export const codeLabel = (code) => {
   const m = /^pc-0*(\d+)$/.exec(String(code || ''));
   if (m) return `Patient P${m[1]}`;
@@ -164,10 +170,15 @@ export const nextStages = (kind, code) => (kind ? [...kind.stages.values()].filt
 // change to a closed code) is ignored, so a bad import cannot bend a list.
 //   code { code, kind, service, placeId, source, state, openedAt, openedByRole, stage, stageAt,
 //          stages: [{ stage, at, placeId, appointmentId, byRole }], dueBy, dueSetAt,
-//          links: [{ otherCode, relation, at }], closedAt, closeReason }
+//          links: [{ otherCode, relation, at }], closedAt, closeReason, clash }
+// clash: a second, different opening of the same code was found (two unconnected devices each made
+// it, for what may be two people). The first opening is kept; a person checks both against the
+// site's own list. The very same event read twice is not a clash.
+const openingKey = (e) => JSON.stringify([e.at, e.actorRole, e.data?.kind, e.data?.service, e.data?.source, e.data?.placeId ?? null]);
 export function deriveCodes(events, { packs = [], catalogue = null } = {}) {
   const { kinds, closeReasons } = catalogue || codeCatalogue(packs, null);
   const codes = new Map();
+  const firstOpening = new Map(); // code -> its opening, so the same event read twice is not a clash
   // Every value kept from an event is a pick or an id, as the commands write them. An imported
   // file can carry anything in these fields (words, an urgency), so what is not a pick is dropped
   // here and no list, measure or agent is handed it back.
@@ -177,12 +188,18 @@ export function deriveCodes(events, { packs = [], catalogue = null } = {}) {
     const d = e.data || {};
     switch (e.type) {
       case 'code.opened': {
-        if (codes.has(e.subject) || !new RegExp(CODE_ID_PATTERN).test(e.subject || '')) break;
+        const was = codes.get(e.subject);
+        if (was) {
+          if (firstOpening.get(e.subject) !== openingKey(e)) was.clash = true;
+          break;
+        }
+        if (!new RegExp(CODE_ID_PATTERN).test(e.subject || '')) break;
         if (typeof d.kind !== 'string' || !KIND_ID.test(d.kind)) break;
         codes.set(e.subject, {
           code: e.subject, kind: d.kind, service: serviceOf(kinds.get(d.kind), d.service), placeId: plainId(d.placeId), source: CODE_SOURCES[d.source] ? d.source : null, state: 'open',
-          openedAt: e.at, openedByRole: e.actorRole, stage: null, stageAt: null, stages: [], dueBy: null, dueSetAt: null, links: [], closedAt: null, closeReason: null,
+          openedAt: e.at, openedByRole: e.actorRole, stage: null, stageAt: null, stages: [], dueBy: null, dueSetAt: null, links: [], closedAt: null, closeReason: null, clash: false,
         });
+        firstOpening.set(e.subject, openingKey(e));
         break;
       }
       case 'code.stage': {

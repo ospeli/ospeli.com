@@ -111,6 +111,7 @@ const ROLE_DEPARTMENT = {
   radiographer: 'imaging', 'lab-reception': 'laboratory', 'lab-scientist': 'laboratory', 'diagnostics-manager': 'laboratory', 'unit-clerk': 'wards',
   'clinic-receptionist': 'outpatients', 'clinic-nurse': 'outpatients', 'booking-clerk': 'outpatients', 'outpatient-manager': 'outpatients',
   'ae-nic': 'emergency', 'pharmacy-technician': 'pharmacy', pharmacist: 'pharmacy', 'pharmacy-manager': 'pharmacy', 'ward-nurse': 'wards', 'bed-manager': 'wards',
+  'midwife-in-charge': 'wards', 'neonatal-nic': 'wards',
 };
 export const departmentForRole = (roleId) => ROLE_DEPARTMENT[roleId] || 'whole-hospital';
 
@@ -124,7 +125,7 @@ export const ROLE_GROUPS = {
   emergency: ['ae-nic'],
   pharmacy: ['pharmacy-technician', 'pharmacist', 'pharmacy-manager'],
   laboratory: ['lab-reception', 'lab-scientist', 'diagnostics-manager'],
-  wards: ['ward-nurse', 'bed-manager', 'unit-clerk'],
+  wards: ['ward-nurse', 'bed-manager', 'unit-clerk', 'midwife-in-charge', 'neonatal-nic'],
   'whole-hospital': ['ops-manager', 'coo', 'quality-lead', 'patient-liaison', 'receptionist'],
 };
 export const SUPPORT_GROUP = 'Support services';
@@ -151,7 +152,7 @@ export const JOURNEY = [
   { id: 'arrive', name: 'Arrive and book', modules: ['clinics', 'public-health', 'feedback'] }, // public health: immunisation sessions at the clinic and outreach points (ospeli/ospeli#270)
   { id: 'test', name: 'Test and treat', modules: ['diagnostics', 'pharmacy'] },
   { id: 'stay', name: 'Stay', modules: ['beds', 'maternity', 'critical-care'] },
-  { id: 'leave', name: 'Leave and move', modules: ['transfers'], forward: true },
+  { id: 'leave', name: 'Leave and move', modules: ['transfers', 'community'], forward: true },
 ];
 export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering'];
 export const SEE_AND_IMPROVE = ['process'];

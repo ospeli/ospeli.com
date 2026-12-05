@@ -55,6 +55,9 @@ export async function render(el, ctx) {
   // The shell moves the page's children into <main>, so the module's class goes on its own wrapper too.
   el.append(h('div', { class: 'mod-support sup', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el));
   await view.load();
+  // On a phone the screens are one row that scrolls sideways (as in Stores, #113): bring this screen's tab into the row.
+  const cur = tabs?.querySelector('[aria-current="page"]');
+  if (cur) requestAnimationFrame(() => { if (tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, cur.offsetLeft - tabs.offsetLeft - 8); });
 
   const off = redrawOnChange(ctx, () => view.load());
   const tick = setInterval(() => view.load(), 60e3); // keep the waits fresh
@@ -205,7 +208,9 @@ function jobsScreen(ctx) {
     }
 
     // Other waiting jobs: a small "take this one instead" that asks once; none while you have a job.
-    const row = (t, action) => h('li', { class: 'sup-row', 'data-task': t.id }, h('div', { class: 'sup-row-text' }, jobFacts(t, now, info)), action);
+    // #255: on a phone "Take this one instead" sits beside the job's first line, not under its facts,
+    // so the first row's button is not half under the dock on the first screen (style.css).
+    const row = (t, action) => h('li', { class: `sup-row${action?.classList?.contains('sup-instead') ? ' has-instead' : ''}`, 'data-task': t.id }, h('div', { class: 'sup-row-text' }, jobFacts(t, now, info)), action);
     const insteadOf = (t) => {
       if (current || !mayDo(t)) return null;
       if (ui.confirm === t.id) {
@@ -301,7 +306,7 @@ function boardScreen(ctx, { names }) {
           h('p', {}, h('b', {}, s.text)), h('p', { class: 'meta' }, s.why),
           mayAct(s) ? h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': s.action.command, 'data-test': 'follow', onclick: () => follow(s) }, s.action.inputs.length === 1 ? 'Do this clean next' : `Do these ${s.action.inputs.length} cleans next`) : null,
           h('details', { class: 'sup-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis)))))
-          : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+          : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
         elsewhere ? h('p', { class: 'meta', 'data-test': 'more-suggestions' }, `${elsewhere} more about linen and meals: `, h('a', { class: 'sup-link', href: '#/support/linen' }, 'see Linen and meals'), '.') : null,
       ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. Jobs, measures and audits work the same.'),
       mayToggle ? null : h('p', { class: 'meta' }, 'The Support services supervisor, Operations manager or COO can switch the guide on or off.'));
@@ -454,7 +459,7 @@ function askScreen(ctx, { places, names }) {
   const whereLabel = h('label', { for: 'ask-where' }, 'Where');
   const bedField = h('div', { class: 'field' }, h('label', { for: 'ask-bed' }, 'Bed (if it is for one bed)'), bed);
   const toField = h('div', { class: 'field' }, h('label', { for: 'ask-to' }, 'To'), to);
-  const kindBox = h('div', { class: 'sup-choices', role: 'group', 'aria-labelledby': 'ask-h' });
+  const kindBox = h('div', { class: 'sup-choices sup-kinds', role: 'group', 'aria-labelledby': 'ask-h' });
   const detailLabel = h('span', { id: 'ask-detail-l', class: 'label' }, 'Detail');
   const detailBox = h('div', { class: 'sup-choices', role: 'group', 'aria-labelledby': 'ask-detail-l' });
   const detailField = h('div', { class: 'field' }, detailLabel, detailBox);

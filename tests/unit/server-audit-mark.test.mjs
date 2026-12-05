@@ -98,7 +98,11 @@ test('attack: one entry is rewritten and every check code after it worked out ag
   });
   let said;
   ({ site, said } = await start(file));
-  assert.equal(said.length, 0);
+  // Before 4 Dec nothing was said here. The self-check still finds nothing; the record of the
+  // newest entry beside the data file now does (tests/unit/server-trail-head.test.mjs).
+  assert.equal(said.filter((s) => /BROKEN/.test(s)).length, 0, 'the self-check alone does not notice');
+  assert.equal(said.length, 1);
+  assert.match(said[0], /is not the one Ospeli last left\. The trail was changed at or before entry \d+ while Ospeli was off\./);
   assert.match(await site.consoleLine('audit'), /Self-check passed/, 'a re-coded trail passes the self-check, as the published table says');
   assert.match(await site.consoleLine(`audit check ${mark}`), /^NOT THE SAME\. Entry \d+ is not the entry this mark was taken from: the trail was changed/);
 });

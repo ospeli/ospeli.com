@@ -1,7 +1,7 @@
 // Data and audit: export, import and reset this device's data; view and verify the audit trail.
 import { h, fmtTime } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
-import { loadSyntheticHospital, currentHour, HOSPITAL_NAME } from '../core/generator.js';
+import { loadSyntheticHospital, currentHour, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../core/generator.js';
 import { commandByName } from '../core/commands.js';
 import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js';
 import { KPIS } from '../core/kpi.js';
@@ -199,6 +199,19 @@ const MARK_WORDS = {
   same: (r) => `The same. Entries 1 to ${r.seq} are the ones that were there when this mark was taken. ${r.since ? `${nEntries(r.since)} added since.` : 'Nothing added since.'} This says nothing about the event log.`,
 };
 
+// What an import's note says about the file's event log (issue #71, built on #283). Only events
+// covered by the check code the file's own export recorded were checked; the rest may have been
+// changed. Said in the lasting note beside the pill, so it is still there after a reload.
+const nEvents = (n) => `${n} ${n === 1 ? 'event' : 'events'}`;
+export function eventsCheckedWords(r) {
+  if (!r || r.by !== 'import' || !Number.isInteger(r.events) || !Number.isInteger(r.eventsChecked)) return '';
+  const { events: all, eventsChecked: ok } = r;
+  if (!all) return '';
+  if (ok >= all) return `All ${nEvents(all)} in the file matched the check code its export recorded. `;
+  if (!ok) return `None of the ${nEvents(all)} in the file could be checked: the file has no check code from an export (an older export, or its export entry was taken off). They may have been changed. `;
+  return `The first ${ok} of the ${nEvents(all)} in the file matched the check code its export recorded. The ${nEvents(all - ok)} after it ${all - ok === 1 ? 'was' : 'were'} not checked and may have been changed. `;
+}
+
 export async function render(el, ctx) {
   const { core } = ctx;
   const status = h('p', { class: 'meta', 'data-test': 'import-status', role: 'status' });
@@ -237,7 +250,7 @@ export async function render(el, ctx) {
     } else if (res.replaced) {
       chain.className = 'pill';
       chain.textContent = `History replaced on ${new Date(res.replaced.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
-      chainNote.textContent = `The earlier history on this device was replaced ${res.replaced.by === 'storage-cleared' ? 'after the browser cleared this device\'s storage. Nobody chose it' : res.replaced.by === 'import' ? 'by an import' : 'by a reset or a fresh copy'}. ${res.entries ? `Self-check passed on the ${n} here now. ` : ''}${NO_COPY}`;
+      chainNote.textContent = `The earlier history on this device was replaced ${res.replaced.by === 'storage-cleared' ? 'after the browser cleared this device\'s storage. Nobody chose it' : res.replaced.by === 'import' ? 'by an import' : 'by a reset or a fresh copy'}. ${eventsCheckedWords(res.replaced)}${res.entries ? `Self-check passed on the ${n} here now. ` : ''}${NO_COPY}`;
     } else if (!res.entries) {
       chain.className = 'pill';
       chain.textContent = 'No entries yet';
@@ -339,8 +352,7 @@ export async function render(el, ctx) {
   const NUDGE_DAYS = 7;
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
     // Record the export first, so the file carries its own audit entry.
-    const [entities, events] = await Promise.all([core.listEntities(), core.events()]);
-    await core.record(ctx.role, 'data.exported', null, { entities: entities.length, events: events.length });
+    await core.recordExport(ctx.role);
     const data = await core.exportData();
     download(`ospeli-export-${data.exportedAt.slice(0, 10)}.json`, JSON.stringify(data, null, 2));
     ctx.toast('Export downloaded');
@@ -365,8 +377,7 @@ export async function render(el, ctx) {
     sheetBox.hidden = true; sheetBox.replaceChildren();
     try {
       // Record the export first, so the file carries its own audit entry (as a plain export does).
-      const [entities, events] = await Promise.all([core.listEntities(), core.events()]);
-      await core.record(ctx.role, 'data.exported', null, { entities: entities.length, events: events.length, locked: true });
+      await core.recordExport(ctx.role, { locked: true });
       const data = await core.exportData();
       const bytes = await sealChecked(JSON.stringify(data), pass1.value);
       download(`ospeli-export-${data.exportedAt.slice(0, 10)}.ospeli-locked`, bytes, 'application/octet-stream');
@@ -406,16 +417,24 @@ export async function render(el, ctx) {
 
   const gen = await core.getMeta('generator');
   const genLine = gen ? h('p', { class: 'meta', 'data-test': 'generator-meta' }, `Seed ${gen.seed}, data up to ${fmtTime(gen.end)}.`) : null;
-  const reloadBtn = h('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => {
-    const agentsOn = await core.agentAccessInUse();
-    if (!confirm(`Replace all data on this device with a fresh ${HOSPITAL_NAME}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
-    reloadBtn.disabled = true;
-    await core.reset(ctx.role);
-    const res = await loadSyntheticHospital(core, { end: currentHour() });
-    await core.record(ctx.role, 'data.synthetic-loaded', null, { seed: res.meta.seed, end: res.meta.end });
-    ctx.toast(`${HOSPITAL_NAME} loaded`);
-    location.reload();
-  } }, 'Load a fresh copy');
+  // Load an example site in place of everything on this device: the hospital (the default) or the polyclinic.
+  const loader = (example, label, test) => {
+    const name = EXAMPLES[example].name;
+    const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': test, onclick: async () => {
+      const agentsOn = await core.agentAccessInUse();
+      if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
+      btn.disabled = true;
+      await core.reset(ctx.role);
+      const res = await loadSyntheticHospital(core, { end: currentHour(), example });
+      await core.record(ctx.role, 'data.synthetic-loaded', null, { seed: res.meta.seed, end: res.meta.end, ...(res.meta.example ? { example: res.meta.example } : {}) });
+      ctx.toast(`${name} loaded`);
+      location.reload();
+    } }, label);
+    return btn;
+  };
+  const reloadBtn = loader('hospital', 'Load a fresh copy', 'load-hospital');
+  const polyBtn = loader('polyclinic', `Load ${POLYCLINIC_NAME}`, 'load-polyclinic');
+  const polyLoaded = gen?.example === 'polyclinic';
 
   // A device connected to its site's server keeps a copy it cannot change: export, import and
   // reset belong to the server, so they are not offered here.
@@ -455,8 +474,13 @@ export async function render(el, ctx) {
       h('div', { class: 'card' },
         h('h2', {}, HOSPITAL_NAME),
         h('p', {}, 'A fictional hospital with 6 wards, 120 beds and 30 days of generated activity. Every name and number is synthetic.'),
-        genLine,
+        polyLoaded ? null : genLine,
         h('div', { class: 'actions' }, reloadBtn)),
+      h('div', { class: 'card', 'data-test': 'example-polyclinic' },
+        h('h2', {}, POLYCLINIC_NAME),
+        h('p', {}, 'A fictional polyclinic on two sites under one owner: specialties sharing consulting rooms, a front desk and a waiting area at each site, a pharmacy with stock, an ultrasound room and a physiotherapy room, with 30 days of generated activity. Outpatients only: no wards or beds. Every name and number is synthetic.'),
+        polyLoaded ? genLine : null,
+        h('div', { class: 'actions' }, polyBtn)),
       h('div', { class: 'card' },
         h('h2', {}, 'Reset'),
         h('p', {}, 'Clear all data on this device. This cannot be undone.'),
@@ -465,13 +489,13 @@ export async function render(el, ctx) {
     h('section', { class: 'section', 'aria-labelledby': 'audit-h' },
       h('div', { class: 'page-head' },
         h('div', {}, h('h2', { id: 'audit-h' }, 'Audit trail'),
-          h('p', {}, 'Role changes, data actions and agent activity are recorded here by role, never by person, and agent activity is marked as an agent\u2019s. Bed and work-order changes are kept in the event log. Each entry carries a check code from the one before, which catches accidental damage. It does not yet show whether history was rewritten or shortened on purpose, unless you kept a trail mark (below).')),
+          h('p', {}, 'Role changes, data actions and agent activity are recorded here by role, never by person, and agent activity is marked as an agent\u2019s. Bed and work-order changes are kept in the event log, which this self-check does not cover; an import checks it against the check code its export recorded. Each entry carries a check code from the one before, which catches accidental damage. It does not yet show whether history was rewritten or shortened on purpose, unless you kept a trail mark (below), and then only for the entries up to that mark.')),
         h('div', { class: 'audit-check' }, chain, chainNote)),
       h('details', { class: 'audit-what', 'data-test': 'audit-what' },
         h('summary', {}, 'What does this check?'),
         h('p', {}, 'The self-check re-works every check code on this device. There is no secret key and no copy kept anywhere else yet, so this is what it catches:'),
         h('ul', {}, SELF_CHECK_CASES.map((c) => h('li', {}, `${c.change}: `, h('b', {}, c.caught ? 'Caught' : 'Not caught')))),
-        h('p', {}, 'A trail mark that you keep off the device (below) shows a rewritten or shortened history. A checkpoint that Ospeli itself keeps off the device is in development.')),
+        h('p', {}, 'A trail mark that you keep off the device (below) shows whether the entries up to the mark were changed or removed. It says nothing about entries added after it, or about the event log. A checkpoint that Ospeli itself keeps off the device is in development.')),
       h('details', { class: 'audit-what', 'data-test': 'trail-mark-box' },
         h('summary', {}, 'Keep a trail mark'),
         h('p', {}, 'Write the mark down somewhere off this device, on paper or in a message to yourself, with the date. Type it here later and Ospeli says whether the entries up to that number are still the same ones. It works only if you keep the mark: Ospeli stores and sends it nowhere. A reset or an import starts a new trail, so an older mark will then read as not the same.'),

@@ -19,11 +19,13 @@ const human = (role) => ({ type: 'human', role });
 const WITNESS_COMMANDS = [
   'ospeli_beds_admit', 'ospeli_beds_finish_clean', 'ospeli_beds_mark_vacated', 'ospeli_beds_start_clean',
   'ospeli_diagnostics_specimen_collect', 'ospeli_diagnostics_specimen_receive',
+  'ospeli_experience_reply_date_set', 'ospeli_experience_update_given', // #221 items 4 and 5: agreed with, or given to, the person who complained
   'ospeli_facilities_waste_record',
   'ospeli_pharmacy_request_collect',
   'ospeli_slots_step',
   'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
   'ospeli_support_meals_record',
+  'ospeli_transfers_step_undo', // #216: a person who was there knows the step did not happen
   'ospeli_workorders_complete', 'ospeli_workorders_start',
 ];
 const WITNESS_STEPS = {

@@ -51,11 +51,12 @@ export async function render(el, ctx) {
   const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Stores and supplies'), h('h1', {}, TITLES[screen])));
   // Issued is not arrived yet (#113): said plainly on every screen until a ward can confirm arrival.
   const note = h('p', { class: 'sto-example', 'data-test': 'example-note' }, EXAMPLE_NOTE);
-  const wrap = h('div', { class: 'mod-stores sto', 'data-screen': screen, 'data-role': ctx.role }, head, note);
+  // Navigation-v2 page template: the head, then the row of screens, then the screen (the note opens the screen).
+  const wrap = h('div', { class: 'mod-stores sto', 'data-screen': screen, 'data-role': ctx.role }, head);
   el.append(wrap);
   const items = await ctx.run('ospeli_stock_items', { category: 'supplies', limit: 500 });
   if (!items.stores.length) {
-    wrap.append(h('div', { class: 'card notice', 'data-test': 'no-store' },
+    wrap.append(note, h('div', { class: 'card notice', 'data-test': 'no-store' },
       h('p', {}, h('b', {}, 'No store is set up in the hospital on this device, so supplies cannot be counted, issued or received here.')),
       h('p', {}, 'The example hospital on this device was made before stores were added. Load a new example hospital on the ', h('a', { class: 'sto-link', href: '#/data' }, 'Data and audit'), ' page to try this module.')));
     return null;
@@ -64,7 +65,7 @@ export async function render(el, ctx) {
   const tabs = screens.length > 1 ? h('nav', { class: 'sto-tabs', 'aria-label': 'Stores and supplies' },
     screens.map((s) => h('a', { href: `#/stores/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, TITLES[s]))) : null;
   const view = { count: countScreen, requests: requestsScreen, receive: receiveScreen, orders: ordersScreen, outs: outsScreen, manage: manageScreen }[screen](ctx, shared);
-  wrap.append(...[tabs, view.el].filter(Boolean));
+  wrap.append(...[tabs, note, view.el].filter(Boolean));
   await view.load();
   // On a phone the tabs are one row that scrolls sideways (#113): bring this screen's tab into the
   // row once the page is on screen (the shell swaps it in when this returns).
@@ -345,11 +346,21 @@ function requestsScreen(ctx, shared) {
   const act = actions(ctx, load);
   const issue = (q, lines) => act('ospeli_stock_issue', { requestId: q.id, expectedState: q.state, ...(lines ? { lines } : {}) },
     (out) => `${out.state === 'issued' ? 'Issued in full' : 'Part issued'}: ${reqName(q.id)} to ${q.placeName}`,
-    { onDone: (out) => { ui.pick.delete(q.id); ui.done = { id: q.id, place: q.placeName, state: out.state, left: out.left.length }; ui.lockUntil = Date.now() + LOCK_MS; setTimeout(() => draw(), LOCK_MS + 50); } });
+    { onDone: (out) => {
+      ui.pick.delete(q.id); ui.lockUntil = Date.now() + LOCK_MS; ui.undone = null;
+      ui.done = { id: q.id, place: q.placeName, state: out.state, left: out.left.length, until: Date.now() + UNDO_MS };
+      setTimeout(() => draw(), LOCK_MS + 50); setTimeout(() => draw(), UNDO_MS + 50);
+    } });
   // After an issue the next request's button moves up into the same place: it cannot be tapped for a
-  // moment, so a second tap to "check it worked" never issues the next request.
+  // moment, so a second tap to "check it worked" never issues the next request (nor undoes this one).
   const LOCK_MS = 2500;
   const locked = () => Date.now() < (ui.lockUntil || 0);
+  // #248: one tap issues every line, so the result line offers Undo for as long as the command allows
+  // it. The undo is a command of its own (people only); the issue stays in the log.
+  const mayUndo = can(ctx.role, 'ospeli_stock_issue_undo');
+  const UNDO_MS = (shared.items.settings?.issueUndoMinutes ?? 5) * 60e3;
+  const undo = (d) => act('ospeli_stock_issue_undo', { requestId: d.id, reason: 'Tapped by mistake' }, `Undone: ${reqName(d.id)}`,
+    { onDone: () => { ui.done = null; ui.undone = { id: d.id, place: d.place }; } });
 
   // One request: the pick list (item, how many are owed, what the store holds, how many go now) is
   // open on the oldest card, above the button that confirms it. Reduce a line for a part issue.
@@ -404,7 +415,11 @@ function requestsScreen(ctx, shared) {
       offlineNote('an issue'),
       props.el,
       h('p', { class: 'sto-counts', 'data-test': 'req-counts' }, h('b', {}, list.length), ` waiting${oldest ? ` · oldest ${hoursText(oldest.waitHours)}` : ''}${stuck.length ? ` · ${stuck.length} need a delivery first` : ''}`),
-      ui.done ? h('p', { class: 'card sto-result is-ok', role: 'status', 'data-test': 'issue-result' }, `${ui.done.state === 'issued' ? 'Issued in full' : 'Part issued'}: ${reqName(ui.done.id)} to ${ui.done.place}.${ui.done.left ? ` ${plural(ui.done.left, 'item')} still to come.` : ''}`) : null,
+      ui.done ? h('div', { class: 'card sto-result is-ok sto-done', role: 'status', 'data-test': 'issue-result', 'data-request': ui.done.id },
+        h('p', {}, `${ui.done.state === 'issued' ? 'Issued in full' : 'Part issued'}: ${reqName(ui.done.id)} to ${ui.done.place}.${ui.done.left ? ` ${plural(ui.done.left, 'item')} still to come.` : ''}`),
+        mayUndo && Date.now() < ui.done.until ? h('button', { class: 'btn btn-ghost sto-undo', type: 'button', disabled: locked(), 'data-cmd': 'ospeli_stock_issue_undo', 'data-test': 'issue-undo',
+          'aria-label': `Undo the issue of ${reqName(ui.done.id)} to ${ui.done.place}`, onclick: (e) => { e.currentTarget.disabled = true; undo(ui.done); } }, 'Undo') : null)
+        : ui.undone ? h('p', { class: 'card sto-result is-ok', role: 'status', 'data-test': 'issue-result', 'data-request': ui.undone.id }, `Undone: ${reqName(ui.undone.id)} is back in the list, and the stock is back in the store.`) : null,
       mayIssue ? null : h('p', { class: 'meta', 'data-test': 'read-only' }, `${roleName(ctx.role)} can see the requests. They are issued by ${roleNames(commandByName('ospeli_stock_issue').roles)}.`),
       list.length ? [
         ready.length ? h('ul', { class: 'sto-req-list', 'data-test': 'requests' }, ready.map((q, i) => card(q, i === 0))) : h('p', { class: 'meta' }, 'Nothing can be issued now: the store has none of what is owed.'),
@@ -478,11 +493,12 @@ function receiveScreen(ctx, shared) {
         ui.source === 'Purchase' ? h('div', { class: 'field' }, h('label', { for: 'rcv-order' }, 'Which order is it for?'),
           placeSelect('rcv-order', [...open.map((x) => [x.id, `${x.lines.slice(0, 2).map((l) => l.itemName).join(', ')}${x.lines.length > 2 ? ` and ${x.lines.length - 2} more` : ''} (${ordName(x.id)}, ${x.stateName.toLowerCase()})`]), ['none', 'No order on the list']],
             { blank: 'Choose the order', value: ui.orderId, onchange: pickOrder })) : null,
-        shared.stores.length > 1 ? h('div', { class: 'field' }, h('label', { for: 'rcv-place' }, 'Into which store?'), placeSelect('rcv-place', shared.stores.map((s) => [s.id, s.name]), { blank: 'Choose the store', value: ui.placeId, onchange: (v) => { ui.placeId = v; label(); } }))
-          : h('p', { class: 'meta' }, `Into: ${shared.stores[0].name}`),
+        shared.stores.length > 1 ? h('div', { class: 'field' }, h('label', { for: 'rcv-place' }, 'Into which store?'), placeSelect('rcv-place', shared.stores.map((s) => [s.id, s.name]), { blank: 'Choose the store', value: ui.placeId, onchange: (v) => { ui.placeId = v; label(); } })) : null,
         rows.length ? h('ul', { class: 'sto-lines' }, rows) : null,
         o ? null : h('div', { class: 'field' }, h('label', { for: 'rcv-add' }, rows.length ? 'Anything else that arrived?' : 'What arrived?'), addSel),
         save,
+        // One store: said under the button, so the button stays clear of the floating dock on a phone's first screen.
+        shared.stores.length > 1 ? null : h('p', { class: 'meta', 'data-test': 'receive-into' }, `Into: ${shared.stores[0].name}`),
         ui.msg ? h('p', { class: 'sto-status', role: 'status', 'data-test': 'receive-result' }, ui.msg) : null,
         h('p', { class: 'meta' }, 'Count what arrived, not what the paperwork says. This records the receipt only: it approves nothing and keeps no price or supplier.')),
       open.length ? h('section', { class: 'section', 'aria-labelledby': 'rcv-exp-h' }, h('h2', { id: 'rcv-exp-h' }, `Open orders (${open.length})`),
@@ -676,7 +692,7 @@ function manageScreen(ctx, shared) {
         g.suggestions.length ? h('ul', { class: 'sto-sugg' }, g.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-test': 'suggestion' },
           h('p', {}, h('b', {}, s.text)), h('p', { class: 'meta' }, s.why), button(s),
           keepOpen(ui.open, `why:${s.id}`, 'Why this rule', h('p', {}, s.basis), { class: 'sto-def' }))))
-          : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+          : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
       ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. Counts, requests, orders and measures work the same.'),
       mayToggle ? null : h('p', { class: 'meta' }, `${roleNames(commandByName('ospeli_stores_guide_set').roles)} can switch the guide on or off.`));
   }

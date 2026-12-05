@@ -263,7 +263,8 @@ test('the read-only line names only the maternity stay\'s roles, and the occupan
 test('the page says what is coming later and what it is not for', async () => {
   const { context, page } = await openPage(env, { width: 1280, clock: CLOCK, path: '#/maternity' });
   await asRole(page, 'ops-manager');
-  assert.match(await page.locator('[data-test="page-coming-later"] summary').textContent(), /^Coming later \(4\)$/);
+  // 3, not 4: the closures log is built in slice 2 (#264), so it left "Coming later".
+  assert.match(await page.locator('[data-test="page-coming-later"] summary').textContent(), /^Coming later \(3\)$/);
   assert.match(await page.locator('[data-test="not-for"]').textContent(), /does not assess labour/);
   assert.equal(await page.locator('[data-test="measures"] [data-kpi]').count(), 3);
   assert.match(await page.locator('[data-test="measures"]').textContent(), /local definition/);

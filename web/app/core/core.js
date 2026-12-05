@@ -3,7 +3,7 @@
 
 import { MemoryAdapter } from './db.js';
 import { ENTITY_TYPES, validateEntity, validateEvent, roleById } from './model.js';
-import { makeEntry, verifyChain } from './audit.js';
+import { makeEntry, verifyChain, canonical, sha256 } from './audit.js';
 import { isIsoTime } from './schema.js';
 import { upgradeExport } from './migrate.js';
 import { personalDetailIn, personNameIn, thingNameReadsAsPerson } from './processmap.js';
@@ -77,6 +77,12 @@ export function findIdentifierValues(data) {
 export const EXPORT_VERSION = 1;
 const EVENT_KEYS = new Set(['seq', 'type', 'subject', 'actorRole', 'at', 'recordedAt', 'data']);
 const AUDIT_KEYS = new Set(['seq', 'at', 'actorRole', 'actorType', 'agent', 'via', 'device', 'action', 'target', 'detail', 'prev', 'hash']);
+
+// Check code for an event log (#283): the same canonical JSON and SHA-256 as an audit entry.
+const eventsCheck = (events) => sha256(canonical(events));
+// The newest "Data exported" entry in a file's trail that carries an event check code, or null (#283).
+// Its event count is how many of the file's events that check covers (#71).
+const eventsMark = (audit) => (Array.isArray(audit) ? [...audit].reverse().find((e) => e?.action === 'data.exported' && typeof e.detail?.eventsCheck === 'string') : null) || null;
 
 const checkActor = (actorRole) => {
   if (actorRole !== 'system' && !roleById(actorRole)) throw new Error(`unknown actor role ${actorRole}`);
@@ -326,6 +332,21 @@ export class Core {
       return entry;
     });
   }
+  // The "Data exported" entry an export writes into its own audit trail (ospeli/ospeli#283). It
+  // carries a check code for the event log as it is now, so the trail's chain covers the events too:
+  // an event edited in the file no longer matches, and the import is refused. Like the trail's own
+  // self-check, this catches an edit, not a file re-coded on purpose (issue #79).
+  recordExport(actorRole, extra = {}) {
+    return this._serial(async () => {
+      checkActor(actorRole);
+      const events = await this.db.getAll('events');
+      const entry = await this._audit(actorRole, 'data.exported', null, {
+        entities: await this.db.count('entities'), events: events.length, ...extra, eventsCheck: await eventsCheck(events),
+      });
+      this._emit('audit', entry);
+      return entry;
+    });
+  }
   // Audit an action by a human or an agent: { type: 'human'|'agent', role, agent? }.
   recordAs(actor, action, target = null, detail = null) {
     return this._serial(async () => {
@@ -477,6 +498,14 @@ export class Core {
     if (data.exportedAt != null && !(typeof data.exportedAt === 'string' && ISO_TIME.test(data.exportedAt) && !Number.isNaN(Date.parse(data.exportedAt)))) errs.push('exportedAt must be a time stamp');
     const chain = await verifyChain(data.audit);
     if (!chain.ok) errs.push(`audit trail broken at entry ${chain.at}: ${chain.reason}`);
+    // The event log against the check code of the newest export entry that has one (#283). Events
+    // added after it are not covered; an older file, from before the check code, has none to read.
+    const mark = chain.ok && !errs.length ? eventsMark(data.audit) : null;
+    if (mark) {
+      const n = mark.detail.events;
+      if (!Number.isInteger(n) || n < 0 || n > data.events.length) errs.push(`the events do not match the export recorded at audit entry ${mark.seq}: events are missing`);
+      else if (await eventsCheck(data.events.slice(0, n)) !== mark.detail.eventsCheck) errs.push(`the events do not match the export recorded at audit entry ${mark.seq}: an event was changed after export`);
+    }
     return errs.slice(0, 20);
   }
 
@@ -488,16 +517,22 @@ export class Core {
       const { data: file, from } = upgradeExport(data, EXPORT_VERSION); // the same object at this version
       data = file;
       const was = await this._agentAccessInUse();
+      // How many of the file's events its export's check code covered (#71). The file passed the
+      // check above, so these are as exported. The rest (an older export with no check code, the
+      // export entry taken off the end of the trail, events added after the export) were not checked,
+      // and the import row and the lasting "history replaced" note say so.
+      const mark = eventsMark(data.audit);
+      const eventsChecked = mark ? mark.detail.events : 0;
       // All or nothing (ospeli/ospeli#174): the old data stays if any part of this write fails.
       await this._replace({ entities: data.entities, events: data.events, audit: data.audit }, [
         { id: 'synthetic', value: true },
         // The replaced data's seed and end time do not describe the new data (issue #178).
         { id: 'generator', value: null },
-        { id: 'history-replaced', value: { at: this.now(), by: 'import' } },
+        { id: 'history-replaced', value: { at: this.now(), by: 'import', events: data.events.length, eventsChecked } },
       ]);
       await this._clearAgentAccess(actorRole, 'import', was);
       await this._audit(actorRole, 'data.imported', null, {
-        entities: data.entities.length, events: data.events.length, exportedAt: data.exportedAt ?? null,
+        entities: data.entities.length, events: data.events.length, eventsChecked, exportedAt: data.exportedAt ?? null,
         ...(from !== EXPORT_VERSION ? { upgradedFrom: from } : {}),
         checks: { markedSynthetic: true, identifierFields: 0, identifierValues: 0 },
       });
