@@ -16398,6 +16398,271 @@
       }
     },
     {
+      "name": "ospeli_setup_suggest",
+      "summary": "Welcome setup: the questions that set up one phone (kind of place, where you work, your job) and, once all three are answered, the page that job starts on. Rule-based example settings; no AI. Reads only: a person sets up their own phone.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "place": {
+            "type": "string",
+            "enum": [
+              "polyclinic",
+              "hospital"
+            ],
+            "description": "The kind of place. Both are fictional example sites."
+          },
+          "department": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "A department id from `departments` for that place."
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "A job id from `roles` for that department."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "step",
+          "places",
+          "departments",
+          "roles",
+          "dropped",
+          "basis"
+        ],
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "place",
+              "department",
+              "role",
+              "ready"
+            ],
+            "description": "The next question, or ready when all three are answered."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "site": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "place": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "departments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "site": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "department": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "later": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What this kind of place has that is not offered yet, in words."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "site": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "role": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "dropped": {
+            "type": "boolean",
+            "description": "True when an answer given did not fit the one before it and was left out."
+          },
+          "ready": {
+            "type": "object",
+            "required": [
+              "firstPage",
+              "alsoPages",
+              "link"
+            ],
+            "properties": {
+              "firstPage": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "hint": {
+                    "type": "string"
+                  },
+                  "site": {
+                    "type": "string"
+                  }
+                }
+              },
+              "alsoPages": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "hint": {
+                      "type": "string"
+                    },
+                    "site": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "link": {
+                "type": "string",
+                "description": "The app address that opens the Welcome page with these three answers filled in. It holds the answers and nothing else."
+              }
+            }
+          },
+          "basis": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "place": "polyclinic",
+          "department": "outpatients",
+          "role": "clinic-receptionist"
+        }
+      }
+    },
+    {
       "name": "ospeli_tasks_kinds",
       "summary": "The kinds of task this site can ask for (a clean, a move, a delivery), with the team that does each, the roles that may ask for and do it, and the details to pick from. Read-only.",
       "kind": "read",

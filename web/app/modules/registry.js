@@ -7,6 +7,8 @@ export const MODULES = [
   // Shell pages of navigation v2 (docs/design/navigation-v2.md in ospeli/ospeli): reached from the dock, not listed as modules.
   { id: 'journey', name: 'Journey', summary: 'Every page, along the patient\'s journey.', shell: true, load: () => import('./journey.js') },
   { id: 'me', name: 'Me', summary: 'Your role, appearance, AI helpers, and data on this device.', shell: true, load: () => import('./me.js') },
+  // Welcome setup (core/setup.js): three questions set up this phone. Reached from a first open, from Me, or from a link.
+  { id: 'welcome', name: 'Set up this phone', summary: 'Three questions: the kind of place, where you work, your job.', shell: true, load: () => import('./welcome.js') },
   { id: 'beds', name: 'Bed board', week: 1, summary: 'Live bed state by ward, with flow KPIs.', load: () => import('./beds.js') },
   { id: 'engineering', name: 'Engineering', week: 2, summary: 'Report faults and run the work-order queue.', load: () => import('./engineering.js') },
   { id: 'ae', name: 'Emergency department flow', week: 2, summary: 'Arrival to decision timeline and pressure level.', soon: 'Follow each attendance from arrival to triage, seen, decision and bed, with the department pressure level and action cards.' },
