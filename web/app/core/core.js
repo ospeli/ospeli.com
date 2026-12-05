@@ -7,6 +7,7 @@ import { makeEntry, verifyChain, canonical, sha256 } from './audit.js';
 import { isIsoTime } from './schema.js';
 import { upgradeExport } from './migrate.js';
 import { personalDetailIn, personNameIn, thingNameReadsAsPerson } from './processmap.js';
+import { CommandError, checkTypedText } from './kit.js';
 
 export const EXPORT_FORMAT = 'ospeli-export';
 
@@ -79,6 +80,77 @@ export function findIdentifierValues(data) {
   });
   return hits;
 }
+// Why an agent proposes something, and what made the proposal (ospeli/ospeli#81 point 1). A person
+// deciding sees both on the card; without them "people decide" means approving what they cannot
+// assess, and after an incident nobody could say which rule or model version asked.
+// `reason`: short plain text from the agent, checked like any typed text (no personal detail, no
+// name). It is kept with the proposal as `why` (the proposal's own `reason` is the person's reason
+// for declining or the reason it expired) and is never written into the audit trail.
+// `source`: what produced it. Every value is bounded; a key not listed here is refused.
+export const REASON_REQUIRED = false;
+export const PROPOSAL_REASON_MAX = 280;
+export const SOURCE_KINDS = ['rule', 'model', 'script', 'person-forwarded'];
+const SOURCE_TEXT = /^[A-Za-z0-9][A-Za-z0-9._:+-]*$/;
+export const SOURCE_FIELDS = {
+  ruleId: { max: 64, words: 'the rule\'s id, for example free-longest-v2' },
+  model: { max: 80, words: 'the model\'s name, for example bed-ranker' },
+  version: { max: 40, words: 'the version, for example 2026.11.3' },
+  agentName: { max: 60, words: 'the software\'s own name, for example night-helper' },
+};
+export const REASON_EXAMPLE = '"reason": "Bed has been free longest", "source": { "kind": "rule", "ruleId": "free-longest", "version": "3" }';
+const whyError = (message, why) => new CommandError('invalid-input', message, { why });
+// Returns { why, source } to keep with the proposal ({} when nothing was sent and nothing is
+// required), or throws a CommandError whose detail.why says which part was wrong.
+export function checkProposalWhy({ reason, source, notAName } = {}, { required = false } = {}) {
+  const out = {};
+  if (reason == null) {
+    if (required) throw whyError(`An agent's proposal needs a reason: say in a short sentence why a person should accept it, for example ${REASON_EXAMPLE}. The person deciding sees it. Nothing was queued.`, 'no-reason');
+  } else {
+    if (typeof reason !== 'string' || !reason.trim()) throw whyError('reason must be a short sentence saying why, and cannot be empty. Nothing was queued.', 'reason');
+    const text = reason.trim().replace(/\s+/g, ' ');
+    if (text.length > PROPOSAL_REASON_MAX) throw whyError(`reason is ${text.length} characters; the most is ${PROPOSAL_REASON_MAX}. Say why in one short sentence. Nothing was queued.`, 'reason');
+    if (/[\u0000-\u001f\u007f<>]/.test(text)) throw whyError('reason must be plain text: no control characters and no < or >. Nothing was queued.', 'reason');
+    try {
+      checkTypedText({ reason: text, notAName: notAName === true }, ['reason'], { advice: 'Say why the change helps the work (a bed, a queue, a fault); never who. Ospeli holds no personal details. Nothing was queued.' });
+    } catch (err) {
+      if (err.detail?.confirm === 'notAName') throw new CommandError('invalid-input', `reason may hold a person's name ("${err.detail.looksLike}"). Say why without naming anyone. If it is not a name, send it again with "reasonNotAName": true. Nothing was queued.`, { ...err.detail, field: 'reason', why: 'reason' });
+      throw whyError(err.message, 'personal-detail');
+    }
+    out.why = text;
+  }
+  if (source != null) {
+    if (typeof source !== 'object' || Array.isArray(source)) throw whyError(`source must be an object, for example { "kind": "model", "model": "bed-ranker", "version": "1.2" }. Nothing was queued.`, 'source');
+    const unknown = Object.keys(source).filter((k) => k !== 'kind' && !Object.hasOwn(SOURCE_FIELDS, k));
+    if (unknown.length) throw whyError(`source may hold only kind, ${Object.keys(SOURCE_FIELDS).join(', ')}; ${unknown.length > 1 ? 'these are' : 'this is'} not known: ${unknown.map((k) => String(k).slice(0, 30)).join(', ')}. Nothing was queued.`, 'source');
+    if (!SOURCE_KINDS.includes(source.kind)) throw whyError(`source.kind must be one of ${SOURCE_KINDS.join(', ')}. Nothing was queued.`, 'source');
+    const kept = { kind: source.kind };
+    for (const [k, f] of Object.entries(SOURCE_FIELDS)) {
+      if (source[k] == null) continue;
+      const v = source[k];
+      if (typeof v !== 'string' || v.length > f.max || !SOURCE_TEXT.test(v)) throw whyError(`source.${k} must be ${f.words}: up to ${f.max} letters, digits, dots, dashes, colons, pluses or underscores, with no spaces. Nothing was queued.`, 'source');
+      kept[k] = v;
+    }
+    if (kept.kind === 'rule' && !kept.ruleId) throw whyError('A source of kind rule names the rule: add source.ruleId (and source.version if it has one). Nothing was queued.', 'source');
+    if (kept.kind === 'model' && !kept.model) throw whyError('A source of kind model names the model: add source.model and source.version. Nothing was queued.', 'source');
+    out.source = kept;
+  }
+  return out;
+}
+
+// Why the agent asks and what made the proposal (#81), in plain words for the proposals card and
+// the server console. A proposal with no reason (queued before reasons were kept, or sent without
+// one while a reason is optional) says so instead of showing nothing.
+export const NO_REASON = 'No reason given (older proposal, or the agent sent none)';
+const KIND_WORDS = { rule: 'rule', model: 'model', script: 'script', 'person-forwarded': 'a person\'s request, passed on by the agent' };
+export function proposalWhy(p) {
+  const why = typeof p?.why === 'string' && p.why.trim() ? `Why: ${p.why.trim()}` : NO_REASON;
+  const s = p?.source && typeof p.source === 'object' ? p.source : null;
+  if (!s || !KIND_WORDS[s.kind]) return { why, from: null };
+  const name = s.kind === 'rule' ? s.ruleId : s.kind === 'model' ? s.model : s.agentName;
+  const parts = [KIND_WORDS[s.kind], name, s.version ? `version ${s.version}` : null].filter(Boolean);
+  return { why, from: `From: ${parts.join(' ')}` };
+}
+
 export const EXPORT_VERSION = 1;
 const EVENT_KEYS = new Set(['seq', 'type', 'subject', 'actorRole', 'at', 'recordedAt', 'data']);
 const AUDIT_KEYS = new Set(['seq', 'at', 'actorRole', 'actorType', 'agent', 'via', 'device', 'action', 'target', 'detail', 'prev', 'hash']);
@@ -364,16 +436,22 @@ export class Core {
 
   // An agent's proposed change: recorded and queued for a person; nothing else changes.
   // `extra` carries what the person will need to check it later (ward, the state the agent saw).
-  propose(actor, command, input, extra = {}) {
+  // `why` ({ reason, source, notAName }, #81): checked here as well as at the door, so nothing
+  // unchecked is kept. The reason is kept with the proposal; the audit entry records the source and
+  // whether a reason was given, never the reason's words.
+  propose(actor, command, input, extra = {}, why = {}) {
     return this._serial(async () => {
       checkActor(actor.role);
+      const given = checkProposalWhy(why, { required: actor.type === 'agent' && REASON_REQUIRED });
       const list = await this.getMeta('agent-proposals', []) || [];
+      const { why: _w, source: _s, ...rest } = extra;
       const proposal = {
         id: `prop-${String(list.length + 1).padStart(4, '0')}`, command, input, agent: actor.agent, role: actor.role,
-        at: this.now(), status: 'pending', ...extra,
+        // Only what was sent is kept: a proposal without a reason has no why, like an older one (#81).
+        at: this.now(), status: 'pending', ...rest, ...given,
       };
       await this.setMeta('agent-proposals', [...list, proposal]);
-      await this._audit(actor, 'agent.proposed', proposal.id, { command, input });
+      await this._audit(actor, 'agent.proposed', proposal.id, { command, input, reasonGiven: !!given.why, ...(given.source ? { source: given.source } : {}) });
       this._emit('proposals', proposal);
       return proposal;
     });
@@ -398,7 +476,9 @@ export class Core {
       const decided = status === 'pending' ? { ...asked, status } : { ...list[i], ...(command ? { command } : {}), status, decidedAt: this.now(), decidedByRole: actor.role, reason, events, result };
       const next = [...list]; next[i] = decided;
       await this.setMeta('agent-proposals', next);
-      if (status !== 'accepting') await this._audit(actor, `agent.proposal-${status}`, id, { command: decided.command, agent: decided.agent, reason, events });
+      // The entry names the proposal (its id is the target) and what made it, so the trail shows what
+      // the person decided on; the agent's own words (why) stay with the proposal, never here (#81).
+      if (status !== 'accepting') await this._audit(actor, `agent.proposal-${status}`, id, { command: decided.command, agent: decided.agent, reason, events, ...(decided.source ? { source: decided.source } : {}) });
       this._emit('proposals', decided);
       return decided;
     });

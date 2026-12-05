@@ -6,10 +6,12 @@ import { h } from './ui.js';
 import { roleById } from '../core/model.js';
 import { since } from '../core/beds.js';
 import { declineReasonsFor, commandByName } from '../core/commands.js';
+import { proposalWhy } from '../core/core.js';
 import { MODULES } from './registry.js';
 import { SCREENS, decideAt } from './screens.js';
 
 const SHOW_FIRST = 3;
+export { proposalWhy };
 
 // Issue #162: every page made a card, and each card's own watcher on <html> was disconnected only
 // when the connection changed, which on most devices never happens; so every page ever visited
@@ -100,6 +102,8 @@ export function proposalsCard(ctx, { describe: describeOwn, match = () => true, 
           h('div', {},
             h('b', {}, describe(p)),
             h('div', { class: 'meta' }, `Agent ${p.agent} for ${roleById(p.role)?.name || p.role} · ${since(p.at, now)} ago`),
+            h('p', { class: 'proposal-why', 'data-test': 'proposal-why' }, proposalWhy(p).why),
+            proposalWhy(p).from ? h('p', { class: 'meta proposal-from', 'data-test': 'proposal-from' }, proposalWhy(p).from) : null,
             checkWords ? h('p', { class: 'proposal-check', id: checkId, 'data-test': 'proposal-check' }, `Check before you accept: ${checkWords}`) : null),
           p.canDecide ? h('div', { class: 'proposal-actions' },
             off ? h('span', { class: 'proposal-offline', 'data-test': 'proposal-offline' }, 'Not connected') : null,

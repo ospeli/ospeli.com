@@ -21,7 +21,7 @@ import { mkdirSync, chmodSync, statSync, lstatSync, realpathSync, readFileSync, 
 import { readFile, stat, realpath } from 'node:fs/promises';
 import { dirname, resolve, extname, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Core } from '../../web/app/core/core.js';
+import { Core, proposalWhy } from '../../web/app/core/core.js';
 import { canonical } from '../../web/app/core/audit.js';
 import { ROLES, roleById } from '../../web/app/core/model.js';
 import { loadSyntheticHospital, setupUnfinished, currentHour, HOSPITAL_NAME } from '../../web/app/core/generator.js';
@@ -503,9 +503,13 @@ export async function startServer({
     try { body = JSON.parse(await readBody(req) || '{}'); } catch (err) { return refuseInput(err instanceof CommandError ? err.message : 'The body is not valid JSON.'); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return refuseInput('The body must be a JSON object.');
     // Who is calling comes from the key. A body that tries to say otherwise is refused, not ignored.
-    const extra = Object.keys(body).filter((k) => k !== 'input' && k !== 'dryRun');
-    if (extra.length) return refuseInput('The body may hold only "input" and "dryRun". Who is calling comes from the key.');
+    // reason, source and reasonNotAName say why the agent asks and what made the proposal (#81);
+    // the core checks them (checkProposalWhy) like the input.
+    const BODY_KEYS = ['input', 'dryRun', 'reason', 'source', 'reasonNotAName'];
+    const extra = Object.keys(body).filter((k) => !BODY_KEYS.includes(k));
+    if (extra.length) return refuseInput('The body may hold only "input", "dryRun", "reason", "source" and "reasonNotAName". Who is calling comes from the key.');
     if ('dryRun' in body && typeof body.dryRun !== 'boolean') return refuseInput('"dryRun" must be true or false.');
+    if ('reasonNotAName' in body && typeof body.reasonNotAName !== 'boolean') return refuseInput('"reasonNotAName" must be true or false.');
     const input = body.input ?? {};
     const idem = req.headers['idempotency-key'];
     if (idem !== undefined && !IDEMPOTENCY_KEY.test(idem)) return refuseInput('Idempotency-Key must be 8 to 128 letters, digits, dots, dashes, underscores or colons.');
@@ -514,13 +518,16 @@ export async function startServer({
       const lean = result?.proposal?.request ? { ...result, proposal: (({ request, ...p }) => p)(result.proposal) } : result;
       return send(res, 200, { ok: true, command: cmd?.name || name, result: lean, ...extraBody, ...(cmd?.freeText ? { untrustedText: describeCommand(cmd.name).freeText } : {}) }, headers);
     };
-    const run = async (request) => answer(await runCommand(core, name, input, who, { dryRun: body.dryRun === true, request }));
+    const why = { reason: body.reason, source: body.source, reasonNotAName: body.reasonNotAName === true };
+    const run = async (request) => answer(await runCommand(core, name, input, who, { dryRun: body.dryRun === true, request, ...why }));
     if (idem === undefined || body.dryRun === true || !cmd || cmd.kind === 'read') return run();
 
     // A retried write: the same key and body gets the proposal queued the first time. Only a
     // queued proposal is remembered (never a refusal), and only as two hashes on the proposal itself.
     const tag = sha(`${auth.rec.id}|${cmd.name}|${idem}`).slice(0, 32);
-    const bodyHash = sha(canonical(input));
+    // The reason and source are part of the body: the same key with another reason is another request.
+    // A body without them hashes as before (#81).
+    const bodyHash = sha(canonical(body.reason == null && body.source == null ? input : { input, reason: body.reason ?? null, source: body.source ?? null }));
     return oneAtATime(tag, async () => {
       const now = Date.parse(core.now());
       const earlier = (await core.proposals()).find((p) => p.request?.tag === tag && now - Date.parse(p.at) < IDEMPOTENCY_MS);
@@ -1095,7 +1102,7 @@ export async function startServer({
       if (low === 'proposals') {
         const out = await asPerson('ospeli_proposals_list', { status: 'pending', limit: 20 });
         if (!out.total) return 'Nothing is waiting for a person.';
-        return [`${out.total} waiting for a person${out.truncated ? ' (first 20 shown)' : ''}:`, ...out.proposals.map((p) => `  ${propNumber(p.id)}  ${p.agent} (for ${roleById(p.role)?.name}) asks: ${commandByName(p.command)?.summary.split('. ')[0] || p.command}\n     ${JSON.stringify(p.input)} · ${ago(p.at)}${p.agentOnList ? '' : ' · this bot is no longer on the list'}`),
+        return [`${out.total} waiting for a person${out.truncated ? ' (first 20 shown)' : ''}:`, ...out.proposals.map((p) => `  ${propNumber(p.id)}  ${p.agent} (for ${roleById(p.role)?.name}) asks: ${commandByName(p.command)?.summary.split('. ')[0] || p.command}\n     ${JSON.stringify(p.input)} · ${ago(p.at)}${p.agentOnList ? '' : ' · this bot is no longer on the list'}\n     ${[proposalWhy(p).why, proposalWhy(p).from].filter(Boolean).join(' · ')}`),
           'Nothing changes until you say so. Type: accept NUMBER  or  decline NUMBER  or  decline all NAME'].join('\n');
       }
       // Issue #72: one line clears everything one bot has waiting (a confused bot can ask for a lot).
