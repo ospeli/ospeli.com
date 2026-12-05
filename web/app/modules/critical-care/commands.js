@@ -389,3 +389,11 @@ export function seed({ r, startMs, endMs, entities, events }) {
   }
   return out;
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// The same functions as ospeli_critcare_measures, over [since, until). core/kpi-registry.js reads
+// this; no KPI definition above changes.
+const ccKpi = (fn) => (events, { since, until, offsetMinutes = 0 }) => fn(events.filter((e) => READ_TYPES.includes(e.type)), { since, until, offsetMinutes });
+export const KPI_COMPUTE = {
+  'cc-occupancy': ccKpi(occupancy), 'cc-step-down-delay': ccKpi(stepDownDelay), 'cc-out-of-hours': ccKpi(outOfHours), 'cc-turned-away': ccKpi(turnedAway), 'cc-bed-wait': ccKpi(bedWait),
+};

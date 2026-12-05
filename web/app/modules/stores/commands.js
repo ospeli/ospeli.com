@@ -582,3 +582,18 @@ export function seedHistory({ r, startMs, endMs, entities }) {
   }
   return out.filter((e) => e.t >= startMs && e.t <= endMs);
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// The overview's own calculations for a person (the whole site) over [since, until), rounded as the
+// overview shows them. core/kpi-registry.js reads this; no KPI definition above changes.
+const storesKpi = (fn) => (events, { since, until, offsetMinutes = 0 }) => {
+  const evs = events.filter((e) => TYPES.includes(e.type));
+  const v = fn({ stock: deriveSupplies(evs, offsetMinutes), orders: deriveOrders(evs).orders }, { since, until, see: () => true });
+  return { ...v, value: v.value == null ? null : Math.round(v.value * 10) / 10 };
+};
+export const KPI_COMPUTE = {
+  'stores-tracer-stock-out-rate': storesKpi((c, span) => tracerStockOutRate(c.stock, span)),
+  'stores-request-wait': storesKpi((c, span) => requestWaitHours(c.stock, span)),
+  'stores-order-cycle': storesKpi((c, span) => orderCycleTime(c.orders, span)),
+  'stores-fill-rate': storesKpi((c, span) => fillRatePercent(c.stock, span)),
+};

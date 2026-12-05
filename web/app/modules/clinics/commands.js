@@ -572,3 +572,17 @@ export function seed({ r, startMs, endMs, entities }) {
   }
   return out.filter((e) => e.t >= startMs && e.t <= endMs).sort((x, y) => x.t - y.t);
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// The day summary's own measures (kpisOut) over [since, until), from the same derived record as
+// state(core). core/kpi-registry.js reads this; no KPI definition above changes.
+function clinicsKpi(kpiId) {
+  return (events, { since, until, offsetMinutes = 0 }) => {
+    const evs = events.filter((e) => READ_TYPES.includes(e.type));
+    const d = deriveSlots(evs, { catalogue: catalogue(), offsetMinutes });
+    const st = { d, codesD: deriveCodes(evs, { packs: [{ id, CODE_KINDS }] }), index: appointmentsByCode(d) };
+    const { id: _id, name: _n, unit: _u, targetText: _t, ...v } = kpisOut(st, { since, until }, true).find((k) => k.id === kpiId); // eslint-disable-line no-unused-vars
+    return v;
+  };
+}
+export const KPI_COMPUTE = Object.fromEntries(KPIS.map((k) => [k.id, clinicsKpi(k.id)]));

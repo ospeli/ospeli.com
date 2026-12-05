@@ -745,3 +745,22 @@ function seedWaste({ r, startMs, endMs, has, localDayStart, off }) {
     data: { placeId: x.placeId, stream: x.stream, outcome: x.outcome, ...(x.outcome === 'collected' ? { containers: x.containers } : { reason: x.reason }) } }));
   return out;
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// Outage hours and the two waste measures: the overview's own calculations over [since, until)
+// (the overview uses the month so far), with outage hours rounded as the overview shows them.
+// The two generator measures are not counted for a chosen period yet: their window starts at the
+// first check in this device's log (#140, #248), and the on-load one runs over fixed 12-week blocks,
+// so a chosen period needs a decision first. They read "Not counted yet", never 0.
+// core/kpi-registry.js reads this; no KPI definition above changes.
+export const KPI_COMPUTE = {
+  'utility-outage-hours': (events, { since, until }) => {
+    const hours = outageHours(deriveOutages(events), { since, until });
+    const byMin = hours.byUtility.map((r) => ({ minutes: Math.round(r.hours * 60), plannedMinutes: Math.round(r.plannedHours * 60) }));
+    const minutes = byMin.reduce((n, r) => n + r.minutes, 0);
+    const plannedMinutes = byMin.reduce((n, r) => n + r.plannedMinutes, 0);
+    return { value: Math.round(minutes / 6) / 10, minutes, numerator: null, denominator: null, n: hours.n, plannedHours: Math.round(plannedMinutes / 6) / 10, plannedMinutes };
+  },
+  'waste-missed-share': (events, { since, until }) => { const s = wasteMissedShare(deriveWaste(events), { since, until }); return { value: s.value, numerator: s.numerator, denominator: s.denominator, n: s.n }; },
+  'waste-containers': (events, { since, until }) => { const c = wasteContainers(deriveWaste(events), { since, until }); return { value: c.value, numerator: null, denominator: null, n: c.n }; },
+};

@@ -21,6 +21,10 @@
 //                patient code with a stage timeline (core/codes.js); also CODE_CLOSE_REASONS
 //                (extra reasons to pick from). The module writes no code command of its own.
 //   KPIS         optional: [{ id, name, unit, definition, source, ... }] with a calculation each
+//   KPI_COMPUTE  optional: { <kpi id>: fn or { when: 'period'|'point', compute: fn } }, each a pure
+//                function (events, { since, until, now, offsetMinutes, entities, ... }) -> { value, ... }
+//                that counts the KPI for a chosen period (core/kpi-registry.js, ospeli/ospeli#262).
+//                A KPI with none reads "Not counted yet", never 0. KPIS entries stay plain data.
 //   seed         optional: (ctx) => [{ t, type, subject, actorRole, data }] synthetic events for
 //                the example hospital; ctx = { r, startMs, endMs, days, entities, events }
 //

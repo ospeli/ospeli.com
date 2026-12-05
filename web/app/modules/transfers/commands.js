@@ -732,3 +732,22 @@ export function seed({ r, startMs, endMs, entities }) {
   void v3;
   return out.filter((e) => e.t <= endMs && e.t >= startMs).sort((x, y) => x.t - y.t);
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// The board's own calculations for a person (the whole site) over [since, until). Fleet availability
+// reads the vehicles and shifts from the hospital model, as the board does, with the vehicle states
+// worked out at `now`. core/kpi-registry.js reads this; no KPI definition above changes.
+const transfersKpi = (fn) => (events, { since, until }) => fn(deriveTransfers(events), { since, until });
+export const KPI_COMPUTE = {
+  'transfer-wait': transfersKpi(transferWait),
+  'on-time-pickup': transfersKpi(onTimePickup),
+  'handover-time': transfersKpi(handoverTime),
+  'vehicle-time': transfersKpi(vehicleTime),
+  'fleet-availability': (events, { since, until, now, offsetMinutes = 0, entities = [] }) => {
+    const at = now ?? until;
+    const listed = entities.filter((e) => e.type === 'shift' && /^\d\d:\d\d$/.test(e.start || '')).map((s) => ({ id: s.id, name: s.name, start: s.start, end: s.end }));
+    const vehicles = entities.filter((e) => e.type === 'asset' && e.kind === 'vehicle').sort((a, b) => (a.id < b.id ? -1 : 1));
+    const fleet = deriveFleet(events, vehicles, { now: at, shift: shiftAt(at, offsetMinutes, listed.length ? listed : SHIFTS) });
+    return fleetAvailability(fleet, { since, until, offsetMinutes });
+  },
+};

@@ -318,3 +318,24 @@ export function seed({ r, startMs, endMs, entities, events = [] }) {
   }
   return out;
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// The board's own measures over [since, until) for the unit the board opens on with no unit picked
+// (the first maternity unit by id), rounded as the board shows them; unitId says which. A site with
+// no maternity unit gives null (no data). core/kpi-registry.js reads this; no KPI definition above changes.
+function maternityKpi(kpiId) {
+  return (events, { since, until, entities = [] }) => {
+    const unit = entities.filter(isMaternityUnit).sort((a, b) => (a.id < b.id ? -1 : 1))[0] || null;
+    if (!unit) return { value: null, numerator: null, denominator: null, n: 0, unitId: null };
+    const evs = events.filter((e) => READ_TYPES.includes(e.type));
+    const p = { since, until, unitId: unit.id };
+    if (kpiId === 'care-space-occupancy') {
+      const co = careSpaceOccupancy(evs, p);
+      return { value: co.value == null ? null : Math.round(co.value * 1000) / 10, numerator: co.numerator, denominator: co.denominator, uncountedHours: co.uncountedHours, unitId: unit.id };
+    }
+    const d = deriveCodes(evs, { packs: [{ id, CODE_KINDS, CODE_CLOSE_REASONS }] });
+    const v = kpiId === 'assessment-wait' ? assessmentWait(d, p) : readyToLeft(d, p);
+    return { ...v, numerator: null, denominator: null, unitId: unit.id };
+  };
+}
+export const KPI_COMPUTE = Object.fromEntries(KPIS.map((k) => [k.id, maternityKpi(k.id)]));

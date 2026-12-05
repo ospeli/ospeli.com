@@ -966,3 +966,22 @@ export function seed({ r, startMs, endMs, days, entities, events = [] }) {
   // receipt after it (a receipt may come before a late collection is entered: the receipt then wins).
   return out.sort((a, b) => a.t - b.t);
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// The overview's own calculations for a person (the whole site) over [since, until), rounded as the
+// overview shows them. Lab turnaround is not counted as one number: by design it has no headline
+// (urgent and routine by test group lead; a blend is not comparable between weeks), so it reads
+// "Not counted yet", never 0. core/kpi-registry.js reads this; no KPI definition above changes.
+const diagEvents = (events) => events.filter((e) => OWN.includes(e.type) || WO_TYPES.includes(e.type));
+export const KPI_COMPUTE = {
+  'specimen-rejection-rate': (events, { since, until }) => {
+    const v = rejectionRate(deriveRequests(diagEvents(events)), { since, until });
+    return { ...v, value: v.value == null ? null : Math.round(v.value * 10) / 10 };
+  },
+  'equipment-availability': (events, { since, until, entities = [] }) => {
+    const eq = deriveEquipment(diagEvents(events));
+    const avail = entities.filter(isEquipment).map((a) => equipmentAvailability(eq.get(a.id), { since, until }));
+    return { value: avail.length ? Math.round((avail.reduce((n, x) => n + x.numerator, 0) / Math.max(1, avail.reduce((n, x) => n + x.denominator, 0))) * 1000) / 10 : null,
+      numerator: null, denominator: null, n: avail.length };
+  },
+};

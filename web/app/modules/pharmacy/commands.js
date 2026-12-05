@@ -705,3 +705,16 @@ export function seed({ r, startMs, endMs, entities }) {
   }
   return out.filter((e) => e.t >= startMs && e.t < endMs).sort((a, b) => a.t - b.t);
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// The overview's own calculations for a person (the whole site) over [since, until).
+// core/kpi-registry.js reads this; no KPI definition above changes.
+const pharmacyKpi = (fn) => (events, { since, until, offsetMinutes = 0 }) => {
+  const v = fn(deriveRequests(events), { since, until, offsetMinutes });
+  return { ...v, value: v.value, numerator: null, denominator: null };
+};
+export const KPI_COMPUTE = {
+  'discharge-turnaround': pharmacyKpi(dischargeTurnaround),
+  'stage-times': pharmacyKpi(stageTimes),
+  'collection-wait': pharmacyKpi(collectionWait),
+};

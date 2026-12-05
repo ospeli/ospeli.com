@@ -683,3 +683,24 @@ function seedTasks(r, startMs, endMs, entities, localHour) {
   });
   return out.filter((e) => e.t <= endMs);
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// The overview's own calculations for a person (the whole site) over [since, until). Meal records
+// are dated: the days counted are those from the first local midnight at or after `since` to the day
+// holding `until` (for the overview's "last N days" that is the same N dates). core/kpi-registry.js
+// reads this; no KPI definition above changes.
+const SUPPORT_PLACES = ['site', 'building', 'department', 'ward', 'bed'];
+function supportWorld(entities = []) {
+  const map = new Map(entities.filter((e) => SUPPORT_PLACES.includes(e.type)).map((e) => [e.id, e]));
+  const beds = new Map([...map.values()].filter((p) => p.type === 'bed').map((b) => [b.id, b.parentId]));
+  const isArea = (pid) => ['ward', 'department'].includes(map.get(pid)?.type);
+  return { map, beds, isArea };
+}
+export const KPI_COMPUTE = {
+  'support-bed-turnaround': (events, { since, until, entities }) => bedTurnaround(events, { since, until, beds: supportWorld(entities).beds }),
+  'porter-request-to-done': (events, { since, until, entities }) => porterRequestToDone(events, { since, until, tasks: deriveTasks(events, { beds: supportWorld(entities).beds }).all }),
+  'cleanliness-audit-score': (events, { since, until }) => auditScore(events, { since, until, audits: deriveAudits(events) }),
+  'linen-stock-outs': (events, { since, until, offsetMinutes = 0, entities }) => linenStockOuts(events, { since, until, offsetMinutes, stock: deriveLinen(events, offsetMinutes), isArea: supportWorld(entities).isArea }),
+  'meal-waste': (events, { since, until, offsetMinutes = 0, entities }) => mealWaste(events, {
+    fromDate: localDate(Date.parse(since) + DAY - 1, offsetMinutes), toDate: localDate(Date.parse(until) - 1, offsetMinutes), see: supportWorld(entities).isArea, records: deriveMeals(events) }),
+};

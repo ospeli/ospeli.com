@@ -689,3 +689,13 @@ export function seed({ r, startMs, endMs, days, entities }) {
     return { ...e, subject, data };
   });
 }
+
+// ---- KPI counting for a chosen period (ospeli/ospeli#262) ----
+// The same functions the themes board uses, over every record (a person's view, the whole site).
+// core/kpi-registry.js reads this; no KPI definition above changes.
+const feedbackKpi = (fn) => (events, { since, until, now, offsetMinutes = 0 }) => {
+  const keep = new Set(deriveRecords(events, { offsetMinutes }).keys());
+  const mine = events.filter((e) => e.type.startsWith(EVENT_PREFIX) && keep.has(e.subject));
+  return fn(mine, { since, until, now: now ?? until, offsetMinutes });
+};
+export const KPI_COMPUTE = Object.fromEntries(KPI_LIST.map((k) => [k.id, feedbackKpi(KPI_FUNCTIONS[k.id])]));

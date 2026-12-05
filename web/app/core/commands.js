@@ -20,6 +20,7 @@ import { codeCommands } from './code-commands.js';
 import { ROLES, roleById, currentWords } from './model.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from './kpi.js';
+import { buildRegistry, computeAt, describe as describeKpi } from './kpi-registry.js';
 import {
   PRIORITIES, TEAMS, OUTCOMES, WO_STATES, ALL_FAULTS, faultsFor, teamFor, deriveWorkOrders, nextWorkOrderId, openDuplicate, agoText,
   suggestNext, slaText, teamOfRole, SUGGEST_RULE,
@@ -2028,6 +2029,52 @@ COMMAND_LIST.push(
 // item and the shared appointment or slot object (no category or session type in any module: no
 // commands), and then each module's own commands (core/modules.js). A name may be used once.
 COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...MODULE_COMMANDS);
+
+// The KPI registry (ospeli/ospeli#262): the core KPIs and every module pack's, each with the pure
+// function that counts it for a chosen period (core/kpi-registry.js). A pack cannot import this file,
+// so each pack command is handed `kpis` in its run context: kpis.list(), kpis.get(id, { since, until })
+// and kpis.all({ since, until }). They read the log and the hospital model, write nothing and add no
+// audit entry (the pack command that calls them is already audited). The numbers are for the whole
+// hospital: an agent not allowed on every ward of the site is refused, as for ospeli_kpi_get.
+export const KPI_REGISTRY = buildRegistry(KPIS, computeKpi, MODULE_PACKS);
+export function kpiReads(core, { wards = null } = {}) {
+  let ctx = null;
+  const load = async () => {
+    if (wards) {
+      const siteWards = (await core.listEntities('ward')).map((w) => w.id);
+      if (!siteWards.length || !siteWards.every((w) => wards.has(w))) throw new CommandError('forbidden', 'KPIs are counted for the whole hospital, and this agent is not allowed on every ward of the site.');
+    }
+    if (!ctx) {
+      const [events, entities] = await Promise.all([core.events(), core.listEntities()]);
+      ctx = { events, entities, now: core.now(), bedCount: entities.filter((e) => e.type === 'bed').length,
+        utcOffsetMinutes: entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0 };
+    }
+    return ctx;
+  };
+  const windowOf = (c, { since, until } = {}) => {
+    const u = until ?? c.now;
+    if (typeof u !== 'string' || Number.isNaN(Date.parse(u))) throw new CommandError('invalid-input', 'until must be a time, for example 2026-11-09T00:00:00.000Z.');
+    if (typeof since !== 'string' || Number.isNaN(Date.parse(since))) throw new CommandError('invalid-input', 'since must be a time, for example 2026-11-02T00:00:00.000Z: the start of the period.');
+    const cut = Date.parse(u) > Date.parse(c.now) ? c.now : new Date(Date.parse(u)).toISOString();
+    if (Date.parse(since) >= Date.parse(cut)) throw new CommandError('invalid-input', 'since must be before until (and before now).');
+    return { since: new Date(Date.parse(since)).toISOString(), until: cut };
+  };
+  const count = (entry, c, w) => computeAt(entry, c.events, { ...w, now: c.now, bedCount: c.bedCount, utcOffsetMinutes: c.utcOffsetMinutes, offsetMinutes: c.utcOffsetMinutes, entities: c.entities });
+  return {
+    list: () => KPI_REGISTRY.map(describeKpi),
+    async get(id, period) {
+      const entry = KPI_REGISTRY.find((e) => e.id === id);
+      if (!entry) throw new CommandError('not-found', `No KPI with that id. kpis.list() gives every id, for example ${KPI_REGISTRY.slice(0, 3).map((e) => e.id).join(', ')}.`);
+      const c = await load();
+      return count(entry, c, windowOf(c, period));
+    },
+    async all(period) {
+      const c = await load();
+      const w = windowOf(c, period);
+      return KPI_REGISTRY.map((entry) => count(entry, c, w));
+    },
+  };
+}
 {
   const seen = new Set();
   for (const c of COMMAND_LIST) {
@@ -2349,7 +2396,7 @@ async function runChecked(core, name, input, actor, opts = {}) {
     // forgets to repeat it still cannot save a personal detail (security sweep, 17 Nov).
     if (cmd.check) cmd.check(input);
     if (opts.dryRun) return { status: 'dry-run', command: name, would: cmd.kind === 'read' ? 'run as a read' : 'run now and change data' };
-    return cmd.run(core, input ?? {}, { actor: who, wards: null, ...(opts.proposedAt ? { proposedAt: opts.proposedAt } : {}) });
+    return cmd.run(core, input ?? {}, { actor: who, wards: null, kpis: kpiReads(core), ...(opts.proposedAt ? { proposedAt: opts.proposedAt } : {}) });
   }
 
   // Agents: off by default, per hospital and per ward; only agents on the site's list, in the
@@ -2464,7 +2511,7 @@ async function runChecked(core, name, input, actor, opts = {}) {
     // A read that fails (for example not-found) is audited too: every agent call leaves a trace.
     let out;
     try {
-      out = await cmd.run(core, input, { actor: who, wards: allowedWards });
+      out = await cmd.run(core, input, { actor: who, wards: allowedWards, kpis: kpiReads(core, { wards: allowedWards }) });
     } catch (err) {
       await core.recordAs(who, 'agent.read', null, { command: name, input: await auditInput(core, cmd, input, false), outcome: err instanceof CommandError ? err.code : 'error', ...calledAs });
       throw err;
