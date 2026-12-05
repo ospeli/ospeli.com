@@ -318,6 +318,13 @@ function writeCommand({ name, summary, roles, people = false, required, properti
     input: { type: 'object', additionalProperties: false, required, properties },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, events: EVENT_SEQS, proposal: { type: 'object' } } },
     target, wardOf: everyWard,
+    // Where an agent's proposal belongs (#194 item 2): the list's own place (the theatres), not the
+    // first ward the every-ward gate named, as the shared slot and code commands do.
+    async placeOf(core, input) {
+      const d = (await state(core)).view.slots;
+      const s = d.sessions.get(input.sessionId ?? d.appointments.get(input.appointmentId)?.sessionId);
+      return s?.placeId ?? null;
+    },
     async precheck(core, input, { actor } = {}) { decide(await state(core), input, actor?.role); },
     async run(core, input, { actor }) {
       let res = null;
