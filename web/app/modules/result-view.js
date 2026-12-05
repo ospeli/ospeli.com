@@ -4,7 +4,7 @@
 // own records; every typed name goes on screen as text, never as HTML.
 import { h } from './ui.js';
 import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart } from './result-words.js';
-import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, rowCellWords, CLOCK_START, secWords, walkWaitSec } from './result-data.js';
+import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaitSec } from './result-data.js';
 import { waitReasonText, infoWords } from '../core/walk.js';
 
 export const PHONE_COLUMNS = 3;
@@ -16,6 +16,8 @@ export const PRINT_COLUMNS = 6;
 export const AGAIN_STYLE = 'background-color:var(--sea);background-image:repeating-linear-gradient(45deg,transparent 0 3px,rgba(255,255,255,.85) 3px 5px),repeating-linear-gradient(-45deg,transparent 0 3px,rgba(255,255,255,.85) 3px 5px)';
 // A step with no name or role yet: one 44 px link to Edit map at that step (night 6 item 4).
 const NAME_LINK_STYLE = 'display:inline-flex;align-items:center;min-height:44px;margin-left:8px;vertical-align:middle;font-size:1rem;font-weight:700;text-decoration:underline';
+// A name or role from the list, not confirmed (#170 point 2): a dashed underline, which adds no height; its words for a screen reader.
+const FROM_LIST_STYLE = 'text-decoration:underline dashed 2px;text-underline-offset:4px';
 export const unnamedStep = (r) => r.kind === 'step' && (r.role === 'Not set' || /^Step \d+$/.test(r.name));
 
 // The walks' records. ospeli_maps_get does not return them yet (reported to the walk Builder), so
@@ -87,6 +89,10 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
   const compare = afterWalk ? compareModel({ list, records, rg, afterWalk }) : null;
   const deptId = m.walk?.department || null;
   const rows = resultTable(list, records);
+  // Each step that kept the list's name or role says so on its own row (#170 point 2).
+  const marks = listMarks(list, records, deptId);
+  // On the row the words are short ("From the list"); the names line above the table says what it means.
+  for (const r of rows) if (r.kind === 'step' && marks.has(r.stepId)) { const long = marks.get(r.stepId); r.fromList = { long, name: /^Name/.test(long), role: /role from the list/i.test(long) }; }
   // The longest wait's own cell says its time as the headline does (seconds under 5 minutes).
   walks.forEach((w, k) => {
     for (const x of w.pos.map((p) => w.items[p])) {
@@ -101,6 +107,8 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     namesFrom: records.length ? sourceLine(list, records, deptId) : null,
     // Step names checked at Finish (Builder, 28 Nov), said once beside it.
     namesChecked: records.length ? confirmedLine(list, records) : null,
+    // What one walk cannot show (#170 point 6): in Copy as text (on screen and paper: "How to read this", process.js).
+    look: records.length ? lookLine(records.length, deptId) : null,
     // Two or more walks: the steps done again, walk by walk, said under the bars.
     againAll: records.length > 1 ? againLines(list, records) : null };
 }
@@ -254,8 +262,10 @@ export function tableCard(model, after = null) {
       h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, h('th', { scope: 'col', role: 'columnheader', class: 'rt-stephead' }, 'Step'), model.walks.map((w, k) => h('th', { scope: 'col', role: 'columnheader', class: colCls(k) }, `Walk ${w.n}`)))),
       h('tbody', { role: 'rowgroup' }, model.rows.map((r) => h('tr', { role: 'row', class: r.kind === 'extra' ? 'is-extra' : null, 'data-row': r.kind === 'extra' ? 'extra' : r.stepId },
         h('th', { scope: 'row', role: 'rowheader' },
-          h('b', r.marked ? { 'data-test': 'row-again' } : {}, r.kind === 'extra' ? `+ ${r.name}` : `${r.order}. ${r.name}${r.marked ? ', done again' : ''}`),
-          h('span', { class: 'rt-role' }, ` · ${r.role}`),
+          h('b', r.marked ? { 'data-test': 'row-again' } : {}, r.kind === 'extra' ? `+ ${r.name}` : [`${r.order}. `, r.fromList?.name ? h('span', { 'data-test': 'name-from-list', style: FROM_LIST_STYLE }, r.name) : r.name, r.marked ? ', done again' : '']),
+          h('span', { class: 'rt-role' }, ' · ', r.fromList?.role ? h('span', { 'data-test': 'role-from-list', style: FROM_LIST_STYLE }, r.role) : r.role),
+          // The same in words, for a screen reader (on paper and in Copy as text the dashes are explained in "How to read this").
+          r.fromList ? h('span', { class: 'sr-only', 'data-test': 'row-from-list' }, `. ${r.fromList.long}.`) : null,
           // A step after the visit, on the list or not (#245): on its own clock, in none of the totals.
           r.afterVisit ? h('span', { class: 'rt-only', 'data-test': 'after-visit-row' }, 'After the visit. Not in the totals.') : null,
           r.kind === 'extra' ? h('span', { class: 'rt-only', 'data-test': 'only-on' }, `Not on the list · Only on walk ${r.walk}`) : null,
@@ -401,10 +411,11 @@ export function summaryOf({ model, headLines, headline, totals, read }) {
     head: headLines, headline, totals, count: model.walks.length,
     walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${secWords(w.elapsed)} start to finish${w.note} · waiting ${w.waitWords} · hands-on ${secWords(w.work)}${w.notSeen ? ` · ${secWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}`),
     columns: model.walks.map((w) => `walk ${w.n}`),
-    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${r.role}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${r.role}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, cells: r.cells.map((c) => cellOfRow(r, c)) })),
+    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${r.role}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${r.role}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, ...(r.fromList ? { note: r.fromList.long } : {}), cells: r.cells.map((c) => cellOfRow(r, c)) })),
     read,
     notes: [model.againAll, model.namesFrom, model.namesChecked],
     compare: compareLines(model),
+    look: model.look,
   });
 }
 // The before-and-after table as lines of text, the same columns as on screen.
