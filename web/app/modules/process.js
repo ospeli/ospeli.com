@@ -11,7 +11,7 @@
 // Today / Proposed. A map typed by hand has no tabs.
 import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
-import { WALK_VOCAB, stepsInSeconds, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
+import { WALK_VOCAB, stepsInSeconds, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS, timesWords } from '../core/walk.js';
 import { renderWalk, aimShort } from './walk.js';
 import { minWords, waitWords as stepTime, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, oneWalkTop, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
@@ -210,7 +210,7 @@ export async function render(el, ctx) {
     const nextNo = walked ? rg.count + 1 : 0;
     const againBtn = walked && !walkNow && m.today.steps.length ? h('div', { class: 'walk-again-box' },
       nextPatientBtn(m.id, null, m.walk?.department || null),
-      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim}` : ''} on the same steps.${nextNo <= rg.aim ? ` ${aimShort(rg.aim)}` : ''} Saved on this device only.`)) : null;
+      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim} to ${rg.aimUpTo}` : ''} on the same steps.${nextNo <= rg.aim ? ` ${aimShort}` : ''} Saved on this device only.`)) : null;
 
     const seg = (id, label, on, onclick, extra = {}) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(on), 'data-test': id, onclick, ...extra }, label);
     // The walks' own records, for the Result tab's bars, table, CSV and the "at" in the headline.
@@ -352,7 +352,7 @@ export async function render(el, ctx) {
       }
       readBox = readThis([
           h('li', { 'data-test': 'walk-count' }, rg.count < rg.aim
-            ? `${rg.count} of ${rg.aim} walks: shortest to longest. These are examples, not an average. Walk the ${rg.count === 2 ? 'third' : 'next'} on another day or at another hour.`
+            ? `${rg.count} of ${rg.aim} to ${rg.aimUpTo} walks: shortest to longest. These are examples, not an average. Walk the ${rg.count === 2 ? 'third' : 'next'} on another day or at another hour. ${timesWords(rg.times)}`
             : `Shortest to longest from ${rg.count} walks. These are examples, not an average or a fixed number. Ask why the time changes from walk to walk.`),
           h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
           walkNote(true),
