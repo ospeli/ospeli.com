@@ -25,12 +25,14 @@
 
 /* counts */
 .mod-pharmacy .ph-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; max-width: 760px; }
+.mod-pharmacy .ph-counts-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 860px; }
 .mod-pharmacy .ph-counts-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 960px; }
 .mod-pharmacy .ph-counts .stat { padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
 .mod-pharmacy .ph-counts .stat span { display: block; }
 .mod-pharmacy .ph-counts .stat b { font-size: 1.45rem; }
 @media (max-width: 480px) {
   .mod-pharmacy .ph-counts .stat { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding: 6px 10px; }
+  .mod-pharmacy .ph-counts-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mod-pharmacy .ph-counts-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mod-pharmacy .ph-tabs { margin-bottom: 8px; }
 }
