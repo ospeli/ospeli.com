@@ -55,6 +55,12 @@ for (const width of [360, 390]) {
     const agreed = new Date(Date.parse(today) + 10 * DAY).toISOString().slice(0, 10);
     await page.locator('details[data-keep="new-date"] > summary').tap();
     await page.locator('[data-test="fb-new-date"]').fill(agreed);
+    // Another device writes to the log: the card is drawn again, keeps the date, and the button stays ready.
+    await read(page, 'ospeli_experience_complaint_log', { kind: 'concern', channel: 'phone', serviceId: 'dept-imaging', theme: 'waiting' });
+    await page.waitForTimeout(600);
+    assert.equal(await page.inputValue('[data-test="fb-new-date"]'), agreed);
+    assert.equal(await page.locator('[data-test="agree-date"]').textContent(), 'Record new reply date');
+    assert.ok(await page.locator('[data-test="agree-date"]').isEnabled(), 'a redraw keeps the picked date usable');
     await page.locator('[data-test="agree-date"]').tap();
     await waitUntil(page, () => !!document.querySelector('[data-test="agreed-date"]'));
     assert.match(await page.locator('[data-test="agreed-date"]').textContent(), /^New reply date agreed: .* · the first date above still counts$/);
@@ -68,7 +74,9 @@ for (const width of [360, 390]) {
       assert.ok(height >= 44, `${sel}: ${height} px tall`);
     }
     for (const sel of ['[data-test="last-update"]', '[data-test="agreed-date"]', '[data-test="contact"] .meta']) {
-      assert.ok(parseFloat(await page.locator(sel).first().evaluate((e) => getComputedStyle(e).fontSize)) >= 15, sel);
+      // Every match, read in one step in the page (a refresh may draw the card again between two steps).
+      const sizes = await waitUntil(page, (q) => { const els = [...document.querySelectorAll(q)]; return els.length ? els.map((e) => parseFloat(getComputedStyle(e).fontSize)) : null; }, sel);
+      assert.ok(sizes.every((px) => px >= 15), `${sel}: ${sizes.join(', ')} px`);
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no sideways scroll');
 

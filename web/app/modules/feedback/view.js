@@ -615,7 +615,8 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       const when = h('input', { id: 'fb-told-on', type: 'date', max: today, 'data-test': 'fb-told-on' });
       const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': C.told, 'data-test': 'update-given-on', disabled: true,
         onclick: () => act(C.told, { recordId: r.id, date: when.value }, `${ref(r.id)} update given on ${when.value}`) }, 'Choose the day');
-      when.addEventListener('input', () => { btn.disabled = !when.value; btn.textContent = when.value ? 'Record update' : 'Choose the day'; });
+      const pickedDay = () => { btn.disabled = !when.value; btn.textContent = when.value ? 'Record update' : 'Choose the day'; };
+      for (const type of ['input', 'change']) when.addEventListener(type, pickedDay); // a redraw puts the day back with a change event
       contact.push(h('details', { class: 'fb-more', 'data-keep': 'told-on' }, h('summary', { class: 'btn btn-ghost' }, 'Update given on an earlier day'),
         h('div', { class: 'fb-field' }, h('label', { for: 'fb-told-on' }, 'Day the update was given'), when), btn));
     }
@@ -623,7 +624,8 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       const when = h('input', { id: 'fb-new-date', type: 'date', min: today, 'data-test': 'fb-new-date' });
       const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': C.date, 'data-test': 'agree-date', disabled: true,
         onclick: () => act(C.date, { recordId: r.id, date: when.value }, `${ref(r.id)} new reply date ${when.value}`) }, 'Choose the date');
-      when.addEventListener('input', () => { btn.disabled = !when.value; btn.textContent = when.value ? 'Record new reply date' : 'Choose the date'; });
+      const pickedDate = () => { btn.disabled = !when.value; btn.textContent = when.value ? 'Record new reply date' : 'Choose the date'; };
+      for (const type of ['input', 'change']) when.addEventListener(type, pickedDate); // a redraw puts the date back with a change event
       contact.push(h('details', { class: 'fb-more', 'data-keep': 'new-date' }, h('summary', { class: 'btn btn-ghost' }, 'New reply date agreed with the person who complained'),
         h('p', { class: 'meta' }, 'The first reply due date is kept: the record stays late against it, and so do the measures. The new date is shown beside them.'),
         h('div', { class: 'fb-field' }, h('label', { for: 'fb-new-date' }, 'New reply date'), when), btn));
