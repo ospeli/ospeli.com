@@ -167,3 +167,36 @@ test('visit times from one walk: wait to be seen and door to door, only on an ar
   assert.equal(visitTimes([visit[0], visit[1], visit[4]]), null, 'no step where the clinician sees the patient');
   assert.equal(visitTimes([]), null);
 });
+
+// Pilot pack P1 (ospeli/ospeli#324): Example Polyclinic is what a new phone loads, and it runs clinics
+// every day. On a Saturday at 10:00 a clinic is running at the Central site with patients arrived; the
+// example hospital still runs none at a weekend (#163 stays true for it).
+test('a new phone loads Example Polyclinic and opens on Clinics as the front desk; a local test flag may choose the hospital', async () => {
+  const { FIRST_EXAMPLE, FIRST_OPEN, firstExample, plainOpen } = await import('../../web/app/modules/first-open.js');
+  assert.equal(FIRST_EXAMPLE, 'polyclinic');
+  assert.deepEqual(FIRST_OPEN.polyclinic, { department: 'outpatients', role: 'clinic-receptionist', page: 'clinics' });
+  assert.equal(FIRST_OPEN.hospital, undefined, 'the hospital asks for the department, as before');
+  assert.equal(firstExample({ location: { hostname: 'ospeli.example' } }), 'polyclinic');
+  assert.equal(firstExample({ __OSPELI_FIRST_EXAMPLE__: 'hospital', location: { hostname: '127.0.0.1' } }), 'hospital');
+  assert.equal(firstExample({ __OSPELI_FIRST_EXAMPLE__: 'hospital', location: { hostname: 'ospeli.example' } }), 'polyclinic', 'not on a public address');
+  assert.equal(firstExample({ __OSPELI_FIRST_EXAMPLE__: 'castle', location: { hostname: 'localhost' } }), 'polyclinic', 'only a known example');
+  for (const x of ['', '#', '#/', '#/home']) assert.ok(plainOpen(x), x);
+  for (const x of ['#/process/walk', '#/welcome', '#/beds']) assert.ok(!plainOpen(x), x);
+});
+
+test('Example Polyclinic runs clinics at weekends; on a Saturday at 10:00 the Central site\'s clinic has patients here', async () => {
+  const { runCommand } = await import('../../web/app/core/commands.js');
+  const SAT = '2026-11-21T14:00:00.000Z'; // Saturday 10:00 at the example site
+  const weekendPlanned = (gen) => gen.events.filter((e) => e.type === 'session.planned' && [0, 6].includes(new Date(`${e.data.date}T00:00:00Z`).getUTCDay()));
+  const poly = generateHospital({ end: SAT, example: 'polyclinic' });
+  const wk = weekendPlanned(poly);
+  assert.ok(wk.length >= 4, `weekend sessions planned: ${wk.length}`);
+  assert.ok(wk.every((e) => e.data.placeId === 'dept-central-consulting' && e.data.service === 'general-medicine'), 'general medicine at the Central site');
+  assert.equal(weekendPlanned(generateHospital({ end: SAT })).length, 0, 'the example hospital runs no weekend clinic');
+  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(SAT) });
+  await loadSyntheticHospital(core, { end: SAT, example: 'polyclinic' });
+  const q = await runCommand(core, 'ospeli_clinics_queue', {}, { type: 'human', role: 'clinic-receptionist' });
+  assert.ok(q.clinic, 'a clinic today');
+  assert.equal(q.clinic.date, '2026-11-21');
+  assert.ok(q.clinic.counts.waiting + q.clinic.counts.withClinician >= 1, `live: ${JSON.stringify(q.clinic.counts)}`);
+});

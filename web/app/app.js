@@ -5,11 +5,12 @@ import { openStorage } from './core/db.js';
 import { roleById } from './core/model.js';
 import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
 import { renderSoon, renderNotHere } from './modules/soon.js';
-import { startSyntheticHospital, currentHour, setupUnfinished } from './core/example-site.js';
+import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES } from './core/example-site.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
+import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -343,7 +344,8 @@ function trackRuns(run) {
 async function showSynthetic(core) {
   const badge = $('#synthetic-badge');
   const synthetic = (await core.getMeta('synthetic', null)) === true;
-  const empty = (await core.listEntities('site')).length === 0;
+  const sites = await core.listEntities('site');
+  const empty = sites.length === 0;
   badge.classList.toggle('badge-synthetic', synthetic);
   badge.classList.toggle('badge-warn', !synthetic && !empty);
   badge.textContent = synthetic ? 'Synthetic data' : empty ? 'No data loaded' : 'Not marked synthetic';
@@ -351,9 +353,13 @@ async function showSynthetic(core) {
   const name = $('.hospital-name');
   if (name) name.hidden = empty;
   // The example site's own name (Example General Hospital or Example Polyclinic).
+  // On a first visit the places are stored before the events and the generator's note (two-part
+  // first open), so the name is read from the site the example stored, until the note is there (#324).
   const gen = await core.getMeta('generator', null);
-  if (name && gen?.hospital) name.textContent = gen.hospital;
-  badge.title = synthetic ? `This is a fictional ${gen?.example === 'polyclinic' ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
+  const site = gen?.hospital || sites.find((x) => x.hospital)?.hospital;
+  if (name && site) name.textContent = site;
+  const poly = gen ? gen.example === 'polyclinic' : site === EXAMPLES.polyclinic.name;
+  badge.title = synthetic ? `This is a fictional ${poly ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
     : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
 
@@ -543,14 +549,17 @@ async function boot() {
   const adapter = await openStorage('ospeli');
   const core = await Core.open({ adapter });
   mark('storage-open');
-  // First run on this device: load the synthetic Example General Hospital.
-  // If an earlier setup was interrupted, start it again so the hospital is never half loaded.
+  // First run on this device: load the synthetic example site, Example Polyclinic (#324).
+  // If an earlier setup was interrupted, start it again so the site is never half loaded.
   const unfinished = await setupUnfinished(core);
   const firstRunDone = await core.getMeta('firstRunDone');
   const emptyStore = !firstRunDone && (await core.listEntities('site')).length === 0;
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
+  const example = firstExample(window);
+  // A plain new phone opens on the example's own first page (#324), not under the department sheet.
+  const opens = emptyStore && !unfinished && plainOpen(location.hash) ? FIRST_OPEN[example] : null;
   // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
   // first visit before the example hospital's events are made; the log comes in right after (see
   // Core.beginHistory). A count that needs the log says it is still counting until then.
@@ -558,9 +567,9 @@ async function boot() {
   let historyDone = Promise.resolve();
   if (unfinished || emptyStore) {
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
-    main.innerHTML = '<p class="loading" data-setup>Setting up Example General Hospital (synthetic data)…</p>';
+    main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
     if (unfinished) await core.reset();
-    await startSyntheticHospital(core);
+    await startSyntheticHospital(core, { example });
     // Said on the first screen, so set before it is drawn; the trail entry comes with the events.
     if (marker) {
       await core.setMeta('history-replaced', { at: core.now(), by: 'storage-cleared' });
@@ -572,13 +581,19 @@ async function boot() {
     core.beginHistory(async () => {
       try {
         const { finishSyntheticHospital } = await import('./core/generator.js');
-        await finishSyntheticHospital(core, { end });
+        await finishSyntheticHospital(core, { end, example });
         if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
         if (marker) await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
       } finally { loaded(); }
     });
   } else {
     core.beginHistory(() => adapter.getAll('events'), { stored: true });
+  }
+  if (opens) {
+    await core.setMeta('department', opens.department);
+    await core.setMeta('role', opens.role);
+    await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
+    history.replaceState(null, '', `#/${opens.page}`);
   }
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
   // Not waited for: only the next open reads it (issue #87).
@@ -659,6 +674,7 @@ async function boot() {
   mark('shell-drawn');
   await route(ctx);
   mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)
+  if (opens) toast(`${EXAMPLES[example].name}, ${departmentShort(departmentById(opens.department))}. Role set to ${roleById(opens.role).name}; change it under Me`);
   // Navigation v2: a first open asks where the person works, not their job title.
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();

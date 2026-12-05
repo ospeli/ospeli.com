@@ -424,7 +424,7 @@ export async function render(el, ctx) {
 
   const gen = await core.getMeta('generator');
   const genLine = gen ? h('p', { class: 'meta', 'data-test': 'generator-meta' }, `Seed ${gen.seed}, data up to ${fmtTime(gen.end)}.`) : null;
-  // Load an example site in place of everything on this device: the hospital (the default) or the polyclinic.
+  // Load an example site in place of everything on this device: the polyclinic (a new phone's, #324) or the hospital.
   const loader = (example, label, test) => {
     const name = EXAMPLES[example].name;
     const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': test, onclick: async () => {
@@ -439,9 +439,10 @@ export async function render(el, ctx) {
     } }, label);
     return btn;
   };
-  const reloadBtn = loader('hospital', 'Load a fresh copy', 'load-hospital');
-  const polyBtn = loader('polyclinic', `Load ${POLYCLINIC_NAME}`, 'load-polyclinic');
   const polyLoaded = gen?.example === 'polyclinic';
+  // The loaded example's button reloads it; the other's names the site it loads.
+  const reloadBtn = loader('hospital', polyLoaded ? `Load ${HOSPITAL_NAME}` : 'Load a fresh copy', 'load-hospital');
+  const polyBtn = loader('polyclinic', polyLoaded ? 'Load a fresh copy' : `Load ${POLYCLINIC_NAME}`, 'load-polyclinic');
 
   // A device connected to its site's server keeps a copy it cannot change: export, import and
   // reset belong to the server, so they are not offered here.
