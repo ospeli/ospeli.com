@@ -5146,7 +5146,7 @@
           },
           "range": {
             "type": "object",
-            "description": "Present when the map was made from a walk: every walk of this step list, and the lowest and highest value across them (ospeli_walks_start with mapId adds a walk). Local definitions, not a standard: a range is lowest to highest, never an average; no percentage is given for more than one walk; totals use the walks walked to their end on a clock that did not move back; the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list. 3 walks is the aim before reading a range (example setting). Two or three walks are examples, not a measurement of the service.",
+            "description": "Present when the map was made from a walk: every walk of this step list, and the lowest and highest value across them (ospeli_walks_start with mapId adds a walk). Local definitions, not a standard: a range is lowest to highest, never an average; no percentage is given for more than one walk; totals use the walks walked to their end on a clock that did not move back; the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list. 8 to 10 walks, spread across the times of day, is the aim before reading a range (example setting); walks from other phones are added with a walk file on the Data page. A few walks are examples, not a measurement of the service.",
             "required": [
               "count",
               "aim",
@@ -5169,6 +5169,28 @@
               },
               "aim": {
                 "type": "integer"
+              },
+              "aimUpTo": {
+                "type": "integer",
+                "description": "The top of the aim (the aim is aim to aimUpTo walks)."
+              },
+              "times": {
+                "type": "object",
+                "description": "The times of day the walks started in on this device's clock (morning before 11:00, midday to 13:59, afternoon to 16:59, evening from 17:00), and those still to walk.",
+                "properties": {
+                  "walked": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
               },
               "sameHour": {
                 "type": "boolean",

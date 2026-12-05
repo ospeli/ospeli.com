@@ -21,7 +21,7 @@
 // record keeps where each name and role came from (#170): a tapped row is "chosen", the main
 // button's step is "from the list", and the list's role is "from the list" until a person picks one.
 import { h } from './ui.js';
-import { fmtClock, fmtSeconds, walkStateLine, sameButtonTwice } from '../core/walk.js';
+import { fmtClock, fmtSeconds, walkStateLine, sameButtonTwice, timesWords } from '../core/walk.js';
 
 const UNDO_MS = 10000;
 
@@ -81,7 +81,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     // Before a repeat walk starts: which walk of the map this will be. A map that is gone or was
     // not made from a walk falls back to a first walk.
     again = null;
-    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, momentFirst: !!m.today?.steps?.[0]?.moment };
+    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, aimUpTo: m.range.aimUpTo, times: m.range.times, momentFirst: !!m.today?.steps?.[0]?.moment };
       // The words are those of the department the map was walked in, not of the chip on this device (ospeli/ospeli#220).
       const dep = m.walk?.department; if (m.range && dep && dep !== ctx.department) data = await ctx.run('ospeli_walks_get', { department: dep });
     } catch { again = null; } }
@@ -534,7 +534,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     };
     box.replaceChildren(h('section', { class: 'card walk-before', 'data-test': 'walk-before', 'aria-labelledby': 'wk-before-h' },
       h('h1', { id: 'wk-before-h' }, 'Before you walk'),
-      again ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim}` : ''} · same step list`)
+      again ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim} to ${again.aimUpTo}` : ''} · same step list`, again.times?.missing.length && again.walkNo <= again.aimUpTo ? h('span', { class: 'walk-times', 'data-test': 'walk-before-times' }, ` ${timesWords(again.times)}`) : null)
         : h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
           h('label', { for: 'wk-title' }, 'What are you walking?'),
           h('input', { id: 'wk-title', maxlength: '80', autocomplete: 'off', enterkeyhint: 'done', placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, value: ui.title, oninput: (e) => { ui.title = e.target.value; ui.startError = null; } }),

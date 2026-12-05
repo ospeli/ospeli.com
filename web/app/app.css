@@ -757,6 +757,7 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .locked-form label { font-weight: 700; }
 .locked-form input[type="password"] { font: inherit; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; width: 100%; min-width: 0; background: var(--surface); color: var(--navy); }
 .locked-form .actions { margin-top: 6px; }
+.walks-pool-status { margin-top: 10px; }
 /* The recovery sheet for a locked export: on screen a plain card; printed alone on one page. */
 .recovery-box { display: grid; gap: 8px; margin: 12px 0 0; }
 .recovery-box[hidden] { display: none; }
