@@ -21,6 +21,7 @@ import { slotCommands } from './slot-commands.js';
 import { codeCommands } from './code-commands.js';
 import { documentCommands } from './document-commands.js';
 import { rosterCommands } from './roster-commands.js';
+import { budgetCommands } from './budget-commands.js';
 import { ROLES, roleById, currentWords } from './model.js';
 import { suggestSetup, PLACES } from './setup.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
@@ -2034,7 +2035,8 @@ COMMAND_LIST.push(
 // The shared task object (core/tasks.js), with the kinds of task the modules add, the shared stock
 // item, the shared appointment or slot object, the patient code, the shared controlled document and
 // the roster or shift object (a module with no category, session type, DOCUMENT_KINDS, kind or team
-// adds no commands), and then each module's own commands (core/modules.js). A name may be used once.
+// adds no commands), the shared budget line (always offered: its categories are the core's), and
+// then each module's own commands (core/modules.js). A name may be used once.
 // Welcome setup (core/setup.js): what a phone's Welcome page asks and shows. A read: it changes
 // nothing. A phone's place, department and job are that phone's own settings; only a person sets
 // them, on the Welcome page or under Me, so there is no command that an agent could propose them with.
@@ -2066,7 +2068,7 @@ COMMAND_LIST.push({
   async run(core, input) { return suggestSetup(input); },
 });
 
-COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...MODULE_COMMANDS);
+COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...budgetCommands(MODULE_PACKS), ...MODULE_COMMANDS);
 {
   const seen = new Set();
   for (const c of COMMAND_LIST) {
