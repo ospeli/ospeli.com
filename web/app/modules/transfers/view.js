@@ -335,10 +335,11 @@ function kpiSection(d, ids = null) {
     ids ? null : h('p', { class: 'meta', 'data-test': 'trf-evidence' }, MODULE_EVIDENCE),
     h('div', { class: 'trf-kpis' }, list.map((k) => h('div', { class: 'card trf-kpi', 'data-kpi': k.id, 'data-n': k.n },
       h('p', { class: 'trf-kpi-name' }, k.name),
-      k.figures ? h('div', { class: 'trf-figures', 'data-test': 'on-time-figures' }, k.figures.map((f) => h('div', { class: 'trf-figure', 'data-figure': f.id },
+      k.figures ? [h('div', { class: 'trf-figures', 'data-test': 'on-time-figures' }, k.figures.map((f) => h('div', { class: 'trf-figure', 'data-figure': f.id },
         h('p', { class: 'trf-figure-name' }, f.name), h('p', { class: 'trf-kpi-value' }, fmtKpi({ ...f, unit: k.unit })),
         h('p', { class: 'meta' }, `${f.numerator ?? 0} of ${f.denominator ?? 0} on time; ${f.leftOut} with a requester's reason, ${f.id === 'all-due' ? 'counted here' : 'left out'}`),
-        f.transportOnTime ? h('p', { class: 'meta', 'data-test': 'transport-on-time' }, `${f.transportOnTime} delayed for a transport reason, arrived on time`) : null)))
+        f.transportOnTime ? h('p', { class: 'meta', 'data-test': 'transport-on-time' }, `${f.transportOnTime} delayed for a transport reason, arrived on time`) : null))),
+        k.leftOutBy?.length ? h('p', { class: 'meta trf-left-out-by', 'data-test': 'left-out-by' }, `The requester's reasons were recorded by: ${k.leftOutBy.map((r) => `${r.roleName} ${r.count}`).join(', ')}.`) : null]
         : [h('p', { class: 'trf-kpi-value' }, fmtKpi(k)), h('p', { class: 'meta' }, sub(k))],
       k.breakdown?.filter((b) => b.n).length ? h('ul', { class: 'trf-breakdown' }, k.breakdown.filter((b) => b.n).map((b) => h('li', {}, `${b.name}: ${fmtKpi({ ...b, unit: k.unit })} (${b.n})`))) : null,
       h('details', { class: 'trf-def' }, h('summary', {}, 'How it is counted'),

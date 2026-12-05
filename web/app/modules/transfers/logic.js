@@ -309,6 +309,7 @@ export function transferWait(transfers, { since, until }) {
 export function onTimePickup(transfers, { since, until, windowMinutes = ON_TIME_WINDOW }) {
   let on = 0; let due = 0; let leftOut = 0; let pending = 0; let transportSide = 0; let transportOnTime = 0;
   let allOn = 0; let allDue = 0; let allPending = 0;
+  const byRole = new Map();
   for (const t of transfers.values()) {
     if (t.needed !== 'booked' || !inPeriod(t.bookedFor, since, until)) continue;
     const closes = Date.parse(t.bookedFor) + windowMinutes * MIN;
@@ -318,9 +319,14 @@ export function onTimePickup(transfers, { since, until, windowMinutes = ON_TIME_
     // the journey and changes nothing here (ospeli/ospeli#139).
     const cutoff = arrived ? Date.parse(arrived) : closes;
     const before = (at) => at != null && Date.parse(at) <= cutoff;
-    const reasons = [...t.delays.filter((d) => before(d.at)).map((d) => d.reason), ...(t.state === 'cancelled' && before(t.cancelledAt) ? [t.cancelReason] : [])];
+    const said = [...t.delays.filter((d) => before(d.at)).map((d) => ({ reason: d.reason, at: d.at, role: d.byRole })),
+      ...(t.state === 'cancelled' && before(t.cancelledAt) ? [{ reason: t.cancelReason, at: t.cancelledAt, role: t.cancelRole }] : [])];
+    const reasons = said.map((x) => x.reason);
     if (reasons.some((r) => REASON[r]?.side === 'requester')) {
       leftOut += 1;
+      // Who recorded the requester's reason that left it out: the first one, by time (ospeli/ospeli#152).
+      const first = said.filter((x) => REASON[x.reason]?.side === 'requester').sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0];
+      byRole.set(first.role, (byRole.get(first.role) || 0) + 1);
       if (arrived && Date.parse(arrived) <= closes) { allDue += 1; allOn += 1; } else if (arrived || Date.parse(until) >= closes) allDue += 1; else allPending += 1;
       continue;
     }
@@ -333,6 +339,7 @@ export function onTimePickup(transfers, { since, until, windowMinutes = ON_TIME_
   }
   allOn += on; allDue += due; allPending += pending;
   return { value: due ? (100 * on) / due : null, numerator: on, denominator: due, n: due, leftOut, pending, transportSide, transportOnTime,
+    leftOutBy: [...byRole].map(([role, count]) => ({ role, count })).sort((a, b) => b.count - a.count || (a.role < b.role ? -1 : 1)),
     allDue: { value: allDue ? (100 * allOn) / allDue : null, numerator: allOn, denominator: allDue, pending: allPending, requesterReason: leftOut } };
 }
 

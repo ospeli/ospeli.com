@@ -26277,7 +26277,7 @@
                 },
                 "breakdown": {
                   "type": "array",
-                  "description": "Outage time by utility, with planned shutdowns apart: minutes (whole) and hours (those minutes over 60). The lines add up to the total minutes."
+                  "description": "Outage time by utility, with planned shutdowns apart: minutes (whole) and hours (those minutes over 60). The lines add up to the total minutes. Power also has standby: carriedMinutes (the standby supply carried the load), partlyMinutes, noSupplyMinutes (standby did not carry it, or there is none here) and notSaidMinutes (not picked, or still open), which add up to its minutes."
                 },
                 "plannedHours": {
                   "type": "number"
@@ -26865,7 +26865,7 @@
     },
     {
       "name": "ospeli_facilities_outage_end",
-      "summary": "Record that the supply is back: closes an open outage, so its length counts in the outage hours. The cause may be corrected now (for example from not-known to outside-supply). endedMinutesAgo records an end noticed a little late; it never goes before the start. An outage that has already ended is refused. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).",
+      "summary": "Record that the supply is back: closes an open outage, so its length counts in the outage hours. The cause may be corrected now (for example from not-known to outside-supply). For power, standby says whether the standby supply carried the load (yes, partly, no, none-here); leave it out if not known, and it is shown as not said. endedMinutesAgo records an end noticed a little late; it never goes before the start. An outage that has already ended is refused. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).",
       "kind": "write",
       "roles": [
         "estates-tech",
@@ -26914,6 +26914,16 @@
               720
             ],
             "description": "How many minutes ago the supply came back: 0, 15, 30, 60, 120, 240, 480, 720. Leave out for now."
+          },
+          "standby": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partly",
+              "no",
+              "none-here"
+            ],
+            "description": "Power outages only: did the standby supply carry the load? yes (Yes, standby carried the load), partly (Partly), no (No, standby did not carry it), none-here (No standby supply here). Optional; leave out if not known."
           }
         }
       },
@@ -27456,6 +27466,29 @@
                   "type": "integer",
                   "description": "On-time pickup: booked journeys delayed or cancelled for the requester's reason."
                 },
+                "leftOutBy": {
+                  "type": "array",
+                  "description": "On-time pickup: who recorded the requester's reason that left each journey out (the first one recorded), by role, never a person. The counts add up to leftOut. Delay reasons are recorded by the transport coordinator, the service being measured.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "role",
+                      "roleName",
+                      "count"
+                    ],
+                    "properties": {
+                      "role": {
+                        "type": "string"
+                      },
+                      "roleName": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
                 "transportSide": {
                   "type": "integer",
                   "description": "On-time pickup: booked journeys due with a transport reason (delayed or cancelled before the vehicle arrived)."
@@ -27466,7 +27499,7 @@
                 },
                 "figures": {
                   "type": "array",
-                  "description": "On-time pickup only: two figures side by side. all-due: on time out of all booked journeys due. leaving-out-requester: on time leaving out requester-side reasons (the same as value). Each carries leftOut, the number with a requester's reason, and transportOnTime, the number delayed for a transport reason that still arrived on time.",
+                  "description": "On-time pickup only: two figures side by side. all-due: on time out of all booked journeys due. leaving-out-requester: on time leaving out requester-side reasons (the same as value). Each carries leftOut, the number with a requester's reason, leftOutBy, the roles that recorded those reasons, and transportOnTime, the number delayed for a transport reason that still arrived on time.",
                   "items": {
                     "type": "object",
                     "required": [

@@ -147,9 +147,20 @@ export const CAUSES = {
   weather: 'Weather',
   'planned-shutdown': 'Planned shutdown',
 };
+// When a power outage ends, one pick (ospeli/ospeli#152 facilities 1): did the standby supply carry the
+// load? A mains failure the standby supply carried and a true loss of supply are different events.
+// Optional: an outage ended without it is "not said". Power only.
+export const STANDBY = {
+  yes: 'Yes, standby carried the load',
+  partly: 'Partly',
+  no: 'No, standby did not carry it',
+  'none-here': 'No standby supply here',
+};
+// The parts the power hours are split into: on standby, partly, no supply (no, or none here), not said.
+export const STANDBY_PART = { yes: 'carried', partly: 'partly', no: 'noSupply', 'none-here': 'noSupply' };
 export const AGO_MINUTES = [0, 15, 30, 60, 120, 240, 480, 720]; // up to 12 hours: an outage found at shift change
 export const agoText = (m) => (m === 0 ? 'Just now' : m < 60 ? `${m} min ago` : m === 60 ? '1 hour ago' : `${m / 60} hours ago`);
-// facilities.outage-started, subject = outage id: { utility, placeId, cause }; facilities.outage-ended: { cause }.
+// facilities.outage-started, subject = outage id: { utility, placeId, cause }; facilities.outage-ended: { cause, standby (power only) }.
 export function deriveOutages(events) {
   const map = new Map();
   for (const e of events) {
@@ -157,7 +168,7 @@ export function deriveOutages(events) {
       const d = e.data || {};
       if (!UTILITIES[d.utility] || !isId(d.placeId) || !CAUSES[d.cause]) continue;
       map.set(e.subject, { id: e.subject, utility: d.utility, placeId: d.placeId, cause: d.cause, startedAt: e.at, startedByRole: e.actorRole, endedAt: null, endedByRole: null,
-        startBackdatedMinutes: AGO_MINUTES.includes(d.backdatedMinutes) ? d.backdatedMinutes : 0, endBackdatedMinutes: 0 });
+        startBackdatedMinutes: AGO_MINUTES.includes(d.backdatedMinutes) ? d.backdatedMinutes : 0, endBackdatedMinutes: 0, standby: null });
     } else if (e.type === 'facilities.outage-ended') {
       const o = map.get(e.subject);
       if (!o || o.endedAt) continue;
@@ -165,6 +176,7 @@ export function deriveOutages(events) {
       o.endedByRole = e.actorRole;
       o.endBackdatedMinutes = AGO_MINUTES.includes(e.data?.backdatedMinutes) ? e.data.backdatedMinutes : 0;
       if (CAUSES[e.data?.cause]) o.cause = e.data.cause;
+      if (o.utility === 'power' && STANDBY[e.data?.standby]) o.standby = e.data.standby;
     }
   }
   return map;
@@ -256,7 +268,8 @@ export function measureStart(checks, since) {
 // still open counts up to `until` and is marked open. Planned shutdowns are summed apart.
 export function outageHours(outages, { since, until }) {
   const s = ms(since); const u = ms(until);
-  const by = Object.fromEntries(Object.entries(UTILITIES).map(([id, name]) => [id, { id, name, hours: 0, plannedHours: 0, outages: 0, open: 0 }]));
+  const by = Object.fromEntries(Object.entries(UTILITIES).map(([id, name]) => [id, { id, name, hours: 0, plannedHours: 0, outages: 0, open: 0,
+    ...(id === 'power' ? { standby: { carried: 0, partly: 0, noSupply: 0, notSaid: 0 } } : {}) }]));
   for (const o of (outages instanceof Map ? [...outages.values()] : outages)) {
     const a = Math.max(ms(o.startedAt), s);
     const b = Math.min(o.endedAt ? ms(o.endedAt) : u, u);
@@ -264,6 +277,8 @@ export function outageHours(outages, { since, until }) {
     const h = Math.max(0, b - a) / HOUR;
     const row = by[o.utility];
     if (o.cause === 'planned-shutdown') row.plannedHours += h; else row.hours += h;
+    // Unplanned power hours split by the standby pick (ospeli/ospeli#152): an open outage is not said yet.
+    if (row.standby && o.cause !== 'planned-shutdown') row.standby[STANDBY_PART[o.standby] || 'notSaid'] += h;
     row.outages += 1;
     if (!o.endedAt || ms(o.endedAt) > u) row.open += 1;
   }
