@@ -24,9 +24,9 @@ const isUnnamedTitle = (t) => /^Walk \d+$/.test(t || '');
 //   ready:   the view's own `ready` (before an arrival moment nothing is timed; not while paused);
 //   next:    the list step offered next (repeat walk: repeat.next; first walk: the list row marked "next"),
 //            whose `moment` flag makes the next tap one tap with no hands-on time;
-//   allDone: the visit's last list step was a moment (the patient left): the clock stands at arrival
-//            to leaving and the one thing left to do is finish. The walk view has no field for this
-//            yet, so this is the walk screen's own test, word for word (allDone in modules/walk.js).
+//   allDone: the visit's list is used up (the patient left): the clock stands at arrival to leaving and
+//            the one thing left to do is finish. Read from the walk view's own `allDone` (core, since
+//            30 Nov), the same rule as the walk screen's; the ribbon keeps no copy of it.
 export function walkPhase(w) {
   const rp = w.repeat || null;
   const paused = w.state === 'paused';
@@ -165,7 +165,8 @@ export function installRibbon(ctx, { toast }) {
     showClock();
     if (!timer) timer = setInterval(showClock, 1000);
     const now = `${model.words}, step ${model.n}`;
-    if (lastWords !== null && now !== lastWords) said.textContent = `Walk: ${model.words}.`;
+    // During a tap the tap's own words say what changed (#213): the state is not spoken over them.
+    if (!busy && lastWords !== null && now !== lastWords) said.textContent = `Walk: ${model.words}.`;
     lastWords = now;
     room();
   }
@@ -174,7 +175,9 @@ export function installRibbon(ctx, { toast }) {
     const t = ++token;
     let out = null;
     try { out = await ctx.run('ospeli_walks_get', {}); } catch { out = null; }
-    if (t !== token) return;
+    // A redraw from the saved walk waits for a tap in progress, so the new state is shown together
+    // with the tap's words; the tap's own refresh catches up after (#213).
+    if (t !== token || busy) return;
     walk = out?.walk || null;
     offset = out?.now ? Date.now() - Date.parse(out.now) : 0;
     draw();
