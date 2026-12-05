@@ -488,7 +488,9 @@ const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st
 function onceWords(c) {
   if (c.clockStart) return CLOCK_START;
   const wait = c.waitNotSeenSec > 0 ? atLeastWait(c.waitSec) : waitWords(c.waitSec);
-  const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastSec(c.workSec) : secWords(c.workSec);
+  // Hands-on follows the rule a wait follows (#228): its seconds under 5 minutes, so rows of 2 min 30 s
+  // add up to the total beside them, never eight rows of "3 min" beside 20 min (ospeli/ospeli#168).
+  const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastWait(c.workSec) : waitWords(c.workSec);
   const times = c.interruptions ? `interrupted ${c.interruptions} ${c.interruptions === 1 ? 'time' : 'times'}` : '';
   const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${stoodWords(c.stoppedSec)}, ` : ''}${times}` : '';
   return `wait ${wait} · ${work}${stood}${notedTail(c)}`;
