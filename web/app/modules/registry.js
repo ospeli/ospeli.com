@@ -46,6 +46,7 @@ export const NOT_AT_EXAMPLE = {
     maternity: 'It has no maternity unit or birthing rooms. Its antenatal clinics are on Outpatient clinics.',
     'critical-care': 'It has no critical care unit or beds.',
     community: 'It runs no home-visit rounds or outreach days. Its clinic sessions are on Outpatient clinics.',
+    'public-health': 'It has no immunisation clinic or vaccine fridge set up in this example. Its clinic sessions are on Outpatient clinics.',
   },
 };
 

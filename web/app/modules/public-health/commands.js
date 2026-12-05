@@ -271,7 +271,7 @@ function writeCommand({ name, summary, roles, people = false, required = [], pro
   };
 }
 
-const SESSION = { type: 'string', pattern: SESSION_ID_PATTERN, maxLength: 20, description: 'An immunisation session id, for example ses-07001. ospeli_publichealth_today lists today\'s sessions with their ids.' };
+const SESSION = { type: 'string', pattern: SESSION_ID_PATTERN, maxLength: 20, description: 'An immunisation session id, for example ses-08001. ospeli_publichealth_today lists today\'s sessions with their ids.' };
 const DEVICE = { type: 'string', enum: DEVICE_IDS, description: `The fridge or cold box: ${DEVICES.map((d) => `${d.id} (${d.name})`).join(', ')}.` };
 const DATE = (what) => ({ type: 'string', pattern: DATE_PATTERN, maxLength: 10, description: `${what} As YYYY-MM-DD on the site's own calendar.` });
 
@@ -317,7 +317,7 @@ export const COMMANDS = [
         dosesGiven: { type: 'integer', minimum: 0, maximum: MAX_DOSES, description: 'Doses given at the session, a count for the session.' } } } } },
     target: (input) => ({ id: input.sessionId, word: 'immunisation session' }),
     decide: decideReport,
-    example: { input: { sessionId: 'ses-07001', outcome: 'held', lines: [{ itemId: 'vac-mr', vialsOpened: 3, dosesGiven: 24 }] }, needs: 'An immunisation session today or earlier with nothing recorded: ospeli_publichealth_today lists them (mayReport).' },
+    example: { input: { sessionId: 'ses-08001', outcome: 'held', lines: [{ itemId: 'vac-mr', vialsOpened: 3, dosesGiven: 24 }] }, needs: 'An immunisation session today or earlier with nothing recorded: ospeli_publichealth_today lists them (mayReport).' },
   }),
   writeCommand({
     name: 'ospeli_publichealth_temperature_record', roles: [OUTREACH, MANAGER],
@@ -383,7 +383,7 @@ export function seed({ r, startMs, endMs, entities }) {
   const push = (t, type, subject, actorRole, data = null) => { out.push({ t: Math.round(t), type, subject, actorRole, data }); };
   const dateOf = (t) => localDate(new Date(t).toISOString(), off);
   const at = (date, h) => localInstant(date, h, off);
-  let nSes = 7000; // numbered from ses-07001, clear of the ids other histories and the examples use
+  let nSes = 8000; // numbered from ses-08001, clear of the ids other histories (community care's rounds take ses-07001 on) and the examples use
   push(startMs + 13 * MIN, 'publichealth.guide-set', GUIDE_SUBJECT, MANAGER, { on: true });
   // Vaccine received at the clinic at the start; fill-to levels set.
   const bal = { 'vac-bcg': 40, 'vac-opv': 120, 'vac-penta': 400, 'vac-mr': 90, 'vac-td': 50 };

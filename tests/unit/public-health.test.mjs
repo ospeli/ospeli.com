@@ -286,3 +286,14 @@ test('sessions held as planned leaves out a session still running, and one look-
   // Today's two sessions (08:30 and 09:00 to 13:00 at 14:00) have ended; none is running.
   assert.equal(r.kpis.find((k) => k.id === 'sessions-held').beside.running, 0);
 });
+
+// Merge with main of 5 Dec (ospeli/ospeli#270): community care's rounds (E2) also plan sessions on the
+// shared slot object, numbered from ses-07001. Two seeds planning the same session id fold two histories
+// into one record, so every session id in the synthetic history is planned once.
+test('the synthetic history plans each session id once, across every module that plans sessions', () => {
+  const { events } = generateHospital({ end: '2026-11-10T14:00:00.000Z' });
+  const seen = new Map();
+  for (const e of events.filter((x) => x.type === 'session.planned')) seen.set(e.subject, (seen.get(e.subject) || 0) + 1);
+  assert.deepEqual([...seen].filter(([, n]) => n > 1).map(([id]) => id), [], 'session ids planned twice');
+  assert.ok(events.some((e) => e.type === 'session.planned' && e.data?.sessionType === 'immunisation'), 'immunisation sessions are planned');
+});

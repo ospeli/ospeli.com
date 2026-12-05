@@ -37698,7 +37698,7 @@
             "type": "string",
             "pattern": "^ses-[0-9]{5,}$",
             "maxLength": 20,
-            "description": "An immunisation session id, for example ses-07001. ospeli_publichealth_today lists today's sessions with their ids."
+            "description": "An immunisation session id, for example ses-08001. ospeli_publichealth_today lists today's sessions with their ids."
           },
           "outcome": {
             "type": "string",
@@ -37789,7 +37789,7 @@
       },
       "example": {
         "input": {
-          "sessionId": "ses-07001",
+          "sessionId": "ses-08001",
           "outcome": "held",
           "lines": [
             {
@@ -37895,7 +37895,7 @@
             "type": "string",
             "pattern": "^ses-[0-9]{5,}$",
             "maxLength": 20,
-            "description": "An immunisation session id, for example ses-07001. ospeli_publichealth_today lists today's sessions with their ids."
+            "description": "An immunisation session id, for example ses-08001. ospeli_publichealth_today lists today's sessions with their ids."
           },
           "deviceId": {
             "type": "string",
