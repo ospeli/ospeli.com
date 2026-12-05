@@ -19,8 +19,11 @@
 .mod-reporting .rp-status.is-drafted { border-left-color: var(--mango); }
 .mod-reporting .rp-changed, .mod-reporting .rp-msg { border-left: 4px solid var(--coral); }
 .mod-reporting .rp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.mod-reporting .rp-check { display: grid; gap: 6px; margin-top: 8px; max-width: 560px; }
-.mod-reporting .rp-check input { min-height: 44px; font-size: 1rem; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 8px; width: 100%; box-sizing: border-box; }
+.mod-reporting .rp-check, .mod-reporting .rp-undo { display: grid; gap: 6px; margin-top: 8px; max-width: 560px; }
+.mod-reporting .rp-undo .btn { justify-self: start; }
+.mod-reporting .rp-alongside { margin: 6px 0; padding: 8px 10px; border-left: 3px solid var(--line-strong); }
+.mod-reporting .rp-alongside p { margin: 2px 0; }
+.mod-reporting .rp-check input, .mod-reporting .rp-undo input { min-height: 44px; font-size: 1rem; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 8px; width: 100%; box-sizing: border-box; }
 .mod-reporting .rp-flags { margin: 4px 0 8px; padding-left: 20px; }
 .mod-reporting .rp-value { margin: 2px 0; }
 .mod-reporting .rp-value b { font-size: 1.5rem; }

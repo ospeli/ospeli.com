@@ -6,6 +6,7 @@
 // Nothing here counts a measure a second way. Reports flows and services, never people.
 
 import { KPIS as CORE_KPIS, computeKpi, formatKpi } from '../../core/kpi.js';
+import { deriveCodes, ERROR_REASON } from '../../core/codes.js';
 
 const MIN = 60e3;
 const DAY = 864e5;
@@ -111,7 +112,8 @@ export function howCounted(kpi, { period, eventCount, offsetMinutes }) {
     ? `counted at the end of the period (${dayWords(Date.parse(period.until), offsetMinutes)})`
     : `over ${dayWords(Date.parse(period.since), offsetMinutes)} to ${dayWords(Date.parse(period.until) - 1, offsetMinutes)}, site time`;
   const beds = kpi.id === 'occupancy' ? ' Uses today\'s bed count for a past period.' : '';
-  return `${MODULE_NAMES[MODULE_OF[kpi.id]]}'s own calculation (the same as its KPI tile), ${range}, from ${eventCount.toLocaleString('en')} events in the event log on this device.${beds}`;
+  const record = RECORD_WORDS[kpi.id] ? ` Counted from ${RECORD_WORDS[kpi.id]}.` : '';
+  return `${MODULE_NAMES[MODULE_OF[kpi.id]]}'s own calculation (the same as its KPI tile), ${range}, from ${eventCount.toLocaleString('en')} events in the event log on this device.${beds}${record}`;
 }
 
 // Every measure for a period and the period before: (events, { period, bedCount, offsetMinutes }).
@@ -131,8 +133,75 @@ export function measureRows(events, { period, bedCount, offsetMinutes = 0 }) {
       counts: k.numerator, outOf: k.denominator, leavesOut: k.exclusions, source: k.source,
       targetText: targetWords(k),
       howCounted: howCounted(k, { period, eventCount: events.length, offsetMinutes }),
+      ...(k.id === 'decision-to-bed' ? { alongside: edAlongside(sorted, period) } : {}),
     };
   });
+}
+
+// ---- the emergency department board's own record, beside the bed board's (#262, #266) ----
+// Two records hold a decision to admit. The bed board's emergency department stays (ae.* events)
+// give the core measure "Decision to admit to ward bed (ED)": the decision to the patient arriving
+// in a ward bed. The emergency department board (module ed) keeps each attendance as a patient code
+// of the kind "ed-attendance" and counts "Decision to admit to departure": the first decision to
+// admit to leaving the department. They are different records and different end points, so the
+// figures differ. This counts the ED board's measure the way its page does, from the same events,
+// with the board's own stage order (a stage out of order is ignored, as there); a pack may not
+// import another module, so the order is written here: keep it the same as STAGES in modules/ed/logic.js.
+const ED_KIND = 'ed-attendance';
+const EDS = { arrived: 'ed.arrived', triaged: 'ed.triaged', seen: 'ed.seen', admit: 'ed.decision-admit', home: 'ed.decision-home',
+  bed: 'ed.bed-asked', departed: 'ed.departed', lbs: 'ed.left-before-seen' };
+const ED_FINAL = [EDS.departed, EDS.lbs];
+const ED_STAGES = [
+  { id: EDS.arrived, word: 'Arrived', after: [] },
+  { id: EDS.triaged, word: 'Triaged', after: [EDS.arrived] },
+  { id: EDS.seen, word: 'Seen', after: [EDS.arrived, EDS.triaged] },
+  { id: EDS.admit, word: 'Decision: admit', after: [EDS.seen, EDS.home] },
+  { id: EDS.home, word: 'Decision: home', after: [EDS.seen, EDS.admit, EDS.bed] },
+  { id: EDS.bed, word: 'Bed asked for', after: [EDS.admit] },
+  { id: EDS.departed, word: 'Left the department', after: [EDS.home, EDS.admit, EDS.bed] },
+  { id: EDS.lbs, word: 'Left before being seen', after: [EDS.arrived, EDS.triaged] },
+];
+const ED_PACK = [{ id: 'ed', CODE_KINDS: [{ id: ED_KIND, word: 'Emergency attendance', services: { emergency: 'Emergency department' }, sources: ['walk-in', 'referral', 'transfer-in'],
+  placeTypes: ['department'], openRoles: ['ae-nic'], stageRoles: ['ae-nic'], closeRoles: ['ae-nic'], stages: ED_STAGES, openStage: EDS.arrived }] }];
+// Example setting, not a standard (the ED board's own): decisions to admit counted over this.
+export const ED_ADMIT_WAIT_HOURS = 12;
+const medianOf = (xs) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+// (events, { since, until, hours }) -> { value (median hours), numerator (over the limit), denominator, n, over }
+export function edDecisionToDeparture(events, { since, until, hours = ED_ADMIT_WAIT_HOURS }) {
+  const { codes } = deriveCodes(events, { packs: ED_PACK });
+  const h = [];
+  for (const c of codes.values()) {
+    if (c.kind !== ED_KIND || c.closeReason === ERROR_REASON) continue;
+    const admitAt = c.stages.find((x) => x.stage === EDS.admit)?.at ?? null;
+    const decisions = c.stages.filter((x) => x.stage === EDS.admit || x.stage === EDS.home);
+    const ended = c.stages.find((x) => ED_FINAL.includes(x.stage)) || null;
+    if (!admitAt || decisions.at(-1)?.stage !== EDS.admit || ended?.stage !== EDS.departed) continue;
+    if (!(ended.at >= since && ended.at < until)) continue;
+    h.push((Date.parse(ended.at) - Date.parse(admitAt)) / MIN / 60); // as the ED page: minutes, then hours
+  }
+  const over = h.filter((v) => v > hours).length;
+  return { value: medianOf(h), numerator: over, denominator: h.length, n: h.length, over };
+}
+const ED_FORMAT = { unit: 'hours', decimals: 1 };
+export const RECORD_WORDS = {
+  'decision-to-bed': 'the bed board\'s emergency department stays (the decision to admit, then the patient arriving in a ward bed)',
+};
+function edAlongside(events, period) {
+  const now = edDecisionToDeparture(events, period);
+  const was = edDecisionToDeparture(events, period.before);
+  return {
+    id: 'ed.decision-to-departure', name: 'Decision to admit to departure (emergency department board)', unit: 'hours',
+    record: 'The emergency department board\'s own attendances (its patient codes), counted as on its page: the first decision to admit to leaving the department, median, for admitted patients who left in the period.',
+    value: now.value, numerator: now.numerator, denominator: now.denominator, over: now.over, display: formatKpi(ED_FORMAT, now.value),
+    before: { value: was.value, denominator: was.denominator, display: formatKpi(ED_FORMAT, was.value) },
+    overWords: `over ${ED_ADMIT_WAIT_HOURS} hours (example setting, not a standard)`,
+    why: 'The two figures count different records and stop at different moments (arriving in a ward bed, or leaving the department), so they are different. Shown for comparison; it is not one of the report\'s checked figures.',
+  };
 }
 
 // "12 of 40" beside a share; "from 12" beside a median or mean; nothing beside a count.

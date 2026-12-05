@@ -14,12 +14,17 @@ import { PERIODS, partsWords, MIN_CASES, siteTimeWords } from './logic.js';
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(' or ');
 const SITE = 'site-main';
-// Other modules' pages, for the measures read there (names as in the app's menu).
+// Other modules' pages, for the measures read there (names as in the app's menu, modules/registry.js,
+// which a module may not import). A module not listed yet is still named in words, never by a raw
+// id (#262).
 const PAGE_NAMES = { feedback: 'Patient feedback', support: 'Cleaning and transport', stores: 'Stores and supplies', facilities: 'Facilities and utilities',
-  transfers: 'Transfers and vehicles', clinics: 'Outpatient clinics', diagnostics: 'Diagnostics', pharmacy: 'Pharmacy operations' };
+  transfers: 'Transfers and vehicles', clinics: 'Outpatient clinics', diagnostics: 'Diagnostics', pharmacy: 'Pharmacy operations',
+  maternity: 'Maternity and children\'s flow', 'critical-care': 'Critical care capacity', ed: 'Emergency department board' };
+const pageName = (id) => PAGE_NAMES[id] || String(id).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const STATUS_WORDS = { 'not-started': 'Not started', drafted: 'Draft, waiting to be checked', checked: 'Checked' };
 let chosen = 'last-week'; // kept while the page redraws
 let noteDraft = '';
+let reasonDraft = '';
 // Times read in site time, never the device's clock (the periods are site time too).
 const when = (rep, at) => siteTimeWords(at, rep.utcOffsetMinutes ?? 0);
 // A refusal reads as a sentence: "note looks like..." becomes "Note looks like...".
@@ -42,7 +47,7 @@ export async function render(el, ctx) {
   async function act(cmd, input, done) {
     if (busy) return;
     busy = true;
-    try { await ctx.run(cmd, input); msg = ''; if (done) ctx.toast(done); if (cmd === 'ospeli_reporting_report_check') noteDraft = ''; } catch (err) { msg = `Not saved. ${sentence(err.message)}`; } finally { busy = false; await load(); }
+    try { await ctx.run(cmd, input); msg = ''; if (done) ctx.toast(done); if (cmd === 'ospeli_reporting_report_check') noteDraft = ''; if (cmd === 'ospeli_reporting_report_undo') reasonDraft = ''; } catch (err) { msg = `Not saved. ${sentence(err.message)}`; } finally { busy = false; await load(); }
   }
 
   async function load() {
@@ -68,10 +73,15 @@ export async function render(el, ctx) {
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'print', onclick: () => printReport(rep) }, 'Print'),
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'csv', onclick: () => saveCsv(rep) }, 'Export CSV'));
     // A step made by mistake is taken back by a person: a new step in the log, never a deletion.
+    // An optional reason, checked like the note (never a name), kept with the step in the history.
+    let undoBox = null;
     if (can(ctx.role, 'ospeli_reporting_report_undo') && rep.mayUndo) {
-      actions.append(h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_reporting_report_undo', 'data-test': 'undo',
-        onclick: () => act('ospeli_reporting_report_undo', { siteId: SITE, period: chosen }, rep.mayUndo === 'checked' ? 'Check taken back. It stays in the history.' : 'Draft taken back. It stays in the history.') },
-      rep.mayUndo === 'checked' ? 'Take back the check' : 'Take back the draft'));
+      const reason = h('input', { type: 'text', id: 'rp-undo-reason', maxlength: '200', value: reasonDraft, oninput: (e) => { reasonDraft = e.target.value; }, autocomplete: 'off' });
+      undoBox = h('div', { class: 'rp-undo' },
+        h('label', { for: 'rp-undo-reason' }, `Reason for taking back the ${rep.mayUndo === 'checked' ? 'check' : 'draft'} (optional). Never a name.`), reason,
+        h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_reporting_report_undo', 'data-test': 'undo',
+          onclick: () => act('ospeli_reporting_report_undo', { siteId: SITE, period: chosen, ...(reasonDraft.trim() ? { reason: reasonDraft.trim() } : {}) }, rep.mayUndo === 'checked' ? 'Check taken back. It stays in the history.' : 'Draft taken back. It stays in the history.') },
+        rep.mayUndo === 'checked' ? 'Take back the check' : 'Take back the draft'));
     }
     if (mayCheck && rep.status === 'not-started') actions.append(h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_reporting_report_draft', onclick: () => act('ospeli_reporting_report_draft', { siteId: SITE, period: chosen }, 'Marked as a draft.') }, 'Mark as draft'));
     let checkBox = null;
@@ -92,7 +102,7 @@ export async function render(el, ctx) {
       glance(rep),
       h('p', { class: 'meta' }, rep.scope),
       rep.synthetic ? h('p', { class: 'meta' }, 'Synthetic example data: Example General Hospital is fictional.') : null,
-      status, changed, note, historyOf(rep), msg ? h('p', { class: 'notice rp-msg', role: 'alert' }, msg) : null, actions, checkBox);
+      status, changed, note, historyOf(rep), msg ? h('p', { class: 'notice rp-msg', role: 'alert' }, msg) : null, actions, undoBox, checkBox);
   }
 
   // The report's figures at a glance, first on the card: each measure, its value and the period
@@ -142,16 +152,27 @@ export async function render(el, ctx) {
       h('p', { class: 'rp-value' }, h('b', { 'data-test': 'value' }, m.display), parts ? h('span', { class: 'meta' }, ` ${parts}`) : null),
       h('p', { class: 'rp-before', 'data-test': 'before' }, `Period before: ${m.before.display}${before ? ` (${before})` : ''}`),
       tooFew ? h('p', { class: 'rp-few', role: 'note' }, 'Too few cases to read a change.') : null,
+      m.alongside ? alongside(m.alongside) : null,
       h('details', { class: 'rp-defs' }, h('summary', {}, 'Definition and how it was counted'),
         h('dl', {}, row('Counts', m.counts), row('Out of', m.outOf), row('Leaves out', m.leavesOut), row('Source', m.source), row('Target', m.targetText), row('How this was counted', m.howCounted))));
+  }
+  // The emergency department board's own figure beside the bed board's decision to admit (#262):
+  // two records, two end points; which record owns emergency department measures is not decided here.
+  function alongside(a) {
+    const n = a.denominator ? ` from ${a.denominator} admitted patient${a.denominator === 1 ? '' : 's'} who left` : '';
+    return h('div', { class: 'rp-alongside', 'data-test': 'alongside' },
+      h('p', {}, 'This figure counts the bed board\'s emergency department stays, up to arriving in a ward bed.'),
+      h('p', {}, h('b', {}, `${a.name}: ${a.display}`), h('span', { class: 'meta' }, `${n}${a.value != null && a.over ? `, ${a.over} ${a.overWords}` : ''}; period before ${a.before.display}.`)),
+      a.value == null && !a.before.denominator ? h('p', { class: 'meta' }, 'No emergency department board attendances in the log for this period.') : null,
+      h('p', { class: 'meta' }, a.why));
   }
   function othersSection() {
     const packs = MODULE_PACKS.filter((p) => p.id !== 'reporting' && (p.KPIS || []).length);
     return h('section', { class: 'rp-others', 'aria-labelledby': 'rp-o-h', 'data-test': 'other-measures' },
       h('h2', { id: 'rp-o-h' }, 'Measures read on their own pages'),
       h('p', { class: 'meta' }, 'Not counted on this report yet: each is counted on its module\'s page for that page\'s own period. Counting them here for the period you pick needs the shared measure list (planned, not built).'),
-      packs.map((p) => h('details', { class: 'rp-other' }, h('summary', {}, `${PAGE_NAMES[p.id] || p.id}: ${p.KPIS.length} measure${p.KPIS.length === 1 ? '' : 's'}`),
-        h('p', {}, h('a', { href: `#/${p.id}` }, `Open ${PAGE_NAMES[p.id] || p.id}`)),
+      packs.map((p) => h('details', { class: 'rp-other' }, h('summary', {}, `${pageName(p.id)}: ${p.KPIS.length} measure${p.KPIS.length === 1 ? '' : 's'}`),
+        h('p', {}, h('a', { href: `#/${p.id}` }, `Open ${pageName(p.id)}`)),
         p.KPIS.map((k) => h('div', { class: 'rp-other-k' }, h('h4', {}, k.name),
           h('dl', {}, ...[['Counts', k.counts], ['Out of', k.outOf], ['Leaves out', k.leavesOut], ['Source', k.source]].filter(([, v]) => v).map(([l, v]) => h('div', { class: 'rp-def' }, h('dt', {}, l), h('dd', {}, v)))))))));
   }
