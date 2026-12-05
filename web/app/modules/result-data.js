@@ -488,7 +488,8 @@ const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st
 function onceWords(c) {
   if (c.clockStart) return CLOCK_START;
   const wait = c.waitNotSeenSec > 0 ? atLeastWait(c.waitSec) : waitWords(c.waitSec);
-  // Its hands-on time and the time it stood still by the same rule as its wait (#329, core/durations.js stepTime).
+  // Hands-on and the time a step stood still follow the rule a wait follows (#228; #168; one rule, #329:
+  // core/durations.js stepTime): seconds under 5 minutes, so rows of 2 min 30 s add up to the total beside them.
   const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastWait(c.workSec) : waitWords(c.workSec);
   const times = c.interruptions ? `interrupted ${c.interruptions} ${c.interruptions === 1 ? 'time' : 'times'}` : '';
   const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${waitWords(c.stoppedSec)}, ` : ''}${times}` : '';
