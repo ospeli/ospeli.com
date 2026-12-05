@@ -18,12 +18,15 @@ const human = (role) => ({ type: 'human', role });
 // What the registry must mark. A command is taken off this list only by a person's decision.
 const WITNESS_COMMANDS = [
   'ospeli_beds_admit', 'ospeli_beds_finish_clean', 'ospeli_beds_mark_vacated', 'ospeli_beds_start_clean',
+  'ospeli_critcare_admit', 'ospeli_critcare_record_left', // #316
   'ospeli_diagnostics_specimen_collect', 'ospeli_diagnostics_specimen_receive',
   'ospeli_facilities_waste_record',
   'ospeli_pharmacy_request_collect',
   'ospeli_slots_step',
   'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
   'ospeli_support_meals_record',
+  'ospeli_tasks_complete', // #316: a clean finished, a delivery, a fix
+  'ospeli_transfers_step', 'ospeli_transfers_vehicle_crew', // #316
   'ospeli_workorders_complete', 'ospeli_workorders_start',
 ];
 const WITNESS_STEPS = {

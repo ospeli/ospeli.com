@@ -98,9 +98,9 @@ export function taskCommands(packs = []) {
     return { t, k };
   }
 
-  function taskWrite({ name, summary, verb, to, extra = {}, required = [], events, guard, example }) {
+  function taskWrite({ name, summary, verb, to, extra = {}, required = [], events, guard, example, witness }) {
     return {
-      name, summary, kind: 'write', approval: true,
+      name, summary, kind: 'write', approval: true, ...(witness ? { witness } : {}),
       roles: verb === 'cancel' ? ALL_ROLES.filter((r) => askable.some((k) => k.requestRoles.includes(r) || k.doRoles.includes(r)))
         : verb === 'reorder' ? ALL_ROLES.filter((r) => kindList.some((k) => (k.leadRoles || k.doRoles).includes(r))) : union('doRoles'),
       input: {
@@ -258,6 +258,7 @@ export function taskCommands(packs = []) {
     }),
     taskWrite({
       name: 'ospeli_tasks_complete', verb: 'complete', to: 'completed',
+      witness: true, // #316: a clean finished, a delivery, a fix: a person who was there records this
       summary: 'A task is done (clean finished, patient or goods delivered). For the clean of a vacated bed, the bed board shows the bed as ready. A task that was never marked started is recorded as started and done at the same moment.',
       events: (t, input, role, at) => (t.source === 'bed'
         ? [...(t.state === 'requested' ? [ev('bed.clean-started', t.locationId, role, at)] : []), ev('bed.cleaned', t.locationId, role, at)]

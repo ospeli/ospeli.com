@@ -452,7 +452,7 @@ export const COMMANDS = [
   {
     name: 'ospeli_transfers_step',
     summary: 'Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; it ends the journey and frees the vehicle). A step out of order is refused with the next valid step. An agent\'s call becomes a proposal for a person.',
-    kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true,
+    kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true, witness: true, // #316: a person who was there records this
     input: { type: 'object', additionalProperties: false, required: ['transferId', 'step'], properties: { transferId: TRF, step: { type: 'string', enum: STEPS.map((x) => x.id), description: 'The next step: arrived-pickup, departed, arrived-destination or handed-over.' }, expectedState: STATE_IN } },
     snapshot: snapshotTransfer,
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, transferId: TRF, state: { type: 'string' }, nextStep: { type: ['string', 'null'] }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
@@ -514,7 +514,7 @@ export const COMMANDS = [
   {
     name: 'ospeli_transfers_vehicle_crew',
     summary: 'A crew picks a vehicle for this shift (crewed: true), or releases it at the end (crewed: false). Records the vehicle, the shift and the role, never who. One crewing per vehicle and shift: a second crew phone picking the same vehicle is told it is already crewed and nothing new is saved. An agent\'s call becomes a proposal for a person, and only from an agent allowed on every ward of the site (a vehicle is in no ward).',
-    kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true,
+    kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true, witness: true, // #316: only the crew on the vehicle can say it is crewed
     input: { type: 'object', additionalProperties: false, required: ['vehicleId', 'crewed'], properties: { vehicleId: VEHICLE, crewed: { type: 'boolean', description: 'true: crewed for this shift. false: released.' } } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, vehicleId: ID, crewed: { type: 'boolean' }, shift: { type: 'object' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.vehicleId, word: 'vehicle' }),
