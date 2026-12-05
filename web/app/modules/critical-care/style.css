@@ -28,6 +28,7 @@
 .mod-critical-care .cc-warn { border-left: 4px solid var(--mango); }
 .mod-critical-care .cc-warn-line { color: var(--navy); background: var(--mango-tint); font-weight: 800; padding: 2px 8px; border-radius: 6px; margin: 0 0 6px; display: inline-block; }
 .mod-critical-care .cc-ready-line { font-weight: 700; color: var(--sea-ink); margin: 0 0 6px; }
+.mod-critical-care .cc-held-line { font-weight: 700; color: var(--sea-ink); margin: 0 0 6px; }
 .mod-critical-care .cc-offered { font-weight: 700; color: var(--sea-ink); margin: 0 0 6px; }
 .mod-critical-care .cc-over { border-left: 4px solid var(--coral); }
 /* Over the limit: dark red on a coral tint (the shell's .pill-bad colours), not white on coral (3.7:1; #265). */
