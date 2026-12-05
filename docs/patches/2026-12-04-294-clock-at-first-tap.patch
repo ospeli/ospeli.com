@@ -1,0 +1,351 @@
+# ospeli/ospeli#294 point 1, the other fix (NOT applied; for the Builder or the founder to choose).
+# Apply on top of fix/294 (b677061): git apply docs/patches/2026-12-04-294-clock-at-first-tap.patch
+# What it does: a walk with no step list (no department, wards, the whole hospital) starts its clock at its
+# first tap, whatever the step, as a walk with a list does at its arrival. The walk is "Ready 0:00" until
+# then, Before you walk says "The clock starts with your first tap on the next screen", and a repeat walk of
+# such a map starts the same way (map.walk.clockAtFirstTap), so one map's walks never mix two starts (#223
+# item 4). Walks saved before it keep their old start. New unit test walk-no-list-clock-294 (6, red before).
+# Why not applied: with it, about 18 unit tests and 13 browser tests that start a walk with no department or
+# in wards (the browser tests' default) change figures, mostly the Builder's walk and map tests (walk.test,
+# walk-repeat, result-*, walk-patch-gaps, walk-pause-planned). Four are already updated in this patch
+# (examples, result-n7, result-words e2e, shell-187); the rest are not. Also flip tests 1 and 2 of
+# tests/e2e/walk-no-department-294.test.mjs to "Ready 0:00 until the first tap" and the first wait 0.
+diff --git a/tests/e2e/result-words.test.mjs b/tests/e2e/result-words.test.mjs
+index dd3e333..01a553d 100644
+--- a/tests/e2e/result-words.test.mjs
++++ b/tests/e2e/result-words.test.mjs
+@@ -38,7 +38,8 @@ async function walk(page, steps, { pauseBefore = null } = {}) {
+   await page.waitForSelector('[data-test="walk-answer"]');
+ }
+ 
+-// Waits 120, 3900 (1 h 5 min), 600 s; hands-on 300, 900, 240 s: 1 h 41 min in all.
++// Waits 120, 3900 (1 h 5 min), 600 s; hands-on 300, 900, 240 s. The first 120 s come before the first tap: since
++// ospeli/ospeli#294 a walk with no step list (wards) starts its clock at that tap, so they are in no figure: 1 h 39 min in all.
+ const LONG = [['Checked in at reception', 'Reception', 120, 300], ['Seen by a nurse', 'Nurse', 3900, 900], ['Seen by a doctor', 'Doctor', 600, 240]];
+ 
+ for (const [width, height] of [[390, 844], [360, 640]]) {
+@@ -59,8 +60,8 @@ for (const [width, height] of [[390, 844], [360, 640]]) {
+     assert.ok(look.btnH >= 44 && look.btnW >= look.answerW - 60, `"Walk the next patient" is a full-width button (${Math.round(look.btnW)} of ${Math.round(look.answerW)} px, ${Math.round(look.btnH)} px high)`);
+     if (height >= 844) assert.ok(look.btnBottom <= look.vh - DOCK, `on a 390 by 844 phone the button is on the first screen too (${Math.round(look.btnBottom)})`);
+     const answer = (await page.locator('[data-test="walk-answer"]').innerText()).replace(/\s+/g, ' ');
+-    assert.match(answer, /1 h 41 min start to finish on this walk/);
+-    assert.match(answer, /1 h 17 min waiting \(76% of this walk\) · 24 min hands-on/);
++    assert.match(answer, /1 h 39 min start to finish on this walk/);
++    assert.match(answer, /1 h 15 min waiting \(76% of this walk\) · 24 min hands-on/);
+     const all = (await page.textContent('[data-test="process-body"]')).replace(/\s+/g, ' ');
+     assert.doesNotMatch(all, /at least/i, 'the walk was never paused');
+     assert.doesNotMatch(all, /\d h \d+\b(?! min)/, 'hours always say min');
+@@ -112,7 +113,7 @@ test('360 by 640: "Walk the next patient" is on the map and in the list of maps,
+   assert.ok(list.againH >= 44, `the button is ${list.againH} px high`);
+   assert.ok(list.againTop < list.startTop && list.startGhost, 'repeating a walked map comes before starting a new map, and is the stronger button');
+   assert.equal(list.startText, 'Start a new map');
+-  assert.match(list.meta, /2 steps · 1 h 27 min start to finish · measured on one walk/);
++  assert.match(list.meta, /2 steps · 1 h 25 min start to finish · measured on one walk/);
+   await page.locator('.map-list [data-test="walk-again"]').tap();
+   await page.waitForSelector('[data-test="walk-before"]');
+   assert.match(page.url(), /#\/process\/walk\/map-001$/);
+diff --git a/tests/e2e/shell-187.test.mjs b/tests/e2e/shell-187.test.mjs
+index d8f0f55..05dad43 100644
+--- a/tests/e2e/shell-187.test.mjs
++++ b/tests/e2e/shell-187.test.mjs
+@@ -185,7 +185,8 @@ test('360x640: the ribbon is one row beside its button, keeps the step words, an
+   });
+   assert.ok(look.band <= 80, `the ribbon is ${look.band} px tall on a short screen (one row)`);
+   assert.ok(look.now.top >= look.act.top - 1 && look.now.bottom <= look.act.bottom + 1, 'the words sit beside the button, in its row');
+-  assert.equal(look.words, 'Waiting'); assert.ok(look.wordsShown, 'the step words are shown');
++  // A walk with no step list is Ready until its first tap (ospeli/ospeli#294), as the walk screen says.
++  assert.equal(look.words, 'Ready'); assert.ok(look.wordsShown, 'the step words are shown');
+   assert.equal(look.step, 'Step 1'); assert.ok(look.stepShown, 'the step number is shown');
+   assert.equal(look.cut, false, 'no words are cut off');
+   assert.ok(look.f >= 15);
+diff --git a/tests/unit/examples.test.mjs b/tests/unit/examples.test.mjs
+index 38108e0..4c4c0e6 100644
+--- a/tests/unit/examples.test.mjs
++++ b/tests/unit/examples.test.mjs
+@@ -205,7 +205,9 @@ async function prepare(core, c) {
+   if (name.startsWith('ospeli_walks_')) {
+     assert.match(c.example.needs, /ospeli_walks_start/, `${name}: the needs line says how a walk starts`);
+     // The taps a person makes before this one.
+-    const before = { ospeli_walks_step_start: [], ospeli_walks_rename: [], ospeli_walks_discard: [], ospeli_walks_step_done: ['step_start'], ospeli_walks_undo: ['step_start'], ospeli_walks_reason: ['step_start'], ospeli_walks_pause: [], ospeli_walks_wait_note: [], ospeli_walks_resume: ['pause'],
++    const before = { ospeli_walks_step_start: [], ospeli_walks_rename: [], ospeli_walks_discard: [], ospeli_walks_step_done: ['step_start'], ospeli_walks_undo: ['step_start'], ospeli_walks_reason: ['step_start'], ospeli_walks_pause: [],
++      // Its needs line says the clock has started: a walk with no step list starts it at the first tap (ospeli/ospeli#294).
++      ospeli_walks_wait_note: ['step_start', 'step_done'], ospeli_walks_resume: ['pause'],
+       ospeli_walks_step_name: ['step_start', 'step_done'], ospeli_walks_finish: ['step_start', 'step_done'] }[name];
+     // A list step can only be marked "did not happen" on a repeat walk: walk one step, finish, walk that map again.
+     if (name === 'ospeli_walks_step_skip') {
+diff --git a/tests/unit/result-n7.test.mjs b/tests/unit/result-n7.test.mjs
+index 5ff3678..d760c38 100644
+--- a/tests/unit/result-n7.test.mjs
++++ b/tests/unit/result-n7.test.mjs
+@@ -57,7 +57,7 @@ test('item 4: the totals and a paused walk\'s own line give that walk the same w
+   for (const [w, k, name] of [[60, 60, 'Came in'], [300, 60, 'X-ray taken']]) { x.tick(w); await x.tap('ospeli_walks_step_start'); x.tick(k); await x.tap('ospeli_walks_step_done'); await x.tap('ospeli_walks_step_name', { name, role: 'Imaging staff' }); }
+   x.tick(5); const { mapId } = await x.tap('ospeli_walks_finish');
+   x.tick(86400);
+-  // Walk 2: 630 s of the wait before the X-ray were seen (10 min 30 s), 120 s were not (paused).
++  // Walk 2: 570 s of the wait before the X-ray were seen (9 min 30 s), 120 s were not (paused).
+   await x.tap('ospeli_walks_start', { guidanceSeen: true, mapId });
+   x.tick(60); await x.tap('ospeli_walks_step_start'); x.tick(60); await x.tap('ospeli_walks_step_done');
+   x.tick(200); await x.tap('ospeli_walks_pause'); x.tick(120); await x.tap('ospeli_walks_resume'); x.tick(370);
+@@ -66,8 +66,10 @@ test('item 4: the totals and a paused walk\'s own line give that walk the same w
+   const rg = (await x.tap('ospeli_maps_get', { mapId })).range;
+   const total = rangeWords(totalSpan(rg, 'wait'));
+   const lines = rg.walks.map((w) => walkWaitWords(w.waitSec, w.waitNotSeenSec));
+-  assert.equal(total, '6 to at least 10 min');
+-  assert.deepEqual(lines, ['6 min', 'at least 10 min'], 'walk 2\'s own line says the minutes the total gives it');
++  // A walk with no step list starts its clock at its first tap (ospeli/ospeli#294): the 60 s before "Came in" is in
++  // neither walk's wait. Walk 1 waited 300 s; walk 2 570 s seen, 120 s not.
++  assert.equal(total, '5 to at least 9 min');
++  assert.deepEqual(lines, ['5 min', 'at least 9 min'], 'walk 2\'s own line says the minutes the total gives it');
+   // The paused walk giving the low end: the same rounding down there too.
+   const lo = { walks: [{ complete: true, waitSec: 590, waitNotSeenSec: 60 }, { complete: true, waitSec: 900 }] };
+   assert.equal(rangeWords(totalSpan(lo, 'wait')), '9 to 15 min · partly not seen');
+diff --git a/tests/unit/walk-no-list-clock-294.test.mjs b/tests/unit/walk-no-list-clock-294.test.mjs
+new file mode 100644
+index 0000000..04719d7
+--- /dev/null
++++ b/tests/unit/walk-no-list-clock-294.test.mjs
+@@ -0,0 +1,94 @@
++// ospeli/ospeli#294 (walk retest 4 Dec 2026): a walk with no step list (no department, wards, the whole
++// hospital) said "The clock starts when you tap" but counted from "Start the walk", so the person getting
++// ready was saved as the first wait. Now its clock starts at its first tap, whatever the step, as a walk
++// with a list does at its arrival. A repeat walk of such a map starts the same way, so one map's walks
++// never mix two starts (#223 item 4). A walk with a list, and a walk saved before this change, are as before.
++// Synthetic taps; the clock is moved by hand.
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { Core } from '../../web/app/core/core.js';
++import { MemoryAdapter } from '../../web/app/core/db.js';
++import { runCommand, commandByName } from '../../web/app/core/commands.js';
++import { validate } from '../../web/app/core/schema.js';
++import { newWalk, stepStart, stepDone, walkSteps, walkTotals, walkReady, visitStartAt } from '../../web/app/core/walk.js';
++
++const START = '2026-12-04T09:00:00.000Z';
++const human = { type: 'human', role: 'ops-manager' };
++async function setup() {
++  let t = Date.parse(START);
++  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t) });
++  const tick = (s) => { t += s * 1000; };
++  const tap = (name, input = {}) => runCommand(core, name, input, human);
++  return { core, tick, tap };
++}
++const ok = (name, out) => assert.deepEqual(validate(commandByName(name).output, out, 'output'), []);
++
++// Start, get ready for 4 minutes, one step of 1 minute, a 2-minute wait, one more step of 1 minute.
++async function twoSteps(x, start) {
++  const s = await x.tap('ospeli_walks_start', { guidanceSeen: true, ...start });
++  ok('ospeli_walks_start', s);
++  x.tick(240);
++  const ready = (await x.tap('ospeli_walks_get')).walk;
++  await x.tap('ospeli_walks_step_start'); x.tick(60); await x.tap('ospeli_walks_step_done');
++  await x.tap('ospeli_walks_step_name', { name: 'Seen by a nurse', role: 'Nurse' });
++  x.tick(120); await x.tap('ospeli_walks_step_start'); x.tick(60);
++  const done = await x.tap('ospeli_walks_step_done');
++  ok('ospeli_walks_step_done', done);
++  await x.tap('ospeli_walks_step_name', { name: 'Seen by a doctor', role: 'Doctor' });
++  return { s, ready, done: done.walk };
++}
++
++for (const [what, start] of [['no department', { title: 'Clinic visit' }], ['the whole hospital', { department: 'whole-hospital', title: 'Clinic visit' }], ['wards', { department: 'wards', title: 'Discharge from a ward' }]]) {
++  test(`${what}: Ready until the first tap; the 4 minutes before it are in no figure`, async () => {
++    const x = await setup();
++    const { s, ready, done } = await twoSteps(x, start);
++    assert.equal(s.walk.ready, true, 'Ready at "Start the walk"');
++    assert.equal(ready.ready, true, 'still Ready 4 minutes later');
++    assert.equal(done.steps[0].waitSec, 0, 'no first wait');
++    assert.equal(done.steps[1].waitSec, 120);
++    assert.equal(Date.parse(done.clockFrom), Date.parse(START) + 240 * 1000, 'the visit\'s clock started at the first tap');
++    const fin = await x.tap('ospeli_walks_finish');
++    const map = await x.tap('ospeli_maps_get', { mapId: fin.mapId });
++    assert.equal(map.today.steps[0].waitSec ?? map.today.steps[0].wait * 60, 0, 'the map\'s first wait is 0');
++    // 4 min of steps and waits from the first tap: not 8.
++    assert.equal(Date.parse(map.walk.finishedAt) - Date.parse(map.walk.startedAt), 240 * 1000);
++  });
++}
++
++test('a repeat walk of a map timed from its first tap starts the same way, and says so', async () => {
++  const x = await setup();
++  await twoSteps(x, { title: 'Clinic visit' });
++  const { mapId } = await x.tap('ospeli_walks_finish');
++  const again = await x.tap('ospeli_walks_start', { mapId, guidanceSeen: true });
++  assert.equal(again.walk.ready, true, 'walk 2 is Ready until its first tap');
++  x.tick(300);
++  await x.tap('ospeli_walks_step_start'); x.tick(60);
++  const w = (await x.tap('ospeli_walks_step_done')).walk;
++  assert.equal(w.steps[0].waitSec, 0, 'walk 2 has no first wait either');
++});
++
++test('a walk with a list is as before: its clock starts at the arrival, and a first tap on a later step still counts from the start', async () => {
++  const x = await setup();
++  const s = await x.tap('ospeli_walks_start', { guidanceSeen: true, department: 'outpatients' });
++  assert.equal(s.walk.ready, true);
++  x.tick(100);
++  await x.tap('ospeli_walks_step_start', { listStep: 2 }); x.tick(30);
++  const w = (await x.tap('ospeli_walks_step_done')).walk;
++  assert.equal(w.steps[0].waitSec, 100, 'joined at a later step: the queue before it is kept, as before');
++});
++
++test('a walk saved before this change (no mark) counts from "Start the walk", as it did', () => {
++  const w = newWalk({ id: 'walk-001', title: 'Clinic visit', at: START, role: 'ops-manager' });
++  assert.equal(walkReady(w), false);
++  const at = (s) => new Date(Date.parse(START) + s * 1000).toISOString();
++  stepStart(w, at(240)); stepDone(w, at(300));
++  assert.equal(walkSteps(w)[0].waitSec, 240);
++  assert.equal(visitStartAt(w), START);
++  const marked = newWalk({ id: 'walk-002', title: 'Clinic visit', at: START, role: 'ops-manager', clockAtFirstTap: true });
++  assert.equal(walkReady(marked), true);
++  stepStart(marked, at(240));
++  assert.equal(visitStartAt(marked), at(240), 'the running first step already holds the clock\'s start');
++  assert.equal(walkTotals(marked, at(270)).elapsedSec, 30);
++  stepDone(marked, at(300));
++  assert.equal(walkSteps(marked)[0].waitSec, 0);
++});
+diff --git a/web/app/core/commands.js b/web/app/core/commands.js
+index 9bc4233..332380c 100644
+--- a/web/app/core/commands.js
++++ b/web/app/core/commands.js
+@@ -31,7 +31,7 @@ import {
+   MAX_WALK_STEPS, WALK_STEP_CHIPS, WALK_ROLE_CHIPS, newWalk, walkState, walkReady, walkAllDone, sinceAt, stepStart, stepDone, isDoubleTap, clockMoved, nameLast, nameRunning, canNameRunning, undoLast, walkSteps, walkTotals, stoodSoFar,
+   walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, waitShareOf, WALK_BEFORE, walkBefore, PLANNED_WAIT_RULE,
+   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
+-  canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
++  canResume, stepResume, suggestStep, hasNoList, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
+   WALKS_AIM, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
+   WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk,
+   visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS,
+@@ -1577,7 +1577,7 @@ const WALK_VIEW = {
+     guidanceSeenAt: { type: ['string', 'null'], description: 'When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device.' },
+     ready: { type: 'boolean', description: 'true before the first tap when the step offered first is an arrival moment: the visit\'s clock will start at that tap, so nothing is being counted yet (local definition).' },
+     allDone: { type: 'boolean', description: 'true when the visit is over and only ospeli_walks_finish is left: a step has ended (a moment such as the patient leaving, or the list\'s last timed step), nothing is running, interrupted or paused, and the list offers no further step. The clock stands at the visit\'s end and totals.elapsedSec no longer grows (local definition).' },
+-    clockFrom: { ...TIME, description: 'When the visit\'s clock started: the first tap when it was a moment (the patient arrived), otherwise when the walk was started.' },
++    clockFrom: { ...TIME, description: 'When the visit\'s clock started: the first tap when it was a moment (the patient arrived) or the walk has no step list (no department, wards, the whole hospital), otherwise when the walk was started.' },
+     startedAt: { ...TIME, description: 'When the person tapped "Start the walk". Not the start of the visit\'s clock: see clockFrom.' }, finishedAt: { type: ['string', 'null'] }, since: { ...TIME, description: 'When the present wait or step began; while paused, when the pause began.' },
+     presentSince: { ...TIME, description: 'When the present wait or step began, whether or not the walk is paused.' },
+     mapId: { type: ['string', 'null'], description: 'The map this walk became, once finished.' },
+@@ -1764,10 +1764,12 @@ COMMAND_LIST.push(
+           if (!map.today.length) throw new CommandError('conflict', 'This map has no steps to walk again.');
+           const count = walkRecords(map).length;
+           if (count >= MAX_WALKS_PER_MAP) throw new CommandError('conflict', `A map holds at most ${MAX_WALKS_PER_MAP} walks. Start a new first walk for a new map.`);
+-          again = { department: WALK_DEPARTMENTS.includes(map.walk.department) ? map.walk.department : null, walk: { plan: map.today.map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}) })), repeatOf: map.id, walkNo: count + 1 } };
++          again = { department: WALK_DEPARTMENTS.includes(map.walk.department) ? map.walk.department : null, walk: { plan: map.today.map((x) => ({ id: x.id, name: x.name, role: x.role, msg: !!x.msg, ...(x.afterVisit ? { afterVisit: true } : {}), ...(x.moment ? { moment: true } : {}) })), repeatOf: map.id, walkNo: count + 1, ...(map.walk.clockAtFirstTap ? { clockAtFirstTap: true } : {}) } };
+         }
+         const id = `walk-${String(store.nextId).padStart(3, '0')}`;
+-        const w = newWalk({ id, title: again.walk ? (await loadMap(core, input.mapId)).map.title : input.title || `Walk ${store.nextId}`, at: core.now(), role: actor.role, guidanceSeen: input.guidanceSeen === true, department: input.department || again.department || null, ...again.walk });
++        const w = newWalk({ id, title: again.walk ? (await loadMap(core, input.mapId)).map.title : input.title || `Walk ${store.nextId}`, at: core.now(), role: actor.role, guidanceSeen: input.guidanceSeen === true, department: input.department || again.department || null,
++          // No step list (no department, wards, the whole hospital): the clock starts at the first tap, as Before you walk says (ospeli/ospeli#294).
++          ...(!again.walk && hasNoList(input.department || null, input.title || '') ? { clockAtFirstTap: true } : {}), ...again.walk });
+         store.nextId += 1;
+         store.walks.push(w);
+         // Finished and deleted walks are kept for the record, the newest 50.
+@@ -2002,7 +2004,7 @@ COMMAND_LIST.push(
+         m.from = 'walk';
+         m.today = mapStepsFromWalk(w, mapId); m.proposed = JSON.parse(JSON.stringify(m.today)); m.nextStep = m.today.length + 1;
+         const tot = walkTotals({ ...w, finishedAt });
+-        m.walk = { id: w.id, startedAt: visitStartAt(w), finishedAt, ...(clockMoved(w) ? { clockMoved: true } : {}),
++        m.walk = { id: w.id, startedAt: visitStartAt(w), finishedAt, ...(clockMoved(w) ? { clockMoved: true } : {}), ...(w.clockAtFirstTap ? { clockAtFirstTap: true } : {}),
+           ...(tot.notSeenSec ? { notSeenSec: tot.notSeenSec } : {}), guidanceSeen: !!w.guidanceSeenAt, ...(w.department ? { department: w.department } : {}), ...(w.namesConfirmedAt ? { namesConfirmedAt: w.namesConfirmedAt } : {}) };
+         // A repeat walk whose map was deleted meanwhile becomes a first walk of a new map.
+         m.walks = [recordFromWalk({ ...w, plan: null }, { finishedAt, mapId })];
+diff --git a/web/app/core/walk.js b/web/app/core/walk.js
+index 04ca752..2070746 100644
+--- a/web/app/core/walk.js
++++ b/web/app/core/walk.js
+@@ -12,8 +12,11 @@
+ //   the start of the walk   = the first tap, when that tap is an arrival moment (the patient arrived,
+ //     the item was handed in): the visit's clock starts there, and the time between "Start the walk"
+ //     and that tap is in no figure (#199, 29 Nov 2026: it was the person getting ready, not the
+-//     patient waiting, and it was named as the longest wait). A walk whose first tap is any other
+-//     step still counts from "Start the walk", as before: the person may have joined a queue;
++//     patient waiting, and it was named as the longest wait). A walk with no step list (no department,
++//     wards, the whole hospital; clockAtFirstTap) also starts at its first tap, whatever the step, since
++//     4 Dec 2026 (ospeli/ospeli#294: Before you walk said so, and the time before it was recorded as a
++//     wait). A walk with a list whose first tap is any other step still counts from "Start the walk",
++//     as before: the person may have joined a queue;
+ //   a moment               = a step with no length of its own (the patient arrived, the patient left,
+ //     a result came back): one tap, start and end at the same instant, no hands-on time. It still
+ //     has the wait before it. Which list steps are moments is an example setting, not a standard;
+@@ -98,12 +101,16 @@ export const NOT_ALWAYS_WASTE = 'Waiting is not always waste. Some waits are pla
+ // that map's steps (id, name, role, msg) at the moment the walk started, repeatOf is the map and
+ // walkNo says which walk of that map this is. A first walk has none of the three.
+ // department: the department chosen on the device when the walk began (WALK_DEPARTMENTS), or null.
+-export function newWalk({ id, title, at, role, guidanceSeen = false, plan = null, repeatOf = null, walkNo = null, department = null }) {
++// clockAtFirstTap: the visit's clock starts at the first tap, whatever the step (see "the start of the walk"
++// above). ospeli_walks_start sets it for a first walk with no step list and for a repeat walk of a map timed so.
++export const hasNoList = (department, title) => !walkVocab(department, listKeyFor(department, title));
++export function newWalk({ id, title, at, role, guidanceSeen = false, plan = null, repeatOf = null, walkNo = null, department = null, clockAtFirstTap = false }) {
+   // A repeat walk carries its map's title, so it keeps the words of the list that map was first walked on
+   // (its roles, and the words for a moment button); its steps are still the map's own (ospeli/ospeli#220).
+   const listKey = listKeyFor(department, title);
+   return { id, title, startedAt: at, steps: [], current: null, pauses: [], last: null, status: 'walking', mapId: null, createdByRole: role, finishedAt: null, guidanceSeenAt: guidanceSeen ? at : null,
+-    ...(department ? { department } : {}), ...(listKey ? { listKey } : {}), ...(plan ? { plan, repeatOf, walkNo, skipped: [] } : {}) };
++    ...(department ? { department } : {}), ...(listKey ? { listKey } : {}), ...(plan ? { plan, repeatOf, walkNo, skipped: [] } : {}),
++    ...(clockAtFirstTap ? { clockAtFirstTap: true } : {}) };
+ }
+ 
+ // ---- repeat walks: the saved step list ----
+@@ -215,11 +222,13 @@ export function visitEndAt(walk) {
+ // Is this name one of the department list's steps that happen after the visit? (First walks only.)
+ const laterName = (walk, name) => !walk.plan && !!name && !!vocabOf(walk)?.later.some((x) => x[0] === name);
+ // When the visit's clock started: the first tap when it was a moment (the patient arrived), otherwise "Start the walk" (#199).
+-export const visitStartAt = (walk) => (walk.steps[0]?.moment ? walk.steps[0].startAt : walk.startedAt);
+-// Before the first tap of a walk whose list begins with an arrival moment: the visit's clock has not
+-// started, so nothing is being counted (#199).
++// A walk with no step list (clockAtFirstTap, #294) starts its clock at its first "Step starts", whatever the step.
++const firstTapStarts = (walk, first) => !!first && (!!first.moment || !!walk.clockAtFirstTap);
++export const visitStartAt = (walk) => { const first = walk.steps[0] || walk.current; return firstTapStarts(walk, first) ? first.startAt : walk.startedAt; };
++// Before the first tap of a walk whose list begins with an arrival moment, or of a walk with no step list
++// (#294): the visit's clock has not started, so nothing is being counted (#199).
+ export const walkReady = (walk) => walk.status === 'walking' && !walk.steps.length && !walk.current
+-  && !!(walk.plan ? walk.plan[nextPlanIndex(walk) ?? -1]?.moment : walkList(walk)?.[nextListIndex(walk) ?? -1]?.moment);
++  && (!!walk.clockAtFirstTap || !!(walk.plan ? walk.plan[nextPlanIndex(walk) ?? -1]?.moment : walkList(walk)?.[nextListIndex(walk) ?? -1]?.moment));
+ // The visit is over and only Finish is left: a step has ended, nothing runs or waits to carry on,
+ // and the list offers nothing more (on a first walk, every step of the visit on the list was timed).
+ // The clock then stands at the visit's end (#199 point 2). Since 2 Dec 2026 this holds whether the
+@@ -344,7 +353,7 @@ export function waitBeforeSec(walk, step) {
+   const apart = all.some((s) => !s.afterVisit) && all.some((s) => s.afterVisit);
+   let visitEnd = walk.startedAt;
+   if (apart) for (let k = 0; k < n; k++) if (!all[k].afterVisit) visitEnd = all[k].endAt;
+-  const from = n === 0 ? (step.moment ? step.startAt : walk.startedAt) : apart ? visitEnd : walk.steps[n - 1].endAt;
++  const from = n === 0 ? (firstTapStarts(walk, step) ? step.startAt : walk.startedAt) : apart ? visitEnd : walk.steps[n - 1].endAt;
+   return Math.max(0, secs(walk, from, step.startAt) - Math.min(secs(walk, from, step.startAt), pausedWhole(walk, from, step.startAt)));
+ }
+ // Keep, change or (reason null) take away a reason. Never asked for: a walk works the same without one.
+@@ -666,7 +675,7 @@ export function walkSteps(walk) {
+   return walk.steps.map((s, i) => {
+     const after = apart && !!s.afterVisit;
+     // A walk that begins with a moment (the patient arrived) starts its clock there: no wait before it (#199).
+-    const from = i === 0 && s.moment ? s.startAt : apart ? visitEnd : i === 0 ? walk.startedAt : walk.steps[i - 1].endAt;
++    const from = i === 0 && firstTapStarts(walk, s) ? s.startAt : apart ? visitEnd : i === 0 ? walk.startedAt : walk.steps[i - 1].endAt;
+     if (!after) visitEnd = s.endAt;
+     const waitNotSeenSec = Math.min(secs(walk, from, s.startAt), pausedWhole(walk, from, s.startAt));
+     const workNotSeenSec = Math.min(secs(walk, s.startAt, s.endAt), pausedWhole(walk, s.startAt, s.endAt));
+diff --git a/web/app/modules/walk.js b/web/app/modules/walk.js
+index 7c8783d..394e3e9 100644
+--- a/web/app/modules/walk.js
++++ b/web/app/modules/walk.js
+@@ -81,7 +81,7 @@ export async function renderWalk(box, ctx, againOf = null) {
+     // Before a repeat walk starts: which walk of the map this will be. A map that is gone or was
+     // not made from a walk falls back to a first walk.
+     again = null;
+-    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, momentFirst: !!m.today?.steps?.[0]?.moment };
++    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, momentFirst: !!m.today?.steps?.[0]?.moment || !!m.walk?.clockAtFirstTap };
+       // The words are those of the department the map was walked in, not of the chip on this device (ospeli/ospeli#220).
+       const dep = m.walk?.department; if (m.range && dep && dep !== ctx.department) data = await ctx.run('ospeli_walks_get', { department: dep });
+     } catch { again = null; } }
+@@ -540,7 +540,7 @@ export async function renderWalk(box, ctx, againOf = null) {
+       // A walk with no step list (no department, wards, the whole hospital) and a repeat walk whose list begins with a
+       // timed step count from "Start the walk", so the words say that button (ospeli/ospeli#294: "when you tap" read as
+       // the first step, and a person who tapped Done early saved a first wait that never happened).
+-      h('p', { class: 'meta walk-before-foot', 'data-test': 'walk-before-clock' }, (again ? again.momentFirst : data.ready) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap Done. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
++      h('p', { class: 'meta walk-before-foot', 'data-test': 'walk-before-clock' }, (again ? again.momentFirst : true) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap Done. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
+   }
+ 
+   // The top of the walk: the way out that leaves the walk running, and what is being walked.
+@@ -566,7 +566,7 @@ export async function renderWalk(box, ctx, againOf = null) {
+       h('span', { class: 'walk-state', 'data-test': 'walk-state' }, 'Ready'),
+       // The clock is on the screen and stands at 0:00 until the first tap.
+       h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, '0:00'),
+-      h('span', { class: 'walk-meta', 'data-test': 'walk-ready-line' }, data.ready || (/patient/.test(data.follows || '') ? 'Tap when the patient arrives.' : 'Tap the first step when it starts.')))
++      h('span', { class: 'walk-meta', 'data-test': 'walk-ready-line' }, data.ready || ((w.repeat ? w.repeat.next?.moment : w.list) && /patient/.test(data.follows || '') ? 'Tap when the patient arrives.' : 'Tap the first step when it starts.')))
+     : h('div', { class: `walk-now${noteBtn ? ' has-note' : ''}`, 'aria-live': 'off' },
+     // The count sits under the state word, so the bar gains no row on a small phone.
+     noteBtn && noted ? h('span', { class: 'walk-state-col' }, h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),

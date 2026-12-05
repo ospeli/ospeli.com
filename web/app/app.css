@@ -96,6 +96,12 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
   border-radius: 20px 20px 0 0; margin: auto auto 0; }
 .sheet::backdrop { background: rgba(11, 47, 78, .5); }
 .sheet h2 { font-size: 1.3rem; }
+/* The sheet's way out in words (#294), the same as a tap outside it. */
+.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sheet-close { flex: none; min-height: 44px; min-width: 44px; padding: 8px 14px; border: 1.5px solid var(--line-strong); border-radius: 999px; background: var(--surface);
+  color: var(--ink); font: inherit; font-weight: 800; font-size: .9375rem; cursor: pointer; }
+.sheet-close:hover { background: var(--wash); }
+.sheet-close:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
 .dept-list { display: grid; gap: 8px; margin: 12px 0; }
 .dept-opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center; text-align: left; min-height: 56px; padding: 8px 14px; border: 1.5px solid var(--line-strong);
   border-radius: 14px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }

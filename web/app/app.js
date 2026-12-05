@@ -147,6 +147,8 @@ function buildShell(ctx) {
   $('#dept-btn').addEventListener('click', () => openDepartments(ctx));
   // A tap on the dimmed page behind the sheet closes it, as Escape does.
   $('#dept-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+  // The same, said in words (#294): a tap outside the sheet closed it, and nothing told you.
+  $('#dept-sheet [data-test="dept-close"]').addEventListener('click', () => $('#dept-sheet').close());
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
     const now = new Date();
