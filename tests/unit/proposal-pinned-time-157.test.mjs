@@ -21,52 +21,58 @@ async function site() {
   return { core, run, advance: (m) => { t += m * MIN; } };
 }
 
-test('h2-1: an agent meal count proposed without a date is recorded for the day it was proposed, not the day it is accepted', async () => {
+// Since #227 a meal count and a waste collection are people only (a person who was there records
+// them), so an agent can no longer propose either; the pinned time is still covered by the outage
+// start below. A proposal queued before the rule is out of date at Accept: it cannot overwrite a day
+// or a time a person recorded.
+test('h2-1 (#227): an agent meal count is refused; one queued before the rule expires at Accept and does not overwrite the day a person recorded', async () => {
   const { core, run, advance } = await site();
   await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a2': true } }, 'coo');
   await run('ospeli_agents_add', { name: 'meals-bot', role: 'ward-nurse', wards: ['ward-a2'], days: 30 }, 'coo');
   const bot = { type: 'agent', role: 'ward-nurse', agent: 'meals-bot' };
-  // Proposed on 6 Nov (site time) for "today".
-  const p = await run('ospeli_support_meals_record', { wardId: 'ward-a2', meal: 'breakfast', ordered: 19, delivered: 19, returned: 1 }, bot);
-  assert.equal(p.status, 'proposed');
-  // A person records 7 Nov's breakfast the next morning, then accepts the waiting proposal.
+  const input = { wardId: 'ward-a2', meal: 'breakfast', ordered: 19, delivered: 19, returned: 1 };
+  await assert.rejects(run('ospeli_support_meals_record', input, bot), (e) => e.code === 'forbidden' && e.detail?.peopleOnly === true);
+  assert.equal((await core.proposals()).length, 0, 'nothing queued');
+  // An older proposal, queued on 6 Nov before the rule, for "today".
+  const p = await core.propose(bot, 'ospeli_support_meals_record', { ...input, date: '2026-11-06' }, {});
   advance(20 * 60); // 10:00 on 7 Nov, site time
   await run('ospeli_support_meals_record', { wardId: 'ward-a2', meal: 'breakfast', ordered: 18, delivered: 18, returned: 2 }, 'ward-nurse');
-  const r = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'ward-nurse');
-  const last = (await core.events({ type: 'support.meals-recorded' })).at(-1);
-  assert.equal(last.data.date, '2026-11-06', `the proposal about 6 Nov was saved for ${last.data.date} (accept status ${r.status}, replaced=${r.result?.replaced}), overwriting the day a person had just recorded`);
+  const n = await core.eventCount();
+  const r = await run('ospeli_proposals_accept', { id: p.id }, 'ward-nurse');
+  assert.equal(r.status, 'expired');
+  assert.equal(await core.eventCount(), n, 'nothing was written');
+  assert.equal((await core.events({ type: 'support.meals-recorded' })).at(-1).data.date, '2026-11-07', 'the day a person recorded stands');
 });
 
-test('#157: the meal proposal keeps its day in the stored input (so the card can show it) and two days are two targets', async () => {
+test('#157 (#227): no meal proposal is queued for either day; a person records both days, each as its own record', async () => {
   const { core, run, advance } = await site();
   await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a2': true } }, 'coo');
   await run('ospeli_agents_add', { name: 'meals-bot', role: 'ward-nurse', wards: ['ward-a2'], days: 30 }, 'coo');
   const bot = { type: 'agent', role: 'ward-nurse', agent: 'meals-bot' };
-  const a = await run('ospeli_support_meals_record', { wardId: 'ward-a2', meal: 'breakfast', ordered: 19, delivered: 19, returned: 1 }, bot);
-  assert.equal(a.proposal.input.date, '2026-11-06', 'the stored proposal names the day it is about');
+  await assert.rejects(run('ospeli_support_meals_record', { wardId: 'ward-a2', meal: 'breakfast', ordered: 19, delivered: 19, returned: 1 }, bot), (e) => e.code === 'forbidden');
+  await run('ospeli_support_meals_record', { wardId: 'ward-a2', meal: 'breakfast', ordered: 19, delivered: 19, returned: 1 }, 'ward-nurse');
   advance(20 * 60); // 7 Nov, site time
-  // Breakfast for 7 Nov is a different meal record: not refused as the same target as 6 Nov's.
-  const b = await run('ospeli_support_meals_record', { wardId: 'ward-a2', meal: 'breakfast', ordered: 18, delivered: 18, returned: 2 }, bot);
-  assert.equal(b.status, 'proposed');
-  assert.equal(b.proposal.input.date, '2026-11-07');
-  assert.equal((await core.proposals()).filter((p) => p.status === 'pending').length, 2);
+  await assert.rejects(run('ospeli_support_meals_record', { wardId: 'ward-a2', meal: 'breakfast', ordered: 18, delivered: 18, returned: 2 }, bot), (e) => e.code === 'forbidden');
+  await run('ospeli_support_meals_record', { wardId: 'ward-a2', meal: 'breakfast', ordered: 18, delivered: 18, returned: 2 }, 'ward-nurse');
+  assert.equal((await core.proposals()).length, 0);
+  const days = (await core.events({ type: 'support.meals-recorded' })).slice(-2).map((e) => e.data.date);
+  assert.deepEqual(days, ['2026-11-06', '2026-11-07']);
 });
 
-test('h2-2: an agent waste record with minutesAgo keeps the time the agent meant, however late it is accepted', async () => {
+test('h2-2 (#227): an agent waste record is refused; one queued before the rule expires at Accept and writes nothing', async () => {
   const { core, run, advance } = await site();
-  // Every ward: a building or a department is outside any ward, and only an agent allowed on every ward may propose there (#126, 3 Dec).
+  // Every ward: so the only reason left to refuse is that a person must have been there.
   await run('ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true, 'ward-a3': true, 'ward-b1': true, 'ward-b2': true, 'ward-c1': true } }, 'coo');
   await run('ospeli_agents_add', { name: 'waste-bot', role: 'estates-tech', wards: ['ward-a1', 'ward-a2', 'ward-a3', 'ward-b1', 'ward-b2', 'ward-c1'], days: 30 }, 'coo');
   const bot = { type: 'agent', role: 'estates-tech', agent: 'waste-bot' };
-  const proposedAt = Date.parse(core.now());
-  const p = await run('ospeli_facilities_waste_record', { placeId: 'bld-main-a', stream: 'sharps', outcome: 'missed', reason: 'did-not-come', minutesAgo: 30 }, bot);
-  assert.equal(p.status, 'proposed');
-  advance(10 * 60); // accepted ten hours later
-  const r = await run('ospeli_proposals_accept', { id: p.proposal.id }, 'estates-tech');
-  assert.equal(r.status, 'accepted');
-  const meant = proposedAt - 30 * MIN;
-  const got = Date.parse(r.result.at);
-  assert.ok(Math.abs(got - meant) < 5 * MIN, `the miss the agent saw 30 min before proposing was saved ${Math.round((got - meant) / MIN)} min later than that`);
+  const input = { placeId: 'bld-main-a', stream: 'sharps', outcome: 'missed', reason: 'did-not-come', minutesAgo: 30 };
+  await assert.rejects(run('ospeli_facilities_waste_record', input, bot), (e) => e.code === 'forbidden' && e.detail?.peopleOnly === true);
+  const p = await core.propose(bot, 'ospeli_facilities_waste_record', input, {});
+  advance(10 * 60); // looked at ten hours later
+  const n = await core.eventCount();
+  const r = await run('ospeli_proposals_accept', { id: p.id }, 'estates-tech');
+  assert.equal(r.status, 'expired');
+  assert.equal(await core.eventCount(), n, 'nothing was written');
 });
 
 test('#157: an agent outage start with startedMinutesAgo keeps the time the agent meant', async () => {

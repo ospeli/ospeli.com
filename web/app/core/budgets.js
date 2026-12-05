@@ -28,10 +28,11 @@
 //   budget.commitment-recorded subject entry id           { lineId, costCentreId, category, year, month, amount, currency, ref?, corrects? }
 //   budget.commitment-released subject entry id           { commitmentId, amount, currency, reason }
 //   budget.entry-reversed      subject entry id           { reverses, amount, currency, reason }
-// Over budget, variance and "committed but not spent" are never stored: they come from the month asked.
+//   budget.line-closed         subject line id            { costCentreId, category, year }     after the year's last day; then nothing moves on the line
+// Over budget, variance, available and "committed but not spent" are never stored: they come from the month asked.
 
 export const SETTINGS_SUBJECT = 'budget-settings';
-export const BUDGET_EVENT_TYPES = ['settings-set', 'set', 'actual-recorded', 'commitment-recorded', 'commitment-released', 'entry-reversed'].map((t) => `budget.${t}`);
+export const BUDGET_EVENT_TYPES = ['settings-set', 'set', 'actual-recorded', 'commitment-recorded', 'commitment-released', 'entry-reversed', 'line-closed'].map((t) => `budget.${t}`);
 
 // The pick list. `pay`: an amount for people's work. It is only ever a total for a place, and takes no record link.
 export const CATEGORIES = [
@@ -61,6 +62,9 @@ export const CURRENCY_PATTERN = '^[A-Z]{3}$';
 // sum stays far below the largest whole number JavaScript counts exactly (2^53).
 export const MAX_AMOUNT = 1e12;
 export const MAX_LINE_TOTAL = 1e15;
+// The same cap for a whole financial year of the site: the budgets set, the spend and the
+// commitments recorded. However many lines there are, a KPI total stays exact.
+export const MAX_YEAR_TOTAL = 1e15;
 export const YEAR_MIN = 2000;
 export const YEAR_MAX = 2100;
 // Example setting, not a standard: a line is "over budget" when spend so far is more than this
@@ -87,6 +91,7 @@ export const validCurrency = (c) => typeof c === 'string' && CURRENCY.test(c);
 // divide go one each to the first months, so the twelve always add up to the total exactly.
 export function splitEven(total) {
   if (!Number.isInteger(total) || total < 0) throw new Error('total must be a whole number, 0 or more');
+  total += 0; // -0 is 0
   const base = Math.floor(total / 12);
   const rest = total - base * 12;
   return Array.from({ length: 12 }, (_, i) => base + (i < rest ? 1 : 0));
@@ -126,8 +131,10 @@ export function budgetCatalogue(packs = [], roleIds = []) {
 // ---- reading the log ----
 const blankLine = (id, costCentreId, category, year) => ({
   id, costCentreId, category, year, months: Array(12).fill(0), budgeted: false, revision: 0, setAt: null, setByRole: null,
-  actual: Array(12).fill(0), committed: Array(12).fill(0), actualTotal: 0, lastSeq: 0,
+  actual: Array(12).fill(0), committed: Array(12).fill(0), actualTotal: 0, lastSeq: 0, closed: false, closedAt: null,
 });
+// What a financial year of the site holds so far, for the year cap: budgets set now, spend and commitments recorded.
+const blankYear = () => ({ budget: 0, actual: 0, committed: 0 });
 
 // Everything about budgets, read from the event log. An event that does not fit (an edited
 // import, a currency that is not the site's, an amount out of range) is left out and counted in
@@ -136,16 +143,18 @@ export function deriveBudgets(events) {
   const settings = { currency: DEFAULT_CURRENCY, yearStartMonth: 1, setAt: null, setByRole: null };
   const lines = new Map();
   const entries = new Map();
+  const years = new Map();
+  const yearOf = (y) => { if (!years.has(y)) years.set(y, blankYear()); return years.get(y); };
   let problems = 0; let lastSeq = 0; let amounts = 0;
   const bad = () => { problems += 1; };
   const lineFor = (d) => {
     if (typeof d.costCentreId !== 'string' || !ID_RE.test(d.costCentreId) || d.costCentreId.length > 64 || !categoryIds.includes(d.category) || !validYear(d.year)) return null;
     const id = lineIdOf(d.costCentreId, d.category, d.year);
     if (d.lineId != null && d.lineId !== id) return null;
-    if (!lines.has(id)) lines.set(id, blankLine(id, d.costCentreId, d.category, d.year));
-    return lines.get(id);
+    // A line is kept only once an event on it fits (touch), so an event left out makes no line.
+    return lines.get(id) || blankLine(id, d.costCentreId, d.category, d.year);
   };
-  const touch = (line, e) => { if ((e.seq ?? 0) > line.lastSeq) line.lastSeq = e.seq ?? 0; };
+  const touch = (line, e) => { lines.set(line.id, line); if ((e.seq ?? 0) > line.lastSeq) line.lastSeq = e.seq ?? 0; };
   const sameCurrency = (d) => d.currency === settings.currency;
   const entry = (e, d, kind, extra) => {
     const en = { id: e.subject, kind, at: e.at, byRole: e.actorRole, seq: e.seq ?? 0, amount: d.amount, reversedBy: null, reason: d.reason ?? null, ...extra };
@@ -169,7 +178,12 @@ export function deriveBudgets(events) {
       }
       case 'budget.set': {
         const line = lineFor(d);
-        if (!line || e.subject !== line.id || !sameCurrency(d) || !Array.isArray(d.months) || d.months.length !== 12 || !d.months.every((m) => wholeAmount(m, 0))) { bad(); break; }
+        if (!line || line.closed || e.subject !== line.id || !sameCurrency(d) || !Array.isArray(d.months) || d.months.length !== 12 || !d.months.every((m) => wholeAmount(m, 0))) { bad(); break; }
+        // The same budget again is a copy (a log merged twice): the command never writes one.
+        if (line.budgeted && line.months.every((m, i) => m === d.months[i])) { bad(); break; }
+        const y = yearOf(line.year); const was = sum(line.months); const now = sum(d.months);
+        if (y.budget - was + now > MAX_YEAR_TOTAL) { bad(); break; }
+        y.budget += now - was;
         Object.assign(line, { months: [...d.months], budgeted: true, revision: line.revision + 1, setAt: e.at, setByRole: e.actorRole });
         touch(line, e); amounts += 1;
         break;
@@ -178,8 +192,10 @@ export function deriveBudgets(events) {
       case 'budget.commitment-recorded': {
         const line = lineFor(d);
         const actual = e.type === 'budget.actual-recorded';
-        if (!line || !fresh(e) || !sameCurrency(d) || !validMonth(d.month) || !wholeAmount(d.amount) || (actual && line.actualTotal + d.amount > MAX_LINE_TOTAL)
-          || (actual && !ACTUAL_SOURCES.includes(d.source))) { bad(); break; }
+        const y = line && yearOf(line.year);
+        if (!line || line.closed || !fresh(e) || !sameCurrency(d) || !validMonth(d.month) || !wholeAmount(d.amount) || (actual && line.actualTotal + d.amount > MAX_LINE_TOTAL)
+          || (actual && !ACTUAL_SOURCES.includes(d.source)) || (actual ? y.actual : y.committed) + d.amount > MAX_YEAR_TOTAL) { bad(); break; }
+        if (actual) y.actual += d.amount; else y.committed += d.amount;
         // Pay takes no link to another record (nothing ties it to a roster or a person).
         const ref = d.ref && typeof d.ref === 'object' && !categoryById(line.category).pay ? { module: String(d.ref.module), id: String(d.ref.id) } : null;
         entry(e, d, actual ? 'actual' : 'commitment', { lineId: line.id, month: d.month, ref, source: actual ? d.source : null, corrects: typeof d.corrects === 'string' ? d.corrects : null, ...(actual ? {} : { released: 0 }) });
@@ -189,7 +205,7 @@ export function deriveBudgets(events) {
       }
       case 'budget.commitment-released': {
         const c = entries.get(d.commitmentId);
-        if (!fresh(e) || !c || c.kind !== 'commitment' || c.reversedBy || !sameCurrency(d) || !wholeAmount(d.amount) || d.amount > c.amount - c.released) { bad(); break; }
+        if (!fresh(e) || !c || c.kind !== 'commitment' || c.reversedBy || lines.get(c.lineId).closed || !sameCurrency(d) || !wholeAmount(d.amount) || d.amount > c.amount - c.released) { bad(); break; }
         entry(e, d, 'release', { lineId: c.lineId, month: c.month, commitmentId: c.id, ref: null, source: null });
         c.released += d.amount;
         const line = lines.get(c.lineId);
@@ -200,7 +216,7 @@ export function deriveBudgets(events) {
         const t = entries.get(d.reverses);
         // A reversal is not reversed (record the entry again instead); a commitment with releases is
         // reversed only after its releases are; an entry is reversed once.
-        if (!fresh(e) || !t || t.kind === 'reversal' || t.reversedBy || !sameCurrency(d) || d.amount !== t.amount || (t.kind === 'commitment' && t.released > 0)) { bad(); break; }
+        if (!fresh(e) || !t || t.kind === 'reversal' || t.reversedBy || lines.get(t.lineId).closed || !sameCurrency(d) || d.amount !== t.amount || (t.kind === 'commitment' && t.released > 0)) { bad(); break; }
         entry(e, d, 'reversal', { lineId: t.lineId, month: t.month, reverses: t.id, ref: null, source: null });
         t.reversedBy = e.subject;
         const line = lines.get(t.lineId);
@@ -209,10 +225,17 @@ export function deriveBudgets(events) {
         touch(line, e);
         break;
       }
+      case 'budget.line-closed': {
+        const line = lineFor(d);
+        if (!line || line.closed || e.subject !== line.id) { bad(); break; }
+        Object.assign(line, { closed: true, closedAt: e.at });
+        touch(line, e);
+        break;
+      }
       default: bad(); break;
     }
   }
-  return { settings, lines, entries, problems, lastSeq };
+  return { settings, lines, entries, years, problems, lastSeq };
 }
 
 // ---- periods ----
@@ -261,6 +284,10 @@ export function overBy(budget, actual, overPct = OVER_PCT_DEFAULT) {
   return BigInt(actual) * 100n > BigInt(budget) * BigInt(100 + overPct);
 }
 export const openCommitments = (line) => sum(line.committed);
+// What is left to spend or commit this year: the year's budget minus all spend minus open commitments. Never stored.
+export const available = (line) => sum(line.months) - line.actualTotal - openCommitments(line);
+// The last day of a financial year, as YYYY-MM-DD.
+export const lastDayOf = (year, yearStartMonth = 1) => `${calendarMonth(year, 12, yearStartMonth)}-${String(daysIn(year, 12, yearStartMonth)).padStart(2, '0')}`;
 
 // ---- KPIs (all local definitions: ordinary budget-against-actual arithmetic, no external standard is cited) ----
 export const BUDGET_KPIS = [
@@ -281,7 +308,8 @@ export const BUDGET_KPIS = [
 // The four KPIs over the lines `pick` keeps, for financial year `year` and month `month`.
 export function budgetKpis(budgets, { year, month, overPct = OVER_PCT_DEFAULT, pick = () => true }) {
   if (!validYear(year) || !validMonth(month)) throw new Error('year and month are required');
-  const lines = [...budgets.lines.values()].filter((l) => l.year === year && pick(l));
+  // In line id order, so the answer is the same whatever order a merged log came in.
+  const lines = [...budgets.lines.values()].filter((l) => l.year === year && pick(l)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const total = (ytd) => {
     const f = lines.map((l) => figures(l, month, { ytd }));
     const budget = sum(f.map((x) => x.budget)); const actual = sum(f.map((x) => x.actual));

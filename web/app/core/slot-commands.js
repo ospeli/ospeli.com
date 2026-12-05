@@ -464,9 +464,9 @@ export function slotCommands(packs = []) {
     events: { ...EVENT_SEQS, description: 'Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice.' }, proposal: PROPOSAL_OUT } };
   // Sessions are site-wide: an agent may propose only if it is allowed on every ward of the site.
   const everyWard = everyWardOrOutside;
-  function write({ verb, summary, roles, required, properties, target, people = false, example }) {
+  function write({ verb, summary, roles, required, properties, target, people = false, witness, example }) {
     return {
-      name: `ospeli_slots_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}),
+      name: `ospeli_slots_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}), ...(witness ? { witness } : {}),
       input: { type: 'object', additionalProperties: false, required, properties },
       output: WRITE_OUT,
       ...(target ? { target } : {}),
@@ -647,7 +647,8 @@ export function slotCommands(packs = []) {
       example: { input: planExample },
     }),
     write({
-      verb: 'session_change', roles: union('planRoles'), target: (input) => ({ id: input.sessionId, word: 'session' }),
+      // #227: "held" records that it ran, which only a person who was there knows.
+      verb: 'session_change', witness: { field: 'change', values: ['held'] }, roles: union('planRoles'), target: (input) => ({ id: input.sessionId, word: 'session' }),
       summary: 'Change a planned session: "held" records that it ran (on or after its day; refused while any patient has no final status, and the answer lists each one with what can be done), "reduced" makes it smaller with a reason (a smaller capacity, or free slots taken out; never below what is booked), "cancelled" ends it with a reason, "released" opens a session planned from a not-released template for booking. Cancel is refused while any booking is still open, and the answer lists them, so nobody vanishes from a list. Held and cancelled are final.',
       required: ['sessionId', 'change'],
       properties: { sessionId: SESSION_ID, change: { type: 'string', enum: ['held', 'reduced', 'cancelled', 'released'], description: 'held: it ran. reduced: fewer places. cancelled: it will not run. released: open it for booking.' },
@@ -689,7 +690,8 @@ export function slotCommands(packs = []) {
       example: { input: { appointmentId: 'apt-00001', by: 'patient', reason: reasons.appointmentCancel[0] }, needs: NEED_APPOINTMENT },
     }),
     write({
-      verb: 'step', roles: union('stepRoles'), target: (input) => ({ id: input.appointmentId, word: 'appointment' }),
+      // #227: every step (arrived, called, finished, no-show, seen) is seen by a person who was there.
+      verb: 'step', witness: true, roles: union('stepRoles'), target: (input) => ({ id: input.appointmentId, word: 'appointment' }),
       summary: `Mark one step of an appointment: arrived, then called, then finished, in that order (arrived and called on the session's own day only, the site's date; finished afterwards closes out a late visit); or no-show, with a reason, only for a patient who never arrived and only after the booked time plus the grace (an example setting, not a standard; for a booking made or moved into a time already past, the grace counts from that booking or move). "seen-no-times" closes a patient who arrived and was seen but was not tapped through, from their booked time on: attended and finished with no call or finish time, left out of the waiting, start and overrun figures, which say how many. Each step is written once with its time; the same step sent twice answers done and writes nothing. No clinical step and no outcome is recorded.`,
       required: ['appointmentId', 'step'],
       properties: { appointmentId: APPOINTMENT_ID, step: { type: 'string', enum: ['arrived', 'called', 'finished', 'no-show', 'seen-no-times'], description: `arrived: the patient is here. called: called in from the wait. finished: the visit is over, tapped at the time it ended. no-show: never arrived. seen-no-times: "${NO_TIMES_NAME}", for a patient who was seen but not tapped through.` },

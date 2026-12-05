@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadSyntheticHospital, generateHospital } from '../../web/app/core/generator.js';
+import { generateHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { runCommand, listCommands, commandByName, CommandError } from '../../web/app/core/commands.js';
 import { ROLES } from '../../web/app/core/model.js';
 import { MODULE_PACKS } from '../../web/app/core/modules.js';
@@ -23,7 +24,7 @@ const A1 = 'bl-2026-supplies-ward-a1';
 async function site({ modules = false } = {}) {
   let t = Date.parse(END);
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
-  await loadSyntheticHospital(core, { end: END, modules });
+  await loadHospital(core, { end: END, modules });
   const run = (name, input, who = FIN) => runCommand(core, name, input, typeof who === 'string' ? human(who) : who);
   return { core, run, skip: (ms) => { t += ms; } };
 }
@@ -48,8 +49,9 @@ test('the pick list, the finance role and the commands are registered the way th
     const typed = Object.entries(c.input.properties).filter(([, s]) => s.type === 'string' && !s.enum && !s.pattern);
     assert.deepEqual(typed.map(([k]) => k), [], `${n}: no typed text`);
   }
-  // People only: everything but reads and actual spend imported from a sheet.
-  assert.deepEqual(names.filter((n) => commandByName(n).kind === 'write' && commandByName(n).agents !== false), ['ospeli_budgets_actual_record']);
+  // People only: everything but reads and actual spend imported from a sheet. A witness command
+  // (#227, the registry flag) is people only by that flag instead of agents: false.
+  assert.deepEqual(names.filter((n) => commandByName(n).kind === 'write' && commandByName(n).agents !== false && commandByName(n).witness !== true), ['ospeli_budgets_actual_record']);
   for (const n of ['ospeli_budgets_set', 'ospeli_budgets_settings_set', 'ospeli_budgets_correct']) assert.deepEqual(commandByName(n).roles, [FIN], `${n} is for the finance role`);
   // The agent-proposable write names the wards it touches.
   assert.equal(typeof commandByName('ospeli_budgets_actual_record').wardOf, 'function');
