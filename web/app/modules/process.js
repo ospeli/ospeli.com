@@ -12,7 +12,7 @@
 import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
 import { WALK_VOCAB, stepsInSeconds, longestWaits, wholeWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
-import { renderWalk } from './walk.js';
+import { renderWalk, aimShort } from './walk.js';
 import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
@@ -31,6 +31,8 @@ export async function render(el, ctx) {
   const { core } = ctx;
   // #/process/<mapId>/edit/<stepId>: Edit map opened at that step ("Name this step" on the Result tab).
   const atStep = ctx.rest[1] === 'edit' && /^[A-Za-z0-9-]{1,80}$/.test(ctx.rest[2] || '') ? ctx.rest[2] : null;
+  // #/process/<mapId>/edit/<stepId>/role: the same, at the step's role ("Add the role" on the Result tab, #182 item 25).
+  const atRole = !!atStep && ctx.rest[3] === 'role';
   const ui = { mapId: ctx.rest[0] || null, version: 'today', view: phone() ? 'list' : 'map', editing: atStep, busy: false, waitOpen: null, tab: ctx.rest[1] === 'edit' ? 'edit' : 'result' };
   const body = h('div', { 'data-test': 'process-body' });
   // T: how a time reads on the map in view (minutes, or seconds for a map made from a walk).
@@ -206,7 +208,7 @@ export async function render(el, ctx) {
     const nextNo = walked ? rg.count + 1 : 0;
     const againBtn = walked && !walkNow && m.today.steps.length ? h('div', { class: 'walk-again-box' },
       nextPatientBtn(m.id, null, m.walk?.department || null),
-      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim}` : ''} on the same steps. Saved on this device only.`)) : null;
+      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim}` : ''} on the same steps.${nextNo <= rg.aim ? ` ${aimShort(rg.aim)}` : ''} Saved on this device only.`)) : null;
 
     const seg = (id, label, on, onclick, extra = {}) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(on), 'data-test': id, onclick, ...extra }, label);
     // The walks' own records, for the Result tab's bars, table, CSV and the "at" in the headline.
@@ -714,7 +716,7 @@ export async function render(el, ctx) {
   await Promise.all([draw(), props.load()]);
   // Opened at a step: the form is at that step, its name field ready.
   // After the app has put the page on screen (it moves the focus to the page first).
-  if (atStep) setTimeout(() => { const f = document.getElementById('st-name'); if (f && ui.editing === atStep) { f.focus(); f.scrollIntoView({ block: 'center' }); } }, 0);
+  if (atStep) setTimeout(() => { const f = document.getElementById(atRole ? 'st-role' : 'st-name'); if (f && ui.editing === atStep) { f.focus(); if (atRole && f.value === 'Not set') f.select(); f.scrollIntoView({ block: 'center' }); } }, 0);
   let t = null;
   const off = core.onChange(({ kind, detail }) => {
     // Our own writes redraw themselves. Redraw for another tab's change, a reset, or an

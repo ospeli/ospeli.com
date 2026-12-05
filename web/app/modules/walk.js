@@ -23,6 +23,12 @@
 import { h } from './ui.js';
 import { fmtClock, fmtSeconds, walkStateLine, sameButtonTwice } from '../core/walk.js';
 
+// Why the walks aim at a number (#182 item 25), while the walk is one of that number: in short on the
+// result after a walk (its first screen has no room for more), in full before the next walk. The
+// number is an example setting (WALKS_AIM in core/walk.js), not a standard.
+export const aimShort = (aim) => `${aim} walks show how the time varies.`;
+export const aimWhy = (aim) => `Why ${aim}: walks on different days or at different hours show how the time varies. ${aim} is a suggestion, not a rule.`;
+
 const UNDO_MS = 10000;
 
 // Draws the walk in progress into `box`. Returns a function that stops its timer.
@@ -527,7 +533,8 @@ export async function renderWalk(box, ctx, againOf = null) {
     };
     box.replaceChildren(h('section', { class: 'card walk-before', 'data-test': 'walk-before', 'aria-labelledby': 'wk-before-h' },
       h('h1', { id: 'wk-before-h' }, 'Before you walk'),
-      again ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim}` : ''} · same step list`)
+      again ? [h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim}` : ''} · same step list`),
+        again.walkNo <= again.aim ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-why' }, aimWhy(again.aim)) : null]
         : h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
           h('label', { for: 'wk-title' }, 'What are you walking?'),
           h('input', { id: 'wk-title', maxlength: '80', autocomplete: 'off', enterkeyhint: 'done', placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, value: ui.title, oninput: (e) => { ui.title = e.target.value; ui.startError = null; } }),
