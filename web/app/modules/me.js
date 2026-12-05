@@ -5,8 +5,36 @@ import { h } from './ui.js';
 import { MODULES, moduleById } from './registry.js';
 import { ROLES, roleById } from '../core/model.js';
 import { departmentById, roleGroups } from './departments.js';
+import { TEXT_SIZES, readAppearance, saveAppearance, applyAppearance } from './appearance.js';
 
 const row = (href, title, text, test) => h('a', { class: 'card me-row', href, 'data-test': test }, h('h2', {}, title), h('p', { class: 'meta' }, text));
+
+// Appearance (#160): light, and the text size, Normal or Large, kept on this device. The two sizes
+// sit side by side, so going back is the same one tap. A planned feature (the dark theme) is named
+// only under "Coming later" (design audit 4 Dec), never here.
+function appearanceCard(ctx) {
+  const group = h('div', { class: 'seg seg-2', role: 'group', 'aria-labelledby': 'me-text-h', 'data-test': 'text-size' });
+  const draw = () => {
+    // What the page shows now (a browser that keeps no settings still shows this visit's choice).
+    const now = document.documentElement.dataset.text || readAppearance().text;
+    for (const b of group.children) b.setAttribute('aria-pressed', String(b.dataset.size === now));
+  };
+  const pick = (id) => {
+    const { saved, value } = saveAppearance({ text: id });
+    applyAppearance(value);
+    draw();
+    const name = TEXT_SIZES.find((t) => t.id === id).name;
+    ctx.toast?.(saved ? `Text size: ${name}. Kept on this device.` : `Text size: ${name} for this visit. This browser does not keep settings.`);
+  };
+  group.append(...TEXT_SIZES.map((t) => h('button', { type: 'button', class: 'seg-btn', 'data-size': t.id, 'data-test': `text-size-${t.id}`, onclick: () => pick(t.id) }, t.name)));
+  draw();
+  return h('section', { class: 'card', 'aria-labelledby': 'me-look-h', 'data-test': 'me-appearance' },
+    h('h2', { id: 'me-look-h' }, 'Appearance'),
+    h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.'),
+    h('p', { class: 'me-look-label', id: 'me-text-h' }, 'Text size'),
+    group,
+    h('p', { class: 'meta' }, 'Large makes the words on every page bigger. Kept on this device only.'));
+}
 
 export async function render(el, ctx) {
   const role = roleById(ctx.role);
@@ -39,10 +67,7 @@ export async function render(el, ctx) {
       h('p', { class: 'meta' }, 'Your role decides what you may record and approve. Set it once; change it here when your job changes.'),
       roleBox,
       home?.load ? h('p', { class: 'me-home' }, h('a', { href: `#/${home.id}`, 'data-test': 'me-role-home' }, `Open ${home.name}`)) : null),
-    h('section', { class: 'card', 'aria-labelledby': 'me-look-h', 'data-test': 'me-appearance' },
-      h('h2', { id: 'me-look-h' }, 'Appearance'),
-      h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.'),
-      h('p', { class: 'meta' }, 'A dark theme is planned, not built yet.')),
+    appearanceCard(ctx),
     row('#/agents', 'AI helpers', `${aiOn == null ? '' : `Now: ${aiOn ? 'on, suggest only' : 'off'}. `}AI helpers (agents) can read and suggest; a person decides each time. Off until you turn it on. Open it: the off switch is first on the page.`, 'me-agents'),
     row('#/data', 'Data and audit', 'Export, import, reset and the audit trail.', 'me-data'),
     row('#/journey', `Coming later (${planned})`, 'Pages that are planned and not built yet. They are listed at the end of the Journey page.', 'me-later'),

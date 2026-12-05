@@ -1307,3 +1307,10 @@ div.walk-rowbtn.is-own { cursor: default; }
   .walk-bar > .walk-extra .walk-sheet-foot { position: static; }
   .walk-bar:has(#wk-xname:focus) .walk-side { display: none; }
 }
+
+/* Appearance under Me (ospeli/ospeli#160): Large text makes every size on every page one step larger
+   (the sizes are in rem), the body text 18 px. Normal is the style sheet as it is. Two choices side by side. */
+html[data-text="large"] { font-size: 112.5%; }
+html[data-text="large"] body { font-size: 1rem; }
+.seg.seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 320px; }
+.me-look-label { margin: 12px 0 6px; font-weight: 800; }

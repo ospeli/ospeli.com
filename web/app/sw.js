@@ -38,6 +38,7 @@ const PRECACHE = [
   'core/site.js',
   'modules/registry.js',
   'modules/ui.js',
+  'modules/appearance.js',
   'modules/soon.js',
   'modules/home.js',
   'modules/ribbon.js',

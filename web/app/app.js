@@ -11,6 +11,12 @@ import { waitingDecisions, proposalWords } from './modules/proposals.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
+import { APPEARANCE_KEY, readAppearance, applyAppearance } from './modules/appearance.js';
+
+// Appearance under Me (#160): kept on this device, put on the page before the first page is drawn,
+// and followed when it is changed in another tab.
+applyAppearance(readAppearance());
+window.addEventListener('storage', (e) => { if (e.key === APPEARANCE_KEY || e.key === null) applyAppearance(readAppearance()); });
 
 const $ = (sel) => document.querySelector(sel);
 const main = $('#main');
