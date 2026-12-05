@@ -269,6 +269,13 @@ export async function renderWalk(box, ctx, againOf = null) {
     if (!quiet) draw();
     return true;
   }
+  const extraHead = () => h('div', { class: 'walk-sheet-head' }, h('h2', { id: 'wk-extra-h' }, 'Extra step: timing now'));
+  // The refusal goes once the person types or taps a role; the heading comes back in its place, without a redraw that would move the keyboard.
+  function clearExtraError() {
+    if (!ui.error) return; ui.error = '';
+    const e = box.querySelector('[data-test="walk-extra"] [data-test="walk-error"]'); if (!e) return;
+    const sec = e.closest('[data-test="walk-extra"]'); e.replaceWith(extraHead()); sec.removeAttribute('aria-label'); sec.setAttribute('aria-labelledby', 'wk-extra-h');
+  }
   function extraSheet() {
     // The question about a person's name is the whole sheet while it is asked, so it is never under the buttons.
     if (ui.question) return h('section', { class: 'walk-sheet walk-extra', 'data-test': 'walk-extra', 'aria-label': 'Extra step' },
@@ -278,17 +285,16 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('div', { class: 'form-actions' },
           h('button', { type: 'button', class: 'btn', 'data-test': 'name-change', onclick: () => { ui.question = null; draw(); } }, 'Change the wording'),
           h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => { const q = ui.question; ui.question = null; q.retry(); } }, 'Not a name. Save it'))));
-    return h('section', { class: 'walk-sheet walk-extra', 'data-test': 'walk-extra', 'aria-labelledby': 'wk-extra-h' },
-      h('div', { class: 'walk-sheet-head' },
-        h('h2', { id: 'wk-extra-h' }, 'Extra step: timing now')),
-      ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : null,
+    // A refused Save says why in the heading's place, so the line never pushes the roles or the tick under the buttons (#292).
+    return h('section', { class: 'walk-sheet walk-extra', 'data-test': 'walk-extra', ...(ui.error ? { 'aria-label': 'Extra step: timing now' } : { 'aria-labelledby': 'wk-extra-h' }) },
+      ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : extraHead(),
       h('div', { class: 'field' },
         h('label', { for: 'wk-xname' }, 'What happened?'),
-        h('input', { id: 'wk-xname', maxlength: '140', placeholder: 'Example: phoned the ward', value: ui.xname || '', autocomplete: 'off', oninput: (e) => { ui.xname = e.target.value.trim(); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } } })),
+        h('input', { id: 'wk-xname', maxlength: '140', placeholder: 'Example: phoned the ward', value: ui.xname || '', autocomplete: 'off', oninput: (e) => { ui.xname = e.target.value.trim(); clearExtraError(); } })),
       h('div', { class: 'walk-chips is-row', role: 'group', 'aria-label': 'Which role did it? A role, never a name', 'data-test': 'walk-extra-roles' },
         h('span', { class: 'walk-row-word', 'aria-hidden': 'true' }, 'Role'),
         data.roleChips.map((c) => h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-chip': 'xrole', 'aria-pressed': String(ui.xrole === c),
-          onclick: (e) => { ui.xrole = c; ui.xname = extraWords().name; for (const b of box.querySelectorAll('[data-chip="xrole"]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } } }, c))),
+          onclick: (e) => { ui.xrole = c; ui.xname = extraWords().name; for (const b of box.querySelectorAll('[data-chip="xrole"]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); clearExtraError(); } }, c))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-xmsg', 'data-test': 'walk-extra-info', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
       h('div', { class: 'walk-sheet-foot' },
         h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-extra-later', onclick: () => { resetSheet(); draw(); } }, 'Name it later'),
@@ -729,6 +735,8 @@ export async function renderWalk(box, ctx, againOf = null) {
     if (ui.check && !rp && !step) { box.replaceChildren(checkNames(w, { finish })); return; }
     ui.check = false;
     const listed = !rp && !!w.list;
+    // The extra step's sheet, while the person's own step runs (#219 point 3).
+    const extraOpen = !!(ui.extra && step && w.ownRunning);
     const fromList = !!ui.flash && !!ui.flash.name && (ui.flash.nameFrom === 'list' || ui.flash.roleFrom === 'list');
     box.replaceChildren(h('section', { class: `walk ${step ? 'is-step' : 'is-waiting'}${w.ready ? ' is-ready' : ''}${rp ? ' is-repeat' : ''}${listed ? ' has-list' : ''}${listed && ui.flash ? ' has-flash' : ''}${showSheet || ui.confirm ? ' has-sheet' : ''}`, 'data-test': 'walk', 'data-state': w.state, 'aria-labelledby': 'wk-h' },
       top(sub),
@@ -783,7 +791,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       // Pinned to the bottom of the screen: the naming sheet (or the line that says what was saved),
       // then Pause, Undo and the one other choice, then the main button. It never scrolls away.
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
-        ui.askAgain ? againBox() : ui.confirm ? confirmBox() : ui.extra && step && w.ownRunning ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
+        ui.askAgain ? againBox() : ui.confirm ? confirmBox() : extraOpen ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
           : ui.flash ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
             // A list step: one short line (Adoption lead, 27 Nov), which says at the moment of saving what
             // was the list's and not the person's (#170). Any other step keeps the full line.
@@ -796,8 +804,9 @@ export async function renderWalk(box, ctx, againOf = null) {
               onclick: async () => { const out = await tap('ospeli_walks_step_name', { again: false }); if (out) { ui.flash = { ...ui.flash, again: false }; say('Not marked as done again.'); } draw(); } }, 'Not again') : null,
             h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-flash-change',
               onclick: () => { const f = ui.flash; resetSheet(); ui.sheet = true; ui.name = f.name || ''; ui.role = f.role || ''; ui.picked = { name: true, role: true }; ui.from = { name: f.nameFrom || null, role: f.roleFrom || null }; ui.typed = !!f.name && !data.stepChips.includes(f.name); ui.flash = null; draw(); } }, 'Change')) : null,
-        // Never beside the naming sheet or the finish question: those come first.
-        !ui.confirm && !showSheet ? (w.askReason ? reasonRow(w) : reasonLine(w)) : null,
+        // Never beside the naming sheet, the extra step's sheet or the finish question: those come first, and the
+        // reasons for the wait are asked once the sheet closes (ospeli/ospeli#292: two panels squeezed the sheet).
+        !ui.confirm && !showSheet && !extraOpen ? (w.askReason ? reasonRow(w) : reasonLine(w)) : null,
         // Never out of sight (Adoption lead): the way to a step that is not on the list, while waiting.
         listed && !step && !ui.confirm && !showSheet && !w.askReason ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true, list: {} }) }, '+ Another step, not on the list') : null,
         // While something waits (#219): one tap beside the clock notes that something happened in this wait (a call,

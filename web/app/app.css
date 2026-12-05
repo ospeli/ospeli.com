@@ -924,6 +924,19 @@ html[data-site="connect"] .layout { display: block; }
 .walk-sheet-hint { font-size: .9375rem; }
 .walk-chips.is-row { min-height: 46px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; align-items: center; margin-inline: -10px; padding-inline: 10px; overscroll-behavior-x: contain; }
 .walk-chips.is-row::-webkit-scrollbar { display: none; }
+/* The extra step's roles wrap, so every role is on the screen of a small phone (ospeli/ospeli#292, #246 item 4). */
+.walk-extra .walk-chips.is-row { flex-wrap: wrap; overflow-x: visible; margin-inline: 0; padding-inline: 0; }
+/* With the extra step's sheet open the state and the clock are one line, as beside the naming sheet, so the whole sheet fits a 360 by 640 phone (#292). */
+.walk-bar:has(> .walk-extra) .walk-now { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 10px; padding: 0; }
+.walk-bar:has(> .walk-extra) .walk-timer { font-size: 1.75rem; line-height: 1.1; }
+.walk-bar:has(> .walk-extra) .walk-state { font-size: 1.25rem; }
+.walk-bar:has(> .walk-extra) .walk-meta { display: none; }
+/* The extra step's sheet is short enough to need no sliding: closer rows, no pinned foot, and the bar may reach the app's header line. */
+.walk-bar:has(> .walk-extra) { max-height: calc(100dvh - 96px); }
+.walk-bar > .walk-extra { gap: 4px; padding-block: 6px; }
+.walk-bar > .walk-extra .walk-sheet-foot { position: static; padding-block: 0; }
+.walk-extra .field { gap: 2px; }
+.walk-extra input:not([type="checkbox"]) { min-height: 44px; padding-block: 6px; }
 .walk-chips.is-row .walk-chip { flex: none; min-height: 44px; white-space: nowrap; }
 .walk-row-word { flex: none; min-width: 36px; font-size: .9375rem; font-weight: 800; color: var(--ink); }
 .walk-sheet-foot { display: flex; gap: 6px; }
