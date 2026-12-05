@@ -544,6 +544,7 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .walk-answer .wa-big { font-size: 1.05rem; }
 .walk-answer .wa-big b { font-size: 1.9rem; line-height: 1.1; }
 .walk-answer .wa-line { font-size: 1.05rem; }
+.walk-answer .wa-small { font-size: 1rem; }
 .walk-answer .wa-note { font-size: .9375rem; color: var(--ink); margin-top: 4px; }
 .walk-answer.is-warn { border-left-color: #EE9B00; }
 /* A walk whose clock moved: the notice leads, so the time under it is not the biggest thing on the screen. */

@@ -3,7 +3,7 @@
 // number; it lays the records out by step, walk by walk, for the table, the bars, the CSV and the
 // plain-text summary. Steps and roles only: no person is named, timed or ranked.
 import { minWords, atLeastWords, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait, shareOfShown, shareShort, notedWords } from './result-words.js';
-import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName } from '../core/walk.js';
+import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName, fmtSeconds } from '../core/walk.js';
 
 // A time on one walk's result (#218): under a minute in seconds ("21 s"), the unit the walk screen
 // uses, otherwise whole minutes ("27 min", "1 h 49 min"). The same rule as the time a step stood
@@ -36,6 +36,17 @@ export function oneWalkTotals({ wait, work, elapsed = wait + work, notSeen = 0, 
     line: `${secWords(wait)} waiting${shareText} · ${secWords(work)} hands-on`,
     plannedLine: planned ? `Of the waiting, ${secWords(planned)} was marked planned or required.` : null,
     notSeenLine: notSeen ? `${secWords(notSeen)} not seen (walk paused): not counted as waiting or hands-on.` : null };
+}
+
+// A call, message or form read as inside the longest wait (#219 point 2) is also hands-on time, as
+// timed: one small line under one walk's totals says so (#247 point 1), the same words in Copy as text.
+// top: core/walk.js longestWaits over wholeWaits (each may carry infoInWait and infoSec). Null when none.
+export function infoHandsOnLine(top) {
+  const n = (top || []).reduce((k, x) => k + (x.infoInWait > 0 ? x.infoInWait : 0), 0);
+  if (!n) return null;
+  const sec = top.reduce((k, x) => k + (x.infoInWait > 0 ? x.infoSec || 0 : 0), 0);
+  return n === 1 ? `The ${fmtSeconds(sec)} call, message or form is still counted as hands-on.`
+    : `The ${n} calls, messages or forms (${fmtSeconds(sec)}) are still counted as hands-on.`;
 }
 
 // Why a wait happened, when the person walking recorded it with one tap (core/walk.js WAIT_REASONS;
