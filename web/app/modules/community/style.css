@@ -9,9 +9,9 @@
 .mod-community .cm-tabs, .mod-community .cm-pick, .mod-community .cm-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .mod-community .cm-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
-.mod-community .cm-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-community .cm-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-community .btn { min-height: 44px; }
-.mod-community .btn.is-on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-community .btn.is-on { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-community .cm-chip { min-width: 7em; }
 .mod-community .cm-hint, .mod-community .cm-note { color: var(--ink-soft); overflow-wrap: anywhere; }
 .mod-community .cm-offline { border-left-color: var(--mango); background: var(--mango-tint); font-weight: 800; }
@@ -30,11 +30,11 @@
 .mod-community .cm-st { font-weight: 700; color: var(--ink-soft); }
 .mod-community .cm-act { display: grid; gap: 6px; max-width: 420px; }
 .mod-community .btn.cm-step { width: 100%; font-size: 1.0625rem; }
-.mod-community .btn.cm-main { min-height: 56px; font-size: 1.15rem; color: #fff; }
+.mod-community .btn.cm-main { min-height: 56px; font-size: 1.15rem; color: var(--surface); }
 .mod-community .btn.cm-main.cm-arrived { background: var(--navy); border-color: var(--navy); }
 .mod-community .btn.cm-main.cm-done { background: var(--sea-ink); border-color: var(--sea-ink); }
 .mod-community .btn.cm-main:disabled { background: var(--wash); border-color: var(--line-strong); color: var(--ink); }
-.mod-community .btn.cm-confirm { background: var(--navy); border-color: var(--navy); color: #fff; max-width: 420px; }
+.mod-community .btn.cm-confirm { background: var(--navy); border-color: var(--navy); color: var(--surface); max-width: 420px; }
 .mod-community .btn.cm-confirm:disabled { background: var(--wash); border-color: var(--line-strong); color: var(--ink-soft); }
 .mod-community .cm-suggest { font-weight: 800; color: var(--ink); }
 .mod-community .cm-more summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }

@@ -37,7 +37,7 @@
 .mod-maternity .mat-q { margin: 0; font-weight: 800; }
 .mod-maternity .mat-picks { display: flex; flex-wrap: wrap; gap: 8px; }
 .mod-maternity .mat-pick { font: inherit; font-weight: 700; font-size: 1rem; color: var(--navy); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
-.mod-maternity .mat-pick[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-maternity .mat-pick[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-maternity .mat-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .mod-maternity .mat-step { display: grid; grid-template-columns: minmax(0, 1fr) 48px 3ch 48px; align-items: center; gap: 8px; }
 .mod-maternity .mat-step b { text-align: center; font-size: 1.2rem; }
