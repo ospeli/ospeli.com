@@ -24824,7 +24824,7 @@
                 },
                 "newDate": {
                   "type": "object",
-                  "description": "Responses on time only, and only when one was agreed (ospeli/ospeli#221 item 4): of the complaints counted, how many had a new reply date agreed with the person who complained (agreed), and how many of those were replied to by it (met). The headline stays against the first date.",
+                  "description": "Responses on time only, and only when one was agreed (issue 221 item 4): of the complaints counted, how many had a new reply date agreed with the person who complained (agreed), and how many of those were replied to by it (met). The headline stays against the first date.",
                   "properties": {
                     "agreed": {
                       "type": "integer"
@@ -24852,7 +24852,7 @@
               "markedOpen",
               "oldestMarkedDays"
             ],
-            "description": "The two reply measures as one object (ospeli/ospeli#221): the figure for every complaint, the figure without the ones marked for clinical review, how many were marked, and the oldest mark on a record still open. Never quote one of these without the others: the figure for every complaint, the figure without the ones marked for clinical review, how many were marked, and the oldest mark still open.",
+            "description": "The two reply measures as one object (ospeli/ospeli issue 221): the figure for every complaint, the figure without the ones marked for clinical review, how many were marked, and the oldest mark on a record still open. Never quote one of these without the others: the figure for every complaint, the figure without the ones marked for clinical review, how many were marked, and the oldest mark still open.",
             "properties": {
               "rule": {
                 "type": "string"
