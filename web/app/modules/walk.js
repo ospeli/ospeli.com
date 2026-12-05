@@ -534,7 +534,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     };
     box.replaceChildren(h('section', { class: 'card walk-before', 'data-test': 'walk-before', 'aria-labelledby': 'wk-before-h' },
       h('h1', { id: 'wk-before-h' }, 'Before you walk'),
-      again ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim} to ${again.aimUpTo}` : ''} · same step list`, again.times?.missing.length && again.walkNo <= again.aimUpTo ? h('span', { class: 'walk-times', 'data-test': 'walk-before-times' }, ` ${timesWords(again.times)}`) : null)
+      again ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim} to ${again.aimUpTo}` : ''} · same step list`, again.times?.missing.length && again.walkNo <= again.aimUpTo ? h('span', { class: 'walk-times', 'data-test': 'walk-before-times' }, `. ${timesWords(again.times)}`) : null)
         : h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
           h('label', { for: 'wk-title' }, 'What are you walking?'),
           h('input', { id: 'wk-title', maxlength: '80', autocomplete: 'off', enterkeyhint: 'done', placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, value: ui.title, oninput: (e) => { ui.title = e.target.value; ui.startError = null; } }),

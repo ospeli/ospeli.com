@@ -97,10 +97,17 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await page.waitForSelector('[data-test="walk-again-note"]');
     assert.equal((await page.textContent('[data-test="walk-badge"]')).trim().toLowerCase(), '4 walks');
     const note = (await page.textContent('[data-test="walk-again-note"]')).replace(/\s+/g, ' ');
-    assert.equal(note, 'Walk 5 of 8 to 10 on the same steps. Still to walk: evening. Walks from other phones are added on the Data page. Saved on this device only.');
+    // The note under "Walk the next patient" stays short (the Result tab's height on a phone); the times still to walk are in "How to read this" and on the before-you-walk screen.
+    assert.equal(note, 'Walk 5 of 8 to 10 on the same steps. Saved on this device only.');
     assert.match((await page.textContent('[data-test="walk-count"]')).replace(/\s+/g, ' '), /^4 of 8 to 10 walks: shortest to longest\..*Still to walk: evening\.$/);
     await page.locator('[data-test="walk-again-note"]').scrollIntoViewIfNeeded();
     await shot(page, `aim-line-${width}`);
+    // Walk the next patient: the before-you-walk screen says which walk this is and the times of day still to walk.
+    await page.click('[data-test="walk-again"]');
+    await page.waitForSelector('[data-test="walk-before-again"]');
+    assert.match((await page.textContent('[data-test="walk-before-again"]')).replace(/\s+/g, ' '), /^Clinic visit · Walk 5 of 8 to 10 · same step list\. Still to walk: evening\.$/);
+    await shot(page, `aim-before-walk-${width}`);
+    assert.ok(await noSideways(page) <= 0, 'no sideways scroll before the walk');
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll on the map');
     assert.deepEqual(errors, []);
     await context.close();
@@ -111,11 +118,13 @@ test('save walks file on the phone: the file it saves is added back as already h
   const { context, page, errors } = await openPage(env, { path: '#/data', width: 390, height: 844, timezoneId: 'UTC' });
   await page.waitForSelector('[data-test="walks-pool"]');
   await page.click('[data-test="walks-save"]');
+  await page.waitForFunction(() => document.querySelector('[data-test="walks-status"]').textContent.length > 0);
   assert.equal(await said(page), 'No walks on this phone yet. Walk a visit first.');
   const files = await threeFiles(await mkdtemp(path.join(os.tmpdir(), 'walk-pool-')));
   await add(page, files.c);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-test="walks-save"]')]);
   assert.match(download.suggestedFilename(), /^ospeli-walks-\d{4}-\d\d-\d\d\.json$/);
+  await page.waitForFunction(() => /^Saved/.test(document.querySelector('[data-test="walks-status"]').textContent));
   assert.equal(await said(page), 'Saved 3 walks on 1 map. Send the file to the phone that combines the walks.');
   const saved = path.join(await mkdtemp(path.join(os.tmpdir(), 'walk-pool-')), 'saved.json');
   await download.saveAs(saved);
