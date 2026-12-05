@@ -10,6 +10,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { CODE_KIND } from './logic.js';
+import { SITE_LIST_WORDS } from '../../core/codes.js';
 
 const TITLES = { unit: 'Update unit', stepdown: 'Step-down tracker', board: 'Critical care board', planned: 'Planned admissions' };
 function screensFor(role) {
@@ -56,7 +57,7 @@ export async function render(el, ctx) {
   root.addEventListener('cc-redraw', () => draw(...last));
   const view = { async load() {
     if (screen === 'planned') { draw(null, null); return; }
-    const [board, measures] = await Promise.all([ctx.run('ospeli_critcare_board', { limit: 100 }), screen === 'board' ? ctx.run('ospeli_critcare_measures', { days: 30 }) : null]);
+    const [board, measures] = await Promise.all([ctx.run('ospeli_critcare_board', { limit: 100 }), screen === 'board' || screen === 'stepdown' ? ctx.run('ospeli_critcare_measures', { days: 30 }) : null]);
     draw(board, measures);
     await props.load();
   } };
@@ -75,7 +76,7 @@ export async function render(el, ctx) {
     const kids = [];
     if (offline()) kids.push(h('p', { class: 'card notice cc-offline', role: 'status' }, 'No connection: note the time on paper and enter it when back in signal.'));
     if (screen === 'unit') kids.push(...unitScreen(ctx, b, act));
-    if (screen === 'stepdown') kids.push(...stepdownScreen(ctx, b, act));
+    if (screen === 'stepdown') kids.push(...stepdownScreen(ctx, b, m, act));
     if (screen === 'board') kids.push(...boardScreen(ctx, b, m, act));
     if (screen === 'planned') kids.push(...plannedScreen());
     setKids(body, ...kids);
@@ -99,6 +100,7 @@ function describeProposal(p) {
     case 'ospeli_critcare_mark_ready': return `${who}: ready to step down (record the team's decision)`;
     case 'ospeli_critcare_withdraw_ready': return `${who}: withdraw ready`;
     case 'ospeli_critcare_ward_bed_asked': return `${who}: ward bed asked for`;
+    case 'ospeli_critcare_ward_bed_offered': return `${who}: ward bed offered`;
     case 'ospeli_critcare_record_left': return `${who}: left the unit`;
     case 'ospeli_critcare_end_referral': return `${who}: referral ended without a bed here`;
     default: return null;
@@ -113,9 +115,11 @@ function choices(key, picks, onPick) {
 }
 const countsLine = (c, readyN, waitingN) => h('p', { class: 'cc-counts-line', 'data-test': 'counts-line' },
   `Open ${c.open} · Staffed ${c.staffed} · Occupied ${c.occupied} · Free and staffed ${c.staffedFree}${c.occupiedNotStaffed ? ` · Occupied, not staffed ${c.occupiedNotStaffed}` : ''} · Waiting for a bed ${waitingN} · Ready to step down ${readyN}`);
+// Undo shows only to a role that may undo that step: the undo command and the step's own command.
+const mayUndo = (role, u) => !!u && can(role, 'ospeli_critcare_undo') && can(role, u.command);
 const undoBtn = (u, act, what) => (u ? btn(`Undo: ${what}`, 'ospeli_critcare_undo', () => act('ospeli_critcare_undo', { seq: u.seq }, 'Undone. The step and the undo both stay in the record.'), { cls: 'btn btn-ghost btn-small', test: 'undo' }) : null);
 const UNDO_WHAT = { 'critcare.bed-staffed': 'staffed', 'critcare.bed-unstaffed': 'not staffed', 'critcare.bed-closed': 'closed', 'critcare.bed-reopened': 'reopened', 'critcare.admitted': 'in this bed',
-  'critcare.ready': 'ready', 'critcare.ready-withdrawn': 'ready withdrawn', 'critcare.ward-bed-asked': 'ward bed asked', 'critcare.left': 'left the unit', 'critcare.referral-ended': 'ended' };
+  'critcare.ready': 'ready', 'critcare.ready-withdrawn': 'ready withdrawn', 'critcare.ward-bed-asked': 'ward bed asked', 'critcare.ward-bed-offered': 'ward bed offered', 'critcare.left': 'left the unit', 'critcare.referral-ended': 'ended' };
 
 // ---------------------------------------------------------------- Update unit (phone)
 function unitScreen(ctx, b, act) {
@@ -129,6 +133,7 @@ function unitScreen(ctx, b, act) {
     const k = 'new-ref';
     if (ui.open === k) {
       refs.append(h('div', { class: 'card cc-form', 'data-test': 'new-referral' }, h('p', { class: 'cc-label' }, 'Where did the referral come from?'), choices('origin', b.picks.from),
+        h('p', { class: 'meta', 'data-test': 'site-list' }, SITE_LIST_WORDS),
         btn(ui.picks.origin ? `Add referral from ${b.picks.from[ui.picks.origin].toLowerCase()}` : 'Pick where it came from first', 'ospeli_codes_open',
           () => act('ospeli_codes_open', { kind: CODE_KIND, service: ui.picks.origin, source: ui.picks.origin === 'other-hospital' ? 'transfer-in' : 'referral' }, 'Referral added: waiting for a bed.'), { test: 'save-referral', disabled: !ui.picks.origin }),
         btn('Cancel', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' })));
@@ -158,9 +163,9 @@ function unitScreen(ctx, b, act) {
   for (const x of b.beds) grid.append(bedCard(ctx, b, x, act));
   beds.append(grid);
   // Left or ended in the last 12 hours, for Undo.
-  const recent = b.recent.filter((r) => r.undo);
+  const recent = b.recent.filter((r) => mayUndo(ctx.role, r.undo));
   const rec = recent.length ? h('section', { class: 'section', 'data-test': 'recent' }, h('h2', {}, 'Just saved'),
-    h('ul', { class: 'cc-rows' }, recent.map((r) => h('li', { class: 'card cc-row' }, h('p', {}, `${r.label}: ${r.state === 'left' ? `left the unit (${(r.destinationWord || '').toLowerCase()})` : (r.reasonWord || 'ended').toLowerCase()}`), undoBtn(r.undo, act, UNDO_WHAT[r.undo.type]))))) : null;
+    h('ul', { class: 'cc-rows' }, recent.map((r) => h('li', { class: 'card cc-row' }, h('p', {}, `${r.label}: ${r.state === 'left' ? `left the unit: ${(r.destinationWord || 'other').toLowerCase()}` : (r.reasonWord || 'ended').toLowerCase()}`), undoBtn(r.undo, act, UNDO_WHAT[r.undo.type]))))) : null;
   // Who is waiting for a bed comes first: a waiting patient must not sit below eight bed cards.
   out.push(refs, beds, ...(rec ? [rec] : []), h('p', { class: 'card notice cc-planned' }, 'Admissions expected today: coming later. This hospital\'s bed board has no critical care unit yet, so the unit\'s beds are kept on this page.'));
   return out;
@@ -173,7 +178,7 @@ function bedCard(ctx, b, x, act) {
   const li = h('li', { class: `card cc-bed${x.closed ? ' cc-closed' : ''}${warn ? ' cc-warn' : ''}`, 'data-bed': x.id },
     h('p', { class: 'cc-bed-head' }, h('b', {}, x.word), h('span', { class: 'cc-state' }, state)),
     warn ? h('p', { class: 'cc-warn-line' }, 'Occupied, not staffed') : null);
-  if (x.readyAt) li.append(h('p', { class: 'cc-ready-line' }, `Ready to step down since ${whenSince(x.readyAt, b.asOf, off)}${x.wardId ? ` · ward bed asked: ${(b.wards.find((w) => w.id === x.wardId)?.name) || x.wardId}` : ''}`));
+  if (x.readyAt) li.append(h('p', { class: 'cc-ready-line' }, `Ready to step down since ${whenSince(x.readyAt, b.asOf, off)}${x.wardId ? ` · ward bed asked: ${wardName(b, x.wardId)}` : ''}${x.offeredWardId ? ` · offered: ${wardName(b, x.offeredWardId)}` : ''}`));
   const mine = (cmd) => can(ctx.role, cmd);
   const acts = h('div', { class: 'cc-acts' });
   if (!x.closed && mine('ospeli_critcare_set_staffed')) {
@@ -188,11 +193,11 @@ function bedCard(ctx, b, x, act) {
       if (ui.open === k) {
         const dest = ui.picks.dest;
         const ready = dest && (dest !== 'ward' || ui.picks.ward) && (dest !== 'transfer-out' || ui.picks.why);
-        const words = dest === 'ward' && ui.picks.ward ? `to ${b.wards.find((w) => w.id === ui.picks.ward)?.name}` : dest ? `(${b.picks.destinations[dest].toLowerCase()})` : '';
+        const words = dest === 'ward' && ui.picks.ward ? `to ${b.wards.find((w) => w.id === ui.picks.ward)?.name}` : dest ? `: ${b.picks.destinations[dest].toLowerCase()}` : '';
         li.append(h('div', { class: 'cc-form', 'data-test': 'left-form' }, h('p', { class: 'cc-label' }, 'Left the unit: where to?'), choices('dest', b.picks.destinations, () => { ui.picks.ward = null; ui.picks.why = null; }),
           dest === 'ward' ? choices('ward', Object.fromEntries(b.wards.map((w) => [w.id, w.name]))) : null,
           dest === 'transfer-out' ? choices('why', b.picks.transferReasons) : null,
-          btn(ready ? `Save: left ${words}` : 'Pick where to', 'ospeli_critcare_record_left', () => act('ospeli_critcare_record_left', { code: x.code, destination: dest, ...(dest === 'ward' ? { wardId: ui.picks.ward } : {}), ...(dest === 'transfer-out' ? { reason: ui.picks.why } : {}) }, `${x.label} left the unit. ${x.word} is free.`), { test: 'save-left', disabled: !ready }),
+          btn(ready ? `Save: left${dest === 'ward' ? ' ' : ''}${words}` : 'Pick where to', 'ospeli_critcare_record_left', () => act('ospeli_critcare_record_left', { code: x.code, destination: dest, ...(dest === 'ward' ? { wardId: ui.picks.ward } : {}), ...(dest === 'transfer-out' ? { reason: ui.picks.why } : {}) }, `${x.label} left the unit. ${x.word} is free.`), { test: 'save-left', disabled: !ready }),
           btn('Cancel', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' })));
       } else acts.append(btn('Left the unit', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost', test: 'left-open' }));
     }
@@ -204,9 +209,20 @@ function bedCard(ctx, b, x, act) {
         btn('Cancel', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' })));
     } else acts.append(btn('Close bed', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost', test: 'close-open' }));
   } else if (x.closed && mine('ospeli_critcare_reopen_bed')) acts.append(btn('Reopen', 'ospeli_critcare_reopen_bed', () => act('ospeli_critcare_reopen_bed', { bedId: x.id }, `${x.word} reopened.`), { test: 'reopen' }));
-  if (x.undo && mine('ospeli_critcare_undo')) acts.append(undoBtn(x.undo, act, UNDO_WHAT[x.undo.type]));
+  if (mayUndo(ctx.role, x.undo)) acts.append(undoBtn(x.undo, act, UNDO_WHAT[x.undo.type]));
   li.append(acts);
   return li;
+}
+
+const wardName = (b, id) => b.wards.find((w) => w.id === id)?.name || id;
+
+// The ward's offer: the patient flow coordinator found a ward bed. The ward is picked, never chosen in advance.
+function offerWard(b, r, act) {
+  const k = `offer:${r.code}`;
+  if (ui.open !== k) return btn('Ward bed offered', null, (e) => { toggle(k); redraw(e); }, { test: 'offer-open' });
+  return h('div', { class: 'cc-form', 'data-test': 'offer-form' }, h('p', { class: 'cc-label' }, 'Which ward offered a bed?'), choices('offerWard', Object.fromEntries(b.wards.map((w) => [w.id, w.name]))),
+    btn(ui.picks.offerWard ? `Save: bed offered on ${wardName(b, ui.picks.offerWard)}` : 'Pick a ward', 'ospeli_critcare_ward_bed_offered', () => act('ospeli_critcare_ward_bed_offered', { code: r.code, wardId: ui.picks.offerWard }, `${r.label}: ward bed offered.`), { test: 'save-offer', disabled: !ui.picks.offerWard }),
+    btn('Cancel', null, (e) => { toggle(k); redraw(e); }, { cls: 'btn btn-ghost' }));
 }
 
 function askWard(b, x, act) {
@@ -218,7 +234,7 @@ function askWard(b, x, act) {
 }
 
 // ---------------------------------------------------------------- Step-down tracker
-function stepdownScreen(ctx, b, act) {
+function stepdownScreen(ctx, b, m, act) {
   const lim = b.picks.stepDownLimitHours;
   const out = [h('p', { class: 'cc-decides' }, `${DECIDES} Longest wait first. Over ${lim} hours is marked (an example setting, not a standard).`)];
   const list = h('ul', { class: 'cc-rows', 'data-test': 'stepdown' });
@@ -226,12 +242,23 @@ function stepdownScreen(ctx, b, act) {
     const ward = r.wardId ? b.wards.find((w) => w.id === r.wardId)?.name || r.wardId : null;
     const li = h('li', { class: `card cc-row${r.overLimit ? ' cc-over' : ''}`, 'data-code': r.code },
       h('p', { class: 'cc-row-head' }, h('b', {}, r.label), ` · ${r.bedWord} · waiting ${fmtWait(r.waitMinutes)}`, r.overLimit ? h('span', { class: 'pill cc-over-pill' }, `Over ${lim} h`) : null),
-      h('p', { class: 'meta' }, ward ? `Ward bed asked for: ${ward} at ${whenSince(r.wardAskedAt, b.asOf, b.offsetMinutes)}` : 'No ward bed asked for yet'));
-    if (can(ctx.role, 'ospeli_critcare_ward_bed_asked')) li.append(askWard(b, { code: r.code, wardId: r.wardId }, act));
+      h('p', { class: 'meta' }, ward ? `Ward bed asked for: ${ward} at ${whenSince(r.wardAskedAt, b.asOf, b.offsetMinutes)}` : 'No ward bed asked for yet'),
+      r.offeredAt ? h('p', { class: 'cc-offered', 'data-test': 'offered' }, `Ward bed offered: ${wardName(b, r.offeredWardId)} at ${whenSince(r.offeredAt, b.asOf, b.offsetMinutes)}`) : null);
+    const acts = h('div', { class: 'cc-acts' });
+    if (r.wardId && !r.offeredAt && can(ctx.role, 'ospeli_critcare_ward_bed_offered')) acts.append(offerWard(b, r, act));
+    if (can(ctx.role, 'ospeli_critcare_ward_bed_asked')) acts.append(askWard(b, { code: r.code, wardId: r.wardId }, act));
+    if (mayUndo(ctx.role, r.undo)) acts.append(undoBtn(r.undo, act, UNDO_WHAT[r.undo.type]));
+    li.append(acts);
     list.append(li);
   }
   out.push(b.ready.length ? list : h('p', { class: 'meta', 'data-test': 'stepdown' }, 'Nobody is waiting to step down.'));
   out.push(h('p', { class: 'meta' }, 'The patient flow coordinator finds the ward bed on the bed board. This list does not book a bed there.'));
+  // The coordinator's own measure, worked out again from the record.
+  const wo = m?.kpis.find((x) => x.id === 'cc-ward-offer');
+  if (wo) out.push(h('section', { class: 'section' }, h('h2', {}, 'Measure, last 30 days'), h('ul', { class: 'cc-kpis', 'data-test': 'stepdown-kpis' },
+    h('li', { class: 'card cc-kpi', 'data-kpi': wo.id }, h('p', { class: 'cc-kpi-name' }, wo.name), h('p', { class: 'cc-kpi-value' }, hrs(wo.value)),
+      h('p', { class: 'meta' }, `${wo.n} ward beds offered. Asked for, no offer yet: ${wo.waiting}.`),
+      h('details', { class: 'cc-more' }, h('summary', {}, 'How it is worked out'), h('p', {}, wo.definition), h('p', {}, `Leaves out: ${wo.leavesOut}`), h('p', {}, `Source: ${wo.source}`), h('p', {}, wo.targetText))))));
   return out;
 }
 

@@ -93,6 +93,18 @@
 /* the manager's view */
 .mod-pharmacy .ph-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; margin: 0 0 12px; }
 .mod-pharmacy .ph-grid > .card { margin: 0; min-width: 0; }
+/* #254: on a phone the manager's guide switch, in the guide card's head under where the time goes,
+   sat half under the dock on the first screen. The five counts read as one short strip of words and
+   numbers (as Cleaning and Engineering show theirs) and the stage bars are a little slimmer, so the
+   switch ends above the dock at 390 by 844; nothing moves or goes. */
+@media (max-width: 480px) {
+  .mod-pharmacy .ph-counts.ph-counts-5 { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+  .mod-pharmacy .ph-counts-5 .stat { background: none; border: 0; border-radius: 0; padding: 0; column-gap: 6px; }
+  .mod-pharmacy .ph-counts-5 .stat span { font-size: .9375rem; }
+  .mod-pharmacy .ph-counts-5 .stat b { font-size: 1.15rem; }
+  .mod-pharmacy .ph-stages .ph-big { margin-bottom: 4px; }
+  .mod-pharmacy .ph-stages .ph-bar { height: 8px; }
+}
 .mod-pharmacy .ph-big { font-size: 1.15rem; font-weight: 800; margin: 0 0 8px; }
 .mod-pharmacy .ph-bars li { display: grid; gap: 2px; }
 .mod-pharmacy .ph-bar { display: block; height: 12px; background: var(--sand); border-radius: 6px; overflow: hidden; }

@@ -54,3 +54,13 @@
 .mod-maternity .mat-kpi-val { font-size: 1.5rem; font-weight: 800; color: var(--navy); }
 .mod-maternity .mat-def summary { display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--navy); }
 .mod-maternity .mat-note { margin-top: 12px; }
+
+/* closures to admissions */
+.mod-maternity .mat-closed { border-left: 6px solid var(--mango); background: var(--mango-tint); display: grid; gap: 6px; max-width: 720px; }
+.mod-maternity .mat-closed p { margin: 0; }
+.mod-maternity .mat-closed-head { font-weight: 800; font-size: 1.1rem; color: var(--navy); }
+.mod-maternity .mat-open-line { margin: 0 0 8px; font-weight: 700; }
+.mod-maternity .mat-sec h3 { margin: 14px 0 8px; font-size: 1.05rem; }
+.mod-maternity .mat-log-row { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.mod-maternity .mat-log-row p { margin: 2px 0; }
+.mod-maternity .mat-sec > .mat-kpi { margin-top: 12px; }

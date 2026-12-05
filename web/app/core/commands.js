@@ -17,6 +17,7 @@ import { taskCommands } from './task-commands.js';
 import { stockCommands } from './stock-commands.js';
 import { slotCommands } from './slot-commands.js';
 import { codeCommands } from './code-commands.js';
+import { documentCommands } from './document-commands.js';
 import { ROLES, roleById, currentWords } from './model.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from './kpi.js';
@@ -1003,7 +1004,7 @@ COMMAND_LIST.push(
       asOf: TIME, synthetic: SYNTHETIC, team: { type: 'string', enum: Object.keys(TEAMS) }, teamName: { type: 'string' },
       rule: { type: 'string', description: 'The rule in plain words. It is fixed; it is not AI.' },
       workOrder: { ...WO_SCHEMA, type: ['object', 'null'], description: 'The suggested work order, or null when nothing is waiting for this team.' },
-      reason: { type: 'string', description: 'Why this one, in plain words.' },
+      reason: { type: 'string', description: 'Why this one, in plain words. On an agent\'s answer that left jobs out (see note), it says it speaks of the wards this agent may see, never of the whole line.' },
       priorityName: { type: 'string', description: 'The priority in words, for example Urgent.' },
       lateText: { type: 'string', description: 'How late it is against its target, in words: "Late by 2 d 3 h" or "Due in 3 h". Targets are examples, set locally.' },
       position: { type: 'integer', minimum: 0, description: 'The place of this job in the line, from 1. 0 when the line is empty.' },
@@ -1018,9 +1019,10 @@ COMMAND_LIST.push(
       const assets = new Map(assetList.map((a) => [a.id, a]));
       const every = [...deriveWorkOrders(events, now).values()];
       const all = every.filter((w) => !allowed || allowed.has(assets.get(w.assetId)?.parentId));
-      const next = suggestNext(all, { team, skip: input.skip || 0, now });
+      const omitted = allowed ? suggestNext(every, { team, now }).total - suggestNext(all, { team, now }).total : 0;
+      // When jobs were left out, the reason speaks of the agent's wards only, never of the whole line (#117, 4 Dec).
+      const next = suggestNext(all, { team, skip: input.skip || 0, now, where: omitted > 0 ? 'in the wards this agent may see' : null });
       const w = next.workOrder;
-      const omitted = allowed ? suggestNext(every, { team, now }).total - next.total : 0;
       // Not "No job is waiting for this team" as fact when jobs were left out (#117).
       if (!w && omitted > 0) next.reason = 'No job is waiting for this team in the wards this agent may see.';
       return {
@@ -1272,7 +1274,7 @@ COMMAND_LIST.push(
             n: { type: 'integer' }, id: { type: 'string' }, startedAt: TIME, finishedAt: TIME, usable: { type: 'boolean' }, complete: { type: 'boolean' }, clockMoved: { type: 'boolean' }, stoppedEarly: { type: 'boolean', description: 'List steps were left when the walk was finished and were not said to be missing: left out of the totals.' },
             guidanceSeen: { type: 'boolean' }, elapsedSec: { type: 'integer' }, waitSec: { type: 'integer' }, workSec: { type: 'integer' }, notSeenSec: { type: 'integer' }, plannedWaitSec: { type: 'integer' },
             steps: { type: 'integer' }, offList: { type: 'integer', description: 'Steps timed on this walk that are not on the saved list.' },
-            longest: { type: 'array', description: 'This walk\'s own longest wait or waits (ties).', items: { type: 'object', properties: { key: { type: 'string' }, name: { type: 'string' }, waitSec: { type: 'integer', description: 'The wait before the step. Where info is set it holds the whole wait: ownWaitSec plus the information-only steps inside it and the waits before them.' }, atLeast: { type: 'boolean' }, info: { type: 'integer', description: 'How many steps marked as only a call, message or form are read as inside this wait.' }, infoSec: { type: 'integer', description: 'Their own length together, in seconds.' }, ownWaitSec: { type: 'integer', description: 'The wait before the step as timed, without them.' } } } } } } },
+            longest: { type: 'array', description: 'This walk\'s own longest wait or waits (ties).', items: { type: 'object', properties: { key: { type: 'string' }, name: { type: 'string' }, after: { type: 'string', description: 'Set when the step is only a call, message or form with no visit step after it: the wait is named after this step (the one before it), never by the call itself.' }, waitSec: { type: 'integer', description: 'The wait before the step. Where info is set it holds the whole wait: ownWaitSec plus the information-only steps inside it and the waits before them.' }, atLeast: { type: 'boolean' }, info: { type: 'integer', description: 'How many steps marked as only a call, message or form are read as inside this wait.' }, infoSec: { type: 'integer', description: 'Their own length together, in seconds.' }, ownWaitSec: { type: 'integer', description: 'The wait before the step as timed, without them.' } } } } } } },
           totals: { type: 'object', description: 'Lowest and highest, in seconds, over n complete walks.', properties: { elapsed: { type: 'object' }, wait: { type: 'object' }, work: { type: 'object' } } },
           steps: { type: 'array', items: { type: 'object', required: ['stepId', 'happened', 'of'], properties: { stepId: STEP_ID, happened: { type: 'integer', description: 'Usable walks on which the step was timed.' }, of: { type: 'integer' }, didNotHappen: { type: 'integer' }, again: { type: 'integer', description: 'Walks on which the step was done more than once.' },
             work: { type: 'object', description: '{ min, max, n } in seconds.' }, wait: { type: 'object', description: '{ min, max, n, atLeast } in seconds; n is the number of walks the wait could be compared on.' } } } },
@@ -2025,9 +2027,9 @@ COMMAND_LIST.push(
 );
 
 // The shared task object (core/tasks.js), with the kinds of task the modules add, the shared stock
-// item and the shared appointment or slot object (no category or session type in any module: no
-// commands), and then each module's own commands (core/modules.js). A name may be used once.
-COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...MODULE_COMMANDS);
+// item, the shared appointment or slot object and the shared controlled document (no category,
+// session type or DOCUMENT_KINDS in any module: no commands), and then each module's own commands (core/modules.js). A name may be used once.
+COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...documentCommands(MODULE_PACKS), ...MODULE_COMMANDS);
 {
   const seen = new Set();
   for (const c of COMMAND_LIST) {

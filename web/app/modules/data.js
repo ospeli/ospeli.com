@@ -339,8 +339,7 @@ export async function render(el, ctx) {
   const NUDGE_DAYS = 7;
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
     // Record the export first, so the file carries its own audit entry.
-    const [entities, events] = await Promise.all([core.listEntities(), core.events()]);
-    await core.record(ctx.role, 'data.exported', null, { entities: entities.length, events: events.length });
+    await core.recordExport(ctx.role);
     const data = await core.exportData();
     download(`ospeli-export-${data.exportedAt.slice(0, 10)}.json`, JSON.stringify(data, null, 2));
     ctx.toast('Export downloaded');
@@ -365,8 +364,7 @@ export async function render(el, ctx) {
     sheetBox.hidden = true; sheetBox.replaceChildren();
     try {
       // Record the export first, so the file carries its own audit entry (as a plain export does).
-      const [entities, events] = await Promise.all([core.listEntities(), core.events()]);
-      await core.record(ctx.role, 'data.exported', null, { entities: entities.length, events: events.length, locked: true });
+      await core.recordExport(ctx.role, { locked: true });
       const data = await core.exportData();
       const bytes = await sealChecked(JSON.stringify(data), pass1.value);
       download(`ospeli-export-${data.exportedAt.slice(0, 10)}.ospeli-locked`, bytes, 'application/octet-stream');
@@ -465,13 +463,13 @@ export async function render(el, ctx) {
     h('section', { class: 'section', 'aria-labelledby': 'audit-h' },
       h('div', { class: 'page-head' },
         h('div', {}, h('h2', { id: 'audit-h' }, 'Audit trail'),
-          h('p', {}, 'Role changes, data actions and agent activity are recorded here by role, never by person, and agent activity is marked as an agent\u2019s. Bed and work-order changes are kept in the event log. Each entry carries a check code from the one before, which catches accidental damage. It does not yet show whether history was rewritten or shortened on purpose, unless you kept a trail mark (below).')),
+          h('p', {}, 'Role changes, data actions and agent activity are recorded here by role, never by person, and agent activity is marked as an agent\u2019s. Bed and work-order changes are kept in the event log, which this self-check does not cover. Each entry carries a check code from the one before, which catches accidental damage. It does not yet show whether history was rewritten or shortened on purpose, unless you kept a trail mark (below), and then only for the entries up to that mark.')),
         h('div', { class: 'audit-check' }, chain, chainNote)),
       h('details', { class: 'audit-what', 'data-test': 'audit-what' },
         h('summary', {}, 'What does this check?'),
         h('p', {}, 'The self-check re-works every check code on this device. There is no secret key and no copy kept anywhere else yet, so this is what it catches:'),
         h('ul', {}, SELF_CHECK_CASES.map((c) => h('li', {}, `${c.change}: `, h('b', {}, c.caught ? 'Caught' : 'Not caught')))),
-        h('p', {}, 'A trail mark that you keep off the device (below) shows a rewritten or shortened history. A checkpoint that Ospeli itself keeps off the device is in development.')),
+        h('p', {}, 'A trail mark that you keep off the device (below) shows whether the entries up to the mark were changed or removed. It says nothing about entries added after it, or about the event log. A checkpoint that Ospeli itself keeps off the device is in development.')),
       h('details', { class: 'audit-what', 'data-test': 'trail-mark-box' },
         h('summary', {}, 'Keep a trail mark'),
         h('p', {}, 'Write the mark down somewhere off this device, on paper or in a message to yourself, with the date. Type it here later and Ospeli says whether the entries up to that number are still the same ones. It works only if you keep the mark: Ospeli stores and sends it nowhere. A reset or an import starts a new trail, so an older mark will then read as not the same.'),
