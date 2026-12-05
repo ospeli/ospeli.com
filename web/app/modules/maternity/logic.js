@@ -353,3 +353,62 @@ export function guideSuggestions({ board, counts, nowMs, closures = [] }) {
   }
   return out;
 }
+
+// ---- transfers out from the neonatal care spaces (slice 3, the children's side) ----
+// A baby left the neonatal care spaces for another unit: where to (a generic pick) and why (a pick),
+// recorded by a person who was there. A slip is taken back (a new event naming the step's seq;
+// nothing is erased). No name, no age, no clinical detail: picks only.
+export const TRANSFER_OUT = 'maternity.transfer-out';
+export const TRANSFER_TAKEN_BACK = 'maternity.transfer-taken-back';
+export const TRANSFER_TYPES = [TRANSFER_OUT, TRANSFER_TAKEN_BACK];
+export const TRANSFER_REASONS = {
+  'no-care-space': 'No neonatal care space free',
+  staffing: 'Not enough staff to open a care space',
+  'care-not-here': 'Care not offered here (the clinical team\'s decision)',
+  'nearer-home': 'Going back nearer home',
+  other: 'Another reason',
+};
+export const TRANSFER_PLACES = {
+  network: 'Another hospital in the network',
+  specialist: 'A specialist centre',
+  'other-unit': 'Another unit on this site',
+};
+// The reasons counted as "for capacity": no care space free. Staffing is shown apart.
+export const CAPACITY_REASONS = ['no-care-space'];
+export const AGAIN_MINUTES = 2; // the same picks again within this time is asked about (a double tap, or twins)
+
+// One unit's transfers out, in order: [{ seq, at, reason, to, byRole, takenBack, takenBackAt }].
+// A pick off the list, or a take-back that names no transfer of this unit, is ignored.
+export function transfersOutOf(events, unitId) {
+  const list = []; const bySeq = new Map();
+  for (const e of events) {
+    if (e.subject !== unitId) continue;
+    if (e.type === TRANSFER_OUT) {
+      const d = e.data || {};
+      if (!TRANSFER_REASONS[d.reason] || !TRANSFER_PLACES[d.to]) continue;
+      const x = { seq: e.seq ?? null, at: e.at, reason: d.reason, to: d.to, byRole: e.actorRole, takenBack: false, takenBackAt: null };
+      list.push(x); if (x.seq != null) bySeq.set(x.seq, x);
+    } else if (e.type === TRANSFER_TAKEN_BACK) {
+      const x = bySeq.get(e.data?.seq);
+      if (x && !x.takenBack) { x.takenBack = true; x.takenBackAt = e.at; }
+    }
+  }
+  return list;
+}
+
+// KPI 5. Transfers out for capacity: transfers out for want of a care space divided by all
+// transfers out in the period, for one unit. Slips taken back are left out (counted beside it).
+// Local definition. { value (null with none), numerator, denominator, takenBack, byReason }
+export function transfersForCapacity(events, { since, until, unitId }) {
+  const lo = Date.parse(since); const hi = Date.parse(until);
+  const byReason = Object.fromEntries(Object.keys(TRANSFER_REASONS).map((k) => [k, 0]));
+  let n = 0; let cap = 0; let takenBack = 0;
+  for (const x of transfersOutOf(events, unitId)) {
+    const t = Date.parse(x.at);
+    if (t < lo || t >= hi) continue;
+    if (x.takenBack) { takenBack++; continue; }
+    n++; byReason[x.reason]++;
+    if (CAPACITY_REASONS.includes(x.reason)) cap++;
+  }
+  return { value: n ? cap / n : null, numerator: cap, denominator: n, takenBack, byReason };
+}
