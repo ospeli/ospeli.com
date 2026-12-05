@@ -73,6 +73,7 @@ const DEPARTMENTS = [
   { id: 'dept-primary-care', name: 'Primary care', parentId: 'bld-north-1' },
   { id: 'dept-imaging', name: 'Imaging', parentId: 'bld-east-1' },
   { id: 'dept-laboratory', name: 'Laboratory', parentId: 'bld-east-1' },
+  { id: 'dept-records', name: 'Health records library', parentId: 'bld-main-a' },
 ];
 // Six wards, 20 beds each = 120 beds. losMedianDays and emergencyShare are generic patterns.
 const WARDS = [

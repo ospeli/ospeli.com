@@ -60,7 +60,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -314,7 +316,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -458,7 +462,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1684,7 +1690,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1782,7 +1790,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -1992,7 +2002,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2171,7 +2183,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -2299,7 +2313,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": false,
@@ -2560,7 +2576,9 @@
               "midwife-in-charge",
               "neonatal-nic",
               "cc-nic",
-              "cc-manager"
+              "cc-manager",
+              "records-clerk",
+              "records-manager"
             ],
             "description": "The one role this agent works for. It is refused if it claims another."
           },
@@ -2750,7 +2768,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -2829,7 +2849,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3039,7 +3061,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3244,7 +3268,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -3454,7 +3480,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -3620,7 +3648,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4218,7 +4248,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4722,7 +4754,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -4881,7 +4915,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -5693,7 +5729,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6172,7 +6210,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -6319,7 +6359,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6434,7 +6476,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6597,7 +6641,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6766,7 +6812,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -6900,7 +6948,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7024,7 +7074,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7139,7 +7191,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7254,7 +7308,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -7361,7 +7417,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7475,7 +7533,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -7558,7 +7618,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -7720,7 +7782,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8347,7 +8411,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -8946,7 +9012,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -9545,7 +9613,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10144,7 +10214,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -10763,7 +10835,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11362,7 +11436,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -11967,7 +12043,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -12638,7 +12716,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13267,7 +13347,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -13866,7 +13948,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -14475,7 +14559,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15088,7 +15174,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -15687,7 +15775,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -16297,7 +16387,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -16467,7 +16559,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17402,7 +17496,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17532,7 +17628,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17688,7 +17786,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -17817,7 +17917,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19434,7 +19536,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19648,7 +19752,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -19960,7 +20066,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21552,7 +21660,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -21750,7 +21860,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -22050,7 +22162,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24373,7 +24487,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24497,7 +24613,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -24768,7 +24886,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25067,7 +25187,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25399,7 +25521,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -25682,7 +25806,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26116,7 +26242,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -26502,7 +26630,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -27273,7 +27403,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -28601,7 +28733,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29003,7 +29137,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29469,7 +29605,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29781,7 +29919,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -30936,7 +31076,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31180,7 +31322,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31548,7 +31692,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -31787,7 +31933,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32032,7 +32180,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -32863,7 +33013,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -33402,7 +33554,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -33532,7 +33686,9 @@
         "midwife-in-charge",
         "neonatal-nic",
         "cc-nic",
-        "cc-manager"
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -34324,6 +34480,80 @@
         "input": {
           "on": false
         }
+      }
+    },
+    {
+      "name": "ospeli_records_requests",
+      "summary": "Folders asked for and still waiting (slice follows).",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "records-clerk",
+        "records-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "synthetic"
+        ],
+        "properties": {
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          }
+        }
+      },
+      "example": {
+        "input": {}
       }
     }
   ]
