@@ -1318,4 +1318,24 @@ div.walk-rowbtn.is-own { cursor: default; }
 @media (max-height: 420px) {
   .walk-bar > .walk-extra .walk-sheet-foot { position: static; }
   .walk-bar:has(#wk-xname:focus) .walk-side { display: none; }
+  /* #246 point 3: while typing, the bar takes the whole window; the field, every role, Save and
+     "Step done" stay in sight. The heading, the clock line and the tick give their room until the field is left. */
+  .walk-bar:has(#wk-xname:focus) { max-height: 100dvh; gap: 4px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); }
+  .walk-bar:has(#wk-xname:focus) .walk-now, .walk-bar:has(#wk-xname:focus) .walk-extra .walk-sheet-head, .walk-bar:has(#wk-xname:focus) .walk-extra .check { display: none; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra { gap: 4px; padding: 4px 8px; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra .walk-sheet-foot { padding-block: 0; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra .walk-chips.is-row { gap: 4px; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra .walk-chip { padding-inline: 8px; }
+  .walk-bar:has(#wk-xname:focus) .btn.walk-main, .walk.has-list .walk-bar:has(#wk-xname:focus) .btn.walk-main { min-height: 52px; font-size: 1.25rem; }
 }
+/* #246 point 4 (Adoption lead): every role in the extra step's sheet is on the screen, wrapped, never in a row to slide. */
+.walk-bar > .walk-extra .walk-chips.is-row { flex-wrap: wrap; overflow-x: visible; margin-inline: 0; padding-inline: 0; gap: 6px; min-height: max-content; }
+.walk-bar > .walk-extra .walk-chips.is-row .walk-chip { padding-inline: 10px; }
+/* The room for the wrapped roles: the bar may cover the page's top bar while the extra step's sheet is open. */
+.walk-bar:has(> .walk-extra) { max-height: calc(100dvh - 8px); }
+/* With the extra step's sheet open, the state and the clock are one line above the buttons, as with the naming sheet. */
+.walk:has(.walk-bar > .walk-extra) .walk-now { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 10px; padding: 0; }
+.walk:has(.walk-bar > .walk-extra) .walk-timer { font-size: 1.75rem; line-height: 1.1; }
+.walk:has(.walk-bar > .walk-extra) .walk-state { font-size: 1.25rem; }
+.walk:has(.walk-bar > .walk-extra) .walk-meta { display: none; }

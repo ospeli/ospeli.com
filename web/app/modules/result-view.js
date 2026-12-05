@@ -35,7 +35,8 @@ export async function recordsOf(core, m) {
 // A wait read whole (#219 point 2) says the whole time, as the headline does.
 const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.wholeWaitSec ?? x.waitBeforeSec) : waitWords(x.wholeWaitSec ?? x.waitBeforeSec));
 // "Note the time" during that wait (#219): " (1 time noted during this wait)".
-const placeOf = (x) => `before “${x.name}”${notedPart({ notedInWait: x.noted })}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
+// A call last in the visit is named after the step before it (#246 point 1).
+const placeOf = (x) => `${x.afterName ? `after “${x.afterName}”` : `before “${x.name}”`}${notedPart({ notedInWait: x.noted })}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
 
 // The words under a walk's bar for its longest wait.
 export function longestLine(items, pos, { usable = true } = {}) {
@@ -65,6 +66,10 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     const pos = !usable ? [] : oneWalkTop ? items.filter((x) => x.onList && oneWalkTop.includes(x.stepId)).map((x) => x.p) : longestPositions(items, lo ? lo.walks[i].longest : info.longest);
     const inside = [];
     // A longest wait that holds a call, message or form inside it: the line under the bar says the whole wait.
+    for (const l of (lo ? lo.walks[i].longest : []).filter((y) => y.after)) {
+      const x = items.find((y) => pos.includes(y.p) && (y.stepId || `off:${y.name}`) === l.key);
+      if (x) x.afterName = l.after;
+    }
     for (const l of (lo ? lo.walks[i].longest : []).filter((y) => y.info > 0)) {
       const x = items.find((y) => pos.includes(y.p) && (y.stepId || `off:${y.name}`) === l.key);
       if (x) Object.assign(x, { wholeWaitSec: l.waitSec, infoIn: l.info, infoSec: l.infoSec });
