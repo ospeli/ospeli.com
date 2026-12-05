@@ -43,7 +43,7 @@ export const UNDOABLE = {
   'critcare.bed-staffed': 'ospeli_critcare_set_staffed', 'critcare.bed-unstaffed': 'ospeli_critcare_set_staffed',
   'critcare.bed-closed': 'ospeli_critcare_close_bed', 'critcare.bed-reopened': 'ospeli_critcare_reopen_bed',
   'critcare.admitted': 'ospeli_critcare_admit', 'critcare.ready': 'ospeli_critcare_mark_ready', 'critcare.ready-withdrawn': 'ospeli_critcare_withdraw_ready',
-  'critcare.ward-bed-asked': 'ospeli_critcare_ward_bed_asked', 'critcare.left': 'ospeli_critcare_record_left', 'critcare.referral-ended': 'ospeli_critcare_end_referral',
+  'critcare.ward-bed-asked': 'ospeli_critcare_ward_bed_asked', 'critcare.ward-bed-offered': 'ospeli_critcare_ward_bed_offered', 'critcare.left': 'ospeli_critcare_record_left', 'critcare.referral-ended': 'ospeli_critcare_end_referral',
 };
 export const MODULE_TYPES = [...Object.keys(UNDOABLE), 'critcare.undone', 'critcare.guide-set'];
 export const READ_TYPES = [...MODULE_TYPES, 'code.opened', 'code.closed'];
@@ -62,7 +62,7 @@ export function guideOn(events) {
 // Replay the log. Returns { beds: Map(bedId -> bed), stays: Map(code -> stay), undone: Set(seq) }.
 // A bed: { id, word, staffed, staffedSince, closed, reason, closedSince, code, since }.
 // A stay: { code, from, source, referredAt, state: waiting|in-unit|left|ended, bedId, admittedAt,
-//   readyAt, wardAskedAt, wardId, leftAt, destination, wardTo, reason, endedAt, endReason }.
+//   readyAt, wardAskedAt, wardId, offeredAt, offeredWardId, leftAt, destination, wardTo, reason, endedAt, endReason }.
 // onStep(at, beds) is called before each event is applied (for time-weighted measures).
 export function deriveUnit(events, { onStep = null } = {}) {
   const undone = new Set();
@@ -79,7 +79,7 @@ export function deriveUnit(events, { onStep = null } = {}) {
       case 'code.opened':
         if (d.kind === CODE_KIND && FROM[d.service] && !stays.has(e.subject)) {
           stays.set(e.subject, { code: e.subject, from: d.service, source: d.source ?? null, referredAt: e.at, state: 'waiting', bedId: null, admittedAt: null,
-            readyAt: null, wardAskedAt: null, wardId: null, leftAt: null, destination: null, wardTo: null, reason: null, endedAt: null, endReason: null });
+            readyAt: null, wardAskedAt: null, wardId: null, offeredAt: null, offeredWardId: null, leftAt: null, destination: null, wardTo: null, reason: null, endedAt: null, endReason: null });
         }
         break;
       case 'code.closed':
@@ -97,8 +97,10 @@ export function deriveUnit(events, { onStep = null } = {}) {
         break;
       }
       case 'critcare.ready': if (stay && stay.state === 'in-unit' && !stay.readyAt) stay.readyAt = e.at; break;
-      case 'critcare.ready-withdrawn': if (stay && stay.state === 'in-unit' && stay.readyAt) Object.assign(stay, { readyAt: null, wardAskedAt: null, wardId: null }); break;
-      case 'critcare.ward-bed-asked': if (stay && stay.state === 'in-unit' && stay.readyAt) Object.assign(stay, { wardAskedAt: e.at, wardId: typeof d.wardId === 'string' ? d.wardId : null }); break;
+      case 'critcare.ready-withdrawn': if (stay && stay.state === 'in-unit' && stay.readyAt) Object.assign(stay, { readyAt: null, wardAskedAt: null, wardId: null, offeredAt: null, offeredWardId: null }); break;
+      // A new ask starts again: an offer made before it fell through.
+      case 'critcare.ward-bed-asked': if (stay && stay.state === 'in-unit' && stay.readyAt) Object.assign(stay, { wardAskedAt: e.at, wardId: typeof d.wardId === 'string' ? d.wardId : null, offeredAt: null, offeredWardId: null }); break;
+      case 'critcare.ward-bed-offered': if (stay && stay.state === 'in-unit' && stay.wardAskedAt && !stay.offeredAt) Object.assign(stay, { offeredAt: e.at, offeredWardId: typeof d.wardId === 'string' ? d.wardId : null }); break;
       case 'critcare.left': {
         if (!stay || stay.state !== 'in-unit') break;
         const b = beds.get(stay.bedId);
@@ -193,6 +195,27 @@ export function bedWait(events, { since, until }) {
   const { stays } = deriveUnit(events);
   const waits = [...stays.values()].filter((x) => inPeriod(x.admittedAt, since, until)).map((x) => hoursBetween(x.referredAt, x.admittedAt));
   return { value: median(waits), n: waits.length };
+}
+
+// KPI 6: ward bed asked to offered, median hours, for offers recorded in the period (from the latest ask
+// before the offer). Beside it: patients with a ward bed asked for and no offer yet, now (at the period's end).
+export function wardOffer(events, { since, until }) {
+  const offers = []; let waiting = 0;
+  const { stays } = deriveUnit(events.filter((e) => e.at < until));
+  // Each offer is timed from the latest ask before it (deriveUnit keeps only the latest of each).
+  const asked = new Map();
+  const undone = new Set(events.filter((e) => e.type === 'critcare.undone' && Number.isInteger(e.data?.seq)).map((e) => e.data.seq));
+  for (const e of events) {
+    if ((e.seq != null && undone.has(e.seq)) || e.at >= until) continue;
+    if (e.type === 'critcare.ward-bed-asked') asked.set(e.subject, e.at);
+    else if (e.type === 'critcare.ready-withdrawn' || e.type === 'critcare.left') asked.delete(e.subject);
+    else if (e.type === 'critcare.ward-bed-offered' && asked.has(e.subject)) {
+      if (inPeriod(e.at, since, until)) offers.push(hoursBetween(asked.get(e.subject), e.at));
+      asked.delete(e.subject);
+    }
+  }
+  for (const x of stays.values()) if (x.state === 'in-unit' && x.wardAskedAt && !x.offeredAt) waiting += 1;
+  return { value: median(offers), n: offers.length, waiting };
 }
 
 // Waiting now: referrals waiting for a bed (longest first) and patients ready to step down (longest first).

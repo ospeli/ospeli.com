@@ -33495,7 +33495,7 @@
     },
     {
       "name": "ospeli_critcare_measures",
-      "summary": "The unit's measures for a period, each worked out again from the record with its definition, what it counts, what it leaves out and its source: occupancy (over open and over staffed bed-hours), step-down delay, out-of-hours moves to a ward, referrals turned away for capacity, and the wait for a bed. Read-only.",
+      "summary": "The unit's measures for a period, each worked out again from the record with its definition, what it counts, what it leaves out and its source: occupancy (over open and over staffed bed-hours), step-down delay, out-of-hours moves to a ward, referrals turned away for capacity, the wait for a bed, and ward bed asked to offered. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -34127,6 +34127,72 @@
           "wardId": "ward-a1"
         },
         "needs": "A patient marked ready to step down. ospeli_critcare_board lists them."
+      }
+    },
+    {
+      "name": "ospeli_critcare_ward_bed_offered",
+      "summary": "Record that a ward has offered a bed for a patient ready to step down (the patient flow coordinator found it), and which ward: it may differ from the ward asked. Shown on the step-down tracker and timed from the ask. It does not book or move anything on the bed board. Undo within 10 minutes with ospeli_critcare_undo; if the offer falls through, ask for a ward bed again.",
+      "kind": "write",
+      "roles": [
+        "bed-manager",
+        "cc-nic"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": true,
+      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "wardId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "The patient code of the referral, for example pc-00001. ospeli_critcare_board lists them."
+          },
+          "wardId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The ward that offered the bed, for example ward-a1. ospeli_critcare_board lists the wards."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "code": "pc-00001",
+          "wardId": "ward-a1"
+        },
+        "needs": "A patient ready to step down with a ward bed asked for. ospeli_critcare_board lists them."
       }
     },
     {
