@@ -1,7 +1,7 @@
 // The Ospeli core: hospital model, event log (no update or delete command), audit log with chained check codes,
 // JSON export and import. Modules are thin views over this object.
 
-import { MemoryAdapter } from './db.js';
+import { MemoryAdapter, deepFreeze } from './db.js';
 import { ENTITY_TYPES, validateEntity, validateEvent, roleById } from './model.js';
 import { makeEntry, verifyChain, canonical, sha256 } from './audit.js';
 import { isIsoTime } from './schema.js';
@@ -174,6 +174,97 @@ export class Core {
     this.listeners = new Set();
     this.lastEvent = null;
     this.lastAudit = null;
+    this._history = null; // the event log while it comes in after the first screen (beginHistory)
+  }
+
+  // ---- the event log in two parts (first open on a cheap phone, swarm 4 Dec) ----
+  // Now is drawn before the event log is read (an opened device) or before the example hospital's
+  // events are made (a first visit); the log comes in after. Until then a reader of the log waits
+  // for all of it (and starts it, if nobody has): no count is ever made from part of the log.
+  // `loader` brings the log in once. `stored: true`: the storage already holds the whole log (an
+  // opened device), so it can be counted and written to at once. Otherwise (a first visit) the
+  // loader hands the whole log over with _historyBuilt as soon as it is made, readers get that
+  // list, and writes of events, exports, imports and resets wait until the storage holds it all.
+  beginHistory(loader, { stored = false } = {}) {
+    const h = { loader, started: null, list: null, complete: false, isStored: stored };
+    h.ready = new Promise((resolve) => { h.resolveReady = resolve; });
+    h.stored = stored ? Promise.resolve() : new Promise((resolve) => { h.resolveStored = resolve; });
+    this._history = h;
+  }
+  get historyComplete() { return !this._history || this._history.complete; }
+  // Start bringing the log in (once). Resolves when it can be read.
+  startHistory() {
+    const h = this._history;
+    if (!h) return Promise.resolve();
+    if (!h.started) {
+      h.started = Promise.resolve().then(() => h.loader()).then(() => this._historyBuilt(null), (err) => {
+        // A loader that failed leaves the storage as it was: readers read it, as before parts.
+        console.error(err);
+        this._historyStoredNow();
+        h.complete = true; h.resolveReady(); throw err;
+      });
+      h.started.catch(() => {});
+    }
+    return h.ready;
+  }
+  historyReady() { return this._history ? this.startHistory() : Promise.resolve(); }
+  historyStored() { return this._history ? this._history.stored : Promise.resolve(); }
+  // The whole log is known (list: the records as made, while the storage is still being filled).
+  _historyBuilt(list) {
+    const h = this._history;
+    if (!h || h.complete) return;
+    if (list) h.list = list;
+    h.complete = true;
+    h.resolveReady();
+    if (h.isStored) this._history = null;
+    this._emitLocal('history', { complete: true });
+  }
+  _historyStoredNow() {
+    const h = this._history;
+    if (!h) return;
+    h.isStored = true; h.list = null;
+    h.resolveStored?.();
+    if (h.complete) this._history = null;
+  }
+  // Every read of the whole event log comes through here.
+  async _allEvents() {
+    const h = this._history;
+    if (h) {
+      await this.startHistory();
+      if (h.list && !h.isStored) return h.list.slice();
+    }
+    return this.db.getAll('events');
+  }
+  // A write of events (or anything that replaces them) waits until the storage holds the whole log.
+  async _afterStored() { if (this._history && !this._history.isStored) await this._history.stored; }
+
+  // Store a long list of new events a part at a time, each part its own write in the write queue,
+  // so a trail entry (a department chosen, a role) is not held up for the whole list. The list is
+  // numbered and handed to readers first (onBuilt), so counts never wait for the storage. One trail
+  // entry for the list, as appendEvents. Only for the example hospital on a first visit: nothing
+  // else writes events until it is stored (_afterStored).
+  async appendEventsInParts(list, actorRole, note = 'bulk events', { chunk = 1000, onBuilt = null, pause = () => new Promise((r) => setTimeout(r, 0)) } = {}) {
+    checkActor(actorRole);
+    const recs = await this._serial(async () => {
+      let seq = this.lastEvent ? this.lastEvent.seq : 0;
+      const all = list.map((ev) => this._eventRecord(ev, seq++));
+      all.forEach(deepFreeze); // read by every page meanwhile, so nobody may change one (as the storage's own answer)
+      return all;
+    });
+    this._historyBuilt(recs);
+    if (onBuilt) onBuilt(recs);
+    for (let i = 0; i < recs.length; i += chunk) {
+      const part = recs.slice(i, i + chunk);
+      await this._serial(async () => {
+        await this.db.addMany('events', part, { after: this.lastEvent ?? null });
+        this.lastEvent = part[part.length - 1];
+      });
+      if (i + chunk < recs.length) await pause();
+    }
+    await this._serial(() => this._audit(actorRole, 'events.loaded', null, { count: recs.length, note }));
+    this._historyStoredNow();
+    this._emit('events', { count: recs.length });
+    return recs.length;
   }
 
   static async open({ adapter = new MemoryAdapter(), clock = () => new Date() } = {}) {
@@ -315,9 +406,11 @@ export class Core {
         await this._checkParent(e, pending);
       }
       const at = this.now();
+      // One read of the places, not one per entity (first open on a cheap phone, swarm 4 Dec).
+      const stored = new Map((await this.db.getAll('entities')).map((e) => [e.id, e]));
       const recs = [];
       for (const e of entities) {
-        const old = await this.db.get('entities', e.id);
+        const old = stored.get(e.id);
         recs.push({ ...e, version: old ? old.version + 1 : 1, updatedAt: at });
       }
       await this.db.putMany('entities', recs);
@@ -351,7 +444,8 @@ export class Core {
     };
   }
 
-  appendEvent(ev) {
+  async appendEvent(ev) {
+    await this._afterStored();
     return this._serial(async () => {
       const [rec] = await this._appendLog('events', 'lastEvent',
         async (tail) => [this._eventRecord(ev, tail ? tail.seq : 0)]);
@@ -360,7 +454,8 @@ export class Core {
     });
   }
 
-  appendEvents(list, actorRole, note = 'bulk events') {
+  async appendEvents(list, actorRole, note = 'bulk events') {
+    await this._afterStored();
     return this._serial(async () => {
       checkActor(actorRole);
       const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
@@ -376,7 +471,8 @@ export class Core {
   // Append events only if they still make sense against the log as it is *now* (re-read from
   // storage, so writes from another tab count). `build(events)` returns the events to append
   // or throws to refuse. If another tab writes in between, it runs again on the fresh log.
-  appendChecked(build) {
+  async appendChecked(build) {
+    await this._afterStored();
     return this._serial(async () => {
       const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
         const fresh = await this.db.getAll('events');
@@ -390,7 +486,7 @@ export class Core {
   }
 
   async events({ type, subject, since, until } = {}) {
-    const all = await this.db.getAll('events');
+    const all = await this._allEvents();
     const types = type == null ? null : new Set([].concat(type));
     return all.filter((e) => (!types || types.has(e.type))
       && (subject == null || e.subject === subject)
@@ -398,7 +494,11 @@ export class Core {
       && (until == null || e.at < until));
   }
 
-  eventCount() { return this.db.count('events'); }
+  async eventCount() {
+    const h = this._history;
+    if (h && !h.isStored) { await this.startHistory(); if (h.list && !h.isStored) return h.list.length; }
+    return this.db.count('events');
+  }
 
   // ---- audit log ----
   record(actorRole, action, target = null, detail = null) {
@@ -511,6 +611,8 @@ export class Core {
 
   // ---- export and import ----
   async exportData() {
+    await this.historyReady();
+    await this._afterStored();
     return {
       format: EXPORT_FORMAT,
       version: EXPORT_VERSION,
@@ -594,7 +696,8 @@ export class Core {
     return errs.slice(0, 20);
   }
 
-  importData(data, actorRole) {
+  async importData(data, actorRole) {
+    await this._afterStored();
     return this._serial(async () => {
       checkActor(actorRole);
       const errs = await this.validateImport(data);
@@ -647,7 +750,8 @@ export class Core {
   }
 
   // Wipe everything on this device (used by "Reset device data" and "Load a fresh copy").
-  reset(actorRole = 'system') {
+  async reset(actorRole = 'system') {
+    await this._afterStored();
     return this._serial(async () => {
       checkActor(actorRole);
       const was = await this._agentAccessInUse();
