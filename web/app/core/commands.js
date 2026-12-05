@@ -17,6 +17,7 @@ import { checkProposalWhy, REASON_REQUIRED } from './core.js';
 import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint, OUTSIDE_WARDS, OMITTED, OMITTED_NOTE, omittedOut, narrowed } from './kit.js';
 import { MODULE_PACKS, MODULE_COMMANDS } from './modules.js';
 import { taskCommands } from './task-commands.js';
+import { setHandsOn, HANDS_ON_KINDS } from './walk-hands-on.js';
 import { stockCommands } from './stock-commands.js';
 import { slotCommands } from './slot-commands.js';
 import { codeCommands } from './code-commands.js';
@@ -1073,6 +1074,8 @@ const VERSION = { type: 'string', enum: MAP_VERSIONS, description: '"today" is t
 const MINUTES = { type: 'integer', minimum: 0, maximum: MAX_MINUTES };
 const STEP_TEXT = { type: 'string', minLength: 1, maxLength: 140 };
 const REVISION = { type: 'integer', minimum: 1, description: 'The map revision the caller last saw (from ospeli_maps_get). If the map changed since, the command is refused (conflict).' };
+// What a step's hands-on time was for (#331; core/walk-hands-on.js). Absent: not recorded.
+const HANDS_ON = { type: 'string', enum: HANDS_ON_KINDS, description: 'On a walk: what the step\'s hands-on time was for, as the person walking marked it with one tap. helps: it helped the patient (or the item being followed) on; other: other work, such as forms or searching. Absent: not recorded (nobody marked it, or the walk was made before the split), never read as zero. Local definition, in the manner of value-added time in value stream mapping; not a standard.' };
 const MAP_STEP = {
   type: 'object', required: ['id', 'name', 'role', 'wait', 'work', 'msg', 'par'],
   properties: {
@@ -1091,6 +1094,7 @@ const MAP_STEP = {
     interruptedWaitSec: { type: 'integer', minimum: 1, description: 'On a map made from a walk: seconds this step stood still between "Step interrupted" and carrying on. It is waiting, inside the step: part of waitSec, not of workSec. Local definition, not a standard.' },
     interruptions: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the work on this step stopped before it was finished.' },
     inWait: { type: 'boolean', description: 'On a map made from a walk: the person walking added this step themselves (it was not taken from a step list) and marked it as only a call, message or form. While msg is also true, the step is read as inside the wait it happened in when the longest wait is picked: the wait before it, its own length and the wait after it are one wait before the next step. Its own times and every total are unchanged. Local definition, not a standard.' },
+    handsOn: HANDS_ON,
     notedInWait: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard).' },
     nameFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the step name came from. list means it was the step an example list offered next and the person walking did not change it: NOT confirmed by the observer. confirmed: it came from the list and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     roleFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the role came from. list means it only came with the list step: do not use it to say who does what. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
@@ -1620,6 +1624,7 @@ const WALK_VIEW = {
       interruptions: { type: 'integer', description: 'How many times the work on this step stopped before it was finished.' },
       inWait: { type: 'boolean', description: 'The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged.' },
       notedInWait: { type: 'integer', minimum: 1, description: 'How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait.' },
+      handsOn: HANDS_ON,
       waitReason: REASON_ID_WAIT, stopReason: REASON_ID_STOP,
       typed: { type: 'boolean', description: 'true when the step name was typed by the person, not chosen from the words offered.' },
       nameFrom: NAME_FROM, roleFrom: ROLE_FROM, again: STEP_AGAIN, afterVisit: { type: 'boolean', description: 'The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit\'s last step and is in none of the visit\'s figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard.' } } } },
@@ -1932,6 +1937,19 @@ COMMAND_LIST.push(
     example: { of: 'wait', reason: 'room-equipment' },
   }),
   walkWrite({
+    name: 'ospeli_walks_hands_on', audit: 'walk.hands-on-marked',
+    summary: 'Say, with one tap, what a step\'s hands-on time was for: kind "helps" (it helped the patient, or the item being followed, on) or "other" (other work, such as forms or searching). kind null takes the mark away. Never needed and never guessed: a step nobody marked stays unmarked and its time reads "not recorded". The step that ended last, or step (its number). A moment has no hands-on time and cannot be marked. Local definition, in the manner of value-added time in value stream mapping; not a standard.',
+    props: { kind: { type: ['string', 'null'], enum: [...HANDS_ON_KINDS, null], description: '"helps", "other", or null to take the mark away.' },
+      step: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'The ended step to mark (its number, from 1). Leave out for the step that ended last.' } },
+    required: ['kind'],
+    mutate: (w, input) => {
+      if (walkState(w) === 'paused') throw new CommandError('conflict', PAUSED_FIRST, { state: 'paused' });
+      const s = setHandsOn(w, { kind: input.kind ?? null, n: input.step ?? null });
+      return { audit: { step: input.step ?? w.steps.indexOf(s) + 1, kind: input.kind ?? null } };
+    },
+    example: { kind: 'helps' },
+  }),
+  walkWrite({
     name: 'ospeli_walks_undo', audit: 'walk.tap-undone',
     summary: 'Take back the last tap on the walk in progress: a step that just started goes back to waiting; a step that just carried on after an interruption is interrupted again, as it was; a step that just ended runs again as if it had not been marked done; a pause that just began is dropped; a coming back that was just tapped is paused again.',
     mutate: (w) => {
@@ -2154,6 +2172,7 @@ const EXAMPLE_NEEDS = {
   ospeli_walks_step_skip: `${NEED_WALK} It must be a repeat walk (ospeli_walks_start with the mapId of a map made from a walk), with a list step still to come and no step running.`,
   ospeli_walks_step_name: `${NEED_WALK} At least one step must have ended (ospeli_walks_step_start, then ospeli_walks_step_done).`,
   ospeli_walks_undo: `${NEED_WALK} There must be a tap to undo: a step started or ended.`,
+  ospeli_walks_hands_on: `${NEED_WALK} A step with hands-on time must have ended (ospeli_walks_step_start, then ospeli_walks_step_done); a one-tap moment cannot be marked. It must not be paused.`,
   ospeli_walks_reason: `${NEED_WALK} For of "wait" a step must have started; for of "stop" the step that ended last must be interrupted. It must not be paused.`,
   ospeli_walks_pause: `${NEED_WALK} It must not be paused already.`,
   ospeli_walks_wait_note: `${NEED_WALK} Something must be waiting: no step running or interrupted, the clock started, the list's last step not yet ended, and not paused.`,
