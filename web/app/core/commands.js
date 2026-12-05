@@ -898,13 +898,14 @@ COMMAND_LIST.push(
   },
   {
     name: 'ospeli_workorders_list',
-    summary: 'The work-order queue: open (or completed) work orders with priority, team, due time, overdue flag and repeat-fault count (failed again after a fix), overdue and most urgent first. For "what is overdue on this ward" pass overdue: true and locationId. Read-only.',
+    summary: 'The work-order queue: open (or completed) work orders with priority, team, due time, overdue flag and repeat-fault count (failed again after a fix), overdue and most urgent first. For "what is overdue on this ward" pass overdue: true and locationId; for one team\'s queue and counts pass team. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {
       state: { type: 'string', enum: ['open', 'completed', 'all'], description: 'open (default) means reported, assigned or in progress.' },
       overdue: { type: 'boolean', description: 'true: only open work orders past their due time. Only with state open (the default).' },
       locationId: { ...ID, description: 'The id of the ward, department or building the asset is in, for example ward-a1. Matches that place only, not the places inside it.' },
       assetId: { ...ID, description: 'One asset, for example asset-a1-sink-1.' },
+      team: { ...TEAM_IN, description: `Only the work orders for one team, and the counts for that team: ${Object.entries(TEAMS).map(([k, v]) => `${k} (${v})`).join(', ')}. Leave out for every team.` },
       format: FORMAT('what, where, priority, team, due time and overdue', 'who reported it, assignment and outcome too'),
       limit: LIMIT(20, 500, 'work orders') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'workOrders', 'counts', 'total', 'truncated'], properties: {
@@ -917,7 +918,8 @@ COMMAND_LIST.push(
       const assets = new Map(assetList.map((a) => [a.id, a]));
       const seen = (w) => !allowed || allowed.has(assets.get(w.assetId)?.parentId);
       const matching = [...deriveWorkOrders(events, now).values()]
-        .filter((w) => (!input.assetId || w.assetId === input.assetId) && (!input.locationId || assets.get(w.assetId)?.parentId === input.locationId));
+        .filter((w) => (!input.assetId || w.assetId === input.assetId) && (!input.locationId || assets.get(w.assetId)?.parentId === input.locationId)
+          && (!input.team || w.team === input.team));
       const all = matching.filter(seen);
       const open = all.filter((w) => w.state !== 'completed');
       const state = input.state || 'open';

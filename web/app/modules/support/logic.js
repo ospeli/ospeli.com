@@ -315,7 +315,9 @@ export const STOCK_CATEGORIES = {
   linen: { name: 'Linen', roles: {
     count: ON_THE_WARD, request: ON_THE_WARD, issue: STORE, receive: STORE, transfer: SUPERVISOR, use: [],
     writeOff: SUPERVISOR, hold: SUPERVISOR, release: SUPERVISOR, levels: SUPERVISOR, itemAdd: SUPERVISOR,
-  } },
+  },
+  // Linen's own causes, beside the general ones (#145).
+  stockOutCauses: ['Laundry did not deliver', 'Held back for repair'] },
 };
 // A few generic example items, counted one by one. No brand, supplier or price.
 export const STOCK_ITEMS = [
