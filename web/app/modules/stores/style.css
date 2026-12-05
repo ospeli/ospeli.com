@@ -10,7 +10,7 @@
 .mod-stores .sto-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
 .mod-stores .sto-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
-.mod-stores .sto-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-stores .sto-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 /* On a phone the screens are one row that scrolls sideways (#113): three wrapped rows took 144 px at
    360 px and pushed the storekeeper's first request, and its Issue bar, under a running walk's ribbon. */
 @media (max-width: 599px) {
@@ -26,9 +26,9 @@
   background: var(--surface); color: var(--ink); max-width: 100%; min-width: 0; box-sizing: border-box; }
 .mod-stores .field select, .mod-stores .field input[type="text"] { width: 100%; }
 .mod-stores .sto-stepper-wrap { display: contents; }
-.mod-stores .sto-bad { display: block; flex-basis: 100%; order: 2; font-size: .9375rem; font-weight: 700; color: #8A2412; }
+.mod-stores .sto-bad { display: block; flex-basis: 100%; order: 2; font-size: .9375rem; font-weight: 700; color: var(--danger); }
 .mod-stores .sto-bad[hidden] { display: none; }
-.mod-stores .sto-num[aria-invalid="true"] { border-color: #8A2412; background: #FBEAE6; }
+.mod-stores .sto-num[aria-invalid="true"] { border-color: var(--danger); background: color-mix(in srgb, var(--coral) 16%, var(--surface)); }
 .mod-stores .sto-stepper { display: inline-flex; align-items: stretch; gap: 0; flex: none; }
 .mod-stores .sto-step { font: inherit; font-size: 1.35rem; font-weight: 800; min-width: 48px; min-height: 48px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--navy); cursor: pointer; }
 .mod-stores .sto-step:first-child { border-radius: 10px 0 0 10px; }
@@ -38,6 +38,7 @@
 .mod-stores .sto-num::-webkit-outer-spin-button, .mod-stores .sto-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .mod-stores .sto-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .mod-stores .sto-choice { min-height: 48px; font-size: 1rem; }
+@media (max-width: 599px) { .mod-stores .sto-choice { min-height: 44px; } } /* Receive: the button clear of the dock on a 360 px first screen (#277) */
 .mod-stores .sto-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .mod-stores .sto-check input { width: 24px; height: 24px; }
 
@@ -52,11 +53,11 @@
 .mod-stores .sto-line-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .mod-stores .sto-marker { font-size: .9375rem; font-weight: 700; color: var(--ink-soft); }
 .mod-stores .sto-marker:empty { display: none; }
-.mod-stores li.is-under .sto-marker { color: #5C3B00; }
-.mod-stores li.is-moved .sto-marker { color: #8A2412; }
+.mod-stores li.is-under .sto-marker { color: var(--ink); }
+.mod-stores li.is-moved .sto-marker { color: var(--danger); }
 .mod-stores .sto-hint { margin: 6px 0 8px; color: var(--ink-soft); font-size: .9375rem; }
 .mod-stores .sto-status { margin: 6px 0; font-weight: 700; }
-.mod-stores .sto-savebar { position: sticky; bottom: calc(var(--dock, 0px) + var(--ribbon, 0px)); z-index: 2; padding: 10px 0 12px; background: linear-gradient(to bottom, rgba(246, 241, 231, 0), var(--sand) 30%); }
+.mod-stores .sto-savebar { position: sticky; bottom: calc(var(--dock, 0px) + var(--ribbon, 0px)); z-index: 2; padding: 10px 0 12px; background: linear-gradient(to bottom, transparent, var(--sand) 30%); }
 .mod-stores .sto-save { margin: 0; }
 .mod-stores .sto-result { border-left: 5px solid var(--mango); margin: 8px 0; }
 .mod-stores .sto-result.is-ok { border-left-color: var(--sea); }
@@ -70,12 +71,12 @@
 .mod-stores .sto-plain > li.is-zero { border-left: 6px solid var(--coral); }
 .mod-stores .sto-plain p { margin: 0 0 4px; }
 .mod-stores .sto-mini { margin: 4px 0 6px; padding-left: 18px; display: grid; gap: 2px; font-size: .9375rem; }
-.mod-stores .sto-mini li.is-short { color: #8A2412; font-weight: 700; }
+.mod-stores .sto-mini li.is-short { color: var(--danger); font-weight: 700; }
 .mod-stores details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 800; color: var(--sea-ink); }
-.mod-stores .chip.sto-state { background: #E6F3EF; color: #0B4A3A; }
-.mod-stores .chip.sto-state.is-open, .mod-stores .chip.sto-state.is-requested { background: var(--mango-tint); color: #5C3B00; }
-.mod-stores .chip.sto-state.is-cancelled { background: #EEE; color: var(--ink-soft); }
-.mod-stores .sto-fact { margin: 0; font-weight: 700; color: #5C3B00; background: var(--mango-tint); border-radius: 8px; padding: 4px 8px; }
+.mod-stores .chip.sto-state { background: var(--wash); color: var(--sea-ink); }
+.mod-stores .chip.sto-state.is-open, .mod-stores .chip.sto-state.is-requested { background: var(--mango-tint); color: var(--ink); }
+.mod-stores .chip.sto-state.is-cancelled { background: color-mix(in srgb, var(--navy) 10%, var(--surface)); color: var(--ink-soft); }
+.mod-stores .sto-fact { margin: 0; font-weight: 700; color: var(--ink); background: var(--mango-tint); border-radius: 8px; padding: 4px 8px; }
 
 /* requests and issues */
 .mod-stores .sto-counts { margin: 0 0 8px; font-size: 1.05rem; }
@@ -95,7 +96,7 @@
 .mod-stores .sto-order { display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--sea); border-radius: 10px; padding: 10px 12px; min-width: 0; }
 .mod-stores .sto-order.is-late { border-left-color: var(--mango); }
 .mod-stores .sto-order-head p { margin: 0; }
-.mod-stores .chip.sto-late { background: var(--mango-tint); color: #5C3B00; margin-left: 4px; }
+.mod-stores .chip.sto-late { background: var(--mango-tint); color: var(--ink); margin-left: 4px; }
 .mod-stores .sto-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 6px; }
 .mod-stores .sto-steps li { border: 1px dashed var(--line-strong); border-radius: 8px; padding: 4px 8px; font-size: .9375rem; color: var(--ink-soft); }
 .mod-stores .sto-steps li.is-done { border-style: solid; border-color: var(--seafoam); color: var(--ink); }
@@ -132,19 +133,19 @@
   .mod-stores .sto-cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 /* For a moment after an issue the next request's button cannot be tapped: it looks greyed. */
-.mod-stores .btn.sto-issue:disabled { background: #E4E4E4; border-color: #B8B8B8; color: #4A5968; border-style: dashed; cursor: default; }
+.mod-stores .btn.sto-issue:disabled { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; cursor: default; }
 .mod-stores a.sto-link { display: inline-flex; align-items: center; min-height: 44px; }
 /* The oldest request's pick list sits above its button; the button stays in reach at the bottom of the screen. */
 /* Solid, with a top edge: a line under the bar is hidden, never half shown above the button where a tap
    would land on Issue. A pick line moved to (keyboard, or the number field) stops clear of the bar (#113).
    It sits above the walk ribbon as well as the dock (#187). */
-.mod-stores .sto-issuebar { position: sticky; bottom: calc(var(--dock, 0px) + var(--ribbon, 0px)); z-index: 2; padding: 8px 0 10px; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 8px -6px rgba(11, 47, 78, .25); }
+.mod-stores .sto-issuebar { position: sticky; bottom: calc(var(--dock, 0px) + var(--ribbon, 0px)); z-index: 2; padding: 8px 0 10px; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 8px -6px color-mix(in srgb, var(--navy) 25%, transparent); }
 .mod-stores .sto-req.is-first .sto-pick li, .mod-stores .sto-req.is-first .sto-pick input, .mod-stores .sto-req.is-first .sto-pick button { scroll-margin-bottom: calc(var(--dock, 0px) + var(--ribbon, 0px) + 100px); }
 .mod-stores .sto-pick > summary { font-size: .9375rem; }
 .mod-stores .sto-pick .sto-lines > li { padding: 6px 8px; }
 /* A save button that still waits for a pick looks disabled; a tap says what is missing. */
-.mod-stores .btn.is-waiting { background: #E4E4E4; border-color: #B8B8B8; color: #4A5968; border-style: dashed; }
-.mod-stores .chip.sto-kind { background: var(--mango-tint); color: #5C3B00; }
-.mod-stores .chip.sto-own { background: var(--sand); color: #0B2F4E; font-weight: 600; white-space: nowrap; }
+.mod-stores .btn.is-waiting { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; }
+.mod-stores .chip.sto-kind { background: var(--mango-tint); color: var(--ink); }
+.mod-stores .chip.sto-own { background: var(--sand); color: var(--navy); font-weight: 600; white-space: nowrap; }
 /* Example data only, and issued counts as arrived (#113): plain, small enough to keep the main action on the first phone screen. */
-.mod-stores .sto-example { margin: 0 0 8px; font-size: 15px; line-height: 1.35; color: #5C3B00; background: var(--mango-tint); border-radius: 8px; padding: 6px 10px; }
+.mod-stores .sto-example { margin: 0 0 8px; font-size: 15px; line-height: 1.35; color: var(--ink); background: var(--mango-tint); border-radius: 8px; padding: 6px 10px; }

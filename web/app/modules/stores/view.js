@@ -51,11 +51,12 @@ export async function render(el, ctx) {
   const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Stores and supplies'), h('h1', {}, TITLES[screen])));
   // Issued is not arrived yet (#113): said plainly on every screen until a ward can confirm arrival.
   const note = h('p', { class: 'sto-example', 'data-test': 'example-note' }, EXAMPLE_NOTE);
-  const wrap = h('div', { class: 'mod-stores sto', 'data-screen': screen, 'data-role': ctx.role }, head, note);
+  // Navigation-v2 page template: the head, then the row of screens, then the screen (the note opens the screen).
+  const wrap = h('div', { class: 'mod-stores sto', 'data-screen': screen, 'data-role': ctx.role }, head);
   el.append(wrap);
   const items = await ctx.run('ospeli_stock_items', { category: 'supplies', limit: 500 });
   if (!items.stores.length) {
-    wrap.append(h('div', { class: 'card notice', 'data-test': 'no-store' },
+    wrap.append(note, h('div', { class: 'card notice', 'data-test': 'no-store' },
       h('p', {}, h('b', {}, 'No store is set up in the hospital on this device, so supplies cannot be counted, issued or received here.')),
       h('p', {}, 'The example hospital on this device was made before stores were added. Load a new example hospital on the ', h('a', { class: 'sto-link', href: '#/data' }, 'Data and audit'), ' page to try this module.')));
     return null;
@@ -64,7 +65,7 @@ export async function render(el, ctx) {
   const tabs = screens.length > 1 ? h('nav', { class: 'sto-tabs', 'aria-label': 'Stores and supplies' },
     screens.map((s) => h('a', { href: `#/stores/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, TITLES[s]))) : null;
   const view = { count: countScreen, requests: requestsScreen, receive: receiveScreen, orders: ordersScreen, outs: outsScreen, manage: manageScreen }[screen](ctx, shared);
-  wrap.append(...[tabs, view.el].filter(Boolean));
+  wrap.append(...[tabs, note, view.el].filter(Boolean));
   await view.load();
   // On a phone the tabs are one row that scrolls sideways (#113): bring this screen's tab into the
   // row once the page is on screen (the shell swaps it in when this returns).
@@ -492,11 +493,12 @@ function receiveScreen(ctx, shared) {
         ui.source === 'Purchase' ? h('div', { class: 'field' }, h('label', { for: 'rcv-order' }, 'Which order is it for?'),
           placeSelect('rcv-order', [...open.map((x) => [x.id, `${x.lines.slice(0, 2).map((l) => l.itemName).join(', ')}${x.lines.length > 2 ? ` and ${x.lines.length - 2} more` : ''} (${ordName(x.id)}, ${x.stateName.toLowerCase()})`]), ['none', 'No order on the list']],
             { blank: 'Choose the order', value: ui.orderId, onchange: pickOrder })) : null,
-        shared.stores.length > 1 ? h('div', { class: 'field' }, h('label', { for: 'rcv-place' }, 'Into which store?'), placeSelect('rcv-place', shared.stores.map((s) => [s.id, s.name]), { blank: 'Choose the store', value: ui.placeId, onchange: (v) => { ui.placeId = v; label(); } }))
-          : h('p', { class: 'meta' }, `Into: ${shared.stores[0].name}`),
+        shared.stores.length > 1 ? h('div', { class: 'field' }, h('label', { for: 'rcv-place' }, 'Into which store?'), placeSelect('rcv-place', shared.stores.map((s) => [s.id, s.name]), { blank: 'Choose the store', value: ui.placeId, onchange: (v) => { ui.placeId = v; label(); } })) : null,
         rows.length ? h('ul', { class: 'sto-lines' }, rows) : null,
         o ? null : h('div', { class: 'field' }, h('label', { for: 'rcv-add' }, rows.length ? 'Anything else that arrived?' : 'What arrived?'), addSel),
         save,
+        // One store: said under the button, so the button stays clear of the floating dock on a phone's first screen.
+        shared.stores.length > 1 ? null : h('p', { class: 'meta', 'data-test': 'receive-into' }, `Into: ${shared.stores[0].name}`),
         ui.msg ? h('p', { class: 'sto-status', role: 'status', 'data-test': 'receive-result' }, ui.msg) : null,
         h('p', { class: 'meta' }, 'Count what arrived, not what the paperwork says. This records the receipt only: it approves nothing and keeps no price or supplier.')),
       open.length ? h('section', { class: 'section', 'aria-labelledby': 'rcv-exp-h' }, h('h2', { id: 'rcv-exp-h' }, `Open orders (${open.length})`),
