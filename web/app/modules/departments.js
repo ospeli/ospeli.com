@@ -69,8 +69,13 @@
 // stage is 'untimed' and every stage is counted; `noun`: the stage in the "Not timed" list where its
 // name is a verb. `every: true` (Whole hospital): also left out is every other department's
 // 'untimed' stage, named from these lists ("emergency department steps, imaging prep and scan").
+// `words` (#166): the department's own words on Now where a shared page or count would speak
+// another department's. `pages`: a page card's line, by module id, in place of the page's own
+// (Diagnostics' own line is the laboratory's); `device`: what "On this device" counts, ids from
+// DEVICE_COUNTS. No `words`: the page's own line, and the wards and beds, as before.
 export const DEPARTMENTS = [
   { id: 'imaging', place: 'dept-imaging', name: 'Imaging', hint: 'X-ray, CT, ultrasound and other scans', module: 'diagnostics', pinned: ['diagnostics', 'clinics', 'engineering', 'transfers'], role: 'radiographer',
+    words: { pages: { diagnostics: 'Mark each scanner or X-ray room down or back, with its backup route and open work order. The imaging list and scan slots are planned, not built yet.' }, device: ['scanners'] },
     stages: [{ id: 'arrive', name: 'Arrive', pages: ['clinics'], unit: 'patient', wait: 'timed' }, { id: 'prep', name: 'Prep', pages: ['diagnostics'], wait: 'untimed' }, { id: 'scan', name: 'Scan', pages: ['engineering', 'diagnostics'], wait: 'untimed' }, { id: 'leave', name: 'Leave', pages: ['transfers'], unit: 'patient', wait: 'timed' }] },
   { id: 'outpatients', place: 'dept-outpatients', name: 'Outpatients and clinics', short: 'Outpatients', hint: 'Booked clinics and their queues', module: 'clinics', pinned: ['clinics', 'feedback', 'diagnostics'], role: 'clinic-receptionist',
     stages: [{ id: 'arrive', name: 'Arrive', tile: 'Booked, not arrived', pages: ['clinics'], unit: 'patient' }, { id: 'wait', name: 'Wait', tile: 'Arrived, waiting', pages: ['clinics'], unit: 'patient', wait: 'timed' }, { id: 'seen', name: 'Seen', tile: 'With clinician', pages: ['clinics', 'diagnostics'], unit: 'patient' }, { id: 'leave', name: 'Leave', pages: ['pharmacy', 'transfers'] }] },
@@ -87,6 +92,19 @@ export const DEPARTMENTS = [
 ];
 export const departmentById = (id) => DEPARTMENTS.find((d) => d.id === id) || null;
 export const departmentShort = (d) => d.short || d.name;
+
+// What "On this device" can count (#166). `place: true`: only those in the department's own place.
+export const DEVICE_COUNTS = {
+  wards: { label: 'Wards', type: 'ward' },
+  beds: { label: 'Beds', type: 'bed' },
+  scanners: { label: 'Scanners', type: 'asset', place: true },
+};
+const DEVICE_DEFAULT = ['wards', 'beds'];
+// The line on a page's card on Now for this department.
+export const pageSummary = (dept, m) => dept?.words?.pages?.[m.id] || m.summary;
+// [{ id, label, type, place }]: place is the department's place id, or null for every one on the device.
+export const deviceCounts = (dept) => (dept?.words?.device || DEVICE_DEFAULT)
+  .map((id) => ({ id, label: DEVICE_COUNTS[id].label, type: DEVICE_COUNTS[id].type, place: DEVICE_COUNTS[id].place ? dept.place : null }));
 
 // A device whose role was set for it (a site server) starts in the department that role works in.
 const ROLE_DEPARTMENT = {
@@ -132,7 +150,7 @@ export function roleGroups(roleIds, chosen) {
 export const JOURNEY = [
   { id: 'arrive', name: 'Arrive and book', modules: ['clinics', 'feedback'] },
   { id: 'test', name: 'Test and treat', modules: ['diagnostics', 'pharmacy'] },
-  { id: 'stay', name: 'Stay', modules: ['beds'] },
+  { id: 'stay', name: 'Stay', modules: ['beds', 'maternity', 'critical-care'] },
   { id: 'leave', name: 'Leave and move', modules: ['transfers'], forward: true },
 ];
 export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering'];
