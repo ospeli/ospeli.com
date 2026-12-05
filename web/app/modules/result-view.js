@@ -118,7 +118,7 @@ export function barsCard(model, change = null, read = null) {
   const key = (cls, text) => h('span', { class: 'key' }, h('span', { class: `rsw ${cls}` }), text);
   const ticks = scaleTicks(max);
   const scale = h('div', { class: 'rscale', 'data-test': 'bar-scale', role: 'img', 'aria-label': `Scale: minutes from the start of the walk, marks at ${ticks.map((t) => t.label).join(', ')}.` },
-    ticks.map((t) => h('span', { class: `rtick${(100 * t.sec) / max > 80 ? ' end' : ''}`, 'data-test': 'bar-tick', 'data-sec': String(t.sec), style: `left:${(100 * t.sec) / max}%` }, t.label)));
+    ticks.map((t) => h('span', { class: 'rtick', 'data-test': 'bar-tick', 'data-sec': String(t.sec), style: `left:${(100 * t.sec) / max}%` }, h('span', { class: 'rtick-t' }, t.label))));
   const card = h('section', { class: 'card bars result-bars', 'aria-labelledby': 'bars-h', 'data-test': 'walk-bars' },
     h('h3', { id: 'bars-h' }, 'Where the time went'),
     model.walks.map((w) => {
@@ -128,7 +128,7 @@ export function barsCard(model, change = null, read = null) {
       const width = (100 * w.elapsed) / max;
       const bar = h('div', { class: 'rbar', role: 'img', style: `width:${width}%;min-width:3px`, 'data-test': 'bar-walk', 'data-sec': String(w.elapsed),
         'aria-label': `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ', after the change' : ', before the change') : ''}: ${w.waitWords} waiting and ${secWords(w.work)} hands-on, over ${w.items.length} ${w.items.length === 1 ? 'step' : 'steps'}.${momentWords(w.items)}${w.notSeen ? ` ${secWords(w.notSeen)} more was not seen.` : ''} ${w.longest}.${w.again ? ` ${w.again}` : ''} The numbers are the step numbers in the table.` });
-      const nums = h('div', { class: 'rnums', 'aria-hidden': 'true', style: `width:${width}%;min-width:3px` });
+      const nums = h('div', { class: 'rnums', 'aria-hidden': 'true', 'data-sec': String(total), style: `width:${width}%;min-width:3px` });
       let at = 0;
       w.items.forEach((x, k) => {
         const hot = w.pos.includes(x.p);
@@ -173,22 +173,57 @@ export function barsCard(model, change = null, read = null) {
     change || read ? h('div', { class: 'rb-foot' }, change, read) : null);
   // Leave out a number that would touch the one before it: the longest wait's is kept, then the wider
   // step's (the earlier one when they are as wide); again whenever the card's width changes (a turned
-  // phone, the print page). On the scale, its first and last marks are kept.
-  const thin = () => {
-    for (const row of card.querySelectorAll('.rnums, .rscale')) {
-      const marks = [...row.children]; marks.forEach((m) => { m.hidden = false; });
-      const scaleRow = row.classList.contains('rscale');
-      const prio = scaleRow ? (m) => (m === marks[0] || m === marks[marks.length - 1] ? 2 : 0)
-        : (m) => (m.dataset.longest === 'true' ? Number.MAX_SAFE_INTEGER : Number(m.dataset.w) || 0);
-      // Placed in order of priority (the earlier one first when equal): a number shows unless it
-      // would touch one already shown, so every hidden number sits beside one that outranks it.
-      const boxes = new Map(marks.map((m) => [m, m.getBoundingClientRect()]));
-      const kept = [];
-      for (const m of marks.map((x, i) => [x, i]).sort((a, b) => prio(b[0]) - prio(a[0]) || a[1] - b[1]).map((x) => x[0])) {
-        const r = boxes.get(m);
-        if (kept.some((k) => r.left < k.right + 4 && k.left < r.right + 4)) m.hidden = true; else kept.push(r);
-      }
+  // phone, the print page). Then the first number (where the walk starts) is brought back when the one
+  // shown beside it can move right inside its own step to make room (design audit 4 Dec: a phone
+  // read "2 3 4 …" with no "1"); where there is no room there, the wider step keeps its number.
+  const touch = (a, b) => a.left < b.right + 4 && b.left < a.right + 4;
+  const moved = (r, dx) => ({ left: r.left + dx, right: r.right + dx });
+  const thinNums = (row) => {
+    const marks = [...row.children]; marks.forEach((m) => { m.hidden = false; m.style.transform = ''; });
+    const prio = (m) => (m.dataset.longest === 'true' ? Number.MAX_SAFE_INTEGER : Number(m.dataset.w) || 0);
+    const boxes = new Map(marks.map((m) => [m, m.getBoundingClientRect()]));
+    // Placed in order of priority (the earlier one first when equal): a number shows unless it
+    // would touch one already shown, so every hidden number sits beside one that outranks it.
+    const kept = new Map();
+    for (const m of marks.map((x, i) => [x, i]).sort((a, b) => prio(b[0]) - prio(a[0]) || a[1] - b[1]).map((x) => x[0])) {
+      const r = boxes.get(m);
+      if ([...kept.values()].some((k) => touch(r, k))) m.hidden = true; else kept.set(m, r);
     }
+    const first = marks[0];
+    if (!first?.hidden) return;
+    const r = boxes.get(first);
+    const hits = [...kept].filter(([, k]) => touch(r, k));
+    if (hits.length !== 1) return;
+    const [[o, k]] = hits;
+    // How far that number may move right and still sit inside its own step's segments.
+    const total = Number(row.dataset.sec) || 1;
+    const room = ((Number(o.dataset.w) || 0) / total) * row.getBoundingClientRect().width - (k.right - k.left) - 3;
+    const dx = Math.ceil(r.right + 4 - k.left);
+    const to = moved(k, dx);
+    if (dx > room || [...kept].some(([x, y]) => x !== o && touch(to, y))) return;
+    o.style.transform = `translateX(${dx}px)`;
+    first.hidden = false;
+  };
+  // The scale: the first label starts at 0 and the others are centred on their marks; one that would
+  // run off the card's edge moves in just enough. Labels are shown evenly (every one, else every
+  // second, third...) so a gap never reads as a missing mark; every mark keeps its line.
+  const thinScale = (row) => {
+    const labels = [...row.querySelectorAll('.rtick-t')];
+    labels.forEach((l) => { l.hidden = false; l.style.transform = ''; });
+    const edge = row.getBoundingClientRect().right + 8;
+    labels.forEach((l, i) => { const over = l.getBoundingClientRect().right - edge; if (i && over > 0) l.style.transform = `translateX(calc(-50% - ${Math.ceil(over)}px))`; });
+    const boxes = labels.map((l) => l.getBoundingClientRect());
+    let every = 1;
+    while (every < labels.length) {
+      const shown = boxes.filter((_, i) => i % every === 0);
+      if (shown.every((b, i) => !i || b.left >= shown[i - 1].right + 4)) break;
+      every += 1;
+    }
+    labels.forEach((l, i) => { l.hidden = i % every !== 0; });
+  };
+  const thin = () => {
+    for (const row of card.querySelectorAll('.rnums')) thinNums(row);
+    for (const row of card.querySelectorAll('.rscale')) thinScale(row);
   };
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => thin()).observe(card);
   const onPrint = () => { if (!card.isConnected) { window.removeEventListener('beforeprint', onPrint); return; } thin(); };
