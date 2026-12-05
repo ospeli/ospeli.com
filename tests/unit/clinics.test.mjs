@@ -400,6 +400,62 @@ test('agents: an agent\'s write through the shared commands is a proposal that c
   await assert.rejects(run('ospeli_clinics_queue', {}, { type: 'agent', role: 'clinic-nurse', agent: 'one-ward-bot' }), (err) => err instanceof CommandError);
 });
 
+// Since #227 marking an appointment step (arrived, called...) is people only, so this proves the same
+// thing with a slot write an agent may still propose: recording a reminder reply on a booking.
+test('an agent\'s clinic proposal records the clinic\'s own place, not a ward that has nothing to do with it (#194 item 2)', async () => {
+  const { core, run } = await site([], { modules: true, end: TUE });
+  const wards = (await core.listEntities('ward')).map((w) => w.id);
+  await run('ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, 'coo');
+  await run('ospeli_agents_add', { name: 'clinic-bot', role: 'clinic-receptionist', wards, days: 30 }, 'coo');
+  await run('ospeli_agents_add', { name: 'booking-bot', role: 'booking-clerk', wards, days: 30 }, 'coo');
+  const bot = { type: 'agent', role: 'clinic-receptionist', agent: 'clinic-bot' };
+  const clerkBot = { type: 'agent', role: 'booking-clerk', agent: 'booking-bot' };
+  const q = await run('ospeli_clinics_queue', {}, bot);
+  const ses = (await run('ospeli_slots_sessions', { from: q.clinic.date ?? TUE.slice(0, 10), to: q.clinic.date ?? TUE.slice(0, 10), limit: 50 }, 'outpatient-manager')).sessions.find((s) => s.id === q.sessionId);
+  assert.ok(ses?.placeId, 'the clinic is held at a place');
+  assert.notEqual((await core.getEntity(ses.placeId))?.type, 'ward', 'the example clinic is not on a ward');
+  const booked = q.patients.find((p) => p.state === 'booked');
+  assert.ok(booked, 'a booked patient to record a reminder for');
+  // Arrived is people only now: the agent is refused and nothing is queued.
+  await assert.rejects(run('ospeli_slots_step', { appointmentId: booked.appointmentId, step: 'arrived' }, bot), (e) => e.code === 'forbidden' && e.detail?.peopleOnly === true);
+  const p = await run('ospeli_slots_reminder_record', { appointmentId: booked.appointmentId, reply: 'confirmed' }, clerkBot);
+  assert.equal(p.status, 'proposed');
+  assert.equal(p.proposal.placeId, ses.placeId, 'the proposal names the clinic\'s place');
+  assert.equal(p.proposal.wardId, null, 'no ward is recorded for a clinic outside a ward');
+  // The same in the list people read, and the answer matches its schema.
+  const list = await run('ospeli_proposals_list', { status: 'pending' }, 'booking-clerk');
+  out('ospeli_proposals_list', list);
+  const mine = list.proposals.find((x) => x.id === p.proposal.id);
+  assert.deepEqual([mine.placeId, mine.wardId], [ses.placeId, null]);
+});
+
+test('an agent\'s patient-code proposal records the code\'s own place, not a ward picked by the every-ward gate (#194 item 2)', async () => {
+  const { core, run } = await site([], { modules: true, end: TUE });
+  const wards = (await core.listEntities('ward')).map((w) => w.id);
+  await run('ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((w) => [w, true])) }, 'coo');
+  await run('ospeli_agents_add', { name: 'booking-bot', role: 'booking-clerk', wards, days: 30 }, 'coo');
+  const clerkBot = { type: 'agent', role: 'booking-clerk', agent: 'booking-bot' };
+  const q = await run('ospeli_clinics_queue', {}, 'clinic-receptionist');
+  const ses = (await run('ospeli_slots_sessions', { from: q.clinic.date ?? TUE.slice(0, 10), to: q.clinic.date ?? TUE.slice(0, 10), limit: 50 }, 'outpatient-manager')).sessions.find((s) => s.id === q.sessionId);
+  const place = ses.placeId;
+  assert.notEqual((await core.getEntity(place))?.type, 'ward', 'the example clinic is not on a ward');
+  // Opening a code names its place in the input.
+  const o = await run('ospeli_codes_open', { kind: 'outpatient-referral', service: 'eye', source: 'referral', placeId: place }, clerkBot);
+  assert.equal(o.status, 'proposed');
+  assert.deepEqual([o.proposal.placeId, o.proposal.wardId], [place, null]);
+  // Closing one reads the place the code is held at.
+  const opened = await run('ospeli_codes_open', { kind: 'outpatient-referral', service: 'eye', source: 'walk-in', placeId: place }, 'booking-clerk');
+  const reason = commandByName('ospeli_codes_close').input.properties.reason.enum[0];
+  const c = await run('ospeli_codes_close', { code: opened.code, reason }, clerkBot);
+  assert.equal(c.status, 'proposed');
+  assert.deepEqual([c.proposal.placeId, c.proposal.wardId], [place, null]);
+  // A code with no place records none, rather than a ward that has nothing to do with it.
+  const loose = await run('ospeli_codes_open', { kind: 'outpatient-referral', service: 'eye', source: 'referral' }, 'outpatient-manager');
+  const c2 = await run('ospeli_codes_close', { code: loose.code, reason }, clerkBot);
+  assert.deepEqual([c2.proposal.placeId, c2.proposal.wardId], [null, null]);
+  out('ospeli_proposals_list', await run('ospeli_proposals_list', { status: 'pending' }, 'booking-clerk'));
+});
+
 test('a clinic with bookings is cancelled only after each booking is moved or cancelled; the day summary shows it with the reason', async () => {
   const { run } = await site([], { modules: true, end: TUE });
   // A clinic later this week with bookings in it.
