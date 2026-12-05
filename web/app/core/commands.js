@@ -2501,6 +2501,6 @@ async function runChecked(core, name, input, actor, opts = {}) {
   }
   const extra = cmd.snapshot ? await cmd.snapshot(core, input) : {};
   const request = opts.request?.tag ? { request: { tag: String(opts.request.tag), bodyHash: String(opts.request.bodyHash || '') } } : {};
-  const proposal = await core.propose(who, name, input, { wardId: ward, ...extra, ...calledAs, ...request }, { reason: why.why, source: why.source });
+  const proposal = await core.propose(who, name, input, { wardId: ward, ...extra, ...calledAs, ...request }, { reason: why.why, source: why.source, notAName: opts.reasonNotAName === true });
   return { status: 'proposed', ...ids, proposal };
 }

@@ -79,3 +79,23 @@ test('#81 over HTTP: reason and source are taken, checked and shown at the serve
   assert.equal(accepted.target, asked.json.result.proposal.id);
   assert.deepEqual(accepted.detail.source, RULE);
 });
+
+test('#81 over HTTP: reasonNotAName true lets a possible name through to the queue', async () => {
+  const { site, post, person } = await start();
+  const key = await letIn(site);
+  const board = await person('ward-nurse', 'ospeli_beds_board', { wardId: 'ward-a1' });
+  if (!board.beds.some((b) => b.state === 'available')) {
+    const b = board.beds.find((x) => x.state === 'occupied');
+    for (const c of ['ospeli_beds_mark_vacated', 'ospeli_beds_start_clean', 'ospeli_beds_finish_clean']) await person('ward-nurse', c, { bedId: b.id });
+  }
+  const found = await post(key, 'ospeli_beds_find_free', { input: { wardId: 'ward-a1' } });
+  const pair = { bedId: found.json.result.beds[0].bedId, encounter: found.json.result.waiting[0].encounter };
+  const reason = 'Asked by Morgan for the side room';
+  const asked = await post(key, 'ospeli_beds_allocate', { input: pair, reason });
+  assert.equal(asked.status, 400);
+  assert.match(asked.json.error.message, /reasonNotAName/);
+  const ok = await post(key, 'ospeli_beds_allocate', { input: pair, reason, reasonNotAName: true });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.result.proposal.why, reason);
+  assert.equal((await site.core.proposals()).length, 1);
+});

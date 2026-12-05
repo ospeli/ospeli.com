@@ -71,6 +71,17 @@ test('#81: a possible name asks first; reasonNotAName lets a plain sentence thro
   assert.throws(() => checkProposalWhy({ reason: 'Dr Placeholder asked for it', notAName: true }), invalid(/names a person/));
 });
 
+test('#81: reasonNotAName gets a plain sentence queued end to end', async () => {
+  const { core, pair } = await setup();
+  const reason = 'Asked by Morgan for the side room';
+  await assert.rejects(runCommand(core, 'ospeli_beds_allocate', pair, agent(), { reason }), invalid(/reasonNotAName/));
+  assert.equal(await pending(core), 0, 'nothing was queued before the agent confirmed');
+  const out = await runCommand(core, 'ospeli_beds_allocate', pair, agent(), { reason, reasonNotAName: true, source: RULE });
+  assert.equal(out.status, 'proposed');
+  assert.equal(out.proposal.why, reason);
+  assert.ok(!JSON.stringify(await core.auditLog()).includes('Morgan'), 'the reason\'s words never reach the trail');
+});
+
 test('#81: source is validated: known kinds, bounded strings, unknown keys refused', async () => {
   const { core, pair } = await setup();
   const send = (source) => runCommand(core, 'ospeli_beds_allocate', pair, agent(), { reason: WHY, source });
