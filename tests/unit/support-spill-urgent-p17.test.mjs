@@ -77,3 +77,17 @@ test('the example hospital agrees with the rule: every seeded spill job is urgen
   assert.equal(open.length, 1);
   assert.equal(open[0].priority, 'urgent');
 });
+
+// The same default for a caller that gives no priority (an agent or another system through the
+// API): the core reads the kind's urgentDetails, so the form and the command cannot disagree.
+test('command default: ospeli_tasks_request with no priority makes a spill and a safety job urgent, a routine clean routine, and keeps a priority that is given', async () => {
+  const { run } = await site();
+  const ask = async (locationId, detail, priority) => {
+    const out = await run('ospeli_tasks_request', { kind: 'room-clean', locationId, detail, ...(priority ? { priority } : {}) }, 'ward-nurse');
+    return (await run('ospeli_tasks_list', { team: 'cleaning' }, 'cleaner')).tasks.find((t) => t.id === out.taskId).priority;
+  };
+  assert.equal(await ask('ward-a1', 'Spill'), 'urgent', 'a new spill job is urgent');
+  assert.equal(await ask('ward-a2', SAFETY_DETAIL), 'urgent', 'a new safety job is urgent');
+  assert.equal(await ask('ward-a3', 'Extra clean asked for by the ward'), 'routine');
+  assert.equal(await ask('ward-b1', 'Spill', 'routine'), 'routine', 'a priority the caller gives is kept');
+});

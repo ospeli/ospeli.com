@@ -17816,7 +17816,7 @@
               "urgent",
               "routine"
             ],
-            "description": "routine (default) or urgent. Urgent goes to the front of the team's queue."
+            "description": "routine or urgent. Urgent goes to the front of the team's queue. Left out: urgent for a detail the kind lists as urgent (a spill or safety hazard), routine otherwise."
           },
           "detail": {
             "type": "string",
