@@ -18880,7 +18880,7 @@
     },
     {
       "name": "ospeli_stock_levels",
-      "summary": "What each place holds now: for every item its usable stock, stock on hold, expired stock still on the shelf, its fill-to level and how far under it is, any open request, and (detailed) batches with expiry dates and days of stock left. Items under their level come first. Pass placeId for one ward or store. \"asOfSeq\" is what a count sends back as seenSeq. Read-only.",
+      "summary": "What each place holds now: for every item its usable stock, stock on hold, expired stock still on the shelf, its fill-to level and how far under it is, any open request, how much is on its way (issued, not yet confirmed on the shelf), and (detailed) batches with expiry dates and days of stock left. Items under their level come first. Pass placeId for one ward or store. \"asOfSeq\" is what a count sends back as seenSeq. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -19043,7 +19043,7 @@
     },
     {
       "name": "ospeli_stock_requests",
-      "summary": "Requests for stock: who asked, which place supplies, each line with what was asked, what has been issued and what the supplier has usable now, and how long the request has waited. Waiting requests come oldest first. A request raised by a count says so. Read-only.",
+      "summary": "Requests for stock: who asked, which place supplies, each line with what was asked, what has been issued and what the supplier has usable now, and how long the request has waited. Each issue is listed with its time and whether it is still on its way (issued, not yet confirmed on the shelf); one still on its way after the site's set time is flagged as not received (notReceived). Waiting requests come oldest first. A request raised by a count says so. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -19113,10 +19113,11 @@
             "enum": [
               "waiting",
               "issued",
+              "arrived",
               "cancelled",
               "all"
             ],
-            "description": "waiting (default) means not yet issued in full: open or part issued."
+            "description": "waiting (default) means not yet issued in full: open or part issued. issued: issued in full, arrived or not. arrived: issued in full and confirmed on the shelf by the place that asked."
           },
           "limit": {
             "type": "integer",
@@ -19166,8 +19167,22 @@
                 "raisedAt",
                 "waitHours",
                 "lines",
-                "canIssueInFull"
-              ]
+                "canIssueInFull",
+                "issues",
+                "onItsWay",
+                "notReceived",
+                "receiveWithinMinutes"
+              ],
+              "properties": {
+                "notReceived": {
+                  "type": "boolean",
+                  "description": "Flagged: an issue is still on its way, with no Received from the place that asked, longer than receiveWithinMinutes after it was issued."
+                },
+                "receiveWithinMinutes": {
+                  "type": "integer",
+                  "description": "The site's set time for Received, in minutes (an example setting, set per category in the pack; not a standard)."
+                }
+              }
             }
           }
         }
@@ -19325,7 +19340,7 @@
     },
     {
       "name": "ospeli_stock_count",
-      "summary": "Record a count of stock at a place: for each line, how many are there and usable now (stock on hold is not counted). Only the lines counted change. Every counted item that is then under its fill-to level, with no request already open, goes on one new request to the store in the same step, for exactly what is short. People only: a person who was there records this; an agent's call is refused.",
+      "summary": "Record a count of stock at a place: for each line, how many are there and usable now (stock on hold is not counted). Only the lines counted change. Every counted item that is then under its fill-to level, with no request already open, goes on one new request to the store in the same step, for what is short less what is already on its way. People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -19445,7 +19460,7 @@
           },
           "underLevel": {
             "type": "array",
-            "description": "Counted items now under their level: { itemId, level, usable, shortBy }."
+            "description": "Counted items now under their level: { itemId, level, usable, shortBy, inTransit? } (inTransit, when there is any: issued and still on its way)."
           },
           "requestId": {
             "type": [
@@ -19592,7 +19607,7 @@
     },
     {
       "name": "ospeli_stock_issue",
-      "summary": "Issue stock against a request: it leaves the supplying place and arrives at the place that asked. Leave lines out to issue everything still owed in full; send lines to issue part, and the rest stays open. Refused above what was asked or above what the supplier has usable. People only: a person who was there records this; an agent's call is refused.",
+      "summary": "Issue stock against a request: it leaves the supplying place. For a category that confirms arrival it is then on its way, and on the shelf of the place that asked once a person there confirms it (ospeli_stock_arrived); otherwise it is at the place that asked at once. Leave lines out to issue everything still owed in full; send lines to issue part, and the rest stays open. Refused above what was asked or above what the supplier has usable. People only: a person who was there records this; an agent's call is refused.",
       "kind": "write",
       "roles": [
         "storekeeper"
@@ -19691,6 +19706,10 @@
           "left": {
             "type": "array",
             "description": "What is still owed after this issue: { itemId, left }."
+          },
+          "onItsWay": {
+            "type": "boolean",
+            "description": "true: on its way until the place that asked confirms it arrived."
           }
         }
       },
@@ -19775,6 +19794,87 @@
           "reason": "Tapped by mistake"
         },
         "needs": "A request issued in the last 5 minutes. req-00001 is an example id: ospeli_stock_issue issues a waiting request."
+      }
+    },
+    {
+      "name": "ospeli_stock_arrived",
+      "summary": "Confirm that stock issued to a place has arrived and is on its shelf: every issue of the request still on its way, or one issue by issueSeq. Until then it is on its way and counts at no place, so a count does not ask for it again. Refused when nothing of the request is on its way. People only: a person who was there records this; an agent's call is refused.",
+      "kind": "write",
+      "roles": [
+        "ward-nurse",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^req-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A request id from ospeli_stock_requests, for example req-00001."
+          },
+          "issueSeq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Only this issue (its seq, from \"issues\" in ospeli_stock_requests). Leave out to confirm every issue of the request that is on its way."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "The request's state after: part, issued (more of it still on its way), arrived or cancelled."
+          },
+          "issues": {
+            "type": "integer",
+            "description": "How many issues were confirmed."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "requestId": "req-00001"
+        },
+        "needs": "A request with stock on its way. req-00001 is an example id: ospeli_stock_issue issues a waiting request, and ospeli_stock_requests shows \"onItsWay\" on each."
       }
     },
     {
@@ -30863,7 +30963,7 @@
           },
           "exampleNote": {
             "type": "string",
-            "description": "Example data only: until a ward can confirm that a delivery arrived (not built yet), an item the store issues is counted as on the ward at once. Say so when you report ward stock."
+            "description": "Example data only: an item the store issues is on its way, on no shelf, until the ward confirms it arrived; the example history counts its issues as arrived at once. Say so when you report ward stock."
           },
           "period": {
             "type": "object"
@@ -31159,7 +31259,7 @@
           },
           "exampleNote": {
             "type": "string",
-            "description": "Example data only: until a ward can confirm that a delivery arrived (not built yet), an item the store issues is counted as on the ward at once. Say so when you report ward stock."
+            "description": "Example data only: an item the store issues is on its way, on no shelf, until the ward confirms it arrived; the example history counts its issues as arrived at once. Say so when you report ward stock."
           },
           "total": {
             "type": "integer",
@@ -32878,7 +32978,24 @@
                 "mobility",
                 "escort",
                 "equipment"
-              ]
+              ],
+              "properties": {
+                "notReceived": {
+                  "type": "boolean",
+                  "description": "Flagged: at the destination longer than receiveWithinMinutes with no \"Received\" (the handed-over step)."
+                },
+                "receiveWithinMinutes": {
+                  "type": "integer",
+                  "description": "The set time for Received, in minutes: an example setting, each site sets its own; not a standard."
+                },
+                "nextStep": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The next step: id, label, and tap, the words on its button (\"Received\" for handed-over)."
+                }
+              }
             }
           },
           "open": {
@@ -32895,7 +33012,24 @@
                 "mobility",
                 "escort",
                 "equipment"
-              ]
+              ],
+              "properties": {
+                "notReceived": {
+                  "type": "boolean",
+                  "description": "Flagged: at the destination longer than receiveWithinMinutes with no \"Received\" (the handed-over step)."
+                },
+                "receiveWithinMinutes": {
+                  "type": "integer",
+                  "description": "The set time for Received, in minutes: an example setting, each site sets its own; not a standard."
+                },
+                "nextStep": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The next step: id, label, and tap, the words on its button (\"Received\" for handed-over)."
+                }
+              }
             },
             "description": "Journeys with a vehicle, not yet handed over."
           },
@@ -33193,7 +33327,24 @@
                 "mobility",
                 "escort",
                 "equipment"
-              ]
+              ],
+              "properties": {
+                "notReceived": {
+                  "type": "boolean",
+                  "description": "Flagged: at the destination longer than receiveWithinMinutes with no \"Received\" (the handed-over step)."
+                },
+                "receiveWithinMinutes": {
+                  "type": "integer",
+                  "description": "The set time for Received, in minutes: an example setting, each site sets its own; not a standard."
+                },
+                "nextStep": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The next step: id, label, and tap, the words on its button (\"Received\" for handed-over)."
+                }
+              }
             }
           },
           "handedOverThisShift": {
@@ -33483,7 +33634,7 @@
     },
     {
       "name": "ospeli_transfers_step",
-      "summary": "Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; it ends the journey and frees the vehicle). A step out of order is refused with the next valid step. An agent's call becomes a proposal for a person.",
+      "summary": "Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; the screen calls it \"Received\": the receiving person has the patient; it ends the journey and frees the vehicle; a journey at its destination longer than the set time with no Received is flagged on the board). A step out of order is refused with the next valid step. An agent's call becomes a proposal for a person.",
       "kind": "write",
       "roles": [
         "driver",
