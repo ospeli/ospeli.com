@@ -61,3 +61,48 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
     await context.close();
   });
 }
+
+// Phones gone quiet, on a phone linked to its site's own server: a device the server has not heard
+// from for 30 min is listed by its label, with how long ago it was last heard.
+test('linked to the site server: a device not heard from for 31 min is listed under "Phones gone quiet" by its label', async (t) => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const emit = process.emitWarning;
+  process.emitWarning = (w, ...rest) => (/SQLite/i.test(String(w?.message || w)) ? undefined : emit.call(process, w, ...rest));
+  const { startServer } = await import('../../tools/ospeli-server/site-server.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'ospeli-sites-now-e2e-'));
+  const clock = { now: Date.parse('2026-11-24T14:00:00Z') };
+  const site = await startServer({ file: join(dir, 'site.db'), port: 0, end: '2026-11-24T14:00:00.000Z', clock: () => new Date(clock.now) });
+  t.after(async () => { await site.close(); rmSync(dir, { recursive: true, force: true }); });
+  const codeFor = async (label) => { await site.consoleLine('add device'); await site.consoleLine(label); return /^ {4}([A-Z0-9]{4}-[A-Z0-9]{4})$/m.exec(await site.consoleLine('2'))[1]; };
+  // The front desk tablet connects and syncs once, then goes quiet.
+  const deskCode = await codeFor('front desk tablet');
+  const paired = await fetch(`${site.url}/api/v1/devices/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: site.url }, body: JSON.stringify({ code: deskCode }) });
+  await fetch(`${site.url}/api/v1/sync`, { headers: { Cookie: paired.headers.get('set-cookie').split(';')[0] } }).then((r) => r.json());
+  clock.now += 31 * 60000;
+  const code = await codeFor('clinic room phone');
+  const context = await env.browser.newContext({ ospeliExample: null, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, locale: 'en-GB', timezoneId: 'UTC' });
+  const page = await context.newPage();
+  await page.clock.install({ time: new Date(clock.now) });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  // Before the code is typed the app asks who it is and is told 401: the browser logs that, as in the other site tests.
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  await page.goto(`${site.url}/app/`);
+  await page.waitForSelector('html[data-ready="connect"]');
+  await page.fill('[data-test="connect-code"]', code);
+  await page.locator('[data-test="connect-btn"]').tap();
+  await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
+  await page.evaluate(() => { location.hash = '#/home'; });
+  await page.waitForSelector('#main [data-test="phones-quiet"]', { timeout: 30000 });
+  const items = await page.$$eval('#main [data-test="phone-quiet"]', (xs) => xs.map((x) => x.textContent));
+  assert.deepEqual(items, ['front desk tablet: last heard 31 min ago'], 'the quiet one by its label; the phone in use is not listed');
+  assert.match(await page.textContent('#main [data-test="sites-now"] h2'), /^All 3 sites now$/);
+  if (SHOTS) {
+    await page.locator('#main [data-test="phones-quiet"]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${SHOTS}/p14-linked-390.png` });
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
