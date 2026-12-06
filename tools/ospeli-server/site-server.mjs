@@ -273,6 +273,14 @@ export async function startServer({
   // read; the server keeps only the token's hash. A device unused for 30 days must connect again.
   const devices = async () => (await core.getMeta('devices', [])) || [];
   const liveDevices = async () => (await devices()).filter((d) => !d.removedAt);
+  // When this server last heard from each device (any call with its cookie), to the minute, kept in
+  // memory only: the stored lastSeenAt is written at most once an hour. Sent with every sync as
+  // { label, heardAt }, so Now can show phones gone quiet by label (#344). Never a role or a person.
+  const heard = new Map();
+  const heardList = async () => (await liveDevices()).map((d) => {
+    const at = [heard.get(d.id), d.lastSeenAt].filter((x) => typeof x === 'string').sort().at(-1) || null;
+    return { label: d.label, heardAt: at ? `${at.slice(0, 16)}:00.000Z` : null };
+  });
   let pending = null; // { hash, label, role, expiresAt, wrong }
   async function deviceCode({ label, role }) {
     const all = await liveDevices();
@@ -362,6 +370,7 @@ export async function startServer({
     if (rec.removedAt) return { fail: 'removed', was: rec };
     const now = Date.parse(core.now());
     if (now - Date.parse(rec.lastSeenAt) > DEVICE_IDLE_DAYS * 864e5) return { fail: 'idle', was: rec };
+    heard.set(rec.id, core.now());
     if (now - Date.parse(rec.lastSeenAt) > 3600e3) {
       const at = core.now();
       await core.updateMeta('devices', (raw) => (raw || []).map((x) => (x.id === rec.id ? { ...x, lastSeenAt: at } : x)), []);
@@ -701,7 +710,7 @@ export async function startServer({
         const query = new URL(req.url, 'http://site').searchParams;
         const unsure = query.get('unsure');
         if (unsure !== null && !IDEMPOTENCY_KEY.test(unsure)) throw badBody('unsure must be 8 to 128 letters, digits, dots, dashes, underscores or colons.');
-        const answer = await syncAnswer(query);
+        const answer = { ...(await syncAnswer(query)), devices: await heardList() };
         return send(res, 200, unsure === null ? answer : { ...answer, unsure: keyAnswered(d, unsure) ? 'saved' : 'unknown' });
       }
       if (req.method !== 'POST') return fail(res, 'invalid-input', 'Commands take POST.', 'Send POST with a JSON body like { "input": { } }.');

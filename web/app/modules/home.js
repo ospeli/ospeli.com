@@ -589,6 +589,11 @@ export async function render(el, ctx) {
       : h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-none' }, 'No walk yet. Follow one patient\'s visit and tap as each step starts; the longest wait shows here.'),
         h('a', { href: '#/process/walk', class: 'btn now-walk-start', 'data-test': 'now-walk-start' }, 'Walk a visit now'))) : null;
 
+  // Both sites now (#344): its own card and file, loaded after this page is drawn.
+  const sitesBox = h('div', { 'data-test': 'sites-now-box' });
+  let stopSites = null;
+  let gone = false;
+  import('./sites-now.js').then((m) => { if (!gone) stopSites = m.mountSitesNow(sitesBox, ctx); }).catch(() => {});
   // Element.append would print a null child as the word "null" (issue #7), so drop them.
   el.append(...[
     h('div', { class: 'page-head' },
@@ -601,6 +606,7 @@ export async function render(el, ctx) {
     needs,
     first ? null : walks,
     ...(keysFirst ? [keyNumbers, ...shortcuts] : [...shortcuts, keyNumbers]),
+    sitesBox,
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },
@@ -654,5 +660,5 @@ export async function render(el, ctx) {
     if (ctx.core.historyComplete) fillIn();
   }
   // A page left before the log came in is done with: nobody waits for it.
-  return () => { left = true; clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
+  return () => { left = true; gone = true; stopSites?.(); clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
 }

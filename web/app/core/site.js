@@ -15,6 +15,10 @@ const SYNC_STATE = 'site-sync';
 // Kept with this device's own settings, so a restart of the server or of the page keeps it; a
 // device that is disconnected at the server keeps nothing (wipe { all: true }).
 const OUTBOX = 'site-outbox';
+// When the site server last heard from each linked device: { at, list: [{ label, heardAt }] }, as the
+// server sends it with every sync (#344, "phones gone quiet" on Now). Labels only, never a person.
+export const SITE_DEVICES = 'site-devices';
+const SYNC_OWN = [SYNC_STATE, OUTBOX, SITE_DEVICES];
 export const READ_ONLY = 'This device shows your site\'s information. Changes are saved on the site\'s own computer.';
 // Short enough that "Not saved. " plus this fits in two lines of the app's message on a phone (issue #37).
 export const OFFLINE = 'This device is not connected to your site. Try again when it is.';
@@ -32,7 +36,7 @@ export class MirrorAdapter {
   count(store) { return this.inner.count(store); }
   close() { return this.inner.close(); }
   _own(store, records) {
-    if (store !== 'meta' || records.some((r) => SITE_META.includes(r.id) || r.id === SYNC_STATE || r.id === OUTBOX)) throw new Error(READ_ONLY);
+    if (store !== 'meta' || records.some((r) => SITE_META.includes(r.id) || SYNC_OWN.includes(r.id))) throw new Error(READ_ONLY);
   }
   async put(store, record) { this._own(store, [record]); return this.inner.put(store, record); }
   async putMany(store, records) { this._own(store, records); return this.inner.putMany(store, records); }
@@ -45,13 +49,23 @@ export class MirrorAdapter {
   async syncState() { return (await this.inner.get('meta', SYNC_STATE))?.value || null; }
   async outbox() { return (await this.inner.get('meta', OUTBOX))?.value || []; }
   async setOutbox(list) { await this.inner.put('meta', { id: OUTBOX, value: list }); }
+  // The server's list of linked devices (#344). Written only when it differs, so a sync every few
+  // seconds does not write every few seconds: the server gives times to the minute.
+  async setDevices(list, at) {
+    if (!Array.isArray(list)) return;
+    const clean = list.filter((d) => d && typeof d.label === 'string').map((d) => ({ label: d.label, heardAt: typeof d.heardAt === 'string' ? d.heardAt : null }));
+    const was = (await this.inner.get('meta', SITE_DEVICES))?.value;
+    const minute = at.slice(0, 16);
+    if (was && was.at?.slice(0, 16) === minute && JSON.stringify(was.list) === JSON.stringify(clean)) return;
+    await this.inner.put('meta', { id: SITE_DEVICES, value: { at, list: clean } });
+  }
   // The site's data goes. With { all: true } (the server says this device is not connected,
   // issue #109) everything goes: the device's name and role and its own settings too. A server
   // restart or a broken sync keeps the device's own settings.
   async wipe({ all = false } = {}) {
     for (const s of SITE_STORES) await this.inner.clear(s);
     if (all) await this.inner.clear('meta');
-    else await this.inner.putMany('meta', [...SITE_META, SYNC_STATE].map((id) => ({ id, value: null })));
+    else await this.inner.putMany('meta', [...SITE_META, SYNC_STATE, SITE_DEVICES].map((id) => ({ id, value: null })));
   }
   async _carriesOn(answer, state) {
     const run = (list, after) => Array.isArray(list) && list.every((x, i) => x && x.seq === after + i + 1);
@@ -203,6 +217,7 @@ export class SiteLink {
       const r = await this._call(`/sync${q}`);
       if (r.status === 401) { await this.mirror.wipe({ all: true }); this._set(false, 'needs-code'); return false; }
       if (!r.ok) { this._set(false); return false; }
+      await this.mirror.setDevices(r.body.devices, this.clock().toISOString());
       const changed = await this.mirror.apply(r.body, this.clock().toISOString());
       if (changed === 'again') continue;
       this.lastAt = this.clock().toISOString();
