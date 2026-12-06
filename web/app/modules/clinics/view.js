@@ -25,7 +25,8 @@ const LOCK_MS = 3e3; // after "Call in", the same place's "Finished" cannot be t
 const LONG_WAIT_DAYS = 21; // a long wait on the list is marked (example setting, not a standard)
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-const offline = () => document.documentElement.dataset.site === 'offline';
+// In practice mode a tap runs on this device only and is never sent (ospeli/ospeli#343), so no connection is needed.
+const offline = () => document.documentElement.dataset.site === 'offline' && document.documentElement.dataset.practice !== 'on';
 const fmtKpi = (k) => (k.value == null ? (k.tooFew ? 'Too few to show' : 'None yet') : k.unit === '%' ? `${Math.round(k.value * 100)}%` : k.unit === 'days' ? `${Math.round(k.value)} days` : `${Math.round(k.value)} min`);
 
 // Panels a person opened stay open when the page is drawn again (after a save here or on another device).

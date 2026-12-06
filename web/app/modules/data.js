@@ -3,6 +3,7 @@ import { h, fmtTime } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
 import { loadSyntheticHospital, currentHour, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../core/generator.js';
 import { commandByName } from '../core/commands.js';
+import { PRACTICE_REFUSED } from '../core/core.js';
 import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js';
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
@@ -297,6 +298,7 @@ export async function render(el, ctx) {
   // changes nothing.
   const NOT_EXPORT = 'Import refused. Nothing was changed. This is not an Ospeli export file.';
   async function importText(text) {
+    if (core.practice) { status.textContent = `Import refused. Nothing was changed. ${PRACTICE_REFUSED}`; return; } // #343
     // A file that is not an export is told in plain words, never with the parser's own message (#150).
     let data;
     try { data = JSON.parse(text); } catch { status.textContent = NOT_EXPORT; return; }
@@ -360,7 +362,10 @@ export async function render(el, ctx) {
   // only backup of a stand-alone device, so the page says how old it is.
   const lastExport = h('p', { class: 'last-export', 'data-test': 'last-export', 'data-old': 'false' }, '');
   const NUDGE_DAYS = 7;
+  // Practice mode (ospeli/ospeli#343): export, import and reset wait until practice ends.
+  const practising = () => { if (!core.practice) return false; ctx.toast(PRACTICE_REFUSED); return true; };
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
+    if (practising()) return;
     // Record the export first, so the file carries its own audit entry.
     await core.recordExport(ctx.role);
     const data = await core.exportData();
@@ -379,6 +384,7 @@ export async function render(el, ctx) {
   const sheetBox = h('div', { class: 'recovery-box', hidden: true, 'data-test': 'recovery-box' });
   const lockForm = h('form', { class: 'locked-form', hidden: true, 'data-test': 'lock-form', onsubmit: async (ev) => {
     ev.preventDefault();
+    if (core.practice) { lockStatus.textContent = PRACTICE_REFUSED; return; }
     const problem = passphraseProblem(pass1.value);
     if (problem) { lockStatus.textContent = problem; return; }
     if (pass1.value !== pass2.value) { lockStatus.textContent = 'The two do not match. Nothing was saved.'; return; }
@@ -416,6 +422,7 @@ export async function render(el, ctx) {
     : `An export with a passphrase is not offered on this page. ${NEEDS_HTTPS}`);
 
   const resetBtn = h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => {
+    if (practising()) return;
     const agentsOn = await core.agentAccessInUse();
     if (!confirm(`Delete all Ospeli data on this device?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
     await core.reset(ctx.role);
@@ -431,6 +438,7 @@ export async function render(el, ctx) {
   const loader = (example, label, test) => {
     const name = EXAMPLES[example].name;
     const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': test, onclick: async () => {
+      if (practising()) return;
       const agentsOn = await core.agentAccessInUse();
       if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
       btn.disabled = true;

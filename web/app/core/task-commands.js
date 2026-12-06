@@ -139,6 +139,9 @@ export function taskCommands(packs = []) {
   const NEED_OPEN = 'An open task. clean-ward-a1-bed-01 is an example id (the clean of a bed that has just been vacated), and beds move on through the day: ospeli_tasks_list with { "state": "open" } lists the open tasks with their ids.';
 
   // Every check a request passes, for a person, an agent's proposal and a dry run.
+  // A priority the caller gives is kept; with none, a detail on the kind's urgentDetails list
+  // (module configuration, e.g. a spill) starts as urgent, anything else as routine.
+  const priorityOf = (input) => input.priority || (kinds.get(input.kind)?.urgentDetails?.includes(input.detail) ? 'urgent' : 'routine');
   async function verifyRequest(core, input, role, events) {
     const k = kinds.get(input.kind);
     if (role && !k.requestRoles.includes(role)) throw new CommandError('forbidden', `${roleById(role)?.name || 'This role'} cannot ask for a ${k.name.toLowerCase()}. It is for: ${roleNames(k.requestRoles)}.`, { roles: k.requestRoles });
@@ -293,7 +296,7 @@ export function taskCommands(packs = []) {
           kind: { type: 'string', enum: askable.map((k) => k.id), description: 'What is needed. ospeli_tasks_kinds lists each kind with the details to pick from.' },
           locationId: { ...ID, description: 'Where the job is, or where to collect from: a ward, department or bed id, for example ward-a1.' },
           toLocationId: { ...ID, description: 'Where to take the patient or goods. Only for kinds that need a destination.' },
-          priority: { type: 'string', enum: Object.keys(TASK_PRIORITIES), description: 'routine (default) or urgent. Urgent goes to the front of the team\'s queue.' },
+          priority: { type: 'string', enum: Object.keys(TASK_PRIORITIES), description: 'routine or urgent. Urgent goes to the front of the team\'s queue. Left out: urgent for a detail the kind lists as urgent (a spill or safety hazard), routine otherwise.' },
           detail: { type: 'string', maxLength: 60, description: 'Pick one from the kind\'s details list (ospeli_tasks_kinds). No free text, so no personal details.' } } },
         output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, taskId: TASK_ID, state: STATE, team: { type: 'string' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
         // Both ends: a job that goes into a ward is that ward's business too.
@@ -305,9 +308,9 @@ export function taskCommands(packs = []) {
             await verifyRequest(core, input, actor.role, evs);
             id = nextTaskId(evs);
             return [ev('task.requested', id, actor.role, core.now(), {
-              kind: input.kind, locationId: input.locationId, toLocationId: input.toLocationId ?? null, priority: input.priority || 'routine', detail: input.detail ?? null })];
+              kind: input.kind, locationId: input.locationId, toLocationId: input.toLocationId ?? null, priority: priorityOf(input), detail: input.detail ?? null })];
           });
-          await core.recordAs(actor, 'task.requested', id, { kind: input.kind, locationId: input.locationId, priority: input.priority || 'routine' });
+          await core.recordAs(actor, 'task.requested', id, { kind: input.kind, locationId: input.locationId, priority: priorityOf(input) });
           return { status: 'done', taskId: id, state: 'requested', team: kinds.get(input.kind).team, events: recs.map((r) => r.seq) };
         },
         example: { input: { kind: first.id, locationId: 'ward-a1', ...(first.needsTo ? { toLocationId: 'dept-imaging' } : {}), ...(first.details ? { detail: first.details[0] } : {}) } },
