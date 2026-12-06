@@ -93,6 +93,19 @@ async function prepare(core, c) {
   }
   if (name.startsWith('ospeli_maps_')) {
     assert.match(c.example.needs, /ospeli_maps_create/, `${name}: the needs line says how to start a map`);
+    // A wait reason to mark as checked with the team (#205): a person walks two steps, says what the
+    // wait before the second one was for, and finishes; the walk's map is the one to use.
+    if (name === 'ospeli_maps_walk_reason_check') {
+      assert.match(c.example.needs, /ospeli_walks_reason/, `${name}: the needs line says how a wait reason is recorded`);
+      assert.match(c.example.needs, /ospeli_walks_finish/, `${name}: the needs line says how a map is made from a walk`);
+      const me = human(c.roles[0]);
+      await runCommand(core, 'ospeli_walks_start', {}, me);
+      for (const tap of ['step_start', 'step_done', 'step_start']) await runCommand(core, `ospeli_walks_${tap}`, {}, me);
+      await runCommand(core, 'ospeli_walks_reason', { of: c.example.input.of, reason: 'room-equipment' }, me);
+      await runCommand(core, 'ospeli_walks_step_done', {}, me);
+      const { mapId } = await runCommand(core, 'ospeli_walks_finish', {}, me);
+      return { mapId };
+    }
     const made = await runCommand(core, 'ospeli_maps_create', { from: 'discharge' }, human('ops-manager'));
     const ids = { mapId: made.mapId };
     if (c.example.input.stepId) {
@@ -124,7 +137,8 @@ async function prepare(core, c) {
     assert.match(c.example.needs, /ospeli_stock_/, `${name}: the needs line names the stock command that finds or makes what is needed`);
     // A new item nobody has touched, so the example hospital's own stock history cannot get in the way.
     const list = await runCommand(core, 'ospeli_stock_items', {}, human('coo'));
-    const exampleItem = listCommands().find((x) => x.name === 'ospeli_stock_count').example.input.lines[0].itemId;
+    // The command's own example item (#145: each command's example may be of another category), else the count's.
+    const exampleItem = c.example.input.lines?.[0]?.itemId ?? c.example.input.itemId ?? listCommands().find((x) => x.name === 'ospeli_stock_count').example.input.lines[0].itemId;
     const cat = list.categories.find((x) => x.id === list.items.find((it) => it.id === exampleItem).category);
     const as = (verb, cmd, input) => {
       assert.ok(cat.roles[verb].length, `${name}: preparing its example needs a role that may ${verb} ${cat.id} stock`);
@@ -140,6 +154,12 @@ async function prepare(core, c) {
       case 'issue': case 'request_cancel': {
         await stockAt(list.stores[0].id, 20);
         return { requestId: (await as('request', 'request', { placeId: 'ward-a1', lines: [{ itemId, qty: 2 }] })).requestId };
+      }
+      case 'issue_undo': { // #248: a request issued a moment ago
+        await stockAt(list.stores[0].id, 20);
+        const { requestId } = await as('request', 'request', { placeId: 'ward-a1', lines: [{ itemId, qty: 2 }] });
+        await as('issue', 'issue', { requestId });
+        return { requestId };
       }
       case 'out_start': case 'level_set': return { itemId };
       case 'out_end': return { stockOutId: (await as('count', 'out_start', { itemId, placeId: 'ward-a1', cause: 'Not delivered' })).stockOutId };
@@ -190,6 +210,17 @@ async function prepare(core, c) {
     const appointmentId = (await as(book.name, { ...structuredClone(book.example.input), sessionId, code })).appointmentId;
     if (name === 'ospeli_slots_step_correct') await as('ospeli_slots_step', { appointmentId, step: c.example.input.undo });
     return name === 'ospeli_slots_move' ? { appointmentId, sessionId } : { appointmentId };
+  }
+  // The shared action object (offered once a module declares ACTION_SOURCES, first by D3 IT): raise one
+  // with the create example as written, and for "did it work" mark it done first.
+  if (name.startsWith('ospeli_actions_')) {
+    assert.match(c.example.needs, /ospeli_actions_create/, `${name}: the needs line says how an action is raised`);
+    const create = listCommands().find((x) => x.name === 'ospeli_actions_create');
+    const { actionId } = await runCommand(core, create.name, structuredClone(create.example.input), human(create.roles[0]));
+    if (name === 'ospeli_actions_check' || name === 'ospeli_actions_check_correct') await runCommand(core, 'ospeli_actions_status', { actionId, status: 'done' }, human(create.roles[0]));
+    // Correcting "did it work" needs a first answer that differs from the example's (#274).
+    if (name === 'ospeli_actions_check_correct') await runCommand(core, 'ospeli_actions_check', { actionId, result: c.example.input.result === 'worked' ? 'partly' : 'worked' }, human(c.roles[0]));
+    return { actionId };
   }
   // A module's own commands: the module says how to put in place what its example needs.
   const pack = MODULE_PACKS.find((p) => name.startsWith(p.PREFIX));

@@ -1,17 +1,20 @@
-// Synthetic hospital generator: "Example General Hospital".
+// Synthetic hospital generator: "Example General Hospital", and the second example site,
+// "Example Polyclinic" (two outpatient sites under one owner, the first pilots' kind of site).
 // Entirely fictional. Seeded and reproducible: the same seed and end time always give
 // exactly the same hospital and the same 30 days of events.
 // Patterns (length of stay, discharge hours, turnaround times) are generic, not taken
 // from any real hospital.
 
-import { ROLES } from './model.js';
 import { MODULE_PACKS } from './modules.js';
+import { seedBudgets } from './budgets.js';
 import { SLOT_EVENT_TYPES } from './slots.js';
 import { CODE_EVENT_TYPES } from './codes.js';
 
-export const HOSPITAL_NAME = 'Example General Hospital';
-export const DEFAULT_SEED = 20261106;
-export const UTC_OFFSET_MINUTES = -240; // fictional local time, fixed offset, no daylight saving
+// The example sites' places, their names and the setup steps that need no events live in
+// example-site.js, so the app can draw its first screen without loading every module's history (swarm 4 Dec).
+import { HOSPITAL_NAME, DEFAULT_SEED, UTC_OFFSET_MINUTES, EXAMPLES, WARDS, BEDS_PER_WARD, FAULTS, buildModel, buildPolyclinicModel } from './example-site.js';
+
+export { HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES, DEFAULT_SEED, UTC_OFFSET_MINUTES, buildModel, currentHour, setupUnfinished, startSyntheticHospital } from './example-site.js';
 
 // mulberry32: small, fast, good enough for synthetic data.
 export function rng(seed) {
@@ -50,100 +53,6 @@ const MIN = 60e3;
 const DAY = 24 * HOUR;
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 
-const SITES = [
-  { id: 'site-main', name: 'Main site' },
-  { id: 'site-north', name: 'North clinic' },
-  { id: 'site-east', name: 'East diagnostics campus' },
-];
-const BUILDINGS = [
-  { id: 'bld-main-a', name: 'Building A (inpatients)', parentId: 'site-main' },
-  { id: 'bld-main-b', name: 'Building B (emergency and operating rooms)', parentId: 'site-main' },
-  { id: 'bld-main-plant', name: 'Utilities building', parentId: 'site-main' },
-  { id: 'bld-north-1', name: 'Clinic building', parentId: 'site-north' },
-  { id: 'bld-east-1', name: 'Imaging and laboratory', parentId: 'site-east' },
-];
-const DEPARTMENTS = [
-  { id: 'dept-medicine', name: 'Medicine', parentId: 'bld-main-a' },
-  { id: 'dept-surgery', name: 'Surgery', parentId: 'bld-main-a' },
-  { id: 'dept-women-children', name: 'Women and children', parentId: 'bld-main-a' },
-  { id: 'dept-emergency', name: 'Emergency department', parentId: 'bld-main-b' },
-  { id: 'dept-theatres', name: 'Theatres', parentId: 'bld-main-b' },
-  { id: 'dept-estates', name: 'Facilities', parentId: 'bld-main-plant' },
-  { id: 'dept-outpatients', name: 'Outpatients', parentId: 'bld-north-1' },
-  { id: 'dept-primary-care', name: 'Primary care', parentId: 'bld-north-1' },
-  { id: 'dept-imaging', name: 'Imaging', parentId: 'bld-east-1' },
-  { id: 'dept-laboratory', name: 'Laboratory', parentId: 'bld-east-1' },
-];
-// Six wards, 20 beds each = 120 beds. losMedianDays and emergencyShare are generic patterns.
-const WARDS = [
-  { id: 'ward-a1', name: 'Ward A1 (acute medicine)', parentId: 'dept-medicine', specialty: 'Acute medicine', losMedianDays: 3.2, emergencyShare: 0.95 },
-  { id: 'ward-a2', name: 'Ward A2 (general medicine)', parentId: 'dept-medicine', specialty: 'General medicine', losMedianDays: 5.5, emergencyShare: 0.9 },
-  { id: 'ward-a3', name: 'Ward A3 (older adults)', parentId: 'dept-medicine', specialty: 'Older adults', losMedianDays: 8, emergencyShare: 0.92 },
-  { id: 'ward-b1', name: 'Ward B1 (general surgery)', parentId: 'dept-surgery', specialty: 'General surgery', losMedianDays: 3, emergencyShare: 0.55 },
-  { id: 'ward-b2', name: 'Ward B2 (orthopaedics)', parentId: 'dept-surgery', specialty: 'Orthopaedics', losMedianDays: 4.5, emergencyShare: 0.5 },
-  { id: 'ward-c1', name: 'Ward C1 (maternity)', parentId: 'dept-women-children', specialty: 'Maternity', losMedianDays: 1.8, emergencyShare: 0.7 },
-];
-const BEDS_PER_WARD = 20;
-
-const WARD_ASSETS = [
-  ['infusion-pump', 'Infusion pump', 4], ['suction', 'Suction unit', 2], ['o2-flowmeter', 'Oxygen flowmeter', 4],
-  ['call-bell', 'Nurse call panel', 1], ['ac', 'Ventilation or cooling unit', 2], ['sink', 'Clinical hand-wash sink', 2],
-  ['door-closer', 'Fire door closer', 2], ['light', 'Light fitting bank', 2],
-];
-const PLANT_ASSETS = [
-  ['asset-generator-1', 'Standby generator 1', 'bld-main-plant', 'generator'],
-  ['asset-generator-2', 'Standby generator 2', 'bld-main-plant', 'generator'],
-  ['asset-chiller-1', 'Chiller 1', 'bld-main-plant', 'chiller'],
-  ['asset-lift-a', 'Bed elevator, Building A', 'bld-main-a', 'lift'],
-  ['asset-lift-b', 'Bed elevator, Building B', 'bld-main-b', 'lift'],
-  ['asset-boiler-1', 'Steam boiler 1', 'bld-main-plant', 'boiler'],
-  ['asset-xray-1', 'General X-ray room 1', 'dept-imaging', 'imaging'],
-  ['asset-analyser-1', 'Chemistry analyser 1', 'dept-laboratory', 'lab'],
-];
-// Vehicles for journeys between sites (the transfers module). A call sign only: never a registration plate.
-// Kept out of the synthetic fault history below, so that history is the same as before they were added.
-const VEHICLES = [
-  ['asset-vehicle-1', 'Vehicle 1', 'site-main'], ['asset-vehicle-2', 'Vehicle 2', 'site-main'], ['asset-vehicle-3', 'Vehicle 3', 'site-north'],
-];
-const FAULTS = {
-  'infusion-pump': ['IV pump alarm', 'biomed'], suction: ['Suction unit not pulling', 'biomed'], 'o2-flowmeter': ['Oxygen flowmeter check', 'biomed'],
-  'call-bell': ['Nurse call not working', 'estates'], ac: ['AC filter blocked', 'estates'], sink: ['Blocked sink', 'estates'],
-  'door-closer': ['Door closer broken', 'estates'], light: ['Light fitting out', 'estates'], bed: ['Bed brake faulty', 'estates'],
-  generator: ['Generator test fault', 'estates'], chiller: ['Chiller high temperature', 'estates'], lift: ['Elevator out of service', 'estates'],
-  boiler: ['Boiler pressure low', 'estates'], imaging: ['X-ray detector error', 'biomed'], lab: ['Analyser calibration error', 'biomed'],
-};
-
-export function buildModel() {
-  const entities = [];
-  for (const s of SITES) entities.push({ ...s, type: 'site', ...(s.id === 'site-main' ? { hospital: HOSPITAL_NAME, utcOffsetMinutes: UTC_OFFSET_MINUTES } : {}) });
-  for (const b of BUILDINGS) entities.push({ ...b, type: 'building' });
-  for (const d of DEPARTMENTS) entities.push({ ...d, type: 'department' });
-  for (const w of WARDS) {
-    entities.push({ ...w, type: 'ward', beds: BEDS_PER_WARD });
-    for (let i = 1; i <= BEDS_PER_WARD; i++) {
-      entities.push({ id: `${w.id}-bed-${pad(i)}`, type: 'bed', name: `Bed ${pad(i)}`, parentId: w.id, sideRoom: i > 16 });
-    }
-    for (const [kind, label, n] of WARD_ASSETS) {
-      for (let i = 1; i <= n; i++) {
-        entities.push({ id: `asset-${w.id.slice(5)}-${kind}-${i}`, type: 'asset', name: `${label} ${i}`, parentId: w.id, kind });
-      }
-    }
-  }
-  for (const [id, name, parentId, kind] of PLANT_ASSETS) entities.push({ id, type: 'asset', name, parentId, kind });
-  for (const [id, name, parentId] of VEHICLES) entities.push({ id, type: 'asset', name, parentId, kind: 'vehicle' });
-  // One store: the place that holds stock and supplies the wards (the shared stock item, core/stock.js).
-  entities.push({ id: 'store-main', type: 'store', name: 'Main store', parentId: 'bld-main-plant' });
-  for (const r of [['ward-nurse', 'Ward nurse'], ['bed-manager', 'Patient flow coordinator'], ['estates-tech', 'Facilities technician'], ['ae-nic', 'Emergency department charge nurse'], ['ops-manager', 'Operations manager'], ['coo', 'COO']]) {
-    entities.push({ id: `role-${r[0]}`, type: 'role', name: r[1], roleId: r[0] });
-  }
-  // Roles a module added (core/model.js) follow the first six, in the order they were added.
-  for (const r of ROLES) {
-    if (!entities.some((e) => e.id === `role-${r.id}`)) entities.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
-  }
-  entities.push({ id: 'shift-day', type: 'shift', name: 'Day shift', start: '07:00', end: '19:00' });
-  entities.push({ id: 'shift-night', type: 'shift', name: 'Night shift', start: '19:00', end: '07:00' });
-  return entities;
-}
 
 // Snap a time to a given local hour on the same local day (plus random minutes).
 const atLocalHour = (t, hour, r) => {
@@ -156,12 +65,15 @@ const atLocalHour = (t, hour, r) => {
 const DISCHARGE_HOURS = [[8, 1], [9, 2], [10, 4], [11, 6], [12, 8], [13, 10], [14, 12], [15, 12], [16, 11], [17, 9], [18, 6], [19, 4], [20, 2], [21, 1]];
 
 // modules: false leaves the modules' own history out (for a test of a shared object that brings its own).
-export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules = true } = {}) {
+// example: 'hospital' (the default) or 'polyclinic' (EXAMPLES).
+export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules = true, example = 'hospital' } = {}) {
   if (end == null) throw new Error('end time is required so output is reproducible');
+  if (!EXAMPLES[example]) throw new Error(`unknown example ${example}`);
+  const poly = example === 'polyclinic';
   const endMs = new Date(end).getTime();
   const startMs = endMs - days * DAY;
   const r = rng(seed);
-  const entities = buildModel();
+  const entities = poly ? buildPolyclinicModel() : buildModel();
   const raw = [];
   let enc = 0;
   let wo = 0;
@@ -185,7 +97,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
   };
 
   // Inpatient flow: each bed cycles through occupied -> vacated -> cleaned -> idle -> occupied.
-  for (const w of WARDS) {
+  for (const w of poly ? [] : WARDS) {
     for (let i = 1; i <= BEDS_PER_WARD; i++) {
       const bedId = `${w.id}-bed-${pad(i)}`;
       // Start-of-window state: most beds already occupied by someone admitted earlier.
@@ -247,7 +159,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
   }
 
   // Emergency department attendances that go home (more than are admitted).
-  for (let day = 0; day < days; day++) {
+  for (let day = 0; day < (poly ? 0 : days); day++) {
     const n = r.int(55, 80);
     for (let k = 0; k < n; k++) {
       const encId = `enc-${pad(++enc, 6)}`;
@@ -289,7 +201,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
   }
 
   // A few emergency department patients decided for admission in the last hours, still waiting for a bed.
-  const waitingNow = r.int(3, 6);
+  const waitingNow = poly ? 0 : r.int(3, 6);
   for (let k = 0; k < waitingNow; k++) {
     const encId = `enc-${pad(++enc, 6)}`;
     const w = r.weighted(WARDS.map((x) => [x, x.emergencyShare]));
@@ -316,20 +228,26 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
       push(e.t, e.type, e.subject, e.actorRole, e.data ?? null);
     }
   }
+  // The shared budget line (core/budgets.js) brings its own example history, on its own random
+  // stream, with the modules' history: an object tested on its own starts from an empty log.
+  if (modules) {
+    const offsetMinutes = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+    for (const e of seedBudgets({ r: rng((seed ^ hashOf('budgets')) >>> 0), startMs, endMs, offsetMinutes })) push(e.t, e.type, e.subject, e.actorRole, e.data ?? null);
+  }
 
   raw.sort((a, b) => a.t - b.t || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) || (a.subject < b.subject ? -1 : 1));
   const events = raw.map((e) => ({ type: e.type, subject: e.subject, actorRole: e.actorRole, at: iso(e.t), data: e.data ?? null }));
-  return { entities, events, meta: { seed, end: iso(endMs), days, hospital: HOSPITAL_NAME } };
+  return { entities, events, meta: { seed, end: iso(endMs), days, hospital: EXAMPLES[example].name, ...(poly ? { example } : {}) } };
 }
 
 // Load the synthetic hospital into a (normally empty) core.
-export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true } = {}) {
-  const { entities, events, meta } = generateHospital({ seed, end, days, modules });
+export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true, example = 'hospital' } = {}) {
+  const { entities, events, meta } = generateHospital({ seed, end, days, modules, example });
   try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
   // Mark setup as unfinished until every event is stored, so a reload mid-way is detected
   // and setup starts again on the next boot (issue #1).
   await core.setMeta('setup', 'started');
-  await core.putEntities(entities, 'system', `${HOSPITAL_NAME}, seed ${seed}`);
+  await core.putEntities(entities, 'system', `${meta.hospital}, seed ${seed}`);
   try { performance.mark('ospeli:entities-stored'); } catch { /* no marks here */ }
   await core.appendEvents(events, 'system', `${days} days of synthetic events, seed ${seed}`);
   await core.setMeta('synthetic', true);
@@ -338,15 +256,14 @@ export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, da
   return { entities: entities.length, events: events.length, meta };
 }
 
-// True when a synthetic setup on this device was interrupted (reload, tab closed, app killed)
-// and must be run again. Also catches devices left with beds but no events by older builds.
-export async function setupUnfinished(core) {
-  const setup = await core.getMeta('setup');
-  if (setup === 'started') return true;
-  if (setup === 'done') return false;
-  const sites = await core.listEntities('site');
-  return sites.length > 0 && !(await core.getMeta('generator')) && (await core.eventCount()) === 0;
+// chunk, onBuilt: see Core.appendEventsInParts.
+// example: the same example startSyntheticHospital stored the places of (#324).
+export async function finishSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true, chunk, onBuilt, example = 'hospital' } = {}) {
+  const { events, meta } = generateHospital({ seed, end, days, modules, example });
+  try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
+  await core.appendEventsInParts(events, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk, onBuilt });
+  await core.setMeta('generator', meta);
+  await core.setMeta('setup', 'done');
+  try { performance.mark('ospeli:site-stored'); } catch { /* no marks here */ }
+  return { events: events.length, meta };
 }
-
-// The default "end" for a new device: the start of the current hour, so the data looks current.
-export const currentHour = (now = Date.now()) => new Date(now - (now % HOUR)).toISOString();

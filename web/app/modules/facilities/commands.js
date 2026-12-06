@@ -16,11 +16,12 @@ import {
 import { currentWords } from '../../core/model.js';
 import { faultsFor } from '../../core/workorders.js';
 import {
-  CHECK_KINDS, RESULTS, RUN_MINUTES, LEVELS, GAS_BANDS, UTILITIES, CAUSES, AGO_MINUTES, LEVEL_PICKS, PLACE_TYPES, SCHEDULE, SCHEDULE_NOTE,
+  CHECK_KINDS, RESULTS, RUN_MINUTES, LEVELS, GAS_BANDS, UTILITIES, CAUSES, STANDBY, AGO_MINUTES, LEVEL_PICKS, PLACE_TYPES, SCHEDULE, SCHEDULE_NOTE,
   GUIDE_RULES, DEFAULT_LEVELS, deriveChecks, deriveOutages, openOutage, nextCheckId, nextOutageId, levelsNow, guideOn, scheduleTargets,
   plannedChecksDone, outageHours, checkStatus, latestReadings, ruleLowLevel, ruleRepeatFaults, ruleRepeatFailedTests, problemChecks, checkProblem, runText, agoText, everyText,
   whenText, dueDayText, dayText, monthBounds, slotIndex, slotBounds,
   LOADS, LOAD_WORDS, LOAD_NOT_RECORDED, scheduleChecks, scheduleKindName, loadTestsDone, LOAD_TEST_DAYS, measureStart,
+  CHECK_UNDO_MINUTES, CHECK_UNDO_REASONS,
   WASTE_STREAMS, WASTE_CONTAINERS, WASTE_OUTCOMES, WASTE_REASONS, deriveWaste, nextWasteId, wasteWords, wasteMissedWaiting, wasteMissedShare, wasteContainers, containersText,
 } from './logic.js';
 
@@ -46,7 +47,7 @@ export const KPIS = [
     source: 'local definition (KPI dictionary D-13). The schedule is an example setting; a site that follows a national or insurer\'s standard for standby power sets its own from that standard.',
     evidence: GEN_EVIDENCE, target: null, targetText: 'No target set here. Your site sets its own (example setting, not a standard).' },
   { id: 'utility-outage-hours', name: 'Utility outage hours', unit: 'hours',
-    definition: 'For each utility, the hours from outage started to outage ended that fall in the month, summed. An outage still open counts up to now and is marked still open. Planned shutdowns are summed apart and are not in the total.',
+    definition: 'For each utility, the hours from outage started to outage ended that fall in the month, summed. An outage still open counts up to now and is marked still open. Planned shutdowns are summed apart and are not in the total. When a power outage ends, one pick says whether the standby supply carried the load (yes, partly, no, no standby supply here); power hours with no supply are shown apart from hours on standby, with hours partly carried and hours not said beside them. A mains failure the standby supply carried and a loss of all supply are different events.',
     counts: 'Unplanned outage hours in the month.', outOf: 'None (a total, not a share).',
     leavesOut: 'Planned shutdowns (shown apart).', source: 'local definition', target: null, targetText: 'No target set: track the trend.' },
   // Slice 2 (20 Nov): appended after the first two, which keep their places.
@@ -112,7 +113,9 @@ function checkWords(c, showNoLoad = true) {
 const checkOut = (c, info) => ({
   id: c.id, kind: 'check', checkKind: c.checkKind, checkName: CHECK_KINDS[c.checkKind].name, targetId: info.idOf(c.targetId), targetName: info.nameOf(c.targetId),
   at: c.at, byRole: c.byRole, ...(c.result ? { result: c.result } : {}), ...(c.runMinutes ? { runMinutes: c.runMinutes } : {}),
-  ...(c.levelPct != null ? { levelPct: c.levelPct } : {}), ...(c.levelBand ? { levelBand: c.levelBand } : {}), ...(c.load ? { load: c.load } : {}), words: checkWords(c),
+  ...(c.levelPct != null ? { levelPct: c.levelPct } : {}), ...(c.levelBand ? { levelBand: c.levelBand } : {}), ...(c.load ? { load: c.load } : {}),
+  // An undone check stays in the log, said so (#216); no read of the newest reading or the measures uses it.
+  words: c.undone ? `${checkWords(c)} (undone)` : checkWords(c), ...(c.undone ? { undone: true, undoneAt: c.undone.at, undoneByRole: c.undone.byRole, undoReason: c.undone.reason } : {}),
 });
 const wasteOut = (w, info) => ({
   id: w.id, kind: 'waste', stream: w.stream, streamName: WASTE_STREAMS[w.stream], placeId: info.idOf(w.placeId), placeName: info.nameOf(w.placeId), outcome: w.outcome,
@@ -124,7 +127,21 @@ const outageOut = (o, info, now) => ({
   cause: o.cause, causeName: CAUSES[o.cause], planned: o.cause === 'planned-shutdown', startedAt: o.startedAt, endedAt: o.endedAt, at: o.endedAt || o.startedAt,
   open: !o.endedAt, minutes: Math.max(0, Math.round(((o.endedAt ? Date.parse(o.endedAt) : Date.parse(now)) - Date.parse(o.startedAt)) / MIN)),
   startedByRole: o.startedByRole, endedByRole: o.endedByRole, startBackdatedMinutes: o.startBackdatedMinutes, endBackdatedMinutes: o.endBackdatedMinutes,
+  ...(o.utility === 'power' && o.endedAt ? { standby: o.standby, standbyName: o.standby ? STANDBY[o.standby] : 'Standby not said' } : {}),
 });
+// Split whole minutes over parts so they add up exactly to the total (largest remainder).
+function splitMinutes(total, parts) {
+  const ids = Object.keys(parts);
+  const raw = ids.map((id) => parts[id] * 60);
+  const sum = raw.reduce((n, x) => n + x, 0);
+  const scaled = raw.map((x) => (sum ? (x * total) / sum : 0));
+  const out = scaled.map(Math.floor);
+  let left = total - out.reduce((n, x) => n + x, 0);
+  if (!sum) { out[ids.indexOf('notSaid')] = total; left = 0; }
+  const order = scaled.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]);
+  for (let j = 0; left > 0; j += 1, left -= 1) out[order[j % order.length][1]] += 1;
+  return Object.fromEntries(ids.map((id, i) => [`${id}Minutes`, out[i]]));
+}
 
 // ---- checks ----
 const CHECK_ID = { type: 'string', pattern: '^chk-[0-9]{5,}$', maxLength: 20 };
@@ -153,12 +170,27 @@ async function checkCheck(core, input, actor, events, info) {
     if (!need && input[f] != null) throw new CommandError('invalid-input', `A ${kind.name.toLowerCase()} takes ${kind.needs.join(', ')} only, not ${f}.`, { needs: kind.needs });
   }
   if (input.load != null && input.checkKind !== 'generator-test') throw new CommandError('invalid-input', `load is for a generator test only (${Object.keys(LOADS).join(' or ')}); a ${kind.name.toLowerCase()} takes ${kind.needs.join(', ')} only.`, { needs: kind.needs });
-  const evs = events ?? await core.events({ type: 'facilities.check-recorded' });
+  const evs = events ?? await core.events({ type: ['facilities.check-recorded', 'facilities.check-undone'] }); // an undone check is no double tap (#216)
   const target = input.assetId || input.placeId;
   const recent = deriveChecks(evs).filter((c) => c.checkKind === input.checkKind && c.targetId === target && Math.abs(Date.parse(core.now()) - Date.parse(c.at)) < DOUBLE_TAP).at(-1); // either side of now: a clock put back must not make every later check a repeat
   if (recent && ['result', 'runMinutes', 'levelPct', 'levelBand', 'load'].every((f) => (recent[f] ?? null) === (input[f] ?? null))) {
     throw new CommandError('conflict', `${recent.id} with the same picks was saved a few minutes ago. No second check was saved.`, { existing: recent.id });
   }
+}
+
+// An undo (#216): the check is there and not undone yet, this role may record its kind, and it was
+// saved less than CHECK_UNDO_MINUTES ago (either side of now: a clock put back never opens an old one).
+async function checkUndo(core, input, actor, events) {
+  const evs = events ?? await core.events({ type: ['facilities.check-recorded', 'facilities.check-undone'] });
+  const c = deriveChecks(evs, { withUndone: true }).find((x) => x.id === input.checkId);
+  if (!c) throw new CommandError('not-found', 'No check with that id. ospeli_facilities_log_list with { "kind": "checks" } lists the checks.');
+  const kind = CHECK_KINDS[c.checkKind];
+  if (!kind.roles.includes(actor.role)) throw new CommandError('forbidden', `A ${kind.name.toLowerCase()} is recorded, and undone, by: ${kind.roles.join(', ')}.`, { roles: kind.roles });
+  if (c.undone) throw new CommandError('conflict', `${c.id} is already undone. Nothing changed.`, { existing: c.id });
+  if (Math.abs(Date.parse(core.now()) - Date.parse(c.at)) >= CHECK_UNDO_MINUTES * MIN) {
+    throw new CommandError('conflict', `A check can be undone for ${CHECK_UNDO_MINUTES} minutes only (an example setting). Log a new check instead: the newest one is the one that counts.`, { minutes: CHECK_UNDO_MINUTES });
+  }
+  return c;
 }
 
 // Where these commands act: a site, a building or a department, never a ward. An agent's call goes
@@ -185,6 +217,11 @@ async function checkOutageStart(core, input, events, info, from) {
     const before = [...all.values()].filter((o) => o.utility === input.utility && o.placeId === input.placeId && o.endedAt && Date.parse(o.endedAt) > at).sort((a, b) => (a.endedAt < b.endedAt ? 1 : -1))[0];
     if (before) throw new CommandError('conflict', `${before.id} already records ${UTILITIES[input.utility].toLowerCase()} off at ${i.nameOf(input.placeId)} until ${before.endedAt}. This outage cannot start before that one ended: pick a later start.`, { existing: before.id, endedAt: before.endedAt });
   }
+}
+// The standby pick is for power only (ospeli/ospeli#152 facilities 1).
+function standbyFits(o, input) {
+  if (input.standby && o.utility !== 'power') throw new CommandError('invalid-input', `standby is asked only when a power outage ends; ${o.id} is ${UTILITIES[o.utility].toLowerCase()}. Leave standby out.`);
+  return o;
 }
 async function findOutage(core, outageId, events) {
   const o = deriveOutages(events ?? await core.events()).get(outageId);
@@ -331,7 +368,8 @@ async function overview(core, input, wards = null) {
     // total always add up to it (ospeli/ospeli#140); hours are those minutes over 60, the total to one decimal.
     'utility-outage-hours': { value: Math.round(byMin.reduce((n, r) => n + r.minutes, 0) / 6) / 10, minutes: byMin.reduce((n, r) => n + r.minutes, 0), numerator: null, denominator: null, n: hours.n,
       plannedHours: Math.round(byMin.reduce((n, r) => n + r.plannedMinutes, 0) / 6) / 10, plannedMinutes: byMin.reduce((n, r) => n + r.plannedMinutes, 0),
-      breakdown: byMin.map((r) => ({ id: r.id, name: r.name, hours: r.minutes / 60, minutes: r.minutes, plannedHours: r.plannedMinutes / 60, plannedMinutes: r.plannedMinutes, outages: r.outages, open: r.open })),
+      breakdown: byMin.map((r) => ({ id: r.id, name: r.name, hours: r.minutes / 60, minutes: r.minutes, plannedHours: r.plannedMinutes / 60, plannedMinutes: r.plannedMinutes, outages: r.outages, open: r.open,
+        ...(r.standby ? { standby: splitMinutes(r.minutes, r.standby) } : {}) })),
       period: { since: new Date(month.start).toISOString(), until: now, month: month.name } },
     'generator-load-test-compliance': { value: loadKpi.value, numerator: loadKpi.numerator, denominator: loadKpi.denominator, n: loadKpi.n, passed: loadKpi.numerator - loadKpi.failed, failed: loadKpi.failed,
       missed: loadKpi.missed.map((m) => ({ ...m, targetName: info.nameOf(m.targetId), dueText: dueDayText(Date.parse(m.due), off) })),
@@ -382,7 +420,7 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   evidence: { type: 'string', description: 'How strong the published evidence behind the measure is, in plain words. Generator tests: weak.' },
   passed: { type: 'integer', description: 'Generator measures only: test periods done with a passed test, its own figure beside the share done (passed + failed = numerator). The share counts tests carried out; this says how many passed.' },
   failed: { type: 'integer', description: 'Generator test periods done with a failed test (counted as done).' }, missed: { type: 'array', description: 'Periods that ended with no test.' },
-  breakdown: { type: 'array', description: 'Outage time by utility, with planned shutdowns apart: minutes (whole) and hours (those minutes over 60). The lines add up to the total minutes.' }, plannedHours: { type: 'number' },
+  breakdown: { type: 'array', description: 'Outage time by utility, with planned shutdowns apart: minutes (whole) and hours (those minutes over 60). The lines add up to the total minutes. Power also has standby: carriedMinutes (the standby supply carried the load), partlyMinutes, noSupplyMinutes (standby did not carry it, or there is none here) and notSaidMinutes (not picked, or still open), which add up to its minutes.' }, plannedHours: { type: 'number' },
   minutes: { type: 'integer', description: 'Outage hours only: the total in whole minutes, the sum of the breakdown lines.' }, plannedMinutes: { type: 'integer' },
   byStream: { type: 'array', description: 'Waste measures only: the figure for each stream that has a record this month.' },
   definition: { type: 'string' }, counts: { type: 'string' }, outOf: { type: 'string' }, leavesOut: { type: 'string' }, source: { type: 'string' } } };
@@ -436,7 +474,7 @@ export const COMMANDS = [
       const kind = input.kind || 'all';
       const since = sameMoment(input.since);
       let list = [];
-      if (kind === 'all' || kind === 'checks') list.push(...deriveChecks(events).filter((c) => !input.checkKind || c.checkKind === input.checkKind).map((c) => checkOut(c, info)));
+      if (kind === 'all' || kind === 'checks') list.push(...deriveChecks(events, { withUndone: true }).filter((c) => !input.checkKind || c.checkKind === input.checkKind).map((c) => checkOut(c, info)));
       if ((kind === 'all' || kind === 'outages') && !input.checkKind) list.push(...[...deriveOutages(events).values()].map((o) => outageOut(o, info, now)));
       if ((kind === 'all' || kind === 'waste') && !input.checkKind) list.push(...deriveWaste(events).map((w) => wasteOut(w, info)));
       list = list.filter((x) => !since || x.at >= since).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : (a.id < b.id ? 1 : -1)));
@@ -486,6 +524,31 @@ export const COMMANDS = [
     },
     example: { input: { checkKind: 'generator-test', assetId: 'asset-generator-1', result: 'pass', runMinutes: 30, load: 'on-load' } },
   },
+  // ospeli/ospeli#216 point 2: a reading saved by a slip stayed the newest until someone logged
+  // another. A person may undo a check for a few minutes; the undo is an event of its own and the
+  // check stays in the log as it was. People only: an agent did not see the gauge.
+  {
+    name: 'ospeli_facilities_check_undo',
+    summary: `Undo a check saved by a slip (a wrong reading, the wrong generator or place, a tap by mistake), within ${CHECK_UNDO_MINUTES} minutes of saving it (an example setting), with a reason from the list. The newest reading, the schedule, the guide and the measures then read the log without it; the check and the undo both stay in the log (the log list shows it marked undone) and nothing is edited in place. Undone by a role that may record that kind of check. After the time, log a new check instead. People only: an agent's call is refused and nothing is queued.`,
+    kind: 'write', roles: LOGGERS, approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['checkId', 'reason'], properties: {
+      checkId: { ...CHECK_ID, description: 'The check to undo, for example chk-00042: the checkId that ospeli_facilities_check_record returned.' },
+      reason: { type: 'string', enum: CHECK_UNDO_REASONS, description: `Why it is undone: ${CHECK_UNDO_REASONS.join(', ')}.` } } },
+    output: { type: 'object', required: ['status'], properties: {
+      status: WRITE_STATUS, checkId: CHECK_ID, checkName: { type: 'string' }, words: { type: 'string', description: 'What the undone check said.' }, events: EVENT_SEQS } },
+    target: (input) => ({ id: input.checkId, word: 'check' }),
+    async precheck(core, input, { actor }) { await checkUndo(core, input, actor); },
+    async run(core, input, { actor }) {
+      let c = null;
+      const recs = await core.appendChecked(async (events) => {
+        c = await checkUndo(core, input, actor, events);
+        return [{ type: 'facilities.check-undone', subject: c.id, actorRole: actor.role, at: core.now(), data: { reason: input.reason } }];
+      });
+      await core.recordAs(actor, 'facilities.check-undone', c.id, { checkKind: c.checkKind, targetId: c.targetId, reason: input.reason });
+      return { status: 'done', checkId: c.id, checkName: CHECK_KINDS[c.checkKind].name, words: checkWords(c, false), events: recs.map((r) => r.seq) };
+    },
+    example: { input: { checkId: 'chk-00001', reason: CHECK_UNDO_REASONS[0] }, needs: `A check saved in the last ${CHECK_UNDO_MINUTES} minutes. chk-00001 is an example id: ospeli_facilities_check_record returns the checkId of a new check.` },
+  },
   {
     name: 'ospeli_facilities_outage_start',
     summary: `Record that a utility supply stopped: the utility (${Object.keys(UTILITIES).join(', ')}), the site, building or department, and the cause (pick "not-known" if it is not known yet; it can be corrected when the outage ends). startedMinutesAgo records an outage noticed a little after it started. One open outage per utility and place: a second is refused and names the first. For medical gases, follow the site's medical gas procedure first; Ospeli raises no alarm and switches nothing. An agent's call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).`,
@@ -515,25 +578,26 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_facilities_outage_end',
-    summary: 'Record that the supply is back: closes an open outage, so its length counts in the outage hours. The cause may be corrected now (for example from not-known to outside-supply). endedMinutesAgo records an end noticed a little late; it never goes before the start. An outage that has already ended is refused. An agent\'s call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).',
+    summary: 'Record that the supply is back: closes an open outage, so its length counts in the outage hours. The cause may be corrected now (for example from not-known to outside-supply). For power, standby says whether the standby supply carried the load (yes, partly, no, none-here); leave it out if not known, and it is shown as not said. endedMinutesAgo records an end noticed a little late; it never goes before the start. An outage that has already ended is refused. An agent\'s call becomes a proposal for a person, and only from an agent allowed on every ward of the site (the place is in no ward).',
     kind: 'write', roles: OUTAGE_ROLES, approval: true,
     input: { type: 'object', additionalProperties: false, required: ['outageId'], properties: {
       outageId: OUTAGE_ID,
       cause: { type: 'string', enum: Object.keys(CAUSES), description: 'The cause, if it is known now. Leave out to keep the one recorded at the start.' },
-      endedMinutesAgo: AGO('supply came back') } },
+      endedMinutesAgo: AGO('supply came back'),
+      standby: { type: 'string', enum: Object.keys(STANDBY), description: `Power outages only: did the standby supply carry the load? ${Object.entries(STANDBY).map(([k, v]) => `${k} (${v})`).join(', ')}. Optional; leave out if not known.` } } },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, outageId: OUTAGE_ID, minutes: { type: 'integer' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
     target: (input) => ({ id: input.outageId, word: 'outage' }),
     wardOf: outsideWards,
-    async precheck(core, input) { await findOutage(core, input.outageId); },
+    async precheck(core, input) { standbyFits(await findOutage(core, input.outageId), input); },
     async run(core, input, { actor, proposedAt }) {
       let minutes = 0;
       const recs = await core.appendChecked(async (events) => {
-        const o = await findOutage(core, input.outageId, events);
+        const o = standbyFits(await findOutage(core, input.outageId, events), input);
         const end = Math.max(Date.parse(o.startedAt), fromMs(core, proposedAt) - (input.endedMinutesAgo || 0) * MIN);
         minutes = Math.round((end - Date.parse(o.startedAt)) / MIN);
-        return [{ type: 'facilities.outage-ended', subject: o.id, actorRole: actor.role, at: new Date(end).toISOString(), data: { ...(input.cause ? { cause: input.cause } : {}), ...(input.endedMinutesAgo ? { backdatedMinutes: input.endedMinutesAgo } : {}) } }];
+        return [{ type: 'facilities.outage-ended', subject: o.id, actorRole: actor.role, at: new Date(end).toISOString(), data: { ...(input.cause ? { cause: input.cause } : {}), ...(input.endedMinutesAgo ? { backdatedMinutes: input.endedMinutesAgo } : {}), ...(input.standby ? { standby: input.standby } : {}) } }];
       });
-      await core.recordAs(actor, 'facilities.outage-ended', input.outageId, input.cause ? { cause: input.cause } : {});
+      await core.recordAs(actor, 'facilities.outage-ended', input.outageId, { ...(input.cause ? { cause: input.cause } : {}), ...(input.standby ? { standby: input.standby } : {}) });
       return { status: 'done', outageId: input.outageId, minutes, events: recs.map((r) => r.seq) };
     },
     example: { input: { outageId: 'out-00001', cause: 'outside-supply' }, needs: 'An open outage: ospeli_facilities_outage_start opens one, and ospeli_facilities_overview (attention.openOutages) lists the open ones with their ids.' },
@@ -623,6 +687,10 @@ export async function prepareExample(core, command, { run }) {
     const made = await run('ospeli_facilities_outage_start', { utility: 'power', placeId: 'bld-main-a', cause: 'not-known' }, 'estates-tech');
     return { outageId: made.outageId };
   }
+  if (command.name === 'ospeli_facilities_check_undo') { // #216: a check saved a moment ago
+    const made = await run('ospeli_facilities_check_record', { checkKind: 'fuel-level', assetId: 'asset-generator-2', levelPct: 40 }, 'estates-tech');
+    return { checkId: made.checkId };
+  }
   return {};
 }
 
@@ -700,7 +768,8 @@ export function seed({ r, startMs, endMs, entities }) {
     const s = localDayStart(endMs - o.daysBack * DAY) + o.hour * HOUR + r.int(0, 40) * MIN;
     const idOut = outId();
     out.push({ t: s, type: 'facilities.outage-started', subject: idOut, actorRole: 'estates-tech', data: { utility: o.utility, placeId: o.placeId, cause: o.cause === 'planned-shutdown' ? o.cause : 'not-known' } });
-    out.push({ t: s + o.minutes * MIN, type: 'facilities.outage-ended', subject: idOut, actorRole: 'estates-tech', data: { cause: o.cause } });
+    // The short power cut: the standby supply carried the load (ospeli/ospeli#152 facilities 1).
+    out.push({ t: s + o.minutes * MIN, type: 'facilities.outage-ended', subject: idOut, actorRole: 'estates-tech', data: { cause: o.cause, ...(o.utility === 'power' ? { standby: 'yes' } : {}) } });
   }
   if (has('bld-main-b')) out.push({ t: endMs - 50 * MIN, type: 'facilities.outage-started', subject: outId(), actorRole: 'estates-tech', data: { utility: 'water', placeId: 'bld-main-b', cause: 'not-known' } });
   out.push(...seedWaste({ r, startMs, endMs, has, localDayStart, off }));

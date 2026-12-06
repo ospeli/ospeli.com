@@ -90,6 +90,10 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // The step after it is a step not on the list ("+ Another step"), so it ends with no name.
     assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0);
     await page.clock.fastForward(4 * 60 * 1000); await page.locator('[data-test="walk-other"]').tap(); await state(page, 'step');
+    // The extra step's sheet comes first; the question waits until it closes (ospeli/ospeli#292: the two together squeezed the sheet).
+    await page.waitForSelector('[data-test="walk-extra"]');
+    assert.equal(await page.locator('[data-test="walk-reason"]').count(), 0, 'never beside the extra step\'s sheet');
+    await page.locator('[data-test="walk-extra-later"]').tap();
     await page.waitForSelector('[data-test="walk-reason"]');
     // On a phone of ordinary height every answer is in sight, none slid off the side (a short phone has one row that slides).
     if (height > 720) assert.ok(await page.evaluate(() => [...document.querySelectorAll('[data-reason]')].every((e) => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= window.innerWidth && b.top >= 0; })), 'all seven reasons are on the screen');

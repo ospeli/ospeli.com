@@ -202,16 +202,17 @@ else:
 # roadmap, and is named in llms.txt and agents.md. Every command namespace in commands.json
 # belongs to a Built area page (scripts/build_areas.py COMMAND_PREFIXES) or to the shared core.
 _reg = (ROOT / "app" / "modules" / "registry.js").read_text(encoding="utf-8")
-_core_ns = ("ospeli_agents_", "ospeli_kpi_", "ospeli_proposals_")
+_core_ns = ("ospeli_agents_", "ospeli_kpi_", "ospeli_proposals_", "ospeli_setup_")
 _mods = [(m.group(1), m.group(2)) for m in re.finditer(r"\{ id: '([a-z-]+)', name: '([^']+)'[^\n]*?(?:week:|commands:)[^\n]*?load:", _reg)]
-_built_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st built">Built</span>.*?</div>', home, re.S)
+# A row in the app is tagged Built or, without a verdict yet, In review (issue #315).
+_built_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st built">(?:Built|In review)</span>.*?</div>', home, re.S)
 _preview_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st live">Preview</span>.*?</div>', home, re.S)
 _road_planned = " ".join(re.findall(r'<li><span class="wk">(?![^<]*\bnow)[^<]*</span>.*?</li>', home, re.S)).lower()
 _agent_files = {n: (ROOT / n).read_text(encoding="utf-8") for n in ("llms.txt", "agents.md") if (ROOT / n).exists()}
 for _id, _nm in _mods:
     _href = f"app/#/{_id}"
     if not any(f'href="{_href}"' in r for r in _built_rows):
-        errors.append(f"overview.html: the app has the module \"{_nm}\" ({_href}) but the front page has no Built row opening it (issue #118)")
+        errors.append(f"overview.html: the app has the module \"{_nm}\" ({_href}) but the front page has no Built or In review row opening it (issue #118, #315)")
     for r in _preview_rows:
         if f'href="{_href}"' in r or f"<h3>{_nm}</h3>" in r:
             errors.append(f"overview.html: \"{_nm}\" is in the app but tagged Preview on the front page (issue #118)")
@@ -287,6 +288,10 @@ for name in AGENT_FILES:
     text = re.sub(r"\s+", " ", f.read_text(encoding="utf-8"))
     if "not a security boundary" not in text:
         errors.append(f"{name}: must say that in the browser demo the agent rules are kept by the app's own code and are not a security boundary (issue #64)")
+    # The screens' door (issue #64, browser half) refuses a page script's change as a person, but a
+    # script can still go round the commands: a file that says the first must say the second.
+    if re.search(r"as a person is refused", text) and "go round the commands" not in text:
+        errors.append(f"{name}: says a page script's change as a person is refused; it must also say a script can still go round the commands (issue #64)")
     for sentence in re.split(r"(?<=[.!?])\s+", text):
         for rx, what in ABSOLUTE:
             if rx.search(sentence) and not ABSOLUTE_OK.search(sentence):
@@ -563,6 +568,11 @@ if (APP / "app.css").exists() and not re.search(r":root\s*\{[^}]*color-scheme:\s
 _known = ROOT.parent / "tests" / "premerge-known.json"
 if not _known.exists():
     errors.append("tests/premerge-known.json: missing (the browser checklist's list of faults already in the app)")
+
+# Issue #315: one status per area on every public page, from build_areas.py BUILT and IN_REVIEW
+# (and MODULE-STATUS.md in the planning repo when it sits beside this one).
+import public_status
+errors.extend(public_status.problems())
 
 for e in errors:
     print("FAIL", e)

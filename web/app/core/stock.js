@@ -17,6 +17,7 @@
 //   stock.received          subject place id     { lines, source, orderRef? } + at the place
 //   stock.requested         subject request id   { placeId, fromPlaceId, lines, raisedBy }
 //   stock.issued            subject request id   { lines }                     - supplier, + asker
+//   stock.issue-undone      subject request id   { issueSeq, reason }      the request's latest issue, back: - asker, + supplier (#248)
 //   stock.request-cancelled subject request id   { reason }
 //   stock.transferred       subject transfer id  { fromPlaceId, toPlaceId, lines, ref? }
 //   stock.counted           subject place id     { lines }                     sets the counted lines only
@@ -38,8 +39,12 @@ export const RECEIVE_SOURCES = ['Purchase', 'Donation', 'Transfer from outside']
 export const WRITE_OFF_REASONS = ['Expired', 'Damaged or broken', 'Heat exposure', 'Freeze exposure', 'Lost', 'Count difference', 'Other'];
 export const HOLD_REASONS = ['Cold chain excursion under review', 'Damaged packaging', 'Recall notice', 'Other'];
 export const STOCK_OUT_CAUSES = ['Not delivered', 'Order not placed', 'Used faster than expected', 'Supplier out of stock', 'Other'];
+// A category may add causes of its own to the general list (#145), for example linen's "Laundry did
+// not deliver". They are picks too, set in the pack, never typed.
+export const MAX_OWN_CAUSES = 8;
 export const REQUEST_CANCEL_REASONS = ['No longer needed', 'Asked for by mistake', 'Supplied another way', 'Other'];
 export const REQUEST_STATES = { open: 'Waiting', part: 'Part issued', issued: 'Issued', cancelled: 'Cancelled' };
+export const ISSUE_UNDO_REASONS = ['Tapped by mistake', 'Issued to the wrong request', 'Wrong number picked'];
 
 export const MAX_QTY = 100000;
 export const MAX_LINES = 100;
@@ -56,6 +61,8 @@ const ITEM_ID = re(ITEM_ID_PATTERN); const BATCH = re(BATCH_PATTERN); const DATE
 // Example settings, not standards: each site sets its own.
 export const NEAR_EXPIRY_DAYS = 30;
 export const USE_PERIOD_DAYS = 28;
+// An issue tapped by mistake may be undone this long after it was saved (#248), by a person.
+export const ISSUE_UNDO_MINUTES = 5;
 
 const whole = (n, min = 0) => Number.isInteger(n) && n >= min && n <= MAX_QTY;
 export const validDate = (s) => typeof s === 'string' && DATE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
@@ -98,7 +105,13 @@ export function stockCatalogue(packs = [], roleIds = []) {
         roles[v] = [...list];
       }
       for (const v of Object.keys(c.roles || {})) if (!STOCK_VERBS.includes(v)) bad(`unknown verb ${v}`);
-      categories[id] = { id, name: c.name, roles, module: p.id };
+      const own = c.stockOutCauses ?? [];
+      if (!Array.isArray(own) || own.length > MAX_OWN_CAUSES) bad(`stockOutCauses is a list of at most ${MAX_OWN_CAUSES} causes`);
+      for (const x of own) {
+        if (typeof x !== 'string' || x.trim() !== x || x.length < 3 || x.length > 60) bad('each of stockOutCauses is 3 to 60 characters');
+        if (STOCK_OUT_CAUSES.includes(x) || own.indexOf(x) !== own.lastIndexOf(x)) bad(`stock-out cause "${x}" is already on the list`);
+      }
+      categories[id] = { id, name: c.name, roles, stockOutCauses: [...own], module: p.id };
     }
   }
   for (const p of packs) {
@@ -109,6 +122,13 @@ export function stockCatalogue(packs = [], roleIds = []) {
     }
   }
   return { categories, items };
+}
+
+// The causes a stock-out of an item in this category may give: the general list with the
+// category's own before "Other".
+export function stockOutCausesFor(category) {
+  const own = category?.stockOutCauses ?? [];
+  return [...STOCK_OUT_CAUSES.filter((x) => x !== 'Other'), ...own, 'Other'];
 }
 
 const key = (itemId, placeId) => `${itemId}|${placeId}`;
@@ -231,20 +251,42 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
         const ls = (Array.isArray(d.lines) ? d.lines.slice(0, MAX_LINES) : []).filter((l) => all.has(l?.itemId) && whole(l.qty, 1));
         if (!ls.length) { problems += 1; break; }
         requests.set(e.subject, { id: e.subject, placeId: d.placeId, fromPlaceId: d.fromPlaceId, at: e.at, byRole: e.actorRole, raisedBy: d.raisedBy === 'count' ? 'count' : 'request',
-          lines: ls.map((l) => ({ itemId: l.itemId, qty: l.qty, issued: 0 })), state: 'open', issuedAt: null, cancelledAt: null, cancelReason: null, lastSeq: e.seq ?? 0 });
+          lines: ls.map((l) => ({ itemId: l.itemId, qty: l.qty, issued: 0 })), state: 'open', issuedAt: null, cancelledAt: null, cancelReason: null, lastSeq: e.seq ?? 0, issues: [] });
         break;
       }
       case 'stock.issued': {
         const q = requests.get(e.subject);
         if (!q || q.state === 'issued' || q.state === 'cancelled') { problems += 1; break; }
+        const moved = [];
         for (const l of lines(d)) {
           const want = q.lines.find((x) => x.itemId === l.itemId);
           if (!want || want.issued + l.qty > want.qty) { problems += 1; continue; }
           const exp = holdings.get(key(l.itemId, q.fromPlaceId))?.batches.get(bkey(l))?.expiresOn;
-          want.issued += move(q.fromPlaceId, q.placeId, l, e, exp); // what moved, not what the line says
+          const n = move(q.fromPlaceId, q.placeId, l, e, exp); // what moved, not what the line says
+          want.issued += n;
+          if (n > 0) moved.push({ ...l, qty: n });
         }
-        q.state = q.lines.every((x) => x.issued >= x.qty) ? 'issued' : q.lines.some((x) => x.issued > 0) ? 'part' : 'open';
+        q.issues.push({ seq: e.seq ?? null, at: e.at, byRole: e.actorRole, lines: moved, undone: false });
+        q.state = requestState(q);
         if (q.state === 'issued') q.issuedAt = e.at;
+        if (e.seq > q.lastSeq) q.lastSeq = e.seq;
+        break;
+      }
+      // An issue tapped by mistake, taken back (#248): what that issue moved goes back from the place
+      // that asked to the place that supplies, and the request owes it again. Only the request's
+      // latest issue that is not undone; the issue itself stays in the log as it was.
+      case 'stock.issue-undone': {
+        const q = requests.get(e.subject);
+        const last = q?.issues.filter((x) => !x.undone).at(-1);
+        if (!q || q.state === 'cancelled' || !last || (d.issueSeq != null && last.seq != null && d.issueSeq !== last.seq)) { problems += 1; break; }
+        for (const l of last.lines) {
+          const want = q.lines.find((x) => x.itemId === l.itemId);
+          const exp = holdings.get(key(l.itemId, q.placeId))?.batches.get(bkey(l))?.expiresOn;
+          want.issued -= move(q.placeId, q.fromPlaceId, l, e, exp);
+        }
+        last.undone = true;
+        q.state = requestState(q);
+        if (q.state !== 'issued') q.issuedAt = null;
         if (e.seq > q.lastSeq) q.lastSeq = e.seq;
         break;
       }
@@ -256,7 +298,7 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
       }
       case 'stock.stock-out-started': {
         if (stockOuts.has(e.subject) || !all.has(d.itemId) || typeof d.placeId !== 'string') { problems += 1; break; }
-        stockOuts.set(e.subject, { id: e.subject, itemId: d.itemId, placeId: d.placeId, cause: STOCK_OUT_CAUSES.includes(d.cause) ? d.cause : 'Other', startedAt: e.at, byRole: e.actorRole, endedAt: null, careAffected: null });
+        stockOuts.set(e.subject, { id: e.subject, itemId: d.itemId, placeId: d.placeId, cause: stockOutCausesFor(all.get(d.itemId) && categories[all.get(d.itemId).category]).includes(d.cause) ? d.cause : 'Other', startedAt: e.at, byRole: e.actorRole, endedAt: null, careAffected: null });
         break;
       }
       case 'stock.stock-out-ended': {
@@ -270,6 +312,8 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
   }
   return { items: all, categories, holdings, requests, stockOuts, transfers, problems, lastSeq, offsetMinutes };
 }
+
+const requestState = (q) => (q.lines.every((x) => x.issued >= x.qty) ? 'issued' : q.lines.some((x) => x.issued > 0) ? 'part' : 'open');
 
 // From when a holding has nothing usable, given its balances as they stand: its last change if it
 // is empty now, the end of its last batch's expiry day if every batch has a date, never otherwise.
@@ -402,3 +446,11 @@ export const nextRequestId = (events) => nextId(events, 'stock.requested', 'req'
 export const nextTransferId = (events) => nextId(events, 'stock.transferred', 'trf', /^trf-(\d{5,})$/);
 export const nextStockOutId = (events) => nextId(events, 'stock.stock-out-started', 'so', /^so-(\d{5,})$/);
 export const nextItemId = (events) => nextId(events, 'stock.item-added', 'item', SITE_ITEM_ID);
+// The highest number used so far by ids like req-00012 on events of this type: a module's seed
+// starts after it, so two modules' seeded requests or stock-outs never share an id (#145).
+export function lastSeededId(events, type, prefix) {
+  const pattern = new RegExp(`^${prefix}-(\\d{5,})$`);
+  let max = 0;
+  for (const e of events || []) { const m = e?.type === type ? pattern.exec(e.subject) : null; if (m) max = Math.max(max, Number(m[1])); }
+  return max;
+}

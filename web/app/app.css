@@ -23,6 +23,7 @@
   --line-strong: #CFC5B2;
   --wash: #E6F3EF;
   --mango-tint: #FDF0D9; /* mango at about 15% on white, for notices (issue #62) */
+  --coral-tint: #FBE3DE; /* coral at about 18% on white, for an over-the-limit pill with --danger text (5.3:1; #265) */
   --danger: #B3261E;
   --radius: 12px;
   --font: 'Nunito', 'Segoe UI', system-ui, sans-serif;
@@ -96,6 +97,12 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
   border-radius: 20px 20px 0 0; margin: auto auto 0; }
 .sheet::backdrop { background: rgba(11, 47, 78, .5); }
 .sheet h2 { font-size: 1.3rem; }
+/* The sheet's way out in words (#294), the same as a tap outside it. */
+.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sheet-close { flex: none; min-height: 44px; min-width: 44px; padding: 8px 14px; border: 1.5px solid var(--line-strong); border-radius: 999px; background: var(--surface);
+  color: var(--ink); font: inherit; font-weight: 800; font-size: .9375rem; cursor: pointer; }
+.sheet-close:hover { background: var(--wash); }
+.sheet-close:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
 .dept-list { display: grid; gap: 8px; margin: 12px 0; }
 .dept-opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center; text-align: left; min-height: 56px; padding: 8px 14px; border: 1.5px solid var(--line-strong);
   border-radius: 14px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
@@ -267,7 +274,7 @@ main:focus { outline: none; }
   .dock .dock-walk { width: 76px; height: 76px; margin: 6px auto; }
   .walk-ribbon { left: calc(112px + 16px); right: 24px; bottom: 16px; max-width: 1080px; }
   .wr-act { max-width: 20rem; }
-  .hospital { flex: 0 1 auto; order: 2; }
+  .hospital { flex: 1 1 auto; order: 2; } /* the row reaches the time, so a message fits beside the badge (#37) */
   .top-time { order: 3; margin-left: auto; }
   .top-search { order: 4; margin-left: 0; }
   .sheet { margin: auto; border-radius: 20px; }
@@ -331,8 +338,9 @@ td code { font-size: .8rem; word-break: break-all; }
 .hospital { position: relative; }
 .toast { position: absolute; right: 0; top: 0; max-width: 100%; box-sizing: border-box;
   background: var(--navy); color: #fff; padding: 6px 14px; border-radius: 10px; font-weight: 700; font-size: .9375rem; line-height: 1.3;
-  opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 60; }
-.toast.show { opacity: 1; }
+  opacity: 0; pointer-events: none; z-index: 60; }
+/* Fades in only: a toast that goes is gone at once, never seen half-clear (main red 5 Dec, premerge contrast). */
+.toast.show { opacity: 1; transition: opacity .2s; }
 @media (min-width: 561px) { .toast { top: -6px; } }
 .notice { border-left: 5px solid var(--mango); }
 /* Phones: the audit table keeps its Action column readable; the check code shows on wider screens (issue #62). */
@@ -425,6 +433,8 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .proposal-item { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
 .proposal-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .proposal-actions select { min-height: 44px; font: inherit; font-size: .9rem; max-width: 100%; }
+.proposal-why { margin: 4px 0 0; font-size: .9375rem; overflow-wrap: anywhere; }
+.proposal-from { margin: 2px 0 0; }
 .audit-check { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .audit-note { margin: 0; font-size: .95rem; color: var(--ink-soft); }
 .audit-what { margin-bottom: 12px; }
@@ -602,6 +612,7 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .step-form .field { display: grid; gap: 4px; min-width: 0; }
 .step-form .field label { font-weight: 700; }
 .step-form .field-note { margin: 0; font-size: .9375rem; color: var(--ink-soft); }
+.walk-more-box .field-note { margin: .25rem 0 0; font-size: .9375rem; color: var(--ink-soft); }
 .name-question { border: 1.5px solid var(--line-strong); border-left: 5px solid #EE9B00; border-radius: 10px; padding: 10px 12px; background: var(--surface); display: grid; gap: 6px; }
 .name-question p { margin: 0; }
 .name-question .btn { min-height: 44px; }
@@ -716,6 +727,14 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .wo-late { display: grid; grid-template-columns: minmax(0, 16em) 88px; justify-content: space-between; align-items: center; gap: 10px; color: var(--ink); }
 @media (min-width: 700px) { .wo-late { justify-content: start; } }
 .wo-queue > [data-test="queue-rules"] { margin: 14px 0 0; }
+/* #256: the technician's phone. The counts line sits under the sort and filter buttons and the card
+   is a little tighter, so the buttons end above the dock on the first screen at 390 by 844. */
+.eng-next .wo-controls + .wo-summary { margin: 6px 0 0; }
+.eng-next .wo-queue > h2 + .next-card { margin-top: 6px; }
+@media (max-width: 480px) {
+  .eng-next .wo-queue { margin-top: 12px; }
+  .eng-next .next-card { gap: 6px; margin-bottom: 12px; }
+}
 .late-n { font-weight: 700; }
 .late-bar { display: block; height: 8px; border-radius: 4px; background: #EFE9DC; box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; }
 .late-bar i { display: block; height: 100%; background: var(--mango); border-radius: 4px 0 0 4px; }
@@ -918,6 +937,19 @@ html[data-site="connect"] .layout { display: block; }
 .walk-sheet-hint { font-size: .9375rem; }
 .walk-chips.is-row { min-height: 46px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; align-items: center; margin-inline: -10px; padding-inline: 10px; overscroll-behavior-x: contain; }
 .walk-chips.is-row::-webkit-scrollbar { display: none; }
+/* The extra step's roles wrap, so every role is on the screen of a small phone (ospeli/ospeli#292, #246 item 4). */
+.walk-extra .walk-chips.is-row { flex-wrap: wrap; overflow-x: visible; margin-inline: 0; padding-inline: 0; }
+/* With the extra step's sheet open the state and the clock are one line, as beside the naming sheet, so the whole sheet fits a 360 by 640 phone (#292). */
+.walk-bar:has(> .walk-extra) .walk-now { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 10px; padding: 0; }
+.walk-bar:has(> .walk-extra) .walk-timer { font-size: 1.75rem; line-height: 1.1; }
+.walk-bar:has(> .walk-extra) .walk-state { font-size: 1.25rem; }
+.walk-bar:has(> .walk-extra) .walk-meta { display: none; }
+/* The extra step's sheet is short enough to need no sliding: closer rows, no pinned foot, and the bar may reach the app's header line. */
+.walk-bar:has(> .walk-extra) { max-height: calc(100dvh - 96px); }
+.walk-bar > .walk-extra { gap: 4px; padding-block: 6px; }
+.walk-bar > .walk-extra .walk-sheet-foot { position: static; padding-block: 0; }
+.walk-extra .field { gap: 2px; }
+.walk-extra input:not([type="checkbox"]) { min-height: 44px; padding-block: 6px; }
 .walk-chips.is-row .walk-chip { flex: none; min-height: 44px; white-space: nowrap; }
 .walk-row-word { flex: none; min-width: 36px; font-size: .9375rem; font-weight: 800; color: var(--ink); }
 .walk-sheet-foot { display: flex; gap: 6px; }
@@ -1105,9 +1137,13 @@ div.walk-rowbtn.is-own { cursor: default; }
 .result-bars .bar-row .rnums { height: 30px; margin-top: calc(-30px - 4px); pointer-events: none; }
 .rnum { position: absolute; top: 4px; font-size: .9375rem; line-height: 22px; min-width: 14px; text-align: center; font-weight: 800; color: var(--navy); white-space: nowrap; padding: 0 3px; margin-left: 3px; background: #fff; border-radius: 4px; }
 .rnum.is-longest { box-shadow: 0 0 0 2px var(--coral); }
-.rscale { height: 1.5rem; margin: 0 0 4px; border-top: 1.5px solid #5B6B7A; }
-.rtick { position: absolute; top: 0; font-size: .9375rem; line-height: 1.4rem; font-weight: 700; color: var(--ink-soft); white-space: nowrap; padding-left: 3px; border-left: 1.5px solid #5B6B7A; }
-.rtick.end { transform: translateX(-100%); border-left: 0; border-right: 1.5px solid #5B6B7A; padding: 0 3px 0 0; }
+/* Each mark is a short line at its own place; its label is centred under it (the first starts at 0), so
+   a label never reads as another mark's (design audit 4 Dec). A label left out keeps its line. */
+.rscale { height: calc(1.4rem + 6px); margin: 0 0 4px; border-top: 1.5px solid #5B6B7A; }
+.rtick { position: absolute; top: 0; width: 0; height: 100%; font-size: .9375rem; }
+.rtick::before { content: ''; position: absolute; top: 0; left: -.75px; height: 6px; border-left: 1.5px solid #5B6B7A; }
+.rtick-t { position: absolute; top: 6px; left: 0; transform: translateX(-50%); line-height: 1.4rem; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+.rtick:first-child .rtick-t { transform: none; }
 .rnum-key { display: inline-block; font-weight: 800; color: var(--navy); padding: 0 4px; background: #fff; border: 1px solid #5B6B7A; border-radius: 4px; line-height: 1.2; }
 .result-bars .legend { gap: 4px 10px; }
 .result-bars .legend .rsw { width: 16px; }
@@ -1146,7 +1182,8 @@ div.walk-rowbtn.is-own { cursor: default; }
 }
 @media screen and (max-width: 640px) {
   .rtable, .rtable tbody, .rtable thead, .rtable caption { display: block; }
-  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 4px 0; }
+  /* 3 px, not 4: a hands-on time keeps its seconds under 5 minutes (ospeli/ospeli#168), so more cells take two lines; the Result stays within 2.5 phone screens. */
+  .rtable tr { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 8px; border-top: 1px solid var(--line); padding: 3px 0; }
   .rtable.cols-2 tr { --cols: 2; }
   .rtable.cols-3 tr { --cols: 3; }
   .rtable th, .rtable td { border-top: 0; padding: 1px 0; line-height: 1.35; }
@@ -1250,8 +1287,10 @@ div.walk-rowbtn.is-own { cursor: default; }
   .result-bars .bar-row .rnums { height: 13px; margin-top: calc(-13px - 1px); }
   .rnum { top: 1px; font-size: 7.5pt; line-height: 11px; padding: 0 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .rnum.is-longest { box-shadow: 0 0 0 1.5px #000; }
-  .rscale { height: 11pt; margin: 0 0 2px; }
-  .rtick { font-size: 8pt; line-height: 11pt; }
+  .rscale { height: calc(11pt + 4px); margin: 0 0 2px; }
+  .rtick { font-size: 8pt; }
+  .rtick::before { height: 4px; }
+  .rtick-t { top: 4px; line-height: 11pt; }
   .rbar i.is-longest, .rsw.is-longest { outline: 2.5px solid #000; outline-offset: -2.5px; }
   .bar-label, .bar-longest, .bar-after, .result-bars .legend .key { font-size: 9pt; }
   .rtable caption { font-size: 8pt; padding-bottom: 2px; }
@@ -1306,4 +1345,53 @@ div.walk-rowbtn.is-own { cursor: default; }
 @media (max-height: 420px) {
   .walk-bar > .walk-extra .walk-sheet-foot { position: static; }
   .walk-bar:has(#wk-xname:focus) .walk-side { display: none; }
+  /* #246 point 3: while typing, the bar takes the whole window; the field, every role, Save and
+     "Step done" stay in sight. The heading, the clock line and the tick give their room until the field is left. */
+  .walk-bar:has(#wk-xname:focus) { max-height: 100dvh; gap: 4px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); }
+  .walk-bar:has(#wk-xname:focus) .walk-now, .walk-bar:has(#wk-xname:focus) .walk-extra .walk-sheet-head, .walk-bar:has(#wk-xname:focus) .walk-extra .check { display: none; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra { gap: 4px; padding: 4px 8px; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra .walk-sheet-foot { padding-block: 0; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra .walk-chips.is-row { gap: 4px; }
+  .walk-bar:has(#wk-xname:focus) .walk-extra .walk-chip { padding-inline: 8px; }
+  .walk-bar:has(#wk-xname:focus) .btn.walk-main, .walk.has-list .walk-bar:has(#wk-xname:focus) .btn.walk-main { min-height: 52px; font-size: 1.25rem; }
 }
+
+/* The shared visit words (core/visit-words.js): a short list of two terms. On a walk's Result they
+   sit in "How to read this"; the one printed page keeps the walk's own caveats and leaves them out. */
+.visit-words dl { margin: .25rem 0 0; }
+.visit-words dt { font-weight: 700; }
+.visit-words dd { margin: 0 0 .5rem; }
+@media print { .read-this .visit-words { display: none; } }
+/* #246 point 4 (Adoption lead): every role in the extra step's sheet is on the screen, wrapped, never in a row to slide. */
+.walk-bar > .walk-extra .walk-chips.is-row { flex-wrap: wrap; overflow-x: visible; margin-inline: 0; padding-inline: 0; gap: 6px; min-height: max-content; }
+.walk-bar > .walk-extra .walk-chips.is-row .walk-chip { padding-inline: 10px; }
+/* The room for the wrapped roles: the bar may cover the page's top bar while the extra step's sheet is open. */
+.walk-bar:has(> .walk-extra) { max-height: calc(100dvh - 8px); }
+/* With the extra step's sheet open, the state and the clock are one line above the buttons, as with the naming sheet. */
+.walk:has(.walk-bar > .walk-extra) .walk-now { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 10px; padding: 0; }
+.walk:has(.walk-bar > .walk-extra) .walk-timer { font-size: 1.75rem; line-height: 1.1; }
+.walk:has(.walk-bar > .walk-extra) .walk-state { font-size: 1.25rem; }
+.walk:has(.walk-bar > .walk-extra) .walk-meta { display: none; }
+
+/* Welcome setup (modules/welcome.js): one question a screen, big options, nothing typed. */
+.welcome { max-width: 560px; padding-bottom: 104px; }
+.welcome h1 { margin: 0 0 12px; }
+.welcome-count { margin: 0 0 4px; font-weight: 800; font-size: .9375rem; color: var(--ink-soft); }
+.welcome-list { display: grid; gap: 10px; margin: 0 0 12px; }
+.welcome-opt { display: grid; gap: 2px; min-height: 60px; align-content: center; padding: 10px 16px; border: 2px solid var(--navy); border-radius: 14px; background: var(--surface); color: var(--navy); text-decoration: none; }
+@media (hover: hover) { .welcome-opt:hover { background: var(--wash); } }
+.welcome-opt:focus-visible, .dept-setup:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
+.welcome-opt-name { font-weight: 800; font-size: 1.125rem; }
+.welcome-opt-hint { color: var(--ink-soft); font-size: .9375rem; }
+.welcome-where { font-weight: 800; margin: 0 0 8px; }
+.welcome-note { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--wash); border: 1.5px solid var(--line-strong); }
+.welcome-actions { display: grid; gap: 10px; margin: 14px 0 10px; }
+.welcome-go { min-height: 56px; font-size: 1.0625rem; }
+.welcome-link { display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 10px; font: inherit; font-size: .9375rem; border: 1.5px solid var(--line-strong); border-radius: 8px; }
+.welcome-foot { margin: 16px 0 0; }
+.welcome-back { min-width: 96px; }
+.dept-setup { display: flex; align-items: center; min-height: 48px; margin: 0 0 10px; padding: 6px 14px; font-weight: 800; color: var(--navy); background: var(--seafoam); border: 2px solid var(--navy); border-radius: 14px; text-decoration: none; }
+.welcome-warn { background: var(--mango-tint); border-color: var(--line-strong); border-left: 6px solid var(--mango); }
+.welcome-warn p { margin: 0 0 8px; }
+.dept-setup[hidden] { display: none; }

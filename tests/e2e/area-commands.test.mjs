@@ -10,7 +10,7 @@ const real = new Set(spec.map((c) => c.name));
 const built = {
   'beds-and-patient-flow': ['ospeli_beds_'],
   'medical-equipment': ['ospeli_workorders_', 'ospeli_assets_'],
-  'process-mapping': ['ospeli_maps_', 'ospeli_walks_'],
+  'process-mapping': ['ospeli_maps_', 'ospeli_walks_', 'ospeli_actions_'], // actions from a walk (#326), as scripts/build_areas.py lists them
   // Built in first versions since 17 and 18 Nov (issue #118).
   'support-services': ['ospeli_support_', 'ospeli_tasks_'],
   'supply-chain-stores': ['ospeli_stores_', 'ospeli_stock_'],
@@ -52,7 +52,8 @@ for (const width of [360, 390, 1280]) {
   });
 
   test(`preview area pages name no command at ${width}px (issue #45)`, async () => {
-    for (const slug of ['emergency-department-flow', 'critical-care-capacity', 'theatres-and-procedures']) {
+    // Critical care was the second example here until it was built (A8, merged 4 Dec 2026); a page that is still a preview takes its place.
+    for (const slug of ['emergency-department-flow', 'staffing-and-rostering', 'theatres-and-procedures']) {
       const r = await open(slug, width);
       assert.deepEqual(r.names, [], `${slug} names no command`);
       assert.match(r.text, /defined and tested when this area is built/);

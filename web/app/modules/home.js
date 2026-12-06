@@ -3,14 +3,13 @@
 // Every number here is read from what the modules already store on this device, through their
 // read commands; a stage with no honest count shows "–" and says "not counted yet".
 import { h, setKids } from './ui.js';
-import { shortcutsFor, moduleById, ROLE_MODULES } from './registry.js';
+import { shortcutsFor, moduleById, ROLE_MODULES, NOT_AT_EXAMPLE } from './registry.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
-import { loadSyntheticHospital, currentHour } from '../core/generator.js';
-import { kpiContext, kpiTiles } from './kpi-tiles.js';
+import { currentHour } from '../core/example-site.js';
+import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
 import { fmtWholeMin } from '../core/walk.js';
-import { waitingDecisions, proposalWords } from './proposals.js';
 import { longestWalks, NO_LONG_WAIT } from './result-words.js';
 
 // The card's line is in the department's own words where it has them (#166).
@@ -143,16 +142,17 @@ export async function flowCounts(run, dept) {
     const q = await read('ospeli_pharmacy_queue_list', { format: 'short', limit: 500 });
     if (q) {
       // Issue #240: the count is the read's own (counts, before its limit of 500 rows), not the rows
-      // it sent. A held request counts at the stage it is held at; the read counts the held ones
-      // apart, so their stages come from the rows when every held one is among them. When the rows
-      // are cut before the held ones, each tile shows its stage's count and the first tile says how
-      // many more are on hold, as the overview's counts do below, so the strip still adds up.
+      // it sent. A held request counts at the stage it is held at, from the read's heldByStage (also
+      // before the limit). A reader without heldByStage takes the held ones' stages from the rows when
+      // every held one is among them; when they are cut, each tile shows its stage's count and the
+      // first tile says how many more are on hold, as the overview's counts do below.
       const heldRows = q.requests.filter((r) => r.held);
       const heldAll = q.counts ? q.counts['on-hold'] || 0 : heldRows.length;
-      const heldKnown = heldRows.length === heldAll;
+      const byStage = q.counts && q.heldByStage ? q.heldByStage : null;
+      const heldKnown = !!byStage || heldRows.length === heldAll;
       TILES.forEach(([stage, tile, words, show], i) => {
         const here = q.requests.filter((r) => r.stage === stage);
-        const held = heldKnown ? here.filter((r) => r.held).length : 0;
+        const held = byStage ? byStage[stage] || 0 : heldKnown ? here.filter((r) => r.held).length : 0;
         put(tile, q.counts ? (q.counts[stage] || 0) + held : here.length, words, show);
         if (held) c[tile].also = `${held} on hold`;
         timed([tile, TILES[i + 1]?.[1] || tile], here, (r) => r.sinceStepMinutes, 'since the last step', 'request', 'with no step time', undefined, tile);
@@ -373,7 +373,8 @@ const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', mi
 const asOfWords = (iso) => (iso ? `As of ${hhmm(iso)}` : 'Time not known');
 const unitWord = (s, n) => (s.unit ? (n === 1 ? s.unit : `${s.unit}s`) : '');
 
-function flowStrip(dept, flow) {
+// notHere: the pages the loaded example does not use (registry.js NOT_AT_EXAMPLE); a stage's page list leaves them out.
+function flowStrip(dept, flow, notHere = {}) {
   const pick = h('div', { class: 'flow-pick', 'data-test': 'flow-pick', hidden: true });
   const shown = dept.stages.filter((s) => !s.planned);
   const line = flowHeadline(dept, flow);
@@ -382,13 +383,15 @@ function flowStrip(dept, flow) {
   // wait in the headline, and the bar leads into the tile, as it does between two tiles on Wards.
   const led = one && !!flow.wait && flow.wait.between[1] === shown[0].id;
   const tiles = [];
-  shown.forEach((s, i) => {
+  shown.forEach((s0, i) => {
+    const kept = s0.pages.filter((p) => !notHere[p]);
+    const s = kept.length < s0.pages.length ? { ...s0, pages: kept } : s0;
     const c = flow.counts[s.id];
     if (i > 0 || led) {
       const w = flow.wait && flow.wait.between[1] === s.id ? flow.wait : null;
       tiles.push(h('span', { class: `flow-conn${w ? ' is-wait' : ''}`, 'aria-hidden': 'true', 'data-test': w ? 'flow-wait-bar' : null }, w ? '›' : ''));
     }
-    const opens = s.pages.length === 1 ? `Opens ${pageName(s.pages[0])}` : `Pages: ${s.pages.map(pageName).join(', ')}`;
+    const opens = !s.pages.length ? 'This example does not use a page for it' : s.pages.length === 1 ? `Opens ${pageName(s.pages[0])}` : `Pages: ${s.pages.map(pageName).join(', ')}`;
     // The tile's name is its own text (no aria-label, so what is read is what is seen): the stage,
     // the number with its unit, then in hidden words what the number counts and where the tile goes.
     // Night 5 item 1: what the number counts is on the tile in words ("requests ready to collect").
@@ -404,7 +407,7 @@ function flowStrip(dept, flow) {
       h('span', { class: 'sr-only' }, `${c && c.words && c.words !== (s.tile ? s.tile.toLowerCase() : c.show) ? ` (${c.words})` : ''}. ${opens}.`),
     ];
     const cls = `flow-tile${c ? '' : ' is-none'}${s.apart ? ' is-apart' : ''}`;
-    tiles.push(s.pages.length === 1
+    tiles.push(!s.pages.length ? h('div', { class: cls, 'data-stage': s.id }, body) : s.pages.length === 1
       ? h('a', { class: cls, href: `#/${s.pages[0]}`, 'data-stage': s.id }, body)
       : h('button', { type: 'button', class: cls, 'data-stage': s.id, 'aria-expanded': 'false', 'aria-controls': 'flow-pick',
         onclick: (e) => {
@@ -432,6 +435,22 @@ function flowStrip(dept, flow) {
   );
 }
 
+// The strip before the event log is in (first open on a cheap phone, swarm 4 Dec): every stage
+// the strip shows, each saying it is still counting. Filled in when the log is in.
+const COUNTING = 'Still counting';
+function countingStrip(dept) {
+  const shown = dept.stages.filter((s) => !s.planned);
+  return h('section', { class: 'flow', 'aria-labelledby': 'flow-h', 'data-test': 'now-flow', 'data-counting': 'flow' },
+    h('h2', { id: 'flow-h', class: 'sr-only' }, `${dept.name} flow now`),
+    h('div', { class: 'flow-strip', 'data-test': 'flow-strip', 'data-n': shown.length }, shown.map((s, i) => [
+      i > 0 ? h('span', { class: 'flow-conn', 'aria-hidden': 'true' }, '') : null,
+      h('span', { class: 'flow-tile is-none', 'data-stage': s.id },
+        h('span', { class: 'flow-name' }, s.tile || s.name), ' ',
+        h('b', { class: 'flow-n', 'aria-hidden': 'true' }, '…'), ' ',
+        h('span', { class: 'flow-what' }, h('span', { class: 'flow-unit', 'data-test': 'flow-unit' }, 'still counting')))])),
+    h('p', { class: 'flow-key', 'data-test': 'flow-key', role: 'status' }, `${COUNTING}: the numbers fill in when the event log is read.`));
+}
+
 // One plain sentence where a tile's name could be misread (decision record, angles 4 and 10).
 function keyNote(dept, flow) {
   const c = flow.counts;
@@ -442,7 +461,7 @@ function keyNote(dept, flow) {
 }
 
 // The agents' card: proposals waiting for this role (issue #52), in the department's flow order.
-function decisionsCard(dept, waiting, asOf) {
+function decisionsCard(dept, waiting, asOf, proposalWords) {
   const stageAt = (id) => { const i = dept ? dept.stages.findIndex((s) => s.pages.includes(id)) : -1; return i < 0 ? Infinity : i; };
   const pages = [...waiting.pages].sort((a, b) => stageAt(a.id) - stageAt(b.id));
   return h('section', { class: 'card decisions', 'data-test': 'decisions-waiting', 'aria-labelledby': 'dec-h' },
@@ -459,16 +478,26 @@ export async function render(el, ctx) {
   const dept = departmentById(ctx.department);
   // The department's pages first, then the role's own; each page once, built pages only.
   const builtPages = (ids) => ids.map(moduleById).filter((m) => m && m.load);
-  const mine = dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role);
+  // An example of another kind (Example Polyclinic): pages it does not use, and device counts of what
+  // it does not have, are left out (Critic review of #271, problem 3).
+  const gen = await Promise.resolve(ctx.core.getMeta?.('generator', null)).catch(() => null);
+  const notHere = (gen?.example && NOT_AT_EXAMPLE[gen.example]) || {};
+  const mine = (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);
   // KPIs this role owns first, then the rest.
   const kpiIds = [...KPIS.filter((k) => k.owner === ctx.role), ...KPIS.filter((k) => k.owner !== ctx.role)].map((k) => k.id);
   const synthetic = (await ctx.core.getMeta('synthetic', null)) === true;
   // "On this device" counts what the department has (#166: Imaging counts its scanners, not wards).
-  const counted = deviceCounts(dept);
-  const [beds, eventCount, auditCount, ...ownCounts] = await Promise.all([
-    ctx.core.listEntities('bed'), ctx.core.eventCount(), ctx.core.db.count('audit'),
+  const counted = deviceCounts(dept).filter((c) => !(notHere.beds && (c.type === 'ward' || c.type === 'bed')));
+  // Before the event log is in, nothing here reads it: what needs it says it is still counting and
+  // is drawn again, from the whole log, as soon as it is in (Core.beginHistory).
+  const counting = !ctx.core.historyComplete;
+  const [beds, sites, eventCount, auditCount, ...ownCounts] = await Promise.all([
+    ctx.core.listEntities('bed'), ctx.core.listEntities('site'), counting ? null : ctx.core.eventCount(), ctx.core.db.count('audit'),
     ...counted.map(async (c) => (await ctx.core.listEntities(c.type)).filter((e) => !c.place || e.parentId === c.place).length),
   ]);
+  const keysBox = h('div', {}, counting ? kpiTilesCounting(kpiIds) : kpiTiles(kpiIds, await kpiContext(ctx.core)));
+  const auditBox = h('b', { 'data-test': 'audit-entries' }, auditCount);
+  const eventsBox = h('b', { 'data-test': 'events-logged', ...(counting ? { 'data-counting': 'events' } : {}) }, counting ? '…' : eventCount);
   const nowIso = () => (typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString());
 
   // On a phone the role's shortcuts come first, so the day's first tap is on the first screen
@@ -481,7 +510,7 @@ export async function render(el, ctx) {
     h('h2', { id: 'kpi-h' }, keys.heading),
     keys.words ? h('p', { class: 'kpi-whose', 'data-test': 'kpi-whose' }, keys.words) : null,
     h('p', { class: 'meta' }, 'Last 7 days, calculated from the event log. Tap a number to see how it is defined.'),
-    kpiTiles(kpiIds, await kpiContext(ctx.core))) : null;
+    keysBox) : null;
   const shortcuts = [
     h('h2', { class: 'section', style: !keysFirst ? 'margin-top:0' : null }, 'Your pages'),
     h('div', { class: 'grid', 'data-test': 'role-shortcuts' }, mine.map((m) => card(m, dept))),
@@ -495,10 +524,13 @@ export async function render(el, ctx) {
   let drawing = 0;
   const drawNeeds = async () => {
     const mineNow = ++drawing;
+    if (!ctx.core.historyComplete) { setKids(needsBox, h('p', { class: 'meta', 'data-test': 'needs-counting', 'data-counting': 'needs', role: 'status' }, `${COUNTING}: what needs you shows when the event log is read.`)); return; }
+    // Loaded here, not with the page: it loads the commands (first open on a cheap phone, swarm 4 Dec).
+    const { waitingDecisions, proposalWords } = await import('./proposals.js');
     const [waiting, list] = await Promise.all([waitingDecisions(ctx), dept ? needsYou(ctx.run, dept) : []]);
     if (mineNow !== drawing) return; // a newer draw has started
     const asOf = nowIso();
-    const decisions = waiting.total ? decisionsCard(dept, waiting, asOf) : null;
+    const decisions = waiting.total ? decisionsCard(dept, waiting, asOf, proposalWords) : null;
     if (!dept) { setKids(needsBox, decisions); return; }
     const order = orderNeeds(dept, list, waiting.total ? waiting : { pages: [] });
     setKids(needsBox, order.length
@@ -510,7 +542,7 @@ export async function render(el, ctx) {
       : h('p', { class: 'meta', 'data-test': 'needs-none' }, 'Nothing needs you right now. Proposals, work orders, equipment and journeys for your department show here.'));
     showAge();
   };
-  const drawStrip = async () => { if (dept) setKids(stripBox, flowStrip(dept, await flowCounts(ctx.run, dept))); };
+  const drawStrip = async () => { if (dept) setKids(stripBox, ctx.core.historyComplete ? flowStrip(dept, await flowCounts(ctx.run, dept), notHere) : countingStrip(dept)); };
 
   // Age, in words (#183 item 2): each "As of" says how old it is once it is past STALE_MINUTES,
   // and the strip says so plainly, with one tap to read the numbers again. A device that works
@@ -538,7 +570,10 @@ export async function render(el, ctx) {
     readAgain.disabled = false;
     stale.replaceChildren(...(words ? [h('span', {}, words), cut ? null : readAgain].filter(Boolean) : []));
   };
-  const [, walkLine] = await Promise.all([drawStrip(), latestWalk(ctx.run, ctx.core), drawNeeds()]);
+  // With no map made from a walk on this device (the stored maps ospeli_maps_list reads), there is no
+  // line to work out: "No walk yet" is drawn without loading the commands (first open, swarm 4 Dec).
+  const anyWalk = ((await ctx.core.getMeta('process-maps', null))?.maps || []).some((m) => m.walk);
+  const [, walkLine] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds()]);
   const off = ctx.core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') drawNeeds(); });
   const tick = setInterval(showAge, 60000);
 
@@ -571,13 +606,14 @@ export async function render(el, ctx) {
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },
         ...counted.map((c, i) => h('div', { class: 'stat' }, h('b', {}, ownCounts[i]), h('span', {}, c.label))),
-        h('div', { class: 'stat' }, h('b', {}, eventCount), h('span', {}, 'Events logged')),
-        h('div', { class: 'stat' }, h('b', {}, auditCount), h('span', {}, 'Audit entries'))),
-      beds.length ? null : h('div', { class: 'card notice section' },
+        h('div', { class: 'stat' }, eventsBox, h('span', {}, counting ? 'Events logged (still counting)' : 'Events logged')),
+        h('div', { class: 'stat' }, auditBox, h('span', {}, 'Audit entries'))),
+      beds.length || sites.length ? null : h('div', { class: 'card notice section' },
         h('p', {}, 'No hospital is loaded on this device.'),
         h('button', { class: 'btn', type: 'button', onclick: async (ev) => {
           ev.target.disabled = true;
           ev.target.textContent = 'Loading…';
+          const { loadSyntheticHospital } = await import('../core/generator.js');
           await loadSyntheticHospital(ctx.core, { end: currentHour() });
           ctx.toast('Example General Hospital loaded');
           location.reload();
@@ -585,5 +621,39 @@ export async function render(el, ctx) {
     synthetic ? h('p', { class: 'meta now-foot', 'data-test': 'now-foot' }, 'Synthetic demo data · no real patients or sites') : null,
   ].filter(Boolean));
   showAge();
-  return () => { clearInterval(tick); if (typeof off === 'function') off(); };
+  // The event log came in after this page was drawn: draw what needed it, from the whole log.
+  let offHistory = null;
+  let fill = () => {};
+  let left = false;
+  if (counting) {
+    const filled = new Promise((resolve) => { fill = resolve; });
+    ctx.setCounted?.(filled);
+    // The trail entries that come with the example hospital's events are written after them:
+    // count the trail again once the whole first-visit setup is done (#303).
+    if (ctx.historyDone) {
+      ctx.setTrailCounted?.(ctx.historyDone.then(async () => {
+        const n = await ctx.core.db.count('audit');
+        if (!left) auditBox.textContent = String(n);
+      }));
+    }
+    let done = false;
+    const fillIn = async () => {
+      if (done) return;
+      done = true;
+      offHistory?.(); offHistory = null;
+      try {
+        const [n, kctx] = await Promise.all([ctx.core.eventCount(), beds.length && keys ? kpiContext(ctx.core) : null]);
+        if (kctx) setKids(keysBox, kpiTiles(kpiIds, kctx));
+        eventsBox.textContent = String(n); delete eventsBox.dataset.counting;
+        eventsBox.nextSibling.textContent = 'Events logged';
+        await Promise.all([drawStrip(), drawNeeds()]);
+        showAge();
+      } finally { fill(); }
+    };
+    offHistory = ctx.core.onChange(({ kind }) => { if (kind === 'history') fillIn(); });
+    // The log may have come in while this page was being drawn.
+    if (ctx.core.historyComplete) fillIn();
+  }
+  // A page left before the log came in is done with: nobody waits for it.
+  return () => { left = true; clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
 }

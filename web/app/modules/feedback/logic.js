@@ -21,7 +21,20 @@ export const EVENT = {
   shared: 'feedback.shared',
   actionAgreed: 'feedback.action-agreed',
   actionClosed: 'feedback.action-closed',
+  // ospeli/ospeli#221 items 4 and 5. Added 4 Dec 2026; additive only: no earlier event changed shape,
+  // and a log without them replays exactly as before.
+  replyDateAgreed: 'feedback.reply-date-agreed', // data { date: 'YYYY-MM-DD' site local, dueAt: the end of that day }
+  updateGiven: 'feedback.update-given',          // data { date: 'YYYY-MM-DD' site local: the day it was given }
+  entryUndone: 'feedback.entry-undone',          // data { entry: 'reply-date' | 'update', date, of: the time the undone entry was made }
+  // ospeli/ospeli#340 (pilot pack P10), additive only: feedback.closed may also carry
+  // { followUpDate: 'YYYY-MM-DD' site local, followUpRole: a role id } on a complaint, and
+  // { onTheSpot: true, whatWasDone: checked short text } on a concern sorted out on the spot.
 };
+// A complaint closes only with a follow-up date and the role that follows it up (#340). One
+// withdrawn by the person has nothing to follow up with them.
+export const needsFollowUp = (r, outcome) => r.kind === 'complaint' && outcome !== 'withdrawn';
+export const FOLLOW_UP_REFUSAL = 'Add a follow-up date and who follows it up before closing.';
+export const WHAT_WAS_DONE_REFUSAL = 'What was done? Add a few words about how it was sorted out on the spot, never who.';
 
 export const RECORD_ID_PATTERN = '^fb-[0-9]{5}$';
 export const ACTION_ID_PATTERN = '^fb-[0-9]{5}-a[0-9]{1,2}$';
@@ -78,6 +91,10 @@ export const roleLabel = (id) => ROLE_LABELS[id] || roleById(id)?.name || id;
 // Whose a record is: the role, and the service it is about.
 export const ownerText = (role, serviceName) => (role ? `${roleLabel(role)} · ${serviceName}` : null);
 export const DUE_IN_DAYS = [7, 14, 30, 60, 90];
+// ospeli/ospeli#221 items 4 and 5. Example settings, set locally, not a standard.
+export const UPDATE_EVERY_DAYS = 14;  // guide: "Is an update due?" this long after the mark or the last update
+export const UNDO_MINUTES = 10;       // a person may take back their own entry this long after making it
+export const NEW_DATE_MAX_DAYS = 180; // a new reply date further ahead than this is refused as a likely typing slip
 
 // The due dates, in one place. Example settings, set locally, not a standard: ISO 10002 names the
 // handling steps, not the number of days.
@@ -100,6 +117,15 @@ export function addWorkingDays(iso, n, offsetMinutes = 0) {
   return new Date(t).toISOString();
 }
 const days = (a, b) => (Date.parse(b) - Date.parse(a)) / DAY;
+// A day in site local time, 'YYYY-MM-DD', and the moments it starts and ends.
+export const localDate = (iso, offsetMinutes = 0) => new Date(Date.parse(iso) + offsetMinutes * MIN).toISOString().slice(0, 10);
+export const dayStart = (date, offsetMinutes = 0) => new Date(Date.parse(`${date}T00:00:00.000Z`) - offsetMinutes * MIN).toISOString();
+export const dayEnd = (date, offsetMinutes = 0) => new Date(Date.parse(`${date}T00:00:00.000Z`) + DAY - 1 - offsetMinutes * MIN).toISOString();
+export const isDate = (s) => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const t = Date.parse(`${s}T00:00:00.000Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+};
 const round1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
 export const nextRecordId = (events) => {
   let max = 0;
@@ -125,6 +151,7 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
         ackDueAt: timed ? addWorkingDays(receivedAt, settings.ackWorkingDays, offsetMinutes) : null,
         replyDueAt: timed ? addWorkingDays(receivedAt, settings.replyWorkingDays, offsetMinutes) : null,
         actions: [], timeline: [{ step: 'received', at: receivedAt, role: e.actorRole, channel: d.channel }],
+        replyDates: [], updates: [], // #221 items 4 and 5: entries, each { date, at, role, undone }
       });
       continue;
     }
@@ -134,7 +161,15 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
     const line = (step, extra = {}) => r.timeline.push({ step, at: e.at, role: e.actorRole, ...extra });
     if (e.type === EVENT.acknowledged) { r.acknowledgedAt = e.at; r.ackChannel = d.channel ?? null; r.stage = 'acknowledged'; line('acknowledged', { channel: d.channel }); }
     else if (e.type === EVENT.replied) { r.repliedAt = e.at; r.replyChannel = d.channel ?? null; r.stage = 'replied'; line('replied', { channel: d.channel }); }
-    else if (e.type === EVENT.closed) { r.closedAt = e.at; r.outcome = d.outcome ?? null; r.stage = 'closed'; line('closed', { outcome: d.outcome }); }
+    else if (e.type === EVENT.closed) {
+      r.closedAt = e.at; r.outcome = d.outcome ?? null; r.stage = 'closed';
+      // #340 service recovery, additive only: a record gains these fields only when its close carries
+      // them, so an older log replays to exactly the record it made before. Read them with `?? null`.
+      if (d.onTheSpot) r.onTheSpot = true;
+      if (d.whatWasDone != null) r.whatWasDone = d.whatWasDone;
+      if (d.followUpDate != null) { r.followUpDate = d.followUpDate; r.followUpRole = d.followUpRole ?? null; }
+      line('closed', { outcome: d.outcome });
+    }
     else if (e.type === EVENT.ownerSet) { r.ownerRole = d.ownerRole; line('owner-set', { ownerRole: d.ownerRole }); }
     else if (e.type === EVENT.clinical && !r.clinical) { r.clinical = true; r.clinicalAt = e.at; r.clinicalPeriods.push({ from: e.at, to: null }); line('clinical-review'); }
     else if (e.type === EVENT.clinicalReturned && r.clinical) { r.clinical = false; r.clinicalAt = null; r.clinicalPeriods.at(-1).to = e.at; line('clinical-review-returned'); }
@@ -145,12 +180,34 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
     } else if (e.type === EVENT.actionClosed) {
       const a = r.actions.find((x) => x.id === d.actionId);
       if (a && !a.closedAt) { a.closedAt = e.at; a.closedByRole = e.actorRole; line('action-closed', { actionId: d.actionId }); }
+    } else if (e.type === EVENT.replyDateAgreed) {
+      r.replyDates.push({ date: d.date, dueAt: d.dueAt, at: e.at, role: e.actorRole, undone: false });
+      line('reply-date-agreed', { date: d.date });
+    } else if (e.type === EVENT.updateGiven) {
+      r.updates.push({ date: d.date, at: e.at, role: e.actorRole, undone: false });
+      line('update-given', { date: d.date });
+    } else if (e.type === EVENT.entryUndone) {
+      // A mistaken entry is taken back by a new event, never by changing history: both stay in the log.
+      const x = (d.entry === 'reply-date' ? r.replyDates : d.entry === 'update' ? r.updates : []).find((y) => !y.undone && y.at === d.of && y.date === d.date);
+      if (x) { x.undone = true; line('entry-undone', { entry: d.entry, date: d.date }); }
     }
   }
   return map;
 }
 
 export const isTimed = (r) => !!KINDS[r.kind]?.timed;
+// The new reply date agreed with the person who complained (the latest one standing), and the last
+// update given to them. The first reply due date never changes (ospeli/ospeli#221 item 4).
+const live = (list) => (list || []).filter((x) => !x.undone);
+export const agreedReplyOf = (r) => live(r.replyDates).at(-1) || null;
+export const lastUpdateOf = (r) => live(r.updates).map((x) => x.date).sort().at(-1) || null;
+export const updatesGivenOf = (r) => live(r.updates).length;
+// The entry a role may take back now: the latest one standing, made by that role, within UNDO_MINUTES.
+export function undoableEntry(r, entry, role, now) {
+  const x = live(entry === 'reply-date' ? r.replyDates : r.updates).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).at(-1);
+  if (!x || Date.parse(now) - Date.parse(x.at) > UNDO_MINUTES * MIN) return { entry: null, own: false };
+  return { entry: x, own: x.role === role };
+}
 export const isOpen = (r) => isTimed(r) && r.stage !== 'closed';
 
 // Was the record with clinical review at this moment?
@@ -262,8 +319,14 @@ export function kpiResponsesOnTime(events, { since, until, now, offsetMinutes } 
   const onTime = (list) => list.filter((r) => r.repliedAt && r.repliedAt <= r.replyDueAt).length;
   const share = (list) => (list.length ? Math.round((100 * onTime(list)) / list.length) : null);
   const rest = due.filter((r) => !atClinical(r));
-  return { value: share(due), numerator: onTime(due), denominator: due.length, leftOut: { withdrawn: withdrawn.length },
+  const out = { value: share(due), numerator: onTime(due), denominator: due.length, leftOut: { withdrawn: withdrawn.length },
     withoutClinical: { marked: due.length - rest.length, value: share(rest), numerator: onTime(rest), denominator: rest.length } };
+  // ospeli/ospeli#221 item 4: beside the headline (which stays against the first date), how many had
+  // a new date agreed with the person who complained, and how many of those were met. Only when one
+  // was agreed, so a log without the new event gives exactly the result it gave before.
+  const agreed = due.filter((r) => agreedReplyOf(r));
+  if (agreed.length) out.newDate = { agreed: agreed.length, met: agreed.filter((r) => r.repliedAt && r.repliedAt <= agreedReplyOf(r).dueAt).length };
+  return out;
 }
 export function kpiActionsClosed(events, { since, until, now, offsetMinutes } = {}) {
   const end = upTo(until, now);
@@ -286,6 +349,12 @@ export function withoutClinicalText(k) {
   if (!w || !w.marked) return null;
   const v = w.value == null ? 'none left' : k.unit === '%' ? `${w.value}% (${w.numerator} of ${w.denominator})` : `${w.value} ${k.unit} (median of ${w.denominator})`;
   return `Without the ${w.marked} marked for clinical review: ${v}`;
+}
+// The line beside "Responses on time" (ospeli/ospeli#221 item 4). null when no new date was agreed.
+export function newDateText(k) {
+  const n = k?.newDate;
+  if (!n || !n.agreed) return null;
+  return `${n.agreed} had a new date agreed; ${n.met} of those ${n.met === 1 ? 'was' : 'were'} met`;
 }
 export const KPI_FUNCTIONS = {
   'feedback-ack-time': kpiAckTime, 'feedback-response-time': kpiResponseTime,
@@ -349,6 +418,11 @@ export const GUIDE_RULES = [
     words: 'A template reply filled from the record\'s picks (type, service, theme, actions agreed), for the owner to edit outside Ospeli. It stores nothing and sends nothing.',
     basis: 'Fixed template, not a model and not a standard. The owner writes the reply.',
   },
+  {
+    id: 'update-due',
+    words: `A complaint or concern marked as passed to clinical review, with no update to the person who complained recorded for ${UPDATE_EVERY_DAYS} days since the mark or the last update: "Is an update due?", shown to the owner role, the Patient relations lead and the Quality lead. It asks about the update only; the clinical review is the site's own.`,
+    basis: `Fixed rule. The ${UPDATE_EVERY_DAYS} days are an example setting, not a standard.`,
+  },
 ];
 export const GUIDE_LEFT_OUT = 'Not in this version: a "theme higher than usual" flag. It needs a named method such as a c-chart and many months of history; this example site holds about one month.';
 
@@ -367,6 +441,28 @@ export function guideReplyDue(records, now, settings = SETTINGS) {
     });
   }
   return out.sort((a, b) => a.daysLeft - b.daysLeft);
+}
+
+// Guide rule update-due (ospeli/ospeli#221 item 5): for a record marked for clinical review, "Is an
+// update due?" when no update to the person who complained is recorded for UPDATE_EVERY_DAYS since the
+// mark or the last update. It never asks whether the review is finished.
+export function guideUpdateDue(records, now, { offsetMinutes = 0, every = UPDATE_EVERY_DAYS } = {}) {
+  const out = [];
+  for (const r of records) {
+    if (!isOpen(r) || !r.clinical || r.outcome === 'withdrawn') continue;
+    const last = lastUpdateOf(r);
+    const from = last && dayStart(last, offsetMinutes) > r.clinicalAt ? dayStart(last, offsetMinutes) : r.clinicalAt;
+    if (days(from, now) < every) continue;
+    const since = Math.max(0, Math.floor(days(r.clinicalAt, now)));
+    out.push({
+      id: `update-due-${r.id}`, rule: 'update-due', recordId: r.id, ownerRole: r.ownerRole, forRoles: [...new Set([r.ownerRole, 'patient-liaison', 'quality-lead'])],
+      daysSinceMark: since, lastUpdateOn: last,
+      title: `${r.id.toUpperCase()}: Is an update due?`,
+      line: `Marked as passed to clinical review ${since} day${since === 1 ? '' : 's'} ago; last update to the person who complained: ${last || 'none recorded'}.`,
+      why: GUIDE_RULES[2].basis,
+    });
+  }
+  return out.sort((a, b) => b.daysSinceMark - a.daysSinceMark || (a.recordId < b.recordId ? -1 : 1));
 }
 
 // Guide rule 3: a fixed template filled from the record's picks. Words in [brackets] are for the

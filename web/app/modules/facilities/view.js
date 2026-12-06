@@ -13,7 +13,8 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { CHECK_KINDS, RESULTS, RUN_MINUTES, LEVELS, GAS_BANDS, UTILITIES, CAUSES, AGO_MINUTES, LEVEL_PICKS, runText, agoText,
-  LOADS, LOAD_WORDS, LOAD_TEST_DAYS, WASTE_STREAMS, WASTE_CONTAINERS, WASTE_OUTCOMES, WASTE_REASONS, containersText, containersPick, totalContainersText, GAS_LOW_BANDS, timeText } from './logic.js';
+  LOADS, LOAD_WORDS, LOAD_TEST_DAYS, WASTE_STREAMS, WASTE_CONTAINERS, WASTE_OUTCOMES, WASTE_REASONS, containersText, containersPick, totalContainersText, GAS_LOW_BANDS, timeText, CHECK_UNDO_MINUTES } from './logic.js';
+import { STANDBY } from './logic.js'; // #152 facilities 1: did the standby supply carry the load
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
@@ -28,7 +29,14 @@ const STATUS_WORDS = { overdue: 'Missed', due: 'Due', done: 'Done' };
 const agoLater = (m) => (m < 60 ? `${m} min` : m === 60 ? '1 hour' : `${m / 60} hours`);
 // Outage time as people say it, "15 min" or "1 h 30 min" (#140: "0.3 h + 0.3 h" under "0.5 h" did not add up).
 const hoursText = (mins) => (mins == null ? 'None' : fmtWait(mins));
+// #152 facilities 1: power hours with no supply apart from hours on standby.
+const standbyText = (s) => [['carriedMinutes', 'on standby'], ['noSupplyMinutes', 'no supply'], ['partlyMinutes', 'standby partly'], ['notSaidMinutes', 'standby not said']]
+  .filter(([k]) => s[k]).map(([k, w]) => `${hoursText(s[k])} ${w}`).join(', ');
 const pctText = (x) => (x == null ? 'Nothing due yet' : `${Math.round(x)}%`);
+// #216 point 2: after a check is saved, Undo stays on the Saved card for as long as the command
+// allows it, locked for the first moment so a second tap "to check it worked" never undoes it.
+const UNDO_LOCK_MS = 2500;
+const UNDO_MS = CHECK_UNDO_MINUTES * 60e3;
 
 // One closed "Coming later (n)" for this page's planned parts (styled by the shell: .later-box).
 // Each text is set as text, never as HTML. Nothing planned: no box.
@@ -65,6 +73,7 @@ export async function render(el, ctx) {
   const mayLevels = can(role, 'ospeli_facilities_levels_set');
   const mayGuide = can(role, 'ospeli_facilities_guide_set');
   const mayWaste = can(role, 'ospeli_facilities_waste_record');
+  const mayUndo = can(role, 'ospeli_facilities_check_undo');
   const logs = mayCheck.length > 0 || mayOutage;
 
   const root = h('div', { class: 'mod-facilities fac', 'data-role': role, 'data-view': manager ? 'manager' : 'front-line' });
@@ -132,18 +141,20 @@ export async function render(el, ctx) {
       h('p', { class: 'meta' }, `Since ${o.startedText} (${fmtWait(o.minutes)}${o.startBackdatedMinutes ? `; start entered ${agoLater(o.startBackdatedMinutes)} later` : ''}). Cause: ${o.causeName}.`),
       gas ? h('p', { class: 'fac-gas' }, GAS_FIRST) : null,
       mayOutage ? (mine ? endPanel(o) : h('button', { class: 'btn btn-big fac-main', type: 'button', 'data-test': 'outage-end', 'data-outage': o.id,
-        onclick: () => { ui.ending = o.id; ui.endPicks = { cause: null, ago: 0 }; draw(); root.querySelector('[data-test="end-cause"] button')?.focus(); } }, 'Outage ended')) : null);
+        onclick: () => { ui.ending = o.id; ui.endPicks = { cause: null, ago: 0, standby: null }; draw(); root.querySelector('[data-test="end-cause"] button')?.focus(); } }, 'Outage ended')) : null);
   }
   function endPanel(o) {
     const p = ui.endPicks;
     return h('div', { class: 'fac-end', 'data-test': 'end-panel' },
       h('p', { class: 'fac-q', id: `end-c-${o.id}` }, 'What caused it? (you can keep the one recorded)'),
       choices('end-cause', Object.entries(CAUSES), p.cause ?? o.cause, (v) => { p.cause = v; draw(); }, `end-c-${o.id}`),
+      o.utility === 'power' ? [h('p', { class: 'fac-q', id: `end-s-${o.id}` }, 'Did the standby supply carry the load? (leave it if you do not know)'),
+        choices('end-standby', Object.entries(STANDBY), p.standby, (v) => { p.standby = p.standby === v ? null : v; draw(); }, `end-s-${o.id}`)] : null,
       h('details', { class: 'fac-ago' }, h('summary', {}, p.ago ? `Came back ${agoText(p.ago).toLowerCase()}` : 'Came back earlier?'),
         choices('end-ago', AGO_MINUTES.map((m) => [String(m), agoText(m)]), String(p.ago), (v) => { p.ago = Number(v); draw(); })),
       h('div', { class: 'actions' },
         h('button', { class: 'btn btn-big fac-save', type: 'button', 'data-cmd': 'ospeli_facilities_outage_end', 'data-test': 'end-save',
-          onclick: () => act('ospeli_facilities_outage_end', { outageId: o.id, ...(p.cause && p.cause !== o.cause ? { cause: p.cause } : {}), ...(p.ago ? { endedMinutesAgo: p.ago } : {}) },
+          onclick: () => act('ospeli_facilities_outage_end', { outageId: o.id, ...(p.cause && p.cause !== o.cause ? { cause: p.cause } : {}), ...(p.ago ? { endedMinutesAgo: p.ago } : {}), ...(p.standby && o.utility === 'power' ? { standby: p.standby } : {}) },
             `Saved: ${o.utilityName.toLowerCase()} supply back`, () => { ui.ending = null; ui.saved = { text: `Saved: ${o.utilityName} outage ended, ${o.placeName}.`, at: 'outages' }; data.ov.attention.openOutages = data.ov.attention.openOutages.filter((x) => x.id !== o.id); }) }, 'Save: supply is back'),
         h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'end-cancel', onclick: () => { ui.ending = null; draw(); } }, 'Not yet')));
   }
@@ -167,7 +178,7 @@ export async function render(el, ctx) {
         ui.saved = null; ui.fault = null; ui.msg = null;
         if (id === 'outage-end') {
           const open = data.ov.attention.openOutages;
-          if (open.length === 1) { ui.ending = open[0].id; ui.endPicks = { cause: null, ago: 0 }; }
+          if (open.length === 1) { ui.ending = open[0].id; ui.endPicks = { cause: null, ago: 0, standby: null }; }
           ui.form = open.length ? null : 'none-open';
           draw();
           const first = root.querySelector('[data-test="open-outage"]');
@@ -288,16 +299,32 @@ export async function render(el, ctx) {
     const target = data.names.get(p.target);
     await act('ospeli_facilities_check_record', input, `Saved: ${k.name.toLowerCase()}`, Object.assign((out) => {
       ui.form = null; ui.picks = {};
+      const t0 = Date.now();
       ui.saved = { text: `Saved: ${k.name}, ${target}: ${out.words}.`, failed: input.result === 'fail', id: out.checkId,
-        gasLow: input.checkKind === 'gas-check' && GAS_LOW_BANDS.includes(input.levelBand) };
+        gasLow: input.checkKind === 'gas-check' && GAS_LOW_BANDS.includes(input.levelBand),
+        undo: mayUndo ? { checkId: out.checkId, name: k.name, target, words: out.words, lockUntil: t0 + UNDO_LOCK_MS, until: t0 + UNDO_MS } : null };
+      setTimeout(() => draw(), UNDO_LOCK_MS + 50); setTimeout(() => draw(), UNDO_MS + 50);
       ui.fault = out.reportFault ? { ...out.reportFault.input, assetName: target, priority: null, done: null } : null;
     }, { onError: (err) => { ui.msg = err.code === 'conflict' && err.detail?.existing ? `Already saved: the same ${k.name.toLowerCase()} was saved a few minutes ago. Nothing new was saved.` : `Not saved. ${err.message}`; } }));
   }
 
+  // Undo a check saved by a slip (#216): a command of its own, people only; the check stays in the log.
+  function undoCheck(u) {
+    return act('ospeli_facilities_check_undo', { checkId: u.checkId, reason: 'Tapped by mistake' }, `Undone: ${u.name.toLowerCase()}`, Object.assign(() => {
+      ui.fault = null;
+      ui.saved = { text: `Undone: ${u.name}, ${u.target}: ${u.words}. It stays in the log, marked undone; the check before it counts again.`, undone: true };
+    }, { onError: (err) => { ui.msg = `Not undone. ${err.message}`; if (ui.saved) ui.saved.undo = null; } }));
+  }
+  function undoButton(u) {
+    if (!u || Date.now() >= u.until) return null;
+    const locked = Date.now() < u.lockUntil;
+    return h('button', { class: 'btn btn-ghost fac-undo', type: 'button', 'data-cmd': 'ospeli_facilities_check_undo', 'data-test': 'check-undo', disabled: locked, 'aria-disabled': String(locked),
+      'aria-label': `Undo: ${u.name}, ${u.target}: ${u.words}`, onclick: (e) => { e.currentTarget.disabled = true; undoCheck(u); } }, 'Undo');
+  }
   function savedCard() {
     if (!ui.saved && !ui.msg) return null;
-    return h('div', { tabindex: '-1', class: `card fac-saved${ui.saved?.failed ? ' is-fail' : ''}${ui.msg && !ui.saved ? ' is-msg' : ''}`, role: 'status', 'data-test': 'saved' },
-      ui.saved ? h('p', {}, h('b', {}, ui.saved.text)) : null,
+    return h('div', { tabindex: '-1', class: `card fac-saved${ui.saved?.failed ? ' is-fail' : ''}${ui.msg && !ui.saved ? ' is-msg' : ''}`, role: 'status', 'data-test': 'saved', ...(ui.saved?.undone ? { 'data-undone': 'true' } : {}) },
+      ui.saved ? h('div', { class: 'fac-saved-line' }, h('p', {}, h('b', {}, ui.saved.text)), undoButton(ui.saved.undo)) : null,
       ui.msg ? h('p', { 'data-test': 'msg' }, ui.msg) : null,
       ui.fault ? faultPanel() : null,
       ui.saved?.failed && !ui.fault ? h('p', { class: 'meta' }, 'A failed check opens no work order by itself.') : null,
@@ -363,7 +390,7 @@ export async function render(el, ctx) {
         g.suggestions.length ? h('ul', { class: 'fac-sugg' }, g.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-test': 'suggestion' },
           h('p', {}, h('b', {}, s.text)), h('p', { class: 'meta' }, s.why),
           s.rule === 'repeat-faults' ? h('a', { href: '#/engineering', class: 'fac-a' }, 'See the work orders on the Engineering page') : null,
-          h('details', { class: 'fac-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis))))) : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+          h('details', { class: 'fac-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis))))) : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
       ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. The log, the checks and the measures work the same.'),
       mayGuide ? null : h('p', { class: 'meta' }, 'The facilities manager can switch the guide on or off.'));
   }
@@ -440,7 +467,8 @@ export async function render(el, ctx) {
           h('p', { class: 'fac-kpi-name' }, `${out.name}, ${out.period.month}`),
           h('p', { class: 'fac-kpi-value' }, hoursText(out.minutes)),
           h('ul', { class: 'fac-hours', 'data-test': 'hours' }, out.breakdown.filter((b) => b.outages).map((b) => h('li', { 'data-utility': b.id },
-            `${b.name}: ${hoursText(b.minutes)}${b.plannedMinutes ? ` (planned shutdown ${hoursText(b.plannedMinutes)}, not in the total)` : ''}${b.open ? ', still open' : ''}`))),
+            `${b.name}: ${hoursText(b.minutes)}${b.plannedMinutes ? ` (planned shutdown ${hoursText(b.plannedMinutes)}, not in the total)` : ''}${b.open ? ', still open' : ''}`,
+            b.standby && b.minutes ? h('span', { class: 'fac-standby', 'data-test': 'standby-split' }, standbyText(b.standby)) : null))),
           out.breakdown.some((b) => b.outages) ? null : h('p', { class: 'meta' }, 'No outage this month.'),
           lastOutageLine(data.ov.lastMonth),
           def(out)),
@@ -512,7 +540,7 @@ export async function render(el, ctx) {
         h('p', {}, h('b', {}, x.kind === 'check' ? `${x.checkName}: ${x.words}` : x.kind === 'waste' ? `Waste, ${x.words}` : `${x.utilityName} outage${x.open ? ', still open' : `, ${fmtWait(x.minutes)}`}`)),
         x.kind === 'waste' ? null : x.kind === 'outage' && (x.startBackdatedMinutes || x.endBackdatedMinutes) ? h('p', { class: 'meta', 'data-test': 'backdated' },
           [x.startBackdatedMinutes ? `Start entered ${agoLater(x.startBackdatedMinutes)} later` : null, x.endBackdatedMinutes ? `end entered ${agoLater(x.endBackdatedMinutes)} later` : null].filter(Boolean).join('; ') + '.') : null,
-        h('p', { class: 'meta' }, `${x.kind === 'check' ? x.targetName : x.kind === 'waste' ? x.placeName : `${x.placeName}. ${x.causeName}`}. ${x.atText}. ${roleById(x.kind === 'outage' ? (x.endedByRole || x.startedByRole) : x.byRole)?.name || ''}`))))
+        h('p', { class: 'meta' }, `${x.kind === 'check' ? x.targetName : x.kind === 'waste' ? x.placeName : `${x.placeName}. ${x.causeName}${x.standbyName ? `. ${x.standbyName}` : ''}`}. ${x.atText}. ${roleById(x.kind === 'outage' ? (x.endedByRole || x.startedByRole) : x.byRole)?.name || ''}`))))
         : h('p', { class: 'fac-empty', 'data-test': 'log-empty' }, 'Nothing has been logged on this device yet.'));
   }
 
@@ -582,7 +610,7 @@ function describeProposal(p, data) {
       return `Record a ${k ? k.name.toLowerCase() : 'check'}: ${names.get(i.assetId || i.placeId) || 'a place'}${bits ? `, ${bits}` : ''}`;
     }
     case 'ospeli_facilities_outage_start': return `Record an outage: ${UTILITIES[i.utility] || 'a utility'}, ${names.get(i.placeId) || 'a place'}, ${CAUSES[i.cause] || ''}${proposedAgo(i.startedMinutesAgo)}`;
-    case 'ospeli_facilities_outage_end': return `End outage ${String(i.outageId || '').toUpperCase()}${i.cause ? ` (cause: ${CAUSES[i.cause]})` : ''}${proposedAgo(i.endedMinutesAgo)}`;
+    case 'ospeli_facilities_outage_end': return `End outage ${String(i.outageId || '').toUpperCase()}${i.cause ? ` (cause: ${CAUSES[i.cause]})` : ''}${i.standby ? ` (standby: ${STANDBY[i.standby]})` : ''}${proposedAgo(i.endedMinutesAgo)}`;
     case 'ospeli_facilities_waste_record': return `Record waste: ${WASTE_STREAMS[i.stream] || 'a kind of waste'}, ${names.get(i.placeId) || 'a place'}, ${i.outcome === 'collected' ? `${containersText(i.containers)} collected` : `collection missed${WASTE_REASONS[i.reason] ? ` (${WASTE_REASONS[i.reason]})` : ''}`}${proposedAgo(i.minutesAgo)}`;
     default: return p.command;
   }

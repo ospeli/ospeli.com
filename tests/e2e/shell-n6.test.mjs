@@ -122,7 +122,7 @@ test('360 px: after the department on a first open, the message says what happen
 });
 
 // ---------------------------------------------------------------- 3. the role list, by department
-for (const [dept, first, want] of [['imaging', 'Imaging', ['radiographer', 'diagnostics-manager']], ['laboratory', 'Laboratory', ['lab-reception', 'lab-scientist', 'diagnostics-manager']], ['wards', 'Wards', ['ward-nurse', 'bed-manager', 'unit-clerk']]]) {
+for (const [dept, first, want] of [['imaging', 'Imaging', ['radiographer', 'diagnostics-manager']], ['laboratory', 'Laboratory', ['lab-reception', 'lab-scientist', 'diagnostics-manager']], ['wards', 'Wards', ['ward-nurse', 'bed-manager', 'unit-clerk', 'midwife-in-charge', 'neonatal-nic']]]) {
   test(`${dept}: the role list under Me is grouped by department, ${first} first, each group with a heading; ids are unchanged`, async () => {
     const { page, context, errors } = await openPage(env, { width: 360, height: 640, touch: true, department: dept });
     await go(page, '#/me');

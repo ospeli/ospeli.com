@@ -12,6 +12,8 @@ import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES } from './commands.js';
+import { visitWordsBlock } from '../../core/visit-words.js';
+import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -134,6 +136,32 @@ function queueScreen(ctx) {
   const nurse = ctx.role === 'clinic-nurse';
   const desk = mayStep && !nurse; // the desk marks arrivals and missed appointments; the nurse calls in and finishes
   const mayCorrect = can(ctx.role, 'ospeli_slots_step_correct');
+  const mayCheck = can(ctx.role, 'ospeli_clinics_check_in');
+  // #339: the long-wait prompt. A patient waiting past the site's limit shows "Check in with them"
+  // (mango, not an alarm); the tap records the role and the wait, never a name. Undo keeps both in the log.
+  function checkIn(p) {
+    if (!mayCheck || p.state !== 'arrived' || !p.checkIn) return null;
+    const c = p.checkIn;
+    const send = (e, undo) => {
+      hold(e, p);
+      e.currentTarget.disabled = true;
+      act('ospeli_clinics_check_in', { appointmentId: p.appointmentId, ...(undo ? { undo: true } : {}) }, undo ? `${p.label}: check-in undone` : `${p.label}: check-in recorded`, {
+        onError: (err) => { if (err.code === 'conflict') { ctx.toast(`Not saved: ${err.message}`); return true; } return false; } });
+    };
+    if (c.due) {
+      return h('div', { class: 'cl-checkin', 'data-test': 'check-in-box' },
+        h('button', { class: 'btn cl-checkin-btn', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in', disabled: offline(),
+          'aria-label': `${data.checkInWords}: ${p.label}, waiting ${fmtWait(p.waitMinutes ?? 0)}`, onclick: (e) => send(e, false) }, data.checkInWords),
+        h('p', { class: 'cl-hint', 'data-test': 'check-in-why' }, c.lastCheckedMinutes == null
+          ? `Waiting ${fmtWait(p.waitMinutes ?? 0)}: past the ${fmtWait(data.waitLimitMinutes)} limit set here. Tap once you have spoken with them.`
+          : `Last checked ${fmtWait(c.lastCheckedMinutes)} ago. Tap once you have spoken with them again.`));
+    }
+    if (c.lastCheckedMinutes == null) return null;
+    return h('div', { class: 'cl-checkin is-done' },
+      h('p', { class: 'cl-checked', 'data-test': 'checked' }, `Checked ${fmtWait(c.lastCheckedMinutes)} ago`),
+      c.mayUndo ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in-undo', disabled: offline(),
+        onclick: (e) => send(e, true) }, 'Undo check-in') : null);
+  }
   // Undo a step marked by mistake (shared ospeli_slots_step_correct). Nothing is erased: the wrong step
   // and the undo both stay in the log, and the figures are worked out again.
   const undoBtn = (p, undo, label, reason = null) => h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step_correct', 'data-undo': undo, 'data-test': `undo-${undo}`,
@@ -219,7 +247,7 @@ function queueScreen(ctx) {
   }
   function row(p) {
     const off = offline();
-    const extra = [];
+    const extra = [checkIn(p)];
     if (desk && p.state === 'booked' && ui.undone.has(p.appointmentId)) extra.push(h('p', { class: 'cl-hint', 'data-test': 'undone' }, 'Back to not arrived yet. Tap Arrived when the patient is here.'));
     else if (desk && p.state === 'booked' && p.mayMarkMissed) {
       extra.push(detailsBox('Did not come?', 'missed', `missed:${p.appointmentId}`,
@@ -301,7 +329,7 @@ function queueScreen(ctx) {
     const n = c.counts;
     const pick = data.clinics.length > 1 ? h('div', { class: 'cl-pick', role: 'group', 'aria-label': 'Which clinic' }, data.clinics.map((x) => h('button', {
       class: 'chip-btn', type: 'button', 'aria-pressed': String(x.sessionId === data.sessionId), 'data-session': x.sessionId,
-      onclick: () => { ui.sessionId = x.sessionId; ui.active.clear(); ui.stay.clear(); load(); } }, `${x.serviceWord.replace(/ clinic$/, '')} ${x.start}`))) : null;
+      onclick: () => { ui.sessionId = x.sessionId; ui.active.clear(); ui.stay.clear(); load(); } }, `${x.serviceWord.replace(/ clinic$/, '')} ${x.start}${x.siteName ? `, ${x.siteName.replace(/ site$/, '')}` : ''}`))) : null; // two sites: the chip names the site (#271)
     // A row done before this visit folds away; a row this person saw open keeps its place, so a
     // second tap never lands on the row that moved up under it.
     // The desk works the patients still to come; the nurse works everyone here or to come. A row
@@ -332,6 +360,7 @@ function queueScreen(ctx) {
       folded.length ? detailsBox(`Seen, left or missed (${folded.length})`, 'done-rows', `done:${c.sessionId}`, h('ol', { class: 'cl-rows' }, folded.map(row))) : null,
       mayStep ? null : h('p', { class: 'cl-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the queue. Arrivals and calls are marked by ${roleNames('ospeli_slots_step')}.`),
       h('p', { class: 'cl-hint' }, `The list is in booked-time order. "Did not come?" appears ${data.graceMinutes} minutes after the booked time (an example setting, not a standard).`),
+      h('p', { class: 'cl-hint', 'data-test': 'wait-limit-note' }, `"${data.checkInWords}" shows after ${fmtWait(data.waitLimitMinutes)} waiting, and again ${fmtWait(data.waitLimitMinutes)} after each check-in (an example setting, not a standard).`),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
     const f = box.querySelector('#cl-find');
     if (f && document.activeElement !== f && ui.find && f.value !== ui.find) f.value = ui.find;
@@ -383,6 +412,7 @@ function referralsScreen(ctx) {
       onError: (err) => { if (err.detail?.confirm === 'again') { ui.ask = { service, source, label: err.message }; return true; } return false; } });
     return h('section', { class: 'card cl-form', 'data-test': 'open-referral', 'aria-label': 'Add a new referral' },
       h('p', { class: 'cl-hint' }, 'Ospeli gives it a new patient number. No name, date of birth or reason for the visit is kept.'),
+      h('p', { class: 'cl-hint', 'data-test': 'site-list' }, SITE_LIST_WORDS),
       h('p', { class: 'cl-label' }, 'Which clinic?'),
       h('div', { class: 'cl-choices', role: 'group', 'aria-label': 'Which clinic' }, Object.entries(SERVICES).map(([id, word]) => h('button', {
         class: 'chip-btn', type: 'button', 'aria-pressed': String(service === id), 'data-service': id, onclick: () => { ui.picked.service = id; ui.ask = null; draw(); } }, word))),
@@ -452,7 +482,7 @@ function referralsScreen(ctx) {
     const done = ui.bookedNow.get(r.code);
     const removed = ui.removedNow.has(r.code);
     const head = h('div', { class: 'cl-row-text' },
-      h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord)),
+      h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord), r.clash ? h('span', { class: 'chip cl-long', 'data-test': 'clash', title: 'Opened twice, on two devices that were not connected: it may be two people. Check both against your site\'s own list.' }, 'Opened twice: check your list') : null),
       h('p', { class: 'cl-state' }, h('b', { 'data-test': 'waited' }, cap(waitedWords(r.waitingDays))), long && !done && !removed ? h('span', { class: 'chip cl-long' }, 'Long wait') : null,
         r.appointments && !done ? h('span', { class: 'chip' }, r.lastAttendedAt ? 'Seen before' : 'Missed or cancelled before') : null));
     const keep = (el) => { const px = ui.keepHeight.get(r.code); if (px) el.style.minHeight = `${px}px`; return el; };
@@ -491,13 +521,14 @@ function referralsScreen(ctx) {
       const at = data.at.get(id);
       const words = at ? slotWords(at.date, at.slotTime) : 'a later date';
       return h('li', { class: 'cl-ref is-booked', 'data-code': r.code, 'data-service': r.service, 'data-state': 'booked' },
-        h('div', { class: 'cl-row-text' }, h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord)), h('p', { class: 'cl-booked' }, `Booked: ${words}`)),
+        h('div', { class: 'cl-row-text' }, h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord), r.clash ? h('span', { class: 'chip cl-long', 'data-test': 'clash', title: 'Opened twice, on two devices that were not connected: it may be two people. Check both against your site\'s own list.' }, 'Opened twice: check your list') : null), h('p', { class: 'cl-booked' }, `Booked: ${words}`)),
         at && at.atMs > nowMs ? h('div', { class: 'cl-row-act' }, mistakeBooking(r, id, words)) : null);
     };
     const counts = (id) => (id === 'all' ? first.length : first.filter((r) => r.service === id).length);
     setKids(box,
       props.el,
       h('p', { class: 'cl-hint cl-note', 'data-test': 'order-note' }, 'Longest wait first, by wait only: Ospeli does not judge how urgent a referral is. Each referral gets a new number, and Ospeli cannot know whether two numbers are the same person.'),
+      h('p', { class: 'cl-hint cl-note', 'data-test': 'site-list' }, SITE_LIST_WORDS),
       mayOpen ? detailsBox('Add a new referral', 'open-referral-box', 'open-form', openForm()) : null,
       h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Which clinic' }, [['all', 'All clinics'], ...Object.entries(SERVICES)].map(([id, word]) => h('button', {
         class: 'chip-btn', type: 'button', 'aria-pressed': String(ui.service === id), 'data-filter': id,
@@ -609,6 +640,11 @@ function summaryScreen(ctx) {
     const startWords = c.firstCalledMinutes == null ? (c.noTimes ? 'No call time recorded.' : 'Nobody called yet.')
       : c.firstCalledAtMost ? (c.firstCalledMinutes <= 0 ? 'First recorded call on time.' : `First recorded call ${fmtWait(c.firstCalledMinutes)} after the start; the first patient may have been seen sooner.`)
       : c.firstCalledMinutes <= 0 ? 'First patient called on time.' : `First patient called ${fmtWait(c.firstCalledMinutes)} after the start.`;
+    // #144 point 4: the first booked patients missed or came late, so nobody was here at the start. The start
+    // figure stays the headline; beside it, the first call against the first arrival, so the clinic is not blamed alone.
+    const fromArrival = c.nobodyHereAtStart && c.firstCalledMinutes > 0 && c.firstCalledFromArrivalMinutes != null
+      ? h('span', { 'data-test': 'start-from-arrival' }, Math.round(c.firstCalledFromArrivalMinutes) <= 0 ? ' Nobody had arrived by the start; the first patient was called as soon as one arrived.'
+        : ` Nobody had arrived by the start; the first patient was called ${fmtWait(c.firstCalledFromArrivalMinutes)} after the first arrival.`) : null;
     const endWords = c.overrunMinutes == null ? null
       : c.overrunAtLeast ? (c.overrunMinutes > 0 ? `Last recorded finish ${fmtWait(c.overrunMinutes)} after the planned end, at least.` : 'Last recorded finish by the planned end; the clinic may have ended later.')
       : c.overrunMinutes > 0 ? `Last patient finished ${fmtWait(c.overrunMinutes)} after the planned end.` : 'Finished by the planned end.';
@@ -632,7 +668,7 @@ function summaryScreen(ctx) {
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
         h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${fmtWait(c.counts.longestWaitMinutes)}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
-        h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, endWords ? ` ${endWords}` : ''),
+        h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? ` ${endWords}` : ''),
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
         closeOut(c),
         h('div', { class: 'cl-reasons' },
@@ -657,7 +693,9 @@ function summaryScreen(ctx) {
       h('section', { class: 'section', 'aria-labelledby': 'cl-days-h' }, h('h2', { id: 'cl-days-h' }, `Clinics on ${shortDate(data.date)}`),
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       guideCard(ctx, data.guide, act),
+      waitLimitCard(ctx, data.picks, act),
       kpiSection(data),
+      visitWordsBlock(h, { card: true }),
       laterBox(data.planned),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
   }
@@ -678,9 +716,23 @@ function guideCard(ctx, g, act) {
           ? h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': a.command, 'data-test': 'follow', onclick: (e) => { e.currentTarget.disabled = true; act(a.command, a.input, `Booked: ${a.label.replace(/^Book /, '')}`); } }, a.label)
           : h('p', { class: 'cl-hint' }, `${a.label}: ${roleNames(a.command)}.`)))) : null,
         h('details', { class: 'cl-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis)))))
-        : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+        : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
     ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. The queue, the waiting list, booking and the measures work the same.'),
     mayToggle ? null : h('p', { class: 'cl-hint' }, `${roleNames('ospeli_clinics_guide_set')} can switch the guide on or off.`));
+}
+
+// #339: the site's own long-wait limit, set where the clinic settings live. Picks only, no typed text.
+function waitLimitCard(ctx, picks, act) {
+  if (!picks?.waitLimitPicks) return null;
+  const may = can(ctx.role, 'ospeli_clinics_wait_limit_set');
+  const now = picks.waitLimitMinutes;
+  return h('section', { class: 'card cl-guide', 'data-test': 'wait-limit', 'aria-labelledby': 'cl-limit-h' },
+    h('h2', { id: 'cl-limit-h' }, 'Long-wait check-in'),
+    h('p', {}, h('b', {}, `Now: ${fmtWait(now)}.`), ` ${picks.waitLimitNote}`),
+    may ? h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Long-wait limit' }, [...new Set([...picks.waitLimitPicks, now])].sort((a, b) => a - b).map((m) => h('button', {
+      class: 'chip-btn', type: 'button', 'aria-pressed': String(m === now), 'data-minutes': String(m), 'data-cmd': 'ospeli_clinics_wait_limit_set',
+      onclick: () => { if (m !== now) act('ospeli_clinics_wait_limit_set', { minutes: m }, `Long-wait limit: ${fmtWait(m)}`); } }, fmtWait(m))))
+      : h('p', { class: 'cl-hint' }, `${roleNames('ospeli_clinics_wait_limit_set')} can change it.`));
 }
 
 function kpiSection(d) {

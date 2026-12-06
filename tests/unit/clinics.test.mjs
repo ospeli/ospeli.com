@@ -235,8 +235,10 @@ test('attack: typed or hostile text, unknown fields and made-up ids are refused 
   assert.equal(await core.eventCount(), n, 'nothing written');
   // No command of this module takes typed text at all: every string is a pick, an id, a date or digits.
   for (const c of pack.COMMANDS) for (const [k, s] of Object.entries(c.input.properties || {})) if (s.type === 'string') assert.ok(s.enum || s.pattern, `${c.name}.${k} is a pick or a pattern`);
-  // The module writes no booking, step, session or code command of its own.
-  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_clinics_queue', 'ospeli_clinics_day_summary', 'ospeli_clinics_guide_set']);
+  // The module writes no booking, step, session or code command of its own. Its writes are the guide
+  // switch and, since #339, the long-wait check-in and the site's wait limit (people only).
+  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_clinics_queue', 'ospeli_clinics_day_summary', 'ospeli_clinics_guide_set', 'ospeli_clinics_check_in', 'ospeli_clinics_wait_limit_set']);
+  for (const c of pack.COMMANDS.filter((x) => x.kind === 'write')) assert.equal(c.agents, false, `${c.name} is for people only`);
 });
 
 test('roles: the desk and the nurse mark steps, the booking clerk books, the manager plans; others are refused', async () => {
@@ -548,9 +550,12 @@ test('an older example hospital with no outpatients department gets no clinic hi
 
 test('every example in the pack runs as written on a fresh example hospital', async () => {
   for (const c of pack.COMMANDS) {
-    const { run } = await site([], { modules: true });
+    const { core, run } = await site([], { modules: true });
     const role = c.roles.includes('outpatient-manager') ? 'outpatient-manager' : c.roles[0];
-    const res = await run(c.name, structuredClone(c.example.input), role);
+    // An example that says what it needs (#339: the check-in needs a patient waiting today) gets it
+    // put in place by people, through the pack's own prepareExample; every other runs as written.
+    const ids = c.example.needs ? await pack.prepareExample(core, c, { run }) : {};
+    const res = await run(c.name, { ...structuredClone(c.example.input), ...ids }, role);
     out(c.name, res);
   }
 });
@@ -750,6 +755,24 @@ test('#144 start punctuality: a clinic counted late on its first recorded call, 
   const d = derive(E.sort((x, y) => Date.parse(x.at) - Date.parse(y.at)));
   // Held with a call: S1 (5 min), S2 (30), S3 (10), ses-00009 (40, maybe on time) -> 2 of 4 on time, 1 late-maybe.
   assert.deepEqual(startPunctuality(d, { since: SINCE, until: NOW }), { value: 0.5, numerator: 2, denominator: 4, nobodyCalled: 0, noCallTimes: 0, lateMaybe: 1 });
+});
+
+test('#144 point 4 on the module: when the first booked patient missed and nobody was here at the start, the day gives the first call against the first arrival beside the start figure', async () => {
+  // Monday's general medicine clinic (09:00) from the hand-built log, changed: pc-00001 (09:00) never comes and is
+  // recorded as missed at 09:15. pc-00002 arrives 09:10 and is called 09:25: 25 min after the start, but 15 min
+  // after the first patient was here. Tuesday's clinic is unchanged: pc-00004 arrived 12:50, before the start.
+  const E = handLog().filter((e) => !(e.subject === 'apt-00001' && e.type !== 'appointment.booked'));
+  E.push(ev('appointment.no-show', 'apt-00001', at('2026-11-02', '09:15'), { reason: 'Did not arrive' }, 'clinic-receptionist'));
+  const { run } = await site(E.sort((x, y) => Date.parse(x.at) - Date.parse(y.at)));
+  const mon = await run('ospeli_clinics_day_summary', { date: '2026-11-02' }, 'outpatient-manager');
+  out('ospeli_clinics_day_summary', mon);
+  const c = mon.clinics.find((x) => x.sessionId === 'ses-00001');
+  assert.deepEqual([c.state, c.missed, c.firstCalledMinutes, c.nobodyHereAtStart, c.firstCalledFromArrivalMinutes], ['held', 2, 25, true, 15]);
+  const tue = (await run('ospeli_clinics_day_summary', { date: '2026-11-03' }, 'outpatient-manager')).clinics.find((x) => x.sessionId === 'ses-00002');
+  assert.deepEqual([tue.firstCalledMinutes, tue.nobodyHereAtStart, tue.firstCalledFromArrivalMinutes], [30, false, 30], 'a patient was here before the start: both figures are the same');
+  // The measure itself is unchanged: the headline stays against the planned start.
+  const sp = mon.kpis.find((k) => k.id === 'clinic-start-punctuality');
+  assert.deepEqual([sp.numerator, sp.denominator], [1, 3], 'Monday now late on the start figure (25 > 15), as defined');
 });
 
 test('#193: an arrived patient\'s time past the booked time counts from the later of arrival and the booked time; a late arrival does not make the clinic read as running late', async () => {

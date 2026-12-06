@@ -50,10 +50,17 @@ export const ROLES = [
   { id: 'pharmacy-technician', name: 'Pharmacy technician', home: 'pharmacy', startsOnHome: true },
   { id: 'pharmacist', name: 'Pharmacist', home: 'pharmacy', startsOnHome: true },
   { id: 'pharmacy-manager', name: 'Pharmacy manager', home: 'pharmacy', startsOnHome: true },
+  // The shared budget line (core/budgets.js): sets budgets and puts entries right. No finance page yet, so home is Now.
+  { id: 'finance-officer', name: 'Finance officer', home: 'home' },
   { id: 'midwife-in-charge', name: 'Charge midwife', home: 'maternity', startsOnHome: true },
   { id: 'neonatal-nic', name: 'Neonatal unit charge nurse', home: 'maternity', startsOnHome: true },
   { id: 'cc-nic', name: 'Critical care charge nurse', home: 'critical-care', startsOnHome: true },
   { id: 'cc-manager', name: 'Critical care manager', home: 'critical-care', startsOnHome: true },
+  { id: 'community-nurse', name: 'Community nurse', home: 'community', startsOnHome: true },
+  { id: 'clinic-coordinator', name: 'Clinic coordinator', home: 'community', startsOnHome: true },
+  { id: 'community-manager', name: 'Community services manager', home: 'community', startsOnHome: true },
+  { id: 'outreach-worker', name: 'Outreach worker', home: 'public-health', startsOnHome: true },
+  { id: 'immunisation-manager', name: 'Immunisation programme manager', home: 'public-health', startsOnHome: true },
 ];
 
 export const roleById = (id) => ROLES.find((r) => r.id === id) || null;

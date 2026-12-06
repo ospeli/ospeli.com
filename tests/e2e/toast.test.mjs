@@ -3,12 +3,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, chooseDepartment } from './helpers.mjs';
-import { OFFLINE } from '../../web/app/core/site.js';
+import { OFFLINE, QUEUED } from '../../web/app/core/site.js';
 
 // The longest messages the app shows (the offline line is the longest; the rest are the longest
 // fixed messages). Each fits in two lines, so it never reaches far below the top bar (issue #37).
 const LONGEST = [
   `Not saved. ${OFFLINE}`,
+  `Not saved. ${QUEUED}`, // a change kept on the device (#325)
   'This device is not connected any more. Ask for a new code.',
   'Could not copy here. Use Print or Download CSV instead.',
   'Guide off. The queue, timers and records all work the same.',
@@ -156,5 +157,37 @@ for (const width of [360, 390, 1280]) {
     assert.deepEqual([seen.meet, seen.onTop], [false, true], `the first-open message: ${seen.where}`);
     assert.deepEqual(errors, []);
     await context.close();
+  });
+}
+
+// Issue #37, design audit 28 Nov: on a wide screen the first-open message ("Emergency. Role set to
+// …; change it under Me") dropped below the top bar for its few seconds and covered the top of Now
+// (its "Now" line and heading). The row beside the data badge has room, so on a wide screen the
+// message stays inside the top bar and covers nothing in the page. (On a phone the row has no room
+// beside the badge; that case is left to a decision on the message itself.)
+const inPage = (page) => page.evaluate(() => {
+  const t = document.querySelector('#toast.show');
+  if (!t) return 'no message showing';
+  const a = t.getBoundingClientRect();
+  return [...document.querySelectorAll('#main *')].filter((el) => {
+    const b = el.getBoundingClientRect();
+    return b.width && b.height && !el.children.length && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top;
+  }).map((el) => `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 30)}"`);
+});
+for (const width of [1024, 1280]) {
+  test(`the first-open message stays in the top bar and covers nothing on Now at ${width}px (issue #37)`, async () => {
+    for (const dept of ['wards', 'emergency', 'imaging']) {
+      const { context, page, errors } = await openPage(env, { width, height: 860, path: '#/', clock: '2026-11-10T10:00:00Z', department: null });
+      await chooseDepartment(page, dept);
+      await page.waitForFunction(() => /Role set to/.test(document.querySelector('#toast.show')?.textContent || ''));
+      await page.waitForTimeout(250);
+      const text = await page.textContent('#toast');
+      assert.deepEqual(await inPage(page), [], `${dept}: "${text}" covers the top of Now`);
+      assert.deepEqual(await covered(page), [], `${dept}: the message covers a control`);
+      const seen = await badgeClear(page);
+      assert.deepEqual([seen.meet, seen.onTop], [false, true], `${dept}: ${seen.where}`);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
   });
 }

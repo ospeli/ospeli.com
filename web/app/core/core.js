@@ -1,12 +1,13 @@
 // The Ospeli core: hospital model, event log (no update or delete command), audit log with chained check codes,
 // JSON export and import. Modules are thin views over this object.
 
-import { MemoryAdapter } from './db.js';
+import { MemoryAdapter, deepFreeze } from './db.js';
 import { ENTITY_TYPES, validateEntity, validateEvent, roleById } from './model.js';
-import { makeEntry, verifyChain } from './audit.js';
+import { makeEntry, verifyChain, canonical, sha256 } from './audit.js';
 import { isIsoTime } from './schema.js';
 import { upgradeExport } from './migrate.js';
 import { personalDetailIn, personNameIn, thingNameReadsAsPerson } from './processmap.js';
+import { CommandError, checkTypedText } from './kit.js';
 
 export const EXPORT_FORMAT = 'ospeli-export';
 
@@ -16,18 +17,23 @@ export const EXPORT_FORMAT = 'ospeli-export';
 const IDENTIFIER_KEY = /(name|surname|nhs|mrn|dob|birth|address|postcode|zip|phone|mobile|email|staff|employee|ssn|passport|nationalid|insurance|medicare)/;
 const ENTITY_OWN_KEYS = new Set(['id', 'type', 'name', 'parentId', 'version', 'updatedAt']);
 
+// The shared roster object (core/rosters.js) writes these keys at any depth of a roster.* event's
+// data: a staff role id and a count of the staff pool, never a person. They are exact names, so
+// staffName or staffId in the same event is still refused (adversarial pass, swarm 4 Dec).
+const ROSTER_OWN_KEYS = new Set(['staffRole', 'staffPool']);
+
 export function findIdentifierFields(data) {
   const hits = [];
-  const walk = (v, path, ownKeys = null) => {
+  const walk = (v, path, ownKeys = null, deepKeys = null) => {
     if (hits.length >= 10 || v == null || typeof v !== 'object') return;
     for (const [k, val] of Object.entries(v)) {
       const norm = k.toLowerCase().replace(/[^a-z]/g, '');
-      if (!(ownKeys && ownKeys.has(k)) && IDENTIFIER_KEY.test(norm)) hits.push(`${path}.${k}`);
-      walk(val, `${path}.${k}`);
+      if (!(ownKeys && ownKeys.has(k)) && !(deepKeys && deepKeys.has(k)) && IDENTIFIER_KEY.test(norm)) hits.push(`${path}.${k}`);
+      walk(val, `${path}.${k}`, null, deepKeys);
     }
   };
   (data.entities || []).forEach((e, i) => walk(e, `entities[${i}]`, ENTITY_OWN_KEYS));
-  (data.events || []).forEach((e, i) => walk(e?.data, `events[${i}].data`));
+  (data.events || []).forEach((e, i) => walk(e?.data, `events[${i}].data`, null, typeof e?.type === 'string' && e.type.startsWith('roster.') ? ROSTER_OWN_KEYS : null));
   return hits;
 }
 // The values are read too (issue #19): a neutral key such as note, title, label or an entity's
@@ -74,9 +80,86 @@ export function findIdentifierValues(data) {
   });
   return hits;
 }
+// Why an agent proposes something, and what made the proposal (ospeli/ospeli#81 point 1). A person
+// deciding sees both on the card; without them "people decide" means approving what they cannot
+// assess, and after an incident nobody could say which rule or model version asked.
+// `reason`: short plain text from the agent, checked like any typed text (no personal detail, no
+// name). It is kept with the proposal as `why` (the proposal's own `reason` is the person's reason
+// for declining or the reason it expired) and is never written into the audit trail.
+// `source`: what produced it. Every value is bounded; a key not listed here is refused.
+export const REASON_REQUIRED = false;
+export const PROPOSAL_REASON_MAX = 280;
+export const SOURCE_KINDS = ['rule', 'model', 'script', 'person-forwarded'];
+const SOURCE_TEXT = /^[A-Za-z0-9][A-Za-z0-9._:+-]*$/;
+export const SOURCE_FIELDS = {
+  ruleId: { max: 64, words: 'the rule\'s id, for example free-longest-v2' },
+  model: { max: 80, words: 'the model\'s name, for example bed-ranker' },
+  version: { max: 40, words: 'the version, for example 2026.11.3' },
+  agentName: { max: 60, words: 'the software\'s own name, for example night-helper' },
+};
+export const REASON_EXAMPLE = '"reason": "Bed has been free longest", "source": { "kind": "rule", "ruleId": "free-longest", "version": "3" }';
+const whyError = (message, why) => new CommandError('invalid-input', message, { why });
+// Returns { why, source } to keep with the proposal ({} when nothing was sent and nothing is
+// required), or throws a CommandError whose detail.why says which part was wrong.
+export function checkProposalWhy({ reason, source, notAName } = {}, { required = false } = {}) {
+  const out = {};
+  if (reason == null) {
+    if (required) throw whyError(`An agent's proposal needs a reason: say in a short sentence why a person should accept it, for example ${REASON_EXAMPLE}. The person deciding sees it. Nothing was queued.`, 'no-reason');
+  } else {
+    if (typeof reason !== 'string' || !reason.trim()) throw whyError('reason must be a short sentence saying why, and cannot be empty. Nothing was queued.', 'reason');
+    const text = reason.trim().replace(/\s+/g, ' ');
+    if (text.length > PROPOSAL_REASON_MAX) throw whyError(`reason is ${text.length} characters; the most is ${PROPOSAL_REASON_MAX}. Say why in one short sentence. Nothing was queued.`, 'reason');
+    if (/[\u0000-\u001f\u007f<>]/.test(text)) throw whyError('reason must be plain text: no control characters and no < or >. Nothing was queued.', 'reason');
+    try {
+      checkTypedText({ reason: text, notAName: notAName === true }, ['reason'], { advice: 'Say why the change helps the work (a bed, a queue, a fault); never who. Ospeli holds no personal details. Nothing was queued.' });
+    } catch (err) {
+      if (err.detail?.confirm === 'notAName') throw new CommandError('invalid-input', `reason may hold a person's name ("${err.detail.looksLike}"). Say why without naming anyone. If it is not a name, send it again with "reasonNotAName": true. Nothing was queued.`, { ...err.detail, field: 'reason', why: 'reason' });
+      throw whyError(err.message, 'personal-detail');
+    }
+    out.why = text;
+  }
+  if (source != null) {
+    if (typeof source !== 'object' || Array.isArray(source)) throw whyError(`source must be an object, for example { "kind": "model", "model": "bed-ranker", "version": "1.2" }. Nothing was queued.`, 'source');
+    const unknown = Object.keys(source).filter((k) => k !== 'kind' && !Object.hasOwn(SOURCE_FIELDS, k));
+    if (unknown.length) throw whyError(`source may hold only kind, ${Object.keys(SOURCE_FIELDS).join(', ')}; ${unknown.length > 1 ? 'these are' : 'this is'} not known: ${unknown.map((k) => String(k).slice(0, 30)).join(', ')}. Nothing was queued.`, 'source');
+    if (!SOURCE_KINDS.includes(source.kind)) throw whyError(`source.kind must be one of ${SOURCE_KINDS.join(', ')}. Nothing was queued.`, 'source');
+    const kept = { kind: source.kind };
+    for (const [k, f] of Object.entries(SOURCE_FIELDS)) {
+      if (source[k] == null) continue;
+      const v = source[k];
+      if (typeof v !== 'string' || v.length > f.max || !SOURCE_TEXT.test(v)) throw whyError(`source.${k} must be ${f.words}: up to ${f.max} letters, digits, dots, dashes, colons, pluses or underscores, with no spaces. Nothing was queued.`, 'source');
+      kept[k] = v;
+    }
+    if (kept.kind === 'rule' && !kept.ruleId) throw whyError('A source of kind rule names the rule: add source.ruleId (and source.version if it has one). Nothing was queued.', 'source');
+    if (kept.kind === 'model' && !kept.model) throw whyError('A source of kind model names the model: add source.model and source.version. Nothing was queued.', 'source');
+    out.source = kept;
+  }
+  return out;
+}
+
+// Why the agent asks and what made the proposal (#81), in plain words for the proposals card and
+// the server console. A proposal with no reason (queued before reasons were kept, or sent without
+// one while a reason is optional) says so instead of showing nothing.
+export const NO_REASON = 'No reason given (older proposal, or the agent sent none)';
+const KIND_WORDS = { rule: 'rule', model: 'model', script: 'script', 'person-forwarded': 'a person\'s request, passed on by the agent' };
+export function proposalWhy(p) {
+  const why = typeof p?.why === 'string' && p.why.trim() ? `Why: ${p.why.trim()}` : NO_REASON;
+  const s = p?.source && typeof p.source === 'object' ? p.source : null;
+  if (!s || !KIND_WORDS[s.kind]) return { why, from: null };
+  const name = s.kind === 'rule' ? s.ruleId : s.kind === 'model' ? s.model : s.agentName;
+  const parts = [KIND_WORDS[s.kind], name, s.version ? `version ${s.version}` : null].filter(Boolean);
+  return { why, from: `From: ${parts.join(' ')}` };
+}
+
 export const EXPORT_VERSION = 1;
 const EVENT_KEYS = new Set(['seq', 'type', 'subject', 'actorRole', 'at', 'recordedAt', 'data']);
 const AUDIT_KEYS = new Set(['seq', 'at', 'actorRole', 'actorType', 'agent', 'via', 'device', 'action', 'target', 'detail', 'prev', 'hash']);
+
+// Check code for an event log (#283): the same canonical JSON and SHA-256 as an audit entry.
+const eventsCheck = (events) => sha256(canonical(events));
+// The newest "Data exported" entry in a file's trail that carries an event check code, or null (#283).
+// Its event count is how many of the file's events that check covers (#71).
+const eventsMark = (audit) => (Array.isArray(audit) ? [...audit].reverse().find((e) => e?.action === 'data.exported' && typeof e.detail?.eventsCheck === 'string') : null) || null;
 
 const checkActor = (actorRole) => {
   if (actorRole !== 'system' && !roleById(actorRole)) throw new Error(`unknown actor role ${actorRole}`);
@@ -91,6 +174,97 @@ export class Core {
     this.listeners = new Set();
     this.lastEvent = null;
     this.lastAudit = null;
+    this._history = null; // the event log while it comes in after the first screen (beginHistory)
+  }
+
+  // ---- the event log in two parts (first open on a cheap phone, swarm 4 Dec) ----
+  // Now is drawn before the event log is read (an opened device) or before the example hospital's
+  // events are made (a first visit); the log comes in after. Until then a reader of the log waits
+  // for all of it (and starts it, if nobody has): no count is ever made from part of the log.
+  // `loader` brings the log in once. `stored: true`: the storage already holds the whole log (an
+  // opened device), so it can be counted and written to at once. Otherwise (a first visit) the
+  // loader hands the whole log over with _historyBuilt as soon as it is made, readers get that
+  // list, and writes of events, exports, imports and resets wait until the storage holds it all.
+  beginHistory(loader, { stored = false } = {}) {
+    const h = { loader, started: null, list: null, complete: false, isStored: stored };
+    h.ready = new Promise((resolve) => { h.resolveReady = resolve; });
+    h.stored = stored ? Promise.resolve() : new Promise((resolve) => { h.resolveStored = resolve; });
+    this._history = h;
+  }
+  get historyComplete() { return !this._history || this._history.complete; }
+  // Start bringing the log in (once). Resolves when it can be read.
+  startHistory() {
+    const h = this._history;
+    if (!h) return Promise.resolve();
+    if (!h.started) {
+      h.started = Promise.resolve().then(() => h.loader()).then(() => this._historyBuilt(null), (err) => {
+        // A loader that failed leaves the storage as it was: readers read it, as before parts.
+        console.error(err);
+        this._historyStoredNow();
+        h.complete = true; h.resolveReady(); throw err;
+      });
+      h.started.catch(() => {});
+    }
+    return h.ready;
+  }
+  historyReady() { return this._history ? this.startHistory() : Promise.resolve(); }
+  historyStored() { return this._history ? this._history.stored : Promise.resolve(); }
+  // The whole log is known (list: the records as made, while the storage is still being filled).
+  _historyBuilt(list) {
+    const h = this._history;
+    if (!h || h.complete) return;
+    if (list) h.list = list;
+    h.complete = true;
+    h.resolveReady();
+    if (h.isStored) this._history = null;
+    this._emitLocal('history', { complete: true });
+  }
+  _historyStoredNow() {
+    const h = this._history;
+    if (!h) return;
+    h.isStored = true; h.list = null;
+    h.resolveStored?.();
+    if (h.complete) this._history = null;
+  }
+  // Every read of the whole event log comes through here.
+  async _allEvents() {
+    const h = this._history;
+    if (h) {
+      await this.startHistory();
+      if (h.list && !h.isStored) return h.list.slice();
+    }
+    return this.db.getAll('events');
+  }
+  // A write of events (or anything that replaces them) waits until the storage holds the whole log.
+  async _afterStored() { if (this._history && !this._history.isStored) await this._history.stored; }
+
+  // Store a long list of new events a part at a time, each part its own write in the write queue,
+  // so a trail entry (a department chosen, a role) is not held up for the whole list. The list is
+  // numbered and handed to readers first (onBuilt), so counts never wait for the storage. One trail
+  // entry for the list, as appendEvents. Only for the example hospital on a first visit: nothing
+  // else writes events until it is stored (_afterStored).
+  async appendEventsInParts(list, actorRole, note = 'bulk events', { chunk = 1000, onBuilt = null, pause = () => new Promise((r) => setTimeout(r, 0)) } = {}) {
+    checkActor(actorRole);
+    const recs = await this._serial(async () => {
+      let seq = this.lastEvent ? this.lastEvent.seq : 0;
+      const all = list.map((ev) => this._eventRecord(ev, seq++));
+      all.forEach(deepFreeze); // read by every page meanwhile, so nobody may change one (as the storage's own answer)
+      return all;
+    });
+    this._historyBuilt(recs);
+    if (onBuilt) onBuilt(recs);
+    for (let i = 0; i < recs.length; i += chunk) {
+      const part = recs.slice(i, i + chunk);
+      await this._serial(async () => {
+        await this.db.addMany('events', part, { after: this.lastEvent ?? null });
+        this.lastEvent = part[part.length - 1];
+      });
+      if (i + chunk < recs.length) await pause();
+    }
+    await this._serial(() => this._audit(actorRole, 'events.loaded', null, { count: recs.length, note }));
+    this._historyStoredNow();
+    this._emit('events', { count: recs.length });
+    return recs.length;
   }
 
   static async open({ adapter = new MemoryAdapter(), clock = () => new Date() } = {}) {
@@ -232,9 +406,11 @@ export class Core {
         await this._checkParent(e, pending);
       }
       const at = this.now();
+      // One read of the places, not one per entity (first open on a cheap phone, swarm 4 Dec).
+      const stored = new Map((await this.db.getAll('entities')).map((e) => [e.id, e]));
       const recs = [];
       for (const e of entities) {
-        const old = await this.db.get('entities', e.id);
+        const old = stored.get(e.id);
         recs.push({ ...e, version: old ? old.version + 1 : 1, updatedAt: at });
       }
       await this.db.putMany('entities', recs);
@@ -268,7 +444,8 @@ export class Core {
     };
   }
 
-  appendEvent(ev) {
+  async appendEvent(ev) {
+    await this._afterStored();
     return this._serial(async () => {
       const [rec] = await this._appendLog('events', 'lastEvent',
         async (tail) => [this._eventRecord(ev, tail ? tail.seq : 0)]);
@@ -277,7 +454,8 @@ export class Core {
     });
   }
 
-  appendEvents(list, actorRole, note = 'bulk events') {
+  async appendEvents(list, actorRole, note = 'bulk events') {
+    await this._afterStored();
     return this._serial(async () => {
       checkActor(actorRole);
       const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
@@ -293,7 +471,8 @@ export class Core {
   // Append events only if they still make sense against the log as it is *now* (re-read from
   // storage, so writes from another tab count). `build(events)` returns the events to append
   // or throws to refuse. If another tab writes in between, it runs again on the fresh log.
-  appendChecked(build) {
+  async appendChecked(build) {
+    await this._afterStored();
     return this._serial(async () => {
       const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
         const fresh = await this.db.getAll('events');
@@ -307,7 +486,7 @@ export class Core {
   }
 
   async events({ type, subject, since, until } = {}) {
-    const all = await this.db.getAll('events');
+    const all = await this._allEvents();
     const types = type == null ? null : new Set([].concat(type));
     return all.filter((e) => (!types || types.has(e.type))
       && (subject == null || e.subject === subject)
@@ -315,13 +494,32 @@ export class Core {
       && (until == null || e.at < until));
   }
 
-  eventCount() { return this.db.count('events'); }
+  async eventCount() {
+    const h = this._history;
+    if (h && !h.isStored) { await this.startHistory(); if (h.list && !h.isStored) return h.list.length; }
+    return this.db.count('events');
+  }
 
   // ---- audit log ----
   record(actorRole, action, target = null, detail = null) {
     return this._serial(async () => {
       checkActor(actorRole);
       const entry = await this._audit(actorRole, action, target, detail);
+      this._emit('audit', entry);
+      return entry;
+    });
+  }
+  // The "Data exported" entry an export writes into its own audit trail (ospeli/ospeli#283). It
+  // carries a check code for the event log as it is now, so the trail's chain covers the events too:
+  // an event edited in the file no longer matches, and the import is refused. Like the trail's own
+  // self-check, this catches an edit, not a file re-coded on purpose (issue #79).
+  recordExport(actorRole, extra = {}) {
+    return this._serial(async () => {
+      checkActor(actorRole);
+      const events = await this.db.getAll('events');
+      const entry = await this._audit(actorRole, 'data.exported', null, {
+        entities: await this.db.count('entities'), events: events.length, ...extra, eventsCheck: await eventsCheck(events),
+      });
       this._emit('audit', entry);
       return entry;
     });
@@ -338,16 +536,22 @@ export class Core {
 
   // An agent's proposed change: recorded and queued for a person; nothing else changes.
   // `extra` carries what the person will need to check it later (ward, the state the agent saw).
-  propose(actor, command, input, extra = {}) {
+  // `why` ({ reason, source, notAName }, #81): checked here as well as at the door, so nothing
+  // unchecked is kept. The reason is kept with the proposal; the audit entry records the source and
+  // whether a reason was given, never the reason's words.
+  propose(actor, command, input, extra = {}, why = {}) {
     return this._serial(async () => {
       checkActor(actor.role);
+      const given = checkProposalWhy(why, { required: actor.type === 'agent' && REASON_REQUIRED });
       const list = await this.getMeta('agent-proposals', []) || [];
+      const { why: _w, source: _s, ...rest } = extra;
       const proposal = {
         id: `prop-${String(list.length + 1).padStart(4, '0')}`, command, input, agent: actor.agent, role: actor.role,
-        at: this.now(), status: 'pending', ...extra,
+        // Only what was sent is kept: a proposal without a reason has no why, like an older one (#81).
+        at: this.now(), status: 'pending', ...rest, ...given,
       };
       await this.setMeta('agent-proposals', [...list, proposal]);
-      await this._audit(actor, 'agent.proposed', proposal.id, { command, input });
+      await this._audit(actor, 'agent.proposed', proposal.id, { command, input, reasonGiven: !!given.why, ...(given.source ? { source: given.source } : {}) });
       this._emit('proposals', proposal);
       return proposal;
     });
@@ -372,7 +576,9 @@ export class Core {
       const decided = status === 'pending' ? { ...asked, status } : { ...list[i], ...(command ? { command } : {}), status, decidedAt: this.now(), decidedByRole: actor.role, reason, events, result };
       const next = [...list]; next[i] = decided;
       await this.setMeta('agent-proposals', next);
-      if (status !== 'accepting') await this._audit(actor, `agent.proposal-${status}`, id, { command: decided.command, agent: decided.agent, reason, events });
+      // The entry names the proposal (its id is the target) and what made it, so the trail shows what
+      // the person decided on; the agent's own words (why) stay with the proposal, never here (#81).
+      if (status !== 'accepting') await this._audit(actor, `agent.proposal-${status}`, id, { command: decided.command, agent: decided.agent, reason, events, ...(decided.source ? { source: decided.source } : {}) });
       this._emit('proposals', decided);
       return decided;
     });
@@ -405,6 +611,8 @@ export class Core {
 
   // ---- export and import ----
   async exportData() {
+    await this.historyReady();
+    await this._afterStored();
     return {
       format: EXPORT_FORMAT,
       version: EXPORT_VERSION,
@@ -477,10 +685,19 @@ export class Core {
     if (data.exportedAt != null && !(typeof data.exportedAt === 'string' && ISO_TIME.test(data.exportedAt) && !Number.isNaN(Date.parse(data.exportedAt)))) errs.push('exportedAt must be a time stamp');
     const chain = await verifyChain(data.audit);
     if (!chain.ok) errs.push(`audit trail broken at entry ${chain.at}: ${chain.reason}`);
+    // The event log against the check code of the newest export entry that has one (#283). Events
+    // added after it are not covered; an older file, from before the check code, has none to read.
+    const mark = chain.ok && !errs.length ? eventsMark(data.audit) : null;
+    if (mark) {
+      const n = mark.detail.events;
+      if (!Number.isInteger(n) || n < 0 || n > data.events.length) errs.push(`the events do not match the export recorded at audit entry ${mark.seq}: events are missing`);
+      else if (await eventsCheck(data.events.slice(0, n)) !== mark.detail.eventsCheck) errs.push(`the events do not match the export recorded at audit entry ${mark.seq}: an event was changed after export`);
+    }
     return errs.slice(0, 20);
   }
 
-  importData(data, actorRole) {
+  async importData(data, actorRole) {
+    await this._afterStored();
     return this._serial(async () => {
       checkActor(actorRole);
       const errs = await this.validateImport(data);
@@ -488,16 +705,22 @@ export class Core {
       const { data: file, from } = upgradeExport(data, EXPORT_VERSION); // the same object at this version
       data = file;
       const was = await this._agentAccessInUse();
+      // How many of the file's events its export's check code covered (#71). The file passed the
+      // check above, so these are as exported. The rest (an older export with no check code, the
+      // export entry taken off the end of the trail, events added after the export) were not checked,
+      // and the import row and the lasting "history replaced" note say so.
+      const mark = eventsMark(data.audit);
+      const eventsChecked = mark ? mark.detail.events : 0;
       // All or nothing (ospeli/ospeli#174): the old data stays if any part of this write fails.
       await this._replace({ entities: data.entities, events: data.events, audit: data.audit }, [
         { id: 'synthetic', value: true },
         // The replaced data's seed and end time do not describe the new data (issue #178).
         { id: 'generator', value: null },
-        { id: 'history-replaced', value: { at: this.now(), by: 'import' } },
+        { id: 'history-replaced', value: { at: this.now(), by: 'import', events: data.events.length, eventsChecked } },
       ]);
       await this._clearAgentAccess(actorRole, 'import', was);
       await this._audit(actorRole, 'data.imported', null, {
-        entities: data.entities.length, events: data.events.length, exportedAt: data.exportedAt ?? null,
+        entities: data.entities.length, events: data.events.length, eventsChecked, exportedAt: data.exportedAt ?? null,
         ...(from !== EXPORT_VERSION ? { upgradedFrom: from } : {}),
         checks: { markedSynthetic: true, identifierFields: 0, identifierValues: 0 },
       });
@@ -527,7 +750,8 @@ export class Core {
   }
 
   // Wipe everything on this device (used by "Reset device data" and "Load a fresh copy").
-  reset(actorRole = 'system') {
+  async reset(actorRole = 'system') {
+    await this._afterStored();
     return this._serial(async () => {
       checkActor(actorRole);
       const was = await this._agentAccessInUse();

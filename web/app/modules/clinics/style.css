@@ -31,7 +31,10 @@
   .mod-clinics .cl-counts .stat b ~ span { flex-basis: 100%; }
   .mod-clinics .cl-counts .stat { padding: 6px 10px; }
   .mod-clinics .cl-tabs { margin-bottom: 8px; }
-  .mod-clinics .cl-pick { margin-bottom: 6px; }
+  /* Two sites name the site on each clinic chip (#271), so the chips would stack three deep and push the
+     queue below the first screen: on a phone they sit on one row that scrolls sideways on its own. */
+  .mod-clinics .cl-pick { margin-bottom: 6px; flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 2px; }
+  .mod-clinics .cl-pick > .chip-btn { flex: none; scroll-snap-align: start; }
 }
 
 /* the queue */
@@ -131,3 +134,9 @@
 }
 .mod-clinics .cl-look-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .mod-clinics .cl-look-btns .btn, .mod-clinics [data-test="look-back"] { min-height: 44px; }
+
+/* #339: the long-wait prompt. Mango, not the coral alarm: a courtesy check-in, not triage. */
+.mod-clinics .cl-checkin { display: grid; gap: 4px; margin-bottom: 8px; }
+.mod-clinics .btn.cl-checkin-btn { min-height: 48px; width: 100%; font-size: 1.0625rem; background: var(--mango-tint); border: 2px solid var(--mango); color: var(--navy); }
+.mod-clinics .btn.cl-checkin-btn:disabled { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; }
+.mod-clinics .cl-checked { margin: 0; font-weight: 700; }
