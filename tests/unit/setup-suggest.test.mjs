@@ -92,3 +92,15 @@ test('the clinic is offered only what has pages there: no wards, emergency depar
   assert.deepEqual(rolesAt('polyclinic', 'whole-hospital')[0], { id: 'ops-manager', name: 'Clinic manager or owner', hint: 'Operations manager in Ospeli' });
   assert.equal(rolesAt('hospital', 'whole-hospital')[0].name, 'Operations manager');
 });
+
+// ospeli/ospeli#320: what a person entered on this phone, read from the event log and the trail.
+test('entriesMade: events that did not come with a loaded example site are entries made on this phone', async () => {
+  const { entriesMade } = await import('../../web/app/core/setup.js');
+  const loaded = (count) => ({ action: 'events.loaded', actorType: 'system', detail: { count } });
+  assert.equal(entriesMade({ eventCount: 41075, audit: [loaded(41000), loaded(75)] }), 0);
+  assert.equal(entriesMade({ eventCount: 41076, audit: [loaded(41000), loaded(75), { action: 'role.changed', actorType: 'human' }] }), 1);
+  assert.equal(entriesMade({ eventCount: 12, audit: [] }), 12, 'a log with no load row: every event counts (asks, never loses)');
+  assert.equal(entriesMade({ eventCount: 0, audit: [] }), 0);
+  assert.equal(entriesMade({ eventCount: 5, audit: [loaded(9)] }), 0, 'never below zero');
+  assert.equal(entriesMade({ eventCount: 7, audit: [{ action: 'events.loaded', actorType: 'system', detail: null }] }), 7, 'a load row with no count takes nothing off');
+});

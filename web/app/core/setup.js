@@ -95,5 +95,14 @@ export function suggestSetup({ place = null, department = null, role = null } = 
   }
   return out;
 }
+// How many entries a person made on this phone (ospeli/ospeli#320): every event in the log that did
+// not come with a loaded example site. A person's everyday entries (a job started, a bed step, stock
+// issued) are events and leave no row of their own in the trail; each load of example data leaves one
+// row, `events.loaded`, with its count. A log with no such row counts whole, so the Welcome page asks
+// before replacing it and never loses it. `audit` is the trail since the last reset (a reset empties both).
+export function entriesMade({ eventCount = 0, audit = [] } = {}) {
+  const loaded = audit.reduce((n, a) => n + (a.action === 'events.loaded' ? Number(a.detail?.count) || 0 : 0), 0);
+  return Math.max(0, eventCount - loaded);
+}
 // Every page id the rules can name, for the tests.
 export const pagesNamed = () => MODULES.map((m) => m.id);

@@ -5,6 +5,7 @@
 // goes back one question, and a link with all three answers (sent by a colleague) opens on Ready.
 // Only a person's tap on "Open my first page" sets anything (the shell's setUp).
 import { h } from './ui.js';
+import { entriesMade } from '../core/setup.js';
 
 // The DOM's own append() writes a null as the word "null" (issue #28): leave nulls out.
 const put = (box, ...kids) => box.append(...kids.filter((k) => k != null && k !== false));
@@ -48,7 +49,8 @@ export async function render(el, ctx) {
         h('span', { class: 'welcome-opt-name' }, o.name), o.hint ? h('span', { class: 'welcome-opt-hint' }, o.hint) : null))),
       s.step === 'place' ? h('p', { class: 'meta' }, 'Example data only. You can change this later.') : null,
       s.step === 'department' && s.later ? h('p', { class: 'meta', 'data-test': 'welcome-later' }, s.later) : null,
-      h('p', { class: 'welcome-foot' }, back));
+      // No dead end (ospeli/ospeli#322): some jobs are in no list here yet; every job is under Me.
+      h('p', { class: 'welcome-foot' }, back, n > 0 ? h('a', { class: 'btn btn-ghost', href: '#/me', 'data-test': 'welcome-not-here' }, 'My job is not here') : null));
     return;
   }
 
@@ -58,14 +60,22 @@ export async function render(el, ctx) {
   const have = gen?.example || 'hospital';
   const swap = have !== s.place.id;
   // What a person entered on this phone, which loading the other example site would remove (Adoption
-  // lead, 5 Dec 2026: never with one tap). Walks and maps by count; anything else a person recorded, as "other entries".
+  // lead, 5 Dec 2026: never with one tap). Walks and maps by count. Everyday entries by count too, read
+  // from the event log (ospeli/ospeli#320: a job started or a bed step leaves no row in the trail).
+  // Anything else a person did that the trail holds (not a setting) is "other entries".
   const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
   let held = null;
   if (swap) {
     const walks = ((await ctx.core.getMeta('process-walks', null))?.walks || []).length;
     const maps = ((await ctx.core.getMeta('process-maps', null))?.maps || []).length;
-    const other = (await ctx.core.auditLog()).some((a) => a.actorType === 'human' && !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
-    const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null, other ? 'other entries' : null].filter(Boolean);
+    const audit = await ctx.core.auditLog();
+    // While a first open is still storing the example site, nobody can have entered anything (the
+    // core holds every write until it is stored), and its load row is not in the trail yet: count none.
+    const stored = await Promise.race([ctx.core.historyStored().then(() => true), new Promise((r) => { setTimeout(r, 0, false); })]);
+    const made = stored ? entriesMade({ eventCount: await ctx.core.eventCount(), audit }) : 0;
+    const other = !made && audit.some((a) => a.actorType === 'human' && !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
+    const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null,
+      made ? `${made} ${made === 1 ? 'entry' : 'entries'}` : null, other ? 'other entries' : null].filter(Boolean);
     if (parts.length) held = parts.join(', ');
   }
   const also = s.ready.alsoPages.map((p) => p.name);

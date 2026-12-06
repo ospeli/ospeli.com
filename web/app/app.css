@@ -1389,7 +1389,9 @@ div.walk-rowbtn.is-own { cursor: default; }
 .welcome-actions { display: grid; gap: 10px; margin: 14px 0 10px; }
 .welcome-go { min-height: 56px; font-size: 1.0625rem; }
 .welcome-link { display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 10px; font: inherit; font-size: .9375rem; border: 1.5px solid var(--line-strong); border-radius: 8px; }
-.welcome-foot { margin: 16px 0 0; }
+.welcome-foot { margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 10px; }
+/* The first tap asks; the button it replaces goes (a .btn's own display would keep it on screen). */
+.welcome-go[hidden] { display: none; }
 .welcome-back { min-width: 96px; }
 .dept-setup { display: flex; align-items: center; min-height: 48px; margin: 0 0 10px; padding: 6px 14px; font-weight: 800; color: var(--navy); background: var(--seafoam); border: 2px solid var(--navy); border-radius: 14px; text-decoration: none; }
 .welcome-warn { background: var(--mango-tint); border-color: var(--line-strong); border-left: 6px solid var(--mango); }

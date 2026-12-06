@@ -256,3 +256,24 @@ test('axe at 360 and 1280 px: the first question and the Ready screen have no WC
     await context.close();
   }
 });
+
+// ospeli/ospeli#322, first part: a person whose job is in no list (a technician, a driver) is never
+// left with only Back. Questions 2 and 3 offer "My job is not here", which opens Me, where every job is.
+test('360x640 touch: "My job is not here" on questions 2 and 3 opens Me, where every job can be chosen', async () => {
+  const { context, page, errors } = await openPage(env, { ...PHONE, path: '#/welcome/hospital' });
+  await asks(page, 'Where do you work?');
+  assert.deepEqual(await screenFaults(page), []);
+  await page.evaluate(() => { location.hash = '#/welcome/hospital/wards'; });
+  await asks(page, 'What is your job?');
+  assert.deepEqual(await screenFaults(page), []);
+  await read(page); await page.locator('[data-test="welcome-not-here"]').tap();
+  await page.waitForSelector('#main #role-select');
+  const jobs = await page.locator('#role-select option').allTextContents();
+  for (const name of ['Facilities technician', 'Driver']) assert.ok(jobs.includes(name), `${name} can be chosen under Me`);
+  assert.equal(await page.locator('[data-test="welcome-not-here"]').count(), 0);
+  await page.evaluate(() => { location.hash = '#/welcome'; });
+  await asks(page, 'What kind of place is this?');
+  assert.equal(await page.locator('[data-test="welcome-not-here"]').count(), 0, 'question 1 is about the place, not the job');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
