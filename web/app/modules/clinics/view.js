@@ -136,6 +136,32 @@ function queueScreen(ctx) {
   const nurse = ctx.role === 'clinic-nurse';
   const desk = mayStep && !nurse; // the desk marks arrivals and missed appointments; the nurse calls in and finishes
   const mayCorrect = can(ctx.role, 'ospeli_slots_step_correct');
+  const mayCheck = can(ctx.role, 'ospeli_clinics_check_in');
+  // #339: the long-wait prompt. A patient waiting past the site's limit shows "Check in with them"
+  // (mango, not an alarm); the tap records the role and the wait, never a name. Undo keeps both in the log.
+  function checkIn(p) {
+    if (!mayCheck || p.state !== 'arrived' || !p.checkIn) return null;
+    const c = p.checkIn;
+    const send = (e, undo) => {
+      hold(e, p);
+      e.currentTarget.disabled = true;
+      act('ospeli_clinics_check_in', { appointmentId: p.appointmentId, ...(undo ? { undo: true } : {}) }, undo ? `${p.label}: check-in undone` : `${p.label}: check-in recorded`, {
+        onError: (err) => { if (err.code === 'conflict') { ctx.toast(`Not saved: ${err.message}`); return true; } return false; } });
+    };
+    if (c.due) {
+      return h('div', { class: 'cl-checkin', 'data-test': 'check-in-box' },
+        h('button', { class: 'btn cl-checkin-btn', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in', disabled: offline(),
+          'aria-label': `${data.checkInWords}: ${p.label}, waiting ${fmtWait(p.waitMinutes ?? 0)}`, onclick: (e) => send(e, false) }, data.checkInWords),
+        h('p', { class: 'cl-hint', 'data-test': 'check-in-why' }, c.lastCheckedMinutes == null
+          ? `Waiting ${fmtWait(p.waitMinutes ?? 0)}: past the ${fmtWait(data.waitLimitMinutes)} limit set here. Tap once you have spoken with them.`
+          : `Last checked ${fmtWait(c.lastCheckedMinutes)} ago. Tap once you have spoken with them again.`));
+    }
+    if (c.lastCheckedMinutes == null) return null;
+    return h('div', { class: 'cl-checkin is-done' },
+      h('p', { class: 'cl-checked', 'data-test': 'checked' }, `Checked ${fmtWait(c.lastCheckedMinutes)} ago`),
+      c.mayUndo ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in-undo', disabled: offline(),
+        onclick: (e) => send(e, true) }, 'Undo check-in') : null);
+  }
   // Undo a step marked by mistake (shared ospeli_slots_step_correct). Nothing is erased: the wrong step
   // and the undo both stay in the log, and the figures are worked out again.
   const undoBtn = (p, undo, label, reason = null) => h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step_correct', 'data-undo': undo, 'data-test': `undo-${undo}`,
@@ -221,7 +247,7 @@ function queueScreen(ctx) {
   }
   function row(p) {
     const off = offline();
-    const extra = [];
+    const extra = [checkIn(p)];
     if (desk && p.state === 'booked' && ui.undone.has(p.appointmentId)) extra.push(h('p', { class: 'cl-hint', 'data-test': 'undone' }, 'Back to not arrived yet. Tap Arrived when the patient is here.'));
     else if (desk && p.state === 'booked' && p.mayMarkMissed) {
       extra.push(detailsBox('Did not come?', 'missed', `missed:${p.appointmentId}`,
@@ -334,6 +360,7 @@ function queueScreen(ctx) {
       folded.length ? detailsBox(`Seen, left or missed (${folded.length})`, 'done-rows', `done:${c.sessionId}`, h('ol', { class: 'cl-rows' }, folded.map(row))) : null,
       mayStep ? null : h('p', { class: 'cl-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the queue. Arrivals and calls are marked by ${roleNames('ospeli_slots_step')}.`),
       h('p', { class: 'cl-hint' }, `The list is in booked-time order. "Did not come?" appears ${data.graceMinutes} minutes after the booked time (an example setting, not a standard).`),
+      h('p', { class: 'cl-hint', 'data-test': 'wait-limit-note' }, `"${data.checkInWords}" shows after ${fmtWait(data.waitLimitMinutes)} waiting, and again ${fmtWait(data.waitLimitMinutes)} after each check-in (an example setting, not a standard).`),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
     const f = box.querySelector('#cl-find');
     if (f && document.activeElement !== f && ui.find && f.value !== ui.find) f.value = ui.find;
@@ -666,6 +693,7 @@ function summaryScreen(ctx) {
       h('section', { class: 'section', 'aria-labelledby': 'cl-days-h' }, h('h2', { id: 'cl-days-h' }, `Clinics on ${shortDate(data.date)}`),
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       guideCard(ctx, data.guide, act),
+      waitLimitCard(ctx, data.picks, act),
       kpiSection(data),
       visitWordsBlock(h, { card: true }),
       laterBox(data.planned),
@@ -691,6 +719,20 @@ function guideCard(ctx, g, act) {
         : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
     ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. The queue, the waiting list, booking and the measures work the same.'),
     mayToggle ? null : h('p', { class: 'cl-hint' }, `${roleNames('ospeli_clinics_guide_set')} can switch the guide on or off.`));
+}
+
+// #339: the site's own long-wait limit, set where the clinic settings live. Picks only, no typed text.
+function waitLimitCard(ctx, picks, act) {
+  if (!picks?.waitLimitPicks) return null;
+  const may = can(ctx.role, 'ospeli_clinics_wait_limit_set');
+  const now = picks.waitLimitMinutes;
+  return h('section', { class: 'card cl-guide', 'data-test': 'wait-limit', 'aria-labelledby': 'cl-limit-h' },
+    h('h2', { id: 'cl-limit-h' }, 'Long-wait check-in'),
+    h('p', {}, h('b', {}, `Now: ${fmtWait(now)}.`), ` ${picks.waitLimitNote}`),
+    may ? h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Long-wait limit' }, [...new Set([...picks.waitLimitPicks, now])].sort((a, b) => a - b).map((m) => h('button', {
+      class: 'chip-btn', type: 'button', 'aria-pressed': String(m === now), 'data-minutes': String(m), 'data-cmd': 'ospeli_clinics_wait_limit_set',
+      onclick: () => { if (m !== now) act('ospeli_clinics_wait_limit_set', { minutes: m }, `Long-wait limit: ${fmtWait(m)}`); } }, fmtWait(m))))
+      : h('p', { class: 'cl-hint' }, `${roleNames('ospeli_clinics_wait_limit_set')} can change it.`));
 }
 
 function kpiSection(d) {
