@@ -5,7 +5,10 @@
 // Fresh browser profile, clock pinned. Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
 import { startApp, openPage } from './helpers.mjs';
+
+const SHOTS = process.env.OSPELI_SHOTS || null; // a folder to save screenshots in, when asked (#324: never a fixed path)
 
 let env;
 before(async () => { env = await startApp(); });
@@ -34,7 +37,7 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
     const firstRow = await page.$eval('[data-test="queue"] li, [data-test="here-now"] li', (x) => x.getBoundingClientRect().top).catch(() => null);
     if (width < 1000) assert.ok(firstRow !== null && firstRow < height, `a patient row starts on the first screen (${firstRow})`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no sideways scroll');
-    if (width === 390 || width === 360 || width === 1280) await page.screenshot({ path: `/home/claude/wt/shots/polyclinic-default/first-screen-saturday-${width}.png` });
+    if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/first-screen-saturday-${width}.png` }); }
     assert.deepEqual(errors, []);
     await context.close();
   });

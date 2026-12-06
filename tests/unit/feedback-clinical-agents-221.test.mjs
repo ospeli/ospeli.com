@@ -112,7 +112,7 @@ test('#221 item 8: the queue lists open complaints and concerns by total age, ol
   assert.deepEqual(validate(commandByName(Q).output, q), []);
   // A is replied but not closed, so it is still open; it is the oldest.
   assert.deepEqual(q.records.map((r) => [r.id, r.receivedDays]), [[a, 30], [b, 29], [c, 25], [concern, 0]], 'open only, oldest first');
-  await run(core, UPD, { recordId: a, step: 'close', outcome: 'resolved' });
+  await run(core, UPD, { recordId: a, step: 'close', outcome: 'resolved', followUpDate: '2026-12-31', followUpRole: 'patient-liaison' }); // #340: a complaint closes with a follow-up
   assert.deepEqual((await run(core, Q, { view: 'age' })).records.map((r) => r.id), [b, c, concern], 'closed records leave the list');
   assert.match(commandByName(Q).input.properties.view.description, /age: /);
 });
