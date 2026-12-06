@@ -147,10 +147,10 @@ test('no connection at 360 px: the phone says so, still shows the last informati
   await context.setOffline(true);
   await page.waitForFunction(() => document.documentElement.dataset.site === 'offline', null, { timeout: 15000 });
   const bar = page.locator('[data-test="site-status"]');
-  assert.match(await bar.textContent(), /^Not connected\. You see the information from \d{1,2}[:.]\d{2}.*\. You cannot save changes now\.$/);
+  assert.match(await bar.textContent(), /^Not connected\. You see the information from \d{1,2}[:.]\d{2}.*\. Changes are kept on this device and sent when the connection is back\.$/);
   // Issue #95: the time is the device's last copy, between connecting and losing the connection,
   // not any time at all. Every minute in that window, written the way the device writes times.
-  const shown = (await bar.textContent()).match(/information from (.+?)\. You cannot/)[1];
+  const shown = (await bar.textContent()).match(/information from (.+?)\. Changes are kept/)[1];
   const window_ = await page.evaluate(([from, to]) => {
     const out = [];
     for (let t = Math.floor(from / 60000) * 60000; t <= to; t += 60000) out.push(new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));

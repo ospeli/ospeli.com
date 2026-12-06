@@ -87,7 +87,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
       // One line says what was saved, and that the words were the list's, not the person's.
       assert.equal(await page.textContent('[data-test="walk-flash"]'), `${name} saved · from the listChange`);
       assert.equal(await rowState(page, i + 1), 'timed');
-      assert.match(await page.textContent(row(i + 1)), i === 0 ? /Patient · the clock started here/ : new RegExp(`${role} · waited 1 min · 2 min ${role === 'Patient' ? 'patient step' : 'hands-on'}`));
+      assert.match(await page.textContent(row(i + 1)), i === 0 ? /Patient · the clock started here/ : new RegExp(`${role} · waited 1 min( [1-9] s)? · 2 min( [1-9] s)? ${role === 'Patient' ? 'patient step' : 'hands-on'}`));
       // Adoption lead, 27 Nov: with the saved line showing, the bar leaves the list its room (300 px or less on a 360 by 640 phone).
       if (height === 640) { const bar = await page.locator('[data-test="walk-bar"]').boundingBox(); assert.ok(bar.height <= 300, `the bar is ${Math.round(bar.height)} px with the saved line`); }
     }
@@ -129,7 +129,8 @@ test('360x640, out of order: a tapped row starts that step, its name is the pers
     assert.doesNotMatch(await page.textContent(row(n)), /waited|hands-on|min/);
   }
   assert.equal(await rowState(page, 3), 'timed');
-  assert.match(await page.textContent(row(3)), /waited under 1 min · 1 min hands-on/);
+  // #329: the row says the seconds the Result says (30 s, not "under 1 min"; real taps add a second or two).
+  assert.match(await page.textContent(row(3)), /waited 3\d s · 1 min( [1-9] s)? hands-on/);
   assert.equal(await rowState(page, 4), 'next');
   assert.deepEqual(errors, []);
   await context.close();

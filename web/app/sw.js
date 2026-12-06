@@ -2,7 +2,7 @@
 // Strategy: serve from cache at once. The cache named VERSION is filled once, at install, and never
 // changed after, so a device runs one whole release and moves to the next only with a new VERSION.
 // Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
-const VERSION = 'ospeli-app-v297';
+const VERSION = 'ospeli-app-v299';
 const PRECACHE = [
   'core/decision-line.js',
   './',
@@ -34,6 +34,8 @@ const PRECACHE = [
   'core/slot-commands.js',
   'core/codes.js',
   'core/code-commands.js',
+  'core/actions.js',
+  'core/action-commands.js',
   'core/documents.js',
   'core/document-commands.js',
   'core/rosters.js',
@@ -43,6 +45,7 @@ const PRECACHE = [
   'core/workorders.js',
   'core/processmap.js',
   'core/walk.js',
+  'core/walk-actions.js',
   'core/setup.js',
   'core/site.js',
   'modules/registry.js',
@@ -65,6 +68,7 @@ const PRECACHE = [
   'modules/result-view.js',
   'modules/result-run.js',
   'modules/result-chart.js',
+  'modules/result-action.js',
   'modules/walk.js',
   'modules/welcome.js',
   'modules/agents.js',
@@ -134,6 +138,10 @@ const PRECACHE = [
   'modules/reporting/logic.js',
   'modules/reporting/view.js',
   'modules/reporting/style.css',
+  'core/durations.js',
+  'core/walk-pool.js',
+  'modules/first-open.js',
+  'modules/walk-pool-card.js',
 ];
 
 const APP_PAGE = new URL('./', self.location).pathname;
