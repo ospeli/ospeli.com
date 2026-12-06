@@ -4,6 +4,7 @@
 // read commands; a stage with no honest count shows "–" and says "not counted yet".
 import { h, setKids } from './ui.js';
 import { shortcutsFor, moduleById, ROLE_MODULES, NOT_AT_EXAMPLE } from './registry.js';
+import { readRoleHome } from './role-home.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
 import { currentHour } from '../core/example-site.js';
@@ -481,7 +482,9 @@ export async function render(el, ctx) {
   // it does not have, are left out (Critic review of #271, problem 3).
   const gen = await Promise.resolve(ctx.core.getMeta?.('generator', null)).catch(() => null);
   const notHere = (gen?.example && NOT_AT_EXAMPLE[gen.example]) || {};
-  const mine = (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);
+  // Pilot pack P15: a job with a short menu at this example site sees that menu here (role-home.js).
+  const roleHome = (await readRoleHome(ctx)).home;
+  const mine = roleHome ? builtPages(roleHome.menu) : (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);
   // KPIs this role owns first, then the rest.
   const kpiIds = [...KPIS.filter((k) => k.owner === ctx.role), ...KPIS.filter((k) => k.owner !== ctx.role)].map((k) => k.id);
   const synthetic = (await ctx.core.getMeta('synthetic', null)) === true;

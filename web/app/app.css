@@ -142,6 +142,14 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .j-box .j-chips + .j-later { margin-top: 12px; }
 .j-later summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--navy); }
 .j-later .meta { margin: 0 0 8px; }
+/* Pilot pack P15: a job's short menu first, then every page under one row, "All pages (n)". */
+.j-yours .meta { margin: 0 0 10px; }
+.j-all { margin-top: 12px; }
+.j-all > summary { min-height: 48px; display: flex; align-items: center; padding: 0 16px; border: 1.5px solid var(--line-strong); border-radius: 12px; background: var(--surface); font-weight: 800; font-size: 1rem; color: var(--navy); cursor: pointer; }
+.j-all[open] > summary { margin-bottom: 12px; }
+.j-all > .j-box { margin-top: 12px; }
+.me-show-all { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; }
+.me-show-all .ag-switch { padding: 8px 16px; }
 /* A module page's own "Coming later (n)" (laterBox in diagnostics and facilities views): its planned lines together, closed. */
 .later-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--navy); }
 .later-box[open] summary { margin-bottom: 4px; }
