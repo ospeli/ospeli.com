@@ -70,7 +70,7 @@ test('390x844, outpatients: a list step not tapped stays on the map and on walk 
   // (a) The list step that was not tapped keeps its row, and says it was not timed.
   const test1 = rows.find((r) => /Test or scan done/.test(r));
   assert.ok(test1, `a row for "Test or scan done" (${JSON.stringify(rows)})`);
-  assert.match(test1, /did not happen|not timed/);
+  assert.match(test1, /not timed/);
   // (b) The extra step is marked as not on the list, in the table and on its bar.
   const form = rows.find((r) => /Form printed/.test(r));
   assert.ok(form, `a row for "Form printed" (${JSON.stringify(rows)})`);

@@ -394,11 +394,13 @@ export function compareModel({ list: all, records, rg, afterWalk }) {
       : b && a ? diffWords(b.wait, a.wait) : { dir: 'none', text: none });
   const listedRow = (row) => {
     const b = sideOf(row, bk); const a = sideOf(row, ak);
-    const cell = (sd, n) => (!sd ? 'did not happen' : sideText(row, sd, n));
+    // As the walk-by-walk table says it (#293): "did not happen" only where every walk on that side marked it so, else "not timed".
+    const none = (ks) => (ks.every((k) => (records[k].didNotHappen || []).includes(row.stepId)) ? 'did not happen' : 'not timed');
+    const cell = (sd, ks) => (!sd ? none(ks) : sideText(row, sd, ks.length));
     return { ...row, before: b, after: a, reasonText: reasonsOf(row),
       againText: Object.keys(againRows.get(row.stepId).walks).length ? `Done again on ${walkNos(Object.keys(againRows.get(row.stepId).walks).map(Number))}` : null,
-      beforeText: cell(b, bk.length), afterText: cell(a, ak.length),
-      diff: diffOf(row, b, a, b ? 'did not happen after the change' : a ? 'did not happen before the change' : 'did not happen') };
+      beforeText: cell(b, bk), afterText: cell(a, ak),
+      diff: diffOf(row, b, a, b ? `${none(ak)} after the change` : a ? `${none(bk)} before the change` : none([...bk, ...ak])) };
   };
   // A row that is on some walks only: the step not on the list, and a list step's later times.
   const someRow = (row) => {
@@ -705,7 +707,8 @@ export function csvOf({ title, department, list, records, dateOf, afterWalk = nu
     const side = afterWalk ? (w + 1 <= afterWalk ? 'before' : 'after') : '';
     const row = (o, tail) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, ...tail].map(csvCell).join(','));
     for (const x of items) row([x.p + 1, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', x.clockStart ? 'yes (the clock started here)' : x.moment ? 'yes' : 'no', x.noted, x.inWait ? 'yes (read as part of the wait it happened in)' : x.info ? 'yes' : 'no', ...(({ name, role }) => [name || NOT_RECORDED, role || NOT_RECORDED])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
-    for (const st of list) {
+    // Only the list's own steps: a first walk's step not on its list (offList, #293) is not a list step on later walks.
+    for (const st of listedOf(list)) {
       if (items.some((x) => x.stepId === st.id)) continue;
       row(['', st.name, st.role, 'yes', '', '', '', '', '', 'no', (r.didNotHappen || []).includes(st.id) ? 'did not happen' : 'not timed'], [st.afterVisit ? 'yes' : 'no', st.moment ? 'yes' : 'no', '', st.msg ? 'yes' : 'no', '', '', '', '', st.typed ? 'yes' : 'no']);
     }

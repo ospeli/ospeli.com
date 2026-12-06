@@ -284,7 +284,7 @@ export async function render(el, ctx) {
     const stepFacts = (list) => {
       const unnamed = list.filter((x) => x.role === 'Not set' || /^Step \d+$/.test(x.name)).length;
       const stopped = rangeView ? 0 : list.filter((x) => x.interrupted || x.interruptions).length;
-      const edited = list.filter((x) => x.edited).length; const added = list.filter((x) => x.waitSec == null && x.workSec == null).length;
+      const edited = list.filter((x) => x.edited).length; const added = list.filter((x) => x.waitSec == null && x.workSec == null && !x.notTimed).length;
       const bits = [unnamed ? `${unnamed} ${unnamed === 1 ? 'step has' : 'steps have'} no name or role yet` : null, stopped ? `${stopped} ${stopped === 1 ? 'step was' : 'steps were'} interrupted` : null,
         edited ? `${edited} ${edited === 1 ? 'step\'s time was' : 'steps\' times were'} changed by hand` : null, added ? `${added} ${added === 1 ? 'step was' : 'steps were'} added by hand, not timed` : null].filter(Boolean);
       return bits.length ? `${bits.join('; ')}. Each is marked on its step below.` : null;
@@ -571,7 +571,7 @@ export async function render(el, ctx) {
       grid.append(h('div', { class: 'lanename', style: `grid-row:${ri + 1};grid-column:1` }, h('span', { class: 'role-dot', style: `background:${colour(r)}` }), r));
       steps.forEach((s, i) => {
         const cell = h('div', { class: 'cell', style: `grid-row:${ri + 1};grid-column:${i + 2}` });
-        if (s.role === r) cell.append(stepCard(s, i, a, colour, m));
+        if (s.role === r) cell.append(stepCard(s, i, a, colour, m, numOf(steps, i)));
         grid.append(cell);
       });
     });
@@ -579,12 +579,12 @@ export async function render(el, ctx) {
       h('p', { class: 'meta scroll-hint' }, 'Scroll sideways for later steps. Tap a step to change it.'),
       h('div', { class: 'lanes', tabindex: '0', role: 'region', 'aria-label': 'Swimlane map, scroll sideways for later steps' }, grid));
   }
-  function stepCard(s, i, a, colour, m) {
+  function stepCard(s, i, a, colour, m, num = String(i + 1)) {
     const hot = isHot(a, s); const note = changedNote(s, m);
     return h('button', { type: 'button', class: `pm-step${hot ? ' hot' : ''}${s.par ? ' par' : ''}${note ? ' changed' : ''}`, style: `border-left-color:${colour(s.role)}`, 'data-step': s.id,
       'aria-label': `Step ${i + 1}: ${s.name}, ${s.role}, waits ${waitOf(s)}, work ${workOf(s)}. Change it.`, onclick: () => edit(s.id) },
-      h('span', { class: 'n' }, `Step ${i + 1}`), s.name, note,
-      h('span', { class: 't' }, s.wait || rangeOf ? h('span', { class: `wt${s.plannedWait ? ' planned' : ''}` }, `waits ${waitOf(s)}${s.plannedWait ? ' (planned)' : ''}`) : null, h('span', {}, `work ${workOf(s)}`)));
+      h('span', { class: 'n' }, num === '+' ? '+ Not on the list' : `Step ${num}`), s.name, note,
+      h('span', { class: 't' }, s.wait || rangeOf ? h('span', { class: `wt${s.plannedWait ? ' planned' : ''}` }, `waits ${waitOf(s)}${s.plannedWait ? ' (planned)' : ''}`) : null, h('span', {}, notTimedNow(s) ? 'not timed' : `work ${workOf(s)}`)));
   }
   // How a step's wait and hands-on time read: one time, or the range across the walks with the
   // number of walks it rests on when that is not all of them.
@@ -597,6 +597,11 @@ export async function render(el, ctx) {
   const workOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.work); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.work)) : T(s.work); };
   const walksNote = (s) => { const r = stepRange(s); if (!r) return ''; const sp = spanAt(s); const n = sp ? sp.happened : r.happened; const of = sp ? sp.of : r.of;
     return `${n < of ? ` · on ${n} of ${of} walks` : ''}${r.again ? ` · done again on ${r.again} ${r.again === 1 ? 'walk' : 'walks'}` : ''}`; };
+  // As the Result says it (#293): a first walk's list step that was not tapped is "not timed" (never
+  // "added by hand") until a time is set by hand or a walk times it; a step not on the list is "+",
+  // and the list steps keep the list's own numbers.
+  const notTimedNow = (s) => walkedNow && s.notTimed && !s.edited && s.waitSec == null && s.workSec == null && !((spanAt(s) || stepRange(s))?.happened > 0);
+  const numOf = (steps, i) => (steps[i].offList ? '+' : String(steps.slice(0, i + 1).filter((x) => !x.offList).length));
   // The wait before a step. On a walked map it opens one choice: mark the wait as planned or
   // required (ospeli_maps_step_update with plannedWait). Two taps; the rule is shown with the choice.
   function waitLine(s, hot, m) {
@@ -627,10 +632,10 @@ export async function render(el, ctx) {
         waitLine(s, hot, m),
         changedNote(s, m),
         h('div', { class: `row${changedNote(s, m) ? ' changed' : ''}` },
-          h('span', { class: 'num' }, String(i + 1)),
+          h('span', { class: 'num' }, numOf(steps, i)),
           h('div', { class: 'what' }, h('div', { class: 'name-line' }, h('b', {}, s.name),
             h('button', { type: 'button', class: 'step-change', 'data-test': 'step-change', 'aria-label': `Change step ${i + 1}`, 'aria-expanded': String(ui.editing === s.id), onclick: () => edit(s.id) }, '✎ Change')),
-            h('span', {}, h('span', { class: 'role-dot', style: `background:${colour(s.role)}` }), `${s.role} · ${walkedNow ? 'hands-on' : 'work'} ${workOf(s)}${walksNote(s)}${s.msg ? ' · passes on information' : ''}${rangeOf ? '' : s.interrupted ? ' · interrupted' : s.interruptions ? ` · interrupted ${s.interruptions === 1 ? 'once' : `${s.interruptions} times`}, then carried on` : ''}${s.workNotSeenSec ? ` · ${T(s.workNotSeenSec)} more not seen` : ''}${s.edited ? ' · time changed by hand' : ''}${walkedNow && s.waitSec == null && s.workSec == null && !s.edited ? ' · added by hand' : ''}`)),
+            h('span', {}, h('span', { class: 'role-dot', style: `background:${colour(s.role)}` }), `${s.role} · ${notTimedNow(s) ? 'not timed' : `${walkedNow ? 'hands-on' : 'work'} ${workOf(s)}${walksNote(s)}`}${s.msg ? ' · passes on information' : ''}${rangeOf ? '' : s.interrupted ? ' · interrupted' : s.interruptions ? ` · interrupted ${s.interruptions === 1 ? 'once' : `${s.interruptions} times`}, then carried on` : ''}${s.workNotSeenSec ? ` · ${T(s.workNotSeenSec)} more not seen` : ''}${s.edited ? ' · time changed by hand' : ''}${walkedNow && s.waitSec == null && s.workSec == null && !s.edited && !s.notTimed ? ' · added by hand' : ''}`)),
           h('div', { class: 'ctl' },
             h('button', { type: 'button', class: 'icon', 'data-cmd': 'ospeli_maps_step_move', 'aria-label': `Move step ${i + 1} up`, disabled: i === 0 ? true : null, onclick: mv('up') }, '↑'),
             h('button', { type: 'button', class: 'icon', 'data-cmd': 'ospeli_maps_step_move', 'aria-label': `Move step ${i + 1} down`, disabled: i === steps.length - 1 ? true : null, onclick: mv('down') }, '↓'),
