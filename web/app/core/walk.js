@@ -715,7 +715,31 @@ export const waitShareOf = (waitSec, workSec) => (waitSec + workSec > 0 ? Math.r
 
 // The steps of the map a finished walk becomes. Minutes are rounded for the map's own fields;
 // the seconds stay beside them and are what the screen and the totals use.
+// A first walk on a department's example list (#293): a step that is not on the list is marked
+// offList (shown with "+", and not on later walks' list), and a list step that was not tapped stays
+// on the map, untimed (notTimed), in its list place, so later walks still offer it (only a list step
+// before the last one tapped: one after it was not reached).
 export function mapStepsFromWalk(walk, mapId) {
+  const list = walkList(walk);
+  const steps = mapStepsOfWalk(walk, mapId);
+  // Only a walk walked against the list (a step started from it): one named freely keeps its own steps.
+  if (!list || !walk.steps.some((s) => s.listN != null)) return steps;
+  const names = list.map((p) => p.name);
+  const places = walk.steps.map((s) => listPlace(names, s));
+  steps.forEach((s, i) => { if (places[i] < 0) s.offList = true; });
+  let k = steps.length;
+  // Only gaps: a list step after the last one tapped was not reached, and is not added.
+  const top = Math.max(-1, ...places);
+  for (const [i, p] of list.entries()) {
+    if (i > top || p.later || places.includes(i)) continue;
+    const at = places.findIndex((x) => x > i);
+    const step = { id: `${mapId}-s${++k}`, name: p.name, role: p.role || ROLE_NOT_SET, wait: 0, work: 0, msg: false, par: false, notTimed: true, ...(p.moment ? { moment: true } : {}) };
+    const before = at < 0 ? -1 : steps.findIndex((s) => s.id === `${mapId}-s${at + 1}`);
+    if (before < 0) steps.push(step); else steps.splice(before, 0, step);
+  }
+  return steps;
+}
+function mapStepsOfWalk(walk, mapId) {
   return walkSteps(walk).map((s, i) => ({
     id: `${mapId}-s${i + 1}`, name: s.name, role: s.role, wait: Math.round(s.waitSec / 60), work: Math.round(s.workSec / 60),
     waitSec: s.waitSec, workSec: s.workSec, msg: s.msg, par: false, ...(s.interrupted ? { interrupted: true } : {}),

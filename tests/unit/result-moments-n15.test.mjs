@@ -31,8 +31,10 @@ async function edMap({ second = true } = {}) {
     await x.tap('ospeli_walks_start', { mapId, guidanceSeen: true });
     x.tick(75); await x.tap('ospeli_walks_step_start'); // Arrived: one tap
     for (const [w, k] of [[60, 60], [600, 100], [1200, 240]]) { x.tick(w); await x.tap('ospeli_walks_step_start'); x.tick(k); await x.tap('ospeli_walks_step_done'); }
-    x.tick(90); await x.tap('ospeli_walks_step_start', { listStep: 5 }); // Left department: one tap, by its place on the list (#211 item 2)
-    x.tick(5); await x.tap('ospeli_walks_finish');
+    // Left department: one tap, by its place on the list (#211 item 2). Walk 1's untapped list steps
+    // 5 to 7 stay on the list (#293), so "Left department" is 8, and they did not happen on this visit either.
+    x.tick(90); await x.tap('ospeli_walks_step_start', { listStep: 8 });
+    x.tick(5); await x.tap('ospeli_walks_finish', { leftover: 'did-not-happen' });
   }
   const m = await x.tap('ospeli_maps_get', { mapId });
   const raw = await x.core.getMeta('process-maps');
@@ -71,7 +73,7 @@ test('A: Copy as text says the moments in words', async () => {
   const model = resultModel({ m, rg, records, list, day, clock });
   const t = summaryOf({ model, headLines: [m.title], headline: 'Longest wait: x', totals: [], read: 'r' });
   assert.match(t, /1\. Arrived \(Patient, a moment\): The clock started here \| The clock started here/);
-  assert.match(t, /5\. Left department \(Patient, a moment\): wait 3 min 20 s · a moment \| wait 1 min 30 s · a moment/);
+  assert.match(t, /8\. Left department \(Patient, a moment\): wait 3 min 20 s · a moment \| wait 1 min 30 s · a moment/);
   assert.doesNotMatch(t, /wait under 1 min · under 1 min|wait 0/);
 });
 

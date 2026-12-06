@@ -1193,6 +1193,10 @@ div.walk-rowbtn.is-own { cursor: default; }
   .rtable th[scope="row"] b { display: inline; }
   .rtable tr.is-extra, .rtable tr.is-again { background: var(--mango-tint); padding-inline: 6px; }
   .rtable tr.is-extra > *, .rtable tr.is-again > * { background: none; }
+  /* A step not on the list says so on its name's line; a list step not timed (#293) is one line, its name then "not timed". */
+  .rtable .rt-only[data-test="only-on"] { display: inline; }
+  .rtable.cols-1 tr.is-untimed { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+  .rtable td .rt-name { max-width: 100%; white-space: normal; }
   .result-actions .ra-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .result-actions .ra-row .btn { flex: 1 1 auto; padding-inline: 6px; font-size: .9375rem; }
 }

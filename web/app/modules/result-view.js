@@ -18,7 +18,8 @@ export const AGAIN_STYLE = 'background-color:var(--sea);background-image:repeati
 const NAME_LINK_STYLE = 'display:inline-flex;align-items:center;min-height:44px;margin-left:8px;vertical-align:middle;font-size:1rem;font-weight:700;text-decoration:underline';
 // A name or role from the list, not confirmed (#170 point 2): a dashed underline, which adds no height; its words for a screen reader.
 const FROM_LIST_STYLE = 'text-decoration:underline dashed 2px;text-underline-offset:4px';
-export const unnamedStep = (r) => r.kind === 'step' && (r.role === 'Not set' || /^Step \d+$/.test(r.name));
+// A step of the map: a list row, or a first walk's step not on the list that is a map step (#293).
+export const unnamedStep = (r) => (r.kind === 'step' || (r.kind === 'extra' && !!r.stepId)) && (r.role === 'Not set' || /^Step \d+$/.test(r.name));
 
 // The walks' records. ospeli_maps_get does not return them yet (reported to the walk Builder), so
 // they are read from the map store on this device, read only. A record list from the command is
@@ -65,7 +66,7 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     const items = apart ? all.filter((x) => !x.afterVisit) : all; const later = apart ? all.filter((x) => x.afterVisit) : [];
     const info = rg.walks[i] || {};
     const usable = !r.clockMoved && info.usable !== false;
-    const pos = !usable ? [] : oneWalkTop ? items.filter((x) => x.onList && oneWalkTop.includes(x.stepId)).map((x) => x.p) : longestPositions(items, lo ? lo.walks[i].longest : info.longest);
+    const pos = !usable ? [] : oneWalkTop ? items.filter((x) => x.stepId && oneWalkTop.includes(x.stepId)).map((x) => x.p) : longestPositions(items, lo ? lo.walks[i].longest : info.longest);
     const inside = [];
     // A longest wait that holds a call, message or form inside it: the line under the bar says the whole wait.
     for (const l of (lo ? lo.walks[i].longest : []).filter((y) => y.after)) {
@@ -260,7 +261,10 @@ export function tableCard(model, after = null) {
     h('table', { class: `rtable cols-${Math.min(count, PHONE_COLUMNS)}`, role: 'table' },
       h('caption', {}, h('b', {}, 'Step by step'), h('span', {}, ' Each cell: wait · hands-on.')),
       h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, h('th', { scope: 'col', role: 'columnheader', class: 'rt-stephead' }, 'Step'), model.walks.map((w, k) => h('th', { scope: 'col', role: 'columnheader', class: colCls(k) }, `Walk ${w.n}`)))),
-      h('tbody', { role: 'rowgroup' }, model.rows.map((r) => h('tr', { role: 'row', class: r.kind === 'extra' ? 'is-extra' : null, 'data-row': r.kind === 'extra' ? 'extra' : r.stepId },
+      h('tbody', { role: 'rowgroup' }, model.rows.map((r) => h('tr', { role: 'row',
+        // A list step not timed on any walk (#293: not tapped on walk 1) is one line on a phone, its name and "not timed" side by side.
+        class: r.kind === 'extra' ? 'is-extra' : r.cells.every((c) => c.status === 'not-timed') ? 'is-untimed' : null,
+        'data-row': r.kind === 'extra' ? r.stepId || 'extra' : r.stepId },
         h('th', { scope: 'row', role: 'rowheader' },
           h('b', r.marked ? { 'data-test': 'row-again' } : {}, r.kind === 'extra' ? `+ ${r.name}` : [`${r.order}. `, r.fromList?.name ? h('span', { 'data-test': 'name-from-list', style: FROM_LIST_STYLE }, r.name) : r.name, r.marked ? ', done again' : '']),
           h('span', { class: 'rt-role' }, ' · ', r.fromList?.role ? h('span', { 'data-test': 'role-from-list', style: FROM_LIST_STYLE }, r.role) : r.role),
@@ -268,10 +272,14 @@ export function tableCard(model, after = null) {
           r.fromList ? h('span', { class: 'sr-only', 'data-test': 'row-from-list' }, `. ${r.fromList.long}.`) : null,
           // A step after the visit, on the list or not (#245): on its own clock, in none of the totals.
           r.afterVisit ? h('span', { class: 'rt-only', 'data-test': 'after-visit-row' }, 'After the visit. Not in the totals.') : null,
-          r.kind === 'extra' ? h('span', { class: 'rt-only', 'data-test': 'only-on' }, `Not on the list · Only on walk ${r.walk}`) : null,
-          nameLink(model, r)),
+          // With one walk, "Only on walk 1" says nothing more: the row says "Not on the list" (#293).
+          r.kind === 'extra' ? ' ' : null,
+          r.kind === 'extra' ? h('span', { class: 'rt-only', 'data-test': 'only-on' }, count > 1 ? `Not on the list · Only on walk ${r.walk}` : 'Not on the list') : null,
+          // A step not on the list has its "Name this step" beside its time (below), so its row stays two lines on a phone.
+          r.kind === 'extra' ? null : nameLink(model, r)),
         r.cells.map((c, k) => h('td', { role: 'cell', class: colCls(k), 'data-status': c.status, ...(c.status === 'timed' ? { 'data-sec': `${c.waitSec},${c.workSec}`, ...(c.stoppedSec ? { 'data-stood': String(c.stoppedSec) } : {}) } : {}) },
           c.status === 'not-on-walk' ? [h('span', { 'aria-hidden': 'true' }, '–'), h('span', { class: 'sr-only' }, 'not on this walk')] : cellOfRow(r, c),
+          r.kind === 'extra' && k === r.walk - 1 ? nameLink(model, r) : null,
           c.times > 1 ? h('span', { class: 'rt-again', 'data-test': 'done-again' }, `Done ${c.times} times`) : null,
           c.reason ? h('span', { class: 'rt-reason', 'data-test': 'cell-reason' }, c.reason) : null,
           c.stopReason ? h('span', { class: 'rt-reason', 'data-test': 'cell-stop-reason' }, c.stopReason) : null)))))),
@@ -325,7 +333,7 @@ function nameLink(model, r) {
   if (!unnamedStep(r) || !model.mapId) return null;
   const roleOnly = !/^Step \d+$/.test(r.name);
   return h('a', { href: `#/process/${encodeURIComponent(model.mapId)}/edit/${encodeURIComponent(r.stepId)}${roleOnly ? '/role' : ''}`, class: 'rt-name', 'data-test': 'name-step', style: NAME_LINK_STYLE,
-    'aria-label': roleOnly ? `Add the role for step ${r.order} in Edit map` : `Name step ${r.order} in Edit map` }, roleOnly ? 'Add the role' : 'Name this step');
+    'aria-label': `${roleOnly ? 'Add the role for' : 'Name'} ${r.order ? `step ${r.order}` : 'the step not on the list'} in Edit map` }, roleOnly ? 'Add the role' : 'Name this step');
 }
 
 // "Mark a change": a person says after which walk the way this works was changed

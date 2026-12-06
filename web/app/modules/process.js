@@ -181,7 +181,7 @@ export async function render(el, ctx) {
     NOW = multi ? 'The walks' : walked ? 'This walk' : 'Today';
     // A walked map says "measured" only where that is true: on the walk version, and only while
     // no time was changed by hand and no step was added by hand.
-    const byHand = walked && m.today.steps.some((x) => x.edited || (x.waitSec == null && x.workSec == null));
+    const byHand = walked && m.today.steps.some((x) => x.edited || (x.waitSec == null && x.workSec == null && !x.notTimed));
     const measuredView = walked && ui.version === 'today';
     // The device's own date and time format (issue #41), like the rest of the app.
     const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });

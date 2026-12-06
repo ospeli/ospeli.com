@@ -30,21 +30,24 @@ const strip = (rec) => ({ ...rec, steps: rec.steps.map(({ nameFrom, roleFrom, ..
 test('point 2: each step whose name or role came from the list says so on its own row, in words', async () => {
   const { list, rec } = await walk();
   const marks = listMarks(list, [rec], 'imaging');
-  assert.deepEqual(list.map((s) => marks.get(s.id) || null), [
+  // List step 1 ("Patient arrived") was not tapped: it stays first on the map, not timed (#293), and
+  // has no mark, because nothing was recorded for it. The steps that were timed follow it.
+  assert.deepEqual(list.map((s) => [!!s.notTimed, marks.get(s.id) || null]).shift(), [true, null]);
+  assert.deepEqual(list.slice(1).map((s) => marks.get(s.id) || null), [
     'Name and role from the list, not confirmed',
     'Name and role from the list, not confirmed',
     'Role from the list, not confirmed',
     null]);
   // Two walks: the walks are named, and a walk without the fields says nothing.
   const two = listMarks(list, [strip(rec), rec], 'imaging');
-  assert.equal(two.get(list[0].id), 'Name and role from the list on walk 2, not confirmed');
-  assert.equal(two.get(list[2].id), 'Role from the list on walk 2, not confirmed');
+  assert.equal(two.get(list[1].id), 'Name and role from the list on walk 2, not confirmed');
+  assert.equal(two.get(list[3].id), 'Role from the list on walk 2, not confirmed');
   // Confirmed at "Check the names": no mark.
   const ok = { ...rec, steps: rec.steps.map((s) => ({ ...s, ...(s.nameFrom === 'list' ? { nameFrom: 'confirmed' } : {}), ...(s.roleFrom === 'list' ? { roleFrom: 'confirmed' } : {}) })) };
   assert.equal(listMarks(list, [ok], 'imaging').size, 0);
   // A name changed on the map is no longer the list's words: only the role is marked.
-  const renamed = list.map((s, i) => (i === 0 ? { ...s, name: 'Came to the desk' } : s));
-  assert.equal(listMarks(renamed, [rec], 'imaging').get(list[0].id), 'Role from the list, not confirmed');
+  const renamed = list.map((s, i) => (i === 1 ? { ...s, name: 'Came to the desk' } : s));
+  assert.equal(listMarks(renamed, [rec], 'imaging').get(list[1].id), 'Role from the list, not confirmed');
 });
 
 test('point 1: an old walk (no source recorded) reads "not recorded" in the CSV; a step not timed stays blank', async () => {
@@ -52,8 +55,9 @@ test('point 1: an old walk (no source recorded) reads "not recorded" in the CSV;
   const a = CSV_HEAD.indexOf('name from'); const b = CSV_HEAD.indexOf('role from');
   const cols = (records) => csvOf({ title: m.title, department: 'Imaging', deptId: 'imaging', list, records, dateOf: () => '2026-11-16' }).trim().split('\r\n').slice(1)
     .map((l) => l.split(',')).map((c) => [c[a], c[b]].map((v) => v.replace(/"/g, '')));
-  assert.deepEqual(cols([rec]), [['list', 'list'], ['list', 'list'], ['chosen', 'list'], ['typed', 'chosen']]);
-  assert.deepEqual(cols([strip(rec)]), [['not recorded', 'not recorded'], ['not recorded', 'not recorded'], ['not recorded', 'not recorded'], ['not recorded', 'not recorded']]);
+  // The last row is list step 1, not tapped and kept as not timed (#293): blank, as any step not timed.
+  assert.deepEqual(cols([rec]), [['list', 'list'], ['list', 'list'], ['chosen', 'list'], ['typed', 'chosen'], ['', '']]);
+  assert.deepEqual(cols([strip(rec)]), [['not recorded', 'not recorded'], ['not recorded', 'not recorded'], ['not recorded', 'not recorded'], ['not recorded', 'not recorded'], ['', '']]);
   // A list step not timed on a walk has no name source to give.
   const short = { ...rec, steps: rec.steps.slice(1) };
   assert.deepEqual(cols([short])[3], ['', '']);
