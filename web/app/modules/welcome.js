@@ -50,7 +50,7 @@ export async function render(el, ctx) {
       s.step === 'place' ? h('p', { class: 'meta' }, 'Example data only. You can change this later.') : null,
       s.step === 'department' && s.later ? h('p', { class: 'meta', 'data-test': 'welcome-later' }, s.later) : null,
       // No dead end (ospeli/ospeli#322): some jobs are in no list here yet; every job is under Me.
-      h('p', { class: 'welcome-foot' }, back, n > 0 ? h('a', { class: 'btn btn-ghost', href: '#/me', 'data-test': 'welcome-not-here' }, 'My job is not here') : null));
+      h('p', { class: 'welcome-foot' }, back, n > 0 ? h('a', { class: 'btn btn-ghost', href: '#/me', 'data-test': 'welcome-not-here' }, 'My job is not in this list') : null));
     return;
   }
 
@@ -63,7 +63,8 @@ export async function render(el, ctx) {
   // lead, 5 Dec 2026: never with one tap). Walks and maps by count. Everyday entries by count too, read
   // from the event log (ospeli/ospeli#320: a job started or a bed step leaves no row in the trail).
   // Anything else a person did that the trail holds (not a setting) is "other entries".
-  const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
+  // An export takes nothing in: it is the step the warning itself recommends (Adoption lead, 6 Dec 2026).
+  const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset', 'data.exported'];
   let held = null;
   if (swap) {
     const walks = ((await ctx.core.getMeta('process-walks', null))?.walks || []).length;
@@ -96,7 +97,12 @@ export async function render(el, ctx) {
       h('button', { type: 'button', class: 'btn', 'data-test': 'welcome-replace', onclick: (e) => open(e.currentTarget, 'Replace and open my first page') }, 'Replace and open my first page'),
       h('a', { class: 'btn btn-ghost', href: '#/home', 'data-test': 'welcome-keep' }, 'Keep this phone as it is'))) : null;
   const go = h('button', { type: 'button', class: 'btn welcome-go', 'data-test': 'welcome-go', onclick: () => {
-    if (ask) { ask.hidden = false; go.hidden = true; ask.querySelector('button').focus(); return; }
+    if (ask) {
+      ask.hidden = false; go.hidden = true; ask.querySelector('button').focus({ preventScroll: true });
+      // Both answers in reach at once: the safe one must not sit behind the dock (Adoption lead, 6 Dec 2026).
+      ask.scrollIntoView({ block: 'center' });
+      return;
+    }
     open(go, 'Open my first page');
   } }, 'Open my first page');
   const send = byLink ? null : h('button', { type: 'button', class: 'btn btn-ghost welcome-send', 'data-test': 'welcome-send', onclick: async () => {
