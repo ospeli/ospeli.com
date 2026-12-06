@@ -25,7 +25,7 @@ const WITNESS_COMMANDS = [
   'ospeli_maternity_transfer_out', // A7 slice 3: a baby left the neonatal care spaces; a person who was there records it
   'ospeli_pharmacy_request_collect',
   'ospeli_slots_step',
-  'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
+  'ospeli_stock_arrived', 'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
   'ospeli_support_meals_record',
   'ospeli_transfers_step_undo', // #216: a person who was there knows the step did not happen
   'ospeli_workorders_complete', 'ospeli_workorders_start',
