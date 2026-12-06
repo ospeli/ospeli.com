@@ -7,6 +7,7 @@ import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart } from './result-words.
 import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaitSec } from './result-data.js';
 import { waitReasonText, infoWords } from '../core/walk.js';
 import { runChartCard } from './result-chart.js';
+import { handsOnLine } from './result-hands-on.js';
 import { tiedWords } from '../core/durations.js';
 
 export const PHONE_COLUMNS = 3;
@@ -174,6 +175,7 @@ export function barsCard(model, change = null, read = null) {
       const row = h('div', { class: 'bar-row' },
         h('span', { class: 'bar-label' }, `Walk ${w.n} · ${w.when} · ${secWords(w.elapsed)}${w.note}`), bar, nums,
         h('p', { class: 'bar-longest', 'data-test': 'bar-longest' }, w.longest),
+        handsOnLine(w, model, read),
         w.after ? h('p', { class: 'bar-after', 'data-test': 'bar-after' }, w.after) : null);
       // Where a person marked the change: one line in words between the last "before" bar and the first "after" bar.
       return model.compare?.both && w.n === model.afterWalk + 1
