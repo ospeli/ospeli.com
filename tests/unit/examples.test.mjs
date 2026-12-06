@@ -148,6 +148,16 @@ async function prepare(core, c) {
         await as('issue', 'issue', { requestId });
         return { requestId };
       }
+      case 'arrived': { // #113: a request issued and on its way to the ward, in a category that waits for arrival
+        const wait = list.categories.find((x) => x.confirmArrival);
+        assert.ok(wait, `${name}: some category confirms arrival`);
+        const by = (verb, cmd, input) => runCommand(core, `ospeli_stock_${cmd}`, input, human(wait.roles[verb][0]));
+        const { itemId: waitId } = await by('itemAdd', 'item_add', { name: 'Example arrival pack', unit: 'pack', category: wait.id });
+        await by('receive', 'receive', { placeId: list.stores[0].id, lines: [{ itemId: waitId, qty: 20 }], source: 'Purchase' });
+        const { requestId } = await by('request', 'request', { placeId: 'ward-a1', lines: [{ itemId: waitId, qty: 2 }] });
+        await by('issue', 'issue', { requestId });
+        return { requestId };
+      }
       case 'out_start': case 'level_set': return { itemId };
       case 'out_end': return { stockOutId: (await as('count', 'out_start', { itemId, placeId: 'ward-a1', cause: 'Not delivered' })).stockOutId };
       default: assert.fail(`${name}: add what this stock example needs to the test`);
