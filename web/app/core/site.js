@@ -15,8 +15,9 @@ const SYNC_STATE = 'site-sync';
 // Kept with this device's own settings, so a restart of the server or of the page keeps it; a
 // device that is disconnected at the server keeps nothing (wipe { all: true }).
 const OUTBOX = 'site-outbox';
-// When the site server last heard from each linked device: { at, list: [{ label, heardAt }] }, as the
-// server sends it with every sync (#344, "phones gone quiet" on Now). Labels only, never a person.
+// When the site server last heard from each linked device: { at, tag, list: [{ label, heardAt }] }, as
+// the server sends it with a sync when it differs from the tag held here (#344, "phones gone quiet" on
+// Now). Labels only, never a person.
 export const SITE_DEVICES = 'site-devices';
 const SYNC_OWN = [SYNC_STATE, OUTBOX, SITE_DEVICES];
 export const READ_ONLY = 'This device shows your site\'s information. Changes are saved on the site\'s own computer.';
@@ -49,15 +50,13 @@ export class MirrorAdapter {
   async syncState() { return (await this.inner.get('meta', SYNC_STATE))?.value || null; }
   async outbox() { return (await this.inner.get('meta', OUTBOX))?.value || []; }
   async setOutbox(list) { await this.inner.put('meta', { id: OUTBOX, value: list }); }
-  // The server's list of linked devices (#344). Written only when it differs, so a sync every few
-  // seconds does not write every few seconds: the server gives times to the minute.
-  async setDevices(list, at) {
-    if (!Array.isArray(list)) return;
-    const clean = list.filter((d) => d && typeof d.label === 'string').map((d) => ({ label: d.label, heardAt: typeof d.heardAt === 'string' ? d.heardAt : null }));
-    const was = (await this.inner.get('meta', SITE_DEVICES))?.value;
-    const minute = at.slice(0, 16);
-    if (was && was.at?.slice(0, 16) === minute && JSON.stringify(was.list) === JSON.stringify(clean)) return;
-    await this.inner.put('meta', { id: SITE_DEVICES, value: { at, list: clean } });
+  // The server's list of linked devices (#344). The server sends it only when it differs from the tag
+  // held here, and gives times to the minute, so a sync every few seconds does not write each time.
+  async devicesTag() { const v = (await this.inner.get('meta', SITE_DEVICES))?.value; return typeof v?.tag === 'string' && /^[0-9a-f]{16}$/.test(v.tag) ? v.tag : 'none'; }
+  async setDevices(answer, at) {
+    if (!Array.isArray(answer?.devices)) return;
+    const list = answer.devices.filter((d) => d && typeof d.label === 'string').map((d) => ({ label: d.label, heardAt: typeof d.heardAt === 'string' ? d.heardAt : null }));
+    await this.inner.put('meta', { id: SITE_DEVICES, value: { at, tag: typeof answer.devicesTag === 'string' ? answer.devicesTag : null, list } });
   }
   // The site's data goes. With { all: true } (the server says this device is not connected,
   // issue #109) everything goes: the device's name and role and its own settings too. A server
@@ -212,12 +211,12 @@ export class SiteLink {
       const st = await this.mirror.syncState();
       // After a lost answer the sync also asks whether that change was carried out (#192 point 3).
       const ask = unsureBefore ? [`unsure=${encodeURIComponent(unsureBefore.key)}`] : [];
-      const parts = [...(st ? [`epoch=${encodeURIComponent(st.epoch)}`, `rev=${st.rev}`, `events=${st.events}`, `audit=${st.audit}`] : []), ...ask];
+      const parts = [...(st ? [`epoch=${encodeURIComponent(st.epoch)}`, `rev=${st.rev}`, `events=${st.events}`, `audit=${st.audit}`] : []), ...ask, `devices=${await this.mirror.devicesTag()}`];
       const q = parts.length ? `?${parts.join('&')}` : '';
       const r = await this._call(`/sync${q}`);
       if (r.status === 401) { await this.mirror.wipe({ all: true }); this._set(false, 'needs-code'); return false; }
       if (!r.ok) { this._set(false); return false; }
-      await this.mirror.setDevices(r.body.devices, this.clock().toISOString());
+      await this.mirror.setDevices(r.body, this.clock().toISOString());
       const changed = await this.mirror.apply(r.body, this.clock().toISOString());
       if (changed === 'again') continue;
       this.lastAt = this.clock().toISOString();

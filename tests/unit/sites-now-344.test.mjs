@@ -132,4 +132,12 @@ test('the site server tells a linked device when it last heard from each device,
   assert.deepEqual(await room.core.getMeta(SITE_DEVICES), kept);
   // The copy is read-only: a page cannot write the list.
   await assert.rejects(room.mirror.put('meta', { id: SITE_DEVICES, value: null }));
+  // Only a device that asks is sent the list, and only when it differs from the one it holds: a sync
+  // that does not ask gets exactly the answer it got before.
+  const plain = await room._call('/sync');
+  assert.equal('devices' in plain.body, false);
+  const held = await room._call(`/sync?devices=${kept.tag}`);
+  assert.equal('devices' in held.body, false, 'the same list is not sent again');
+  const fresh = await room._call('/sync?devices=none');
+  assert.deepEqual(fresh.body.devices, kept.list);
 });

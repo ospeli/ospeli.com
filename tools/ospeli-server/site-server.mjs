@@ -274,8 +274,9 @@ export async function startServer({
   const devices = async () => (await core.getMeta('devices', [])) || [];
   const liveDevices = async () => (await devices()).filter((d) => !d.removedAt);
   // When this server last heard from each device (any call with its cookie), to the minute, kept in
-  // memory only: the stored lastSeenAt is written at most once an hour. Sent with every sync as
-  // { label, heardAt }, so Now can show phones gone quiet by label (#344). Never a role or a person.
+  // memory only: the stored lastSeenAt is written at most once an hour. Sent as { label, heardAt } to a
+  // device that asks for it (sync with ?devices=<tag it holds>, or none) and only when it differs from
+  // what that device holds, so Now can show phones gone quiet by label (#344). Never a role or a person.
   const heard = new Map();
   const heardList = async () => (await liveDevices()).map((d) => {
     const at = [heard.get(d.id), d.lastSeenAt].filter((x) => typeof x === 'string').sort().at(-1) || null;
@@ -710,7 +711,12 @@ export async function startServer({
         const query = new URL(req.url, 'http://site').searchParams;
         const unsure = query.get('unsure');
         if (unsure !== null && !IDEMPOTENCY_KEY.test(unsure)) throw badBody('unsure must be 8 to 128 letters, digits, dots, dashes, underscores or colons.');
-        const answer = { ...(await syncAnswer(query)), devices: await heardList() };
+        let answer = await syncAnswer(query);
+        if (query.has('devices')) {
+          const list = await heardList();
+          const tag = sha(JSON.stringify(list)).slice(0, 16);
+          if (query.get('devices') !== tag) answer = { ...answer, devices: list, devicesTag: tag };
+        }
         return send(res, 200, unsure === null ? answer : { ...answer, unsure: keyAnswered(d, unsure) ? 'saved' : 'unknown' });
       }
       if (req.method !== 'POST') return fail(res, 'invalid-input', 'Commands take POST.', 'Send POST with a JSON body like { "input": { } }.');
