@@ -295,8 +295,9 @@ for (const width of [360, 390]) {
     // #315 (4 Dec): fourteen in the app; seven of them, with no verdict yet, tagged In review.
     // Fifteen with public health operations (ospeli/ospeli#270, 5 Dec), the eighth in review.
     // Sixteen with performance reporting (ospeli/ospeli#262, 5 Dec), the ninth in review.
-    assert.equal(before.labels.filter((l) => l === 'Built').length, 7);
-    assert.equal(before.labels.filter((l) => l === 'In review').length, 9);
+    // Patient feedback and facilities and utilities: built verdicts on 6 Dec (ospeli/ospeli#315), so nine Built and seven in review.
+    assert.equal(before.labels.filter((l) => l === 'Built').length, 9);
+    assert.equal(before.labels.filter((l) => l === 'In review').length, 7);
     assert.equal(before.labels.filter((l) => l === 'Preview').length, 4);
     assert.deepEqual(before.built.map((b) => b.name), ['Bed board', 'Medical equipment and maintenance', 'Process mapping']);
     assert.deepEqual(before.builtInList, ['app/#/support', 'app/#/stores', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/community', 'app/#/public-health', 'app/#/reporting', 'app/#/feedback', 'app/#/facilities']);
