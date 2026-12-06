@@ -6,6 +6,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startApp, openPage } from './helpers.mjs';
 import { walkIt } from './result-seed.mjs';
 
@@ -13,7 +15,8 @@ let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
-const SHOTS = '/home/claude/wt/shots/demand-pace';
+// Screenshots go to OSPELI_SHOTS when set, else the system's temp folder: never a fixed path (it is not there on the CI runner).
+const SHOTS = join(process.env.OSPELI_SHOTS || join(tmpdir(), 'ospeli-shots'), 'demand-pace');
 const CLOCK = '2026-11-17T09:00:00Z';
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 // A made-up clinic visit: booked in (4 min hands-on), seen (9 min hands-on).
