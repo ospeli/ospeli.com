@@ -39,6 +39,9 @@ export const RECEIVE_SOURCES = ['Purchase', 'Donation', 'Transfer from outside']
 export const WRITE_OFF_REASONS = ['Expired', 'Damaged or broken', 'Heat exposure', 'Freeze exposure', 'Lost', 'Count difference', 'Other'];
 export const HOLD_REASONS = ['Cold chain excursion under review', 'Damaged packaging', 'Recall notice', 'Other'];
 export const STOCK_OUT_CAUSES = ['Not delivered', 'Order not placed', 'Used faster than expected', 'Supplier out of stock', 'Other'];
+// A category may add causes of its own to the general list (#145), for example linen's "Laundry did
+// not deliver". They are picks too, set in the pack, never typed.
+export const MAX_OWN_CAUSES = 8;
 export const REQUEST_CANCEL_REASONS = ['No longer needed', 'Asked for by mistake', 'Supplied another way', 'Other'];
 export const REQUEST_STATES = { open: 'Waiting', part: 'Part issued', issued: 'Issued', cancelled: 'Cancelled' };
 export const ISSUE_UNDO_REASONS = ['Tapped by mistake', 'Issued to the wrong request', 'Wrong number picked'];
@@ -102,7 +105,13 @@ export function stockCatalogue(packs = [], roleIds = []) {
         roles[v] = [...list];
       }
       for (const v of Object.keys(c.roles || {})) if (!STOCK_VERBS.includes(v)) bad(`unknown verb ${v}`);
-      categories[id] = { id, name: c.name, roles, module: p.id };
+      const own = c.stockOutCauses ?? [];
+      if (!Array.isArray(own) || own.length > MAX_OWN_CAUSES) bad(`stockOutCauses is a list of at most ${MAX_OWN_CAUSES} causes`);
+      for (const x of own) {
+        if (typeof x !== 'string' || x.trim() !== x || x.length < 3 || x.length > 60) bad('each of stockOutCauses is 3 to 60 characters');
+        if (STOCK_OUT_CAUSES.includes(x) || own.indexOf(x) !== own.lastIndexOf(x)) bad(`stock-out cause "${x}" is already on the list`);
+      }
+      categories[id] = { id, name: c.name, roles, stockOutCauses: [...own], module: p.id };
     }
   }
   for (const p of packs) {
@@ -113,6 +122,13 @@ export function stockCatalogue(packs = [], roleIds = []) {
     }
   }
   return { categories, items };
+}
+
+// The causes a stock-out of an item in this category may give: the general list with the
+// category's own before "Other".
+export function stockOutCausesFor(category) {
+  const own = category?.stockOutCauses ?? [];
+  return [...STOCK_OUT_CAUSES.filter((x) => x !== 'Other'), ...own, 'Other'];
 }
 
 const key = (itemId, placeId) => `${itemId}|${placeId}`;
@@ -282,7 +298,7 @@ export function deriveStock(events, { items = new Map(), categories = {}, offset
       }
       case 'stock.stock-out-started': {
         if (stockOuts.has(e.subject) || !all.has(d.itemId) || typeof d.placeId !== 'string') { problems += 1; break; }
-        stockOuts.set(e.subject, { id: e.subject, itemId: d.itemId, placeId: d.placeId, cause: STOCK_OUT_CAUSES.includes(d.cause) ? d.cause : 'Other', startedAt: e.at, byRole: e.actorRole, endedAt: null, careAffected: null });
+        stockOuts.set(e.subject, { id: e.subject, itemId: d.itemId, placeId: d.placeId, cause: stockOutCausesFor(all.get(d.itemId) && categories[all.get(d.itemId).category]).includes(d.cause) ? d.cause : 'Other', startedAt: e.at, byRole: e.actorRole, endedAt: null, careAffected: null });
         break;
       }
       case 'stock.stock-out-ended': {
@@ -430,3 +446,11 @@ export const nextRequestId = (events) => nextId(events, 'stock.requested', 'req'
 export const nextTransferId = (events) => nextId(events, 'stock.transferred', 'trf', /^trf-(\d{5,})$/);
 export const nextStockOutId = (events) => nextId(events, 'stock.stock-out-started', 'so', /^so-(\d{5,})$/);
 export const nextItemId = (events) => nextId(events, 'stock.item-added', 'item', SITE_ITEM_ID);
+// The highest number used so far by ids like req-00012 on events of this type: a module's seed
+// starts after it, so two modules' seeded requests or stock-outs never share an id (#145).
+export function lastSeededId(events, type, prefix) {
+  const pattern = new RegExp(`^${prefix}-(\\d{5,})$`);
+  let max = 0;
+  for (const e of events || []) { const m = e?.type === type ? pattern.exec(e.subject) : null; if (m) max = Math.max(max, Number(m[1])); }
+  return max;
+}
