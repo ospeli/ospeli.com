@@ -11,7 +11,8 @@
 // copy cannot be opened, by the site or by Ospeli.
 //
 // File layout:  "OSPELI-LOCKED-1\n"  one line of JSON settings "\n"  sealed bytes  16-byte tag  32-byte SHA-256
-import { scryptSync, randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual } from 'node:crypto';
+import { scryptSync, pbkdf2, randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import { writeFileSync, readFileSync, unlinkSync } from 'node:fs';
 
 const MAGIC = Buffer.from('OSPELI-LOCKED-1\n', 'latin1');
@@ -24,6 +25,14 @@ export const MAX_COPY_BYTES = 1024 ** 3; // the copy is sealed in memory; a bigg
 export class NotLockedCopyError extends Error {}
 export class DamagedCopyError extends Error {}
 export class WrongPassphraseError extends Error {}
+// A locked file of the other kind: an app export handed to `open backup`, or a server copy handed to
+// `open export`. Said plainly, never called damaged (4 Dec).
+export class AppExportError extends NotLockedCopyError {}
+export class ServerCopyError extends NotLockedCopyError {}
+
+// The app's locked export (web/app/core/locked-file.js): PBKDF2-SHA-256, held to the same limits as there.
+const ROUNDS_MIN = 600000; const ROUNDS_MAX = 5000000;
+const pbkdf2Async = promisify(pbkdf2);
 
 // The passphrase as typed, in one Unicode form, so the same words typed on another keyboard open the file.
 const passBytes = (passphrase) => Buffer.from(String(passphrase).normalize('NFKC'), 'utf8');
@@ -48,10 +57,8 @@ export function seal(plain, passphrase, { N = N_NEW, made = new Date().toISOStri
   return Buffer.concat([sealed, sha256(sealed)]);
 }
 
-// Open sealed bytes. Throws NotLockedCopyError (some other file), DamagedCopyError (the file
-// changed since it was written, or was cut short) or WrongPassphraseError. Returns the bytes
-// only when the seal holds: nothing half-opened ever comes back.
-export function open(file, passphrase) {
+// Check the outside of a locked file and read its settings line. Nothing secret is used here.
+function readHead(file) {
   if (!Buffer.isBuffer(file) || file.length < MAGIC.length || !file.subarray(0, MAGIC.length).equals(MAGIC)) throw new NotLockedCopyError('not a locked copy');
   if (file.length < MAGIC.length + 2 + TAG + SUM) throw new DamagedCopyError('cut short');
   const sealed = file.subarray(0, file.length - SUM);
@@ -62,16 +69,39 @@ export function open(file, passphrase) {
   try { s = JSON.parse(sealed.subarray(MAGIC.length, lineEnd).toString('utf8')); } catch { throw new DamagedCopyError('settings line'); }
   const salt = typeof s?.salt === 'string' ? Buffer.from(s.salt, 'base64') : Buffer.alloc(0);
   const nonce = typeof s?.nonce === 'string' ? Buffer.from(s.nonce, 'base64') : Buffer.alloc(0);
+  return { s, sealed, lineEnd, salt, nonce };
+}
+function unseal({ sealed, lineEnd, nonce }, key) {
+  const decipher = createDecipheriv('aes-256-gcm', key, nonce, { authTagLength: TAG });
+  decipher.setAAD(sealed.subarray(0, lineEnd + 1));
+  decipher.setAuthTag(sealed.subarray(sealed.length - TAG));
+  try { return Buffer.concat([decipher.update(sealed.subarray(lineEnd + 1, sealed.length - TAG)), decipher.final()]); } catch { throw new WrongPassphraseError('wrong passphrase'); }
+}
+
+// Open sealed bytes. Throws NotLockedCopyError (some other file), DamagedCopyError (the file
+// changed since it was written, or was cut short) or WrongPassphraseError. Returns the bytes
+// only when the seal holds: nothing half-opened ever comes back.
+// An app export (#93, 4 Dec) throws AppExportError, a kind of NotLockedCopyError.
+export function open(file, passphrase) {
+  const h = readHead(file); const { s, salt, nonce } = h;
+  if (s?.kdf === 'pbkdf2-sha256') throw new AppExportError('a locked export from the app');
   // The settings are read from the file, so they are held to what this version writes: a file
   // cannot ask this computer for more work or memory than N_MAX, or for another cipher.
   if (s?.kdf !== 'scrypt' || s.cipher !== 'aes-256-gcm' || s.r !== 8 || s.p !== 1 || !Number.isInteger(s.N) || s.N < N_MIN || s.N > N_MAX || (s.N & (s.N - 1)) !== 0
     || salt.length !== SALT || nonce.length !== NONCE) throw new DamagedCopyError('settings');
-  const head = sealed.subarray(0, lineEnd + 1);
-  const body = sealed.subarray(lineEnd + 1, sealed.length - TAG);
-  const decipher = createDecipheriv('aes-256-gcm', keyFrom(passphrase, salt, s.N), nonce, { authTagLength: TAG });
-  decipher.setAAD(head);
-  decipher.setAuthTag(sealed.subarray(sealed.length - TAG));
-  try { return Buffer.concat([decipher.update(body), decipher.final()]); } catch { throw new WrongPassphraseError('wrong passphrase'); }
+  return unseal(h, keyFrom(passphrase, salt, s.N));
+}
+
+// Open the app's locked export (made on the Data page with WebCrypto, web/app/core/locked-file.js)
+// here, with Node's own PBKDF2, so a site whose browsers cannot open it (plain http, #92) still can
+// (#93, 4 Dec). The same answers as open(); returns the export's bytes only when the seal holds.
+// The key is made off the main thread so the server keeps answering while it works.
+export async function openExport(file, passphrase) {
+  const h = readHead(file); const { s, salt, nonce } = h;
+  if (s?.kdf === 'scrypt') throw new ServerCopyError('a locked copy from the server window');
+  if (s?.kdf !== 'pbkdf2-sha256' || s.cipher !== 'aes-256-gcm' || !Number.isInteger(s.rounds) || s.rounds < ROUNDS_MIN || s.rounds > ROUNDS_MAX
+    || salt.length !== SALT || nonce.length !== NONCE) throw new DamagedCopyError('settings');
+  return unseal(h, await pbkdf2Async(passBytes(passphrase), salt, s.rounds, 32, 'sha256'));
 }
 
 // Write a locked copy and prove at once that it opens: the file is read back from the disk,

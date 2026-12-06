@@ -15,13 +15,13 @@ import {
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 import {
-  STOCK_PLACE_TYPES, RECEIVE_SOURCES, WRITE_OFF_REASONS, HOLD_REASONS, STOCK_OUT_CAUSES, REQUEST_CANCEL_REASONS, REQUEST_STATES,
+  STOCK_PLACE_TYPES, RECEIVE_SOURCES, WRITE_OFF_REASONS, HOLD_REASONS, STOCK_OUT_CAUSES, REQUEST_CANCEL_REASONS, REQUEST_STATES, ISSUE_UNDO_REASONS, ISSUE_UNDO_MINUTES,
   MAX_QTY, MAX_LINES, ITEM_ID_PATTERN, BATCH_PATTERN, DATE_PATTERN, REQUEST_ID_PATTERN, TRANSFER_ID_PATTERN, STOCK_OUT_ID_PATTERN, NEAR_EXPIRY_DAYS, USE_PERIOD_DAYS,
   stockCatalogue, deriveStock, itemProblem, validDate, balance, holdingOf, usableOf, batchBalance, batchList, nearExpiry, daysOfStockLeft, zeroIntervals,
-  openRequestFor, openStockOut, nextRequestId, nextTransferId, nextStockOutId, nextItemId,
+  openRequestFor, openStockOut, nextRequestId, nextTransferId, nextStockOutId, nextItemId, stockOutCausesFor,
 } from './stock.js';
 
-export const STOCK_EVENT_TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended'].map((t) => `stock.${t}`);
+export const STOCK_EVENT_TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended'].map((t) => `stock.${t}`);
 const REPEAT = 2 * MIN; // the same movement again within this time is a double tap unless the caller says otherwise
 
 const ITEM = { type: 'string', pattern: ITEM_ID_PATTERN, maxLength: 31 };
@@ -55,13 +55,22 @@ export function stockCommands(packs = []) {
   const { categories, items } = stockCatalogue(packs, ALL_ROLES);
   const catList = Object.values(categories);
   if (!catList.length) return [];
-  // The item the examples use, and the roles of its category first: an example is run as the command's first role.
-  const first = [...items.values()].find((it) => !it.batched) || [...items.values()][0] || { id: 'item-00001', category: catList[0].id };
+  // The item a command's example uses: the first item (not batched, if there is one) of the first
+  // category where someone may do the command's verbs (#145), so a category need not name a role
+  // for every verb just to make another category's examples run. Its category's roles come first
+  // in the command's roles: an example is run as the command's first role.
+  const exampleItem = (...verbs) => {
+    const cat = catList.find((c) => verbs.some((v) => c.roles[v].length)) || catList[0];
+    const mine = [...items.values()].filter((it) => it.category === cat.id);
+    return mine.find((it) => !it.batched) || mine[0] || { id: 'item-00001', category: cat.id };
+  };
+  const first = exampleItem('count');
   const union = (...verbs) => {
     const has = (c, r) => verbs.some((v) => c.roles[v].includes(r));
-    const own = ALL_ROLES.filter((r) => has(categories[first.category], r));
+    const own = ALL_ROLES.filter((r) => has(categories[exampleItem(...verbs).category], r));
     return [...own, ...ALL_ROLES.filter((r) => !own.includes(r) && catList.some((c) => has(c, r)))];
   };
+  const ALL_CAUSES = [...new Set(catList.flatMap((x) => stockOutCausesFor(x)))];
 
   // ---- reading the record ----
   async function ctx(core, input, role, events) {
@@ -207,7 +216,7 @@ export function stockCommands(packs = []) {
     });
   }
 
-  const NEED_ITEM = `Stock of the item at the place. ${first.id} at ward-a1 is an example: ospeli_stock_levels with { "placeId": "ward-a1" } shows what is there, and ospeli_stock_receive or ospeli_stock_count puts stock in place.`;
+  const NEED_ITEM = (it) => `Stock of the item at the place. ${it.id} at ward-a1 is an example: ospeli_stock_levels with { "placeId": "ward-a1" } shows what is there, and ospeli_stock_receive or ospeli_stock_count puts stock in place.`;
   const levelRow = (c, h, short) => {
     const it = c.stock.items.get(h.itemId);
     const b = balance(h, c.now, c.stock.offsetMinutes);
@@ -244,20 +253,20 @@ export function stockCommands(packs = []) {
       output: { type: 'object', required: ['synthetic', 'items', 'categories', 'stores', 'picks', 'total', 'truncated'], properties: {
         synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED,
         items: { type: 'array', items: { type: 'object', required: ['id', 'name', 'unit', 'category', 'tracer', 'batched'] } },
-        categories: { type: 'array', description: 'Each category with the roles that may count, request, issue, receive, transfer, use, write off, hold, release, set levels and add items.' },
+        categories: { type: 'array', description: 'Each category with the roles that may count, request, issue, receive, transfer, use, write off, hold, release, set levels and add items, and stockOutCauses: the causes a stock-out of its items may give.' },
         stores: { type: 'array', description: 'The stores (places that supply others), with ids.' },
-        picks: { type: 'object', description: 'The reasons and sources to pick from: receiveSources, writeOffReasons, holdReasons, stockOutCauses, requestCancelReasons.' },
-        settings: { type: 'object', description: 'Example settings, not standards: days counted as near expiry, and the days of use behind "days of stock left".' } } },
+        picks: { type: 'object', description: 'The reasons and sources to pick from: receiveSources, writeOffReasons, holdReasons, stockOutCauses (with category: that category\'s own causes too), requestCancelReasons, issueUndoReasons.' },
+        settings: { type: 'object', description: 'Example settings, not standards: days counted as near expiry, the days of use behind "days of stock left", and the minutes an issue may be undone.' } } },
       async run(core, input) {
         const c = await ctx(core, input, null);
         const cut = page([...c.stock.items.values()].filter(keep(input)), input.limit, 100);
         return {
           synthetic: (await core.getMeta('synthetic', false)) === true, total: cut.total, truncated: cut.truncated,
           items: cut.items.map(({ module, ...it }) => it),
-          categories: catList.map((x) => ({ id: x.id, name: x.name, roles: { ...x.roles } })),
+          categories: catList.map((x) => ({ id: x.id, name: x.name, roles: { ...x.roles }, stockOutCauses: stockOutCausesFor(x) })),
           stores: stores(c).map((s) => ({ id: s.id, name: currentWords(s.name) })),
-          picks: { receiveSources: [...RECEIVE_SOURCES], writeOffReasons: [...WRITE_OFF_REASONS], holdReasons: [...HOLD_REASONS], stockOutCauses: [...STOCK_OUT_CAUSES], requestCancelReasons: [...REQUEST_CANCEL_REASONS] },
-          settings: { nearExpiryDays: NEAR_EXPIRY_DAYS, usePeriodDays: USE_PERIOD_DAYS, note: 'Example settings, not standards.' },
+          picks: { receiveSources: [...RECEIVE_SOURCES], writeOffReasons: [...WRITE_OFF_REASONS], holdReasons: [...HOLD_REASONS], stockOutCauses: input.category ? stockOutCausesFor(categories[input.category]) : [...STOCK_OUT_CAUSES], requestCancelReasons: [...REQUEST_CANCEL_REASONS], issueUndoReasons: [...ISSUE_UNDO_REASONS] },
+          settings: { nearExpiryDays: NEAR_EXPIRY_DAYS, usePeriodDays: USE_PERIOD_DAYS, issueUndoMinutes: ISSUE_UNDO_MINUTES, note: 'Example settings, not standards.' },
         };
       },
       example: { input: {} },
@@ -437,7 +446,7 @@ export function stockCommands(packs = []) {
         return { events: [{ type: 'stock.requested', subject: requestId, data: { placeId: c.input.placeId, fromPlaceId: v.from, lines, raisedBy: 'request' } }],
           out: { requestId, state: 'open', fromPlaceId: v.from }, audit: ['stock.requested', requestId, { placeId: c.input.placeId, fromPlaceId: v.from, lines: lines.length }] };
       },
-      example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 10 }] }, needs: 'No request already open for that item at that place. ospeli_stock_requests with { "placeId": "ward-a1" } shows what is open.' },
+      example: { input: { placeId: 'ward-a1', lines: [{ itemId: exampleItem('request').id, qty: 10 }] }, needs: 'No request already open for that item at that place. ospeli_stock_requests with { "placeId": "ward-a1" } shows what is open.' },
     }),
     write({
       name: 'ospeli_stock_issue', witness: true, // #227: counted or handed over by a person who was there
@@ -484,6 +493,39 @@ export function stockCommands(packs = []) {
       },
       example: { input: { requestId: 'req-00001' }, needs: 'A waiting request that the supplying place can issue in full. req-00001 is an example id: ospeli_stock_requests lists the waiting requests, with canIssueInFull on each.' },
     }),
+    // #248: one tap issues every line at once, so a wrong tap can be taken back for a few minutes.
+    // The undo is an event of its own; the issue stays in the log as it was.
+    write({
+      name: 'ospeli_stock_issue_undo',
+      summary: `Undo a request's latest issue, tapped by mistake, within ${ISSUE_UNDO_MINUTES} minutes of saving it (an example setting): what that issue moved goes back from the place that asked to the place that supplies, and the request waits for it again. Refused once any of it has been used or moved on at the ward; after the time, move stock back with ospeli_stock_transfer. The issue and the undo both stay in the log; nothing is edited in place. People only.`,
+      verbs: ['issue'], people: true, required: ['requestId', 'reason'], ward: 'request',
+      props: { requestId: REQUEST_ID, reason: { type: 'string', enum: ISSUE_UNDO_REASONS, description: `Why it is undone: ${ISSUE_UNDO_REASONS.join(', ')}.` } },
+      out: { requestId: { type: 'string' }, state: { type: 'string', description: 'The request\'s state after the undo: open or part.' } },
+      target: (input) => ({ id: input.requestId, word: 'request' }),
+      verify(c) {
+        const q = c.stock.requests.get(c.input.requestId);
+        if (!q) throw new CommandError('not-found', 'No request with that id. ospeli_stock_requests with { "state": "all" } lists the requests.');
+        if (q.state === 'cancelled') throw new CommandError('conflict', 'This request is cancelled, so its issues stay as they are.', { state: q.state });
+        const last = q.issues.filter((x) => !x.undone).at(-1);
+        if (!last) throw new CommandError('conflict', 'Nothing has been issued on this request, so there is nothing to undo.', { state: q.state });
+        if (Date.parse(c.now) - Date.parse(last.at) >= ISSUE_UNDO_MINUTES * MIN) throw new CommandError('conflict', `An issue can be undone for ${ISSUE_UNDO_MINUTES} minutes only (an example setting). To send stock back now, move it with a transfer (ospeli_stock_transfer).`);
+        for (const l of last.lines) allowed(c, c.stock.items.get(l.itemId), 'issue', 'undo an issue of');
+        try { canTake(c, q.placeId, last.lines, { allowExpired: true }); } catch (err) {
+          if (err.code !== 'conflict') throw err;
+          throw new CommandError('conflict', `Some of this issue is no longer at ${placeName(c, q.placeId)} (used or moved on), so it cannot be undone. Move back what is there with a transfer (ospeli_stock_transfer).`, err.detail);
+        }
+        return { q, last };
+      },
+      make(c, { q, last }) {
+        const back = new Map();
+        for (const l of last.lines) back.set(l.itemId, (back.get(l.itemId) || 0) + l.qty);
+        const after = q.lines.map((l) => l.issued - (back.get(l.itemId) || 0));
+        const state = after.some((n) => n > 0) ? 'part' : 'open';
+        return { events: [{ type: 'stock.issue-undone', subject: q.id, data: { issueSeq: last.seq, reason: c.input.reason } }], out: { requestId: q.id, state },
+          audit: ['stock.issue-undone', q.id, { issueSeq: last.seq, reason: c.input.reason, lines: last.lines.length, state }] };
+      },
+      example: { input: { requestId: 'req-00001', reason: ISSUE_UNDO_REASONS[0] }, needs: `A request issued in the last ${ISSUE_UNDO_MINUTES} minutes. req-00001 is an example id: ospeli_stock_issue issues a waiting request.` },
+    }),
     write({
       name: 'ospeli_stock_request_cancel',
       summary: 'Cancel a request that is still waiting, with a reason from the list. What was already issued stays issued. An agent\'s call becomes a proposal for a person.',
@@ -510,13 +552,13 @@ export function stockCommands(packs = []) {
         // An id's shape only (letters, a dash, digits), so a phone or record number typed here is refused and never reaches the log or the trail.
         orderRef: { type: 'string', pattern: '^[a-z]{2,12}-[0-9]{1,8}$', maxLength: 21, description: 'Optional: the id of the order this delivery belongs to, from the module that tracks orders, for example ord-00001 (an id, not text).' } },
       data: (input) => ({ source: input.source, orderRef: input.orderRef ?? null }),
-      example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 20 }], source: RECEIVE_SOURCES[0] } },
+      example: { input: { placeId: 'ward-a1', lines: [{ itemId: exampleItem('receive').id, qty: 20 }], source: RECEIVE_SOURCES[0] } },
     }),
     movement({
       name: 'ospeli_stock_use', witness: true, verb: 'use', type: 'stock.used', word: 'record use of', take: {},
       summary: 'Record stock used at a place, in the item\'s own unit (for example vials opened at a session). Use is not waste: waste goes through ospeli_stock_write_off. It records a number of things used, never who received them and never a dose. An agent\'s call becomes a proposal for a person.',
       linesWhat: 'What was used.', extra: { ref: REF }, data: (input) => ({ ref: input.ref ?? null }),
-      example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 1 }] }, needs: NEED_ITEM },
+      example: { input: { placeId: 'ward-a1', lines: [{ itemId: exampleItem('use').id, qty: 1 }] }, needs: NEED_ITEM(exampleItem('use')) },
     }),
     movement({
       name: 'ospeli_stock_write_off', verb: 'writeOff', type: 'stock.written-off', word: 'write off', required: ['reason'], take: (input) => ({ fromHold: input.fromHold === true, allowExpired: true }),
@@ -524,19 +566,19 @@ export function stockCommands(packs = []) {
       linesWhat: 'What is written off.',
       extra: { reason: { type: 'string', enum: WRITE_OFF_REASONS, description: `Why: ${WRITE_OFF_REASONS.join(', ')}.` }, fromHold: { type: 'boolean', description: 'true: take it from the stock on hold at this place. Default false: from the usable stock (expired stock included).' } },
       data: (input) => ({ reason: input.reason, fromHold: input.fromHold === true }),
-      example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 1 }], reason: WRITE_OFF_REASONS[1] }, needs: NEED_ITEM },
+      example: { input: { placeId: 'ward-a1', lines: [{ itemId: exampleItem('writeOff').id, qty: 1 }], reason: WRITE_OFF_REASONS[1] }, needs: NEED_ITEM(exampleItem('writeOff')) },
     }),
     movement({
       name: 'ospeli_stock_hold', verb: 'hold', type: 'stock.quarantined', word: 'put on hold', required: ['reason'], take: { allowExpired: true },
       summary: 'Put stock on hold at a place while someone looks into it (a cold chain excursion, damaged packaging, a recall notice). Held stock stays on the shelf but is not usable: it cannot be issued, moved or used until a person releases it or writes it off. An agent\'s call becomes a proposal for a person.',
       linesWhat: 'What is put on hold.', extra: { reason: { type: 'string', enum: HOLD_REASONS, description: `Why: ${HOLD_REASONS.join(', ')}.` } }, data: (input) => ({ reason: input.reason }),
-      example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 1 }], reason: HOLD_REASONS[1] }, needs: NEED_ITEM },
+      example: { input: { placeId: 'ward-a1', lines: [{ itemId: exampleItem('hold').id, qty: 1 }], reason: HOLD_REASONS[1] }, needs: NEED_ITEM(exampleItem('hold')) },
     }),
     movement({
       name: 'ospeli_stock_release', verb: 'release', type: 'stock.released', word: 'release', people: true, take: { fromHold: true },
       summary: 'Release stock from hold so it is usable again. People only: the person who has looked into it decides; Ospeli records the decision and never makes it.',
       linesWhat: 'What is released from hold.',
-      example: { input: { placeId: 'ward-a1', lines: [{ itemId: first.id, qty: 1 }] }, needs: 'Stock on hold at the place. ospeli_stock_levels shows onHold for each item, and ospeli_stock_hold puts stock on hold.' },
+      example: { input: { placeId: 'ward-a1', lines: [{ itemId: exampleItem('release').id, qty: 1 }] }, needs: 'Stock on hold at the place. ospeli_stock_levels shows onHold for each item, and ospeli_stock_hold puts stock on hold.' },
     }),
     write({
       name: 'ospeli_stock_transfer', witness: true, // #227: counted or handed over by a person who was there
@@ -560,7 +602,7 @@ export function stockCommands(packs = []) {
         return { events: [{ type: 'stock.transferred', subject: transferId, data: { fromPlaceId: input.fromPlaceId, toPlaceId: input.toPlaceId, lines, ref: input.ref ?? null } }],
           out: { transferId, lines: lines.length }, audit: ['stock.transferred', transferId, { fromPlaceId: input.fromPlaceId, toPlaceId: input.toPlaceId, lines: lines.length }] };
       },
-      example: { input: { fromPlaceId: 'ward-a1', toPlaceId: 'ward-a2', lines: [{ itemId: first.id, qty: 1 }] }, needs: NEED_ITEM },
+      example: { input: { fromPlaceId: 'ward-a1', toPlaceId: 'ward-a2', lines: [{ itemId: exampleItem('transfer').id, qty: 1 }] }, needs: NEED_ITEM(exampleItem('transfer')) },
     }),
 
     // ---------------------------------------------------------------- stock-outs
@@ -569,13 +611,15 @@ export function stockCommands(packs = []) {
       summary: 'Declare that an item is out of stock at a place, with a cause from the list. A person declares it: a count of zero does not start one by itself. A second open stock-out for the same item and place is refused. An agent\'s call becomes a proposal for a person.',
       verbs: ['count', 'issue', 'levels'], required: ['itemId', 'placeId', 'cause'],
       props: { itemId: { ...ITEM, description: 'The item that is out, for example from ospeli_stock_outs "notDeclared".' }, placeId: PLACE('Where it is out.'),
-        cause: { type: 'string', enum: STOCK_OUT_CAUSES, description: `The cause, as far as is known: ${STOCK_OUT_CAUSES.join(', ')}.` } },
+        cause: { type: 'string', enum: ALL_CAUSES, description: `The cause, as far as is known: ${STOCK_OUT_CAUSES.join(', ')}.${catList.some((x) => x.stockOutCauses.length) ? ` Some categories add their own (ospeli_stock_items lists each category's stockOutCauses): ${catList.filter((x) => x.stockOutCauses.length).map((x) => `${x.name.toLowerCase()}: ${x.stockOutCauses.join(', ')}`).join('; ')}.` : ''}` } },
       out: { stockOutId: { type: 'string', pattern: STOCK_OUT_ID_PATTERN } },
       target: (input) => ({ id: `${input.itemId}@${input.placeId}`, word: 'item' }),
       verify(c) {
         place(c, c.input.placeId, 'placeId');
         const it = item(c, c.input.itemId);
         allowed(c, it, ['count', 'issue', 'levels'], 'declare a stock-out of');
+        const causes = stockOutCausesFor(categories[it.category]);
+        if (!causes.includes(c.input.cause)) throw new CommandError('invalid-input', `"${c.input.cause}" is not a cause for ${categories[it.category].name.toLowerCase()} stock. Pick one of: ${causes.join(', ')}.`, { causes });
         const open = openStockOut(c.stock, it.id, c.input.placeId);
         if (open) throw new CommandError('conflict', `${open.id} is already open for ${it.name} at this place. No second stock-out was started.`, { existing: open.id });
       },
@@ -584,7 +628,7 @@ export function stockCommands(packs = []) {
         const data = { itemId: c.input.itemId, placeId: c.input.placeId, cause: c.input.cause };
         return { events: [{ type: 'stock.stock-out-started', subject: stockOutId, data }], out: { stockOutId }, audit: ['stock.stock-out-started', stockOutId, data] };
       },
-      example: { input: { itemId: first.id, placeId: 'ward-a1', cause: STOCK_OUT_CAUSES[0] }, needs: 'No stock-out already open for that item at that place. ospeli_stock_outs with { "state": "open" } lists the open ones.' },
+      example: { input: { itemId: exampleItem('count', 'issue', 'levels').id, placeId: 'ward-a1', cause: STOCK_OUT_CAUSES[0] }, needs: 'No stock-out already open for that item at that place. ospeli_stock_outs with { "state": "open" } lists the open ones.' },
     }),
     write({
       name: 'ospeli_stock_out_end',
@@ -631,7 +675,7 @@ export function stockCommands(packs = []) {
         const { itemId, placeId, level } = c.input;
         return { events: [{ type: 'stock.level-set', subject: placeId, data: { itemId, level } }], out: { itemId, placeId, level: level || null }, audit: ['stock.level-set', placeId, { itemId, level }] };
       },
-      example: { input: { itemId: first.id, placeId: 'ward-a1', level: 37 }, needs: 'A level different from the one already set. ospeli_stock_levels with { "placeId": "ward-a1" } shows the levels.' },
+      example: { input: { itemId: exampleItem('levels').id, placeId: 'ward-a1', level: 37 }, needs: 'A level different from the one already set. ospeli_stock_levels with { "placeId": "ward-a1" } shows the levels.' },
     }),
     write({
       name: 'ospeli_stock_item_add',
@@ -664,7 +708,7 @@ export function stockCommands(packs = []) {
         const { name, unit, ...picks } = fields;
         return { events: [{ type: 'stock.item-added', subject: itemId, data: { ...picks, label: name.trim(), unit: unit.trim() } }], out: { itemId }, audit: ['stock.item-added', itemId, picks] };
       },
-      example: { input: { name: 'Example dressing pack, small', unit: 'pack', category: catList[0].id } },
+      example: { input: { name: 'Example dressing pack, small', unit: 'pack', category: exampleItem('itemAdd').category } },
     }),
   ];
   // A verb nobody on this site may do has no command.

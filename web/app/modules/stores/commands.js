@@ -13,7 +13,7 @@ import {
   isSynthetic, DAY, HOUR, MIN,
 } from '../../core/kit.js';
 import { roleById, currentWords } from '../../core/model.js';
-import { STOCK_PLACE_TYPES, MAX_QTY, ITEM_ID_PATTERN, balance, openStockOut, usableOf } from '../../core/stock.js';
+import { STOCK_PLACE_TYPES, MAX_QTY, ITEM_ID_PATTERN, balance, openStockOut, usableOf, lastSeededId } from '../../core/stock.js';
 import {
   STOCK_CATEGORIES, STOCK_ITEMS, CATEGORY, deriveSupplies, isSupply, suppliesRequest, deriveOrders, nextOrderId, orderSteps, daysAtStep, overUsual, lastReminder, isOpenOrder,
   ORDER_STEPS, ORDER_STATES, RECORDED_STEPS, STEP_NAMES, STEP_ROLES, WAITING_FOR, USUAL_DAYS, REMIND_GAP_HOURS, ORDER_CANCEL_REASONS, ORDER_ID_PATTERN, MAX_ORDER_LINES, stepProblem,
@@ -54,7 +54,7 @@ const PLANNED_KPIS = [
 ];
 
 // ---- reading the record ----
-const TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended']
+const TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended']
   .map((t) => `stock.${t}`).concat(['stores.order-step', 'stores.order-reminded', 'stores.guide-set']);
 async function context(core, wards = null, events = null) {
   const [evs, ents] = await Promise.all([events ?? core.events({ type: TYPES }), core.listEntities()]);
@@ -378,9 +378,11 @@ const WARD_USE = [1.2, 1, 0.9, 1, 0.9, 0.7]; // how busy each example ward is, b
 const ONLY_ON = { masks: [0, 3], 'suction-cath': [0, 2], electrodes: [0, 1, 3], 'urine-bag': [0, 1, 2, 3, 4] };
 
 export const seed = seedHistory; // thirty days of ward supplies in the example hospital
-export function seedHistory({ r, startMs, endMs, entities }) {
+export function seedHistory({ r, startMs, endMs, entities, events = [] }) {
   const store = entities.find((e) => e.type === 'store');
+  // The places the store supplies: the wards, or on a site with none (the Example Polyclinic) the places marked holdsStock.
   const wards = entities.filter((e) => e.type === 'ward').map((e) => e.id);
+  if (!wards.length) wards.push(...entities.filter((e) => e.holdsStock === true && e.type !== 'store').map((e) => e.id));
   if (!store || wards.length < 2) return []; // an older example hospital with no store: no history
   const S = store.id;
   const offset = (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0) * MIN;
@@ -431,7 +433,8 @@ export function seedHistory({ r, startMs, endMs, entities }) {
   const requests = new Map(); const openReq = new Map(); const waitingStock = [];
   const orders = new Map(); const onOrder = new Set();
   const outs = new Map(); // ward|item -> stock-out id, while a scripted one is open
-  let reqN = 0; let ordN = 0; let soN = 0;
+  // Request and stock-out ids follow any a module seeded before this one (linen, #145).
+  let reqN = lastSeededId(events, 'stock.requested', 'req'); let ordN = 0; let soN = lastSeededId(events, 'stock.stock-out-started', 'so');
   const pad = (n) => String(n).padStart(5, '0');
   const inStoreHours = (t) => {
     const h = localHour(t);

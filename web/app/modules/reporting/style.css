@@ -1,0 +1,57 @@
+/* Performance reporting. Every rule starts with .mod-reporting. Shell colours only (brand kit v3.1).
+   Phone first: text 15 px or more, every control at least 44 px tall, no sideways scroll; at 1280 px
+   the measures sit two to a row. */
+.mod-reporting.rp { font-size: 1rem; }
+.mod-reporting .meta, .mod-reporting dt, .mod-reporting dd { font-size: .9375rem; }
+.mod-reporting .page-head { margin-bottom: 8px; }
+.mod-reporting .rp-periods { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.mod-reporting .rp-period { min-height: 44px; border-radius: 999px; }
+.mod-reporting .rp-period[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.mod-reporting .rp-period[aria-pressed="false"] { background: var(--surface); color: var(--navy); border: 1.5px solid var(--line-strong); }
+.mod-reporting .btn { min-height: 44px; }
+.mod-reporting .card { margin: 0 0 12px; min-width: 0; overflow-wrap: anywhere; }
+.mod-reporting h2 { font-size: 1.25rem; margin: 0 0 6px; }
+.mod-reporting h3 { font-size: 1.125rem; margin: 14px 0 6px; }
+.mod-reporting h4 { font-size: 1.0625rem; margin: 0 0 4px; }
+.mod-reporting .rp-period-line { font-weight: 700; margin: 0 0 4px; }
+.mod-reporting .rp-status { margin: 8px 0; padding-left: 10px; border-left: 4px solid var(--line-strong); }
+.mod-reporting .rp-status.is-checked { border-left-color: var(--sea); }
+.mod-reporting .rp-status.is-drafted { border-left-color: var(--mango); }
+.mod-reporting .rp-changed, .mod-reporting .rp-msg { border-left: 4px solid var(--coral); }
+.mod-reporting .rp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.mod-reporting .rp-check, .mod-reporting .rp-undo { display: grid; gap: 6px; margin-top: 8px; max-width: 560px; }
+.mod-reporting .rp-undo .btn { justify-self: start; }
+.mod-reporting .rp-alongside { margin: 6px 0; padding: 8px 10px; border-left: 3px solid var(--line-strong); }
+.mod-reporting .rp-alongside p { margin: 2px 0; }
+.mod-reporting .rp-check input, .mod-reporting .rp-undo input { min-height: 44px; font-size: 1rem; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 8px; width: 100%; box-sizing: border-box; }
+.mod-reporting .rp-flags { margin: 4px 0 8px; padding-left: 20px; }
+.mod-reporting .rp-value { margin: 2px 0; }
+.mod-reporting .rp-value b { font-size: 1.5rem; }
+.mod-reporting .rp-before { margin: 2px 0 6px; color: var(--ink-soft); }
+.mod-reporting .rp-few { margin: 4px 0; font-weight: 800; border-left: 4px solid var(--mango); padding-left: 8px; }
+.mod-reporting .rp-measure.is-few { border-color: var(--mango); }
+.mod-reporting dl { margin: 6px 0 0; }
+.mod-reporting .rp-def { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 0 4px; }
+.mod-reporting dt { font-weight: 800; }
+.mod-reporting dd { margin: 0; }
+.mod-reporting .rp-history { margin: 4px 0 8px; }
+.mod-reporting .rp-history summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
+.mod-reporting .rp-history ol { margin: 4px 0 0; padding-left: 22px; }
+.mod-reporting .rp-other { margin: 0 0 8px; }
+.mod-reporting .rp-other summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
+.mod-reporting .rp-other a { display: inline-flex; align-items: center; min-height: 44px; }
+.mod-reporting .rp-other-k { margin: 0 0 10px; }
+@media (min-width: 900px) {
+  .mod-reporting .rp-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .mod-reporting .rp-group h3 { grid-column: 1 / -1; margin-bottom: 0; }
+  .mod-reporting .rp-group .card { margin: 0; }
+  .mod-reporting .rp-def { grid-template-columns: 11em minmax(0, 1fr); gap: 8px; }
+}
+/* The figures at a glance (#262): first on the report card, so a figure is on the first screen. */
+.mod-reporting .rp-glance { list-style: none; margin: 6px 0 8px; padding: 0; border-top: 1px solid var(--line); }
+.mod-reporting .rp-glance li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 10px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.mod-reporting .rp-glance-name { display: inline-flex; align-items: center; min-height: 44px; color: var(--navy); font-weight: 700; }
+.mod-reporting .rp-glance-fig b { font-size: 1.0625rem; }
+
+/* Definitions open on tap, as on the other modules' pages. */
+.mod-reporting .rp-defs summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }

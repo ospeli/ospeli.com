@@ -124,7 +124,8 @@ async function prepare(core, c) {
     assert.match(c.example.needs, /ospeli_stock_/, `${name}: the needs line names the stock command that finds or makes what is needed`);
     // A new item nobody has touched, so the example hospital's own stock history cannot get in the way.
     const list = await runCommand(core, 'ospeli_stock_items', {}, human('coo'));
-    const exampleItem = listCommands().find((x) => x.name === 'ospeli_stock_count').example.input.lines[0].itemId;
+    // The command's own example item (#145: each command's example may be of another category), else the count's.
+    const exampleItem = c.example.input.lines?.[0]?.itemId ?? c.example.input.itemId ?? listCommands().find((x) => x.name === 'ospeli_stock_count').example.input.lines[0].itemId;
     const cat = list.categories.find((x) => x.id === list.items.find((it) => it.id === exampleItem).category);
     const as = (verb, cmd, input) => {
       assert.ok(cat.roles[verb].length, `${name}: preparing its example needs a role that may ${verb} ${cat.id} stock`);
@@ -140,6 +141,12 @@ async function prepare(core, c) {
       case 'issue': case 'request_cancel': {
         await stockAt(list.stores[0].id, 20);
         return { requestId: (await as('request', 'request', { placeId: 'ward-a1', lines: [{ itemId, qty: 2 }] })).requestId };
+      }
+      case 'issue_undo': { // #248: a request issued a moment ago
+        await stockAt(list.stores[0].id, 20);
+        const { requestId } = await as('request', 'request', { placeId: 'ward-a1', lines: [{ itemId, qty: 2 }] });
+        await as('issue', 'issue', { requestId });
+        return { requestId };
       }
       case 'out_start': case 'level_set': return { itemId };
       case 'out_end': return { stockOutId: (await as('count', 'out_start', { itemId, placeId: 'ward-a1', cause: 'Not delivered' })).stockOutId };

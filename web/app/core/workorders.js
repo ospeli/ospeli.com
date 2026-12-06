@@ -174,7 +174,7 @@ export function suggestQueue(orders, team = 'estates') {
 
 const PRIORITY_WORDS = { urgent: 'urgent', high: 'high priority', routine: 'routine' };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-function suggestReason(queue, i, now) {
+function reasonFor(queue, i, now) {
   const w = queue[i];
   const words = PRIORITY_WORDS[w.priority] || PRIORITY_WORDS.routine;
   if (queue.length === 1) return 'Why this one: it is the only job open for this team.';
@@ -187,11 +187,20 @@ function suggestReason(queue, i, now) {
 }
 
 // The suggested job for a team. skip moves on through the same order ("Pick another") and wraps.
-export function suggestNext(orders, { team = 'estates', skip = 0, now } = {}) {
+// where: words for a line cut to some places (an agent's wards, #117), for example "in the wards
+// this agent may see". Every reason then says which line it speaks of, so "the only job open" or
+// "no urgent jobs are open" is never said of a line that left jobs out.
+function suggestReason(queue, i, now, where) {
+  if (where && queue.length === 1) return `Why this one: it is the only job open for this team ${where}.`;
+  const r = reasonFor(queue, i, now);
+  return where ? r.replace(/^Why this one: /, `Why this one, ${where}: `) : r;
+}
+
+export function suggestNext(orders, { team = 'estates', skip = 0, now, where = null } = {}) {
   const queue = suggestQueue(orders, team);
   if (!queue.length) return { workOrder: null, position: 0, total: 0, reason: 'No job is waiting for this team.' };
   const i = ((Math.trunc(skip) % queue.length) + queue.length) % queue.length;
-  return { workOrder: queue[i], position: i + 1, total: queue.length, reason: suggestReason(queue, i, now) };
+  return { workOrder: queue[i], position: i + 1, total: queue.length, reason: suggestReason(queue, i, now, where) };
 }
 
 // The list under the suggestion, as groups in order. priority: Urgent, High, Routine, most late

@@ -11,8 +11,8 @@ Six lines from a real session with the made-up hospital: a bot asked to hold a b
     Nothing changes until you say so. Type: accept NUMBER  or  decline NUMBER  or  decline all NAME
     > accept 1
     Done. Proposal 1 was accepted and the change is made.
-    7  2026-11-08 17:10  agent night-helper (over the API)  agent.proposed ospeli_beds_allocate
-    8  2026-11-08 17:10  person, Patient flow coordinator (at this console)  agent.proposal-accepted ospeli_beds_allocate
+    6  2026-11-08 17:10  agent night-helper (over the API)  agent.proposed ospeli_beds_allocate
+    7  2026-11-08 17:10  person, Patient flow coordinator (at this console)  agent.proposal-accepted ospeli_beds_allocate
 
 The last two lines are from `audit`: the bot's request and the person's yes, each under its own name.
 
@@ -61,13 +61,15 @@ Press Ctrl and C together. Your data is saved in one file (`tools/ospeli-server/
 - The copy is sealed with that passphrase (AES-256-GCM; the key is made from the passphrase with scrypt; Node's own library, nothing home-made). Straight after writing it, Ospeli reads the file back and opens it, and only then says it is saved.
 - **If the passphrase is lost, nobody can open the copy: not you, and not Ospeli. There is no reset.** Beside the copy Ospeli writes a recovery sheet, `FILE.recovery-sheet.txt`: the copy's name, when it was made, the mark of its audit trail and how to open it, with a line for the passphrase. Print it, write the passphrase on it by hand, and keep the paper locked away, apart from the copy. Ospeli never puts the passphrase in the sheet, and never replaces a file already there under that name.
 - To use a copy: `open backup FILE NEWFILE` asks for the passphrase and writes the data to NEWFILE, which is not locked. The data Ospeli is running on is not touched. Then stop Ospeli and start it with `--data NEWFILE`. A wrong passphrase and a damaged file are told apart, and neither writes anything.
-- What this does not cover: the data file Ospeli runs on, and plain `backup` copies, are still not encrypted; the passphrase is only as strong as you make it; while a locked copy is being made a plain working copy sits beside it for a moment and is then deleted (deleted, not wiped); the app's plain export file (Data page, "Export JSON") is not locked; the app has its own "Export with a passphrase". File names here cannot hold spaces for `open backup`.
+- To open a locked export from the app (Data page, "Export with a passphrase") on this computer, for example when the phones reach Ospeli over plain http and cannot open it themselves: `open export FILE NEWFILE` asks for the passphrase and writes the export to NEWFILE, which is not locked. Then use Import on the Data page and choose NEWFILE, and delete NEWFILE afterwards. The data Ospeli is running on is not touched. A wrong passphrase and a damaged file are told apart, and neither writes anything.
+- What this does not cover: the data file Ospeli runs on, and plain `backup` copies, are still not encrypted; the passphrase is only as strong as you make it; while a locked copy is being made a plain working copy sits beside it for a moment and is then deleted (deleted, not wiped); the app's plain export file (Data page, "Export JSON") is not locked; the app has its own "Export with a passphrase". File names here cannot hold spaces for `open backup` or `open export`.
 
 ## For the person writing the bot
 - `GET /api/v1/health` (no key), then `GET /api/v1/whoami` with `Authorization: Bearer osk_…`: your role, units, end date and limits.
 - `GET /api/v1/commands` lists every command; `GET /api/v1/openapi.json` is the same list as an OpenAPI 3.1 file, generated from the command registry the app's screens use.
 - `POST /api/v1/commands/<name>` with `{ "input": { … } }`. A read runs and is recorded. A write is queued as a proposal; read `ospeli_proposals_list` to see what the person decided.
 - A write is checked before it is queued: the bed, patient, work order or map must exist and be in a state that allows the action, or the call is refused (404 or 409). The same call again returns the proposal already waiting (`existing: true`). One bot may have one open proposal per command for a bed or work order, and 20 waiting in all (an example setting, not a standard). At the server window `decline all NAME` says no to everything one bot has waiting.
+- Say why with every write: `{ "input": { … }, "reason": "Bed has been free longest", "source": { "kind": "rule", "ruleId": "free-longest", "version": "3" } }`. `reason` is one short plain sentence (280 characters at most; no personal details or names). `source.kind` is `rule`, `model`, `script` or `person-forwarded`; a rule gives `ruleId`, a model gives `model` and `version`. The person sees "Why: …" and "From: …" before deciding, here and in the app. The source goes into the audit trail; the reason's words do not. In this version a write without a reason is still queued and shows "No reason given".
 - `"dryRun": true` runs the same checks and says what would happen; nothing is read or queued.
 - `Idempotency-Key: <8 to 128 characters>` on a write you may retry: the first proposal comes back, nothing is queued twice (kept 24 hours).
 - 120 calls a minute per key. Every refusal says what happened (`error.message`) and what to do next (`error.fix`).
@@ -96,7 +98,34 @@ The `audit` word at the console runs a self-check on the audit trail. Each entry
 
 A test runs these five cases on every build.
 
+### Checked at start-up against the newest entry Ospeli left
+Beside the data file Ospeli keeps a small file, `FILE.trail-head` (readable by the account that runs Ospeli only): the newest audit entry's number and check code, moved on after every entry is written. It holds no records. When the server starts it compares the trail with it. If the newest entries were removed, the trail was emptied, or the newest entry Ospeli left was rewritten while Ospeli was off, the start screen and the console say so at once, with the last mark Ospeli knew (4 Dec). If the file is missing (the first start with this version, a copied data file, or the file was removed), the start screen says the check could not be made, and Ospeli keeps one from then on.
+
+What this does not do: anyone who can change the data file can change `FILE.trail-head` too, so it catches removed entries done without care, not by someone who also rewrites that file. The warning is shown for that start only. It says nothing about the event log. The mark a person keeps off the computer (below) is still the check that counts.
+
 ### The trail mark: a check a person keeps
 `audit` also prints a mark: the number of the newest entry and the first 20 characters of its check code, for example `412 3fa9-c01d-77be-0a1b-22cd`. Write it down or send it somewhere off this computer; Ospeli keeps no copy of it. Later, `audit check 412 3fa9-c01d-77be-0a1b-22cd` answers "The same" if entries 1 to 412 are the ones that were there when the mark was taken, and "NOT THE SAME" if any of them was removed or rewritten, including the four cases the self-check misses. Tests remove and rewrite entries in a data file and check both answers. `backup` and `locked backup` print the mark of the trail as the copy holds it (26 Nov): write it on the copy's label or keep it with the copy, off the computer. If the copy is ever used, start Ospeli on it and type `audit check` and the mark to see whether its trail is still the one that was saved. The mark is not written into the copy, where it could be changed with the trail.
 
-What the mark does not do: nothing is noticed until a person checks a mark, and only as far back as the oldest mark they kept; it says nothing about entries added after the mark, or about the event log; a mark stored on the same computer can be replaced along with the trail. A checkpoint that Ospeli itself sends off the computer on a schedule is in development.
+What the mark does not do: a removed or rewritten trail that the start-up check misses (above) is not noticed until a person checks a mark, and only as far back as the oldest mark they kept; it says nothing about entries added after the mark, or about the event log; a mark stored on the same computer can be replaced along with the trail. A checkpoint that Ospeli itself sends off the computer on a schedule is in development.
+
+### An agent's reads in the trail (ospeli/ospeli#81)
+One entry per read did not scale: at 120 calls a minute one bot could add about 170,000 entries a day. So the reads one key makes in a fixed five-minute interval are written as one chained entry, `agent.reads`: the key's public id (never the key), the first and last read, how many, how many of each command, and the units the reads could show. The Data page words it, for example "3 reads, 12:00 to 12:04: the bed board (2), what its key may do (1). Units: Ward A1", and the Agents screen counts each read in it.
+- Still one entry each: a read that names a patient (a stay's id `enc-…`, a patient code `pc-…`, or a patient's number to find), a read that failed, and every proposal, refusal and dry run. A person's own actions are not rolled up.
+- The entry is written when its interval has closed (at the key's next read, or within about 30 seconds) and when Ospeli is turned off. Until then the counts are kept in the data file beside the trail, so a crash or power failure loses none: the next start writes them, once.
+- The roll-up is in the chain like any other entry, so the self-check and trail marks cover it; a changed count or command list fails the self-check (test `server-read-rollup-81`). It is written after its reads, so a proposal made inside the interval can stand before it in the trail; its first and last times say when the reads were.
+- What it gives up: the exact time and input of each ordinary read, inside five minutes. The interval is a local default, not a standard, and is set in the code (`READ_ROLLUP_MINUTES`), not yet by the site.
+
+### How long records are kept
+Local defaults; a site may change them. None is a setting yet: a site that needs another period asks for it.
+
+| Record | Where | Kept |
+|---|---|---|
+| Audit trail, every entry (reads rolled up as above) | data file | Until the site decides. Ospeli deletes no entry. Cutting old entries needs a trim that leaves a chained marker saying what was cut and when; that is not built (open point on #81). At most 288 roll-ups a day per key. |
+| Read counts not yet written | data file, beside the trail | Until the interval closes or Ospeli stops, then they are in the trail. |
+| Event log (what happened to beds, jobs, requests) | data file | Until the site decides. Ospeli deletes none. |
+| Proposals and the person's answers | data file | Until the site decides. A retried request is answered from them for 24 hours. |
+| Counts of repeated refusals | data file | 7 days, then dropped (the refusals themselves are in the trail). |
+| Key and device-token hashes | data file | Until the site decides; a replaced key or removed device is marked, not deleted. |
+| A device's retried change, answered again | memory | 10 minutes; a restart forgets it. |
+| A device's one-time code | memory | 30 minutes, used once. |
+| Copies made with `backup` or `locked backup` | where the person saved them | Until the person deletes them. |

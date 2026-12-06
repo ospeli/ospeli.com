@@ -3,7 +3,7 @@
 // number; it lays the records out by step, walk by walk, for the table, the bars, the CSV and the
 // plain-text summary. Steps and roles only: no person is named, timed or ranked.
 import { minWords, atLeastWords, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait, shareOfShown, shareShort, notedWords } from './result-words.js';
-import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, fmtSeconds } from '../core/walk.js';
+import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName, fmtSeconds } from '../core/walk.js';
 
 // A time on one walk's result (#218): under a minute in seconds ("21 s"), the unit the walk screen
 // uses, otherwise whole minutes ("27 min", "1 h 49 min"). The same rule as the time a step stood
@@ -183,11 +183,11 @@ export function walksLongest(list, records, rg, only = null) {
       && !momentOf(s, s.p, list.find((x) => x.id === s.stepId)).clockStart);
     const max = Math.max(0, ...open.map(waitBeforeOf));
     const longest = inSet[k] && max >= MIN_LONGEST_WAIT_SEC ? open.filter((s) => waitBeforeOf(s) === max).map((s) => ({ key: s.stepId || `off:${s.name}`, name: s.stepId ? nameOf(s.stepId) : s.name,
-      waitSec: max, before: true, ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(s.notedInWait ? { noted: s.notedInWait } : {}), ...(s.infoInWait ? { info: s.infoInWait, infoSec: s.infoSec, ownWaitSec: s.ownWaitSec } : {}), ...(waitReasonText(s.waitReason) ? { reason: waitReasonText(s.waitReason) } : {}) })) : [];
+      ...afterName(s, nameOf), waitSec: max, before: true, ...(s.waitNotSeenSec ? { atLeast: true } : {}), ...(s.notedInWait ? { noted: s.notedInWait } : {}), ...(s.infoInWait ? { info: s.infoInWait, infoSec: s.infoSec, ownWaitSec: s.ownWaitSec } : {}), ...(waitReasonText(s.waitReason) ? { reason: waitReasonText(s.waitReason) } : {}) })) : [];
     return { n: k + 1, usable: inSet[k], longest };
   });
   const tally = new Map();
-  for (const w of walks) for (const l of w.longest) { const t = tally.get(l.key) || { stepId: l.key.startsWith('off:') ? null : l.key, name: l.name, walks: [] }; t.walks.push(w.n); tally.set(l.key, t); }
+  for (const w of walks) for (const l of w.longest) { const t = tally.get(l.key) || { stepId: l.key.startsWith('off:') ? null : l.key, name: l.name, ...(l.after ? { after: l.after } : {}), walks: [] }; t.walks.push(w.n); tally.set(l.key, t); }
   const longest = [...tally.values()].sort((a, b) => b.walks.length - a.walks.length);
   const steps = list.map((st) => ({ stepId: st.id, happened: records.filter((r, k) => inSet[k] && r.steps.some((s) => s.stepId === st.id)).length }));
   const used = inSet.filter(Boolean).length;
@@ -226,7 +226,7 @@ export function changeHeadline({ list, records, rg, afterWalk }) {
   if (!lwB) before = `Before the change, no wait was ${MIN_LONGEST_WAIT_SEC} seconds or more (${sides}).`;
   else if (loB.longest.length === 1) {
     const l = loB.longest[0];
-    before = `Before the change, the longest wait was ${longestTimeOf(loB, l)} before “${l.name}” (${l.walks.length < bk.length ? `on ${l.walks.length} of ${sides}` : sides}).`;
+    before = `Before the change, the longest wait was ${longestTimeOf(loB, l)} ${l.after ? `after “${l.after}”` : `before “${l.name}”`} (${l.walks.length < bk.length ? `on ${l.walks.length} of ${sides}` : sides}).`;
   } else before = lwB.lead.startsWith('Longest wait moved') ? `Before the change, the longest wait moved: ${lwB.text}.` : `Before the change, the longest wait was ${lwB.text}.`;
   if (!lw) return { lead: '', text: `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on the ${ak.length === 1 ? 'walk' : 'walks'} after the change.`, none: true, before, same: null, reason: null };
   const top = lo.longest[0];
@@ -499,7 +499,9 @@ const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st
 function onceWords(c) {
   if (c.clockStart) return CLOCK_START;
   const wait = c.waitNotSeenSec > 0 ? atLeastWait(c.waitSec) : waitWords(c.waitSec);
-  const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastSec(c.workSec) : secWords(c.workSec);
+  // Hands-on follows the rule a wait follows (#228): its seconds under 5 minutes, so rows of 2 min 30 s
+  // add up to the total beside them, never eight rows of "3 min" beside 20 min (ospeli/ospeli#168).
+  const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastWait(c.workSec) : waitWords(c.workSec);
   const times = c.interruptions ? `interrupted ${c.interruptions} ${c.interruptions === 1 ? 'time' : 'times'}` : '';
   const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${stoodWords(c.stoppedSec)}, ` : ''}${times}` : '';
   return `wait ${wait} · ${work}${stood}${notedTail(c)}`;
@@ -602,6 +604,37 @@ export function sourceLine(list, records, department) {
       : `${of(roles, steps === 1 ? 'role' : 'roles')} came with the list step and ${roles === 1 ? 'was' : 'were'} not chosen on the walk.`;
   return `${lead}${out}`;
 }
+// Which steps kept the list's name or role (#170 point 2, "with those steps drawn apart"): a label in
+// words on the step's own row, so the reader knows which steps, not only how many. Map of list step
+// id -> "Name and role from the list, not confirmed"; with two or more walks the walks are named.
+// A walk that did not record where names came from adds nothing (sourceOf).
+export function listMarks(list, records, department) {
+  const at = new Map(); // stepId -> { name: [walk numbers], role: [walk numbers] }
+  records.forEach((r, w) => {
+    for (const x of walkItems(list, r)) {
+      if (!x.onList) continue;
+      const src = sourceOf(x, department);
+      const e = at.get(x.stepId) || at.set(x.stepId, { name: [], role: [] }).get(x.stepId);
+      if (src.name === 'list' && !e.name.includes(w + 1)) e.name.push(w + 1);
+      if (src.role === 'list' && !e.role.includes(w + 1)) e.role.push(w + 1);
+    }
+  });
+  const on = (ns) => (records.length > 1 ? ` on ${walkNos(ns)}` : '');
+  const out = new Map();
+  for (const [id, { name, role }] of at) {
+    if (!name.length && !role.length) continue;
+    const same = name.length && name.join() === role.join();
+    const text = same ? `Name and role from the list${on(name)}` : [name.length ? `Name from the list${on(name)}` : null, role.length ? `${name.length ? 'role' : 'Role'} from the list${on(role)}` : null].filter(Boolean).join('; ');
+    out.set(id, `${text}, not confirmed`);
+  }
+  return out;
+}
+// One line on every walked result and its print (#170 point 6): a list name such as "Safety
+// questions" kept by a habitual tap must not read as proof that a check was done.
+export function lookLine(count, department) {
+  const what = walkVocab(deptIdOf(department))?.follows || 'one visit';
+  return `${count > 1 ? 'Each walk is a timed look' : 'A timed look'} at ${what}. It does not show that any check was or was not done.`;
+}
 // Names checked at Finish (Builder, 28 Nov): on a walk where the person who walked said at "Check
 // the names" that the names match what they saw, the record says namesConfirmed (core/walk.js
 // recordFromWalk), or its steps say "confirmed" (a one-walk map's own steps). Said once: "Step names
@@ -653,7 +686,8 @@ export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stop
 // One row per walk per step, in the order the steps happened; then, for that walk, each list step
 // that did not happen or was not timed (no seconds). dateOf: the walk's date as YYYY-MM-DD.
 // afterWalk: the change a person marked (ospeli_maps_change_set); each row says before or after it.
-// name from, role from (#170 point 2): chosen, list or typed, as sourceOf says it; empty when not recorded.
+// name from, role from (#170 point 2): chosen, list, typed or confirmed, as sourceOf says it; "not recorded" for a
+// timed step whose walk did not record it (a walk from before the fields existed, a repeat walk); empty for a step not timed.
 // deptId: the department's id, for the list the names are checked against (department is its name).
 // wait seconds (#198 point 1): the wait before the step, as the table says it; the time the step stood
 // still after an interruption is its own column, so a row's wait plus its stood-still time is the
@@ -664,13 +698,14 @@ export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stop
 // the wait it happened in)" for a step the person walking added themselves, which the longest wait holds whole.
 // moment (crew night 15): yes for a one-tap step with no hands-on time, "yes (the clock started here)" for the
 // arrival tap a walk's clock started at (its wait seconds are 0 because nothing was timed before it), else no.
+const NOT_RECORDED = 'not recorded';
 export function csvOf({ title, department, list, records, dateOf, afterWalk = null, deptId = null }) {
   const lines = [CSV_HEAD.map(csvCell).join(',')];
   records.forEach((r, w) => {
     const items = walkItems(list, r);
     const side = afterWalk ? (w + 1 <= afterWalk ? 'before' : 'after') : '';
     const row = (o, tail) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, ...tail].map(csvCell).join(','));
-    for (const x of items) row([x.p + 1, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', x.clockStart ? 'yes (the clock started here)' : x.moment ? 'yes' : 'no', x.noted, x.inWait ? 'yes (read as part of the wait it happened in)' : x.info ? 'yes' : 'no', ...(({ name, role }) => [name || '', role || ''])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
+    for (const x of items) row([x.p + 1, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', x.clockStart ? 'yes (the clock started here)' : x.moment ? 'yes' : 'no', x.noted, x.inWait ? 'yes (read as part of the wait it happened in)' : x.info ? 'yes' : 'no', ...(({ name, role }) => [name || NOT_RECORDED, role || NOT_RECORDED])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
     for (const st of list) {
       if (items.some((x) => x.stepId === st.id)) continue;
       row(['', st.name, st.role, 'yes', '', '', '', '', '', 'no', (r.didNotHappen || []).includes(st.id) ? 'did not happen' : 'not timed'], [st.afterVisit ? 'yes' : 'no', st.moment ? 'yes' : 'no', '', st.msg ? 'yes' : 'no', '', '', '', '', st.typed ? 'yes' : 'no']);
@@ -686,14 +721,15 @@ export function fileNameOf(title, ext = 'csv') {
 
 // ---- the plain-text summary for "Copy as text" and "Share" ----
 // head: [title, header line]; headline, totals: lines; walks: lines, one per walk;
-// rows: { name, cells: [words per walk], extra }; read: the "How to read this" line.
+// rows: { name, cells: [words per walk], extra, note }; note: under the row (a step from the list, #170); read: the "How to read this" line.
+// look: what one walk cannot show (lookLine, #170 point 6), at the end of "How to read this".
 // compare: the before-and-after lines when a change is marked (heads, rows, totals, caveat).
 // notes: lines said once under the steps (where the names came from, #170 point 2).
-export function summaryText({ head, headline, totals, walks, rows, columns, read, count, compare = null, notes = [] }) {
+export function summaryText({ head, headline, totals, walks, rows, columns, read, count, compare = null, notes = [], look = null }) {
   const out = [...head.filter(Boolean), '', headline, ...totals.filter(Boolean), '', ...walks, '', `Steps (wait before the step · hands-on), ${columns.join(', ')}:`];
-  for (const r of rows) out.push(`${r.extra ? '  + ' : ''}${r.name}: ${r.cells.join(' | ')}`);
+  for (const r of rows) { out.push(`${r.extra ? '  + ' : ''}${r.name}: ${r.cells.join(' | ')}`); if (r.note) out.push(`   ${r.note}`); }
   if (notes.filter(Boolean).length) out.push(...notes.filter(Boolean));
   if (compare?.length) out.push('', ...compare);
-  out.push('', `How to read this: ${read}`, `Measured on ${count} ${count === 1 ? 'walk' : 'walks'}: examples, not a sample.`);
+  out.push('', `How to read this: ${read}${look ? ` ${look}` : ''}`, `Measured on ${count} ${count === 1 ? 'walk' : 'walks'}: examples, not a sample.`);
   return out.join('\n');
 }

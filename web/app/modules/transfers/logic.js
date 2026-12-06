@@ -121,6 +121,9 @@ export const BACK_NAME = nameMap(BACK_REASONS);
 
 // ---- example settings, not a standard (each site sets its own) ----
 export const ON_TIME_WINDOW = 15; // minutes after the booked time a pickup still counts as on time
+// A step tapped by mistake may be undone this long after it was saved, by a person (ospeli/ospeli#216).
+export const STEP_UNDO_MINUTES = 5;
+export const STEP_UNDO_REASONS = ['Tapped by mistake', 'Tapped on the wrong job'];
 export const SCHEDULED = { startHour: 7, endHour: 19 }; // each vehicle's scheduled hours a day, site time
 export const SHIFTS = [{ id: 'shift-day', name: 'Day shift', start: '07:00', end: '19:00' }, { id: 'shift-night', name: 'Night shift', start: '19:00', end: '07:00' }];
 export const EARLIER_MINUTES = 60; // guide rule 1: a discharge booked this much later than now while beds are needed
@@ -203,13 +206,23 @@ export function deriveTransfers(events) {
         id: e.subject, requestedAt: e.at, byRole: e.actorRole, type: d.type, fromPlace: d.fromPlace, toSite: d.toSite || null, toOutside: d.toSite ? null : d.toOutside,
         needed: d.needed, bookedFor: d.needed === 'booked' ? new Date(Date.parse(d.bookedFor)).toISOString() : null, mobility: d.mobility, escort: d.escort,
         equipment: (Array.isArray(d.equipment) ? d.equipment : []).filter((x) => EQUIPMENT_NAME[x]), bayMove: d.bayMove === true,
-        state: 'waiting', vehicleId: null, assignedAt: null, steps: {}, delays: [], cancelledAt: null, cancelReason: null, cancelRole: null,
+        state: 'waiting', vehicleId: null, assignedAt: null, steps: {}, delays: [], cancelledAt: null, cancelReason: null, cancelRole: null, undone: [],
       });
       continue;
     }
     const t = all.get(e.subject);
-    if (!t || t.state === 'cancelled' || t.state === 'handed-over') continue;
-    if (e.type === 'transfers.assigned') {
+    if (!t || t.state === 'cancelled' || (t.state === 'handed-over' && e.type !== 'transfers.step-undone')) continue;
+    if (e.type === 'transfers.step-undone') {
+      // A step tapped by mistake, taken back by a person (ospeli/ospeli#216): only the latest step;
+      // the journey goes back to the step before and the step may be tapped again. The step itself
+      // stays in the log as it was. An undo that does not fit the record changes nothing.
+      const last = latestStep(t);
+      if (!last || last.id !== d.step) continue;
+      const i = STEPS.indexOf(last);
+      t.undone.push({ step: last.id, stepAt: t.steps[last.id], at: e.at, reason: STEP_UNDO_REASONS.includes(d.reason) ? d.reason : STEP_UNDO_REASONS[0], byRole: e.actorRole });
+      delete t.steps[last.id];
+      t.state = i > 0 ? STEPS[i - 1].state : 'assigned';
+    } else if (e.type === 'transfers.assigned') {
       if ((t.state === 'waiting' || t.state === 'assigned') && isId(d.vehicle)) { t.vehicleId = d.vehicle; t.assignedAt = e.at; t.state = 'assigned'; }
     } else if (e.type === 'transfers.delayed') {
       if (REASON[d.reason] && d.reason !== 'not-needed') t.delays.push({ at: e.at, reason: d.reason, byRole: e.actorRole });
@@ -225,6 +238,8 @@ export function deriveTransfers(events) {
   }
   return all;
 }
+// The latest step with a time (the one an undo may take back), or null.
+export const latestStep = (t) => [...STEPS].reverse().find((s) => t.steps[s.id]) || null;
 export function nextStep(t) {
   if (!t.vehicleId || t.state === 'cancelled' || t.state === 'handed-over') return null;
   return STEPS.find((s) => !t.steps[s.id]) || null;
@@ -309,6 +324,7 @@ export function transferWait(transfers, { since, until }) {
 export function onTimePickup(transfers, { since, until, windowMinutes = ON_TIME_WINDOW }) {
   let on = 0; let due = 0; let leftOut = 0; let pending = 0; let transportSide = 0; let transportOnTime = 0;
   let allOn = 0; let allDue = 0; let allPending = 0;
+  const byRole = new Map();
   for (const t of transfers.values()) {
     if (t.needed !== 'booked' || !inPeriod(t.bookedFor, since, until)) continue;
     const closes = Date.parse(t.bookedFor) + windowMinutes * MIN;
@@ -318,9 +334,14 @@ export function onTimePickup(transfers, { since, until, windowMinutes = ON_TIME_
     // the journey and changes nothing here (ospeli/ospeli#139).
     const cutoff = arrived ? Date.parse(arrived) : closes;
     const before = (at) => at != null && Date.parse(at) <= cutoff;
-    const reasons = [...t.delays.filter((d) => before(d.at)).map((d) => d.reason), ...(t.state === 'cancelled' && before(t.cancelledAt) ? [t.cancelReason] : [])];
+    const said = [...t.delays.filter((d) => before(d.at)).map((d) => ({ reason: d.reason, at: d.at, role: d.byRole })),
+      ...(t.state === 'cancelled' && before(t.cancelledAt) ? [{ reason: t.cancelReason, at: t.cancelledAt, role: t.cancelRole }] : [])];
+    const reasons = said.map((x) => x.reason);
     if (reasons.some((r) => REASON[r]?.side === 'requester')) {
       leftOut += 1;
+      // Who recorded the requester's reason that left it out: the first one, by time (ospeli/ospeli#152).
+      const first = said.filter((x) => REASON[x.reason]?.side === 'requester').sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0];
+      byRole.set(first.role, (byRole.get(first.role) || 0) + 1);
       if (arrived && Date.parse(arrived) <= closes) { allDue += 1; allOn += 1; } else if (arrived || Date.parse(until) >= closes) allDue += 1; else allPending += 1;
       continue;
     }
@@ -333,6 +354,7 @@ export function onTimePickup(transfers, { since, until, windowMinutes = ON_TIME_
   }
   allOn += on; allDue += due; allPending += pending;
   return { value: due ? (100 * on) / due : null, numerator: on, denominator: due, n: due, leftOut, pending, transportSide, transportOnTime,
+    leftOutBy: [...byRole].map(([role, count]) => ({ role, count })).sort((a, b) => b.count - a.count || (a.role < b.role ? -1 : 1)),
     allDue: { value: allDue ? (100 * allOn) / allDue : null, numerator: allOn, denominator: allDue, pending: allPending, requesterReason: leftOut } };
 }
 

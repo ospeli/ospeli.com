@@ -480,7 +480,7 @@ function summaryScreen(ctx) {
         g.suggestions.length ? h('ul', { class: 'ph-sugg' }, g.suggestions.map((s) => h('li', { 'data-rule': s.rule, 'data-test': 'suggestion' },
           h('p', {}, h('b', {}, s.text)), h('p', { class: 'ph-hint' }, s.why),
           h('details', { class: 'ph-def' }, h('summary', {}, 'Why this rule'), h('p', {}, s.basis)))))
-          : h('p', { 'data-test': 'no-suggestion' }, 'Nothing to suggest right now.'),
+          : h('p', { class: 'empty-state', 'data-test': 'no-suggestion' }, 'Nothing to suggest now. A suggestion shows here when a rule finds something to do.'),
       ] : h('p', { 'data-test': 'guide-off' }, 'The guide is off. The queue, the ward\'s view and the measures work the same.'),
       manager ? null : h('p', { class: 'ph-hint' }, `${roleNames('ospeli_pharmacy_guide_set')} can switch the guide on or off.`));
   }

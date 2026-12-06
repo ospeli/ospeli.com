@@ -8,6 +8,7 @@
 .mod-diagnostics .dx-sec { margin: 16px 0; }
 .mod-diagnostics .dx-sec > h2, .mod-diagnostics .card > h2 { margin: 0 0 10px; font-size: 1.15rem; }
 .mod-diagnostics .dx-empty { font-weight: 800; margin: 6px 0; }
+.mod-diagnostics .dx-sec > .empty-state { margin: 6px 0 8px; }
 .mod-diagnostics .dx-q { font-weight: 800; margin: 4px 0 0; display: block; }
 .mod-diagnostics .dx-sub { font-weight: 800; margin: 8px 0 2px; }
 

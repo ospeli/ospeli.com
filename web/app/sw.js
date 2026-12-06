@@ -1,19 +1,23 @@
 // Ospeli app service worker: precache the shell so the app opens offline.
-// Strategy: serve from cache at once, refresh the cache from the network in the background.
+// Strategy: serve from cache at once. The cache named VERSION is filled once, at install, and never
+// changed after, so a device runs one whole release and moves to the next only with a new VERSION.
 // Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
-const VERSION = 'ospeli-app-v258';
+const VERSION = 'ospeli-app-v297';
 const PRECACHE = [
+  'core/decision-line.js',
   './',
   'index.html',
   'app.css',
   'app.js',
   'boot.js',
   'manifest.webmanifest',
+  'core/visit-words.js',
   'core/audit.js',
   'core/locked-file.js',
   'core/core.js',
   'core/db.js',
   'core/generator.js',
+  'core/example-site.js',
   'core/kpi.js',
   'core/model.js',
   'core/beds.js',
@@ -32,9 +36,14 @@ const PRECACHE = [
   'core/code-commands.js',
   'core/documents.js',
   'core/document-commands.js',
+  'core/rosters.js',
+  'core/roster-commands.js',
+  'core/budgets.js',
+  'core/budget-commands.js',
   'core/workorders.js',
   'core/processmap.js',
   'core/walk.js',
+  'core/setup.js',
   'core/site.js',
   'modules/registry.js',
   'modules/ui.js',
@@ -55,6 +64,7 @@ const PRECACHE = [
   'modules/result-data.js',
   'modules/result-view.js',
   'modules/walk.js',
+  'modules/welcome.js',
   'modules/agents.js',
   'modules/connect.js',
   'modules/feedback/commands.js',
@@ -110,6 +120,18 @@ const PRECACHE = [
   '../favicon.svg',
   '../brand/icons/ospeli_app_180.png',
   '../brand/icons/ospeli_app_192.png',
+  'modules/community/commands.js',
+  'modules/community/logic.js',
+  'modules/community/view.js',
+  'modules/community/style.css',
+  'modules/public-health/commands.js',
+  'modules/public-health/logic.js',
+  'modules/public-health/view.js',
+  'modules/public-health/style.css',
+  'modules/reporting/commands.js',
+  'modules/reporting/logic.js',
+  'modules/reporting/view.js',
+  'modules/reporting/style.css',
 ];
 
 const APP_PAGE = new URL('./', self.location).pathname;
@@ -140,11 +162,8 @@ self.addEventListener('fetch', (event) => {
     const cache = await caches.open(VERSION);
     const key = req.mode === 'navigate' ? new URL('./', self.location).href : req;
     const cached = await cache.match(key, { ignoreSearch: req.mode === 'navigate' });
-    const network = fetch(req).then((res) => {
-      if (res.ok && res.type === 'basic') cache.put(key, res.clone());
-      return res;
-    }).catch(() => null);
-    if (cached) { event.waitUntil(network); return cached; }
-    return (await network) || new Response('Offline and not cached yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+    if (cached) return cached;
+    // Not in the saved release: answer from the network and keep nothing (issue #108 part 2).
+    return fetch(req).catch(() => new Response('Offline and not cached yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } }));
   })());
 });

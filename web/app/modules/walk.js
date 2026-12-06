@@ -23,6 +23,12 @@
 import { h } from './ui.js';
 import { fmtClock, fmtSeconds, walkStateLine, sameButtonTwice } from '../core/walk.js';
 
+// Why the walks aim at a number (#182 item 25), while the walk is one of that number: in short on the
+// result after a walk (its first screen has no room for more), in full before the next walk. The
+// number is an example setting (WALKS_AIM in core/walk.js), not a standard.
+export const aimShort = (aim) => `${aim} walks show how the time varies.`;
+export const aimWhy = (aim) => `Why ${aim}: walks on different days or at different hours show how the time varies. ${aim} is a suggestion, not a rule.`;
+
 const UNDO_MS = 10000;
 
 // Draws the walk in progress into `box`. Returns a function that stops its timer.
@@ -221,8 +227,10 @@ export async function renderWalk(box, ctx, againOf = null) {
           h('label', { for: 'wk-name' }, 'What happened?'),
           h('input', { id: 'wk-name', maxlength: '140', placeholder: 'Say what happened', value: data.stepChips.includes(ui.name) ? '' : ui.name, autocomplete: 'off', oninput: (e) => typing('name', e.target.value) })),
         h('div', { class: 'field' },
-          h('label', { for: 'wk-role' }, 'Which role did it? (a role, never a name)'),
-          h('input', { id: 'wk-role', maxlength: '60', placeholder: 'Say which role', value: data.roleChips.includes(ui.role) ? '' : ui.role, autocomplete: 'off', oninput: (e) => typing('role', e.target.value) })),
+          // The rule is a hint under the box, not part of its label (#169 point 9).
+          h('label', { for: 'wk-role' }, 'Which role did it?'),
+          h('input', { id: 'wk-role', maxlength: '60', placeholder: 'Say which role', value: data.roleChips.includes(ui.role) ? '' : ui.role, autocomplete: 'off', 'aria-describedby': 'wk-role-hint', oninput: (e) => typing('role', e.target.value) }),
+          h('p', { class: 'field-note', id: 'wk-role-hint', 'data-test': 'walk-role-hint' }, 'A role, never a name.')),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-msg', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-again', 'data-test': 'walk-again-tick', checked: (ui.again ?? !!last.again) ? true : null, onchange: (e) => { ui.again = e.target.checked; } }), 'This step was done again on this visit'),
         w.state === 'waiting' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-next', checked: ui.next ? true : null, onchange: (e) => { ui.next = e.target.checked; } }), 'The next step has already started') : null) : null,
@@ -269,6 +277,13 @@ export async function renderWalk(box, ctx, againOf = null) {
     if (!quiet) draw();
     return true;
   }
+  const extraHead = () => h('div', { class: 'walk-sheet-head' }, h('h2', { id: 'wk-extra-h' }, 'Extra step: timing now'));
+  // The refusal goes once the person types or taps a role; the heading comes back in its place, without a redraw that would move the keyboard.
+  function clearExtraError() {
+    if (!ui.error) return; ui.error = '';
+    const e = box.querySelector('[data-test="walk-extra"] [data-test="walk-error"]'); if (!e) return;
+    const sec = e.closest('[data-test="walk-extra"]'); e.replaceWith(extraHead()); sec.removeAttribute('aria-label'); sec.setAttribute('aria-labelledby', 'wk-extra-h');
+  }
   function extraSheet() {
     // The question about a person's name is the whole sheet while it is asked, so it is never under the buttons.
     if (ui.question) return h('section', { class: 'walk-sheet walk-extra', 'data-test': 'walk-extra', 'aria-label': 'Extra step' },
@@ -278,21 +293,21 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('div', { class: 'form-actions' },
           h('button', { type: 'button', class: 'btn', 'data-test': 'name-change', onclick: () => { ui.question = null; draw(); } }, 'Change the wording'),
           h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => { const q = ui.question; ui.question = null; q.retry(); } }, 'Not a name. Save it'))));
-    return h('section', { class: 'walk-sheet walk-extra', 'data-test': 'walk-extra', 'aria-labelledby': 'wk-extra-h' },
-      h('div', { class: 'walk-sheet-head' },
-        h('h2', { id: 'wk-extra-h' }, 'Extra step: timing now')),
-      ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : null,
+    // A refused Save says why in the heading's place, so the line never pushes the roles or the tick under the buttons (#292).
+    return h('section', { class: 'walk-sheet walk-extra', 'data-test': 'walk-extra', ...(ui.error ? { 'aria-label': 'Extra step: timing now' } : { 'aria-labelledby': 'wk-extra-h' }) },
+      ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : extraHead(),
       h('div', { class: 'field' },
         h('label', { for: 'wk-xname' }, 'What happened?'),
-        h('input', { id: 'wk-xname', maxlength: '140', placeholder: 'Example: phoned the ward', value: ui.xname || '', autocomplete: 'off', oninput: (e) => { ui.xname = e.target.value.trim(); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } } })),
+        h('input', { id: 'wk-xname', maxlength: '140', placeholder: 'Example: phoned the ward', value: ui.xname || '', autocomplete: 'off', oninput: (e) => { ui.xname = e.target.value.trim(); clearExtraError(); } })),
       h('div', { class: 'walk-chips is-row', role: 'group', 'aria-label': 'Which role did it? A role, never a name', 'data-test': 'walk-extra-roles' },
         h('span', { class: 'walk-row-word', 'aria-hidden': 'true' }, 'Role'),
         data.roleChips.map((c) => h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-chip': 'xrole', 'aria-pressed': String(ui.xrole === c),
-          onclick: (e) => { ui.xrole = c; ui.xname = extraWords().name; for (const b of box.querySelectorAll('[data-chip="xrole"]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); if (ui.error) { ui.error = ''; box.querySelector('[data-test="walk-error"]')?.remove(); } } }, c))),
+          onclick: (e) => { ui.xrole = c; ui.xname = extraWords().name; for (const b of box.querySelectorAll('[data-chip="xrole"]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); clearExtraError(); } }, c))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-xmsg', 'data-test': 'walk-extra-info', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
       h('div', { class: 'walk-sheet-foot' },
         h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-extra-later', onclick: () => { resetSheet(); draw(); } }, 'Name it later'),
-        h('button', { type: 'button', class: 'btn', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-extra-save', onclick: () => saveExtra() }, 'Save step')));
+        // Outlined: "Step done" stays the one dark button in the bar (the 1 Dec rule; #246 point 5).
+        h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-extra-save', onclick: () => saveExtra() }, 'Save step')));
   }
 
   // "Waiting for what?" (#180 point 1): after a wait of two minutes or more, and after "Step
@@ -527,7 +542,8 @@ export async function renderWalk(box, ctx, againOf = null) {
     };
     box.replaceChildren(h('section', { class: 'card walk-before', 'data-test': 'walk-before', 'aria-labelledby': 'wk-before-h' },
       h('h1', { id: 'wk-before-h' }, 'Before you walk'),
-      again ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim}` : ''} · same step list`)
+      again ? [h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim}` : ''} · same step list`),
+        again.walkNo <= again.aim ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-why' }, aimWhy(again.aim)) : null]
         : h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
           h('label', { for: 'wk-title' }, 'What are you walking?'),
           h('input', { id: 'wk-title', maxlength: '80', autocomplete: 'off', enterkeyhint: 'done', placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, value: ui.title, oninput: (e) => { ui.title = e.target.value; ui.startError = null; } }),
@@ -537,7 +553,10 @@ export async function renderWalk(box, ctx, againOf = null) {
         ui.startError.ask ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => start({ notAName: true }) }, 'Not a name. Start the walk') : null) : null,
       h('ul', { class: 'walk-before-list' }, (data.before || []).map((line, i) => h('li', { class: i === 0 ? 'first' : null }, line))),
       h('button', { type: 'button', class: 'btn walk-before-ok', 'data-test': 'walk-before-ok', 'data-cmd': 'ospeli_walks_start', onclick: () => start() }, 'Done. Start the walk'),
-      h('p', { class: 'meta walk-before-foot' }, (again ? again.momentFirst : data.ready) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
+      // A walk with no step list (no department, wards, the whole hospital) and a repeat walk whose list begins with a
+      // timed step count from "Start the walk", so the words say that button (ospeli/ospeli#294: "when you tap" read as
+      // the first step, and a person who tapped Done early saved a first wait that never happened).
+      h('p', { class: 'meta walk-before-foot', 'data-test': 'walk-before-clock' }, (again ? again.momentFirst : data.ready) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap Done. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
   }
 
   // The top of the walk: the way out that leaves the walk running, and what is being walked.
@@ -571,7 +590,13 @@ export async function renderWalk(box, ctx, againOf = null) {
       : h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
     h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, fmtClock(shown(w))),
     noteBtn,
-    h('span', { class: 'walk-meta' }, h('span', { 'data-test': 'walk-total' }, `Whole walk ${fmtClock(w.ready ? 0 : secsSince(w.clockFrom || w.startedAt))}`), ` · ${w.steps.length} ${w.steps.length === 1 ? 'step' : 'steps'} saved`)));
+    h('span', { class: 'walk-meta' }, h('span', { 'data-test': 'walk-total' }, `Whole walk ${fmtClock(w.ready ? 0 : secsSince(w.clockFrom || w.startedAt))}`), ` · ${stepCount(w)}`)));
+  // A running step is counted as running, not left out: "2 steps (1 running)" (#169 point 4).
+  function stepCount(w) {
+    const n = w.steps.length;
+    if (w.under !== 'step') return `${n} ${n === 1 ? 'step' : 'steps'} saved`;
+    return n ? `${n + 1} steps (1 running)` : '1 step (running)';
+  }
   // Three places that never move: Pause, Undo, and the one other choice the moment offers.
   const side = (a, b, c) => h('div', { class: 'walk-side' }, [a, b, c].map((x) => x || h('span', { class: 'walk-slot', 'aria-hidden': 'true' })));
 
@@ -725,6 +750,8 @@ export async function renderWalk(box, ctx, againOf = null) {
     if (ui.check && !rp && !step) { box.replaceChildren(checkNames(w, { finish })); return; }
     ui.check = false;
     const listed = !rp && !!w.list;
+    // The extra step's sheet, while the person's own step runs (#219 point 3).
+    const extraOpen = !!(ui.extra && step && w.ownRunning);
     const fromList = !!ui.flash && !!ui.flash.name && (ui.flash.nameFrom === 'list' || ui.flash.roleFrom === 'list');
     box.replaceChildren(h('section', { class: `walk ${step ? 'is-step' : 'is-waiting'}${w.ready ? ' is-ready' : ''}${rp ? ' is-repeat' : ''}${listed ? ' has-list' : ''}${listed && ui.flash ? ' has-flash' : ''}${showSheet || ui.confirm ? ' has-sheet' : ''}`, 'data-test': 'walk', 'data-state': w.state, 'aria-labelledby': 'wk-h' },
       top(sub),
@@ -779,7 +806,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       // Pinned to the bottom of the screen: the naming sheet (or the line that says what was saved),
       // then Pause, Undo and the one other choice, then the main button. It never scrolls away.
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
-        ui.askAgain ? againBox() : ui.confirm ? confirmBox() : ui.extra && step && w.ownRunning ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
+        ui.askAgain ? againBox() : ui.confirm ? confirmBox() : extraOpen ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
           : ui.flash ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
             // A list step: one short line (Adoption lead, 27 Nov), which says at the moment of saving what
             // was the list's and not the person's (#170). Any other step keeps the full line.
@@ -792,8 +819,9 @@ export async function renderWalk(box, ctx, againOf = null) {
               onclick: async () => { const out = await tap('ospeli_walks_step_name', { again: false }); if (out) { ui.flash = { ...ui.flash, again: false }; say('Not marked as done again.'); } draw(); } }, 'Not again') : null,
             h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-flash-change',
               onclick: () => { const f = ui.flash; resetSheet(); ui.sheet = true; ui.name = f.name || ''; ui.role = f.role || ''; ui.picked = { name: true, role: true }; ui.from = { name: f.nameFrom || null, role: f.roleFrom || null }; ui.typed = !!f.name && !data.stepChips.includes(f.name); ui.flash = null; draw(); } }, 'Change')) : null,
-        // Never beside the naming sheet or the finish question: those come first.
-        !ui.confirm && !showSheet ? (w.askReason ? reasonRow(w) : reasonLine(w)) : null,
+        // Never beside the naming sheet, the extra step's sheet or the finish question: those come first, and the
+        // reasons for the wait are asked once the sheet closes (ospeli/ospeli#292: two panels squeezed the sheet).
+        !ui.confirm && !showSheet && !extraOpen ? (w.askReason ? reasonRow(w) : reasonLine(w)) : null,
         // Never out of sight (Adoption lead): the way to a step that is not on the list, while waiting.
         listed && !step && !ui.confirm && !showSheet && !w.askReason ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true, list: {} }) }, '+ Another step, not on the list') : null,
         // While something waits (#219): one tap beside the clock notes that something happened in this wait (a call,
