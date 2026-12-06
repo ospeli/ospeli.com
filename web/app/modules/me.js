@@ -14,6 +14,7 @@ export async function render(el, ctx) {
   const dept = departmentById(ctx.department);
   const planned = MODULES.filter((m) => !m.load).length;
   const home = moduleById(role.home);
+  const practising = ctx.core.practice === true;
   // The AI helpers' setting now, in words, beside the way to it (#166 item 6). Ospeli works with it off.
   // null: the setting could not be read for this role, so the row does not claim one.
   let aiOn = null;
@@ -42,6 +43,14 @@ export async function render(el, ctx) {
       home?.load ? h('p', { class: 'me-home' }, h('a', { href: `#/${home.id}`, 'data-test': 'me-role-home' }, `Open ${home.name}`)) : null,
       // Welcome setup: the three questions again (place, where you work, job), with nothing typed.
       ctx.site ? null : h('p', { class: 'me-home' }, h('a', { href: '#/welcome', 'data-test': 'me-setup' }, 'Set up this phone again (3 questions)'))),
+    // Practice mode (ospeli/ospeli#343): try the app without changing anything.
+    h('section', { class: 'card me-practice', 'aria-labelledby': 'me-practice-h', 'data-test': 'me-practice' },
+      h('h2', { id: 'me-practice-h' }, 'Practice'),
+      h('p', {}, practising
+        ? 'Practice is on. Nothing you tap is saved or sent. Leave practice to throw the practice taps away.'
+        : `Try the app without changing anything. In practice, nothing you tap is saved${ctx.site ? ' or sent to your site' : ''}. Leaving practice, or closing the app, throws the practice taps away.`),
+      h('p', { class: 'actions' }, h('button', { class: practising ? 'btn btn-ghost' : 'btn', type: 'button', 'data-test': practising ? 'me-practice-leave' : 'me-practice-start',
+        onclick: (e) => { e.currentTarget.disabled = true; ctx.setPractice(!practising); } }, practising ? 'Leave practice' : 'Start practice'))),
     h('section', { class: 'card', 'aria-labelledby': 'me-look-h', 'data-test': 'me-appearance' },
       h('h2', { id: 'me-look-h' }, 'Appearance'),
       h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.')),
@@ -50,5 +59,5 @@ export async function render(el, ctx) {
     row('#/journey', `Coming later (${planned})`, 'Pages that are planned and not built yet. They are listed at the end of the Journey page. A dark theme is planned too.', 'me-later'),
     h('section', { class: 'card', 'aria-labelledby': 'me-dev-h' },
       h('h2', { id: 'me-dev-h' }, 'On this device'),
-      h('p', { id: 'storage-status', 'data-test': 'storage-status' }, ctx.storageText())));
+      h('p', { id: 'storage-status', 'data-test': 'storage-status' }, practising ? 'Practice is on: nothing is saved.' : ctx.storageText())));
 }

@@ -222,9 +222,12 @@ export class SiteLink {
   }
   // Run a command as the person using this device. A read runs on the copy. A change goes to
   // the server; with no connection it waits in the outbox (#325) and the screen is told QUEUED.
-  async run(name, input, role) {
+  // In practice mode (ospeli/ospeli#343) a change runs on this device only, on the core's practice
+  // storage: it is never sent and never enters the outbox. `opts` carries the screens' door (#64).
+  async run(name, input, role, opts = {}) {
     const cmd = commandByName(name);
     if (cmd?.kind === 'read') return runCommand(this.core, name, input, { type: 'human', role });
+    if (this.core?.practice) return runCommand(this.core, name, input, { type: 'human', role }, opts);
     // Each change carries a key (issue #109). A change that got no answer may or may not have
     // reached the server; when the person tries the same change again it goes with the same key,
     // and the server answers with what it did the first time instead of doing it twice.
