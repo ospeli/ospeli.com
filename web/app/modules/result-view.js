@@ -6,6 +6,7 @@ import { h } from './ui.js';
 import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart } from './result-words.js';
 import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaitSec } from './result-data.js';
 import { waitReasonText, infoWords } from '../core/walk.js';
+import { runChartCard } from './result-chart.js';
 import { tiedWords } from '../core/durations.js';
 
 export const PHONE_COLUMNS = 3;
@@ -185,6 +186,8 @@ export function barsCard(model, change = null, read = null) {
       any((x) => x.waitNotSeenSec || x.workNotSeenSec) ? key('n', 'Not seen') : null, key('w is-longest', 'Longest wait'),
       any((x) => x.moment && !x.workSec) ? h('span', { class: 'key', 'data-test': 'key-moment' }, h('span', { class: 'rsw m' }), 'Moment, one tap') : null,
       h('span', { class: 'key' }, h('span', { class: 'rnum-key', 'aria-hidden': 'true' }, '1'), 'Step number, + not on the list')),
+    // Each walk start to finish by date, the change marked and the run-chart rules (#328).
+    runChartCard(model),
     // "Mark a change" (or the mark already made, with "Remove the mark") at the foot of the bars it
     // splits (#189 night 5 item 3), in one row with "How to read this".
     change || read ? h('div', { class: 'rb-foot' }, change, read) : null);
