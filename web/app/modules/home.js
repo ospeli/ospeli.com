@@ -575,7 +575,19 @@ export async function render(el, ctx) {
   // With no map made from a walk on this device (the stored maps ospeli_maps_list reads), there is no
   // line to work out: "No walk yet" is drawn without loading the commands (first open, swarm 4 Dec).
   const anyWalk = ((await ctx.core.getMeta('process-maps', null))?.maps || []).some((m) => m.walk);
-  const [, walkLine] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds()]);
+  // Both sites now (#344): its own card and file. It is drawn from the event log, so it says it is
+  // still counting until it is first drawn from the whole log, and a Now drawn before the log came in
+  // waits for it before "ready" (first open, same numbers). A Now drawn with the whole log in draws it
+  // alongside the strip and waits for it, so the card reads nothing more once Now is on screen.
+  const sitesBox = h('div', { 'data-test': 'sites-now-box', 'data-counting': 'sites' });
+  let stopSites = null;
+  let gone = false;
+  const sitesDrawn = import('./sites-now.js')
+    .then((m) => { if (gone) return null; stopSites = m.mountSitesNow(sitesBox, ctx); return stopSites.drawn; })
+    .catch(() => {})
+    .finally(() => { delete sitesBox.dataset.counting; });
+  const [, walkLine] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds(), counting ? null : sitesDrawn])
+    .catch((err) => { gone = true; stopSites?.(); throw err; });
   const off = ctx.core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') drawNeeds(); });
   const tick = setInterval(showAge, 60000);
 
@@ -610,6 +622,7 @@ export async function render(el, ctx) {
     handover,
     first ? null : walks,
     ...(keysFirst ? [keyNumbers, ...shortcuts] : [...shortcuts, keyNumbers]),
+    sitesBox,
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },
@@ -654,7 +667,7 @@ export async function render(el, ctx) {
         if (kctx) setKids(keysBox, kpiTiles(kpiIds, kctx));
         eventsBox.textContent = String(n); delete eventsBox.dataset.counting;
         eventsBox.nextSibling.textContent = 'Events logged';
-        await Promise.all([drawStrip(), drawNeeds()]);
+        await Promise.all([drawStrip(), drawNeeds(), sitesDrawn]);
         showAge();
       } finally { fill(); }
     };
@@ -663,5 +676,5 @@ export async function render(el, ctx) {
     if (ctx.core.historyComplete) fillIn();
   }
   // A page left before the log came in is done with: nobody waits for it.
-  return () => { left = true; clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
+  return () => { left = true; gone = true; stopSites?.(); clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
 }

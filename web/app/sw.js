@@ -149,6 +149,7 @@ const PRECACHE = [
   'core/walk-pool.js',
   'modules/first-open.js',
   'modules/walk-pool-card.js',
+  'modules/sites-now.js',
 ];
 
 const APP_PAGE = new URL('./', self.location).pathname;
