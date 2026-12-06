@@ -247,7 +247,14 @@ export function barsCard(model, change = null, read = null) {
     for (const row of card.querySelectorAll('.rnums')) thinNums(row);
     for (const row of card.querySelectorAll('.rscale')) thinScale(row);
   };
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => thin()).observe(card);
+  // Placed again when the card changes size, and when a row of numbers changes width on its own
+  // (main run 47665119752: placed while a row was still at its 3 px minimum, every number but the
+  // longest wait's stayed left out, because the card's size never changed after that).
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => thin());
+    ro.observe(card);
+    for (const row of card.querySelectorAll('.rnums, .rscale')) ro.observe(row);
+  }
   const onPrint = () => { if (!card.isConnected) { window.removeEventListener('beforeprint', onPrint); return; } thin(); };
   window.addEventListener('beforeprint', onPrint);
   return card;
