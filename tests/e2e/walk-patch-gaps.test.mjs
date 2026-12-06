@@ -137,7 +137,8 @@ test('the map from a walk opens with the answer: how long, how much was waiting,
   assert.equal(await page.locator('[data-test="step-list"] .wait.hot').count(), 2);
   // The guide names the tie and says what its floor rests on.
   const guide = await page.textContent('[data-test="guide"]');
-  assert.match(guide, /Longest wait on this walk, tied: 18 min each/);
+  // #329: the guide names a tie in the headline's words (the time once, every tied step in walk order).
+  assert.match(guide, /Longest wait on this walk, tied: 18 min before “Seen by a nurse” and “Seen by a doctor”/);
   assert.match(guide, /A wait belongs to the process, not to the role that comes next/);
   assert.match(await page.locator('[data-test="sg-basis"]').first().textContent(), /^Example setting, not a standard/);
   // Proposed is a what-if: the answer card is for the measured walk only. Guide off: no basis text, the map still works.

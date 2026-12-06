@@ -759,6 +759,7 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .locked-form label { font-weight: 700; }
 .locked-form input[type="password"] { font: inherit; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; width: 100%; min-width: 0; background: var(--surface); color: var(--navy); }
 .locked-form .actions { margin-top: 6px; }
+.walks-pool-status { margin-top: 10px; }
 /* The recovery sheet for a locked export: on screen a plain card; printed alone on one page. */
 .recovery-box { display: grid; gap: 8px; margin: 12px 0 0; }
 .recovery-box[hidden] { display: none; }
@@ -1087,7 +1088,7 @@ div.walk-rowbtn.is-own { cursor: default; }
 .walk-answer .read-this { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 2px; }
 .walk-answer .read-this summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 800; color: var(--navy); font-size: 1rem; }
 .walk-answer .read-this ul { margin: 4px 0 8px; padding-left: 20px; display: grid; gap: 6px; font-size: 1rem; color: var(--ink); }
-@media print { .walk-answer .read-this > ul { display: grid; } .walk-again-box { display: none; } }
+@media print { .walk-answer .read-this > ul { display: grid; } .walk-again-box, .walk-plan-words { display: none; } }
 /* The answer's weight is on the longest wait; start to finish comes second. */
 .walk-answer .wa-head { font-size: 1.3rem; line-height: 1.25; }
 .walk-answer .wa-big b { font-size: 1.45rem; }
@@ -1160,6 +1161,7 @@ div.walk-rowbtn.is-own { cursor: default; }
 .rtable thead th:first-child { width: 34%; }
 .rtable.cols-1 thead th:first-child { width: 50%; }
 .rt-role { color: var(--ink-soft); }
+.rtable .nowrap { white-space: nowrap; }
 .rt-only { display: block; font-weight: 800; color: #5C3B00; }
 .rtable tr.is-extra > *, .rtable tr.is-again > * { background: var(--mango-tint); }
 .rt-again { display: block; font-weight: 800; color: #5C3B00; }
