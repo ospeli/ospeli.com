@@ -188,9 +188,15 @@ async function quickScreen(box, ctx, { opt }) {
   const when = h('input', { type: 'date', id: 'fb-when', 'data-test': 'fb-when' });
   const clinicalRow = h('label', { class: 'fb-check', for: 'fb-clinical' }, clinical, h('span', {}, 'It is about clinical care. Tick this to mark it. Ospeli tells no one: pass it to clinical review the way your site does. Write nothing about the care here.'));
   const resolvedRow = h('label', { class: 'fb-check', for: 'fb-resolved' }, resolved, h('span', {}, 'Sorted out on the spot (closes it now)'));
+  // #340: sorted out on the spot asks what was done. Checked like the note; never who.
+  const done = h('textarea', { id: 'fb-done', rows: 2, maxlength: opt.noteMax, 'data-test': 'fb-done', 'aria-describedby': 'fb-done-hint' });
+  const doneRow = h('div', { class: 'fb-field fb-done', hidden: true }, h('label', { for: 'fb-done' }, 'What was done?'), done,
+    h('p', { id: 'fb-done-hint', class: 'fb-hint' }, 'A few words on how it was sorted out, never who.'));
+  const showDone = () => { doneRow.hidden = !resolved.checked; };
+  resolved.addEventListener('change', showDone);
   const saveBtn = h('button', { class: 'btn fb-save', type: 'submit', 'data-cmd': C.log }, 'Save');
   const status = h('div', { class: 'fb-status', role: 'status', 'data-test': 'log-status' });
-  const showKind = (k) => { clinicalRow.hidden = !(k === 'complaint' || k === 'concern'); resolvedRow.hidden = k !== 'concern'; if (clinicalRow.hidden) clinical.checked = false; if (resolvedRow.hidden) resolved.checked = false; };
+  const showKind = (k) => { clinicalRow.hidden = !(k === 'complaint' || k === 'concern'); resolvedRow.hidden = k !== 'concern'; if (clinicalRow.hidden) clinical.checked = false; if (resolvedRow.hidden) resolved.checked = false; showDone(); };
   form.append(
     h('h2', { id: 'fb-log-h' }, 'Log feedback'),
     h('fieldset', { class: 'fb-q' }, h('legend', {}, 'What is it?'), picks('fb-kind', kinds, { onpick: showKind, cls: 'fb-kinds' })),
@@ -199,7 +205,7 @@ async function quickScreen(box, ctx, { opt }) {
     h('fieldset', { class: 'fb-q' }, h('legend', {}, 'How did it reach you?'), picks('fb-channel', opt.staffChannels, { value: 'in-person', cls: 'fb-small-picks' })),
     h('div', { class: 'fb-field' }, h('label', { for: 'fb-note' }, 'Short note (optional)'), note,
       h('p', { id: 'fb-note-hint', class: 'fb-hint' }, 'About the service or what happened, never who. No names, phone numbers or email addresses. ', count)),
-    clinicalRow, resolvedRow,
+    clinicalRow, resolvedRow, doneRow,
     h('details', { class: 'fb-when' }, h('summary', {}, 'Received on an earlier day?'), h('div', { class: 'fb-field' }, h('label', { for: 'fb-when' }, 'Date it reached the site'), when,
       h('p', { class: 'fb-hint' }, 'The due dates count from this date. Leave it empty for today.'))),
     h('div', { class: 'actions' }, saveBtn),
@@ -214,6 +220,7 @@ async function quickScreen(box, ctx, { opt }) {
     if (note.value.trim()) input.note = note.value.trim();
     if (clinical.checked) input.clinical = true;
     if (resolved.checked) input.resolvedNow = true;
+    if (resolved.checked && done.value.trim()) input.whatWasDone = done.value.trim();
     if (when.value) {
       const t = new Date(`${when.value}T12:00`);
       input.receivedAt = (t > new Date() ? new Date() : t).toISOString();
@@ -227,7 +234,7 @@ async function quickScreen(box, ctx, { opt }) {
         h('p', {}, `If the person wants a reply, write ${ref(out.recordId)} on your contact note.`));
       ctx.toast(`Saved ${ref(out.recordId)}`);
       form.querySelectorAll('input[name="fb-kind"], input[name="fb-theme"]').forEach((x) => { x.checked = false; });
-      note.value = ''; count.textContent = `0 of ${opt.noteMax}`; clinical.checked = false; resolved.checked = false; when.value = ''; showKind(null);
+      note.value = ''; count.textContent = `0 of ${opt.noteMax}`; clinical.checked = false; resolved.checked = false; done.value = ''; when.value = ''; showKind(null);
       numbers();
     } catch (err) {
       status.className = 'fb-status fb-bad';
@@ -595,11 +602,30 @@ async function recordScreen(box, ctx, { opt, recordId }) {
       : h('div', { class: 'fb-step' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-step-ask': name, onclick: ask ? () => { ui.confirm = name; draw(d); box.querySelector('[data-test="confirm-yes"]')?.focus(); } : () => go(name, STEP_DONE[name]) }, label)));
     const next = new Set(d.next);
     const controls = [];
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     if (next.has('acknowledge')) controls.push(step('acknowledge', 'Record acknowledgement', { id: 'fb-ack-ch', items: opt.replyChannels, prompt: 'Choose how', missing: 'Choose how it was acknowledged', key: 'channel', field: 'Acknowledged by' }, true));
     if (next.has('reply')) controls.push(step('reply', 'Record reply sent', { id: 'fb-reply-ch', items: opt.replyChannels, prompt: 'Choose how', missing: 'Choose how you replied', key: 'channel', field: 'Full reply sent by' }, true));
     if (next.has('close')) {
       const replied = r.stage === 'replied';
-      controls.push(step('close', replied ? 'Close' : 'Close as withdrawn', { id: 'fb-outcome', items: replied ? opt.outcomes : opt.outcomes.filter((o) => o.id === 'withdrawn'), prompt: 'Choose the outcome', missing: 'Choose the outcome', key: 'outcome', field: replied ? 'Outcome' : 'Withdrawn before a reply' }, replied));
+      const items = replied ? opt.outcomes : opt.outcomes.filter((o) => o.id === 'withdrawn');
+      if (r.kind !== 'complaint') controls.push(step('close', replied ? 'Close' : 'Close as withdrawn', { id: 'fb-outcome', items, prompt: 'Choose the outcome', missing: 'Choose the outcome', key: 'outcome', field: replied ? 'Outcome' : 'Withdrawn before a reply' }, replied));
+      else {
+        // #340 service recovery: a complaint closes with a follow-up date and who follows it up (a role).
+        // The command decides: closing without them is refused in plain words, and nothing is saved.
+        const label = replied ? 'Close' : 'Close as withdrawn';
+        const s = choose('fb-outcome', items, 'Choose the outcome');
+        const fd = h('input', { id: 'fb-followup-date', type: 'date', min: today, 'data-test': 'fb-followup-date' });
+        const fr = choose('fb-followup-role', opt.ownerRoles, 'Choose a role');
+        const btn = h('button', { class: replied ? 'btn' : 'btn btn-ghost', type: 'button', 'data-cmd': C.update, 'data-step': 'close', disabled: true,
+          onclick: () => go('close', STEP_DONE.close, () => ({ outcome: s.value, ...(fd.value ? { followUpDate: fd.value } : {}), ...(fr.value ? { followUpRole: fr.value } : {}) })) }, 'Choose the outcome');
+        s.addEventListener('change', () => { btn.disabled = !s.value; btn.textContent = s.value ? label : 'Choose the outcome'; });
+        controls.push(h('div', { class: 'fb-step fb-close' },
+          h('div', { class: 'fb-field' }, h('label', { for: 'fb-outcome' }, replied ? 'Outcome' : 'Withdrawn before a reply'), s),
+          h('div', { class: 'fb-field' }, h('label', { for: 'fb-followup-date' }, 'Follow-up date'), fd),
+          h('div', { class: 'fb-field' }, h('label', { for: 'fb-followup-role' }, 'Who follows it up (a role)'), fr),
+          h('p', { class: 'fb-hint' }, 'A complaint closes with a follow-up date and who follows it up. Not needed if the person withdrew it.'),
+          btn));
+      }
     }
     if (next.has('set-owner')) controls.push(step('set-owner', 'Change owner', { id: 'fb-owner', items: opt.ownerRoles.filter((x) => x.id !== r.ownerRole), prompt: 'Choose a role', missing: 'Choose the new owner role', key: 'ownerRole', field: 'Owner role' }));
     if (next.has('clinical-review')) controls.push(plain('clinical-review', 'Mark as passed to clinical review', `Mark ${ref(r.id)} as passed to clinical review? Ospeli tells no one: pass it the way your site does. Ospeli records only the mark. Both due dates stay as they were: the reply clock does not stop for clinical review.`));
@@ -608,7 +634,6 @@ async function recordScreen(box, ctx, { opt, recordId }) {
 
     // ospeli/ospeli#221 items 4 and 5: the person who complained. A date each, nothing about what was said.
     const c = d.contact || {};
-    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     const contact = [];
     if (c.update) {
       contact.push(h('div', { class: 'fb-step' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-cmd': C.told, 'data-test': 'update-given',
@@ -669,7 +694,11 @@ async function recordScreen(box, ctx, { opt, recordId }) {
         r.clinical ? h('p', { class: 'fb-clinical-note', 'data-test': 'clinical-note' }, `Marked as passed to clinical review (your site's own route) ${daysAgo(r.clinicalDays)} (${day(r.clinicalSince)}); received ${daysAgo(r.receivedDays)}. Ospeli records only the mark; nothing about the care is kept here. Both due dates stay as they were: the reply clock does not stop for clinical review.`) : null,
         h('dl', { class: 'fb-facts' },
           row('Owner', r.ownerText), row('About', r.themeName), row('Came in by', r.channelName), row('Rating', r.ratingName),
-          row('Received', fmtTime(r.receivedAt)), row('Outcome', r.outcome ? opt.outcomes.find((o) => o.id === r.outcome)?.name : null)),
+          row('Received', fmtTime(r.receivedAt)), row('Outcome', r.outcome ? opt.outcomes.find((o) => o.id === r.outcome)?.name : null),
+          // #340: a closed complaint's follow-up, and what was done on the spot; "Not recorded" on older records.
+          r.kind === 'complaint' && r.stage === 'closed' && r.outcome !== 'withdrawn' ? h('div', { class: 'def-row', 'data-test': 'record-followup' }, h('dt', {}, 'Follow-up'),
+            h('dd', {}, r.followUpDate ? `${day(`${r.followUpDate}T12:00:00`)} · ${r.followUpName}` : 'Not recorded')) : null,
+          r.onTheSpot ? h('div', { class: 'def-row', 'data-test': 'record-done' }, h('dt', {}, 'What was done'), h('dd', {}, r.whatWasDone || 'Not recorded')) : null),
         r.note ? h('div', { class: 'fb-note' }, h('p', { class: 'meta' }, 'Note, as typed (checked for personal details before it was kept)'), h('p', { class: 'fb-typed', 'data-test': 'record-note' }, r.note)) : null),
       h('section', { class: 'card', 'aria-labelledby': 'fb-next-h', 'data-test': 'next' }, h('h3', { id: 'fb-next-h' }, 'Next step'),
         ui.saved ? h('p', { class: `fb-saved ${ui.saved.ok ? 'fb-ok' : 'fb-bad'}`, role: 'status', tabindex: '-1', 'data-test': 'saved' }, ui.saved.text) : null,

@@ -45,6 +45,37 @@ export function arrivedAfterBookedMinutes(bookedMs, arrivedMs) {
   if (bookedMs == null || !Number.isFinite(arrivedMs)) return null;
   return Math.max(0, Math.round((arrivedMs - bookedMs) / MIN));
 }
+// Pilot pack P9 (#339): the front-desk long-wait prompt. A patient waiting this long since arriving
+// (or since the last check-in) shows "Check in with them". Example setting, not a standard: the site
+// sets its own (clinics.wait-limit-set). A courtesy check-in, not triage: it ranks nobody.
+export const WAIT_LIMIT_MINUTES = 30;
+export const WAIT_LIMIT_PICKS = [15, 20, 30, 45, 60, 90];
+export const CHECK_IN_WORDS = 'Check in with them';
+export const CHECKED_IN = 'clinics.checked-in-with';
+export const CHECK_IN_UNDONE = 'clinics.check-in-undone';
+export const WAIT_LIMIT_SET = 'clinics.wait-limit-set';
+export function waitLimitOf(events) {
+  let m = WAIT_LIMIT_MINUTES;
+  for (const e of events) if (e.type === WAIT_LIMIT_SET && Number.isInteger(e.data?.minutes)) m = e.data.minutes;
+  return m;
+}
+// Each appointment's check-in times (ms), oldest first; an undo takes back the latest one.
+export function checksByAppointment(events) {
+  const out = new Map();
+  for (const e of events) {
+    if (e.type === CHECKED_IN) { if (!out.has(e.subject)) out.set(e.subject, []); out.get(e.subject).push(Date.parse(e.at)); }
+    else if (e.type === CHECK_IN_UNDONE) out.get(e.subject)?.pop();
+  }
+  return out;
+}
+// Due once the wait since arrival, or since the last check-in after it, reaches the limit; only while
+// the patient is waiting (arrived, not yet called). Checks from before this arrival do not count.
+export function checkInPrompt({ state, arrivedMs, nowMs, limit, checks = [] }) {
+  if (state !== 'arrived' || !Number.isFinite(arrivedMs)) return { due: false, lastCheckedMinutes: null, waitMinutes: null };
+  const last = checks.filter((t) => t >= arrivedMs).at(-1) ?? null;
+  const since = last ?? arrivedMs;
+  return { due: nowMs - since >= limit * MIN, lastCheckedMinutes: last == null ? null : Math.max(0, Math.floor((nowMs - last) / MIN)), waitMinutes: Math.max(0, Math.round((nowMs - arrivedMs) / MIN)) };
+}
 export const EARLY_MINUTES = 30;        // guide rule 3: arrived this long or more before the booked slot
 export const BUNCHED_SHARE = 0.5;        // guide rule 3: share of arrivals that early
 export const BUNCHED_MIN_ARRIVED = 20;   // guide rule 3: at least this many arrivals over the weeks
