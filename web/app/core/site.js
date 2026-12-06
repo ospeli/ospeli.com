@@ -26,6 +26,9 @@ export const OFFLINE = 'This device is not connected to your site. Try again whe
 const GONE = 'This device is not connected any more. Ask for a new code.';
 // What a change made with no connection is told (the screens put "Not saved. " before it).
 export const QUEUED = 'Waiting to send: kept on this device until the connection is back.';
+// Changes never kept for later (#325, lead's choice after the #86 hold): a decision on a proposal
+// is a person's answer to what the site holds now, so with no connection it is refused in place.
+const LIVE_ONLY = new Set(['ospeli_proposals_accept', 'ospeli_proposals_decline']);
 
 // The copy on this device. The core reads through it; the core cannot write the site's data
 // through it. Settings of this device alone (for example the ward it opens on) are kept here.
@@ -247,6 +250,7 @@ export class SiteLink {
     const key = this.unsure?.sig === sig ? this.unsure.key : [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     // Kept for later: added to the outbox once (a retry with the same key is the same change).
     const hold = async () => {
+      if (LIVE_ONLY.has(cmd?.name || name)) throw new CommandError('offline', OFFLINE);
       await this._editBox((list) => (list.some((x) => x.key === key) ? list : [...list, { key, name: cmd?.name || name, input: input ?? {}, at: this.clock().toISOString() }]));
       throw new CommandError('offline', QUEUED);
     };
