@@ -19,8 +19,10 @@ import { roleById } from '../../core/model.js';
 // ---- the module's stock configuration (the shared stock item reads it from the pack) ----
 // Who may do what with ward supplies. Every verb is listed; [] means nobody does it here.
 export const STOCK_CATEGORIES = {
-  // A ward confirms that an issue arrived before it counts on its shelf (#113).
-  supplies: { name: 'Supplies', confirmArrival: true, roles: {
+  // A ward confirms that an issue arrived before it counts on its shelf (#113). Still on its way
+  // this many minutes after it was issued, it is flagged as not received (P11, #341): this site's
+  // own setting, an example, not a standard.
+  supplies: { name: 'Supplies', confirmArrival: true, receiveWithinMinutes: 120, roles: {
     count: ['ward-nurse', 'storekeeper', 'supply-manager'], request: ['ward-nurse', 'supply-manager'], issue: ['storekeeper'], receive: ['storekeeper'],
     transfer: ['storekeeper', 'supply-manager'], use: [], writeOff: ['storekeeper', 'supply-manager'], hold: ['supply-manager'], release: ['supply-manager'],
     levels: ['supply-manager'], itemAdd: ['supply-manager'],

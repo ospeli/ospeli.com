@@ -18280,7 +18280,7 @@
     },
     {
       "name": "ospeli_stock_requests",
-      "summary": "Requests for stock: who asked, which place supplies, each line with what was asked, what has been issued and what the supplier has usable now, and how long the request has waited. Each issue is listed with its time and whether it is still on its way (issued, not yet confirmed on the shelf). Waiting requests come oldest first. A request raised by a count says so. Read-only.",
+      "summary": "Requests for stock: who asked, which place supplies, each line with what was asked, what has been issued and what the supplier has usable now, and how long the request has waited. Each issue is listed with its time and whether it is still on its way (issued, not yet confirmed on the shelf); one still on its way after the site's set time is flagged as not received (notReceived). Waiting requests come oldest first. A request raised by a count says so. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -18406,8 +18406,20 @@
                 "lines",
                 "canIssueInFull",
                 "issues",
-                "onItsWay"
-              ]
+                "onItsWay",
+                "notReceived",
+                "receiveWithinMinutes"
+              ],
+              "properties": {
+                "notReceived": {
+                  "type": "boolean",
+                  "description": "Flagged: an issue is still on its way, with no Received from the place that asked, longer than receiveWithinMinutes after it was issued."
+                },
+                "receiveWithinMinutes": {
+                  "type": "integer",
+                  "description": "The site's set time for Received, in minutes (an example setting, set per category in the pack; not a standard)."
+                }
+              }
             }
           }
         }
@@ -32121,7 +32133,24 @@
                 "mobility",
                 "escort",
                 "equipment"
-              ]
+              ],
+              "properties": {
+                "notReceived": {
+                  "type": "boolean",
+                  "description": "Flagged: at the destination longer than receiveWithinMinutes with no \"Received\" (the handed-over step)."
+                },
+                "receiveWithinMinutes": {
+                  "type": "integer",
+                  "description": "The set time for Received, in minutes: an example setting, each site sets its own; not a standard."
+                },
+                "nextStep": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The next step: id, label, and tap, the words on its button (\"Received\" for handed-over)."
+                }
+              }
             }
           },
           "open": {
@@ -32138,7 +32167,24 @@
                 "mobility",
                 "escort",
                 "equipment"
-              ]
+              ],
+              "properties": {
+                "notReceived": {
+                  "type": "boolean",
+                  "description": "Flagged: at the destination longer than receiveWithinMinutes with no \"Received\" (the handed-over step)."
+                },
+                "receiveWithinMinutes": {
+                  "type": "integer",
+                  "description": "The set time for Received, in minutes: an example setting, each site sets its own; not a standard."
+                },
+                "nextStep": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The next step: id, label, and tap, the words on its button (\"Received\" for handed-over)."
+                }
+              }
             },
             "description": "Journeys with a vehicle, not yet handed over."
           },
@@ -32436,7 +32482,24 @@
                 "mobility",
                 "escort",
                 "equipment"
-              ]
+              ],
+              "properties": {
+                "notReceived": {
+                  "type": "boolean",
+                  "description": "Flagged: at the destination longer than receiveWithinMinutes with no \"Received\" (the handed-over step)."
+                },
+                "receiveWithinMinutes": {
+                  "type": "integer",
+                  "description": "The set time for Received, in minutes: an example setting, each site sets its own; not a standard."
+                },
+                "nextStep": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The next step: id, label, and tap, the words on its button (\"Received\" for handed-over)."
+                }
+              }
             }
           },
           "handedOverThisShift": {
@@ -32726,7 +32789,7 @@
     },
     {
       "name": "ospeli_transfers_step",
-      "summary": "Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; it ends the journey and frees the vehicle). A step out of order is refused with the next valid step. An agent's call becomes a proposal for a person.",
+      "summary": "Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; the screen calls it \"Received\": the receiving person has the patient; it ends the journey and frees the vehicle; a journey at its destination longer than the set time with no Received is flagged on the board). A step out of order is refused with the next valid step. An agent's call becomes a proposal for a person.",
       "kind": "write",
       "roles": [
         "driver",

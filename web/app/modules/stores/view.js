@@ -339,14 +339,16 @@ function countScreen(ctx, shared) {
         const since = Math.max(0, (now - Math.min(...way.map((x) => Date.parse(x.at)))) / 36e5);
         const words = [...lines].map(([id, n]) => `${shared.item.get(id)?.name || id} ${n}`);
         // A long delivery keeps its button on the first screen: the items fold away (#113).
-        return h('li', { 'data-request': q.id },
+        // P11 (#341): still on its way after the site's set time: flagged as not received.
+        return h('li', { 'data-request': q.id, class: q.notReceived ? 'is-not-received' : null },
+          q.notReceived ? h('p', {}, h('span', { class: 'chip sto-not-received', 'data-test': 'not-received' }, `Not received after ${q.receiveWithinMinutes % 60 ? `${q.receiveWithinMinutes} min` : `${q.receiveWithinMinutes / 60} h`}`)) : null,
           h('p', {}, h('b', {}, reqName(q.id)), `, issued ${agoWords(since)}: `, words.length > 3 ? `${plural(words.length, 'item')}.` : `${words.join(', ')}.`),
           words.length > 3 ? keepOpen(ui.open, `way-${q.id}`, 'What is on its way', h('ul', { class: 'sto-mini' }, words.map((w) => h('li', {}, w)))) : null,
           mayArrive ? h('button', { class: 'btn sto-arrive', type: 'button', disabled: offline() || null, 'data-cmd': 'ospeli_stock_arrived', 'data-test': 'arrived',
-            onclick: () => act('ospeli_stock_arrived', { requestId: q.id }, `On the shelf: ${reqName(q.id)}`) }, 'It is here: on the shelf') : null);
+            onclick: () => act('ospeli_stock_arrived', { requestId: q.id }, `Received: ${reqName(q.id)}`) }, 'Received') : null);
       })),
-      h('p', { class: 'meta' }, mayArrive ? 'Tap once it is on the shelf. Until then it counts nowhere, and a count does not ask for it again.'
-        : `Confirmed on the shelf by ${roleNames(commandByName('ospeli_stock_arrived')?.roles || [])}. Until then it counts nowhere.`));
+      h('p', { class: 'meta' }, mayArrive ? 'Tap Received once it is on the shelf. Until then it counts nowhere, and a count does not ask for it again.'
+        : `Received on the shelf by ${roleNames(commandByName('ospeli_stock_arrived')?.roles || [])}. Until then it counts nowhere.`));
   }
   function wardRequests() {
     const list = data.reqs?.requests || [];

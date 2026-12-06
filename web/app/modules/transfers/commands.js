@@ -18,7 +18,7 @@ import { deriveWorkOrders } from '../../core/workorders.js';
 import {
   TYPES, OUTSIDE, MOBILITY, ESCORT, EQUIPMENT, REASONS, CANCEL_REASONS, CHECK_ITEMS, CHECK_NOTE, OFF_ROAD_REASONS, BACK_REASONS, STEPS, STATE_NAMES,
   OPEN_STATES, UNDER_WAY, TYPE_NAME, OUTSIDE_NAME, MOBILITY_NAME, ESCORT_NAME, EQUIPMENT_NAME, REASON, CHECK_NAME, OFF_ROAD_NAME, BACK_NAME,
-  ON_TIME_WINDOW, SCHEDULED, SHIFTS, GUIDE_RULES, STEP_UNDO_MINUTES, STEP_UNDO_REASONS, deriveTransfers, nextTransferId, nextStep, latestStep, queueOf, jobsOf, deriveFleet, vehicleState, checkFailing,
+  ON_TIME_WINDOW, RECEIVE_WITHIN_MINUTES, RECEIVED_TAP, SCHEDULED, SHIFTS, GUIDE_RULES, STEP_UNDO_MINUTES, STEP_UNDO_REASONS, deriveTransfers, nextTransferId, nextStep, latestStep, queueOf, jobsOf, deriveFleet, vehicleState, checkFailing,
   neededAt, whenText, shiftAt, bookingSlots, transferWait, onTimePickup, handoverTime, vehicleTime, fleetAvailability, guideOn,
   ruleDischargeLater, ruleCheckFailed, ruleEscortCover,
 } from './logic.js';
@@ -85,17 +85,19 @@ function transferOut(t, w, now, fleetMap) {
   const site = w.siteOf(t.fromPlace);
   const late = t.needed === 'booked' ? !t.steps['arrived-pickup'] && Date.parse(now) > Date.parse(t.bookedFor) + ON_TIME_WINDOW * MIN : false;
   const v = t.vehicleId ? fleetMap?.get(t.vehicleId) : null;
+  // P11 (#341): at the destination with no Received after the set time.
+  const notReceived = t.state === 'at-destination' && !!t.steps['arrived-destination'] && Date.parse(now) - Date.parse(t.steps['arrived-destination']) > RECEIVE_WITHIN_MINUTES * MIN;
   return {
     id: t.id, type: t.type, typeName: TYPE_NAME[t.type], state: t.state, stateName: STATE_NAMES[t.state],
     pickup: { id: w.idOf(t.fromPlace), name: w.name(t.fromPlace), siteName: site ? currentWords(site.name) : null },
     destination: t.toSite ? { kind: 'site', id: w.idOf(t.toSite), name: w.name(t.toSite) } : { kind: 'outside', id: t.toOutside, name: OUTSIDE_NAME[t.toOutside] },
     needed: t.needed, bookedFor: t.bookedFor, neededText: t.needed === 'booked' ? `Booked for ${whenText(t.bookedFor, now, w.offsetMinutes)}` : 'As soon as possible',
     requestedAt: t.requestedAt, waitMinutes: Math.max(0, minsBetween(t.requestedAt, t.steps.departed || now)),
-    minutesToBooked: t.needed === 'booked' ? minsBetween(now, t.bookedFor) : null, late,
+    minutesToBooked: t.needed === 'booked' ? minsBetween(now, t.bookedFor) : null, late, notReceived, receiveWithinMinutes: RECEIVE_WITHIN_MINUTES,
     mobility: t.mobility, mobilityName: MOBILITY_NAME[t.mobility], escort: t.escort, escortName: ESCORT_NAME[t.escort],
     equipment: t.equipment.map((x) => ({ id: x, name: EQUIPMENT_NAME[x] })), bayMove: t.bayMove,
     vehicleId: t.vehicleId ? w.idOf(t.vehicleId) : null, vehicleName: t.vehicleId ? w.name(t.vehicleId, 'a vehicle no longer on this site') : null, vehicleOffRoad: !!v?.offRoad,
-    nextStep: step ? { id: step.id, label: step.label } : null,
+    nextStep: step ? { id: step.id, label: step.label, tap: step.id === 'handed-over' ? RECEIVED_TAP : step.label } : null,
     steps: STEPS.map((s) => ({ id: s.id, label: s.label, at: t.steps[s.id] || null, clock: t.steps[s.id] ? whenText(t.steps[s.id], now, w.offsetMinutes) : null })),
     delays: t.delays.map((d) => ({ at: d.at, reason: d.reason, reasonName: REASON[d.reason].name, byRole: d.byRole })),
     cancelReason: t.cancelReason, byRole: t.byRole,
@@ -179,7 +181,7 @@ async function board(core, input, wards) {
     asOf: now, synthetic: await isSynthetic(core), period: { since, until: now, days },
     shift: { ...shift, startText: whenText(shift.start, now, w.offsetMinutes), endText: whenText(shift.end, now, w.offsetMinutes) },
     counts: { waiting: waiting.length, onTheRoad: open.filter((t) => UNDER_WAY.includes(t.state)).length, assigned: open.filter((t) => t.state === 'assigned').length,
-      dischargesWaiting: waiting.filter((t) => t.type === 'discharge').length, late: [...waiting, ...open].filter((t) => out(t).late).length, handedOverLastDay: doneToday,
+      dischargesWaiting: waiting.filter((t) => t.type === 'discharge').length, late: [...waiting, ...open].filter((t) => out(t).late).length, notReceived: open.filter((t) => out(t).notReceived).length, handedOverLastDay: doneToday,
       vehiclesFree: vehicles.filter((v) => v.state === 'free').length, vehiclesOnJob: vehicles.filter((v) => v.state === 'on-job').length, vehiclesOffRoad: vehicles.filter((v) => v.state === 'off-road').length },
     waiting: cutW.items.map(out), open: cutO.items.map(out), total: cutW.total + cutO.total, truncated: cutW.truncated || cutO.truncated,
     vehicles, kpis, planned: PLANNED.map((x) => ({ ...x })),
@@ -354,7 +356,10 @@ const TRF = { type: 'string', pattern: '^trf-[0-9]{5,}$', maxLength: 20, descrip
 const VEHICLE = { ...ID, description: 'A vehicle\'s id, for example asset-vehicle-2 (ospeli_transfers_board lists the vehicles).' };
 const STATE_IN = { type: 'string', enum: Object.keys(STATE_NAMES), description: 'Optional: the state you saw. If it has changed since, nothing is saved and you are told.' };
 const enumOf = (list, d) => ({ type: 'string', enum: list.map((x) => x.id), description: `${d} One of: ${list.map((x) => `${x.id} (${x.name})`).join(', ')}.` });
-const TRANSFER_OUT = { type: 'object', required: ['id', 'type', 'state', 'pickup', 'destination', 'needed', 'mobility', 'escort', 'equipment'] };
+const TRANSFER_OUT = { type: 'object', required: ['id', 'type', 'state', 'pickup', 'destination', 'needed', 'mobility', 'escort', 'equipment'], properties: {
+  notReceived: { type: 'boolean', description: `Flagged: at the destination longer than receiveWithinMinutes with no "Received" (the handed-over step).` },
+  receiveWithinMinutes: { type: 'integer', description: 'The set time for Received, in minutes: an example setting, each site sets its own; not a standard.' },
+  nextStep: { type: ['object', 'null'], description: 'The next step: id, label, and tap, the words on its button ("Received" for handed-over).' } } };
 const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value', 'n'], properties: {
   id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, value: { type: ['number', 'null'], description: 'null when nothing was counted in the period.' },
   p90: { type: ['number', 'null'] }, numerator: { type: ['number', 'null'] }, denominator: { type: ['number', 'null'] }, n: { type: 'integer' },
@@ -467,7 +472,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_transfers_step',
-    summary: 'Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; it ends the journey and frees the vehicle). A step out of order is refused with the next valid step. An agent\'s call becomes a proposal for a person.',
+    summary: 'Time the next step of a journey, one tap each, in order: arrived-pickup, departed, arrived-destination, handed-over (the handover is operational, with no clinical content; the screen calls it "Received": the receiving person has the patient; it ends the journey and frees the vehicle; a journey at its destination longer than the set time with no Received is flagged on the board). A step out of order is refused with the next valid step. An agent\'s call becomes a proposal for a person.',
     kind: 'write', roles: ['driver', 'transport-coordinator'], approval: true,
     input: { type: 'object', additionalProperties: false, required: ['transferId', 'step'], properties: { transferId: TRF, step: { type: 'string', enum: STEPS.map((x) => x.id), description: 'The next step: arrived-pickup, departed, arrived-destination or handed-over.' }, expectedState: STATE_IN } },
     snapshot: snapshotTransfer,

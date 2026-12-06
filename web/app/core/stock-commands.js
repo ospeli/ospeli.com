@@ -15,7 +15,7 @@ import {
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 import {
-  STOCK_PLACE_TYPES, RECEIVE_SOURCES, WRITE_OFF_REASONS, HOLD_REASONS, STOCK_OUT_CAUSES, REQUEST_CANCEL_REASONS, REQUEST_STATES, ISSUE_UNDO_REASONS, ISSUE_UNDO_MINUTES,
+  STOCK_PLACE_TYPES, RECEIVE_SOURCES, WRITE_OFF_REASONS, HOLD_REASONS, STOCK_OUT_CAUSES, REQUEST_CANCEL_REASONS, REQUEST_STATES, RECEIVE_WITHIN_MINUTES, ISSUE_UNDO_REASONS, ISSUE_UNDO_MINUTES,
   MAX_QTY, MAX_LINES, ITEM_ID_PATTERN, BATCH_PATTERN, DATE_PATTERN, REQUEST_ID_PATTERN, TRANSFER_ID_PATTERN, STOCK_OUT_ID_PATTERN, NEAR_EXPIRY_DAYS, USE_PERIOD_DAYS,
   stockCatalogue, deriveStock, itemProblem, validDate, balance, holdingOf, usableOf, batchBalance, batchList, nearExpiry, daysOfStockLeft, zeroIntervals,
   openRequestFor, openStockOut, onTheWay, inTransitOf, nextRequestId, nextTransferId, nextStockOutId, nextItemId, stockOutCausesFor,
@@ -234,13 +234,18 @@ export function stockCommands(packs = []) {
   };
   // `see` is the reader's view of places (an agent's wards). What the supplier holds is the
   // supplier's stock: an agent that may not see that ward is not told it (18 Nov).
+  // "Received" (P11, #341): the site's set time for an issue's items (the shortest of their
+  // categories'), and whether an issue still on its way is past it: flagged as not received.
+  const withinOf = (lines) => Math.min(...lines.map((l) => categories[items.get(l.itemId)?.category]?.receiveWithinMinutes ?? RECEIVE_WITHIN_MINUTES));
+  const lateIssue = (c, x) => !!(x.awaitArrival && !x.arrivedAt && !x.undone && x.lines.length && Date.parse(c.now) - Date.parse(x.at) > withinOf(x.lines) * MIN);
   const requestRow = (c, q, see = () => true) => ({
     id: q.id, placeId: q.placeId, placeName: placeName(c, q.placeId), fromPlaceId: q.fromPlaceId, fromPlaceName: placeName(c, q.fromPlaceId),
     state: q.state, stateName: REQUEST_STATES[q.state], raisedAt: q.at, raisedByRole: q.byRole, raisedBy: q.raisedBy, issuedAt: q.issuedAt, arrivedAt: q.arrivedAt, cancelledAt: q.cancelledAt, cancelReason: q.cancelReason,
     // Each issue with its time, so a part issue can be shown as on its way (#113). Undone issues are left out.
     onItsWay: onTheWay(q).length > 0,
+    notReceived: onTheWay(q).some((x) => lateIssue(c, x)), receiveWithinMinutes: withinOf(q.lines),
     issues: q.issues.filter((x) => !x.undone).map((x) => ({ seq: x.seq, at: x.at, lines: x.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, ...(l.batch ? { batch: l.batch } : {}) })),
-      awaitArrival: x.awaitArrival, arrivedAt: x.arrivedAt, onItsWay: x.awaitArrival && !x.arrivedAt })),
+      awaitArrival: x.awaitArrival, arrivedAt: x.arrivedAt, onItsWay: x.awaitArrival && !x.arrivedAt, notReceived: lateIssue(c, x) })),
     waitHours: Math.round(((Date.parse(q.issuedAt || q.cancelledAt || c.now) - Date.parse(q.at)) / HOUR) * 10) / 10,
     lines: q.lines.map((l) => { const it = c.stock.items.get(l.itemId); return { itemId: l.itemId, itemName: it.name, unit: it.unit, batched: it.batched, qty: l.qty, issued: l.issued, left: l.qty - l.issued, usableAtSupplier: see(q.fromPlaceId) ? usableOf(c.stock, l.itemId, q.fromPlaceId, c.now) : null }; }),
     canIssueInFull: !see(q.fromPlaceId) ? null : q.lines.every((l) => l.issued >= l.qty || (!c.stock.items.get(l.itemId).batched && usableOf(c.stock, l.itemId, q.fromPlaceId, c.now) >= l.qty - l.issued)),
@@ -269,7 +274,7 @@ export function stockCommands(packs = []) {
         return {
           synthetic: (await core.getMeta('synthetic', false)) === true, total: cut.total, truncated: cut.truncated,
           items: cut.items.map(({ module, ...it }) => it),
-          categories: catList.map((x) => ({ id: x.id, name: x.name, roles: { ...x.roles }, stockOutCauses: stockOutCausesFor(x), confirmArrival: x.confirmArrival })),
+          categories: catList.map((x) => ({ id: x.id, name: x.name, roles: { ...x.roles }, stockOutCauses: stockOutCausesFor(x), confirmArrival: x.confirmArrival, receiveWithinMinutes: x.receiveWithinMinutes })),
           stores: stores(c).map((s) => ({ id: s.id, name: currentWords(s.name) })),
           picks: { receiveSources: [...RECEIVE_SOURCES], writeOffReasons: [...WRITE_OFF_REASONS], holdReasons: [...HOLD_REASONS], stockOutCauses: input.category ? stockOutCausesFor(categories[input.category]) : [...STOCK_OUT_CAUSES], requestCancelReasons: [...REQUEST_CANCEL_REASONS], issueUndoReasons: [...ISSUE_UNDO_REASONS] },
           settings: { nearExpiryDays: NEAR_EXPIRY_DAYS, usePeriodDays: USE_PERIOD_DAYS, issueUndoMinutes: ISSUE_UNDO_MINUTES, note: 'Example settings, not standards.' },
@@ -307,7 +312,7 @@ export function stockCommands(packs = []) {
     },
     {
       name: 'ospeli_stock_requests',
-      summary: 'Requests for stock: who asked, which place supplies, each line with what was asked, what has been issued and what the supplier has usable now, and how long the request has waited. Each issue is listed with its time and whether it is still on its way (issued, not yet confirmed on the shelf). Waiting requests come oldest first. A request raised by a count says so. Read-only.',
+      summary: 'Requests for stock: who asked, which place supplies, each line with what was asked, what has been issued and what the supplier has usable now, and how long the request has waited. Each issue is listed with its time and whether it is still on its way (issued, not yet confirmed on the shelf); one still on its way after the site\'s set time is flagged as not received (notReceived). Waiting requests come oldest first. A request raised by a count says so. Read-only.',
       kind: 'read', roles: ALL_ROLES, approval: false, freeText: true,
       input: { type: 'object', additionalProperties: false, properties: {
         placeId: PLACE('Only requests this place asked for.'), fromPlaceId: PLACE('Only requests this place supplies.'),
@@ -315,7 +320,9 @@ export function stockCommands(packs = []) {
         limit: LIMIT(50, 200, 'requests') } },
       output: { type: 'object', required: ['asOf', 'synthetic', 'requests', 'total', 'truncated'], properties: {
         asOf: TIME, synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED,
-        requests: { type: 'array', items: { type: 'object', required: ['id', 'placeId', 'fromPlaceId', 'state', 'raisedAt', 'waitHours', 'lines', 'canIssueInFull', 'issues', 'onItsWay'] } } } },
+        requests: { type: 'array', items: { type: 'object', required: ['id', 'placeId', 'fromPlaceId', 'state', 'raisedAt', 'waitHours', 'lines', 'canIssueInFull', 'issues', 'onItsWay', 'notReceived', 'receiveWithinMinutes'], properties: {
+          notReceived: { type: 'boolean', description: 'Flagged: an issue is still on its way, with no Received from the place that asked, longer than receiveWithinMinutes after it was issued.' },
+          receiveWithinMinutes: { type: 'integer', description: 'The site\'s set time for Received, in minutes (an example setting, set per category in the pack; not a standard).' } } } } } },
       wardOf: wardOf('placeId'),
       async run(core, input, { wards } = {}) {
         const c = await ctx(core, input, null);

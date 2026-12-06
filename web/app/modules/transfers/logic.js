@@ -124,6 +124,11 @@ export const ON_TIME_WINDOW = 15; // minutes after the booked time a pickup stil
 // A step tapped by mistake may be undone this long after it was saved, by a person (ospeli/ospeli#216).
 export const STEP_UNDO_MINUTES = 5;
 export const STEP_UNDO_REASONS = ['Tapped by mistake', 'Tapped on the wrong job'];
+// "Received" (pilot pack P11, ospeli/ospeli#341): the journey closes only on the last step, which
+// the screen calls "Received" (the receiving person has the patient). A journey at its destination
+// this long with no Received is flagged as not received. Nothing is saved for it: it comes from the time asked.
+export const RECEIVE_WITHIN_MINUTES = 30;
+export const RECEIVED_TAP = 'Received';
 export const SCHEDULED = { startHour: 7, endHour: 19 }; // each vehicle's scheduled hours a day, site time
 export const SHIFTS = [{ id: 'shift-day', name: 'Day shift', start: '07:00', end: '19:00' }, { id: 'shift-night', name: 'Night shift', start: '19:00', end: '07:00' }];
 export const EARLIER_MINUTES = 60; // guide rule 1: a discharge booked this much later than now while beds are needed

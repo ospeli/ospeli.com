@@ -196,7 +196,7 @@ test('a ward count under level raises the request with no extra step, and the wa
   assert.equal(await page.locator('[data-test="raised"]').count(), 0, 'no second request for stock already issued');
   // The ward confirms it is on the shelf with one tap (44 px or more); then it is "arrived", and no longer on its way.
   const arrived = page.locator(`[data-test="arrivals"] [data-request="${req}"] [data-test="arrived"]`);
-  assert.equal(await arrived.textContent(), 'It is here: on the shelf');
+  assert.equal(await arrived.textContent(), 'Received', 'the tap says Received (pilot pack P11, ospeli/ospeli#341)');
   assert.ok((await arrived.boundingBox()).height >= 44, 'the arrival button is at least 44 px tall');
   assert.deepEqual(await phoneProblems(page), [], 'count screen with something on its way: phone rules');
   await arrived.tap();

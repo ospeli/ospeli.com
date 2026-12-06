@@ -52,6 +52,11 @@ export const REQUEST_CANCEL_REASONS = ['No longer needed', 'Asked for by mistake
 // "arrived": issued in full and every issue that waited for it confirmed on the shelf (#113).
 export const REQUEST_STATES = { open: 'Waiting', part: 'Part issued', issued: 'Issued', arrived: 'Arrived', cancelled: 'Cancelled' };
 const DONE = new Set(['issued', 'arrived', 'cancelled']);
+// "Received" (pilot pack P11, #341): an issue still on its way this long after it was issued is
+// flagged as not received. A site sets its own per category in the pack (receiveWithinMinutes);
+// this is an example setting, not a standard. Nothing is saved: the flag comes from the time asked.
+export const RECEIVE_WITHIN_MINUTES = 120;
+const MAX_RECEIVE_WITHIN = 7 * 24 * 60;
 export const ISSUE_UNDO_REASONS = ['Tapped by mistake', 'Issued to the wrong request', 'Wrong number picked'];
 
 export const MAX_QTY = 100000;
@@ -120,7 +125,9 @@ export function stockCatalogue(packs = [], roleIds = []) {
         if (STOCK_OUT_CAUSES.includes(x) || own.indexOf(x) !== own.lastIndexOf(x)) bad(`stock-out cause "${x}" is already on the list`);
       }
       if (c.confirmArrival != null && typeof c.confirmArrival !== 'boolean') bad('confirmArrival is true or false');
-      categories[id] = { id, name: c.name, roles, stockOutCauses: [...own], module: p.id, confirmArrival: c.confirmArrival === true };
+      const within = c.receiveWithinMinutes ?? RECEIVE_WITHIN_MINUTES;
+      if (!Number.isInteger(within) || within < 1 || within > MAX_RECEIVE_WITHIN) bad(`receiveWithinMinutes is a whole number of minutes from 1 to ${MAX_RECEIVE_WITHIN}`);
+      categories[id] = { id, name: c.name, roles, stockOutCauses: [...own], module: p.id, confirmArrival: c.confirmArrival === true, receiveWithinMinutes: within };
     }
   }
   for (const p of packs) {
