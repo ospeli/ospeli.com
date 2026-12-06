@@ -15,13 +15,13 @@ import {
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 import {
-  STOCK_PLACE_TYPES, RECEIVE_SOURCES, WRITE_OFF_REASONS, HOLD_REASONS, STOCK_OUT_CAUSES, REQUEST_CANCEL_REASONS, REQUEST_STATES, RECEIVE_WITHIN_MINUTES, ISSUE_UNDO_REASONS, ISSUE_UNDO_MINUTES,
+  STOCK_PLACE_TYPES, RECEIVE_SOURCES, WRITE_OFF_REASONS, HOLD_REASONS, STOCK_OUT_CAUSES, REQUEST_CANCEL_REASONS, REQUEST_STATES, ISSUE_UNDO_REASONS, ISSUE_UNDO_MINUTES,
   MAX_QTY, MAX_LINES, ITEM_ID_PATTERN, BATCH_PATTERN, DATE_PATTERN, REQUEST_ID_PATTERN, TRANSFER_ID_PATTERN, STOCK_OUT_ID_PATTERN, NEAR_EXPIRY_DAYS, USE_PERIOD_DAYS,
   stockCatalogue, deriveStock, itemProblem, validDate, balance, holdingOf, usableOf, batchBalance, batchList, nearExpiry, daysOfStockLeft, zeroIntervals,
-  openRequestFor, openStockOut, onTheWay, inTransitOf, nextRequestId, nextTransferId, nextStockOutId, nextItemId, stockOutCausesFor,
+  openRequestFor, openStockOut, nextRequestId, nextTransferId, nextStockOutId, nextItemId, stockOutCausesFor,
 } from './stock.js';
 
-export const STOCK_EVENT_TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'arrived', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended'].map((t) => `stock.${t}`);
+export const STOCK_EVENT_TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended'].map((t) => `stock.${t}`);
 const REPEAT = 2 * MIN; // the same movement again within this time is a double tap unless the caller says otherwise
 
 const ITEM = { type: 'string', pattern: ITEM_ID_PATTERN, maxLength: 31 };
@@ -155,7 +155,7 @@ export function stockCommands(packs = []) {
   function waiting(c, id, expected) {
     const q = c.stock.requests.get(id);
     if (!q) throw new CommandError('not-found', 'No request with that id. ospeli_stock_requests lists the requests that are waiting.');
-    if (q.state === 'issued' || q.state === 'arrived' || q.state === 'cancelled') throw new CommandError('conflict', `This request is already ${REQUEST_STATES[q.state].toLowerCase()}.`, { state: q.state });
+    if (q.state === 'issued' || q.state === 'cancelled') throw new CommandError('conflict', `This request is already ${REQUEST_STATES[q.state].toLowerCase()}.`, { state: q.state });
     if (expected && q.state !== expected) throw new CommandError('conflict', 'This request changed since you opened it. Read it again.', { state: q.state });
     return q;
   }
@@ -217,15 +217,13 @@ export function stockCommands(packs = []) {
   }
 
   const NEED_ITEM = (it) => `Stock of the item at the place. ${it.id} at ward-a1 is an example: ospeli_stock_levels with { "placeId": "ward-a1" } shows what is there, and ospeli_stock_receive or ospeli_stock_count puts stock in place.`;
-  // Issued, not on the shelf yet (#113): how much is on the way to the place, and since when.
-  const transit = (c, itemId, placeId) => { const t = inTransitOf(c.stock, itemId, placeId); return { inTransit: t.qty, inTransitSince: t.since }; };
   const levelRow = (c, h, short) => {
     const it = c.stock.items.get(h.itemId);
     const b = balance(h, c.now, c.stock.offsetMinutes);
     const open = openRequestFor(c.stock, h.itemId, h.placeId);
     const base = { itemId: it.id, itemName: it.name, unit: it.unit, category: it.category, tracer: it.tracer, placeId: h.placeId, placeName: placeName(c, h.placeId),
       usable: b.usable, onHold: b.onHold, expired: b.expired, level: h.level, shortBy: h.level ? Math.max(0, h.level - b.usable) : 0, underLevel: !!h.level && b.usable < h.level,
-      openRequestId: open?.id ?? null, ...transit(c, h.itemId, h.placeId) };
+      openRequestId: open?.id ?? null };
     if (short) return base;
     const zero = b.usable === 0 ? zeroIntervals(h, Date.parse(c.now), c.stock.offsetMinutes).at(-1) : null;
     return { ...base, coldChain: it.coldChain, batched: it.batched, batches: it.batched ? batchList(h, c.now, c.stock.offsetMinutes) : [],
@@ -234,18 +232,9 @@ export function stockCommands(packs = []) {
   };
   // `see` is the reader's view of places (an agent's wards). What the supplier holds is the
   // supplier's stock: an agent that may not see that ward is not told it (18 Nov).
-  // "Received" (P11, #341): the site's set time for an issue's items (the shortest of their
-  // categories'), and whether an issue still on its way is past it: flagged as not received.
-  const withinOf = (lines) => Math.min(...lines.map((l) => categories[items.get(l.itemId)?.category]?.receiveWithinMinutes ?? RECEIVE_WITHIN_MINUTES));
-  const lateIssue = (c, x) => !!(x.awaitArrival && !x.arrivedAt && !x.undone && x.lines.length && Date.parse(c.now) - Date.parse(x.at) > withinOf(x.lines) * MIN);
   const requestRow = (c, q, see = () => true) => ({
     id: q.id, placeId: q.placeId, placeName: placeName(c, q.placeId), fromPlaceId: q.fromPlaceId, fromPlaceName: placeName(c, q.fromPlaceId),
-    state: q.state, stateName: REQUEST_STATES[q.state], raisedAt: q.at, raisedByRole: q.byRole, raisedBy: q.raisedBy, issuedAt: q.issuedAt, arrivedAt: q.arrivedAt, cancelledAt: q.cancelledAt, cancelReason: q.cancelReason,
-    // Each issue with its time, so a part issue can be shown as on its way (#113). Undone issues are left out.
-    onItsWay: onTheWay(q).length > 0,
-    notReceived: onTheWay(q).some((x) => lateIssue(c, x)), receiveWithinMinutes: withinOf(q.lines),
-    issues: q.issues.filter((x) => !x.undone).map((x) => ({ seq: x.seq, at: x.at, lines: x.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, ...(l.batch ? { batch: l.batch } : {}) })),
-      awaitArrival: x.awaitArrival, arrivedAt: x.arrivedAt, onItsWay: x.awaitArrival && !x.arrivedAt, notReceived: lateIssue(c, x) })),
+    state: q.state, stateName: REQUEST_STATES[q.state], raisedAt: q.at, raisedByRole: q.byRole, raisedBy: q.raisedBy, issuedAt: q.issuedAt, cancelledAt: q.cancelledAt, cancelReason: q.cancelReason,
     waitHours: Math.round(((Date.parse(q.issuedAt || q.cancelledAt || c.now) - Date.parse(q.at)) / HOUR) * 10) / 10,
     lines: q.lines.map((l) => { const it = c.stock.items.get(l.itemId); return { itemId: l.itemId, itemName: it.name, unit: it.unit, batched: it.batched, qty: l.qty, issued: l.issued, left: l.qty - l.issued, usableAtSupplier: see(q.fromPlaceId) ? usableOf(c.stock, l.itemId, q.fromPlaceId, c.now) : null }; }),
     canIssueInFull: !see(q.fromPlaceId) ? null : q.lines.every((l) => l.issued >= l.qty || (!c.stock.items.get(l.itemId).batched && usableOf(c.stock, l.itemId, q.fromPlaceId, c.now) >= l.qty - l.issued)),
@@ -274,7 +263,7 @@ export function stockCommands(packs = []) {
         return {
           synthetic: (await core.getMeta('synthetic', false)) === true, total: cut.total, truncated: cut.truncated,
           items: cut.items.map(({ module, ...it }) => it),
-          categories: catList.map((x) => ({ id: x.id, name: x.name, roles: { ...x.roles }, stockOutCauses: stockOutCausesFor(x), confirmArrival: x.confirmArrival, receiveWithinMinutes: x.receiveWithinMinutes })),
+          categories: catList.map((x) => ({ id: x.id, name: x.name, roles: { ...x.roles }, stockOutCauses: stockOutCausesFor(x) })),
           stores: stores(c).map((s) => ({ id: s.id, name: currentWords(s.name) })),
           picks: { receiveSources: [...RECEIVE_SOURCES], writeOffReasons: [...WRITE_OFF_REASONS], holdReasons: [...HOLD_REASONS], stockOutCauses: input.category ? stockOutCausesFor(categories[input.category]) : [...STOCK_OUT_CAUSES], requestCancelReasons: [...REQUEST_CANCEL_REASONS], issueUndoReasons: [...ISSUE_UNDO_REASONS] },
           settings: { nearExpiryDays: NEAR_EXPIRY_DAYS, usePeriodDays: USE_PERIOD_DAYS, issueUndoMinutes: ISSUE_UNDO_MINUTES, note: 'Example settings, not standards.' },
@@ -284,7 +273,7 @@ export function stockCommands(packs = []) {
     },
     {
       name: 'ospeli_stock_levels',
-      summary: 'What each place holds now: for every item its usable stock, stock on hold, expired stock still on the shelf, its fill-to level and how far under it is, any open request, how much is on its way (issued, not yet confirmed on the shelf), and (detailed) batches with expiry dates and days of stock left. Items under their level come first. Pass placeId for one ward or store. "asOfSeq" is what a count sends back as seenSeq. Read-only.',
+      summary: 'What each place holds now: for every item its usable stock, stock on hold, expired stock still on the shelf, its fill-to level and how far under it is, any open request, and (detailed) batches with expiry dates and days of stock left. Items under their level come first. Pass placeId for one ward or store. "asOfSeq" is what a count sends back as seenSeq. Read-only.',
       kind: 'read', roles: ALL_ROLES, approval: false, freeText: true,
       input: { type: 'object', additionalProperties: false, properties: {
         placeId: PLACE('Only this place.'), itemId: { ...ITEM, description: 'Only this item, for example to see every place that holds it.' }, category: CATEGORY, coldChain: COLD,
@@ -312,24 +301,22 @@ export function stockCommands(packs = []) {
     },
     {
       name: 'ospeli_stock_requests',
-      summary: 'Requests for stock: who asked, which place supplies, each line with what was asked, what has been issued and what the supplier has usable now, and how long the request has waited. Each issue is listed with its time and whether it is still on its way (issued, not yet confirmed on the shelf); one still on its way after the site\'s set time is flagged as not received (notReceived). Waiting requests come oldest first. A request raised by a count says so. Read-only.',
+      summary: 'Requests for stock: who asked, which place supplies, each line with what was asked, what has been issued and what the supplier has usable now, and how long the request has waited. Waiting requests come oldest first. A request raised by a count says so. Read-only.',
       kind: 'read', roles: ALL_ROLES, approval: false, freeText: true,
       input: { type: 'object', additionalProperties: false, properties: {
         placeId: PLACE('Only requests this place asked for.'), fromPlaceId: PLACE('Only requests this place supplies.'),
-        state: { type: 'string', enum: ['waiting', 'issued', 'arrived', 'cancelled', 'all'], description: 'waiting (default) means not yet issued in full: open or part issued. issued: issued in full, arrived or not. arrived: issued in full and confirmed on the shelf by the place that asked.' },
+        state: { type: 'string', enum: ['waiting', 'issued', 'cancelled', 'all'], description: 'waiting (default) means not yet issued in full: open or part issued.' },
         limit: LIMIT(50, 200, 'requests') } },
       output: { type: 'object', required: ['asOf', 'synthetic', 'requests', 'total', 'truncated'], properties: {
         asOf: TIME, synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED,
-        requests: { type: 'array', items: { type: 'object', required: ['id', 'placeId', 'fromPlaceId', 'state', 'raisedAt', 'waitHours', 'lines', 'canIssueInFull', 'issues', 'onItsWay', 'notReceived', 'receiveWithinMinutes'], properties: {
-          notReceived: { type: 'boolean', description: 'Flagged: an issue is still on its way, with no Received from the place that asked, longer than receiveWithinMinutes after it was issued.' },
-          receiveWithinMinutes: { type: 'integer', description: 'The site\'s set time for Received, in minutes (an example setting, set per category in the pack; not a standard).' } } } } } },
+        requests: { type: 'array', items: { type: 'object', required: ['id', 'placeId', 'fromPlaceId', 'state', 'raisedAt', 'waitHours', 'lines', 'canIssueInFull'] } } } },
       wardOf: wardOf('placeId'),
       async run(core, input, { wards } = {}) {
         const c = await ctx(core, input, null);
         for (const k of ['placeId', 'fromPlaceId']) if (input[k]) place(c, input[k], k);
         const see = visible(c, wards); const state = input.state || 'waiting';
         const rows = [...c.stock.requests.values()].filter((q) => see(q.placeId) && (!input.placeId || q.placeId === input.placeId) && (!input.fromPlaceId || q.fromPlaceId === input.fromPlaceId)
-          && (state === 'all' || (state === 'waiting' ? q.state === 'open' || q.state === 'part' : state === 'issued' ? q.state === 'issued' || q.state === 'arrived' : q.state === state)));
+          && (state === 'all' || (state === 'waiting' ? q.state === 'open' || q.state === 'part' : q.state === state)));
         rows.sort((a, b) => (a.at < b.at ? -1 : 1));
         if (state !== 'waiting') rows.reverse();
         const cut = page(rows, input.limit, 50);
@@ -370,7 +357,7 @@ export function stockCommands(packs = []) {
     // ---------------------------------------------------------------- count, request, issue
     write({
       name: 'ospeli_stock_count', witness: true, // #227: counted or handed over by a person who was there
-      summary: 'Record a count of stock at a place: for each line, how many are there and usable now (stock on hold is not counted). Only the lines counted change. Every counted item that is then under its fill-to level, with no request already open, goes on one new request to the store in the same step, for what is short less what is already on its way. People only: a person who was there records this; an agent\'s call is refused.',
+      summary: 'Record a count of stock at a place: for each line, how many are there and usable now (stock on hold is not counted). Only the lines counted change. Every counted item that is then under its fill-to level, with no request already open, goes on one new request to the store in the same step, for exactly what is short. People only: a person who was there records this; an agent\'s call is refused.',
       verbs: ['count'], required: ['placeId', 'lines'],
       props: {
         placeId: PLACE('The place counted.'), lines: LINES(0, { date: true }, 'What was counted: the number there now, 0 when there is none.'),
@@ -378,7 +365,7 @@ export function stockCommands(packs = []) {
         raiseRequest: { type: 'boolean', description: 'false: only record the count, raise no request. Default true.' },
         fromPlaceId: PLACE('Where a raised request is sent. Leave out for the site\'s first store.'),
       },
-      out: { placeId: ID, counted: { type: 'integer' }, underLevel: { type: 'array', description: 'Counted items now under their level: { itemId, level, usable, shortBy, inTransit? } (inTransit, when there is any: issued and still on its way).' },
+      out: { placeId: ID, counted: { type: 'integer' }, underLevel: { type: 'array', description: 'Counted items now under their level: { itemId, level, usable, shortBy }.' },
         requestId: { type: ['string', 'null'], description: 'The request raised for what is short, or null when none was needed or possible.' }, requested: { type: 'array' }, requestNote: { type: ['string', 'null'] } },
       target: (input) => ({ id: input.placeId, word: 'place' }),
       // An agent's count is kept with the stock as the agent saw it, and is checked against it when a
@@ -412,13 +399,10 @@ export function stockCommands(packs = []) {
             usable += (dead ? 0 : l.qty) - (b.expired ? 0 : b.usable);
           }
           if (usable >= h.level) continue;
-          // Stock issued and still on its way is not asked for again (#113).
-          const coming = inTransitOf(c.stock, it.id, input.placeId).qty;
-          under.push({ itemId: it.id, level: h.level, usable, shortBy: h.level - usable, ...(coming ? { inTransit: coming } : {}) });
-          if (from && !openRequestFor(c.stock, it.id, input.placeId) && h.level - usable - coming > 0) ask.push({ itemId: it.id, qty: h.level - usable - coming });
+          under.push({ itemId: it.id, level: h.level, usable, shortBy: h.level - usable });
+          if (from && !openRequestFor(c.stock, it.id, input.placeId)) ask.push({ itemId: it.id, qty: h.level - usable });
         }
-        const requestNote = !under.length || ask.length ? null : input.raiseRequest === false ? 'No request raised: raiseRequest was false.' : !from ? 'No request raised: this site has no store set up to send it to.'
-          : under.some((u) => openRequestFor(c.stock, u.itemId, input.placeId)) ? 'No new request: one is already open for these items.' : 'No new request: what is short is already on its way from the store.';
+        const requestNote = !under.length || ask.length ? null : input.raiseRequest === false ? 'No request raised: raiseRequest was false.' : !from ? 'No request raised: this site has no store set up to send it to.' : 'No new request: one is already open for these items.';
         return { from, under, ask, requestNote };
       },
       make(c, v, evs) {
@@ -466,13 +450,12 @@ export function stockCommands(packs = []) {
     }),
     write({
       name: 'ospeli_stock_issue', witness: true, // #227: counted or handed over by a person who was there
-      summary: 'Issue stock against a request: it leaves the supplying place. For a category that confirms arrival it is then on its way, and on the shelf of the place that asked once a person there confirms it (ospeli_stock_arrived); otherwise it is at the place that asked at once. Leave lines out to issue everything still owed in full; send lines to issue part, and the rest stays open. Refused above what was asked or above what the supplier has usable. People only: a person who was there records this; an agent\'s call is refused.',
+      summary: 'Issue stock against a request: it leaves the supplying place and arrives at the place that asked. Leave lines out to issue everything still owed in full; send lines to issue part, and the rest stays open. Refused above what was asked or above what the supplier has usable. People only: a person who was there records this; an agent\'s call is refused.',
       verbs: ['issue'], required: ['requestId'], ward: 'request',
       props: { requestId: REQUEST_ID,
         lines: LINES(1, {}, 'What is issued now, for a part issue or for batched items. Leave out to issue everything still owed.'),
         expectedState: { type: 'string', enum: ['open', 'part'], description: 'The state the caller last saw. If the request has changed since, the command is refused (conflict).' } },
-      out: { requestId: { type: 'string' }, state: { type: 'string' }, left: { type: 'array', description: 'What is still owed after this issue: { itemId, left }.' },
-        onItsWay: { type: 'boolean', description: 'true: on its way until the place that asked confirms it arrived.' } },
+      out: { requestId: { type: 'string' }, state: { type: 'string' }, left: { type: 'array', description: 'What is still owed after this issue: { itemId, left }.' } },
       target: (input) => ({ id: input.requestId, word: 'request' }),
       verify(c) {
         const q = waiting(c, c.input.requestId, c.input.expectedState);
@@ -505,9 +488,7 @@ export function stockCommands(packs = []) {
         const out = lines.map((l) => cleanLine(l, { expiresOn: batchBalance(c.stock, q.fromPlaceId, l, c.now).expiresOn }));
         const left = q.lines.map((l) => ({ itemId: l.itemId, left: l.qty - l.issued - (total.get(l.itemId) || 0) })).filter((l) => l.left > 0);
         const state = left.length ? 'part' : 'issued';
-        // Issued is not arrived (#113): a category that confirms arrival keeps it on its way.
-        const wait = out.some((l) => categories[c.stock.items.get(l.itemId).category]?.confirmArrival);
-        return { events: [{ type: 'stock.issued', subject: q.id, data: { fromPlaceId: q.fromPlaceId, lines: out, ...(wait ? { awaitArrival: true } : {}) } }], out: { requestId: q.id, state, left, onItsWay: wait },
+        return { events: [{ type: 'stock.issued', subject: q.id, data: { fromPlaceId: q.fromPlaceId, lines: out } }], out: { requestId: q.id, state, left },
           audit: ['stock.issued', q.id, { fromPlaceId: q.fromPlaceId, placeId: q.placeId, lines: out.length, state }] };
       },
       example: { input: { requestId: 'req-00001' }, needs: 'A waiting request that the supplying place can issue in full. req-00001 is an example id: ospeli_stock_requests lists the waiting requests, with canIssueInFull on each.' },
@@ -529,8 +510,7 @@ export function stockCommands(packs = []) {
         if (!last) throw new CommandError('conflict', 'Nothing has been issued on this request, so there is nothing to undo.', { state: q.state });
         if (Date.parse(c.now) - Date.parse(last.at) >= ISSUE_UNDO_MINUTES * MIN) throw new CommandError('conflict', `An issue can be undone for ${ISSUE_UNDO_MINUTES} minutes only (an example setting). To send stock back now, move it with a transfer (ospeli_stock_transfer).`);
         for (const l of last.lines) allowed(c, c.stock.items.get(l.itemId), 'issue', 'undo an issue of');
-        // Still on its way (#113): it never reached the ward's shelf, so it goes straight back.
-        if (!(last.awaitArrival && !last.arrivedAt)) try { canTake(c, q.placeId, last.lines, { allowExpired: true }); } catch (err) {
+        try { canTake(c, q.placeId, last.lines, { allowExpired: true }); } catch (err) {
           if (err.code !== 'conflict') throw err;
           throw new CommandError('conflict', `Some of this issue is no longer at ${placeName(c, q.placeId)} (used or moved on), so it cannot be undone. Move back what is there with a transfer (ospeli_stock_transfer).`, err.detail);
         }
@@ -545,37 +525,6 @@ export function stockCommands(packs = []) {
           audit: ['stock.issue-undone', q.id, { issueSeq: last.seq, reason: c.input.reason, lines: last.lines.length, state }] };
       },
       example: { input: { requestId: 'req-00001', reason: ISSUE_UNDO_REASONS[0] }, needs: `A request issued in the last ${ISSUE_UNDO_MINUTES} minutes. req-00001 is an example id: ospeli_stock_issue issues a waiting request.` },
-    }),
-    // #113: issued is not arrived. A person at the place that asked confirms that what is on its way
-    // is on the shelf; only then does it count there. One event per issue, so a part issue arrives on its own.
-    write({
-      name: 'ospeli_stock_arrived', witness: true, // a person who was there saw it on the shelf
-      summary: 'Confirm that stock issued to a place has arrived and is on its shelf: every issue of the request still on its way, or one issue by issueSeq. Until then it is on its way and counts at no place, so a count does not ask for it again. Refused when nothing of the request is on its way. People only: a person who was there records this; an agent\'s call is refused.',
-      verbs: ['count', 'request'], required: ['requestId'], ward: 'request',
-      props: { requestId: REQUEST_ID,
-        issueSeq: { type: 'integer', minimum: 1, description: 'Only this issue (its seq, from "issues" in ospeli_stock_requests). Leave out to confirm every issue of the request that is on its way.' } },
-      out: { requestId: { type: 'string' }, state: { type: 'string', description: 'The request\'s state after: part, issued (more of it still on its way), arrived or cancelled.' }, issues: { type: 'integer', description: 'How many issues were confirmed.' } },
-      target: (input) => ({ id: input.requestId, word: 'request' }),
-      verify(c) {
-        const q = c.stock.requests.get(c.input.requestId);
-        if (!q) throw new CommandError('not-found', 'No request with that id. ospeli_stock_requests with { "state": "all" } lists the requests.');
-        const list = onTheWay(q).filter((x) => c.input.issueSeq == null || x.seq === c.input.issueSeq);
-        if (!list.length) {
-          const done = q.issues.some((x) => !x.undone && x.arrivedAt && (c.input.issueSeq == null || x.seq === c.input.issueSeq));
-          throw new CommandError('conflict', done ? 'This has already been confirmed as arrived, so nothing new was saved.' : c.input.issueSeq != null ? 'No issue with that seq is on its way on this request. ospeli_stock_requests lists each issue.' : 'Nothing on this request is on its way: it has not been issued, or was issued before arrival was confirmed.', { already: done, state: q.state });
-        }
-        for (const x of list) for (const l of x.lines) allowed(c, c.stock.items.get(l.itemId), ['count', 'request'], 'confirm the arrival of');
-        return { q, list };
-      },
-      make(c, { q, list }) {
-        const after = new Set(list);
-        const live = q.issues.filter((x) => !x.undone && x.awaitArrival);
-        const full = q.lines.every((l) => l.issued >= l.qty);
-        const state = q.state === 'cancelled' ? 'cancelled' : !full ? q.state : live.every((x) => x.arrivedAt || after.has(x)) ? 'arrived' : 'issued';
-        return { events: list.map((x) => ({ type: 'stock.arrived', subject: q.id, data: { issueSeq: x.seq } })), out: { requestId: q.id, state, issues: list.length },
-          audit: ['stock.arrived', q.id, { placeId: q.placeId, issues: list.length, lines: list.reduce((n, x) => n + x.lines.length, 0), state }] };
-      },
-      example: { input: { requestId: 'req-00001' }, needs: 'A request with stock on its way. req-00001 is an example id: ospeli_stock_issue issues a waiting request, and ospeli_stock_requests shows "onItsWay" on each.' },
     }),
     write({
       name: 'ospeli_stock_request_cancel',
@@ -763,7 +712,5 @@ export function stockCommands(packs = []) {
     }),
   ];
   // A verb nobody on this site may do has no command.
-  // Confirming arrival is offered only where a category waits for it (#113).
-  const confirms = catList.some((x) => x.confirmArrival);
-  return list.filter((c) => (c.kind === 'read' || c.roles.length) && (confirms || c.name !== 'ospeli_stock_arrived'));
+  return list.filter((c) => c.kind === 'read' || c.roles.length);
 }
