@@ -6,6 +6,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startApp, openPage } from './helpers.mjs';
 import { walkIt, WALK1, twoWalkMap } from './result-seed.mjs';
 
@@ -13,7 +15,8 @@ let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
-const SHOTS = '/home/claude/wt/shots/hands-on-split';
+// Screenshots go to OSPELI_SHOTS when set, else the system's temp folder: never a fixed path (it is not there on the CI runner).
+const SHOTS = join(process.env.OSPELI_SHOTS || join(tmpdir(), 'ospeli-shots'), 'hands-on-split');
 mkdirSync(SHOTS, { recursive: true });
 const ME = { type: 'human', role: 'ops-manager' };
 const run = (page, name, input = {}) => page.evaluate(async ([n, i, me]) => {
