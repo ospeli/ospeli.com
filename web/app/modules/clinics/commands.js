@@ -407,6 +407,11 @@ const TEMPLATES = [
   ['eye', [2, 4], '09:00', 180, 15],
   ['antenatal', [1, 4], '13:30', 150, 15],
 ];
+// A place that opens at weekends (weekendClinics, the Example Polyclinic's Central site, #324) also
+// runs these services on Saturday and Sunday mornings. The example hospital has none.
+const WEEKEND_TEMPLATES = [
+  ['general-medicine', [6, 7], '09:00', 210, 20],
+];
 const REFERRALS_PER_WEEK = { 'general-medicine': 48, diabetes: 20, eye: 20, antenatal: 13 };
 const MISSED_SHARE = { 'general-medicine': 0.07, diabetes: 0.2, eye: 0.06, antenatal: 0.04 };
 const BUNCHED = { 'general-medicine': 0.75, diabetes: 0.25, eye: 0.2, antenatal: 0.15 };
@@ -417,9 +422,9 @@ const PLACE = 'dept-outpatients';
 export function seed(ctx) {
   const places = ctx.entities.filter((e) => e.type === 'department' && Array.isArray(e.clinicServices));
   if (!places.length) return seedPlace(ctx);
-  return places.flatMap((p, i) => seedPlace(ctx, { place: p.id, services: p.clinicServices, base: i * 50000, guide: i === 0 })).sort((x, y) => x.t - y.t);
+  return places.flatMap((p, i) => seedPlace(ctx, { place: p.id, services: p.clinicServices, weekend: p.weekendClinics || [], base: i * 50000, guide: i === 0 })).sort((x, y) => x.t - y.t);
 }
-function seedPlace({ r, startMs, endMs, entities }, { place = PLACE, services = null, base = 0, guide = true } = {}) {
+function seedPlace({ r, startMs, endMs, entities }, { place = PLACE, services = null, weekend = [], base = 0, guide = true } = {}) {
   const PLACE = place; // this place, in place of the outpatients department
   const SERVICE_IDS = Object.keys(SERVICES).filter((x) => !services || services.includes(x));
   const site = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null);
@@ -439,7 +444,7 @@ function seedPlace({ r, startMs, endMs, entities }, { place = PLACE, services = 
   // Templates, set when the history begins.
   const templates = [];
   let k = 0;
-  for (const [service, weekdays, start, minutes, slotMinutes] of TEMPLATES.filter(([x]) => SERVICE_IDS.includes(x))) {
+  for (const [service, weekdays, start, minutes, slotMinutes] of [...TEMPLATES.filter(([x]) => SERVICE_IDS.includes(x)), ...WEEKEND_TEMPLATES.filter(([x]) => weekend.includes(x))]) {
     for (const weekday of weekdays) {
       const id_ = `tpl-${pad(++nTpl)}`;
       templates.push({ id: id_, service, weekday, start, minutes, slotMinutes });

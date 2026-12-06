@@ -20,6 +20,15 @@
 //                stages in order, the roles that open, mark stages and close), for the shared
 //                patient code with a stage timeline (core/codes.js); also CODE_CLOSE_REASONS
 //                (extra reasons to pick from). The module writes no code command of its own.
+//   ACTION_SOURCES  optional: the kinds of record it raises actions from, for the shared action
+//                object (core/actions.js: who does what by when, and did it work):
+//                [{ kind, roles, checkRoles?, idPattern? }]. kind is one of incident, audit, walk,
+//                report, feedback, other; roles raise and change those actions; checkRoles (default
+//                roles) record whether a done action worked; idPattern (anchored, default a short
+//                prefix and digits such as inc-00012) is the shape of the source record's id. Two
+//                modules may declare the same kind: their roles are joined. The module writes no
+//                action command of its own; with no module declaring a source there are no
+//                ospeli_actions_* commands.
 //   DOCUMENT_KINDS   optional: opts the module in to the shared controlled document register
 //                (core/documents.js): a list of extra kinds of document { id, word, editRoles,
 //                approveRoles }, or [] to use the core's five (policy, procedure, checklist, form,
