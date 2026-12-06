@@ -310,8 +310,11 @@ function notSaved(page, mod, ctx) {
     h('p', { class: 'actions' }, again, ' ', h('a', { class: 'btn btn-ghost', href: '#/home' }, 'Go to Now'))));
 }
 
-async function route(ctx) {
+// again: the same page drawn once more where it is (the older weeks came in), so the place on the
+// page and the focus are kept.
+async function route(ctx, { again = false } = {}) {
   if (newRelease) { location.reload(); return; }
+  const partBefore = ctx.core.partReads;
   const { id, rest } = parseRoute(location.hash);
   const mod = moduleById(id);
   const at = dockFor(id, rest);
@@ -353,13 +356,23 @@ async function route(ctx) {
     return;
   }
   cleanup = pageCleanup;
+  const scrolled = window.scrollY;
   main.replaceChildren(...page.childNodes);
+  // Drawn from the last 7 days only (pilot pack P22): said at the top, drawn again when the rest is in.
+  if (ctx.core.partReads !== partBefore && ctx.core.historyPartial) {
+    ctx.drewFromPart = true;
+    const note = document.createElement('p');
+    note.className = 'older-weeks'; note.setAttribute('role', 'status'); note.dataset.test = 'older-weeks';
+    note.textContent = `Showing the last ${RECENT_DAYS} days. Loading older weeks…`;
+    main.prepend(note);
+  }
   // Which page is on screen now, and how many have been drawn: for the shell's styles and for tests
   // that must wait for a page to be drawn before they act.
   document.documentElement.dataset.route = `#/${[id, ...rest].join('/')}`;
   document.documentElement.dataset.drawn = String(Number(document.documentElement.dataset.drawn || 0) + 1);
   showWaiting(ctx);
   ctx.ribbon?.refresh();
+  if (again) { window.scrollTo(0, scrolled); return; }
   if (ctx.routed) main.focus({ preventScroll: true });
   ctx.routed = true;
   window.scrollTo(0, 0);
@@ -596,6 +609,7 @@ async function showDataLost(core, { then = null } = {}) {
 
 // Marks for the speed report (ospeli/ospeli#153): where a load's time goes. Only names and times;
 // read with performance.getEntriesByType('mark'). Nothing is sent anywhere.
+const RECENT_DAYS = 7;
 const mark = (name) => { try { performance.mark(`ospeli:${name}`); } catch { /* no marks here */ } };
 
 async function boot() {
@@ -645,7 +659,9 @@ async function boot() {
       } finally { loaded(); }
     });
   } else {
-    core.beginHistory(() => adapter.getAll('events'), { stored: true });
+    // The last 7 days first (pilot pack P22, #359): the first screen reads only those; the older
+    // weeks are read right after it is painted, and a page drawn from the part is drawn again then.
+    core.beginHistory(() => adapter.getAll('events'), { stored: true, recentDays: RECENT_DAYS });
   }
   if (opens) {
     await core.setMeta('department', opens.department);
@@ -749,6 +765,8 @@ async function boot() {
   const commandsIn = loadCommands();
   await core.startHistory();
   mark('full');
+  // A page drawn from the last 7 days only is drawn again with the whole log (pilot pack P22).
+  if (ctx.drewFromPart) { ctx.drewFromPart = false; await route(ctx, { again: true }); } else if (core.partReads) ctx.ribbon?.refresh();
   await commandsIn;
   screensDoor(); // the screens hold the door for people from here on (#64)
   showWaiting(ctx);

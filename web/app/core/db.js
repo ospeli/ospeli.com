@@ -192,6 +192,35 @@ export class IDBAdapter {
       tx.onabort = () => reject(tx.error || new Error('read failed'));
     });
   }
+  // The end of a log, from its first record whose `field` is at or after `from` (pilot pack P22,
+  // ospeli/ospeli#359: the last 7 days first). The log is in time order by its number, so where
+  // that part starts is found by halving: about one record looked at per doubling of the log
+  // (13 for 6,000 events), then one read of the part. Records frozen, as getAll's.
+  tail(store, field, from) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(store, 'readonly');
+      const os = tx.objectStore(store);
+      let out = [];
+      const read = (lo) => { os.getAll(lo == null ? null : IDBKeyRange.lowerBound(lo)).onsuccess = (e) => { out = e.target.result; out.forEach(deepFreeze); }; };
+      // The first record at or after key k, and whether it is in the part.
+      const inPart = (k, then) => { os.openCursor(IDBKeyRange.lowerBound(k)).onsuccess = (e) => { const c = e.target.result; then(!c || c.value[field] >= from); }; };
+      os.openKeyCursor().onsuccess = (e) => {
+        const first = e.target.result?.key;
+        if (typeof first !== 'number') { read(null); return; }
+        os.openKeyCursor(null, 'prev').onsuccess = (e2) => {
+          let lo = first; let hi = e2.target.result.key + 1; // the answer is in [lo, hi]; hi: none of it
+          const step = () => {
+            if (lo >= hi) { read(lo); return; }
+            const mid = Math.floor((lo + hi) / 2);
+            inPart(mid, (yes) => { if (yes) hi = mid; else lo = mid + 1; step(); });
+          };
+          step();
+        };
+      };
+      tx.oncomplete = () => resolve(out);
+      tx.onabort = () => reject(tx.error || new Error('read failed'));
+    });
+  }
   // One write transaction. For a kept store it also writes a new mark, and afterwards brings the kept
   // answer up to date when it was current just before this write (or the store was empty); if not,
   // the kept answer is dropped and the next read comes from storage. `update(list)` returns the new

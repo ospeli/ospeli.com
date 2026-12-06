@@ -2421,6 +2421,9 @@ function oneAtATime(core, fn) {
   return run;
 }
 export async function runCommand(core, name, input = {}, actor, opts = {}) {
+  // While the screens read the log's last 7 days only (pilot pack P22, core.historyPartial), a
+  // change and anything an agent asks wait for the whole log: only a person's read may use the part.
+  if (core.historyPartial && (actor?.type === 'agent' || commandByName(name)?.kind !== 'read')) await core.historyReady();
   if (actor?.type !== 'agent') {
     try {
       return await runChecked(core, name, input, actor, opts);

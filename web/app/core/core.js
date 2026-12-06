@@ -221,13 +221,37 @@ export class Core {
   // opened device), so it can be counted and written to at once. Otherwise (a first visit) the
   // loader hands the whole log over with _historyBuilt as soon as it is made, readers get that
   // list, and writes of events, exports, imports and resets wait until the storage holds it all.
-  beginHistory(loader, { stored = false } = {}) {
-    const h = { loader, started: null, list: null, complete: false, isStored: stored };
+  // The last 7 days first (pilot pack P22, ospeli/ospeli#359): on an opened device, `recentDays`
+  // lets the screens read the log's last days out of storage before the rest (adapter.tail). Until
+  // the whole log is in, a screen's read gets that recent part (historyPartial says so; the page
+  // says the older weeks are still loading and is drawn again once they are in). A command that
+  // changes data, an agent, a count of the log and an export still wait for the whole log
+  // (core/commands.js runCommand, eventCount, exportData), and once an event is written the recent
+  // part is no longer used. An adapter without tail (memory, practice) reads the whole log as before.
+  beginHistory(loader, { stored = false, recentDays = 0 } = {}) {
+    const h = { loader, started: null, list: null, complete: false, isStored: stored, recentDays, recent: null, partReads: 0 };
     h.ready = new Promise((resolve) => { h.resolveReady = resolve; });
     h.stored = stored ? Promise.resolve() : new Promise((resolve) => { h.resolveStored = resolve; });
     this._history = h;
   }
   get historyComplete() { return !this._history || this._history.complete; }
+  // True while the screens read the log's last days only (the older weeks are still being read).
+  get historyPartial() { const h = this._history; return !!(h && !h.complete && h.recentDays && this.db.tail); }
+  // How many reads of the log were answered from the recent part only (route() draws such a page again).
+  get partReads() { return this._history?.partReads ?? this._partReads ?? 0; }
+  // The recent part of the stored log: from `recentDays` before its last event (or before now, when
+  // that is earlier) to the end. Read once; null when it cannot be used.
+  _recent() {
+    const h = this._history;
+    if (!h.recent) {
+      const lastAt = Date.parse(this.lastEvent?.at ?? '');
+      const end = Math.min(Date.parse(this.now()), Number.isFinite(lastAt) ? lastAt : Infinity);
+      const from = new Date(end - h.recentDays * 86400000).toISOString();
+      const tailSeq = this.lastEvent?.seq ?? null;
+      h.recent = this.db.tail('events', 'at', from).then((list) => ({ list, tailSeq }), () => null);
+    }
+    return h.recent;
+  }
   // Start bringing the log in (once). Resolves when it can be read.
   startHistory() {
     const h = this._history;
@@ -265,6 +289,14 @@ export class Core {
   // Every read of the whole event log comes through here.
   async _allEvents() {
     const h = this._history;
+    if (h && this.historyPartial && !h.started) {
+      const part = await this._recent();
+      // Used only while nothing has been written since it was read (by this tab or another).
+      if (part && !h.complete && (this.lastEvent?.seq ?? null) === part.tailSeq) {
+        h.partReads += 1; this._partReads = h.partReads;
+        return part.list.slice();
+      }
+    }
     if (h) {
       await this.startHistory();
       if (h.list && !h.isStored) return h.list.slice();
