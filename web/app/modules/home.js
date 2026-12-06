@@ -589,11 +589,16 @@ export async function render(el, ctx) {
       : h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-none' }, 'No walk yet. Follow one patient\'s visit and tap as each step starts; the longest wait shows here.'),
         h('a', { href: '#/process/walk', class: 'btn now-walk-start', 'data-test': 'now-walk-start' }, 'Walk a visit now'))) : null;
 
-  // Both sites now (#344): its own card and file, loaded after this page is drawn.
-  const sitesBox = h('div', { 'data-test': 'sites-now-box' });
+  // Both sites now (#344): its own card and file, loaded after this page is drawn. It is drawn from
+  // the event log, so it says it is still counting until it is first drawn from the whole log, and
+  // a Now drawn before the log came in waits for it before "ready" (first open, same numbers).
+  const sitesBox = h('div', { 'data-test': 'sites-now-box', 'data-counting': 'sites' });
   let stopSites = null;
   let gone = false;
-  import('./sites-now.js').then((m) => { if (!gone) stopSites = m.mountSitesNow(sitesBox, ctx); }).catch(() => {});
+  const sitesDrawn = import('./sites-now.js')
+    .then((m) => { if (gone) return null; stopSites = m.mountSitesNow(sitesBox, ctx); return stopSites.drawn; })
+    .catch(() => {})
+    .finally(() => { delete sitesBox.dataset.counting; });
   // Element.append would print a null child as the word "null" (issue #7), so drop them.
   el.append(...[
     h('div', { class: 'page-head' },
@@ -651,7 +656,7 @@ export async function render(el, ctx) {
         if (kctx) setKids(keysBox, kpiTiles(kpiIds, kctx));
         eventsBox.textContent = String(n); delete eventsBox.dataset.counting;
         eventsBox.nextSibling.textContent = 'Events logged';
-        await Promise.all([drawStrip(), drawNeeds()]);
+        await Promise.all([drawStrip(), drawNeeds(), sitesDrawn]);
         showAge();
       } finally { fill(); }
     };

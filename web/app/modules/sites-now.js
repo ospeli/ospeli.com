@@ -134,26 +134,34 @@ function card(model, { nowIso, linked, devices, offline, lastAt }) {
       offline ? ` This device is not connected${lastAt ? ` since ${hhmm(lastAt)}` : ''}, so a site may only look quiet.` : ''));
 }
 
-// Draws the card into box once the event log is read, and again every minute. Returns a stop function.
+// Draws the card into box once the event log is read, and again every minute. Returns a stop function;
+// its drawn promise settles once the card is first drawn from the whole log (or the card is stopped),
+// so Now can say it is ready only when this card reads as a page drawn with the whole log in.
 export function mountSitesNow(box, ctx) {
   let stopped = false; let drawing = 0;
+  let settle; const drawn = new Promise((resolve) => { settle = resolve; });
   const nowIso = () => (typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString());
   const draw = async () => {
     if (stopped || !ctx.core.historyComplete) return;
     const mine = ++drawing;
-    const sites = await ctx.core.listEntities('site');
-    if (sites.length < 2) { setKids(box); return; }
-    const data = await readSitesNow(ctx, sites);
-    const devices = ctx.site ? await ctx.core.getMeta(SITE_DEVICES, null) : null;
-    if (stopped || mine !== drawing) return;
-    const at = nowIso();
-    setKids(box, card(sitesNowModel({ sites, ...data, nowIso: at }), { nowIso: at, linked: !!ctx.site, devices, offline: document.documentElement.dataset.site === 'offline', lastAt: ctx.site?.lastAt }));
+    try {
+      const sites = await ctx.core.listEntities('site');
+      if (sites.length < 2) { if (mine === drawing) setKids(box); return; }
+      const data = await readSitesNow(ctx, sites);
+      const devices = ctx.site ? await ctx.core.getMeta(SITE_DEVICES, null) : null;
+      if (stopped || mine !== drawing) return;
+      const at = nowIso();
+      setKids(box, card(sitesNowModel({ sites, ...data, nowIso: at }), { nowIso: at, linked: !!ctx.site, devices, offline: document.documentElement.dataset.site === 'offline', lastAt: ctx.site?.lastAt }));
+    } finally { if (mine === drawing) settle(); }
   };
   // Many changes at once (a sync, an import) draw it once, half a second after the last.
   let later = null;
   const soon = () => { clearTimeout(later); later = setTimeout(draw, 500); };
-  const off = ctx.core.onChange(({ kind }) => { if (kind === 'history' || kind === 'reset' || kind === 'events') soon(); });
+  // The log coming in is drawn at once: Now waits for it before it says it is ready.
+  const off = ctx.core.onChange(({ kind }) => { if (kind === 'history') draw(); else if (kind === 'reset' || kind === 'events') soon(); });
   const tick = setInterval(draw, 60000);
   draw();
-  return () => { stopped = true; clearInterval(tick); clearTimeout(later); if (typeof off === 'function') off(); };
+  const stop = () => { stopped = true; clearInterval(tick); clearTimeout(later); if (typeof off === 'function') off(); settle(); };
+  stop.drawn = drawn;
+  return stop;
 }
