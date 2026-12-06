@@ -572,7 +572,19 @@ export async function render(el, ctx) {
   // With no map made from a walk on this device (the stored maps ospeli_maps_list reads), there is no
   // line to work out: "No walk yet" is drawn without loading the commands (first open, swarm 4 Dec).
   const anyWalk = ((await ctx.core.getMeta('process-maps', null))?.maps || []).some((m) => m.walk);
-  const [, walkLine] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds()]);
+  // Both sites now (#344): its own card and file. It is drawn from the event log, so it says it is
+  // still counting until it is first drawn from the whole log, and a Now drawn before the log came in
+  // waits for it before "ready" (first open, same numbers). A Now drawn with the whole log in draws it
+  // alongside the strip and waits for it, so the card reads nothing more once Now is on screen.
+  const sitesBox = h('div', { 'data-test': 'sites-now-box', 'data-counting': 'sites' });
+  let stopSites = null;
+  let gone = false;
+  const sitesDrawn = import('./sites-now.js')
+    .then((m) => { if (gone) return null; stopSites = m.mountSitesNow(sitesBox, ctx); return stopSites.drawn; })
+    .catch(() => {})
+    .finally(() => { delete sitesBox.dataset.counting; });
+  const [, walkLine] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds(), counting ? null : sitesDrawn])
+    .catch((err) => { gone = true; stopSites?.(); throw err; });
   const off = ctx.core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') drawNeeds(); });
   const tick = setInterval(showAge, 60000);
 
@@ -589,16 +601,6 @@ export async function render(el, ctx) {
       : h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-none' }, 'No walk yet. Follow one patient\'s visit and tap as each step starts; the longest wait shows here.'),
         h('a', { href: '#/process/walk', class: 'btn now-walk-start', 'data-test': 'now-walk-start' }, 'Walk a visit now'))) : null;
 
-  // Both sites now (#344): its own card and file, loaded after this page is drawn. It is drawn from
-  // the event log, so it says it is still counting until it is first drawn from the whole log, and
-  // a Now drawn before the log came in waits for it before "ready" (first open, same numbers).
-  const sitesBox = h('div', { 'data-test': 'sites-now-box', 'data-counting': 'sites' });
-  let stopSites = null;
-  let gone = false;
-  const sitesDrawn = import('./sites-now.js')
-    .then((m) => { if (gone) return null; stopSites = m.mountSitesNow(sitesBox, ctx); return stopSites.drawn; })
-    .catch(() => {})
-    .finally(() => { delete sitesBox.dataset.counting; });
   // Element.append would print a null child as the word "null" (issue #7), so drop them.
   el.append(...[
     h('div', { class: 'page-head' },

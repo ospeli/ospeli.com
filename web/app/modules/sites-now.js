@@ -4,7 +4,8 @@
 // called quiet in plain words. On a device linked to the site server, phones gone quiet: devices the
 // server has not heard from for QUIET_MINUTES, by the device's label only (measure flows, not people).
 // Shown when the device holds two or more sites. Everything is read from what is already stored;
-// nothing here writes. Loaded after Now is drawn, so the first screen never waits for it.
+// nothing here writes. Its own file, loaded while Now draws its strip; Now waits for its first draw
+// (on first open, for the whole log), so it reads nothing more once Now is on screen.
 import { h, setKids } from './ui.js';
 import { fmtWait, waitPastBooked } from './home.js';
 import { SITE_DEVICES } from '../core/site.js';
