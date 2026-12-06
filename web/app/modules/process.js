@@ -352,7 +352,9 @@ export async function render(el, ctx) {
       }
       readBox = readThis([
           h('li', { 'data-test': 'walk-count' }, rg.count < rg.aim
-            ? `${rg.count} of ${rg.aim} to ${rg.aimUpTo} walks: shortest to longest. These are examples, not an average. Walk the ${rg.count === 2 ? 'third' : 'next'} on another day or at another hour. ${timesWords(rg.times)}`
+            // #327: the advice on the next walk is for the screen; on paper the page stays one A4 sheet (as the walk-again box).
+            ? [`${rg.count} of ${rg.aim} to ${rg.aimUpTo} walks: shortest to longest. These are examples, not an average. `,
+              h('span', { class: 'walk-plan-words' }, `Walk the ${rg.count === 2 ? 'third' : 'next'} on another day or at another hour. ${timesWords(rg.times)}`)]
             : `Shortest to longest from ${rg.count} walks. These are examples, not an average or a fixed number. Ask why the time changes from walk to walk.`),
           h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
           walkNote(true),

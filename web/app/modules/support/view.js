@@ -663,7 +663,7 @@ function auditScreen(ctx, { places, names }) {
           h('ul', { class: 'sup-audit-list' }, here.slice(0, 5).map((x) => h('li', {},
             h('b', {}, `${day(x.at)}: ${Math.round(x.score)}%`), h('span', { 'data-test': 'aud-checked' }, ` (${x.passed} passed; ${x.audited} of ${data.audits.checklist.elements.length} items checked)`),
             x.failed.length ? h('span', { class: 'meta' }, ` Needs action: ${x.failed.map((f) => f.name).join('; ')}`) : null)))));
-      })) : h('p', { class: 'sup-empty', 'data-test': 'aud-empty' }, 'No cleaning audit has been recorded on this device yet.'));
+      })) : h('p', { class: 'empty-state', 'data-test': 'aud-empty' }, "No cleaning audit has been recorded on this device yet. An area's results show here once its first audit is saved."));
   }
 
   const load = async () => {
@@ -1065,7 +1065,7 @@ function linenScreen(ctx, { places, names }) {
               const btn = h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_stock_out_start', disabled: true, onclick: () => { if (sel.value) declare(x, sel.value); } }, 'Record it');
               sel.addEventListener('change', () => { btn.disabled = !sel.value; });
               return [sel, btn]; })())) : null)))
-          : h('p', { class: 'meta', 'data-test': 'linen-none-zero' }, 'No linen item is at zero in any area now.')),
+          : h('p', { class: 'empty-state', 'data-test': 'linen-none-zero' }, 'All clear: no linen item is at zero in any area. An item shows here when a count finds none left or a stock-out is recorded.')),
       h('section', { class: 'section', 'aria-labelledby': 'lin-meal-h' }, h('h3', { id: 'lin-meal-h' }, `Meal waste by ward and meal, last ${data.ov.period.days} days`),
         h('p', { class: 'meta' }, `Meals returned uneaten / meals delivered. A meal with no record is left out, never counted as zero. The guide's usual level is ${data.meals.settings.usualPercent}% (example setting, not a standard; no published figure for whole meals returned).`),
         meal.byWard?.length ? h('ul', { class: 'sup-meal-waste', 'data-test': 'meal-waste' }, meal.byWard.map((w) => h('li', { 'data-ward': w.id },

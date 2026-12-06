@@ -4,8 +4,9 @@
 //
 // Sessions, slots and appointments are the shared slot object's (core/slots.js, ospeli_slots_*);
 // patient codes are the shared patient code object's (core/codes.js, ospeli_codes_*). This module
-// writes no booking or code command of its own, and no clinics.* event except its guide switch.
-// Its own commands are two reads (the queue, the day summary) and the guide switch.
+// writes no booking or code command of its own. Its clinics.* events are the guide switch, and the
+// long-wait check-in (#339: a person's tap, its undo, and the site's wait limit). Its own commands
+// are two reads (the queue, the day summary), the guide switch, the check-in and the wait limit.
 //
 // Operations only: no clinical record, no reason for the visit, no urgency or priority of a
 // referral, no advice on treatment. A clinic is a service at a place, never a person: no figure
@@ -18,13 +19,14 @@ import {
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import {
-  SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
+  SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, waitMinutes, noShowFromMs, templateOn, dueMs,
 } from '../../core/slots.js';
 import { CODE_EVENT_TYPES, deriveCodes, appointmentsByCode, codeLabel } from '../../core/codes.js';
 import {
   SESSION_TYPE, CODE_KIND, GUIDE_SUBJECT, ON_TIME_MINUTES, MIN_GROUP, GUIDE_RULES, guideOn, clinicView, missedRate, slotUtilisation, usedSlots, referralToFirst, clinicWait, clinicWaitPastBooked,
   startPunctuality, queueOf, dayOf, moveTargets, sessionsFromDerived, waitingReferrals, MOVE_NOTICE_HOURS, LATE_MINUTES, pastBookedMinutes, arrivedAfterBookedMinutes, ruleMissedHigh, ruleEmptySoon, ruleArrivalsBunched,
+  WAIT_LIMIT_MINUTES, WAIT_LIMIT_PICKS, CHECK_IN_WORDS, CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, waitLimitOf, checksByAppointment, checkInPrompt,
 } from './logic.js';
 
 export const id = 'clinics';
@@ -101,7 +103,8 @@ const OFFLINE = 'No connection: note the arrival time on paper and enter it when
 // ---- the record, read once per call ----
 let catalogueCache = null;
 const catalogue = () => (catalogueCache ||= slotCatalogue([{ id, SESSION_TYPES, SLOT_TYPES, NO_SHOW_GRACE_MINUTES }], null));
-const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'clinics.guide-set'])];
+const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'clinics.guide-set', CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET])];
+const WAIT_LIMIT_NOTE = `"${CHECK_IN_WORDS}" shows on a patient waiting this long since arriving, or since the last check-in. ${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard: a site sets its own. A courtesy check-in, not triage.`;
 async function state(core) {
   const [events, ents] = await Promise.all([core.events({ type: READ_TYPES }), core.listEntities()]);
   const offsetMinutes = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
@@ -109,7 +112,8 @@ async function state(core) {
   const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
-  return { events, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length };
+  return { events, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
+    waitLimit: waitLimitOf(events), checks: checksByAppointment(events) };
 }
 const placeName = (s, id_) => { const p = id_ ? s.places.get(id_) : null; return p ? currentWords(p.name) : null; };
 // The site a place sits in, named only when the record holds more than one site (the Example
@@ -163,7 +167,9 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
   late: { type: 'boolean', description: 'pastBookedMinutes is 15 or more (an example setting, not a standard): not arrived 15 minutes past the booked time, or waiting 15 minutes past the later of arrival and the booked time.' },
   mayMarkMissed: { type: 'boolean', description: 'true: still booked after the booked time plus the grace, so "Missed appointment" may be recorded.' },
   clocks: { type: 'object', description: 'The site\'s own clock (HH:MM) for arrived, called and finished; null until then.' },
-  missedFrom: NULLABLE('string'), rebook: { type: 'boolean', description: 'This booking replaces a cancelled or missed one.' } } };
+  missedFrom: NULLABLE('string'), rebook: { type: 'boolean', description: 'This booking replaces a cancelled or missed one.' }, 
+  checkIn: { type: 'object', required: ['due', 'lastCheckedMinutes', 'mayUndo'], description: 'The long-wait prompt (#339): due is true while the patient is waiting and the wait since arriving, or since the last check-in, has reached the site\'s limit (waitLimitMinutes); then "Check in with them" is shown. A courtesy check-in, not triage.',
+    properties: { due: { type: 'boolean' }, lastCheckedMinutes: { type: ['integer', 'null'], description: 'Minutes since the last check-in in this wait; null: none yet.' }, mayUndo: { type: 'boolean', description: 'true: the last check-in may be undone (ospeli_clinics_check_in with undo).' } } } } };
 const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 'start', 'state'], properties: {
   sessionId: { type: 'string' }, service: { type: 'string' }, serviceWord: { type: 'string' }, name: { type: 'string', description: 'The clinic: a service at a place, never a person.' },
   placeId: NULLABLE('string'), siteName: { ...NULLABLE('string'), description: 'The site the clinic runs at, when the record holds more than one site; null otherwise.' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
@@ -191,6 +197,7 @@ function clinicOut(st, s) {
 }
 function patientOut(st, { a }) {
   const from = noShowFromMs(st.d, a);
+  const ci = checkInPrompt({ state: a.state, arrivedMs: arrivedMs(a), nowMs: Date.parse(st.now), limit: st.waitLimit, checks: st.checks.get(a.id) || [] });
   const past = ['booked', 'arrived'].includes(a.state) ? pastBooked(st, a) : null;
   return { appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, slotType: a.slotType, slotTypeWord: SLOT_TYPES[a.slotType] || a.slotType,
     state: a.state, stateName: a.state === 'cancelled' ? LEFT_REASON : a.noTimes ? NO_TIMES_NAME : APPOINTMENT_STATES[a.state].name, noTimes: Boolean(a.noTimes),
@@ -198,7 +205,8 @@ function patientOut(st, { a }) {
     clocks: { arrived: siteClock(st, a.arrivedAt), called: siteClock(st, a.calledAt), finished: siteClock(st, a.finishedAt) },
     // #146: each step a person undid, from the corrections the appointment already keeps (display only).
     undone: (a.corrections || []).map((x) => ({ step: x.undo, stepClock: siteClock(st, x.stepAt), clock: siteClock(st, x.at), byRole: x.byRole ?? null, reason: x.reason })),
-    waitMinutes: waitMinutes(a, st.now), pastBookedMinutes: past, arrivedAfterBookedMinutes: arrivedAfterBookedMinutes(dueMs(st.d, a), arrivedMs(a)), late: past != null && past >= LATE_MINUTES, mayMarkMissed: a.state === 'booked' && from != null && Date.parse(st.now) >= from, missedFrom: from == null ? null : new Date(from).toISOString(), rebook: Boolean(a.rebookOf) };
+    waitMinutes: waitMinutes(a, st.now), pastBookedMinutes: past, arrivedAfterBookedMinutes: arrivedAfterBookedMinutes(dueMs(st.d, a), arrivedMs(a)), late: past != null && past >= LATE_MINUTES, mayMarkMissed: a.state === 'booked' && from != null && Date.parse(st.now) >= from, missedFrom: from == null ? null : new Date(from).toISOString(), rebook: Boolean(a.rebookOf),
+    checkIn: { due: ci.due, lastCheckedMinutes: ci.lastCheckedMinutes, mayUndo: ci.lastCheckedMinutes != null } };
 }
 
 // ---- the queue ----
@@ -233,7 +241,7 @@ async function queue(core, input) {
     asOf: st.now, synthetic: await isSynthetic(core), date, clinics: clinics.map((s) => clinicOut(st, s)),
     sessionId: chosen?.id ?? null, clinic: chosen ? clinicOut(st, chosen) : null,
     patients: cut.items.map((p) => patientOut(st, p)), total: cut.total, truncated: cut.truncated,
-    graceMinutes: NO_SHOW_GRACE_MINUTES, picks: { missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, undoReasons: [...UNDO_REASONS] },
+    graceMinutes: NO_SHOW_GRACE_MINUTES, waitLimitMinutes: st.waitLimit, checkInWords: CHECK_IN_WORDS, waitLimitNote: WAIT_LIMIT_NOTE, picks: { missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, undoReasons: [...UNDO_REASONS] },
     ...around, offlineNote: OFFLINE, note: NOT_FOR,
   };
 }
@@ -323,13 +331,27 @@ async function daySummary(core, input) {
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions },
     ...(short ? {} : { templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
       picks: { sessionChange: [...catalogue().reasons.sessionChange], cancelForSession: 'Session cancelled or reduced', bookedInError: 'Booked in error', openedInError: 'Opened in error',
-        missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, moveNoticeHours: MOVE_NOTICE_HOURS, lateMinutes: LATE_MINUTES, onTimeMinutes: ON_TIME_MINUTES, minGroup: MIN_GROUP } }),
+        missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, moveNoticeHours: MOVE_NOTICE_HOURS, lateMinutes: LATE_MINUTES, onTimeMinutes: ON_TIME_MINUTES, minGroup: MIN_GROUP,
+        waitLimitMinutes: st.waitLimit, waitLimitPicks: [...WAIT_LIMIT_PICKS], waitLimitNote: WAIT_LIMIT_NOTE, checkInWords: CHECK_IN_WORDS } }),
     note: NOT_FOR,
   };
 }
 
 const everyWard = everyWardOrOutside; // appointments are site-wide, as in the slot object
 const ev = (type, subject, actor, core, data) => ({ type, subject, actorRole: actor.role, at: core.now(), data });
+
+// #339: the waiting patient a check-in (or its undo) is about, refused in plain words otherwise.
+function checkInTarget(events, input, now, offsetMinutes) {
+  const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
+  const a = d.appointments.get(input.appointmentId);
+  const s = a ? d.sessions.get(a.sessionId) : null;
+  if (!a || !s || s.sessionType !== SESSION_TYPE) throw new CommandError('not-found', 'No clinic appointment with that id. ospeli_clinics_queue lists them.');
+  if (a.state !== 'arrived') throw new CommandError('conflict', `${codeLabel(a.code)} is not waiting now (${APPOINTMENT_STATES[a.state]?.name || a.state}).`);
+  const limit = waitLimitOf(events);
+  const ci = checkInPrompt({ state: a.state, arrivedMs: arrivedMs(a), nowMs: Date.parse(now), limit, checks: checksByAppointment(events).get(a.id) || [] });
+  if (input.undo && ci.lastCheckedMinutes == null) throw new CommandError('conflict', `No check-in to undo for ${codeLabel(a.code)} in this wait.`);
+  return { a, ci, limit };
+}
 
 export const COMMANDS = [
   {
@@ -344,6 +366,8 @@ export const COMMANDS = [
     output: { type: 'object', required: ['asOf', 'synthetic', 'date', 'clinics', 'sessionId', 'patients', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, clinics: { type: 'array', items: CLINIC_OUT }, sessionId: NULLABLE('string'), clinic: { type: ['object', 'null'] },
       patients: { type: 'array', items: PATIENT_OUT }, total: TOTAL, truncated: TRUNCATED, graceMinutes: { type: 'integer', description: 'Example setting, not a standard.' },
+      waitLimitMinutes: { type: 'integer', description: 'The site\'s long-wait limit (#339): a patient waiting this long since arriving, or since the last check-in, shows checkInWords. Default 30, an example setting, not a standard.' },
+      checkInWords: { type: 'string' }, waitLimitNote: { type: 'string' },
       picks: { type: 'object' }, offlineNote: { type: 'string' }, note: { type: 'string' },
       nextClinic: { type: ['object', 'null'], description: 'Only when no clinic is chosen (none on this day): the next clinic after this day, with sessionId, date, start and name; null if none is planned.' },
       lastClinic: { type: ['object', 'null'], description: 'Only when no clinic is chosen: the last clinic before this day that has started; null if none.' },
@@ -386,10 +410,66 @@ export const COMMANDS = [
     },
     example: { input: { on: false } },
   },
+  {
+    name: 'ospeli_clinics_check_in',
+    summary: 'Record that someone at the clinic checked in with a patient who has waited past the site\'s limit (the queue shows "Check in with them"). A courtesy check-in, not triage: it records the role, the time and the wait so far, never a person\'s name or anything said. With undo: true, takes back the last check-in for that patient (both entries stay in the log). People only: it records something a person did.',
+    kind: 'write', roles: SESSION_TYPES[0].stepRoles, approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['appointmentId'], properties: {
+      appointmentId: { type: 'string', pattern: APPOINTMENT_ID_PATTERN, maxLength: 20, description: 'The waiting patient\'s appointment id, from ospeli_clinics_queue.' },
+      undo: { type: 'boolean', description: 'true: take back the last check-in for this patient, tapped by mistake.' } } },
+    output: { type: 'object', required: ['status', 'appointmentId'], properties: { status: WRITE_STATUS, appointmentId: { type: 'string' }, waitMinutes: { type: ['integer', 'null'] }, events: EVENT_SEQS } },
+    wardOf: everyWard,
+    async precheck(core, input) {
+      const ents = await core.listEntities();
+      checkInTarget(await core.events({ type: READ_TYPES }), input, core.now(), ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+    },
+    async run(core, input, { actor }) {
+      const st = await state(core);
+      let rec = null;
+      const recs = await core.appendChecked(async (events) => {
+        const { a, ci, limit } = checkInTarget(events, input, core.now(), st.offsetMinutes);
+        rec = input.undo
+          ? { type: CHECK_IN_UNDONE, data: { sessionId: a.sessionId, reason: 'Marked by mistake' }, wait: ci.waitMinutes }
+          : { type: CHECKED_IN, data: { sessionId: a.sessionId, waitMinutes: ci.waitMinutes, limitMinutes: limit }, wait: ci.waitMinutes };
+        return [ev(rec.type, a.id, actor, core, rec.data)];
+      });
+      await core.recordAs(actor, rec.type, input.appointmentId, rec.data);
+      return { status: 'done', appointmentId: input.appointmentId, waitMinutes: rec.wait, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { appointmentId: 'apt-00001' }, needs: 'A patient waiting in a clinic today (marked Arrived). apt-00001 is an example id: ospeli_clinics_queue lists the waiting patients with their appointment ids.' },
+  },
+  {
+    name: 'ospeli_clinics_wait_limit_set',
+    summary: 'Set this site\'s long-wait limit: a patient waiting this many minutes since arriving, or since the last check-in, shows "Check in with them" on the clinic queue. The default, 30 minutes, is an example setting, not a standard. People only.',
+    kind: 'write', roles: ['outpatient-manager'], approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['minutes'], properties: { minutes: { type: 'integer', minimum: 5, maximum: 240, description: 'Minutes, 5 to 240. The screen offers 15, 20, 30, 45, 60 and 90.' } } },
+    output: { type: 'object', required: ['status', 'minutes'], properties: { status: WRITE_STATUS, minutes: { type: 'integer' }, events: EVENT_SEQS } },
+    async precheck(core, input) { if (waitLimitOf(await core.events({ type: WAIT_LIMIT_SET })) === input.minutes) throw new CommandError('conflict', `The limit is already ${input.minutes} minutes.`); },
+    async run(core, input, { actor }) {
+      const recs = await core.appendChecked(async (events) => {
+        if (waitLimitOf(events) === input.minutes) throw new CommandError('conflict', `The limit is already ${input.minutes} minutes.`);
+        return [ev(WAIT_LIMIT_SET, GUIDE_SUBJECT, actor, core, { minutes: input.minutes })];
+      });
+      await core.recordAs(actor, WAIT_LIMIT_SET, GUIDE_SUBJECT, { minutes: input.minutes });
+      return { status: 'done', minutes: input.minutes, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { minutes: 45 } },
+  },
 ];
 
-// Every example runs as written on a fresh example hospital; nothing to prepare.
-export async function prepareExample() { return {}; }
+// Every example runs as written on a fresh example hospital, except the check-in, which needs a
+// patient waiting today: a person plans a clinic today, books a referral into it and marks Arrived.
+export async function prepareExample(core, command, { run }) {
+  if (command.name !== 'ospeli_clinics_check_in') return {};
+  const st = await state(core);
+  const local = Date.parse(st.now) + st.offsetMinutes * MIN;
+  const start = new Date(Math.max(Math.floor(local / DAY) * DAY, local - HOUR)).toISOString().slice(11, 16);
+  const { sessionId } = await run('ospeli_slots_session_plan', { sessionType: SESSION_TYPE, service: 'general-medicine', placeId: PLACE, date: st.today, start, minutes: 120, slotMinutes: 20, runByRole: 'clinic-nurse' }, 'outpatient-manager');
+  const { code } = await run('ospeli_codes_open', { kind: CODE_KIND, service: 'general-medicine', source: 'referral', again: true }, 'booking-clerk');
+  const { appointmentId } = await run('ospeli_slots_book', { sessionId, slotTime: start, code, slotType: 'new', bookedFrom: 'referral' }, 'booking-clerk');
+  await run('ospeli_slots_step', { appointmentId, step: 'arrived' }, 'clinic-receptionist');
+  return { appointmentId };
+}
 
 // ---- synthetic history: thirty days of Example General Hospital's outpatient clinics ----
 // Entirely fictional, generic patterns only: weekly templates for four example services in the

@@ -10,7 +10,7 @@ const real = new Set(spec.map((c) => c.name));
 const built = {
   'beds-and-patient-flow': ['ospeli_beds_'],
   'medical-equipment': ['ospeli_workorders_', 'ospeli_assets_'],
-  'process-mapping': ['ospeli_maps_', 'ospeli_walks_'],
+  'process-mapping': ['ospeli_maps_', 'ospeli_walks_', 'ospeli_actions_'], // actions from a walk (#326), as scripts/build_areas.py lists them
   // Built in first versions since 17 and 18 Nov (issue #118).
   'support-services': ['ospeli_support_', 'ospeli_tasks_'],
   'supply-chain-stores': ['ospeli_stores_', 'ospeli_stock_'],
