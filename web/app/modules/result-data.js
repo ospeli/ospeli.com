@@ -490,11 +490,11 @@ const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st
 function onceWords(c) {
   if (c.clockStart) return CLOCK_START;
   const wait = c.waitNotSeenSec > 0 ? atLeastWait(c.waitSec) : waitWords(c.waitSec);
-  // Hands-on follows the rule a wait follows (#228): its seconds under 5 minutes, so rows of 2 min 30 s
-  // add up to the total beside them, never eight rows of "3 min" beside 20 min (ospeli/ospeli#168).
+  // Hands-on and the time a step stood still follow the rule a wait follows (#228; #168; one rule, #329:
+  // core/durations.js stepTime): seconds under 5 minutes, so rows of 2 min 30 s add up to the total beside them.
   const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastWait(c.workSec) : waitWords(c.workSec);
   const times = c.interruptions ? `interrupted ${c.interruptions} ${c.interruptions === 1 ? 'time' : 'times'}` : '';
-  const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${stoodWords(c.stoppedSec)}, ` : ''}${times}` : '';
+  const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${waitWords(c.stoppedSec)}, ` : ''}${times}` : '';
   return `wait ${wait} · ${work}${stood}${notedTail(c)}`;
 }
 // "Note the time" during this wait (#219), after the cell's other words: " · 1 time noted during this wait".
@@ -510,7 +510,7 @@ export function cellWords(c) {
 // before a step: how long after the visit it started and what it took (Domain lead, 28 Nov).
 // Done more than once on a walk: the usual words.
 export function rowCellWords(r, c) {
-  if (r.afterVisit && c.status === 'timed' && !(c.times > 1)) return `${afterVisitText(secWords(c.waitSec), secWords(c.workSec))}${notedTail(c)}`;
+  if (r.afterVisit && c.status === 'timed' && !(c.times > 1)) return `${afterVisitText(waitWords(c.waitSec), waitWords(c.workSec))}${notedTail(c)}`;
   return cellWords(c);
 }
 

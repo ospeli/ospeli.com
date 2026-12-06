@@ -621,16 +621,26 @@ export async function startServer({
   const DEVICE_REPLAY_MS = 10 * 60 * 1000;
   const DEVICE_REPLAY_MAX = 500;
   const deviceAnswers = new Map();
+  // A phone's outbox can send a change again hours later (#325). For a day the server remembers
+  // that the change was made: its tag (a hash) and the time, not the answer. Such a late repeat is
+  // answered "made already" with no result, and nothing is done again. In memory only, like above.
+  const DEVICE_KEYS_MS = 24 * 3600 * 1000;
+  const DEVICE_KEYS_MAX = 5000;
+  const deviceKeys = new Map(); // tag -> time the change was made
   const deviceChange = (d, name, idem, input, carryOut) => {
     const tag = sha(`${d.id}|${name}|${idem}|${canonical(input)}`);
     return oneAtATime(`device|${tag}`, async () => {
       const now = Date.parse(core.now());
       for (const [k, v] of deviceAnswers) if (now - v.at > DEVICE_REPLAY_MS) deviceAnswers.delete(k);
+      for (const [k, at] of deviceKeys) if (now - at > DEVICE_KEYS_MS) deviceKeys.delete(k);
       const earlier = deviceAnswers.get(tag);
       if (earlier) return { answer: earlier.answer, replayed: true };
+      if (deviceKeys.has(tag)) return { answer: { ok: true, command: commandByName(name)?.name || name, result: null, replayed: true }, replayed: true };
       const answer = await carryOut();
       deviceAnswers.set(tag, { at: now, answer, key: sha(`${d.id}|${idem}`) });
       while (deviceAnswers.size > DEVICE_REPLAY_MAX) deviceAnswers.delete(deviceAnswers.keys().next().value);
+      deviceKeys.set(tag, now);
+      while (deviceKeys.size > DEVICE_KEYS_MAX) deviceKeys.delete(deviceKeys.keys().next().value);
       return { answer, replayed: false };
     });
   };

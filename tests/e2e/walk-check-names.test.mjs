@@ -60,7 +60,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const rows = await page.locator('[data-test="walk-check-row"]').allTextContents();
     assert.equal(rows.length, 6);
     // "Arrived" is a moment: the clock started there, with no wait and no hands-on time of its own.
-    rows.forEach((t, i) => { assert.match(t, new RegExp(`^${i + 1}\\. ${IMAGING[i]} · `)); assert.match(t, i === 0 ? /The clock started here/ : /waited 1 min · 2 min (hands-on|patient step)/); assert.match(t, /From the example list/); });
+    rows.forEach((t, i) => { assert.match(t, new RegExp(`^${i + 1}\\. ${IMAGING[i]} · `)); assert.match(t, i === 0 ? /The clock started here/ : /waited 1 min( [1-9] s)? · 2 min( [1-9] s)? (hands-on|patient step)/); /* #329: each step's time by the Result's rule, seconds under 5 min (real taps add a second or two) */ assert.match(t, /From the example list/); });
     const l = await look(page);
     assert.ok(l.buttons.every(([, h, w]) => h >= 44 && w >= 44), `every button is 44 px or more (${JSON.stringify(l.buttons.filter(([, h, w]) => h < 44 || w < 44))})`);
     assert.deepEqual(l.small, [], 'no text under 15 px');
