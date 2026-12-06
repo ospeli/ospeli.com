@@ -11,7 +11,7 @@ import { join } from 'node:path';
 const emit = process.emitWarning;
 process.emitWarning = (w, ...rest) => (/SQLite/i.test(String(w?.message || w)) ? undefined : emit.call(process, w, ...rest));
 const { startServer } = await import('../../tools/ospeli-server/site-server.mjs');
-const { MirrorAdapter, SiteLink, QUEUED } = await import('../../web/app/core/site.js');
+const { MirrorAdapter, SiteLink, QUEUED, OFFLINE } = await import('../../web/app/core/site.js');
 const { MemoryAdapter } = await import('../../web/app/core/db.js');
 const { Core } = await import('../../web/app/core/core.js');
 
@@ -143,4 +143,26 @@ test('a change the site turns down when it arrives is taken out of the outbox an
 test('a page script cannot write the outbox through the copy', async () => {
   const d = await device();
   await assert.rejects(d.link.core.setMeta('site-outbox', [{ key: 'injected-0001', name: 'ospeli_maps_step_add', input: {} }]), /saved on the site/);
+});
+
+// #325 hold (merge run, 5 Dec 21:10 ET), lead's choice (a): accepting or declining a proposal is a
+// person's decision on what the site holds now, so it is never kept for later. With no connection it
+// is refused in place, as before (#86), and nothing waits in the outbox.
+test('a decision on a proposal made with no connection is refused, not kept to send later', async () => {
+  const d = await device();
+  d.line.online = false;
+  for (const [name, input] of [['ospeli_proposals_accept', { id: 'prop-x' }], ['ospeli_proposals_decline', { id: 'prop-x', reason: 'not now' }]]) {
+    const err = await d.link.run(name, input, d.role).then(() => null, (e) => e);
+    assert.equal(err?.code, 'offline');
+    assert.equal(err.message, OFFLINE, 'the old words: not saved, try again when connected');
+  }
+  assert.equal(d.link.waiting, 0, 'nothing waits to send');
+  assert.equal((await d.link.mirror.outbox()).length, 0);
+  // An ordinary change offline is still kept (P2 unchanged).
+  const err = await d.link.run('ospeli_maps_step_add', d.step('Still kept'), d.role).then(() => null, (e) => e);
+  assert.equal(err?.message, QUEUED);
+  assert.equal(d.link.waiting, 1);
+  d.line.online = true;
+  assert.equal(await d.link.pull(), true);
+  assert.equal(await d.onSite('Still kept'), 1);
 });
