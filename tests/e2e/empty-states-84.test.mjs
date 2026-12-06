@@ -147,3 +147,36 @@ for (const width of [360, 390, 1280]) {
     await context.close();
   });
 }
+
+// Issue #251 (split from #84 item 2): Cleaning and transport, as the supervisor on a site with no
+// module history. The cleaning-audit results and the linen-at-zero list were plain lines; each now
+// says what the empty list means on the same dashed card.
+const SUPPORT_EMPTY_LISTS = [
+  ['#/support/audit', 'aud-empty', "No cleaning audit has been recorded on this device yet. An area's results show here once its first audit is saved."],
+  ['#/support/linen', 'linen-none-zero', 'All clear: no linen item is at zero in any area. An item shows here when a count finds none left or a stock-out is recorded.'],
+];
+for (const width of [360, 390, 1280]) {
+  test(`cleaning and transport: the empty audit and linen-at-zero lists say what empty means, on the empty-state card (${width}px)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height: 800, clock: CLOCK, touch: width < 500 });
+    await page.evaluate(async () => {
+      const { loadSyntheticHospital, currentHour } = await import('./core/generator.js');
+      const core = window.ospeli.core; await core.reset();
+      await loadSyntheticHospital(core, { end: currentHour(Date.parse(core.now())), modules: false });
+    });
+    await setRole(page, 'support-supervisor');
+    for (const [path, id, words] of SUPPORT_EMPTY_LISTS) {
+      await page.evaluate((p) => { location.hash = p; }, path);
+      const empty = page.locator(`#main .mod-support [data-test="${id}"]`);
+      await empty.waitFor();
+      assert.equal(await empty.textContent(), words, path);
+      const r = await empty.evaluate((e) => {
+        const b = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+        return { card: e.classList.contains('empty-state'), dashed: cs.borderTopStyle, right: b.right, px: parseFloat(cs.fontSize), seen: b.height > 0 && cs.visibility !== 'hidden' };
+      });
+      assert.ok(r.card && r.dashed === 'dashed' && r.seen && r.right <= width && r.px >= 15, `${id}: ${JSON.stringify(r)}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, id);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
