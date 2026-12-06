@@ -20,6 +20,7 @@ const LEADS = ['support-supervisor', 'bed-manager']; // who may move a job to th
 const MOVE = { team: 'transport', needsTo: true, placeTypes: ['ward', 'department', 'bed'], startLabel: 'On my way', startedName: 'On the way', doneLabel: 'Delivered',
   requestRoles: ASK, doRoles: ['porter', 'support-supervisor'], leadRoles: LEADS };
 export const TEAMS = { transport: 'Transport' };
+export const SAFETY_DETAIL = 'Safety hazard, such as broken glass';
 export const KINDS = [
   // Two patients on one ward are two moves, so a second identical ask for a ward is a new job; for
   // one bed it is still a double ask. Two specimen runs or equipment moves between the same places
@@ -27,11 +28,27 @@ export const KINDS = [
   { ...MOVE, id: 'patient-move', name: 'Patient move', repeatable: true, details: ['Wheelchair', 'Bed', 'Stretcher', 'Walking with help'] },
   { ...MOVE, id: 'item-run', name: 'Specimen or item run', details: ['Specimen', 'Medicines', 'Supplies', 'Other item'] },
   { ...MOVE, id: 'equipment-move', name: 'Equipment move', details: ['Empty bed', 'Wheelchair or stretcher', 'Other equipment'] },
+  // A spill or a safety hazard can hurt someone until it is cleaned, so it starts as urgent (P17,
+  // B3): urgentDetails is that rule, read by defaultPriority below. The person asking can still
+  // choose normal before sending; a priority they give is always kept.
   { id: 'room-clean', name: 'Room or area clean', team: 'cleaning', placeTypes: ['ward', 'department', 'bed'],
-    details: ['Routine clean', 'Spill', 'After a patient leaves a room', 'Extra clean asked for by the ward'],
+    details: ['Routine clean', 'Spill', 'After a patient leaves a room', 'Extra clean asked for by the ward', SAFETY_DETAIL],
+    urgentDetails: ['Spill', SAFETY_DETAIL],
     startLabel: 'Start clean', startedName: 'Cleaning', doneLabel: 'Clean done',
     requestRoles: ASK, doRoles: ['cleaner', 'support-supervisor'], leadRoles: LEADS },
 ];
+// The priority a new job starts with when the person or caller gives none: urgent for a detail on
+// its kind's urgentDetails list, routine otherwise. The one place this rule lives.
+export function defaultPriority(kind, detail) {
+  const k = KINDS.find((x) => x.id === kind);
+  return detail != null && k?.urgentDetails?.includes(detail) ? 'urgent' : 'routine';
+}
+// Why an urgent job is first, in words: a spill or safety job names its reason, anything else is
+// plainly "Urgent". Never claims who asked.
+const URGENT_WORD = { Spill: 'spill', [SAFETY_DETAIL]: 'safety' };
+export function urgentWords(kind, detail) {
+  return defaultPriority(kind, detail) === 'urgent' && URGENT_WORD[detail] ? `Urgent: ${URGENT_WORD[detail]}` : 'Urgent';
+}
 export const TEAM_OF = Object.fromEntries([BED_CLEAN, ...KINDS].map((k) => [k.id, k.team]));
 export const KIND_NAME = Object.fromEntries([BED_CLEAN, ...KINDS].map((k) => [k.id, k.name]));
 export const TEAM_NAMES = { cleaning: 'Cleaning', ...TEAMS };
