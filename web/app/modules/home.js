@@ -473,6 +473,9 @@ function decisionsCard(dept, waiting, asOf, proposalWords) {
 }
 
 export async function render(el, ctx) {
+  // The shift handover (pilot pack P12, #342) is Now's own second screen, #/home/handover; its code
+  // loads only when it is opened, so Now's first open carries none of it.
+  if (ctx.rest?.[0] === 'handover') return (await import('./handover-view.js')).renderHandover(el, ctx);
   const role = roleById(ctx.role);
   const dept = departmentById(ctx.department);
   // The department's pages first, then the role's own; each page once, built pages only.
@@ -578,6 +581,11 @@ export async function render(el, ctx) {
 
   const needs = dept ? h('section', { class: 'section needs', 'aria-labelledby': 'needs-h', 'data-test': 'now-needs' },
     h('h2', { id: 'needs-h' }, 'Needs you, in flow order'), needsBox) : needsBox;
+  // One tap to the shift handover (pilot pack P12, #342): open items, long waits, actions due and
+  // what changed since the last handover. Nothing is recorded until a person taps there.
+  const handover = h('section', { class: 'section now-handover', 'data-test': 'now-handover' },
+    h('a', { class: 'btn btn-ghost', href: '#/home/handover', 'data-test': 'now-handover-open' }, 'Shift handover'),
+    h('span', { class: 'meta' }, 'Open items, long waits, actions due, and what changed since the last handover.'));
   // A department with no module of its own yet (walksFirst) sees "From your walks" first, and with
   // no walk yet, the one thing it can do now: walk a visit.
   const first = walksFirst(dept);
@@ -599,6 +607,7 @@ export async function render(el, ctx) {
     first ? walks : null,
     dept ? stripBox : null,
     needs,
+    handover,
     first ? null : walks,
     ...(keysFirst ? [keyNumbers, ...shortcuts] : [...shortcuts, keyNumbers]),
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
