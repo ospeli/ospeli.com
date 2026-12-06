@@ -64,6 +64,13 @@ Press Ctrl and C together. Your data is saved in one file (`tools/ospeli-server/
 - To open a locked export from the app (Data page, "Export with a passphrase") on this computer, for example when the phones reach Ospeli over plain http and cannot open it themselves: `open export FILE NEWFILE` asks for the passphrase and writes the export to NEWFILE, which is not locked. Then use Import on the Data page and choose NEWFILE, and delete NEWFILE afterwards. The data Ospeli is running on is not touched. A wrong passphrase and a damaged file are told apart, and neither writes anything.
 - What this does not cover: the data file Ospeli runs on, and plain `backup` copies, are still not encrypted; the passphrase is only as strong as you make it; while a locked copy is being made a plain working copy sits beside it for a moment and is then deleted (deleted, not wiped); the app's plain export file (Data page, "Export JSON") is not locked; the app has its own "Export with a passphrase". File names here cannot hold spaces for `open backup` or `open export`.
 
+## Put a copy back (restore)
+With Ospeli turned off, in a new window:
+
+    node tools/ospeli-server/restore.mjs COPY FOLDER
+
+COPY is a file made with `backup` or `locked backup`; a locked one asks for its passphrase. FOLDER is the data folder to restore into (Ospeli's own is `tools/ospeli-server/data`); the data goes into `FOLDER/site.db`. Before anything is written there, the copy is opened and checked: the file is whole, the event log has no gaps, and the audit trail passes its self-check. A wrong passphrase, a damaged file or a file that is not a copy is refused, and FOLDER is left as it was. FOLDER must be empty or not there yet; `--replace` moves the files already in it to a new folder beside it (`FOLDER.before-restore-TIME`), and deletes nothing. A folder Ospeli is running on is refused. It prints the mark of the restored trail, to compare with the mark on the copy's label, and the line to start Ospeli on it. The restore is not added to the audit trail, so that mark still matches. The steps for a person, with timings: `docs/runbooks/restore-drill.md`.
+
 ## For the person writing the bot
 - `GET /api/v1/health` (no key), then `GET /api/v1/whoami` with `Authorization: Bearer osk_…`: your role, units, end date and limits.
 - `GET /api/v1/commands` lists every command; `GET /api/v1/openapi.json` is the same list as an OpenAPI 3.1 file, generated from the command registry the app's screens use.
