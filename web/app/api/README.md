@@ -28,8 +28,7 @@ Every action in the app is a named command. The screens call these commands, and
 - An agent's write returns `{ status: "proposed", proposal: { id } }`. A person accepts or declines it on the bed board (`ospeli_proposals_accept`, `ospeli_proposals_decline`); the agent reads the outcome with `ospeli_proposals_list` (accepted, declined, or expired if the bed changed first).
 - More for agents: [/agents.md](../../agents.md) and [/llms.txt](../../llms.txt).
 
-## Commands (243)
-## Commands (244)
+## Commands (246)
 | Command | Kind | Roles | Agents: needs a person | What it does |
 |---|---|---|---|---|
 | `ospeli_beds_board` | read | ward-nurse, bed-manager, estates-tech, ae-nic, ops-manager, coo, patient-liaison, receptionist, quality-lead, porter, cleaner, support-supervisor, storekeeper, supply-manager, facilities-assistant, facilities-manager, driver, transport-coordinator, fleet-supervisor, clinic-receptionist, clinic-nurse, booking-clerk, outpatient-manager, lab-reception, unit-clerk, lab-scientist, radiographer, diagnostics-manager, pharmacy-technician, pharmacist, pharmacy-manager, finance-officer, midwife-in-charge, neonatal-nic, cc-nic, cc-manager, community-nurse, clinic-coordinator, community-manager, outreach-worker, immunisation-manager | no | Live bed state for every ward (or one ward), the waiting-for-a-bed list and any conflicting events, derived from the event log. To find a free bed for a waiting patient use ospeli_beds_find_free instead: it answers in one short call. Read-only. |

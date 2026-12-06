@@ -35,7 +35,8 @@ BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7",
 # scripts/public_status.py (run by check.py) checks every public page, and MODULE-STATUS, against these.
 # E3 joined BUILT and IN_REVIEW on 5 Dec: its first version is merged with no verdict yet (ospeli/ospeli#270).
 # D4 joined BUILT and IN_REVIEW on 5 Dec: its first slice is merged with no verdict yet (ospeli/ospeli#262).
-IN_REVIEW = ["B3", "E4", "B2", "B5", "A7", "A8", "E2", "E3", "D4"]
+# B2 and E4 left IN_REVIEW on 6 Dec (Expert panel verdicts: built, first version; MODULE-STATUS, ospeli/ospeli 91f469b).
+IN_REVIEW = ["B3", "B5", "A7", "A8", "E2", "E3", "D4"]
 # Areas with something to click today.
 # Issue #45: an area page lists assistant commands only when the area is Built, and the list is
 # read from the app's own registry (web/app/api/commands.json), so the page and the app cannot
