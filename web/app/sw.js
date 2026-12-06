@@ -150,6 +150,7 @@ const PRECACHE = [
   'modules/first-open.js',
   'modules/walk-pool-card.js',
   'modules/sites-now.js',
+  'modules/role-home.js',
 ];
 
 const APP_PAGE = new URL('./', self.location).pathname;

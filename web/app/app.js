@@ -11,6 +11,7 @@ import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAG
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
 import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
+import { coldOpenHash } from './modules/role-home.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -658,6 +659,10 @@ async function boot() {
   const [saved, savedDept] = await Promise.all([core.getMeta('role'), core.getMeta('department')]);
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
     roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null };
+  // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this
+  // example site (the clinic receptionist's queue) lands there; every other job on Now, as before.
+  const cold = opens ? null : coldOpenHash((await core.getMeta('generator', null))?.example, ctx.role, location.hash);
+  if (cold) history.replaceState(null, '', cold);
   // Now hands over a promise that settles once the counts it drew before the event log came in are
   // filled in from the whole log; "ready" waits for it (first open on a cheap phone, swarm 4 Dec).
   ctx.setCounted = (p) => { ctx.counted = p; };
