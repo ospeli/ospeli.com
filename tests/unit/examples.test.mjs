@@ -198,6 +198,17 @@ async function prepare(core, c) {
     if (name === 'ospeli_slots_step_correct') await as('ospeli_slots_step', { appointmentId, step: c.example.input.undo });
     return name === 'ospeli_slots_move' ? { appointmentId, sessionId } : { appointmentId };
   }
+  // The shared action object (offered once a module declares ACTION_SOURCES, first by D3 IT): raise one
+  // with the create example as written, and for "did it work" mark it done first.
+  if (name.startsWith('ospeli_actions_')) {
+    assert.match(c.example.needs, /ospeli_actions_create/, `${name}: the needs line says how an action is raised`);
+    const create = listCommands().find((x) => x.name === 'ospeli_actions_create');
+    const { actionId } = await runCommand(core, create.name, structuredClone(create.example.input), human(create.roles[0]));
+    if (name === 'ospeli_actions_check' || name === 'ospeli_actions_check_correct') await runCommand(core, 'ospeli_actions_status', { actionId, status: 'done' }, human(create.roles[0]));
+    // Correcting "did it work" needs a first answer that differs from the example's (#274).
+    if (name === 'ospeli_actions_check_correct') await runCommand(core, 'ospeli_actions_check', { actionId, result: c.example.input.result === 'worked' ? 'partly' : 'worked' }, human(c.roles[0]));
+    return { actionId };
+  }
   // A module's own commands: the module says how to put in place what its example needs.
   const pack = MODULE_PACKS.find((p) => name.startsWith(p.PREFIX));
   if (pack) {

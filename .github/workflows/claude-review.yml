@@ -1,0 +1,49 @@
+name: Claude branch review
+
+# Independent rules review of every working branch, paid from the founder's monthly
+# API credit (secret ANTHROPIC_API_KEY; founder decision 5 Dec 2026). Never runs on main,
+# so it adds nothing to the Test and deploy queue. The verdict becomes a commit status
+# "claude-review" on the branch head; the merge run holds any branch whose status is failure.
+on:
+  push:
+    branches-ignore: [main, gh-pages]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to review
+        required: true
+
+permissions:
+  contents: read
+  statuses: write
+
+concurrency:
+  group: claude-review-${{ github.event.inputs.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Review against docs/RULES.md
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python scripts/claude_review.py --base origin/main
+      - name: Record the verdict on the branch head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          verdict=$(python -c "import json;print(json.load(open('review.json'))['verdict'])")
+          state=success; [ "$verdict" = "PASS" ] || state=failure
+          url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          gh api "repos/${{ github.repository }}/statuses/$sha" -f state="$state" -f context=claude-review \
+            -f description="Rules review: $verdict" -f target_url="$url"

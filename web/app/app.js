@@ -5,11 +5,12 @@ import { openStorage } from './core/db.js';
 import { roleById } from './core/model.js';
 import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
 import { renderSoon, renderNotHere } from './modules/soon.js';
-import { startSyntheticHospital, currentHour, setupUnfinished } from './core/example-site.js';
+import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES } from './core/example-site.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
+import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -343,7 +344,8 @@ function trackRuns(run) {
 async function showSynthetic(core) {
   const badge = $('#synthetic-badge');
   const synthetic = (await core.getMeta('synthetic', null)) === true;
-  const empty = (await core.listEntities('site')).length === 0;
+  const sites = await core.listEntities('site');
+  const empty = sites.length === 0;
   badge.classList.toggle('badge-synthetic', synthetic);
   badge.classList.toggle('badge-warn', !synthetic && !empty);
   badge.textContent = synthetic ? 'Synthetic data' : empty ? 'No data loaded' : 'Not marked synthetic';
@@ -351,9 +353,13 @@ async function showSynthetic(core) {
   const name = $('.hospital-name');
   if (name) name.hidden = empty;
   // The example site's own name (Example General Hospital or Example Polyclinic).
+  // On a first visit the places are stored before the events and the generator's note (two-part
+  // first open), so the name is read from the site the example stored, until the note is there (#324).
   const gen = await core.getMeta('generator', null);
-  if (name && gen?.hospital) name.textContent = gen.hospital;
-  badge.title = synthetic ? `This is a fictional ${gen?.example === 'polyclinic' ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
+  const site = gen?.hospital || sites.find((x) => x.hospital)?.hospital;
+  if (name && site) name.textContent = site;
+  const poly = gen ? gen.example === 'polyclinic' : site === EXAMPLES.polyclinic.name;
+  badge.title = synthetic ? `This is a fictional ${poly ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
     : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
 
@@ -407,8 +413,13 @@ async function bootOnSite() {
   } else {
     await mirror.put('meta', { id: 'site-device', value: who.device });
   }
+  await link.countWaiting(); // changes kept on this device from before, still to send (#325)
   const core = await Core.open({ adapter: mirror });
   link.core = core;
+  // A change kept from before that the site turns down while the page opens: held until the status
+  // line is up, then said, so it never goes from the outbox unseen (#325).
+  const early = [];
+  const offEarly = link.onState((s) => { if (s.reason === 'not-sent') early.push(s); });
   if (link.connected) await link.pull();
   const ctx = { core, role: who.device.role, storage: 'site', routed: false, site: link, device: who.device, roleChosen: true };
   screensDoor(); // changes go to the server; a page script cannot make one on this copy as a person (#64)
@@ -446,22 +457,29 @@ async function bootOnSite() {
   bar.dataset.test = 'site-status';
   $('.topbar').append(bar); // in the top bar, which stays on screen while the page scrolls
   const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const showLink = ({ connected, reason } = { connected: link.connected }) => {
+  const showLink = ({ connected, reason, message } = { connected: link.connected }) => {
     if (reason === 'needs-code') { location.reload(); return; }
     document.documentElement.dataset.site = connected ? 'connected' : 'offline';
-    bar.hidden = connected;
-    bar.textContent = connected ? '' : `Not connected. You see the information from ${link.lastAt ? hhmm(link.lastAt) : 'the last time this device was connected'}. You cannot save changes now.`;
+    // Changes kept on this device until the connection is back (#325), counted in plain words.
+    const waiting = link.waiting ? `Waiting to send: ${link.waiting}.` : '';
+    bar.hidden = connected && !waiting;
+    bar.dataset.waiting = String(link.waiting);
+    bar.textContent = connected ? waiting : `Not connected. You see the information from ${link.lastAt ? hhmm(link.lastAt) : 'the last time this device was connected'}. Changes are kept on this device and sent when the connection is back.${waiting ? ` ${waiting}` : ''}`;
     // The menu column starts under the top bar, which is taller while the line shows.
-    if (connected) document.documentElement.style.removeProperty('--top');
+    if (bar.hidden) document.documentElement.style.removeProperty('--top');
     else document.documentElement.style.setProperty('--top', `${$('.topbar').offsetHeight}px`);
     siteStorage = connected ? `Connected. Changes are saved · ${who.device.label}` : `Not connected · ${who.device.label}`;
     const line = $('#storage-status');
     if (line) line.textContent = siteStorage;
     // A change whose answer was lost was found saved at the server (#192 point 3): say so, so it is not made twice.
     if (reason === 'saved-after-all') toast('Saved after all.');
+    // A change kept on this device was turned down when it reached the site (#325).
+    if (reason === 'not-sent') toast(`A change made with no connection was not saved: ${message}`);
   };
   link.onState(showLink);
+  offEarly();
   showLink();
+  for (const s of early) showLink({ connected: link.connected, reason: 'not-sent', message: s.message });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
   // A connected device opens on its role's own screen: the job is one tap away, not a menu away.
@@ -543,14 +561,17 @@ async function boot() {
   const adapter = await openStorage('ospeli');
   const core = await Core.open({ adapter });
   mark('storage-open');
-  // First run on this device: load the synthetic Example General Hospital.
-  // If an earlier setup was interrupted, start it again so the hospital is never half loaded.
+  // First run on this device: load the synthetic example site, Example Polyclinic (#324).
+  // If an earlier setup was interrupted, start it again so the site is never half loaded.
   const unfinished = await setupUnfinished(core);
   const firstRunDone = await core.getMeta('firstRunDone');
   const emptyStore = !firstRunDone && (await core.listEntities('site')).length === 0;
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
+  const example = firstExample(window);
+  // A plain new phone opens on the example's own first page (#324), not under the department sheet.
+  const opens = emptyStore && !unfinished && plainOpen(location.hash) ? FIRST_OPEN[example] : null;
   // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
   // first visit before the example hospital's events are made; the log comes in right after (see
   // Core.beginHistory). A count that needs the log says it is still counting until then.
@@ -558,9 +579,9 @@ async function boot() {
   let historyDone = Promise.resolve();
   if (unfinished || emptyStore) {
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
-    main.innerHTML = '<p class="loading" data-setup>Setting up Example General Hospital (synthetic data)…</p>';
+    main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
     if (unfinished) await core.reset();
-    await startSyntheticHospital(core);
+    await startSyntheticHospital(core, { example });
     // Said on the first screen, so set before it is drawn; the trail entry comes with the events.
     if (marker) {
       await core.setMeta('history-replaced', { at: core.now(), by: 'storage-cleared' });
@@ -572,13 +593,19 @@ async function boot() {
     core.beginHistory(async () => {
       try {
         const { finishSyntheticHospital } = await import('./core/generator.js');
-        await finishSyntheticHospital(core, { end });
+        await finishSyntheticHospital(core, { end, example });
         if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
         if (marker) await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
       } finally { loaded(); }
     });
   } else {
     core.beginHistory(() => adapter.getAll('events'), { stored: true });
+  }
+  if (opens) {
+    await core.setMeta('department', opens.department);
+    await core.setMeta('role', opens.role);
+    await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
+    history.replaceState(null, '', `#/${opens.page}`);
   }
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
   // Not waited for: only the next open reads it (issue #87).
@@ -659,6 +686,7 @@ async function boot() {
   mark('shell-drawn');
   await route(ctx);
   mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)
+  if (opens) toast(`${EXAMPLES[example].name}, ${departmentShort(departmentById(opens.department))}. Role set to ${roleById(opens.role).name}; change it under Me`);
   // Navigation v2: a first open asks where the person works, not their job title.
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();

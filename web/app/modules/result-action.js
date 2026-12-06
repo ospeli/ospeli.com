@@ -1,0 +1,170 @@
+// Finding → action → re-walk (pilot pack P3, ospeli/ospeli#326), on the Result tab of a walked map.
+// One tap on the newest walk's longest wait opens a short form filled in from that step: what to do,
+// the ROLE that owns it (picked from the list of roles, never a person), a due date and a "walk
+// again" date (the action's check date). Nothing is raised until a person taps Create: then
+// ospeli_actions_create, the core's shared action object, with the map step as its source
+// (core/walk-actions.js). Every later walk of the same map shows the action with that step's wait
+// on the walk it came from (before) and on each walk since (after). Ospeli shows the difference; a
+// person decides whether it worked. Steps and roles only: no person is named, timed or ranked.
+import { h } from './ui.js';
+import { waitWords, atLeastWait } from './result-words.js';
+import { ROLES, roleById } from '../core/model.js';
+import { commandByName } from '../core/commands.js';
+import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
+
+export const DUE_DAYS = 14;
+export const AGAIN_DAYS = 28;
+const TITLE_MAX = 80;
+
+// A step's wait on one walk of the Result model: its first time on that walk. null when it was not on the walk.
+export function stepWait(walk, stepId) {
+  const x = walk.items.find((y) => y.onList && y.stepId === stepId);
+  if (!x) return null;
+  return { sec: x.waitBeforeSec, words: x.waitNotSeenSec > 0 ? atLeastWait(x.waitBeforeSec) : waitWords(x.waitBeforeSec), notSeen: x.waitNotSeenSec > 0 };
+}
+
+// The longest wait the newest walk offers as an action: a step on the list, on a walk whose clock held.
+export function offerOf(model) {
+  const w = model.walks[model.walks.length - 1];
+  if (!w || !w.usable) return null;
+  const x = w.pos.map((p) => w.items[p]).find((y) => y.onList && walkSourceId(y.stepId));
+  if (!x) return null;
+  return { walk: w.n, stepId: x.stepId, name: x.name, wait: stepWait(w, x.stepId) };
+}
+
+// Before and after for one action: the newest walk finished by the time it was raised that has the
+// step (before), and every walk started after it was raised (after). Pure: the model and the action only.
+export function beforeAfter(model, action, stepId) {
+  const t = Date.parse(action.createdAt);
+  const done = model.walks.filter((w) => Date.parse(w.rec.finishedAt || w.rec.startedAt) <= t && stepWait(w, stepId));
+  const b = done[done.length - 1] || null;
+  const before = b ? { n: b.n, ...stepWait(b, stepId) } : null;
+  const after = model.walks.filter((w) => Date.parse(w.rec.startedAt) >= t).map((w) => ({ n: w.n, wait: stepWait(w, stepId) }));
+  const last = [...after].reverse().find((a) => a.wait);
+  let diff = null;
+  if (before && last && !before.notSeen && !last.wait.notSeen) {
+    const d = last.wait.sec - before.sec;
+    diff = d === 0 ? `The same wait on walk ${last.n}.` : `${waitWords(Math.abs(d))} ${d < 0 ? 'shorter' : 'longer'} on walk ${last.n}.`;
+  }
+  return { before, after, diff };
+}
+
+// YYYY-MM-DD on this device's own calendar, days from now.
+const dateIn = (days) => { const d = new Date(); d.setDate(d.getDate() + days); const two = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+const dayWords = (ymd) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+export const titleFor = (name) => { const t = `Shorten the wait before “${name}”`; return t.length <= TITLE_MAX ? t : `${t.slice(0, TITLE_MAX - 2)}…”`; };
+
+const STYLE = `
+.result-action { display: grid; gap: 10px; }
+.result-action[hidden] { display: none; }
+.result-action h3 { margin: 0; }
+.result-action p { margin: 0; }
+.result-action .ra-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.result-action .ra-item { border-left: 4px solid var(--sea); padding: 4px 0 4px 12px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.result-action .meta, .result-action .ra-meta { font-size: 1rem; }
+.result-action .ra-form { display: grid; gap: 10px; }
+.result-action .ra-form label { display: grid; gap: 4px; font-weight: 700; }
+.result-action .ra-form input, .result-action .ra-form select { font: inherit; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.result-action .ra-dates { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.result-action .btn { min-height: 44px; }
+.ra-longest { font: inherit; color: inherit; background: none; border: 0; padding: 11px 0; margin: -11px 0; display: inline-block; max-width: 100%; text-align: left; cursor: pointer; overflow-wrap: anywhere; text-decoration: underline 2px var(--sea); text-underline-offset: 4px; }
+.ra-longest::after { content: ' ›'; color: var(--sea); }
+@media print { .result-action .ra-form, .result-action[hidden] { display: none; } .ra-longest { padding: 0; margin: 0; text-decoration: none; } .ra-longest::after { content: none; } }
+`;
+function ensureStyle() {
+  if (document.getElementById('result-action-style')) return;
+  document.head.append(h('style', { id: 'result-action-style' }, STYLE));
+}
+
+// The card, or null when this build offers no action commands. bars: the Result's bars card, whose
+// newest longest-wait line becomes the tap. redraw(): draw the Result again.
+export async function resultActionCard({ ctx, m, model, records, bars = null, redraw }) {
+  if (!records || !model.walks.length || !commandByName('ospeli_actions_create')) return null;
+  ensureStyle();
+  let found = [];
+  try {
+    const out = await ctx.run('ospeli_actions_list', { status: 'all', sourceKind: 'walk', format: 'detailed', limit: 500 });
+    const steps = new Set(m.today.steps.map((s) => s.id));
+    found = out.actions.filter((a) => a.status !== 'dropped').map((a) => ({ a, stepId: a.sources.map((s) => (s.kind === 'walk' ? stepIdOfSource(s.id) : null)).find((id) => id && steps.has(id)) })).filter((x) => x.stepId);
+  } catch { found = []; }
+  const nameOf = (stepId) => m.today.steps.find((s) => s.id === stepId)?.name || 'this step';
+
+  const items = found.map(({ a, stepId }) => {
+    const ba = beforeAfter(model, a, stepId);
+    const meta = [`Owner: ${a.ownerRoleName || roleById(a.ownerRole)?.name || 'not set'}`, a.dueDate ? `Due ${dayWords(a.dueDate)}` : null, a.checkBy ? `Walk again by ${dayWords(a.checkBy)}` : null, a.statusName].filter(Boolean).join(' · ');
+    const after = ba.after.length
+      ? `After, ${ba.after.map((x) => `walk ${x.n}: ${x.wait ? `${x.wait.words} wait` : `“${nameOf(stepId)}” not on this walk`}`).join(' · ')}`
+      : `Not walked again yet.${a.checkBy ? ` Walk again by ${dayWords(a.checkBy)}.` : ''}`;
+    return h('li', { class: 'ra-item', 'data-test': 'ra-item', 'data-action': a.id },
+      h('b', {}, a.title),
+      h('span', { class: 'ra-meta meta' }, meta),
+      h('span', { 'data-test': 'ra-before' }, ba.before ? `Before, walk ${ba.before.n}: ${ba.before.words} wait` : 'Before: no walk of this step before the action.'),
+      h('span', { 'data-test': 'ra-after' }, after),
+      ba.diff ? h('span', { class: 'meta', 'data-test': 'ra-diff' }, `${ba.diff} Ospeli shows the difference; a person decides whether it worked.`) : null);
+  });
+
+  const offer = offerOf(model);
+  const openFor = (stepId) => found.some((x) => x.stepId === stepId && ['open', 'in-progress'].includes(x.a.status));
+  const showOffer = offer && !openFor(offer.stepId);
+  // One tap on the longest wait: the newest walk's longest-wait line under its bar becomes the
+  // button, underlined like a link, with a 44 px tap area that takes no extra room (the Result is no
+  // longer than before). Its words are not changed; a screen reader hears "Make it an action".
+  // Without the bars, one slim button in the card instead.
+  // With no action yet the card itself stays hidden until the form opens.
+  const card = h('section', { class: `result-action${items.length ? ' card' : ''}`, 'aria-label': 'Actions from these walks', 'data-test': 'result-action', ...(items.length ? {} : { hidden: true }) },
+    items.length ? h('h3', {}, 'Actions from these walks') : null);
+  if (items.length) card.append(h('ul', { class: 'ra-list' }, items));
+  if (!showOffer) return items.length ? card : null;
+
+  const line = `Longest wait on walk ${offer.walk}: ${offer.wait.words} before “${offer.name}”.`;
+  const lines = bars ? bars.querySelectorAll('[data-test="bar-longest"]') : [];
+  const onBar = lines[lines.length - 1] || null;
+  let opener;
+  if (onBar) {
+    opener = h('button', { type: 'button', class: 'ra-longest', 'data-test': 'result-action-open', 'aria-label': `${onBar.textContent} Make it an action.`, onclick: () => openForm() });
+    opener.append(...onBar.childNodes);
+    onBar.append(opener);
+  } else {
+    opener = h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'result-action-open', 'aria-label': `Make the longest wait an action. ${line}`, onclick: () => openForm() }, 'Make the longest wait an action');
+    card.append(opener); card.hidden = false;
+  }
+  const closeForm = (form) => { form.remove(); if (!items.length && onBar) card.hidden = true; if (!onBar) card.append(opener); opener.focus(); };
+
+  function openForm() {
+    const title = h('input', { type: 'text', id: 'ra-title', 'data-test': 'ra-title', maxlength: String(TITLE_MAX), required: true });
+    title.value = titleFor(offer.name);
+    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, ROLES.map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
+    const today = dateIn(0);
+    const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: dateIn(DUE_DAYS) });
+    const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: dateIn(AGAIN_DAYS) });
+    const msg = h('p', { class: 'meta', role: 'status', 'data-test': 'ra-msg' });
+    let notAName = false;
+    const create = h('button', { type: 'button', class: 'btn', 'data-test': 'result-action-create', 'data-cmd': 'ospeli_actions_create', onclick: async () => {
+      create.disabled = true;
+      try {
+        await ctx.run('ospeli_actions_create', { title: title.value.trim(), ownerRole: owner.value, source: { kind: 'walk', id: walkSourceId(offer.stepId) },
+          ...(due.value ? { dueDate: due.value } : {}), ...(again.value ? { checkBy: again.value } : {}), ...(notAName ? { notAName: true } : {}) });
+        ctx.toast?.('Action created. Walk again by the date to see before and after.');
+        await redraw();
+      } catch (err) {
+        // Text that may hold a name is asked about once: a person says it is not a name and taps again.
+        if (err?.detail?.confirm === 'notAName' && !notAName) { notAName = true; msg.textContent = `${err.message} If it is not a name, tap Create action again.`; } else msg.textContent = `Not saved. ${err?.message || ''}`;
+        create.disabled = false;
+      }
+    } }, 'Create action');
+    const form = h('div', { class: 'ra-form', 'data-test': 'result-action-form' },
+      h('h3', {}, 'Act on the longest wait'),
+      h('p', { 'data-test': 'ra-offer-line' }, line),
+      h('label', { for: 'ra-title' }, 'What to do', title),
+      h('label', { for: 'ra-owner' }, 'Owner (a role, not a person)', owner),
+      h('div', { class: 'ra-dates' }, h('label', { for: 'ra-due' }, 'Due by', due), h('label', { for: 'ra-again' }, 'Walk again by', again)),
+      msg,
+      h('div', { class: 'form-actions' }, create,
+        h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'result-action-cancel', onclick: () => closeForm(form) }, 'Cancel')));
+    if (card.querySelector('[data-test="result-action-form"]')) return;
+    if (!onBar) opener.remove();
+    card.append(form); card.classList.add('card'); card.hidden = false;
+    title.focus();
+  }
+  return card;
+}
