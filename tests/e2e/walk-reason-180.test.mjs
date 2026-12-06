@@ -119,7 +119,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const text = await page.textContent('main');
     assert.ok(text.includes('Longest wait: 9 min before “Seen by a nurse”. Reason recorded on the walk: Room or equipment.'), text.slice(0, 700));
     assert.equal((await page.textContent('[data-test="walk-longest"]')).replace(/\s+/g, ' ').trim(), 'Longest wait: 9 min before “Seen by a nurse”. Reason recorded on the walk: Room or equipment.');
-    assert.match((await page.textContent('[data-test="result-table"]')).replace(/\s+/g, ' '), /wait 9 min · 2 min( [1-9] s)? · stood still 3 min( [1-9] s)?, interrupted 1 time/); // #329: hands-on and stood still by the one rule (seconds under 5 min); real taps add a second or two
+    assert.match((await page.textContent('[data-test="result-table"]')).replace(/\s+/g, ' '), /wait 9 min · 2 min · stood still 3 min, interrupted 1 time/);
     assert.deepEqual(errors, []);
     await context.close();
   });

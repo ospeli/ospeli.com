@@ -41,10 +41,6 @@ test('Now first says its counts are still counting, then fills every one in from
     const context = await browser.newContext({ viewport: { width: PHONE.width, height: PHONE.height }, hasTouch: true, isMobile: true });
     await context.addInitScript(() => {
       window.__OSPELI_TEST__ = true;
-      // This test is about the example hospital's Now and its key number tiles (header). Since #324 a
-      // new phone loads Example Polyclinic and opens on Clinics, so the hospital is chosen here, as
-      // tests/e2e/helpers.mjs does for the older tests.
-      window.__OSPELI_FIRST_EXAMPLE__ = 'hospital';
       // What Now showed when it was first drawn, kept by a watcher set before any page script runs.
       window.__seen = { counting: false, kpiCounting: 0, eventsCounting: false };
       new MutationObserver(() => {

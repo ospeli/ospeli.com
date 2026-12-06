@@ -20,8 +20,6 @@ import { taskCommands } from './task-commands.js';
 import { stockCommands } from './stock-commands.js';
 import { slotCommands } from './slot-commands.js';
 import { codeCommands } from './code-commands.js';
-import { actionCommands } from './action-commands.js';
-import { WALK_ACTIONS } from './walk-actions.js';
 import { documentCommands } from './document-commands.js';
 import { rosterCommands } from './roster-commands.js';
 import { budgetCommands } from './budget-commands.js';
@@ -41,7 +39,7 @@ import {
   walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, waitShareOf, WALK_BEFORE, walkBefore, PLANNED_WAIT_RULE,
   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
-  WALKS_AIM, WALKS_AIM_UP_TO, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
+  WALKS_AIM, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
   WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk,
   visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS,
 } from './walk.js';
@@ -1280,10 +1278,9 @@ COMMAND_LIST.push(
           notSeenSec: { type: 'integer', minimum: 1, description: 'Seconds of the walk that were not seen (the person walking paused and stepped out). Inside start to finish; neither waiting nor hands-on.' },
           guidanceSeen: { type: 'boolean', description: 'The person confirmed the before-you-walk points before the first tap. Absent on walks made before this was recorded.' },
           department: { type: 'string', enum: WALK_DEPARTMENTS, description: 'The department chosen on the device when the walk began. Absent on walks made before this was recorded.' } } },
-      range: { type: 'object', description: `Present when the map was made from a walk: every walk of this step list, and the lowest and highest value across them (ospeli_walks_start with mapId adds a walk). Local definitions, not a standard: a range is lowest to highest, never an average; no percentage is given for more than one walk; totals use the walks walked to their end on a clock that did not move back; the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list. ${WALKS_AIM} to ${WALKS_AIM_UP_TO} walks, spread across the times of day, is the aim before reading a range (example setting); walks from other phones are added with a walk file on the Data page. A few walks are examples, not a measurement of the service.`,
+      range: { type: 'object', description: `Present when the map was made from a walk: every walk of this step list, and the lowest and highest value across them (ospeli_walks_start with mapId adds a walk). Local definitions, not a standard: a range is lowest to highest, never an average; no percentage is given for more than one walk; totals use the walks walked to their end on a clock that did not move back; the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list. ${WALKS_AIM} walks is the aim before reading a range (example setting). Two or three walks are examples, not a measurement of the service.`,
         required: ['count', 'aim', 'walks', 'totals', 'steps', 'longest'], properties: {
           count: { type: 'integer' }, usable: { type: 'integer', description: 'Walks whose clock did not move back.' }, complete: { type: 'integer', description: 'Usable walks that were walked to the end of the list.' }, aim: { type: 'integer' },
-          aimUpTo: { type: 'integer', description: 'The top of the aim (the aim is aim to aimUpTo walks).' }, times: { type: 'object', description: 'The times of day the walks started in on this device\'s clock (morning before 11:00, midday to 13:59, afternoon to 16:59, evening from 17:00), and those still to walk.', properties: { walked: { type: 'array', items: { type: 'string' } }, missing: { type: 'array', items: { type: 'string' } } } },
           sameHour: { type: 'boolean', description: 'true when every walk began within the same hour of the day on this device\'s clock.' },
           walks: { type: 'array', items: { type: 'object', required: ['n', 'id', 'startedAt', 'elapsedSec', 'waitSec', 'workSec'], properties: {
             n: { type: 'integer' }, id: { type: 'string' }, startedAt: TIME, finishedAt: TIME, usable: { type: 'boolean' }, complete: { type: 'boolean' }, clockMoved: { type: 'boolean' }, stoppedEarly: { type: 'boolean', description: 'List steps were left when the walk was finished and were not said to be missing: left out of the totals.' },
@@ -2044,8 +2041,7 @@ COMMAND_LIST.push(
 // The shared task object (core/tasks.js), with the kinds of task the modules add, the shared stock
 // item, the shared appointment or slot object, the patient code, the shared controlled document and
 // the roster or shift object (a module with no category, session type, DOCUMENT_KINDS, kind or team
-// adds no commands), the shared action object (core/actions.js; the modules' ACTION_SOURCES and the
-// core's process walk, core/walk-actions.js), the shared budget line (always offered: its categories are the core's), and
+// adds no commands), the shared budget line (always offered: its categories are the core's), and
 // then each module's own commands (core/modules.js). A name may be used once.
 // Welcome setup (core/setup.js): what a phone's Welcome page asks and shows. A read: it changes
 // nothing. A phone's place, department and job are that phone's own settings; only a person sets
@@ -2078,7 +2074,7 @@ COMMAND_LIST.push({
   async run(core, input) { return suggestSetup(input); },
 });
 
-COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...actionCommands([...MODULE_PACKS, WALK_ACTIONS]), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...budgetCommands(MODULE_PACKS), ...MODULE_COMMANDS);
+COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...budgetCommands(MODULE_PACKS), ...MODULE_COMMANDS);
 {
   const seen = new Set();
   for (const c of COMMAND_LIST) {

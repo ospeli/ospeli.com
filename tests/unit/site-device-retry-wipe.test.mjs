@@ -59,9 +59,9 @@ test('a change whose answer is lost on the way back is not made twice when the p
   assert.equal(await steps(), 0);
   d.line.dropAnswerOfNextChange = true;
   const first = await d.link.run('ospeli_maps_step_add', step, d.role).then(() => null, (e) => e);
-  // What the person is told: "Not saved. Waiting to send ..." (the outbox keeps it, #325); they try again anyway.
+  // What the person is told, and what they then do: "Not saved … Try again", so they try again.
   assert.equal(first?.code, 'offline');
-  assert.match(first.message, /Waiting to send/);
+  assert.match(first.message, /Try again/);
   await d.link.run('ospeli_maps_step_add', step, d.role);
   assert.equal(await steps(), 1, 'the step is on the site\'s map once');
 });

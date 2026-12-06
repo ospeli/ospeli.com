@@ -2,8 +2,7 @@
 // The server is the only writer. This device keeps a copy of the site's data that it can read
 // but not change: screens read the copy (so they still open with no connection), and every
 // change is sent to the server, which checks it, records it and sends back the new state.
-// A change made with no connection is kept on this device, in its outbox, and sent when the
-// connection is back, in the order it was made, with the key it was first sent with (#325).
+// A change made with no connection is refused, not kept for later (a first version).
 
 import { CommandError, commandByName, runCommand } from './commands.js';
 
@@ -11,16 +10,9 @@ import { CommandError, commandByName, runCommand } from './commands.js';
 export const SITE_META = ['synthetic', 'generator', 'setup', 'agents', 'agent-proposals', 'agent-refusals', 'agents-cleared', 'history-replaced', 'process-maps'];
 const SITE_STORES = ['entities', 'events', 'audit'];
 const SYNC_STATE = 'site-sync';
-// The outbox: changes not yet answered by the server, oldest first, each { key, name, input, at }.
-// Kept with this device's own settings, so a restart of the server or of the page keeps it; a
-// device that is disconnected at the server keeps nothing (wipe { all: true }).
-const OUTBOX = 'site-outbox';
 export const READ_ONLY = 'This device shows your site\'s information. Changes are saved on the site\'s own computer.';
 // Short enough that "Not saved. " plus this fits in two lines of the app's message on a phone (issue #37).
 export const OFFLINE = 'This device is not connected to your site. Try again when it is.';
-const GONE = 'This device is not connected any more. Ask for a new code.';
-// What a change made with no connection is told (the screens put "Not saved. " before it).
-export const QUEUED = 'Waiting to send: kept on this device until the connection is back.';
 
 // The copy on this device. The core reads through it; the core cannot write the site's data
 // through it. Settings of this device alone (for example the ward it opens on) are kept here.
@@ -32,7 +24,7 @@ export class MirrorAdapter {
   count(store) { return this.inner.count(store); }
   close() { return this.inner.close(); }
   _own(store, records) {
-    if (store !== 'meta' || records.some((r) => SITE_META.includes(r.id) || r.id === SYNC_STATE || r.id === OUTBOX)) throw new Error(READ_ONLY);
+    if (store !== 'meta' || records.some((r) => SITE_META.includes(r.id) || r.id === SYNC_STATE)) throw new Error(READ_ONLY);
   }
   async put(store, record) { this._own(store, [record]); return this.inner.put(store, record); }
   async putMany(store, records) { this._own(store, records); return this.inner.putMany(store, records); }
@@ -43,8 +35,6 @@ export class MirrorAdapter {
 
   // ---- only the sync below writes the copy ----
   async syncState() { return (await this.inner.get('meta', SYNC_STATE))?.value || null; }
-  async outbox() { return (await this.inner.get('meta', OUTBOX))?.value || []; }
-  async setOutbox(list) { await this.inner.put('meta', { id: OUTBOX, value: list }); }
   // The site's data goes. With { all: true } (the server says this device is not connected,
   // issue #109) everything goes: the device's name and role and its own settings too. A server
   // restart or a broken sync keeps the device's own settings.
@@ -102,54 +92,12 @@ export class SiteLink {
     this.pulling = null;
     this.lastAt = null; // when this device last heard from the server
     this.unsure = null; // a change that was sent and never answered: { sig, key }
-    this.waiting = 0; // changes in the outbox (#325)
-    this.boxEdits = Promise.resolve(); // outbox edits, one after another
-    this.flushing = null;
   }
   onState(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  _set(connected, reason = null, extra = {}) {
+  _set(connected, reason = null) {
     if (this.connected === connected && !reason) return;
     this.connected = connected;
-    for (const fn of this.listeners) { try { fn({ connected, reason, ...extra }); } catch { /* a view error must not stop the link */ } }
-  }
-
-  // ---- the outbox (#325) ----
-  // Every edit reads, changes and writes the stored list in turn, so two at once cannot lose one.
-  _editBox(change) {
-    const run = this.boxEdits.then(async () => {
-      const list = change(await this.mirror.outbox());
-      await this.mirror.setOutbox(list);
-      if (list.length !== this.waiting) { this.waiting = list.length; this._set(this.connected, 'waiting'); }
-    });
-    this.boxEdits = run.catch(() => {});
-    return run;
-  }
-  // How many changes are waiting, read from the device (on opening the page).
-  async countWaiting() { await this.boxEdits; this.waiting = (await this.mirror.outbox()).length; return this.waiting; }
-  // Send what waits, oldest first, one at a time, each with its own key, so a change the server
-  // already made (its answer was lost) is answered from the server's memory, not made again.
-  // Stops at the first that gets no answer, so none overtakes an older one. Answers whether the
-  // outbox is now empty; throws GONE when the device was disconnected at the server (the outbox
-  // goes with everything else). One send at a time: a second call waits for the first.
-  _flush() {
-    if (!this.flushing) this.flushing = this._flushNow().finally(() => { this.flushing = null; });
-    return this.flushing;
-  }
-  async _flushNow() {
-    for (;;) {
-      await this.boxEdits;
-      const [c] = await this.mirror.outbox();
-      if (!c) return true;
-      const r = await this._call(`/commands/${encodeURIComponent(c.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': c.key }, body: JSON.stringify({ input: c.input }) });
-      // No answer, too many calls, or the server could not finish: keep it and try at the next sync.
-      if (r.status === 0 || r.status === 429 || r.status >= 500) { if (r.status === 0) this._set(false); return false; }
-      if (r.status === 401) { await this.mirror.wipe({ all: true }); this.waiting = 0; this._set(false, 'needs-code'); throw new CommandError('forbidden', GONE); }
-      await this._editBox((list) => list.filter((x) => x.key !== c.key));
-      this._set(true);
-      // Turned down when it arrived (the bed was taken meanwhile, say): out of the outbox, and the
-      // page tells the person, as it would have at the time.
-      if (!r.ok) this._set(true, 'not-sent', { name: c.name, message: r.body.error?.message || 'Not saved.' });
-    }
+    for (const fn of this.listeners) { try { fn({ connected, reason }); } catch { /* a view error must not stop the link */ } }
   }
   // { ok, status, body }; status 0 means the server could not be reached at all.
   async _call(path, init) {
@@ -176,10 +124,8 @@ export class SiteLink {
     return { error: r.body.error?.message || 'That did not work. Try again.', code: r.body.error?.code };
   }
   // Fetch what changed and put it in the copy. One at a time; a second call waits for the first.
-  // Then send what waits in the outbox: after the sync, so a change the sync finds saved after
-  // all is taken out and not sent again. The next sync brings what was sent into the copy.
   pull() {
-    if (!this.pulling) this.pulling = this._pull().then(async (ok) => (ok ? this._flush().then(() => ok, () => false) : ok)).finally(() => { this.pulling = null; });
+    if (!this.pulling) this.pulling = this._pull().finally(() => { this.pulling = null; });
     return this.pulling;
   }
   // After a change: a sync that began before the change may not hold it, so wait for that one
@@ -211,17 +157,14 @@ export class SiteLink {
       this._set(true);
       // The server remembers that change: it was saved, and the page can say so in place of
       // "Not saved ... Try again", so the person does not make it a second time (#192 point 3).
-      if (settled && r.body.unsure === 'saved') {
-        await this._editBox((list) => list.filter((x) => x.key !== unsureBefore.key)); // made: not sent again
-        this._set(true, 'saved-after-all');
-      }
+      if (settled && r.body.unsure === 'saved') this._set(true, 'saved-after-all');
       if (changed && this.core) await this.core.reloaded(changed);
       return true;
     }
     return false;
   }
   // Run a command as the person using this device. A read runs on the copy. A change goes to
-  // the server; with no connection it waits in the outbox (#325) and the screen is told QUEUED.
+  // the server; with no connection it is refused and nothing is kept for later.
   async run(name, input, role) {
     const cmd = commandByName(name);
     if (cmd?.kind === 'read') return runCommand(this.core, name, input, { type: 'human', role });
@@ -231,17 +174,10 @@ export class SiteLink {
     const body = JSON.stringify({ input: input ?? {} });
     const sig = `${name}|${body}`;
     const key = this.unsure?.sig === sig ? this.unsure.key : [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    // Kept for later: added to the outbox once (a retry with the same key is the same change).
-    const hold = async () => {
-      await this._editBox((list) => (list.some((x) => x.key === key) ? list : [...list, { key, name: cmd?.name || name, input: input ?? {}, at: this.clock().toISOString() }]));
-      throw new CommandError('offline', QUEUED);
-    };
-    // Older changes still waiting go first; if they cannot go, this one waits behind them.
-    if (!(await this._flush())) return hold();
     const r = await this._call(`/commands/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
-    if (r.status === 0) { this.unsure = { sig, key }; this._set(false); return hold(); }
+    if (r.status === 0) { this.unsure = { sig, key }; this._set(false); throw new CommandError('offline', OFFLINE); }
     this.unsure = null;
-    if (r.status === 401) { await this.mirror.wipe({ all: true }); this._set(false, 'needs-code'); throw new CommandError('forbidden', GONE); }
+    if (r.status === 401) { await this.mirror.wipe({ all: true }); this._set(false, 'needs-code'); throw new CommandError('forbidden', 'This device is not connected any more. Ask for a new code.'); }
     if (!r.ok) {
       await this.pullAfterChange(); // the refusal may mean this device's copy was behind
       throw new CommandError(r.body.error?.code || 'error', r.body.error?.message || 'Not saved.', r.body.error?.detail ?? null);

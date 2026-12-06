@@ -152,22 +152,3 @@ test('a loader that fails never fails a read: the log is read as the storage hol
     assert.equal(ev.seq, 1, 'and a write is not held back');
   } finally { console.error = quiet; }
 });
-
-// Pilot pack P1 (ospeli/ospeli#324): a new phone loads Example Polyclinic, in the same two parts.
-// The places and the events equal a load of the polyclinic in one go, and no hospital place is stored.
-test('a first visit in parts loads Example Polyclinic exactly as a load in one go does', async () => {
-  const full = await Core.open({ adapter: new MemoryAdapter(), clock });
-  await loadSyntheticHospital(full, { end: END, example: 'polyclinic' });
-  const core = await Core.open({ adapter: new MemoryAdapter(), clock });
-  await startSyntheticHospital(core, { example: 'polyclinic' });
-  const ids = async (c) => (await c.listEntities('site')).map((e) => e.id).sort();
-  assert.deepEqual(await ids(core), ['site-central', 'site-riverside'], 'the polyclinic\'s two sites from the first screen');
-  assert.equal((await core.listEntities('bed')).length, 0, 'no beds');
-  core.beginHistory(() => finishSyntheticHospital(core, { end: END, example: 'polyclinic' }));
-  const events = await core.events(); // a read waits for the whole log
-  await core.historyStored();
-  assert.deepEqual(events, await full.events(), 'the same events, numbers and times');
-  assert.deepEqual(await actions(core), await actions(full), 'the same trail actions in the same order');
-  assert.deepEqual(await core.getMeta('generator'), await full.getMeta('generator'));
-  assert.equal(await core.getMeta('setup'), 'done');
-});

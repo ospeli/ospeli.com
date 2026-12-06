@@ -7,28 +7,11 @@ import { moduleById } from '../../web/app/modules/registry.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
-// Which example a fresh device loads (ospeli/ospeli#324). A new phone loads Example Polyclinic and
-// opens on Clinics. The tests written for Example General Hospital choose it explicitly: every
-// browser context made from env.browser seeds that choice before the app loads (a flag the app reads
-// only on a local address, core/first-run.js), so those tests see exactly the hospital they were
-// written for. A test about the new phone passes ospeliExample: null (the app's own choice) or
-// 'polyclinic' in the context options, or example: null / 'polyclinic' to openPage.
-export const TEST_EXAMPLE = 'hospital';
-function withExample(browser) {
-  const newContext = browser.newContext.bind(browser);
-  browser.newContext = async ({ ospeliExample = TEST_EXAMPLE, ...options } = {}) => {
-    const context = await newContext(options);
-    if (ospeliExample) await context.addInitScript((x) => { window.__OSPELI_FIRST_EXAMPLE__ = x; }, ospeliExample);
-    return context;
-  };
-  return browser;
-}
-
 export async function startApp() {
   const server = createServer();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = withExample(await chromium.launch());
+  const browser = await chromium.launch();
   return {
     base,
     appUrl: `${base}/app/`,
@@ -48,10 +31,8 @@ export async function startApp() {
 // department: navigation v2 asks where the person works on a first open. A test that is not about
 // that picks "Wards" (the role then stays Ward nurse, as these tests were written). Pass null to
 // see the first open exactly as a new person does, with the department sheet open.
-// example: which example a fresh device loads ('hospital', the tests' own choice; 'polyclinic'; or
-// null for the app's own first open, #324).
-export async function openPage(env, { width = 1280, height = 860, path = '', testHook = true, clock, touch = false, locale, timezoneId, department = 'wards', example = TEST_EXAMPLE } = {}) {
-  const context = await env.browser.newContext({ ospeliExample: example, viewport: { width, height }, acceptDownloads: true, ...(touch ? { hasTouch: true, isMobile: true } : {}), ...(locale ? { locale } : {}), ...(timezoneId ? { timezoneId } : {}) });
+export async function openPage(env, { width = 1280, height = 860, path = '', testHook = true, clock, touch = false, locale, timezoneId, department = 'wards' } = {}) {
+  const context = await env.browser.newContext({ viewport: { width, height }, acceptDownloads: true, ...(touch ? { hasTouch: true, isMobile: true } : {}), ...(locale ? { locale } : {}), ...(timezoneId ? { timezoneId } : {}) });
   if (testHook) await context.addInitScript(() => { window.__OSPELI_TEST__ = true; });
   const page = await context.newPage();
   if (clock) await page.clock.install({ time: new Date(clock) });

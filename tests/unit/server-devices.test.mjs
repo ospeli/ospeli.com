@@ -16,7 +16,7 @@ import { join } from 'node:path';
 const emit = process.emitWarning;
 process.emitWarning = (w, ...rest) => (/SQLite/i.test(String(w?.message || w)) ? undefined : emit.call(process, w, ...rest));
 const { startServer, SITE_MARKER } = await import('../../tools/ospeli-server/site-server.mjs');
-const { MirrorAdapter, SiteLink, SITE_META, READ_ONLY, QUEUED } = await import('../../web/app/core/site.js');
+const { MirrorAdapter, SiteLink, SITE_META, READ_ONLY, OFFLINE } = await import('../../web/app/core/site.js');
 const { MemoryAdapter } = await import('../../web/app/core/db.js');
 const { Core } = await import('../../web/app/core/core.js');
 const { verifyChain } = await import('../../web/app/core/audit.js');
@@ -286,7 +286,7 @@ test('what a device is sent: the site\'s data and no key, token or hash; then on
   void q;
 });
 
-test('the device\'s copy: reads work with no connection, the core cannot change it, a change with no connection waits and is sent once (#325)', async () => {
+test('the device\'s copy: reads work with no connection, the core cannot change it, a change with no connection is refused and not kept', async () => {
   const s = await start();
   const { cookie } = await connect(s);
   let online = true;
@@ -326,15 +326,15 @@ test('the device\'s copy: reads work with no connection, the core cannot change 
   assert.equal((await core.events()).at(-1).actorRole, 'bed-manager');
   // A refusal from the server arrives with its code and message, as the screens expect.
   await assert.rejects(link.run('ospeli_beds_allocate', { bedId: free.beds[0].bedId, encounter: free.waiting[0].encounter }, 'bed-manager'), (err) => err.name === 'CommandError' && err.code !== 'offline' && err.message.length > 5);
-  // No connection: reads still answer from the copy, a change waits on the device and is sent once when the connection is back (#325).
+  // No connection: reads still answer from the copy, a change is refused in plain words, nothing is kept for later.
   online = false;
   assert.ok((await link.run('ospeli_beds_board', { format: 'short' }, 'bed-manager')).wards.length >= 6);
   const serverBefore = await s.site.core.eventCount();
-  await assert.rejects(link.run('ospeli_beds_allocate', { bedId: free.beds[1].bedId, encounter: free.waiting[1].encounter }, 'bed-manager'), (err) => err.code === 'offline' && err.message === QUEUED);
+  await assert.rejects(link.run('ospeli_beds_allocate', { bedId: free.beds[1].bedId, encounter: free.waiting[1].encounter }, 'bed-manager'), (err) => err.code === 'offline' && err.message === OFFLINE);
   assert.equal(await link.pull(), false);
   online = true;
   assert.equal(await link.pull(), true);
-  assert.equal(await s.site.core.eventCount(), serverBefore + 1, 'the waiting change was sent once when the connection came back');
+  assert.equal(await s.site.core.eventCount(), serverBefore, 'the refused change was not sent later');
   assert.deepEqual(states.filter((v, i, a) => i === 0 || v !== a[i - 1]), [true, false, true]);
   // Disconnected at the console: the copy is wiped and the device must ask for a code.
   await s.site.consoleLine('remove device 1');

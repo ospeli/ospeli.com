@@ -43,7 +43,7 @@ IN_REVIEW = ["B3", "E4", "B2", "B5", "A7", "A8", "E2", "E3", "D4"]
 COMMAND_PREFIXES = {
     "A3": ["ospeli_beds_"],
     "B1": ["ospeli_workorders_", "ospeli_assets_"],
-    "X1": ["ospeli_maps_", "ospeli_walks_", "ospeli_actions_"],  # actions from a walk (#326): the shared action object
+    "X1": ["ospeli_maps_", "ospeli_walks_"],
     "B3": ["ospeli_support_", "ospeli_tasks_"],
     "B4": ["ospeli_stores_", "ospeli_stock_"],
     "E4": ["ospeli_experience_"],

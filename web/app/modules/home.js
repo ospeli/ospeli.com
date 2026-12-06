@@ -9,8 +9,8 @@ import { roleById } from '../core/model.js';
 import { currentHour } from '../core/example-site.js';
 import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
-import { stepsInSeconds } from '../core/walk.js';
-import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
+import { fmtWholeMin } from '../core/walk.js';
+import { longestWalks, NO_LONG_WAIT } from './result-words.js';
 
 // The card's line is in the department's own words where it has them (#166).
 const card = (m, dept) => h('a', { class: `card${m.load ? '' : ' is-soon'}`, href: `#/${m.id}` },
@@ -357,10 +357,11 @@ export async function latestWalk(run, core = null) {
       return { id: m.id, title, text, sentence: `${title}, ${rg.count} walks. ${text}` };
     }
     if (map.walk?.clockMoved) return { id: m.id, title, text: CLOCK_MOVED, clockMoved: true, sentence: `${title}: ${CLOCK_MOVED}.` };
-    // The Result's own headline words: the same pick, the same tie rule and the same rounding (#329).
-    const lw = longestOneWalk(oneWalkTop(stepsInSeconds(map.today.steps)));
-    const text = lw ? `${lw.lead === 'Longest wait: ' ? 'longest wait ' : 'longest waits, tied: '}${lw.text}` : 'no wait of 30 seconds or more';
-    return { id: m.id, title, text, sentence: `${title}: ${text}` };
+    const s = await run('ospeli_maps_summary', { mapId: m.id });
+    const b = s.biggestWait;
+    const sec = b ? (b.waitSec ?? b.wait * 60) : 0;
+    const text = b ? `longest wait ${b.atLeast ? 'at least ' : ''}${fmtWholeMin(sec)} before ${b.name}` : 'no wait of 30 seconds or more';
+    return { id: m.id, title: s.title, text, sentence: `${s.title}: ${text}` };
   } catch { return null; }
 }
 
