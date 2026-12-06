@@ -68,6 +68,7 @@ const PRECACHE = [
   'modules/result-view.js',
   'modules/result-run.js',
   'modules/result-chart.js',
+  'modules/result-pace.js',
   'modules/result-action.js',
   'modules/walk.js',
   'modules/welcome.js',
