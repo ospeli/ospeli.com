@@ -770,6 +770,14 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .role-fixed { font-weight: 700; font-size: .9375rem; color: #0B2F4E; padding: .5rem .75rem; border: 1px solid #c9d3dc; border-radius: 10px; background: #fff; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .site-bar { order: 9; flex: 0 0 100%; margin: 0; padding: .5rem .75rem; background: #fdf1d7; border-left: 4px solid #EE9B00; border-radius: 6px; color: #0B2F4E; font-weight: 700; font-size: .9375rem; line-height: 1.35; }
 .site-bar[hidden] { display: none; }
+/* Practice mode (ospeli/ospeli#343): a mango line in the top bar on every page while taps save nothing. Navy on mango: 6.2:1. */
+.practice-bar { order: 8; flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin: 0;
+  padding: 6px 6px 6px 12px; background: var(--mango); color: var(--navy); border-radius: 8px; font-weight: 800; font-size: 1rem; line-height: 1.35; }
+.practice-bar[hidden] { display: none; }
+.practice-bar .practice-leave { min-height: 44px; padding: 8px 14px; }
+@media (max-width: 420px) { .practice-bar .practice-word { display: none; } } /* "Leave" beside the line on one row on a phone */
+.me-practice + .card { margin-top: 12px; }
+html[data-practice="on"] .topbar { border-bottom: 4px solid var(--mango); }
 /* Locked export and its import (#93): a passphrase form inside the Export and Import cards. */
 .locked-form { display: grid; gap: 6px; margin: 12px 0 0; max-width: 28rem; }
 .locked-form[hidden] { display: none; }

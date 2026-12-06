@@ -144,7 +144,8 @@ test('Me: the role is set here, the page is drawn for it, and it is kept; the de
   assert.equal(await page.evaluate(() => document.documentElement.dataset.role), 'ward-nurse');
   await page.locator('#dock [data-dock="me"]').tap();
   await page.waitForSelector('#main #role-select');
-  assert.deepEqual(await page.locator('#main h2').allTextContents(), ['Role', 'Appearance', 'AI helpers', 'Data and audit', `Coming later (${PLANNED.length})`, 'On this device']);
+  // Practice (ospeli/ospeli#343) sits under Role.
+  assert.deepEqual(await page.locator('#main h2').allTextContents(), ['Role', 'Practice', 'Appearance', 'AI helpers', 'Data and audit', `Coming later (${PLANNED.length})`, 'On this device']);
   assert.match(await page.textContent('[data-test="storage-status"]'), /^(Saved on this device|Not saved)/);
   await page.selectOption('#role-select', 'estates-tech');
   await page.waitForFunction(() => document.querySelector('#main h1')?.textContent === 'Facilities technician');
