@@ -29,7 +29,8 @@ process.emitWarning = (w, ...rest) => (/SQLite/i.test(String(w?.message || w)) ?
 const { startServer } = await import('../../tools/ospeli-server/site-server.mjs');
 const { SqliteAdapter } = await import('../../tools/ospeli-server/store.mjs');
 const { Core } = await import('../../web/app/core/core.js');
-const { loadSyntheticHospital, POLYCLINIC_NAME } = await import('../../web/app/core/generator.js');
+const { POLYCLINIC_NAME } = await import('../../web/app/core/generator.js');
+const { loadHospital } = await import('./hospital-clock.mjs');
 const { verifyChain, trailMark } = await import('../../web/app/core/audit.js');
 const { restoreCopy, RestoreRefused, DATA_NAME } = await import('../../tools/ospeli-server/restore.mjs');
 
@@ -58,7 +59,7 @@ before(async () => {
   mkdirSync(dirname(file), { recursive: true });
   const adapter = SqliteAdapter.open(file);
   const core = await Core.open({ adapter, clock: () => new Date(END) });
-  await loadSyntheticHospital(core, { end: END, example: 'polyclinic' });
+  await loadHospital(core, { end: END, example: 'polyclinic' });
   await adapter.close();
   const site = await startOn(file);
   sample.events = await site.core.db.getAll('events');
