@@ -35,13 +35,14 @@ export function handsOnWords(split, thing = 'patient') {
 // A walk with marks gets its own line. When no walk on the map has any mark (walks made before the
 // split), nothing is added under the bars: "not recorded" is said once, as a line of "How to read
 // this", so the Result keeps its 2.5-screen height on a phone. With no such box it goes under the last bar.
+// On paper that "How to read this" line is left out (app.css), so the 3-walk change print stays one A4 page.
 export function handsOnLine(w, model, read = null) {
   const split = handsOnSplit(w.items);
   const any = model.walks.some((x) => handsOnSplit(x.items).recorded);
   if (!split.recorded && !any && w.n !== model.walks.length) return null;
   const words = handsOnWords(split, walkVocab(model.deptId)?.thing || 'patient');
   const list = !any ? read?.querySelector('[data-test="read-this"] ul') : null;
-  if (list) { list.append(h('li', { 'data-test': 'bar-hands-on', 'data-recorded': 'false', 'data-walks': 'all' }, `${words} on ${model.walks.length === 1 ? 'this walk' : 'these walks'}.`)); return null; }
+  if (list) { list.append(h('li', { class: 'hands-on-none', 'data-test': 'bar-hands-on', 'data-recorded': 'false', 'data-walks': 'all' }, `${words} on ${model.walks.length === 1 ? 'this walk' : 'these walks'}.`)); return null; }
   return h('p', { class: 'bar-hands-on', style: 'margin:2px 0 0;font-size:.9375rem;color:var(--ink);overflow-wrap:anywhere', 'data-test': 'bar-hands-on', 'data-recorded': String(split.recorded),
     ...(split.recorded ? { 'data-sec': `${split.helpsSec},${split.otherSec},${split.notMarkedSec}` } : { 'data-walks': 'all' }) }, words);
 }
