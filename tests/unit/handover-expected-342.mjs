@@ -25,6 +25,13 @@ export function expectedOpen(events) {
         const q = req.get(e.subject);
         for (const l of d.lines || []) q.got.set(l.itemId, (q.got.get(l.itemId) || 0) + l.qty);
         if ([...q.want].every(([i, n]) => (q.got.get(i) || 0) >= n)) set(`stock-request:${e.subject}`, false);
+        // #369: an issue sent "on its way" is open until the place that asked marks it Received.
+        if (d.awaitArrival === true) { q.away = (q.away || 0) + 1; set(`stock-arrival:${e.subject}`, true); }
+        break;
+      }
+      case 'stock.arrived': case 'stock.issue-undone': {
+        const q = req.get(e.subject);
+        if (q?.away) { q.away -= 1; if (!q.away) set(`stock-arrival:${e.subject}`, false); }
         break;
       }
       case 'stock.request-cancelled': set(`stock-request:${e.subject}`, false); break;

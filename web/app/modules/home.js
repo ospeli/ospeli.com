@@ -14,6 +14,7 @@ import { stepsInSeconds } from '../core/walk.js';
 import { waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
 import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
 import { readBackupAge } from '../core/backup-age.js';
+import { screensFor, NOT_RECEIVED_ON_NOW } from './stores/screens.js';
 
 // "Last backup of this phone" (ospeli/ospeli#399): on the shift handover, and on Now for the
 // managers who run the site. Read from the last export in the audit trail, as the Data page does.
@@ -306,7 +307,7 @@ export function orderNeeds(dept, items, waiting) {
 // first card (render below, in the same flow order); then open work orders in the department's place (ospeli_workorders_list), its
 // equipment that is down (ospeli_diagnostics_equipment_list) and journeys from it waiting for a
 // vehicle (ospeli_transfers_board). Each in words; nothing invented.
-export async function needsYou(run, dept) {
+export async function needsYou(run, dept, role = null) {
   const read = async (name, input) => { try { return await run(name, input); } catch { return null; } };
   let asOf = null; // the source read's own time, shown on its card (As of hh:mm)
   const stageOf = (page) => dept.stages.findIndex((s) => s.pages.includes(page));
@@ -325,6 +326,10 @@ export async function needsYou(run, dept) {
     uses('engineering') && local ? read('ospeli_workorders_list', { state: 'open', limit: 500 }) : null,
     uses('diagnostics') && local ? read('ospeli_diagnostics_equipment_list', { limit: 200 }) : null,
     uses('transfers') && local ? read('ospeli_transfers_board', { limit: 500 }) : null]);
+  // Supplies issued, not received after the set time (#369): for the store and the managers (the
+  // roles with Stores' requests or overview screen), site-wide, one tap to that screen.
+  const storeScreen = NOT_RECEIVED_ON_NOW.includes(role) ? ['manage', 'requests'].find((s) => screensFor(role).includes(s)) : null;
+  const away = storeScreen ? await read('ospeli_stock_requests', { state: 'on-its-way', limit: 200 }) : null;
   if (wo) {
     asOf = wo.asOf || null;
     const mine = wo.workOrders.filter((w) => inPlace(dept.place, w.locationId));
@@ -339,6 +344,12 @@ export async function needsYou(run, dept) {
     asOf = board.asOf || null;
     const out = board.waiting.filter((j) => inPlace(dept.place, j.pickup?.id));
     if (out.length) { const late = out.filter((j) => j.late).length; add('transfers', `${out.length} waiting for a vehicle${late ? `, ${late} late` : ''}`); }
+  }
+  if (away) {
+    asOf = away.asOf || null;
+    const late = away.requests.filter((q) => q.notReceived);
+    const within = late.length ? Math.min(...late.map((q) => q.receiveWithinMinutes)) : 0;
+    if (late.length) add('stores', `${late.length} issued, not received after ${within % 60 ? `${within} min` : `${within / 60} h`}`, `#/stores/${storeScreen}`);
   }
   return [...items.values()].sort((a, b) => a.order - b.order || (a.stage ? a.stage.pages.indexOf(a.page) - a.stage.pages.indexOf(b.page) : 0));
 }
@@ -559,7 +570,7 @@ export async function render(el, ctx) {
     await drawMine();
     // Loaded here, not with the page: it loads the commands (first open on a cheap phone, swarm 4 Dec).
     const { waitingDecisions, proposalWords } = await import('./proposals.js');
-    const [waiting, list] = await Promise.all([waitingDecisions(ctx), dept ? needsYou(ctx.run, dept) : []]);
+    const [waiting, list] = await Promise.all([waitingDecisions(ctx), dept ? needsYou(ctx.run, dept, ctx.role) : []]);
     if (mineNow !== drawing) return; // a newer draw has started
     const asOf = nowIso();
     const decisions = waiting.total ? decisionsCard(dept, waiting, asOf, proposalWords) : null;
