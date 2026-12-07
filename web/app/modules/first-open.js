@@ -19,6 +19,15 @@ export function firstExample(win = globalThis) {
   return typeof asked === 'string' && EXAMPLES[asked] && LOCAL.includes(win.location?.hostname) ? asked : FIRST_EXAMPLE;
 }
 
+// How many days of history the example site is made with on a new phone: the generator's own
+// default (30 days), unless an end-to-end test asks for more (first open on a cheap phone, P22,
+// ospeli/ospeli#359: a longer synthetic history, so the "last 7 days first" path is measured with
+// a log bigger than the seed). Like the example above, read only on a local address.
+export function seedDays(win = globalThis) {
+  const asked = win?.__OSPELI_SEED_DAYS__;
+  return Number.isInteger(asked) && asked >= 1 && asked <= 120 && LOCAL.includes(win.location?.hostname) ? asked : undefined;
+}
+
 // A plain first open: no page asked for in the address (a link to the walk or to Welcome keeps its
 // own first open, with the department sheet).
 export const plainOpen = (hash) => !hash || hash === '#' || hash === '#/' || hash === '#/home';

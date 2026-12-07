@@ -10,7 +10,7 @@ import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
-import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
+import { firstExample, FIRST_OPEN, plainOpen, seedDays } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -612,6 +612,12 @@ async function boot() {
   const unfinished = await setupUnfinished(core);
   const firstRunDone = await core.getMeta('firstRunDone');
   const emptyStore = !firstRunDone && (await core.listEntities('site')).length === 0;
+  // A first visit makes the example site's events from the same files as the commands: both are
+  // asked for now, while the places are stored, not after the first page asks (pilot pack P22, #359).
+  if (emptyStore || unfinished) {
+    loadCommands().catch(() => { /* route() reports it */ });
+    import('./core/generator.js').catch(() => { /* the loader reports it */ });
+  }
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
@@ -623,7 +629,22 @@ async function boot() {
   // Core.beginHistory). A count that needs the log says it is still counting until then.
   // Settles once the loader below has done everything, its trail entries included (ospeli/ospeli#303).
   let historyDone = Promise.resolve();
-  if (unfinished || emptyStore) {
+  let firstScreenDrawn;
+  const firstScreen = new Promise((resolve) => { firstScreenDrawn = resolve; });
+  // A first visit closed before all its example events were stored (pilot pack P22, #359): a person may have
+  // made changes since, so the setup is finished from its note, never started again.
+  const fill = unfinished ? await core.getMeta('setup-fill', null) : null;
+  if (fill?.count) {
+    let loaded;
+    historyDone = new Promise((resolve) => { loaded = resolve; });
+    core.beginHistory(async () => {
+      try {
+        const { resumeSyntheticHospital } = await import('./core/generator.js');
+        await resumeSyntheticHospital(core, fill);
+        await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish', kept: 'changes made since' });
+      } finally { loaded(); }
+    });
+  } else if (unfinished || emptyStore) {
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
     main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
     if (unfinished) await core.reset();
@@ -639,7 +660,9 @@ async function boot() {
     core.beginHistory(async () => {
       try {
         const { finishSyntheticHospital } = await import('./core/generator.js');
-        await finishSyntheticHospital(core, { end, example });
+        // The last 7 days first (pilot pack P22, #359): the events are stored once the first screen is
+        // drawn and takes taps, the newest 7 days before the older days.
+        await finishSyntheticHospital(core, { end, example, days: seedDays(window), olderAfter: firstScreen });
         if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
         if (marker) await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
       } finally { loaded(); }
@@ -648,6 +671,9 @@ async function boot() {
     core.beginHistory(() => adapter.getAll('events'), { stored: true });
   }
   if (opens) {
+    // The example's first page needs the event log (the clinic queue): the events are made now, not
+    // after the page has asked (pilot pack P22, #359).
+    core.startHistory().catch(() => { /* the page's own read reports it */ });
     await core.setMeta('department', opens.department);
     await core.setMeta('role', opens.role);
     await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
@@ -755,6 +781,12 @@ async function boot() {
   // A Now drawn again meanwhile (a department chosen) hands over its own promise: wait for the latest.
   for (let seen; ctx.counted && ctx.counted !== seen;) { seen = ctx.counted; await seen; }
   mark('counted');
+  // The first screen takes taps from here (pilot pack P22, #359): the commands are in and a change is
+  // written at once. On a first visit the older example days may still be being stored below it.
+  await core.historyWritable();
+  document.documentElement.dataset.usable = 'true';
+  mark('usable');
+  firstScreenDrawn();
   // On a first visit the example events are still being stored a part at a time; "ready" means
   // they are all stored, so a reload from here on never sets the example hospital up again.
   await core.historyStored();
