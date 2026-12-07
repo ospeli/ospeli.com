@@ -698,9 +698,10 @@ function summaryScreen(ctx) {
         h('div', { class: 'stat', 'data-count': 'empty' }, h('span', {}, 'Empty slots'), h('b', {}, String(n.emptySlots)), h('span', {}, `${n.referralsWaiting} referrals waiting`))),
       h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Which day' }, days.map(([o, word]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(ui.offset === o), 'data-day': String(o),
         onclick: () => { ui.offset = o; load(); } }, word))),
-      siteMeasuresCard(data.siteMeasures),
       h('section', { class: 'section', 'aria-labelledby': 'cl-days-h' }, h('h2', { id: 'cl-days-h' }, `Clinics on ${shortDate(data.date)}`),
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
+      // P18 measures below the day's clinics: the manager's first screen starts with today's clinics (app-clinics).
+      siteMeasuresCard(data.siteMeasures),
       guideCard(ctx, data.guide, act),
       waitLimitCard(ctx, data.picks, act),
       kpiSection(data),
