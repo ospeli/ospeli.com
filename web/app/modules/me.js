@@ -5,7 +5,7 @@
 import { practiceListFor } from './practice.js';
 import { h } from './ui.js';
 import { MODULES, moduleById } from './registry.js';
-import { ROLES, roleById } from '../core/model.js';
+import { roleById, siteRoles } from '../core/model.js';
 import { departmentById, roleGroups, CHIP_NAMES } from './departments.js';
 import { readRoleHome, SHOW_ALL_KEY } from './role-home.js';
 
@@ -26,8 +26,11 @@ export async function render(el, ctx) {
     // On a site's own server the role was chosen for this device there; nothing to pick here.
     roleBox = h('p', { class: 'me-role-fixed' }, role.name, h('span', { class: 'meta' }, ' · set for this device at your site\'s server'));
   } else {
+    // The site's own roles (a clinic's own setup: the polyclinic's, #405 item 4), all roles otherwise.
+    let roleEnts = [];
+    try { roleEnts = await ctx.core.listEntities('role'); } catch { roleEnts = []; }
     // Grouped by department, the chosen one first, each group with its heading (#166 item 3).
-    const sel = h('select', { id: 'role-select', 'aria-label': 'Your role' }, roleGroups(ROLES.map((r) => r.id), ctx.department)
+    const sel = h('select', { id: 'role-select', 'aria-label': 'Your role' }, roleGroups(siteRoles(roleEnts, ctx.role).map((r) => r.id), ctx.department)
       .map((g) => h('optgroup', { label: g.label }, g.ids.map((id) => h('option', { value: id }, roleById(id).name)))));
     sel.value = ctx.role;
     sel.addEventListener('change', () => ctx.setRole(sel.value));

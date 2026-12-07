@@ -141,6 +141,13 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
 // ---- the screen ----
 const monthOfHash = () => { const q = /\?(.*)$/.exec(location.hash)?.[1] || ''; const m = new URLSearchParams(q).get('month'); return MONTH.test(m || '') ? m : null; };
 const dayWords = (iso, offset) => { const d = siteDate(iso, offset); return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()].slice(0, 3)}`; };
+// The heading's period, the month said once (#405 item 3): "1 to 12 January 2027 (so far)" while the
+// month runs (the site's day), "1 January 2027 (so far)" on its first day, else "January 2027".
+export function periodWords(r, now, offset) {
+  if (!r.partial) return r.label;
+  const day = siteDate(now, offset).getUTCDate();
+  return `${day === 1 ? '1' : `1 to ${day}`} ${r.label} (so far)`;
+}
 const sentence = (s) => String(s || '').replace(/^\s*([a-z])/, (_, c) => c.toUpperCase());
 let draft = { month: null, text: '' }; // what is typed, kept while the page redraws
 
@@ -235,7 +242,7 @@ export async function render(el, ctx) {
       h('p', { class: printNote ? 'notice' : 'meta', id: 'mr-print-note', 'data-test': 'mr-print-note', role: printNote ? 'alert' : null },
         printNote || (r.ready ? 'Opens your browser\'s print: choose a printer, or "Save as PDF". One A4 page.' : 'Print opens once the action sentence (part 5) is saved.')));
 
-    const period = r.partial ? `1 to ${dayWords(now, off)} ${r.label} (so far)` : r.label;
+    const period = periodWords(r, now, off);
     return h('article', { class: 'mr-sheet', 'data-test': 'month-report', 'data-print-alone': '', 'aria-labelledby': 'mr-title' },
       h('header', { class: 'mr-head' },
         h('h2', { id: 'mr-title' }, `${place}: ${r.label}`),

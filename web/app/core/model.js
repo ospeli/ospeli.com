@@ -65,6 +65,22 @@ export const ROLES = [
 
 export const roleById = (id) => ROLES.find((r) => r.id === id) || null;
 
+// The roles of a polyclinic (outpatients only): the jobs its pages are built for (the clinic queue,
+// bookings, feedback, stores, faults, walks, the monthly report). A clinic's own setup stores these
+// and nothing else (core/own-setup.js, ospeli/ospeli#405 item 4, #375). Example settings, not a
+// standard; job titles only, never a person. No ward, maternity or critical care roles.
+export const POLYCLINIC_ROLES = ['clinic-receptionist', 'booking-clerk', 'clinic-nurse', 'outpatient-manager', 'ops-manager',
+  'patient-liaison', 'storekeeper', 'estates-tech', 'cleaner'];
+// The roles a picker offers on this phone: the site's own role list (its stored role entities), in
+// the order of ROLES, plus the role chosen now so it is never lost. No role list stored (an older
+// phone): every role, as before. A stored role the app no longer knows is left out.
+export function siteRoles(roleEntities, current = null) {
+  const ids = new Set((roleEntities || []).filter((e) => e?.type === 'role').map((e) => e.roleId));
+  if (!ids.size) return ROLES;
+  if (current) ids.add(current);
+  return ROLES.filter((r) => ids.has(r.id));
+}
+
 // Words that changed in issue #82. Data made before the change is still on devices and in old
 // exports, with the old words inside stored names (an asset, a department, a fault). History is
 // never rewritten, so the old word is swapped for the current one at the moment it is read out.
