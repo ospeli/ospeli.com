@@ -46,7 +46,7 @@ import {
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
   WALKS_AIM, WALKS_AIM_UP_TO, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
   WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk,
-  visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS,
+  visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS, mapTitleOf,
 } from './walk.js';
 
 // CommandError and the schema pieces every command shares live in kit.js, so a module's own
@@ -1796,7 +1796,7 @@ COMMAND_LIST.push(
     summary: `Start a walk: follow one patient visit or one item from start to finish and time each step as it happens. The walk begins in "waiting". Where the first tap is an arrival moment (a list step with moment: true), the visit's clock starts at that tap and the time before it is in no figure; otherwise the clock starts now. In the emergency department the title "Arrival by ambulance" picks that example step list. One walk at a time on a device. ${WALK_PEOPLE_ONLY}`,
     kind: 'write', roles: ALL_ROLES, approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, properties: {
-      title: { ...STEP_TEXT, maxLength: 80, description: 'What is being followed, e.g. "Morning clinic visit". Never a person\'s name. Defaults to "Walk 1", "Walk 2"…' },
+      title: { ...STEP_TEXT, maxLength: 80, description: 'What is being followed, e.g. "Morning clinic visit". Never a person\'s name. Defaults to "Walk 1", "Walk 2"…; the map a walk with no title makes is named after what it follows ("Patient visit", "Prescription", "Sample", or "Visit").' },
       mapId: { ...MAP_ID, description: 'Walk a map\'s step list again (a repeat walk): the map must have been made from a walk on this device. Each step then takes its name and role from the list, and finishing adds the walk to that map as "walk 2", "walk 3"… instead of making a new map. Leave out for a first walk.' },
       guidanceSeen: { type: 'boolean', description: 'true when the person has confirmed the before-you-walk points that ospeli_walks_get lists (the patient, or on a walk that follows a prescription or a sample the team, was asked and can stop it; staff know; the stop rule). Only the time is kept. A map from a walk started without it says so.' },
       department: { type: 'string', enum: WALK_DEPARTMENTS, description: 'The department chosen on the device. It picks the step and role words offered during the walk and is shown on the map. Leave out for the general words.' },
@@ -2065,7 +2065,7 @@ COMMAND_LIST.push(
         const left = maps.maps.findIndex((x) => x.walk?.id === w.id);
         if (left >= 0) mapId = maps.maps[left].id;
         else { mapId = `map-${String(maps.nextId).padStart(3, '0')}`; maps.nextId += 1; }
-        const m = newMap({ id: mapId, from: 'blank', title: w.title, at: now, role: actor.role });
+        const m = newMap({ id: mapId, from: 'blank', title: mapTitleOf(w), at: now, role: actor.role });
         m.from = 'walk';
         m.today = mapStepsFromWalk(w, mapId); m.proposed = JSON.parse(JSON.stringify(m.today)); m.nextStep = m.today.length + 1;
         const tot = walkTotals({ ...w, finishedAt });

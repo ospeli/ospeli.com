@@ -23,6 +23,8 @@ async function marked(page) {
   await page.goto(`${env.appUrl}#/process/map-001`);
   await page.waitForSelector('[data-test="result-table"]');
   await page.click('[data-test="change-open"]');
+  // After walk 2 (the latest walk, 3, is offered first since ospeli/ospeli#376).
+  await page.selectOption('[data-test="change-after"]', '2');
   await page.click('[data-test="change-save"]');
   await page.waitForSelector('[data-test="change-caveat"]');
 }

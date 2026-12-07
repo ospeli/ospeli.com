@@ -980,6 +980,15 @@ export function walkVocab(department, key = null) {
   const v = WALK_VOCAB[department] || null;
   return v && key && v.lists?.[key] ? { ...v, steps: v.lists[key].steps, roles: v.lists[key].roles || v.roles, ...(v.lists[key].taps ? { taps: { ...v.taps, ...v.lists[key].taps } } : {}) } : v;
 }
+// The name of the map a first walk makes (ospeli/ospeli#376): the walk's own title, or, for a walk
+// nobody named ("Walk 23", a counter), what the walk followed, so a counter never reaches a map, a
+// report or a CSV as its name. The person can rename the map at any time.
+export const UNNAMED_WALK = /^Walk \d+$/;
+export function mapTitleOf(walk) {
+  if (!UNNAMED_WALK.test(walk.title || '')) return walk.title;
+  const thing = WALK_VOCAB[walk.department]?.thing || null;
+  return !thing ? 'Visit' : thing === 'patient' ? 'Patient visit' : `${thing.charAt(0).toUpperCase()}${thing.slice(1)}`;
+}
 // Which of the department's lists a first walk with this title follows: the list whose title it is, or null (the usual one).
 export const listKeyFor = (department, title) => Object.entries(WALK_VOCAB[department]?.lists || {}).find(([, l]) => l.title === title)?.[0] || null;
 const vocabOf = (walk) => walkVocab(walk.department, walk.listKey || null);

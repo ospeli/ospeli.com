@@ -356,10 +356,10 @@ export function changeBox({ count, afterWalk, set }) {
       h('p', { 'data-test': 'change-line' }, changeLine(afterWalk, count)),
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'change-remove', 'data-cmd': 'ospeli_maps_change_set', onclick: () => set(0) }, 'Remove the mark'));
   }
-  // A plain button beside the bars (#189 night 5 item 3). Its choice gives a table when one is
-  // possible: with 2 or more walks, after the walk before the newest; with one walk, the next walk
-  // will be the first "after" walk.
-  const def = count >= 2 ? count - 1 : 1;
+  // A plain button beside the bars (#189 night 5 item 3). The latest walk is offered first
+  // (ospeli/ospeli#376): a change is usually marked once it is made, so every walk so far is before
+  // it and the next walk will be the first "after" walk. An earlier walk is one choice away.
+  const def = Math.max(1, count);
   const pick = h('select', { id: 'change-after', 'data-test': 'change-after' },
     Array.from({ length: count }, (_, i) => h('option', { value: String(i + 1), ...(i + 1 === def ? { selected: true } : {}) }, `walk ${i + 1}`)));
   const body = h('div', { class: 'rc-body', id: 'change-body', hidden: true },

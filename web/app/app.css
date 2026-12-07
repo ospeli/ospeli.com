@@ -949,6 +949,10 @@ html[data-site="connect"] .layout { display: block; }
 .btn.walk-before-ok { width: 100%; min-height: 56px; font-size: 1.1rem; font-weight: 800; justify-content: center; border-radius: 14px; }
 .walk-before-foot { margin: 0; font-size: .9375rem; color: var(--ink); }
 .walk-before-foot a { display: inline-block; padding: 12px 6px; font-weight: 700; }
+/* The map walked last, offered first on a first walk from the bottom bar (ospeli/ospeli#376): the next visit goes onto it. */
+.walk-add-box { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.walk-add-box .meta { margin: 0; font-size: .9375rem; color: var(--ink); }
+.btn.walk-add { display: flex; width: 100%; min-height: 52px; font-size: 1.05rem; font-weight: 800; justify-content: center; text-align: center; white-space: normal; overflow-wrap: anywhere; border-radius: 14px; }
 .walk-top h1 { margin: 0; font-size: 1.25rem; }
 .walk-sub { margin: 0; font-size: 1rem; color: var(--ink-soft); overflow-wrap: anywhere; }
 .walk-now { display: grid; justify-items: center; gap: 0; text-align: center; padding: 4px 0; }
