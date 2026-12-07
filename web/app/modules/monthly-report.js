@@ -29,7 +29,7 @@ import { chartPoints, markAt } from './result-chart.js';
 import { runChart, runWords, median } from './result-run.js';
 import { walksLongest, walkItems, waitBeforeOf, compareModel, sideWords } from './result-data.js';
 import { stepIdOfSource } from '../core/walk-actions.js';
-import { clinicMeasures, measureWords } from '../core/clinic-measures.js';
+import { clinicMeasures, measureWords, changeMarks } from '../core/clinic-measures.js';
 import { slotCatalogue } from '../core/slots.js';
 import { MODULE_PACKS } from '../core/modules.js';
 import { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, MONTH_NAMES, monthBounds, defaultMonth, shiftMonth } from '../core/month-report-actions.js';
@@ -147,9 +147,9 @@ function beforeAfterOf(maps, hi, events) {
     const c = runChart(chartPoints(model), at);
     const side = (s) => { const xs = c.points.filter((p) => p.side === s).map((p) => p.sec); return { walks: xs.length, medianSec: xs.length ? Math.round(median(xs)) : null }; };
     // The mark keeps no date of its own (#410): the report says the first walk after it, never "changed on".
-    const firstAfter = records[model.afterWalk]?.startedAt ?? null;
-    const lastBefore = records[model.afterWalk - 1]?.startedAt ?? null;
-    out.push({ map: m.title, mapId: m.id, changeAt: at == null ? null : new Date(msOf(at)).toISOString(), afterWalk: model.afterWalk, firstAfter, lastBefore,
+    // Dated by the one shared function Clinic day's week view uses too (core/clinic-measures.js changeMarks, #422).
+    const { firstAfter, lastBefore, siteId } = changeMarks([m], { before: hi })[0] || {};
+    out.push({ map: m.title, mapId: m.id, siteId: siteId ?? null, firstAfter: firstAfter ?? null, lastBefore: lastBefore ?? null, changeAt: at == null ? null : new Date(msOf(at)).toISOString(), afterWalk: model.afterWalk,
       before: side('before'), after: side('after'), verdict: c.verdict, verdictWords: runWords(c), steps: actionSteps(m, records, model.afterWalk, stepIds) });
   }
   return out;
@@ -170,19 +170,53 @@ function actionSteps(m, records, afterWalk, stepIds) {
   }));
 }
 
-// (#411) The clinic's wait to be seen (P18, core/clinic-measures.js) before and after the change.
-// The mark keeps no date, so the change is somewhere between the last walk before it and the first
-// walk after it: the days in between are left out of both sides. With several marked maps, the
-// latest walk before any mark and the earliest walk after any mark. No mark: the whole month.
+// (#411, #422) The clinic's wait to be seen (P18, core/clinic-measures.js) before and after the change,
+// each site at its own change. The mark keeps no date, so a change is somewhere between the last walk
+// before it and the first walk after it: the days in between are left out of both sides.
+//  - A map that says its site (map.siteId) sets that site's split; a map that names no site counts for
+//    every site. A map whose first walk after the mark is before the month sets nothing this month (the
+//    month is all after it), nor does one with no walk after the mark yet.
+//  - Several changes for one row: before is up to the earliest change, after from the latest, so no
+//    day on either side mixes before and after. "Both sites" is split the same way across the sites'
+//    own dates, and only when every site is split; otherwise it is given for the whole month.
+// No change for a row: that row's whole month, with the reason (reason: none, no-walk-after, before-month).
 const dayStart = (t, offset) => { const l = t + offset * MIN; return l - (((l % DAY) + DAY) % DAY) - offset * MIN; };
 function clinicWaitOf(events, entities, offset, lo, hi, ba, month) {
-  const marked = ba.filter((c) => c.firstAfter && c.lastBefore);
-  if (!marked.length) return { split: false, month };
-  const fa = dayStart(Math.min(...marked.map((c) => msOf(c.firstAfter))), offset);
-  const lb = Math.min(fa, dayStart(Math.max(...marked.map((c) => msOf(c.lastBefore))), offset) + DAY);
+  const sites = entities.filter((e) => e.type === 'site');
+  // Each marked map's own window, from its first walk after the mark and its last walk before it.
+  const win = (c) => {
+    const fa = dayStart(msOf(c.firstAfter), offset);
+    return { map: c.map, siteId: c.siteId, beforeTo: Math.min(fa, dayStart(msOf(c.lastBefore), offset) + DAY), afterFrom: fa };
+  };
+  const marked = ba.filter((c) => c.lastBefore);
+  const inMonth = marked.filter((c) => c.firstAfter && msOf(c.firstAfter) >= lo).map(win);
+  const combine = (ws) => ({ split: true, beforeTo: Math.min(...ws.map((w) => w.beforeTo)), afterFrom: Math.max(...ws.map((w) => w.afterFrom)), maps: [...new Set(ws.flatMap((w) => w.maps || [w.map]))] });
+  const forSite = (id) => (c) => c.siteId === id || !c.siteId || !sites.some((s) => s.id === c.siteId);
+  const windows = {};
+  for (const s of sites) {
+    const mine = inMonth.filter(forSite(s.id));
+    if (mine.length) { windows[s.id] = combine(mine); continue; }
+    const any = marked.filter(forSite(s.id));
+    windows[s.id] = { split: false, reason: !any.length ? 'none' : any.some((c) => !c.firstAfter) ? 'no-walk-after' : 'before-month', maps: any.map((c) => c.map) };
+  }
+  const unsplit = sites.filter((s) => !windows[s.id].split);
+  windows.both = sites.length && !unsplit.length
+    ? { ...combine(sites.map((s) => windows[s.id])), dates: sites.map((s) => ({ siteId: s.id, afterFrom: windows[s.id].afterFrom })) }
+    : { split: false, reason: 'site-not-split', sites: unsplit.map((s) => s.id) };
+  if (!sites.some((s) => windows[s.id].split)) return { split: false, month, windows };
   const catalogue = slotCatalogue(MODULE_PACKS, null);
-  const of = (from, to) => { const x = clinicMeasures(events, { from: Math.max(lo, from), to: Math.min(hi, to), entities, offsetMinutes: offset, catalogue, lateStarts: false }); return { both: x.both, bySite: x.bySite }; };
-  return { split: true, beforeTo: new Date(lb).toISOString(), afterFrom: new Date(fa).toISOString(), before: of(lo, lb), after: of(fa, hi) };
+  const of = (from, to) => clinicMeasures(events, { from: Math.max(lo, from), to: Math.min(hi, to), entities, offsetMinutes: offset, catalogue, lateStarts: false });
+  const iso = (t) => new Date(t).toISOString();
+  const before = { bySite: {}, both: null }; const after = { bySite: {}, both: null };
+  for (const [id, w] of Object.entries(windows)) {
+    if (!w.split) continue;
+    w.beforeTo = iso(w.beforeTo); w.afterFrom = iso(w.afterFrom);
+    if (w.dates) w.dates = w.dates.map((d) => ({ ...d, afterFrom: iso(d.afterFrom) }));
+    const b = of(lo, msOf(w.beforeTo)); const a = of(msOf(w.afterFrom), hi);
+    if (id === 'both') { before.both = b.both; after.both = a.both; } else { before.bySite[id] = b.bySite[id]; after.bySite[id] = a.bySite[id]; }
+  }
+  // beforeTo, afterFrom: the "Both sites" window when it is split (as before #422).
+  return { split: true, month, windows, beforeTo: windows.both.split ? windows.both.beforeTo : null, afterFrom: windows.both.split ? windows.both.afterFrom : null, before, after };
 }
 
 // (5) The month's sentence: the newest action raised from this month's report that is not dropped.
@@ -202,7 +236,8 @@ function actionOf(events, month) {
 //   leftUnseen }], both: { seen, leftUnseen }, feedback: { sites: [...], all } (core/month-feedback.js),
 //   action, ready } (ready: the sentence is there, so it prints).
 // longestWait.before/.after: the two sides of a change mark (#410); beforeAfter[].steps: the steps
-// actions name, before and after; clinicWait: wait to be seen split at the change (#411).
+// actions name, before and after; clinicWait: wait to be seen split at the change (#411), each site at
+// its own map's change, windows: { [siteId], both } (#422).
 export function monthReportData(events, { month, entities = [], maps = [], now = null, offsetMinutes = null } = {}) {
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
   const b = monthBounds(month, offset);
@@ -239,6 +274,40 @@ export function periodWords(r, now, offset) {
 }
 // "Changed on" (#410): the mark keeps only the walk number, so the date said is the first walk after it, named so.
 export const changedOnWords = (c, offset) => `change marked after walk ${c.afterWalk}; ${c.firstAfter ? `first walk after the change: ${dayWords(c.firstAfter, offset)}` : 'no walk after the change yet'}`;
+// (#411, #422) The clinic wait line in words: each row (each site, then both) with its own dates.
+const CLINIC_WAIT_HEAD = 'Wait to be seen at the clinic';
+const WHY_NOT = { none: 'no change marked for this site', 'no-walk-after': 'no walk after the change yet', 'before-month': 'the change was before this month' };
+export function clinicWaitWords(r) {
+  const cw = r.clinicWait; const off = r.offsetMinutes;
+  const both = r.sites.length === 2 ? 'Both sites' : 'All sites';
+  const rows = [...r.sites.map((s) => [s.id, s.name]), ['both', both]];
+  const pick = (x, id) => (id === 'both' ? x?.both : x?.bySite?.[id]) || { waitToBeSeenMedianSec: null, seen: 0 };
+  const w = (m) => (m.waitToBeSeenMedianSec == null ? 'none called in' : measureWords(m).wait);
+  const win = (id) => cw.windows?.[id] || { split: false, reason: 'none' };
+  if (!cw.split) {
+    const reasons = r.sites.map((s) => win(s.id).reason);
+    const why = !r.beforeAfter.length ? 'No change marked, so' : reasons.length && reasons.every((x) => x === 'before-month') ? 'The change was before this month, so' : 'No walk after the change yet, so';
+    return `${CLINIC_WAIT_HEAD} (arriving to called in, median), this month: ${rows.map(([id, name]) => `${name} ${w(pick(cw.month, id))}`).join(' · ')}. ${why} not split.`;
+  }
+  const upTo = (x) => dayWords(new Date(msOf(x.beforeTo) - DAY).toISOString(), off);
+  const from = (x) => dayWords(x.afterFrom, off);
+  const nameOf = (id) => r.sites.find((s) => s.id === id)?.name || id;
+  const row = ([id, name]) => {
+    const x = win(id);
+    if (x.split) {
+      const differ = id === 'both' && new Set(r.sites.map((s) => win(s.id).afterFrom)).size > 1;
+      const [any, all] = r.sites.length === 2 ? ['either site\'s change', 'once both had changed'] : ['any site\'s change', 'once all had changed'];
+      return `${name} ${w(pick(cw.before, id))} → ${w(pick(cw.after, id))} (before: up to ${upTo(x)}${differ ? `, before ${any}` : ''}; after: from ${from(x)}${differ ? `, ${all}` : ''})`;
+    }
+    const why = id === 'both' ? `not split: ${x.sites.map(nameOf).join(' and ')} ${x.sites.length === 1 ? 'has' : 'have'} no change this month` : WHY_NOT[x.reason] || WHY_NOT.none;
+    return `${name} ${w(pick(cw.month, id))} this month (${why})`;
+  };
+  const bw = win('both');
+  const seen = bw.split ? ` Patients called in, ${both.toLowerCase()}: ${pick(cw.before, 'both').seen} before, ${pick(cw.after, 'both').seen} after.` : '';
+  const gap = Object.values(cw.windows).some((x) => x.split && msOf(x.afterFrom) > msOf(x.beforeTo))
+    ? ' The days between the last walk before a change and the first walk after it are left out.' : '';
+  return `${CLINIC_WAIT_HEAD} (arriving to called in, median), before → after the change: ${rows.map(row).join(' · ')}.${seen}${gap}`;
+}
 const sentence = (s) => String(s || '').replace(/^\s*([a-z])/, (_, c) => c.toUpperCase());
 // (#423, with #421) The pilot whose window the report sentence's dates keep inside. #421 decides a
 // pilot by its map: PILOT_DAYS from the map's first walk. The sentence has no map of its own, so of
@@ -324,24 +393,10 @@ export async function render(el, ctx) {
     setKids(root, head, nav, sheet(r, place, now, scope));
   }
 
-  // (#411) The clinic's wait to be seen (P18), before and after the change, per site and for both.
+  // (#411, #422) The clinic's wait to be seen (P18), before and after the change, per site and for both.
   function clinicWaitLine(r) {
-    const cw = r.clinicWait; const off = r.offsetMinutes;
-    const both = r.sites.length === 2 ? 'Both sites' : 'All sites';
-    const rows = [...r.sites.map((s) => [s.id, s.name]), ['both', both]];
-    const pick = (x, id) => (id === 'both' ? x.both : x.bySite[id]) || { waitToBeSeenMedianSec: null, seen: 0 };
-    const w = (m) => (m.waitToBeSeenMedianSec == null ? 'none called in' : measureWords(m).wait);
-    const head = h('b', {}, 'Wait to be seen at the clinic');
-    if (!cw.split) {
-      return h('p', { 'data-test': 'mr-clinic-wait' }, head, ' (arriving to called in, median), this month: ',
-        rows.map(([id, name]) => `${name} ${w(pick(cw.month, id))}`).join(' · '), `. ${r.beforeAfter.length ? 'No walk after the change yet, so' : 'No change marked, so'} not split.`);
-    }
-    const lastBefore = msOf(cw.beforeTo) - DAY; const fa = msOf(cw.afterFrom);
-    const gap = fa > msOf(cw.beforeTo) ? ` ${dayWords(cw.beforeTo, off)}${fa - DAY > msOf(cw.beforeTo) ? ` to ${dayWords(fa - DAY, off)}` : ''}, between the last walk before the change and the first after it, left out.` : '';
-    const b = pick(cw.before, 'both'); const a = pick(cw.after, 'both');
-    return h('p', { 'data-test': 'mr-clinic-wait' }, head, ' (arriving to called in, median), before → after the change: ',
-      rows.map(([id, name]) => `${name} ${w(pick(cw.before, id))} → ${w(pick(cw.after, id))}`).join(' · '),
-      `. Patients called in, ${both.toLowerCase()}: ${b.seen} before, ${a.seen} after. Before: up to ${dayWords(lastBefore, off)}; after: from ${dayWords(fa, off)}.${gap}`);
+    const text = clinicWaitWords(r);
+    return h('p', { 'data-test': 'mr-clinic-wait' }, h('b', {}, CLINIC_WAIT_HEAD), text.slice(CLINIC_WAIT_HEAD.length));
   }
 
   // How patients felt (#408): one plain line per site, counts only. Left out, and why, when nothing was recorded.
