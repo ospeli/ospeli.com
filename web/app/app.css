@@ -229,9 +229,10 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 /* On a phone it is one compact 44 px row, without the description line, so the role's first
    shortcut under "Your pages" stays on the first screen (issue #10). */
 @media (max-width: 640px) { .section.now-handover { margin: 12px 0; } .now-handover .meta { display: none; } }
-.ho-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ho-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .ho-list.card { padding: 12px 16px; }
-.ho-item { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+/* One flowing line per item (#380): what, where, id and flag wrap together, so a row is one or two lines. */
+.ho-item { display: block; padding: 4px 0; line-height: 1.35; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .ho-item:last-child { border-bottom: 0; }
 .ho-words { font-weight: 700; color: var(--navy); overflow-wrap: anywhere; }
 .ho-where, .ho-meta { font-size: .9375rem; color: var(--ink-soft); overflow-wrap: anywhere; }
@@ -241,12 +242,46 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .ho-open-page { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .ho-give .btn { width: 100%; max-width: 360px; }
 .card.ho-group .meta, .ho-give .meta { font-size: .9375rem; }
+/* #380: people and safety first, in one card; a list of more than 3 folds to its count and a link. */
+.ho-first { border-left: 6px solid var(--mango); }
+.section.ho-first, .section.ho-give { margin-top: 12px; }
+.ho-give p { margin: 0 0 8px; }
+.ho-none { margin: 0; }
+.ho-give-row { display: flex; align-items: center; gap: 12px; }
+.ho-give-row .btn { flex: 1 1 auto; }
+.ho-give-row .meta { flex: none; }
+.ho-first h2 { margin: 0 0 4px; }
+.ho-sub + .ho-sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
+.ho-sub h3, .ho-group h3 { margin: 4px 0; font-size: 1rem; }
+.ho-sub p { margin: 0 0 4px; }
+.ho-sub .meta, .ho-group .meta { font-size: .9375rem; }
+.ho-fold { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.ho-fold details, .ho-fold .ho-top { flex: 1 1 100%; }
+.ho-fold details:not([open]) { flex: 0 1 auto; }
+.ho-fold .ho-note { margin: 0; }
+.ho-fold summary { display: flex; align-items: center; min-height: 44px; min-width: 44px; cursor: pointer; font-weight: 700; color: var(--sea-ink, var(--navy)); }
+.ho-group { padding: 0; border-bottom: 1px solid var(--line); margin-bottom: 0; }
+.ho-group summary h3 { display: inline; margin: 0; }
+.ho-group > h3 { display: flex; align-items: center; min-height: 44px; margin: 0; }
+.ho-top + details > ul { margin-top: 8px; }
+.ho-group .ho-fold { flex-wrap: nowrap; justify-content: space-between; }
+.ho-group .ho-fold details[open] { flex: 1 1 auto; }
+.ho-group .ho-open-page { flex: none; min-width: 44px; justify-content: flex-end; }
+.section.ho-compact { margin-top: 8px; }
+.section.ho-compact h2 { font-size: 1.125rem; margin: 0 0 4px; }
+.ho-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ho-head .ho-open-page { flex: none; min-width: 44px; justify-content: flex-end; }
+.ho-group summary { min-height: 44px; }
+.ho-compact .card { padding-top: 8px; padding-bottom: 8px; }
+.ho-group:last-child { border-bottom: 0; }
 /* Last backup of this phone (#399): on the handover and on Now for the managers. Flagged in mango,
    a reminder and not an alarm (coral stays for what is wrong now). */
 .backup-age { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 1rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--seafoam); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .backup-age[data-flag="true"] { font-weight: 700; background: var(--mango-tint); border-left-color: var(--mango); }
 .backup-age .backup-go { min-height: 44px; font-weight: 700; }
 .section.ho-backup { margin-top: 0; }
+/* On the handover the backup line and its button share a row (#380: the handover in about two screens). */
+@media (min-width: 380px) { .ho-backup .backup-age { flex-wrap: nowrap; justify-content: space-between; } .ho-backup .backup-go { flex: none; } }
 /* Today: an agent's proposal waiting for this role (issue #52) */
 .decisions { border-left: 6px solid var(--mango); margin-bottom: 16px; }
 .decisions h2 { margin: 0 0 4px; }
