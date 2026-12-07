@@ -1445,6 +1445,13 @@ div.walk-rowbtn.is-own { cursor: default; }
 .own-list .own-chip[aria-pressed="true"]::before { content: "\2713  "; }
 .own-chip:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
 .own-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; }
+.own-when { margin: 2px 0 0; font-size: 1rem; color: var(--ink); overflow-wrap: anywhere; }
+.own-when-act { margin: 0; }
+.own-when-act .btn { min-height: 44px; }
+.own-panel { display: grid; gap: 6px; margin: 4px 0 0; padding: 12px; background: var(--surface); border: 1.5px solid var(--line-strong); border-left: 4px solid var(--sea); border-radius: 12px; min-width: 0; }
+.own-panel .own-chips, .own-panel .own-times { margin: 0 0 6px; }
+.own-panel > p { margin: 0; }
+.own-panel-q { font-weight: 800; }
 .own-h2 { margin: 18px 0 6px; font-size: 1.125rem; }
 .own-summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
 .own-summary dt { font-weight: 800; }

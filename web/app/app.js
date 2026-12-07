@@ -197,7 +197,7 @@ async function applyOwnSetup(ctx, answers) {
   await core.setMeta('role', role);
   await own.writeOwnSetup(core, a, { offsetMinutes, run: ctx.run });
   await core.setMeta('department', 'outpatients');
-  await core.record(role, 'setup.finished', null, { own: true, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, waitLimit: a.waitLimit, firstPage: 'clinics' });
+  await core.record(role, 'setup.finished', null, { own: true, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, ...(a.clinicTimes ? { clinicTimes: a.clinicTimes } : {}), waitLimit: a.waitLimit, firstPage: 'clinics' });
   history.replaceState(null, '', '#/clinics/queue');
   location.reload();
   return true;
