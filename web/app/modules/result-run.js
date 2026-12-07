@@ -9,11 +9,14 @@
 //     line neither breaks the run nor counts towards it);
 //   trend: 5 or more walks in a row after the mark all going up or all going down (a walk the
 //     same as the one before neither breaks nor counts);
+//   baseline: at least 6 walks before the mark, so the middle line is not one or two walks' times
+//     (ospeli/ospeli#367); with fewer, the rules are not read and the words say how many are needed;
 //   anything less: "Not a real change yet".
 import { minWords } from './result-words.js';
 
 export const SHIFT_RUN = 6;
 export const TREND_RUN = 5;
+export const BEFORE_MIN = 6;
 
 const msOf = (at) => (typeof at === 'number' ? at : Date.parse(at));
 
@@ -59,7 +62,7 @@ function longestTrend(points, idx) {
 // later is after it), or null when no change is marked.
 // Returns { points (date order, each with side), median, before, after, verdict, dir, run }:
 // verdict 'shift' | 'trend' | 'none' (6 or more after, no rule met) | 'not-yet' (too few after) |
-// 'no-mark' | 'no-before'; run: the positions of the walks that met the rule.
+// 'few-before' (fewer than BEFORE_MIN walks before the mark) | 'no-mark' | 'no-before'; run: the positions of the walks that met the rule.
 export function runChart(points, markerAt = null) {
   const mark = markerAt == null ? null : msOf(markerAt);
   const pts = points.map((p) => ({ ...p, ms: msOf(p.at) })).sort((a, b) => a.ms - b.ms)
@@ -69,6 +72,7 @@ export function runChart(points, markerAt = null) {
   const out = { points: pts, median: median((before.length ? before : pts).map((p) => p.sec)), before: before.length, after: idx.length, verdict: null, dir: null, run: [] };
   if (mark == null) return { ...out, verdict: 'no-mark' };
   if (!before.length) return { ...out, verdict: 'no-before' };
+  if (before.length < BEFORE_MIN) return { ...out, verdict: 'few-before' };
   const shift = longestShift(pts, idx, out.median);
   if (shift.size >= SHIFT_RUN) return { ...out, verdict: 'shift', dir: shift.dir, run: shift.run };
   const trend = longestTrend(pts, idx);
@@ -86,6 +90,7 @@ export const middleWords = (c) => `the middle line (${minWords(c.median)}, the m
 export function runWords(c) {
   if (c.verdict === 'no-mark') return `No change marked. Mark a change when you change the way this works; the walks after it are then read against ${middleWords(c)}.`;
   if (c.verdict === 'no-before') return 'There is no walk before the mark, so there is no middle line to read the later walks against.';
+  if (c.verdict === 'few-before') return `Not a real change yet: only ${walksN(c.before)} before the mark. The middle line needs at least ${walksN(BEFORE_MIN)} before the mark to be steady enough to read the later walks against.`;
   if (c.verdict === 'shift') return `A real change: the ${walksN(c.run.length)} after the mark all took ${c.dir === 'down' ? 'less' : 'more'} time than ${middleWords(c)}.`;
   if (c.verdict === 'trend') return `A real change: the ${walksN(c.run.length)} after the mark took ${c.dir === 'up' ? 'longer' : 'less time'} each time.`;
   if (c.verdict === 'none') return `Not a real change yet: the ${walksN(c.after)} after the mark are on both sides of ${middleWords(c)}. ${RULE_WORDS}`;
