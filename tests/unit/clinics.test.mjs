@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { loadSyntheticHospital, generateHospital } from '../../web/app/core/generator.js';
-import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
+import { runCommand, CommandError, commandByName, describeCommand } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 import { ROLES } from '../../web/app/core/model.js';
 import { deriveSlots } from '../../web/app/core/slots.js';
@@ -235,10 +235,15 @@ test('attack: typed or hostile text, unknown fields and made-up ids are refused 
   assert.equal(await core.eventCount(), n, 'nothing written');
   // No command of this module takes typed text at all: every string is a pick, an id, a date or digits.
   for (const c of pack.COMMANDS) for (const [k, s] of Object.entries(c.input.properties || {})) if (s.type === 'string') assert.ok(s.enum || s.pattern, `${c.name}.${k} is a pick or a pattern`);
-  // The module writes no booking, step, session or code command of its own. Its writes are the guide
-  // switch and, since #339, the long-wait check-in and the site's wait limit (people only).
-  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_clinics_queue', 'ospeli_clinics_day_summary', 'ospeli_clinics_guide_set', 'ospeli_clinics_check_in', 'ospeli_clinics_wait_limit_set']);
-  for (const c of pack.COMMANDS.filter((x) => x.kind === 'write')) assert.equal(c.agents, false, `${c.name} is for people only`);
+  // The module writes no booking, step, session or code event of its own. Its writes are the guide
+  // switch and, since #339, the long-wait check-in and the site's wait limit (people only), and since
+  // #419 "Add a patient here now", which runs the shared code and booking commands (a witness command,
+  // #227: people only, refused to every agent even on a dry run).
+  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_clinics_queue', 'ospeli_clinics_day_summary', 'ospeli_clinics_guide_set', 'ospeli_clinics_check_in', 'ospeli_clinics_add_here', 'ospeli_clinics_wait_limit_set']);
+  for (const c of pack.COMMANDS.filter((x) => x.kind === 'write')) {
+    assert.ok(c.agents === false || (c.name === 'ospeli_clinics_add_here' && c.witness === true), `${c.name} is for people only`);
+    assert.equal(describeCommand(c.name).agentsMayCall, false, `${c.name}: no agent may call it`);
+  }
 });
 
 test('roles: the desk and the nurse mark steps, the booking clerk books, the manager plans; others are refused', async () => {

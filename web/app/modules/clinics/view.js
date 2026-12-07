@@ -108,6 +108,13 @@ async function queuedByAppointment(ctx) {
   for (const c of await ctx.site.queued().catch(() => [])) if (QUEUED_WORDS[c.name] && c.input?.appointmentId) out.set(c.input.appointmentId, c);
   return out;
 }
+// The adds kept on this phone to send (#419): the new patient's number is given by the site when it
+// arrives, so a kept add is shown by its clinic, its booked time or walk-in, and its tap time.
+async function queuedAdds(ctx) {
+  if (!ctx.site?.queued) return [];
+  return (await ctx.site.queued().catch(() => [])).filter((c) => c.name === 'ospeli_clinics_add_here' && c.input?.sessionId);
+}
+const tapId = () => [...globalThis.crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const offlineNote = (text) => (offline() ? h('p', { class: 'card notice cl-offline', role: 'status', 'data-test': 'offline' }, text) : null);
 // Issue #194: a step proposal names the patient as the desk sees them (label, booked time, clinic),
 // looked up at display time from today's clinics; nothing new is stored. Unknown: the id, as before.
@@ -147,7 +154,7 @@ function proposals(ctx, screen) {
 // ---------------------------------------------------------------- Clinic queue (phone)
 function queueScreen(ctx) {
   const box = h('div', { class: 'cl-queue' });
-  const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set(), queued: new Map() }; // active: rows shown open during this visit stay in place
+  const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set(), queued: new Map(), adds: [] }; // active: rows shown open during this visit stay in place
   // A row a person acted on keeps its place and its height for this visit, so a second tap never lands
   // on another patient's button that slid up under the finger.
   const hold = (e, p) => { ui.stay.add(p.appointmentId); ui.keepHeight.set(p.appointmentId, Math.round(e.currentTarget.closest('li')?.getBoundingClientRect().height || 0)); };
@@ -158,6 +165,7 @@ function queueScreen(ctx) {
     try {
       data = await ctx.run('ospeli_clinics_queue', { ...(ui.sessionId ? { sessionId: ui.sessionId } : {}), ...(ui.find ? { find: ui.find } : {}), limit: 300 });
       ui.queued = await queuedByAppointment(ctx);
+      ui.adds = await queuedAdds(ctx);
     } catch (err) {
       // A clinic picked earlier that is no longer listed (another day, a reset): back to the one running now.
       if (ui.sessionId && err.code === 'not-found') { ui.sessionId = null; return load(); }
@@ -238,7 +246,8 @@ function queueScreen(ctx) {
   // #400, #402: the front desk puts a patient who is here now on today's queue, from this screen:
   // "Add a patient here now", the clinic, then Walk-in (no booked time is made up) or the time on the
   // site's own list for the day. Ospeli gives a new code and marks Arrived at the tap; no name is kept.
-  const mayAdd = desk && can(ctx.role, 'ospeli_codes_open') && can(ctx.role, 'ospeli_slots_book');
+  // #419: one change (ospeli_clinics_add_here), so a linked phone with no signal keeps it to send.
+  const mayAdd = desk && can(ctx.role, 'ospeli_clinics_add_here');
   const add = { open: false, sessionId: null, slots: null, busy: false };
   const addable = () => data.clinics.filter((x) => x.date === data.date && (x.state === 'planned' || x.state === 'reduced'));
   const clinicWords = (x) => `${x.serviceWord.replace(/ clinic$/, '')}${x.siteName ? `, ${x.siteName.replace(/ site$/, '')}` : ''}`;
@@ -258,22 +267,34 @@ function queueScreen(ctx) {
     if (add.busy) return;
     add.busy = true;
     e.currentTarget.disabled = true;
-    let label = null;
     try {
-      // Each tap here is a new patient at the desk (the button is held while it runs): hereNow, so the
-      // waiting list's "opened a moment ago" question is not asked.
-      const open = await ctx.run('ospeli_codes_open', { kind: CODE_KIND, service: x.service, source: slotTime ? 'referral' : 'walk-in', hereNow: true });
-      label = open.label;
-      await ctx.run('ospeli_slots_book', { sessionId: x.sessionId, code: open.code, slotType: 'new', bookedFrom: slotTime ? 'referral' : 'walk-in', ...(slotTime ? { slotTime } : {}), arrivedNow: true });
-      ctx.toast(`${label} is here${slotTime ? ` (booked ${slotTime})` : ''}: arrived now. Write ${label} on your own list.`);
+      // One change (#419): the new code and the booking with Arrived at the tap. Each tap here is a new
+      // patient at the desk (the button is held while it runs). With no signal on a linked phone it is
+      // kept with its tap time and sent later; the site gives the number when it arrives.
+      const out = await ctx.run('ospeli_clinics_add_here', { sessionId: x.sessionId, ...(slotTime ? { slotTime } : {}), hereNow: true, tapId: tapId() });
+      ctx.toast(`${out.label} is here${slotTime ? ` (booked ${slotTime})` : ''}: arrived now. Write ${out.label} on your own list.`);
       Object.assign(add, { open: false, sessionId: null, slots: null });
       ui.sessionId = x.sessionId; ui.find = ''; if (findInput) findInput.value = '';
     } catch (err) {
-      ctx.toast(label ? `Not added to the queue: ${err.message} ${label} was made and is on the waiting list.` : `Not added. ${err.message}`);
+      if (isQueued(err)) {
+        ctx.toast(`${slotTime ? `Booked ${slotTime}` : 'Walk-in'}: arrived ${tapClock(new Date().toISOString())}. Kept on this phone, waiting to send. The patient number comes when the signal is back.`);
+        Object.assign(add, { open: false, sessionId: null, slots: null });
+        ui.sessionId = x.sessionId;
+      } else ctx.toast(`Not added. ${err.message}`);
     } finally {
       add.busy = false;
       await load();
     }
+  }
+  // The adds waiting to send, under the add button: in words, never a number made up on the phone.
+  function keptAdds() {
+    if (!ui.adds.length) return null;
+    const byId = new Map(data.clinics.map((y) => [y.sessionId, y]));
+    return h('ul', { class: 'cl-kept', 'data-test': 'add-kept' }, ui.adds.map((c) => {
+      const y = byId.get(c.input.sessionId);
+      return h('li', { class: 'cl-queued', 'data-test': 'add-queued' },
+        `New patient, ${c.input.slotTime ? `booked ${c.input.slotTime}` : 'walk-in'}${y ? `, ${clinicWords(y)}` : ''}: arrived ${tapClock(c.at)}, waiting to send. The number comes when it is sent.`);
+    }));
   }
   function addBox() {
     if (!mayAdd) return null;
@@ -281,14 +302,17 @@ function queueScreen(ctx) {
     if (!list.length) return null;
     if (add.open && !add.sessionId && list.length === 1) { add.sessionId = list[0].sessionId; loadSlots(list[0]); }
     const x = list.find((y) => y.sessionId === add.sessionId) || null;
-    const off = offline();
-    const slotBtn = (t) => h('button', { class: 'btn btn-ghost btn-small cl-slot', type: 'button', 'data-test': 'add-booked', 'data-slot': t.time, 'data-cmd': 'ospeli_slots_book', disabled: off,
+    const slotBtn = (t) => h('button', { class: 'btn btn-ghost btn-small cl-slot', type: 'button', 'data-test': 'add-booked', 'data-slot': t.time, 'data-cmd': 'ospeli_clinics_add_here',
       onclick: (e) => addHere(x, t.time, e) }, t.time);
-    const near = (add.slots || []).filter((t) => t.near);
-    const other = (add.slots || []).filter((t) => !t.near);
+    // A time kept on this phone for a patient (#419) is not offered again.
+    const kept = new Set(ui.adds.filter((c) => c.input.sessionId === x?.sessionId && c.input.slotTime).map((c) => c.input.slotTime));
+    const free = (add.slots || []).filter((t) => !kept.has(t.time));
+    const near = free.filter((t) => t.near);
+    const other = free.filter((t) => !t.near);
     return h('div', { class: 'cl-add-here' },
       h('button', { class: `btn${add.open ? ' btn-ghost' : ''} cl-add-btn`, type: 'button', 'data-test': 'add-here', 'aria-expanded': String(add.open),
         onclick: () => { add.open = !add.open; if (!add.open) add.sessionId = null; draw(); } }, add.open ? 'Close' : 'Add a patient here now'),
+      keptAdds(),
       add.open ? h('section', { class: 'card cl-form', 'data-test': 'add-panel', 'aria-label': 'Add a patient here now' },
         h('p', { class: 'cl-hint' }, 'For a patient at the desk now. Ospeli gives a new patient number and marks Arrived at your tap. No name is kept: write the number on your own list.'),
         h('p', { class: 'cl-label' }, 'Which clinic?'),
@@ -296,10 +320,10 @@ function queueScreen(ctx) {
           class: 'chip-btn', type: 'button', 'data-test': 'add-clinic', 'data-session': y.sessionId, 'data-service': y.service, 'aria-pressed': String(y.sessionId === add.sessionId),
           onclick: () => pickClinic(y) }, clinicWords(y)))),
         x ? [
-          h('button', { class: 'btn cl-add', type: 'button', 'data-test': 'add-walk-in', 'data-cmd': 'ospeli_slots_book', disabled: off, onclick: (e) => addHere(x, null, e) }, 'Walk-in: arrived now'),
+          h('button', { class: 'btn cl-add', type: 'button', 'data-test': 'add-walk-in', 'data-cmd': 'ospeli_clinics_add_here', onclick: (e) => addHere(x, null, e) }, 'Walk-in: arrived now'),
           h('p', { class: 'cl-label' }, 'Booked for today? Tap the time on your list:'),
           add.slots == null ? h('p', { class: 'cl-hint' }, 'Looking up the free times…')
-            : !add.slots.length ? h('p', { class: 'cl-hint', 'data-test': 'add-no-slots' }, 'No free booked time left today in this clinic. Add the patient as a walk-in.')
+            : !free.length ? h('p', { class: 'cl-hint', 'data-test': 'add-no-slots' }, 'No free booked time left today in this clinic. Add the patient as a walk-in.')
               : [near.length ? h('div', { class: 'cl-reasons', 'data-test': 'add-near' }, near.map(slotBtn)) : null,
                 other.length ? detailsBox(near.length ? 'Other times today' : 'Times today', 'add-other', `add-other:${x.sessionId}`, h('div', { class: 'cl-reasons' }, other.map(slotBtn))) : null],
         ] : null,

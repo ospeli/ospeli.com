@@ -4,9 +4,9 @@
 //
 // Sessions, slots and appointments are the shared slot object's (core/slots.js, ospeli_slots_*);
 // patient codes are the shared patient code object's (core/codes.js, ospeli_codes_*). This module
-// writes no booking or code command of its own. Its clinics.* events are the guide switch, and the
+// writes no booking or code event of its own ("Add a patient here now", #419, runs the shared two). Its clinics.* events are the guide switch, and the
 // long-wait check-in (#339: a person's tap, its undo, and the site's wait limit). Its own commands
-// are two reads (the queue, the day summary), the guide switch, the check-in and the wait limit.
+// are two reads (the queue, the day summary), the guide switch, the check-in, the wait limit and the add here now.
 //
 // Operations only: no clinical record, no reason for the visit, no urgency or priority of a
 // referral, no advice on treatment. A clinic is a service at a place, never a person: no figure
@@ -21,10 +21,13 @@ import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { clinicMeasures, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
-  slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs,
+  slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs, isOpenAppointment,
 } from '../../core/slots.js';
 import { CODE_EVENT_TYPES, deriveCodes, appointmentsByCode, codeLabel } from '../../core/codes.js';
 import { changeAt as monthChangeAt, WEEK, MONTH_WEEKS } from '../../core/example-month.js';
+import { codeCommands } from '../../core/code-commands.js';
+import { slotCommands } from '../../core/slot-commands.js';
+import * as self from './commands.js';
 import {
   SESSION_TYPE, CODE_KIND, GUIDE_SUBJECT, ON_TIME_MINUTES, MIN_GROUP, GUIDE_RULES, guideOn, clinicView, missedRate, slotUtilisation, usedSlots, referralToFirst, clinicWait, clinicWaitPastBooked,
   startPunctuality, queueOf, dayOf, moveTargets, sessionsFromDerived, waitingReferrals, MOVE_NOTICE_HOURS, LATE_MINUTES, pastBookedMinutes, arrivedAfterBookedMinutes, ruleMissedHigh, ruleEmptySoon, ruleArrivalsBunched,
@@ -555,6 +558,39 @@ export const COMMANDS = [
     example: { input: { appointmentId: 'apt-00001' }, needs: 'A patient waiting in a clinic today (marked Arrived). apt-00001 is an example id: ospeli_clinics_queue lists the waiting patients with their appointment ids.' },
   },
   {
+    // #419 (with #400, #402, #362): "Add a patient here now" as one change, so a linked phone with no
+    // signal keeps it in its outbox as one tap and the site's server gives the new code when it
+    // arrives: two phones adding at the same time never get the same code. It runs the shared
+    // commands, ospeli_codes_open (hereNow) and then ospeli_slots_book (arrivedNow); no event of its own.
+    name: 'ospeli_clinics_add_here',
+    summary: 'Add a patient who is at the desk now to one of today\'s clinics, in one step: Ospeli opens a new patient code (ospeli_codes_open with hereNow) and books it with Arrived at this moment (ospeli_slots_book with arrivedNow). A walk-in (leave slotTime out) takes no booked time; a patient booked on the site\'s own list for today gives that time. On a phone linked to its site with no signal, the tap is kept with its time and sent later; the code is made when it reaches the site, so two phones never make the same one. If the booked time was taken meanwhile, the code is made and stays on the waiting list, and the answer says so. No name is kept. People only: a person at the desk records it.',
+    kind: 'write', roles: ['clinic-receptionist', 'outpatient-manager'], approval: true, witness: true, // #227: a person who was there records this (people only)
+    input: { type: 'object', additionalProperties: false, required: ['sessionId', 'hereNow'], properties: {
+      sessionId: { type: 'string', pattern: SESSION_ID_PATTERN, maxLength: 20, description: 'Today\'s clinic, from ospeli_clinics_queue.' },
+      slotTime: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', maxLength: 5, description: 'The time the patient was booked for, on the site\'s own list (HH:MM, a free slot). Leave out for a walk-in.' },
+      hereNow: { type: 'boolean', enum: [true], description: 'true: the patient is at the desk now.' },
+      tapId: { type: 'string', pattern: '^[0-9a-f]{8,32}$', maxLength: 32, description: 'Optional: a new random id for each tap, so two patients added a moment apart are two changes, never one sent twice. Not kept.' } } },
+    output: { type: 'object', required: ['status', 'code', 'label', 'appointmentId', 'sessionId'], properties: { status: WRITE_STATUS, code: { type: 'string' }, label: { type: 'string', description: 'What to call the patient, for example "Patient P12". Never a name.' },
+      appointmentId: { type: 'string' }, sessionId: { type: 'string' }, slotTime: { type: ['string', 'null'] }, events: EVENT_SEQS } },
+    wardOf: everyWard,
+    async precheck(core, input) { await addHereTarget(core, input); },
+    async run(core, input, { actor }) {
+      const s = await addHereTarget(core, input);
+      const commandByName = sharedCommand;
+      const walkIn = input.slotTime == null;
+      const open = await commandByName('ospeli_codes_open').run(core, { kind: CODE_KIND, service: s.service, source: walkIn ? 'walk-in' : 'referral', hereNow: true }, { actor });
+      let booked;
+      try {
+        booked = await commandByName('ospeli_slots_book').run(core, { sessionId: s.id, code: open.code, slotType: 'new', bookedFrom: walkIn ? 'walk-in' : 'referral', ...(walkIn ? {} : { slotTime: input.slotTime }), arrivedNow: true }, { actor });
+      } catch (err) {
+        if (!(err instanceof CommandError)) throw err;
+        throw new CommandError(err.code, `${codeLabel(open.code)} was made and is on the waiting list, but not added to the queue: ${err.message}`, { code: open.code, ...(err.detail && typeof err.detail === 'object' ? err.detail : {}) });
+      }
+      return { status: 'done', code: open.code, label: codeLabel(open.code), appointmentId: booked.appointmentId, sessionId: s.id, slotTime: walkIn ? null : input.slotTime, events: [...(open.events || []), ...(booked.events || [])] };
+    },
+    example: { input: { sessionId: 'ses-00001', hereNow: true }, needs: 'A clinic running today. ses-00001 is an example id: ospeli_clinics_queue lists today\'s clinics with their session ids.' },
+  },
+  {
     name: 'ospeli_clinics_wait_limit_set',
     summary: 'Set this site\'s long-wait limit: a patient waiting this many minutes since arriving, or since the last check-in, shows "Check in with them" on the clinic queue. Or switch the prompt Off for the site with { off: true } (#394): then no patient shows it at any wait. Give minutes or off, not both. The example sites start at 30 minutes, an example setting, not a standard; a site set up as its own starts Off. People only.',
     kind: 'write', roles: ['outpatient-manager'], approval: true, agents: false,
@@ -577,14 +613,39 @@ export const COMMANDS = [
   },
 ];
 
+// #419: the shared code and booking commands, as this module's own clinics and patient codes see them
+// (made from this pack, not through the command layer), for "Add a patient here now" to run in turn.
+let shared = null;
+function sharedCommand(name) {
+  shared ||= new Map([...codeCommands([self]), ...slotCommands([self])].map((c) => [c.name, c]));
+  return shared.get(name);
+}
+// #419: what "Add a patient here now" adds to, checked before any code is made, so the common refusals
+// (not today's clinic, not open, the booked time taken meanwhile) make no code. The shared commands it
+// runs check the rest.
+async function addHereTarget(core, input) {
+  const st = await state(core);
+  const s = st.d.sessions.get(input.sessionId);
+  if (!s || s.sessionType !== SESSION_TYPE) throw new CommandError('not-found', 'No clinic with that id. ospeli_clinics_queue lists today\'s clinics.');
+  if (s.date !== st.today) throw new CommandError('conflict', `This clinic is on ${s.date} and today is ${st.today}. A patient here now is added on the clinic's own day only.`, { date: s.date, today: st.today });
+  if (s.state !== 'planned' && s.state !== 'reduced') throw new CommandError('conflict', `This clinic is ${CLINIC_STATE_NAMES[s.state]?.toLowerCase() || s.state}: nobody can be added to it.`, { state: s.state });
+  if (input.slotTime != null) {
+    const taken = s.appointments.map((id_) => st.d.appointments.get(id_)).find((a) => a && a.slotTime === input.slotTime && isOpenAppointment(a));
+    if (taken) throw new CommandError('conflict', `The ${input.slotTime} time in this clinic was given to ${codeLabel(taken.code)} meanwhile. Add the patient as a walk-in, or at another free time.`, { slotTime: input.slotTime });
+  }
+  return s;
+}
+
 // Every example runs as written on a fresh example hospital, except the check-in, which needs a
-// patient waiting today: a person plans a clinic today, books a referral into it and marks Arrived.
+// patient waiting today (a person plans a clinic today, books a referral into it and marks Arrived),
+// and "Add a patient here now" (#419), which needs a clinic today.
 export async function prepareExample(core, command, { run }) {
-  if (command.name !== 'ospeli_clinics_check_in') return {};
+  if (command.name !== 'ospeli_clinics_check_in' && command.name !== 'ospeli_clinics_add_here') return {};
   const st = await state(core);
   const local = Date.parse(st.now) + st.offsetMinutes * MIN;
   const start = new Date(Math.max(Math.floor(local / DAY) * DAY, local - HOUR)).toISOString().slice(11, 16);
   const { sessionId } = await run('ospeli_slots_session_plan', { sessionType: SESSION_TYPE, service: 'general-medicine', placeId: PLACE, date: st.today, start, minutes: 120, slotMinutes: 20, runByRole: 'clinic-nurse' }, 'outpatient-manager');
+  if (command.name === 'ospeli_clinics_add_here') return { sessionId };
   const { code } = await run('ospeli_codes_open', { kind: CODE_KIND, service: 'general-medicine', source: 'referral', again: true }, 'booking-clerk');
   const { appointmentId } = await run('ospeli_slots_book', { sessionId, slotTime: start, code, slotType: 'new', bookedFrom: 'referral' }, 'booking-clerk');
   await run('ospeli_slots_step', { appointmentId, step: 'arrived' }, 'clinic-receptionist');
