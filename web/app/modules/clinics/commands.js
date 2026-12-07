@@ -18,6 +18,7 @@ import {
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
+import { clinicMeasures, LATE_START_MARGIN_MINUTES } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -112,7 +113,7 @@ async function state(core) {
   const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
-  return { events, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
+  return { events, ents, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
     waitLimit: waitLimitOf(events), checks: checksByAppointment(events) };
 }
 const placeName = (s, id_) => { const p = id_ ? s.places.get(id_) : null; return p ? currentWords(p.name) : null; };
@@ -329,12 +330,23 @@ async function daySummary(core, input) {
       longestReferralWaitDays: waiting.length ? waiting[0].waitingDays : null },
     kpis: kpisOut(st, { since, until: st.now }, short),
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions },
-    ...(short ? {} : { templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
+    ...(short ? {} : { siteMeasures: siteMeasuresOut(st, date), templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
       picks: { sessionChange: [...catalogue().reasons.sessionChange], cancelForSession: 'Session cancelled or reduced', bookedInError: 'Booked in error', openedInError: 'Opened in error',
         missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, moveNoticeHours: MOVE_NOTICE_HOURS, lateMinutes: LATE_MINUTES, onTimeMinutes: ON_TIME_MINUTES, minGroup: MIN_GROUP,
         waitLimitMinutes: st.waitLimit, waitLimitPicks: [...WAIT_LIMIT_PICKS], waitLimitNote: WAIT_LIMIT_NOTE, checkInWords: CHECK_IN_WORDS } }),
     note: NOT_FOR,
   };
+}
+
+// P18 (#355): the four clinic measures for one day, per site and for all sites together (core/clinic-measures.js,
+// the one calculation the monthly report and the export read too). Sites in the record's own order.
+function siteMeasuresOut(st, date) {
+  const m = clinicMeasures(st.events, { from: localInstant(date, '00:00', st.offsetMinutes), to: localInstant(addDays(date, 1), '00:00', st.offsetMinutes),
+    entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue() });
+  const sites = st.ents.filter((e) => e.type === 'site');
+  return { date, lateMarginMinutes: LATE_START_MARGIN_MINUTES,
+    sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name), lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES, ...(m.bySite[s.id] || clinicMeasures([], {}).both) })),
+    both: sites.length > 1 ? m.both : null };
 }
 
 const everyWard = everyWardOrOutside; // appointments are site-wide, as in the slot object
@@ -388,6 +400,7 @@ export const COMMANDS = [
     output: { type: 'object', required: ['asOf', 'synthetic', 'date', 'clinics', 'counts', 'kpis', 'guide', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, period: { type: 'object' }, clinics: { type: 'array', items: CLINIC_OUT }, counts: { type: 'object' },
       kpis: { type: 'array', items: KPI_OUT }, guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: SUGGESTION } } },
+      siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person).' },
       templates: { type: 'array' }, planned: { type: 'array' }, picks: { type: 'object' }, total: TOTAL, truncated: TRUNCATED, note: { type: 'string' } } },
     wardOf: everyWard,
     async run(core, input) { return daySummary(core, input); },

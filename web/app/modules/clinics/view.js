@@ -12,7 +12,8 @@ import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES } from './commands.js';
-import { visitWordsBlock } from '../../core/visit-words.js';
+import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
+import { measureWords } from '../../core/clinic-measures.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
@@ -691,6 +692,7 @@ function summaryScreen(ctx) {
         h('div', { class: 'stat', 'data-count': 'empty' }, h('span', {}, 'Empty slots'), h('b', {}, String(n.emptySlots)), h('span', {}, `${n.referralsWaiting} referrals waiting`))),
       h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Which day' }, days.map(([o, word]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(ui.offset === o), 'data-day': String(o),
         onclick: () => { ui.offset = o; load(); } }, word))),
+      siteMeasuresCard(data.siteMeasures),
       h('section', { class: 'section', 'aria-labelledby': 'cl-days-h' }, h('h2', { id: 'cl-days-h' }, `Clinics on ${shortDate(data.date)}`),
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       guideCard(ctx, data.guide, act),
@@ -701,6 +703,26 @@ function summaryScreen(ctx) {
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
   }
   return { el: box, load, draw };
+}
+
+// P18 (#355): the day's four clinic measures per site and for both sites (core/clinic-measures.js). For the
+// manager; counts clinics and visits, never a person.
+function siteMeasuresCard(m) {
+  if (!m?.sites?.length) return null;
+  const cols = [...m.sites, ...(m.both ? [{ id: 'both', name: m.sites.length === 2 ? 'Both sites' : 'All sites', ...m.both }] : [])];
+  const margins = [...new Set(m.sites.map((s) => s.lateMarginMinutes))];
+  return h('section', { class: 'card cl-sm', 'data-test': 'site-measures', 'aria-labelledby': 'cl-sm-h' },
+    h('h2', { id: 'cl-sm-h' }, `Clinic measures, ${shortDate(m.date)}`),
+    h('div', { class: 'cl-sm-grid' }, cols.map((c) => {
+      const w = measureWords(c);
+      return h('div', { class: 'cl-sm-col', 'data-site': c.id },
+        h('h3', {}, c.name),
+        h('dl', {},
+          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ['Late clinic starts', w.lateStarts, 'late']]
+            .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k), h('dd', {}, v), sub ? h('p', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null))),
+        c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);
+    })),
+    h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time. Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own). Counts clinics, never a person.`));
 }
 
 function guideCard(ctx, g, act) {

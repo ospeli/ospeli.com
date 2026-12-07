@@ -35581,6 +35581,10 @@
               }
             }
           },
+          "siteMeasures": {
+            "type": "object",
+            "description": "Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site's margin after the planned start; never a person)."
+          },
           "templates": {
             "type": "array"
           },
