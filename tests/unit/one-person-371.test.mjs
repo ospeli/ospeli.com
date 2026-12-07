@@ -178,7 +178,9 @@ test('done_when (2) #371: the owner CSV and the monthly report say nothing about
   const read = async () => { const [events, entities, maps] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps', null)]); return { events, entities, maps: maps?.maps || [] }; };
   let x = await read();
   const off = ownerExport({ ...x, now: core.now(), lateStarts: lateStartsOf(x.events, false) });
-  assert.doesNotMatch(off.text.replace('Late starts: off at this site', ''), /late/i, 'the CSV says nothing else about late starts');
+  // "later" in the walk chart's verdict words (#367: "...to read the later walks against"), which the CSV
+  // carries since #403, is not about late starts; every other "late" still fails.
+  assert.doesNotMatch(off.text.replace('Late starts: off at this site', '').replace(/\blater\b/gi, ''), /late/i, 'the CSV says nothing else about late starts');
   assert.match(off.text, /Late starts: off at this site/);
   const report = monthReportData(x.events, { month: '2026-11', entities: x.entities, maps: x.maps, now: core.now() });
   assert.doesNotMatch(JSON.stringify(report), /late ?start/i, 'the monthly report has no late-start figure');
