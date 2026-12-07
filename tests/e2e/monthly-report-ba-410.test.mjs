@@ -58,8 +58,11 @@ test('done_when (#410, #411 report bullet): before and after, never mixed; first
   const cw = await page.innerText('[data-test="mr-clinic-wait"]');
   const w = (m) => `${Math.round(m.waitToBeSeenMedianSec / 60)} min`;
   assert.match(cw, new RegExp(`Both sites ${w(want.clinicWait.before.both)} → ${w(want.clinicWait.after.both)}`));
-  assert.match(cw, /Central site \d+ min → \d+ min · Riverside site \d+ min → \d+ min/);
-  assert.match(cw, /Before: up to 13 Jan; after: from 16 Jan\. 14 Jan to 15 Jan, between the last walk before the change and the first after it, left out\./);
+  // Changed by #422: each row now says its own dates (each site splits at its own map's change), so the
+  // one shared "Before: up to 13 Jan; after: from 16 Jan" sentence became one per row; each date is
+  // still checked exactly (Central's last walk before the mark 13 Jan, Riverside's 12 Jan, both first after 16 Jan).
+  assert.match(cw, /Central site \d+ min → \d+ min \(before: up to 13 Jan; after: from 16 Jan\) · Riverside site \d+ min → \d+ min \(before: up to 12 Jan; after: from 16 Jan\) · Both sites \d+ min → \d+ min \(before: up to 12 Jan; after: from 16 Jan\)\./);
+  assert.match(cw, /The days between the last walk before a change and the first walk after it are left out\./);
 
   // AI helpers off (the default); the report needs none of them.
   const dial = await page.evaluate(async () => {

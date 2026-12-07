@@ -165,16 +165,25 @@ export function clinicWeeks(events, { end, weeks = 4, maps = null, ...opts } = {
 
 // The change a person marked on each walk map (ospeli_maps_change_set: walks 1 to N before it), dated
 // as the dated walk chart marks it (modules/result-chart.js markAt): the start of the first walk after
-// the mark, or just after the last walk when none is after it yet. [{ mapId, title, at (ms) }].
-export function changeMarks(maps) {
+// the mark, or just after the last walk when none is after it yet.
+// [{ mapId, title, siteId, afterWalk, at (ms), firstAfter, lastBefore }]: firstAfter and lastBefore are
+// the walks' own start times (null when there is none). One function for Clinic day's week view and
+// the monthly report (modules/monthly-report.js, #422), so the two always name the same date for a map.
+// before (ms, optional): only the walks that started before it (a report month's end).
+// siteId: the site a map was walked at, when the map says so; null means it counts for every site.
+export function changeMarks(maps, { before = Infinity } = {}) {
   const out = [];
   for (const m of Array.isArray(maps) ? maps : []) {
     if (!(Number.isInteger(m?.changeAfterWalk) && m.changeAfterWalk > 0)) continue;
-    const recs = (Array.isArray(m.walks) ? m.walks : []).filter((r) => r?.startedAt);
+    const recs = (Array.isArray(m.walks) ? m.walks : []).filter((r) => r?.startedAt && Date.parse(r.startedAt) < before);
     if (!recs.length) continue;
-    const next = recs[Math.min(m.changeAfterWalk, recs.length)];
+    const afterWalk = Math.min(m.changeAfterWalk, recs.length);
+    const next = recs[afterWalk];
     const at = next ? Date.parse(next.startedAt) : Date.parse(recs[recs.length - 1].startedAt) + 1;
-    if (Number.isFinite(at)) out.push({ mapId: m.id, title: m.title || '', at });
+    if (Number.isFinite(at)) {
+      out.push({ mapId: m.id, title: m.title || '', siteId: typeof m.siteId === 'string' && m.siteId ? m.siteId : null, afterWalk, at,
+        firstAfter: next?.startedAt ?? null, lastBefore: recs[afterWalk - 1]?.startedAt ?? null });
+    }
   }
   return out;
 }
