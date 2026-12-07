@@ -10,12 +10,12 @@ import { h, setKids, fmtTime, moduleStyle } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { roleLabel } from './logic.js';
+import { roleLabel, FOLLOW_UP_HOW } from './logic.js';
 
 const C = {
   log: 'ospeli_experience_complaint_log', queue: 'ospeli_experience_queue_list', get: 'ospeli_experience_record_get',
   update: 'ospeli_experience_record_update', action: 'ospeli_experience_action_set', themes: 'ospeli_experience_themes_get', guide: 'ospeli_experience_guide_set',
-  date: 'ospeli_experience_reply_date_set', told: 'ospeli_experience_update_given',
+  date: 'ospeli_experience_reply_date_set', told: 'ospeli_experience_update_given', followed: 'ospeli_experience_follow_up_done',
 };
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const whoCan = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
@@ -150,6 +150,9 @@ function kpiTile(k) {
       h('p', {}, k.definition), h('p', {}, h('b', {}, 'Leaves out: '), k.leavesOut), h('p', {}, h('b', {}, 'Source: '), k.source), h('p', {}, k.targetText)));
 }
 const kpiRow = (kpis, label) => h('div', { class: 'fb-kpis', 'data-test': 'kpis' }, kpis.map(kpiTile), label ? h('p', { class: 'meta fb-kpi-note' }, label) : null);
+// #350 item 3: follow-ups done by their date, as a count (a percentage only from 10).
+const followUpLine = (f) => (f ? h('div', { class: 'fb-follow-measure', 'data-test': 'follow-up-measure' }, h('p', {}, h('b', {}, f.text), f.overdue ? ` · ${f.overdue} overdue` : ''),
+  h('details', { class: 'fb-def', 'data-keep': 'def-follow-ups' }, h('summary', {}, 'How it is counted'), h('p', { class: 'meta' }, f.definition))) : null);
 
 // Radio buttons drawn as large pills: one tap each, and they work with a keyboard and a screen reader.
 function picks(name, items, { value, onpick, cls = '' } = {}) {
@@ -479,6 +482,8 @@ async function queueScreen(box, ctx, { opt }) {
   const list = h('div', { 'data-test': 'queue-list' });
   const guide = h('section', { class: 'card fb-guide', 'aria-labelledby': 'fb-guide-h', 'data-test': 'guide' });
   const kpis = h('section', { class: 'section', 'aria-labelledby': 'fb-kpi-h' });
+  // #350: follow-ups agreed at closing and not yet recorded. A plain list, shown with the guide off too.
+  const follow = h('section', { class: 'section', 'aria-labelledby': 'fb-fu-h', 'data-test': 'follow-ups' });
   let data = null;
   let asked = 0;
   let shown = '';
@@ -541,7 +546,15 @@ async function queueScreen(box, ctx, { opt }) {
             h('a', { href: `#/feedback/record/${s.recordId}` }, s.title), h('span', {}, ` ${s.line} Owner: ${s.ownerText}.`)))) : null,
           (() => { const u = t.guide.rules.find((x) => x.id === 'update-due'); return u ? h('p', { class: 'meta' }, `Rule: ${u.words} ${u.basis}`) : null; })(),
         ]);
-    setKids(kpis, h('h2', { id: 'fb-kpi-h' }, 'Response measures, last 30 days'), kpiRow(t.kpis, 'Calculated from the same event log. Tap "How it is counted" under a number. Nothing here is a score of a person.'));
+    setKids(kpis, h('h2', { id: 'fb-kpi-h' }, 'Response measures, last 30 days'), kpiRow(t.kpis, 'Calculated from the same event log. Tap "How it is counted" under a number. Nothing here is a score of a person.'), followUpLine(t.followUps));
+    const fu = q.followUpsDue || [];
+    const leadRole = role === 'patient-liaison' || role === 'quality-lead';
+    follow.hidden = !fu.length && !leadRole;
+    setKids(follow, h('h2', { id: 'fb-fu-h' }, 'Follow-ups due'),
+      fu.length ? h('ul', { class: 'fb-sugg', 'data-test': 'follow-ups-list' }, fu.map((f) => h('li', { class: `fb-sg${f.state === 'overdue' ? ' is-over' : ''}`, 'data-follow-up': f.recordId, 'data-state': f.state },
+        h('a', { href: `#/feedback/record/${f.recordId}` }, f.title), h('span', {}, ` ${f.serviceName ? `${f.serviceName} · ` : ''}Follows up: ${f.followUpName}.`))))
+        : h('p', { class: 'meta', 'data-test': 'follow-ups-none' }, 'No follow-up is waiting.'),
+      h('p', { class: 'meta' }, 'The date and role agreed when each complaint closed. Record it on the complaint once done.'));
   }
   const ownerFirst = role === 'ward-nurse' || role === 'ops-manager';
   // An owner role, and the patient relations lead who runs the queue, work the list: the list and its
@@ -549,7 +562,7 @@ async function queueScreen(box, ctx, { opt }) {
   const listFirst = ownerFirst || role === 'patient-liaison';
   const queue = h('section', { class: 'section', 'aria-labelledby': 'fb-q-h' }, h('h2', { id: 'fb-q-h' }, ownerFirst ? `Complaints owned by ${mineWho}` : 'Open complaints and concerns'), counts, chips, list);
   setKids(box, h('div', { class: 'fb-queue', 'data-role': role },
-    listFirst ? [queue, guide, kpis] : [kpis, guide, queue],
+    listFirst ? [queue, follow, guide, kpis] : [kpis, follow, guide, queue],
     h('p', { class: 'meta fb-notfor' }, 'Ospeli does not score or rank staff and does not judge clinical care. It holds no names or contact details and sends nothing.')));
   await load();
   return { refresh: load };
@@ -659,6 +672,20 @@ async function recordScreen(box, ctx, { opt, recordId }) {
         h('div', { class: 'fb-field' }, h('label', { for: 'fb-new-date' }, 'New reply date'), when), btn));
     }
     if (c.undoDate) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.date, 'data-test': 'undo-date', onclick: () => act(C.date, { recordId: r.id, undo: true }, 'new reply date taken back') }, 'Undo new reply date'));
+    // #350: the follow-up agreed at closing. A date and one pick; no words.
+    if (c.followUp) {
+      const how = choose('fb-followup-how', Object.entries(FOLLOW_UP_HOW).map(([id, name]) => ({ id, name })), 'Choose how it went');
+      const when = h('input', { id: 'fb-followup-on', type: 'date', max: today, value: today, 'data-test': 'fb-followup-on' });
+      const btn = h('button', { class: 'btn', type: 'button', 'data-cmd': C.followed, 'data-test': 'followed-up', disabled: true,
+        onclick: () => act(C.followed, { recordId: r.id, how: how.value, ...(when.value && when.value !== today ? { date: when.value } : {}) }, `${ref(r.id)} followed up`) }, 'Choose how it went');
+      const check = () => { btn.disabled = !how.value || !when.value; btn.textContent = !how.value ? 'Choose how it went' : !when.value ? 'Choose the day' : 'Record follow-up'; };
+      how.addEventListener('change', check);
+      for (const type of ['input', 'change']) when.addEventListener(type, check);
+      contact.push(h('div', { class: 'fb-step fb-followup' }, h('p', {}, h('b', {}, 'Followed up?'), ` Agreed for ${day(`${r.followUpDate}T12:00:00`)}, by ${r.followUpName}.`),
+        h('div', { class: 'fb-field' }, h('label', { for: 'fb-followup-how' }, 'How it went'), how),
+        h('div', { class: 'fb-field' }, h('label', { for: 'fb-followup-on' }, 'Day'), when), btn));
+    }
+    if (c.undoFollowUp) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.followed, 'data-test': 'undo-follow-up', onclick: () => act(C.followed, { recordId: r.id, undo: true }, 'follow-up taken back') }, 'Undo follow-up'));
     if (c.undoUpdate) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.told, 'data-test': 'undo-update', onclick: () => act(C.told, { recordId: r.id, undo: true }, 'update taken back') }, 'Undo update'));
 
     const due = d.due;
@@ -699,7 +726,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
           row('Received', fmtTime(r.receivedAt)), row('Outcome', r.outcome ? opt.outcomes.find((o) => o.id === r.outcome)?.name : null),
           // #340: a closed complaint's follow-up, and what was done on the spot; "Not recorded" on older records.
           r.kind === 'complaint' && r.stage === 'closed' && r.outcome !== 'withdrawn' ? h('div', { class: 'def-row', 'data-test': 'record-followup' }, h('dt', {}, 'Follow-up'),
-            h('dd', {}, r.followUpDate ? `${day(`${r.followUpDate}T12:00:00`)} · ${r.followUpName}` : 'Not recorded')) : null,
+            h('dd', {}, r.followUpDate ? `${day(`${r.followUpDate}T12:00:00`)} · ${r.followUpName}${FOLLOW_STATE[r.followUpState] ? ` · ${FOLLOW_STATE[r.followUpState](r)}` : ''}` : 'Not recorded')) : null,
           r.onTheSpot ? h('div', { class: 'def-row', 'data-test': 'record-done' }, h('dt', {}, 'What was done'), h('dd', {}, r.whatWasDone || 'Not recorded')) : null),
         r.note ? h('div', { class: 'fb-note' }, h('p', { class: 'meta' }, 'Note, as typed (checked for personal details before it was kept)'), h('p', { class: 'fb-typed', 'data-test': 'record-note' }, r.note)) : null),
       h('section', { class: 'card', 'aria-labelledby': 'fb-next-h', 'data-test': 'next' }, h('h3', { id: 'fb-next-h' }, 'Next step'),
@@ -729,6 +756,11 @@ async function recordScreen(box, ctx, { opt, recordId }) {
   await load();
   return { refresh: load };
 }
+const FOLLOW_STATE = {
+  overdue: () => 'not yet recorded, overdue', today: () => 'due today', 'coming-up': () => 'not yet due',
+  done: (r) => `followed up ${dayOf(r.followUpDoneOn)} (${FOLLOW_UP_HOW[r.followUpHow] || r.followUpHow})`,
+  'done-late': (r) => `followed up late, ${dayOf(r.followUpDoneOn)} (${FOLLOW_UP_HOW[r.followUpHow] || r.followUpHow})`,
+};
 const STEP_DONE = { acknowledge: 'acknowledged', reply: 'reply recorded', close: 'closed', 'set-owner': 'owner changed', 'clinical-review': 'marked as passed to clinical review (your site\'s own route)', 'clinical-return': 'back from clinical review', share: 'shared with the service' };
 
 // ---------------------------------------------------------------- themes board
@@ -772,7 +804,7 @@ async function themesScreen(box, ctx, { opt, base }) {
             h('td', { class: 'fb-n' }, r.cards ? `${r.cardsGood} of ${r.cards}` : '·'))))))) : null,
       h('p', { class: 'meta fb-method', 'data-test': 'method' }, t.method),
       h('section', { class: 'section', 'aria-labelledby': 'fb-tk-h' }, h('h2', { id: 'fb-tk-h' }, `Response measures, ${t.period.label.toLowerCase()}`),
-        kpiRow(t.kpis, 'Each number is recalculated from the event log. Due dates are example settings, set locally, not a standard.')),
+        kpiRow(t.kpis, 'Each number is recalculated from the event log. Due dates are example settings, set locally, not a standard.'), followUpLine(t.followUps)),
       h('p', { class: 'meta fb-notfor' }, `Themes describe services and processes, never a person. ${t.guide.leftOut}`)));
   }
   setKids(box, h('div', { class: 'fb-themes' },

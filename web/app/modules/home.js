@@ -318,10 +318,12 @@ export async function needsYou(run, dept) {
   };
   const uses = (page) => dept.stages.some((s) => s.pages.includes(page));
   const local = dept.place && dept.place !== '*';
-  const [wo, eq, board] = await Promise.all([
+  const [wo, eq, board, fb] = await Promise.all([
     uses('engineering') && local ? read('ospeli_workorders_list', { state: 'open', limit: 500 }) : null,
     uses('diagnostics') && local ? read('ospeli_diagnostics_equipment_list', { limit: 200 }) : null,
-    uses('transfers') && local ? read('ospeli_transfers_board', { limit: 500 }) : null]);
+    uses('transfers') && local ? read('ospeli_transfers_board', { limit: 500 }) : null,
+    // #350: complaint follow-ups due today or overdue, for the follow-up role and the leads (the read filters by role).
+    uses('feedback') ? read('ospeli_experience_queue_list', { format: 'short', limit: 1 }) : null]);
   if (wo) {
     asOf = wo.asOf || null;
     const mine = wo.workOrders.filter((w) => inPlace(dept.place, w.locationId));
@@ -336,6 +338,11 @@ export async function needsYou(run, dept) {
     asOf = board.asOf || null;
     const out = board.waiting.filter((j) => inPlace(dept.place, j.pickup?.id));
     if (out.length) { const late = out.filter((j) => j.late).length; add('transfers', `${out.length} waiting for a vehicle${late ? `, ${late} late` : ''}`); }
+  }
+  if (fb) {
+    asOf = fb.asOf || null;
+    const due = (fb.followUpsDue || []).filter((f) => f.state === 'overdue' || f.state === 'today');
+    if (due.length) { const late = due.filter((f) => f.state === 'overdue').length; add('feedback', `${due.length} complaint follow-${due.length === 1 ? 'up' : 'ups'} due${late ? `, ${late} overdue` : ''}`, '#/feedback/queue'); }
   }
   return [...items.values()].sort((a, b) => a.order - b.order || (a.stage ? a.stage.pages.indexOf(a.page) - a.stage.pages.indexOf(b.page) : 0));
 }
