@@ -12,7 +12,11 @@
 //   baseline: at least 6 walks before the mark, so the middle line is not one or two walks' times
 //     (ospeli/ospeli#367); with fewer, the rules are not read and the words say how many are needed;
 //   anything less: "Not a real change yet".
+// Time of day (ospeli/ospeli#390): each walk's time of day is core/walk.js timeOfDayAt (the walk
+// aim's rule). When no time of day is shared by the walks before the mark and the walks after it,
+// the words add that before and after were walked at different times of day; a mixed spread is not flagged.
 import { minWords } from './result-words.js';
+import { timeOfDayAt, timeOfDayPhrase, listWords, TIMES_OF_DAY } from '../core/walk.js';
 
 export const SHIFT_RUN = 6;
 export const TREND_RUN = 5;
@@ -65,11 +69,15 @@ function longestTrend(points, idx) {
 // 'few-before' (fewer than BEFORE_MIN walks before the mark) | 'no-mark' | 'no-before'; run: the positions of the walks that met the rule.
 export function runChart(points, markerAt = null) {
   const mark = markerAt == null ? null : msOf(markerAt);
-  const pts = points.map((p) => ({ ...p, ms: msOf(p.at) })).sort((a, b) => a.ms - b.ms)
+  const pts = points.map((p) => ({ ...p, ms: msOf(p.at), timeOfDay: timeOfDayAt(p.at) })).sort((a, b) => a.ms - b.ms)
     .map((p) => ({ ...p, side: mark == null || p.ms < mark ? 'before' : 'after' }));
   const before = pts.filter((p) => p.side === 'before');
   const idx = pts.map((p, i) => (p.side === 'after' ? i : -1)).filter((i) => i >= 0);
-  const out = { points: pts, median: median((before.length ? before : pts).map((p) => p.sec)), before: before.length, after: idx.length, verdict: null, dir: null, run: [] };
+  const times = (side) => TIMES_OF_DAY.filter((x) => pts.some((p) => p.side === side && p.timeOfDay === x));
+  const timesBefore = times('before'); const timesAfter = times('after');
+  const timesDiffer = mark != null && timesBefore.length > 0 && timesAfter.length > 0 && !timesBefore.some((x) => timesAfter.includes(x));
+  const out = { points: pts, median: median((before.length ? before : pts).map((p) => p.sec)), before: before.length, after: idx.length, verdict: null, dir: null, run: [],
+    timesBefore, timesAfter, timesDiffer };
   if (mark == null) return { ...out, verdict: 'no-mark' };
   if (!before.length) return { ...out, verdict: 'no-before' };
   if (before.length < BEFORE_MIN) return { ...out, verdict: 'few-before' };
@@ -86,8 +94,15 @@ export const RULE_WORDS = `A real change needs ${SHIFT_RUN} in a row on one side
 // The middle line, said once: "the middle line (31 min, the median of the 4 walks before the mark)".
 export const middleWords = (c) => `the middle line (${minWords(c.median)}, the median of the ${walksN(c.before)} ${c.verdict === 'no-mark' ? 'so far' : 'before the mark'})`;
 
+// The time-of-day line, or '' when before and after share a time of day (or one side has no walk).
+export const timeOfDayWords = (c) => (!c.timesDiffer ? '' : `Before and after were walked at different times of day: the walks before the mark ${listWords(c.timesBefore.map(timeOfDayPhrase))}, the walks after it ${listWords(c.timesAfter.map(timeOfDayPhrase))}. The difference may be the time of day.`);
+
 // The verdict in plain words. Ospeli says what the rule shows; a person decides what it means.
 export function runWords(c) {
+  const t = timeOfDayWords(c);
+  return t ? `${verdictWords(c)} ${t}` : verdictWords(c);
+}
+function verdictWords(c) {
   if (c.verdict === 'no-mark') return `No change marked. Mark a change when you change the way this works; the walks after it are then read against ${middleWords(c)}.`;
   if (c.verdict === 'no-before') return 'There is no walk before the mark, so there is no middle line to read the later walks against.';
   if (c.verdict === 'few-before') return `Not a real change yet: only ${walksN(c.before)} before the mark. The middle line needs at least ${walksN(BEFORE_MIN)} before the mark to be steady enough to read the later walks against.`;

@@ -88,10 +88,12 @@ for (const [width, height] of [[360, 800], [1280, 800]]) {
     assert.ok(chart.overBox <= 1, 'the chart fits its card');
     // The points in words, for a screen reader and on paper.
     assert.equal(chart.list.length, 12);
-    assert.equal(chart.list[0], 'Walk 1, 2 Nov: 30 min, before the change');
-    assert.equal(chart.list[5], 'Walk 6, 7 Nov: 32 min, before the change');
-    assert.equal(chart.list[6], 'Walk 7, 8 Nov: 22 min, after the change');
+    assert.equal(chart.list[0], 'Walk 1, 2 Nov, morning: 30 min, before the change');
+    assert.equal(chart.list[5], 'Walk 6, 7 Nov, midday: 32 min, before the change');
+    assert.equal(chart.list[6], 'Walk 7, 8 Nov, midday: 22 min, after the change');
     assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A real change: the 6 walks after the mark all took less time than the middle line \(31 min, the median of the 6 walks before the mark\)\./);
+    // Walks 1 to 6 and 7 to 12 share midday, so no time-of-day line (ospeli/ospeli#390).
+    assert.doesNotMatch(flat(await page.textContent('[data-test="run-verdict"]')), /different times of day/);
 
     // The mark moved to after walk 10: two walks after it are not enough.
     await page.tap('[data-test="change-remove"]');
