@@ -37,6 +37,39 @@ export const ownDefaults = () => ({ sites: ['Main site', 'Second site'], days: [
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const mins = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 const clean = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+// Each clinic's own days, times and sites (ospeli/ospeli#401), optional: `clinicTimes` maps a clinic's
+// name to { days, from, to, sites }, sites by their number in the list (0 is the first). A clinic with
+// no entry runs on the site's open days, in opening hours, at every site (the #360 default).
+const sameName = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+export function ownClinicTimes(d, name) {
+  const m = d?.clinicTimes && typeof d.clinicTimes === 'object' ? d.clinicTimes : {};
+  const k = Object.keys(m).find((x) => sameName(x, name));
+  return k == null || !m[k] ? null : m[k];
+}
+// A clinic's times as kept: null when they are the same as the opening hours at every site.
+function keptTimes(d, name) {
+  const t = ownClinicTimes(d, name);
+  if (!t) return null;
+  const days = OWN_DAYS.map(([k]) => k).filter((k) => Array.isArray(t.days) && t.days.includes(k));
+  const sites = d.sites.map((_, i) => i).filter((i) => Array.isArray(t.sites) && t.sites.includes(i));
+  const all = (xs, ys) => xs.length === ys.length && xs.every((x, i) => x === ys[i]);
+  if (all(days, OWN_DAYS.map(([k]) => k).filter((k) => d.days.includes(k))) && t.from === d.opens && t.to === d.closes && sites.length === d.sites.length) return null;
+  return { days, from: t.from, to: t.to, sites };
+}
+// What is wrong with one clinic's own times, in plain words; null when nothing is.
+function clinicTimesProblem(d, name) {
+  const t = ownClinicTimes(d, name);
+  if (!t) return null;
+  const c = clean(name);
+  if (!Array.isArray(t.days) || !t.days.length) return `${c}: choose at least one day.`;
+  if (t.days.some((x) => !d.days.includes(x))) return `${c}: choose days the site is open.`;
+  if (!HHMM.test(t.from || '') || !HHMM.test(t.to || '')) return `${c}: give the start and end times, for example 13:00 and 16:00.`;
+  if (mins(t.to) <= mins(t.from)) return `${c}: the end time must be after the start time.`;
+  if (mins(t.from) < mins(d.opens) || mins(t.to) > mins(d.closes)) return `${c}: keep it inside opening hours, ${d.opens} to ${d.closes}.`;
+  if (mins(t.to) - mins(t.from) < OWN_SLOT_MINUTES) return `${c}: run for at least ${OWN_SLOT_MINUTES} minutes (one booking).`;
+  if (!Array.isArray(t.sites) || !t.sites.some((i) => Number.isInteger(i) && i >= 0 && i < d.sites.length)) return `${c}: choose at least one site.`;
+  return null;
+}
 // What is wrong with the answers up to this step, in plain words; null when nothing is.
 export function ownProblem(d, upTo = 'limit') {
   const n = OWN_STEPS.indexOf(upTo);
@@ -57,14 +90,27 @@ export function ownProblem(d, upTo = 'limit') {
     if (d.clinics.some((x) => !clean(x))) return 'Give every clinic a name, or remove it.';
     if (d.clinics.length > OWN_MAX_CLINICS) return `At most ${OWN_MAX_CLINICS} clinics.`;
     if (new Set(d.clinics.map((x) => clean(x).toLowerCase())).size !== d.clinics.length) return 'Two clinics have the same name. Give each its own.';
+    for (const c of d.clinics) { const p = clinicTimesProblem(d, c); if (p) return p; }
   }
   if (n >= 3 && !(Number.isInteger(d.waitLimit) && d.waitLimit >= 5 && d.waitLimit <= 240)) return 'Choose when to check in with someone waiting.';
   return null;
 }
 // The answers as they are kept: names tidied, lists in order, nothing else.
+// A clinic's own days, times and sites are kept only where they differ from the opening hours.
 export function ownAnswers(d) {
-  return { sites: d.sites.map(clean), days: OWN_DAYS.map(([k]) => k).filter((k) => d.days.includes(k)), opens: d.opens, closes: d.closes,
+  const a = { sites: d.sites.map(clean), days: OWN_DAYS.map(([k]) => k).filter((k) => d.days.includes(k)), opens: d.opens, closes: d.closes,
     clinics: d.clinics.map(clean), waitLimit: d.waitLimit };
+  const times = a.clinics.map((c) => [c, keptTimes({ ...d, ...a }, c)]).filter(([, t]) => t);
+  if (times.length) a.clinicTimes = Object.fromEntries(times);
+  return a;
+}
+// When one clinic runs, in words: "Same as opening hours, at every site" or "Tue, 13:00 to 16:00, Second site".
+export function ownClinicWhen(d, name) {
+  const t = keptTimes({ ...d, sites: d.sites.map(clean) }, name);
+  if (!t) return 'Same as opening hours, at every site';
+  const days = OWN_DAYS.filter(([k]) => t.days.includes(k)).map(([, w]) => w).join(', ');
+  const sites = t.sites.length === d.sites.length ? 'every site' : t.sites.map((i) => clean(d.sites[i])).join(', ');
+  return `${days}, ${t.from} to ${t.to}, ${sites}`;
 }
 // Each clinic's id: an example clinic's own id when the name is the example's (so its figures sit
 // beside the example's), otherwise the site's own clinic 1, 2, ... in the order typed. Its name is
@@ -83,7 +129,7 @@ export function ownName(sites) {
 export const ownHoursWords = (d) => `${OWN_DAYS.filter(([k]) => d.days.includes(k)).map(([, w]) => w).join(', ')}, ${d.opens} to ${d.closes}`;
 
 // The places: each site with a front desk, a waiting area and consulting rooms that run the chosen
-// clinics (the same shape as the example polyclinic, so the clinic pages work as there).
+// clinics held there (the same shape as the example polyclinic, so the clinic pages work as there).
 export function ownEntities(d, { offsetMinutes = 0 } = {}) {
   const a = ownAnswers(d);
   const services = ownServices(a.clinics);
@@ -95,21 +141,26 @@ export function ownEntities(d, { offsetMinutes = 0 } = {}) {
   });
   a.sites.forEach((name, i) => {
     const k = `own-${i + 1}`;
+    const here = services.filter((c) => { const t = a.clinicTimes?.[c.name]; return !t || t.sites.includes(i); });
     out.push({ id: `bld-${k}`, type: 'building', name: `${name} building`, parentId: `site-${k}` });
     out.push({ id: `dept-${k}-front-desk`, type: 'department', name: `Front desk (${name})`, parentId: `bld-${k}`, kind: 'front-desk' });
     out.push({ id: `dept-${k}-waiting`, type: 'department', name: `Waiting area (${name})`, parentId: `bld-${k}`, kind: 'waiting-area' });
     out.push({ id: `dept-${k}-consulting`, type: 'department', name: `Consulting rooms (${name})`, parentId: `bld-${k}`, kind: 'consulting-rooms',
-      clinicServices: services.map((c) => c.id), serviceNames: Object.fromEntries(services.map((c) => [c.id, c.name])) });
+      clinicServices: here.map((c) => c.id), serviceNames: Object.fromEntries(here.map((c) => [c.id, c.name])) });
   });
   for (const r of ROLES) out.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
   return out;
 }
-// The weekly clinic pattern: each chosen clinic at each site on each open day, in opening hours.
+// The weekly clinic pattern: each chosen clinic at each site on each open day, in opening hours,
+// unless the clinic has its own days, times and sites (#401): then only there and then.
 export function ownTemplates(d) {
   const a = ownAnswers(d);
-  const minutes = mins(a.closes) - mins(a.opens);
-  return a.sites.flatMap((_, i) => ownServices(a.clinics).map((c) => c.id).flatMap((service) => a.days.map((weekday) => ({
-    placeId: `dept-own-${i + 1}-consulting`, service, weekday, start: a.opens, minutes, slotMinutes: OWN_SLOT_MINUTES }))));
+  return a.sites.flatMap((_, i) => ownServices(a.clinics).flatMap((c) => {
+    const t = a.clinicTimes?.[c.name];
+    if (t && !t.sites.includes(i)) return [];
+    const [days, start, end] = t ? [t.days, t.from, t.to] : [a.days, a.opens, a.closes];
+    return days.map((weekday) => ({ placeId: `dept-own-${i + 1}-consulting`, service: c.id, weekday, start, minutes: mins(end) - mins(start), slotMinutes: OWN_SLOT_MINUTES }));
+  }));
 }
 // The dates from today (the site's date) on which each template runs, for OWN_PLAN_DAYS days.
 export const ownToday = (nowIso, offsetMinutes) => localDate(nowIso, offsetMinutes);

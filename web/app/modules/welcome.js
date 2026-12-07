@@ -141,6 +141,7 @@ async function heldOnPhone(ctx) {
 // Next, Next, Finish. Each step is its own address, so the browser's Back goes back one step; the
 // answers are kept on this page while the app is open. Nothing is written until "Finish setup".
 let own = null;
+let ownOpen = new Set(); // the clinics whose "Change days and times" is open (lower-case names)
 const OWN_TITLE = {
   sites: 'What are your sites called?',
   hours: 'When are you open?',
@@ -178,6 +179,41 @@ async function renderOwn(box, ctx, stepId, page = box) {
     : h('a', { class: 'btn btn-ghost welcome-back', href: `#/welcome/own/${o.OWN_STEPS[n - 1]}`, 'data-test': 'own-back' }, 'Back');
   const toggle = (attrs, label, pressed, onTap) => h('button', { type: 'button', class: 'own-chip', 'aria-pressed': String(pressed), ...attrs,
     onclick: (e) => { onTap(); const now = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(now)); err.hidden = true; } }, label);
+  // A clinic's own days, times and sites (#401), kept by its name while the setup is open.
+  const key = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const times = () => (own.clinicTimes ||= {});
+  const timesOf = (name) => Object.entries(times()).find(([k]) => key(k) === key(name))?.[1] || null;
+  const startTimes = (name) => { if (!timesOf(name)) times()[key(name)] = { days: [...own.days], from: own.opens, to: own.closes, sites: own.sites.map((_, j) => j) }; };
+  const renameTimes = (was, now) => {
+    const t = timesOf(was);
+    if (!t || key(was) === key(now)) return;
+    for (const k of Object.keys(times())) if (key(k) === key(was)) delete times()[k];
+    times()[key(now)] = t;
+    if (ownOpen.delete(key(was))) ownOpen.add(key(now));
+  };
+  // A clinic taken off: its own times go with it.
+  const forget = (name) => { for (const k of Object.keys(times())) if (key(k) === key(name)) delete times()[k]; ownOpen.delete(key(name)); };
+  // A site removed: the clinics' site numbers after it move up by one.
+  const shiftSites = (gone) => { for (const t of Object.values(own.clinicTimes || {})) t.sites = t.sites.filter((j) => j !== gone).map((j) => (j > gone ? j - 1 : j)); };
+  const timesPanel = (i, when) => {
+    const name = own.clinics[i];
+    const t = timesOf(name);
+    const said = () => { when.textContent = o.ownClinicWhen(own, own.clinics[i]); err.hidden = true; };
+    const time = (id, label, k) => h('div', { class: 'own-time' }, h('label', { for: `${id}-${i}` }, label),
+      h('input', { id: `${id}-${i}`, type: 'time', value: t[k], 'data-test': id, oninput: (e) => { t[k] = e.currentTarget.value; said(); } }));
+    const shownDays = o.OWN_DAYS.filter(([k]) => own.days.includes(k) || t.days.includes(k));
+    return h('div', { class: 'own-panel', id: `own-clinic-panel-${i}`, role: 'group', 'aria-label': `Days and times for ${key(name) ? name.trim() : `clinic ${i + 1}`}`, 'data-test': 'own-clinic-panel' },
+      h('p', { class: 'own-panel-q' }, 'Which days?'),
+      h('div', { class: 'own-chips', role: 'group', 'aria-label': 'Days this clinic runs' }, shownDays.map(([k, w]) => toggle({ 'data-test': 'own-clinic-day', 'data-day': String(k) }, w, t.days.includes(k),
+        () => { t.days = t.days.includes(k) ? t.days.filter((x) => x !== k) : [...t.days, k].sort(); said(); }))),
+      h('div', { class: 'own-times' }, time('own-clinic-from', 'From', 'from'), time('own-clinic-to', 'To', 'to')),
+      own.sites.length > 1 ? [
+        h('p', { class: 'own-panel-q' }, 'Which sites?'),
+        h('div', { class: 'own-chips', role: 'group', 'aria-label': 'Sites this clinic runs at' }, own.sites.map((s, j) => toggle({ 'data-test': 'own-clinic-site', 'data-site': String(j) }, s.trim() || `Site ${j + 1}`, t.sites.includes(j),
+          () => { t.sites = t.sites.includes(j) ? t.sites.filter((x) => x !== j) : [...t.sites, j].sort((a, b) => a - b); said(); }))),
+      ] : null,
+      h('p', {}, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'own-clinic-times-reset', onclick: () => { forget(own.clinics[i]); redraw(); } }, 'Same as opening hours')));
+  };
   let body; let ask = null;
   if (step === 'sites') {
     body = [
@@ -188,7 +224,7 @@ async function renderOwn(box, ctx, stepId, page = box) {
           h('input', { id: `own-site-${i}`, type: 'text', value: name, maxlength: '60', autocomplete: 'off', 'data-test': 'own-site-name',
             oninput: (e) => { own.sites[i] = e.currentTarget.value; err.hidden = true; } }),
           own.sites.length > 1 ? h('button', { type: 'button', class: 'btn btn-ghost own-remove', 'data-test': 'own-site-remove', 'aria-label': `Remove site ${i + 1}`,
-            onclick: () => { own.sites.splice(i, 1); redraw(); } }, 'Remove') : null)))),
+            onclick: () => { own.sites.splice(i, 1); shiftSites(i); redraw(); } }, 'Remove') : null)))),
       own.sites.length < o.OWN_MAX_SITES ? h('p', {}, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'own-add-site',
         onclick: async () => { own.sites.push(''); await redraw(); page.querySelector(`#own-site-${own.sites.length - 1}`)?.focus(); } }, 'Add a site')) : null,
     ];
@@ -196,7 +232,7 @@ async function renderOwn(box, ctx, stepId, page = box) {
     const time = (id, label, key) => h('div', { class: 'own-time' }, h('label', { for: id }, label),
       h('input', { id, type: 'time', value: own[key], 'data-test': id, oninput: (e) => { own[key] = e.currentTarget.value; err.hidden = true; } }));
     body = [
-      h('p', {}, 'The same hours at every site. Each clinic runs in these hours.'),
+      h('p', {}, 'The same hours at every site. Each clinic runs in these hours, unless you give it its own on the next step.'),
       h('div', { class: 'own-chips', role: 'group', 'aria-label': 'Days open' }, o.OWN_DAYS.map(([k, w]) => toggle({ 'data-test': 'own-day', 'data-day': String(k) }, w, own.days.includes(k),
         () => { own.days = own.days.includes(k) ? own.days.filter((x) => x !== k) : [...own.days, k].sort(); }))),
       h('div', { class: 'own-times' }, time('own-opens', 'Opens', 'opens'), time('own-closes', 'Closes', 'closes')),
@@ -207,20 +243,32 @@ async function renderOwn(box, ctx, stepId, page = box) {
     // A quick pick is ticked while its name is in the list, typed or picked.
     const marks = () => { for (const c of page.querySelectorAll('[data-test="own-clinic"]')) c.setAttribute('aria-pressed', String(has(o.OWN_CLINICS.find((x) => x.id === c.dataset.clinic).name))); };
     body = [
-      h('p', {}, 'One line for each clinic, in the words people use. Every site runs these clinics, in opening hours.'),
-      h('div', { class: 'own-sites' }, own.clinics.map((name, i) => h('div', { class: 'own-site' },
-        h('label', { for: `own-clinic-${i}` }, `Clinic ${i + 1}`),
-        h('div', { class: 'own-site-row' },
-          h('input', { id: `own-clinic-${i}`, type: 'text', value: name, maxlength: '60', autocomplete: 'off', 'data-test': 'own-clinic-name',
-            oninput: (e) => { own.clinics[i] = e.currentTarget.value; err.hidden = true; marks(); } }),
-          h('button', { type: 'button', class: 'btn btn-ghost own-remove', 'data-test': 'own-clinic-remove', 'aria-label': `Remove clinic ${i + 1}`,
-            onclick: () => { own.clinics.splice(i, 1); redraw(); } }, 'Remove'))))),
+      h('p', {}, 'One line for each clinic, in the words people use. Every site runs these clinics in opening hours. If a clinic runs on fewer days, for fewer hours or at one site, change its days and times.'),
+      h('div', { class: 'own-sites' }, own.clinics.map((name, i) => {
+        const when = h('p', { class: 'own-when', 'data-test': 'own-clinic-when', id: `own-clinic-when-${i}` }, o.ownClinicWhen(own, name));
+        const opened = ownOpen.has(key(name));
+        return h('div', { class: 'own-site', 'data-test': 'own-clinic-row' },
+          h('label', { for: `own-clinic-${i}` }, `Clinic ${i + 1}`),
+          h('div', { class: 'own-site-row' },
+            h('input', { id: `own-clinic-${i}`, type: 'text', value: name, maxlength: '60', autocomplete: 'off', 'data-test': 'own-clinic-name',
+              oninput: (e) => { renameTimes(own.clinics[i], e.currentTarget.value); own.clinics[i] = e.currentTarget.value; err.hidden = true; marks(); } }),
+            h('button', { type: 'button', class: 'btn btn-ghost own-remove', 'data-test': 'own-clinic-remove', 'aria-label': `Remove clinic ${i + 1}`,
+              onclick: () => { forget(own.clinics[i]); own.clinics.splice(i, 1); redraw(); } }, 'Remove')),
+          when,
+          h('p', { class: 'own-when-act' }, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'own-clinic-times', 'aria-expanded': String(opened),
+            'aria-controls': `own-clinic-panel-${i}`, 'aria-describedby': `own-clinic-when-${i}`, onclick: () => {
+              const k = key(own.clinics[i]);
+              if (ownOpen.has(k)) ownOpen.delete(k); else { ownOpen.add(k); startTimes(own.clinics[i]); }
+              redraw();
+            } }, opened ? 'Done' : 'Change days and times')),
+          opened ? timesPanel(i, when) : null);
+      })),
       own.clinics.length < o.OWN_MAX_CLINICS ? h('p', {}, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'own-add-clinic',
         onclick: async () => { own.clinics.push(''); await redraw(); page.querySelector(`#own-clinic-${own.clinics.length - 1}`)?.focus(); } }, 'Add a clinic')) : null,
       h('p', { class: 'meta' }, 'Or tap a common one to add it or take it off:'),
       h('div', { class: 'own-list', role: 'group', 'aria-label': 'Common clinics' }, o.OWN_CLINICS.map((c) => h('button', { type: 'button', class: 'own-chip',
         'aria-pressed': String(has(c.name)), 'data-test': 'own-clinic', 'data-clinic': c.id, onclick: () => {
-          if (has(c.name)) own.clinics = own.clinics.filter((x) => x.trim().toLowerCase() !== c.name.toLowerCase());
+          if (has(c.name)) { forget(c.name); own.clinics = own.clinics.filter((x) => x.trim().toLowerCase() !== c.name.toLowerCase()); }
           else if (own.clinics.length < o.OWN_MAX_CLINICS) own.clinics = [...own.clinics.filter((x) => x.trim()), c.name];
           redraw();
         } }, c.name))),
@@ -231,7 +279,7 @@ async function renderOwn(box, ctx, stepId, page = box) {
     const summary = h('dl', { class: 'own-summary', 'data-test': 'own-summary' },
       h('dt', {}, 'Sites'), h('dd', {}, a.sites.join(', ')),
       h('dt', {}, 'Open'), h('dd', {}, o.ownHoursWords(a)),
-      h('dt', {}, 'Clinics'), h('dd', {}, a.clinics.join(', ')),
+      h('dt', {}, 'Clinics'), h('dd', {}, a.clinics.map((c) => (a.clinicTimes?.[c] ? `${c} (${o.ownClinicWhen(a, c)})` : c)).join(', ')),
       h('dt', {}, 'Check in after'), h('dd', { 'data-test': 'own-summary-limit' }, limitWords(a.waitLimit)));
     const held = await heldOnPhone(ctx);
     ask = held ? h('div', { class: 'welcome-note welcome-warn', role: 'alert', 'data-test': 'own-confirm', hidden: true },
