@@ -245,6 +245,9 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 /* #380: people and safety first, in one card; a list of more than 3 folds to its count and a link. */
 .ho-first { border-left: 6px solid var(--mango); }
 .ho-first h2 { margin: 0 0 4px; }
+/* #368: risk lines, one short line each; the whole line is in its title. */
+.ho-risks { border-bottom: 1px solid var(--line); padding-bottom: 2px; margin-bottom: 2px; }
+.ho-risk { margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ho-sub + .ho-sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
 .ho-sub h3, .ho-group h3 { margin: 4px 0; font-size: 1rem; }
 .ho-sub p { margin: 0 0 4px; }

@@ -11,6 +11,8 @@ import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
 import { flowCounts, fmtWait, plural, backupLine } from './home.js';
 import { LONG_WAIT_MINUTES, kindByName, groupWaits } from '../core/handover.js';
 import { siteShape } from '../core/example-site.js';
+import { SITE_DEVICES } from '../core/site.js';
+import { quietDevices, QUIET_MINUTES } from './sites-now.js';
 
 const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -61,8 +63,11 @@ export async function renderHandover(el, ctx) {
 
   const draw = async () => {
     const input = dept ? { department: dept.id } : {};
-    const [r, flow, backup] = await Promise.all([ctx.run('ospeli_handover_now', input), dept ? flowCounts(ctx.run, dept).catch(() => null) : null,
-      backupLine(ctx).catch(() => null)]); // #399: when this phone was last backed up
+    const [r, flow, backup, waitingSend, devices] = await Promise.all([ctx.run('ospeli_handover_now', input), dept ? flowCounts(ctx.run, dept).catch(() => null) : null,
+      backupLine(ctx).catch(() => null), // #399: when this phone was last backed up
+      // #368: on a phone linked to its site, the changes kept here to send and the site's list of devices.
+      ctx.site ? ctx.site.countWaiting().catch(() => ctx.site.waiting || 0) : 0,
+      ctx.site ? ctx.core.getMeta(SITE_DEVICES, null).catch(() => null) : null]);
     const all = r.groups.flatMap((g) => g.items);
     const byKey = new Map(all.map((i) => [i.key, i]));
     const total = r.groups.reduce((n, g) => n + g.items.length, 0);
@@ -74,6 +79,20 @@ export async function renderHandover(el, ctx) {
       return page?.load && !notHere[pageId] ? h('a', { class: 'ho-open-page', href: `#/${pageId}`, 'aria-label': `Open ${page.name}` }, short ? 'Open' : `Open ${page.name}`) : null;
     };
     const sub = (test, title, link, ...kids) => h('div', { class: 'ho-sub', 'data-test': test }, h('div', { class: 'ho-head' }, h('h3', {}, title), link), ...kids);
+
+    // 0. Risk lines (#368), one short line each, only where they apply: changes this phone still has to
+    // send, the devices the site server has not heard from for QUIET_MINUTES (the same list as Now's
+    // "Phones gone quiet"), and supplies issued but not received after the set time.
+    const arrivals = group('stock-arrival');
+    const notReceived = arrivals && !arrivals.hidden ? arrivals.items.filter((i) => /^Not received after /.test(i.flag || '')) : [];
+    const quiet = ctx.site ? quietDevices(devices?.list, typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString()) : [];
+    const risk = (test, lead, n, rest = '') => h('p', { class: 'ho-risk', 'data-test': test, title: `${lead}: ${n}${rest}` }, h('b', {}, `${lead}: `), h('b', { class: n ? 'ho-flag' : '' }, String(n || 'none')), rest);
+    const risks = [
+      waitingSend ? risk('handover-waiting-send', 'Waiting to send', waitingSend, ' · kept on this phone') : null,
+      ctx.site ? risk('handover-quiet', `Phones quiet ${QUIET_MINUTES} min`, quiet.length, quiet.length ? ` · ${quiet.map((d) => d.label).join(', ')}` : '') : null,
+      notReceived.length ? risk('handover-not-received', notReceived[0].flag, notReceived.length) : null,
+    ].filter(Boolean);
+    const riskBox = risks.length ? h('div', { class: 'ho-risks', 'data-test': 'handover-risks' }, risks) : null;
 
     // 1. First, people and safety (#380): who is waiting, what is unsafe, who is unhappy.
     const waits = groupWaits(longWaits(flow));
@@ -104,7 +123,7 @@ export async function renderHandover(el, ctx) {
         : sp.items.length ? foldList(sp.items.map(shortRow), { page: 'feedback' })
           : null) : null;
     const first = h('section', { class: 'section card ho-first', 'aria-labelledby': 'ho-first-h', 'data-test': 'handover-first' },
-      h('h2', { id: 'ho-first-h' }, 'First: people and safety'), waitBox, safetyBox, complaintsBox, spotBox);
+      h('h2', { id: 'ho-first-h' }, 'First: people and safety'), riskBox, waitBox, safetyBox, complaintsBox, spotBox);
 
     // 2. Actions due.
     const dueRows = r.actionsDue.map((a) => h('li', { class: 'ho-item', 'data-key': `action:${a.id}` },
@@ -118,14 +137,14 @@ export async function renderHandover(el, ctx) {
     const c = r.changed;
     const keyList = (keys, test) => { const rows = keys.map((k) => h('li', { 'data-key': k }, keyWords(k))); return keys.length <= FOLD_AT ? h('ul', { class: 'ho-list', 'data-test': test }, rows) : h('div', { class: 'ho-fold', 'data-fold': String(keys.length) }, h('details', {}, h('summary', {}, `Show the ${keys.length}`), h('ul', { class: 'ho-list', 'data-test': test }, rows))); };
     const since = h('section', { class: 'section ho-compact', 'aria-labelledby': 'ho-since-h', 'data-test': 'handover-since' },
-      h('h2', { id: 'ho-since-h' }, 'Since the last handover'),
-      !r.last ? h('p', { 'data-test': 'handover-none' }, 'No handover is recorded on this device yet.')
-        : h('div', { class: 'card' },
+      // #368: a handover is shared through the site's log, so with none recorded the heading says so in one line.
+      !r.last ? h('h2', { id: 'ho-since-h', 'data-test': 'handover-none' }, 'No handover is recorded yet')
+        : [h('h2', { id: 'ho-since-h' }, 'Since the last handover'), h('div', { class: 'card' },
           h('p', { 'data-test': 'handover-last' }, `Last handover ${day(r.last.at)} at ${hhmm(r.last.at)}, by the ${r.last.byRoleName.toLowerCase()}. ${plural(c.events, 'event')} logged since.`),
           h('p', {}, h('b', {}, `${plural(c.opened.length, 'item')} opened`), c.opened.length ? ':' : '.'),
           c.opened.length ? keyList(c.opened, 'handover-opened') : null,
           h('p', {}, h('b', {}, `${plural(c.closed.length, 'item')} closed or moved on`), c.closed.length ? ':' : '.'),
-          c.closed.length ? keyList(c.closed, 'handover-closed') : null));
+          c.closed.length ? keyList(c.closed, 'handover-closed') : null)]);
 
     // 4. Every open item, by kind (complaints first, purchase orders last: core/handover.js OPEN_KINDS).
     const open = h('section', { class: 'section ho-compact', 'aria-labelledby': 'ho-open-h', 'data-test': 'handover-open' },
