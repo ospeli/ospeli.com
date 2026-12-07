@@ -20,48 +20,26 @@
 // report reads and prints the same with AI helpers off. Measures flows, never people: steps,
 // sites and roles only. Synthetic data only in this build.
 import { h, setKids, redrawOnChange } from './ui.js';
-import { clinicMeasures } from '../core/clinic-measures.js';
 import { deriveActions } from '../core/actions.js';
 import { minWords } from '../core/durations.js';
 import { roleById } from '../core/model.js';
 import { chartPoints, markAt } from './result-chart.js';
 import { runChart, runWords, median } from './result-run.js';
 import { walksLongest, walkItems } from './result-data.js';
-import { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId } from '../core/month-report-actions.js';
+import { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, MONTH_NAMES, monthBounds, defaultMonth, shiftMonth } from '../core/month-report-actions.js';
+import { monthMeasures, seenOf } from '../core/owner-export.js';
 
-export { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId };
+// The month itself (monthBounds, defaultMonth) is the core's, so the owner's CSV (core/owner-export.js) covers the same dates.
+export { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, monthBounds, defaultMonth, shiftMonth };
 export const SENTENCE_MAX = 80; // the action object's title length (core/actions.js TITLE_MAX)
 const MIN = 60e3;
 const MONTH = /^([0-9]{4})-(0[1-9]|1[0-2])$/;
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const pad = (n) => String(n).padStart(2, '0');
 const msOf = (t) => (typeof t === 'number' ? t : Date.parse(t));
 const siteDate = (t, offset) => new Date(msOf(t) + offset * MIN);
 
-// The month on the site's calendar: { month, from, to (ISO, to not included), label }, or null.
-export function monthBounds(month, offsetMinutes = 0) {
-  const m = MONTH.exec(String(month ?? ''));
-  if (!m) return null;
-  const y = Number(m[1]); const mo = Number(m[2]) - 1;
-  const at = (yy, mm) => new Date(Date.UTC(yy, mm, 1) - offsetMinutes * MIN).toISOString();
-  return { month: `${m[1]}-${m[2]}`, from: at(y, mo), to: at(mo === 11 ? y + 1 : y, (mo + 1) % 12), label: `${MONTH_NAMES[mo]} ${y}` };
-}
-// The month a report opens on: this month so far; in its first 7 days, the month just ended.
-export function defaultMonth(nowIso, offsetMinutes = 0) {
-  const d = siteDate(nowIso, offsetMinutes);
-  const y = d.getUTCFullYear(); const mo = d.getUTCMonth();
-  if (d.getUTCDate() > 7) return `${y}-${pad(mo + 1)}`;
-  return mo === 0 ? `${y - 1}-12` : `${y}-${pad(mo)}`;
-}
-export function shiftMonth(month, by) {
-  const m = MONTH.exec(String(month ?? ''));
-  if (!m) return null;
-  const k = Number(m[1]) * 12 + Number(m[2]) - 1 + by;
-  return `${Math.floor(k / 12)}-${pad((k % 12) + 1)}`;
-}
-
 // A map's step list: the stored map keeps it as `today`; ospeli_maps_get answers it as today.steps.
 const stepsOf = (m) => (Array.isArray(m?.today) ? m.today : m?.today?.steps || []);
+
 const NO_RANGE = { walks: [] }; // no range from ospeli_maps_get: every walk usable unless its clock moved
 const usableRec = (r) => r && r.startedAt && !r.clockMoved && !r.stoppedEarly;
 
@@ -145,8 +123,8 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
   const b = monthBounds(month, offset);
   if (!b) throw new Error('month is YYYY-MM, for example 2026-11');
   const lo = Date.parse(b.from); const hi = Date.parse(b.to);
-  const ms = clinicMeasures(events || [], { from: b.from, to: b.to, entities, offsetMinutes: offset });
-  const count = (m) => ({ seen: (m?.seen || 0) + (m?.noTimes || 0), leftUnseen: m?.leftUnseen || 0 });
+  const ms = monthMeasures(events || [], { month: b.month, entities, offsetMinutes: offset });
+  const count = (m) => ({ seen: seenOf(m), leftUnseen: m?.leftUnseen || 0 });
   const sites = entities.filter((e) => e.type === 'site').map((s) => ({ id: s.id, name: s.name, ...count(ms.bySite[s.id]) }));
   const action = actionOf(events || [], b.month);
   const mapList = Array.isArray(maps) ? maps : [];

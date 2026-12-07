@@ -9,7 +9,7 @@ import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
 import { walksCard } from './walk-pool-card.js';
 import { moduleById } from './registry.js';
-import { ownerExport } from '../core/owner-export.js';
+import { ownerExport, monthPeriod } from '../core/owner-export.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
 
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
@@ -251,6 +251,10 @@ export async function render(el, ctx) {
   async function refresh() {
     const [log, entities] = await Promise.all([core.auditLog(), core.listEntities()]);
     const places = new Map(entities.map((x) => [x.id, x]));
+    // The owner's month (P24 with P19): the report's calendar month, named on the card and linked.
+    const mp = monthPeriod(core.now(), entities.find((x) => x.type === 'site' && x.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+    monthWhich.textContent = mp.label;
+    if (reportLink) reportLink.setAttribute('href', `#/month-report?month=${mp.month}`);
     // The pill says what the self-check proves and no more (issue #79). Green only for a trail
     // that passed and was never replaced on this device; an empty or replaced trail stays neutral.
     const res = await core.auditCheck();
@@ -424,9 +428,10 @@ export async function render(el, ctx) {
     : `An export with a passphrase is not offered on this page. ${NEEDS_HTTPS}`);
 
   // Export for the owner (pilot pack P24, ospeli/ospeli#361): the month's walks, clinic measures and
-  // actions as one CSV file, made here and kept on this device (core/owner-export.js). The one-page
-  // report (P19) is offered beside it only when this build has that page.
+  // actions as one CSV file, made here and kept on this device (core/owner-export.js). The month is
+  // the one-page report's (P19): the same calendar month, and the link opens that report for it.
   const monthStatus = h('p', { class: 'meta', role: 'status', 'data-test': 'month-status' });
+  const monthWhich = h('strong', { 'data-test': 'month-which' }, 'this month');
   const monthBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'month-csv', onclick: async () => {
     if (practising()) return;
     monthBtn.disabled = true;
@@ -435,7 +440,7 @@ export async function render(el, ctx) {
       const res = ownerExport({ events, entities, maps: maps?.maps || [], now: core.now() });
       download(res.fileName, res.text, 'text/csv;charset=utf-8');
       await core.record(ctx.role, 'month.exported', null, { from: res.period.fromDay, to: res.period.toDay, walks: res.walks, actions: res.actions });
-      monthStatus.textContent = `Saved on this device: ${res.period.fromDay} to ${res.period.toDay}, ${res.walks} ${res.walks === 1 ? 'walk' : 'walks'}, ${res.actions} ${res.actions === 1 ? 'action' : 'actions'}. Nothing was sent anywhere.`;
+      monthStatus.textContent = `Saved on this device: ${res.period.label}, ${res.period.fromDay} to ${res.period.toDay}, ${res.walks} ${res.walks === 1 ? 'walk' : 'walks'}, ${res.actions} ${res.actions === 1 ? 'action' : 'actions'}. Nothing was sent anywhere.`;
       ctx.toast('Month saved');
       await refresh();
     } finally { monthBtn.disabled = false; }
@@ -444,7 +449,7 @@ export async function render(el, ctx) {
     ? h('a', { class: 'btn btn-ghost', href: '#/month-report', 'data-test': 'month-report-link' }, 'Print the one-page report (PDF)') : null;
   const monthCard = h('div', { class: 'card', 'data-test': 'month-export' },
     h('h2', {}, 'The month for the owner'),
-    h('p', {}, 'One spreadsheet file of the last four weeks: clinic measures for each site and both sites, the walks, and the actions. It opens in Excel, LibreOffice or Google Sheets.'),
+    h('p', {}, 'One spreadsheet file of ', monthWhich, ', the same month as the one-page report: clinic measures for each site and both sites, the walks, and the actions. It opens in Excel, LibreOffice or Google Sheets.'),
     h('div', { class: 'actions' }, monthBtn, reportLink),
     monthStatus);
 

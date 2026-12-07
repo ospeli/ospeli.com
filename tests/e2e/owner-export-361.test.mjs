@@ -4,8 +4,10 @@
 // seed), the download is parsed with a real CSV parser (quotes, doubled quotes, commas and line
 // breaks inside quotes) and its per-site and both-sites figures (seen, missed, left unseen, late
 // starts, median wait) must equal clinicMeasures for the same month; its walk and action rows must
-// equal the stored ones. Also: UTF-8 with a byte order mark, formula-safe cells, and the PDF link to
-// the one-page report shown only when that page exists. Synthetic data only.
+// equal the stored ones for that month. The month is the one-page report's (P19): the same calendar
+// month (monthBounds, defaultMonth), and the CSV's patients seen and left unseen equal the report's for
+// it. Also: UTF-8 with a byte order mark, formula-safe cells, and the PDF link opens the real report
+// for that same month. Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -14,7 +16,11 @@ import { join } from 'node:path';
 import { startApp, openPage, setRole } from './helpers.mjs';
 
 const SHOTS = process.env.OSPELI_SHOTS || null;
-const CLOCK = '2026-12-08T14:20:00Z'; // Tuesday 10:20 at the example site (UTC-4)
+// Thursday 10:20 at the example site (UTC-4), 3 December: in the first 7 days of a month the report's
+// month is the one just ended, November 2026. The seed's four weeks (from 5 Nov) reach into December,
+// so the walks of 1 to 3 December must be left out of November's file.
+const CLOCK = '2026-12-03T14:20:00Z';
+const MONTH = '2026-11';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -80,22 +86,31 @@ test('done_when (#361): one tap saves the month as CSV with the same totals as P
     const { clinicMeasures } = await import('/app/core/clinic-measures.js');
     const { slotCatalogue } = await import('/app/core/slots.js');
     const { MODULE_PACKS } = await import('/app/core/modules.js');
-    const { monthPeriod } = await import('/app/core/owner-export.js');
+    const { monthBounds, defaultMonth } = await import('/app/modules/monthly-report.js');
     const { walkRecords } = await import('/app/core/walk.js');
     const { deriveActions } = await import('/app/core/actions.js');
     const [events, ents, maps] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps', null)]);
     const off = ents.find((e) => e.type === 'site').utcOffsetMinutes;
-    const { from, to } = monthPeriod(core.now(), off);
+    const month = defaultMonth(core.now(), off);
+    const b = monthBounds(month, off);
+    const from = Date.parse(b.from); const to = Date.parse(b.to);
     const m = clinicMeasures(events, { from, to, entities: ents, offsetMinutes: off, catalogue: slotCatalogue(MODULE_PACKS, null) });
     const sites = ents.filter((e) => e.type === 'site').map((x) => ({ id: x.id, name: x.name }));
     const all = (maps?.maps || []).flatMap((mp) => walkRecords(mp));
     const inMonth = (iso) => Date.parse(iso) >= from && Date.parse(iso) < to;
     const acts = deriveActions(events).all;
+    const openIn = acts.filter((a) => Date.parse(a.createdAt) < to && !(a.doneAt && Date.parse(a.doneAt) < from) && !(a.droppedAt && Date.parse(a.droppedAt) < from));
     const day = (t) => new Date(t + off * 60e3).toISOString().slice(0, 10);
-    return { sites, bySite: m.bySite, both: m.both, fromDay: day(from), toDay: day(to),
+    return { month, label: b.label, sites, bySite: m.bySite, both: m.both, fromDay: day(from), toDay: day(Math.min(to - 1, Date.parse(core.now()))),
       walksStored: all.length, walksInMonth: all.filter((r) => inMonth(r.startedAt)).length,
-      actionsStored: acts.length, actionsInMonth: acts.filter((a) => Date.parse(a.createdAt) < to && !(a.doneAt && Date.parse(a.doneAt) < from)).length, actionIds: acts.map((a) => a.id) };
+      walkIds: all.filter((r) => inMonth(r.startedAt)).map((r) => String(r.id).replace(/@.*$/, '')).sort(),
+      actionsStored: acts.length, actionsInMonth: openIn.length, actionIds: openIn.map((a) => a.id) };
   });
+  // The report's month: the calendar month just ended, 1 to 30 November at the site.
+  assert.equal(want.month, MONTH);
+  assert.equal(about.Month, 'November 2026');
+  assert.equal(about.From, '2026-11-01');
+  assert.equal(about.To, '2026-11-30');
   assert.equal(about.From, want.fromDay);
   assert.equal(about.To, want.toDay);
   assert.deepEqual(want.sites.map((x) => x.id), ['site-central', 'site-riverside']);
@@ -108,6 +123,7 @@ test('done_when (#361): one tap saves the month as CSV with the same totals as P
     assert.ok(r, `a row for ${name}`);
     assert.ok(m.seen > 0 && m.missed > 0 && m.lateStarts > 0, `${name}: the month seed gives real figures ${JSON.stringify(m)}`);
     assert.equal(Number(r['Patients in the median']), m.seen, `${name}: seen`);
+    assert.equal(Number(r['Patients seen']), m.seen + m.noTimes, `${name}: seen, with and without times`);
     assert.equal(Number(r['Missed appointments']), m.missed, `${name}: missed`);
     assert.equal(Number(r['Left before being seen']), m.leftUnseen, `${name}: left unseen`);
     assert.equal(Number(r['Late clinic starts']), m.lateStarts, `${name}: late starts`);
@@ -115,32 +131,56 @@ test('done_when (#361): one tap saves the month as CSV with the same totals as P
     assert.equal(Number(r['Median wait to be seen (min)']), Math.round(m.waitToBeSeenMedianSec / 60), `${name}: median wait (min)`);
   }
   // A spreadsheet's own sum of the two sites gives the both-sites count.
-  for (const k of ['Patients in the median', 'Missed appointments', 'Left before being seen', 'Late clinic starts']) {
+  for (const k of ['Patients seen', 'Patients in the median', 'Missed appointments', 'Left before being seen', 'Late clinic starts']) {
     assert.equal(Number(rows[0][k]) + Number(rows[1][k]), Number(rows[2][k]), `${k}: sites add up to both`);
   }
 
-  // Walks and actions: one row each, as stored (the whole month seed is inside the month).
-  assert.ok(want.walksStored >= 8, `${want.walksStored} walks stored`);
-  assert.equal(want.walksInMonth, want.walksStored);
-  assert.equal(s.Walks.rows.length, want.walksStored, 'walk rows');
+  // Walks and actions: one row each for the month, as stored (the seed's December walks left out).
+  assert.ok(want.walksInMonth >= 8, `${want.walksInMonth} of ${want.walksStored} walks in the month`);
+  assert.ok(want.walksInMonth <= want.walksStored);
+  assert.equal(s.Walks.rows.length, want.walksInMonth, 'walk rows');
+  assert.deepEqual(s.Walks.rows.map((r) => r.Walk).sort(), want.walkIds, 'the month\'s walks, each once');
   for (const r of s.Walks.rows) {
     assert.match(r.Date, /^\d{4}-\d\d-\d\d$/); assert.match(r['Start time'], /^\d\d:\d\d$/);
     assert.match(r['Start to finish (min)'], /^\d+$/); assert.match(r['Wait to be seen (min)'], /^\d+$/);
     assert.ok(r.Date >= want.fromDay && r.Date <= want.toDay);
   }
-  assert.ok(want.actionsStored >= 2);
-  assert.equal(want.actionsInMonth, want.actionsStored);
-  assert.equal(s.Actions.rows.length, want.actionsStored, 'action rows');
+  assert.ok(want.actionsInMonth >= 2);
+  assert.equal(want.actionsInMonth, want.actionsStored, 'the seed\'s actions are all open in November');
+  assert.equal(s.Actions.rows.length, want.actionsInMonth, 'action rows');
   assert.deepEqual(s.Actions.rows.map((r) => r.Action), want.actionIds);
   assert.ok(s.Actions.rows.every((r) => r['Owner (role)'] && !/^[=+\-@]/.test(r.What)));
 
   // Recorded in the audit trail by role, with counts; nothing else sent.
   const audit = await page.evaluate(async () => (await window.ospeli.core.auditLog()).filter((e) => e.action === 'month.exported'));
   assert.equal(audit.length, 1);
-  assert.equal(audit[0].detail.walks, want.walksStored);
-  assert.match(await page.innerText('[data-test="month-status"]'), /Saved on this device/);
-  // P19's page is not on this build: no link to it.
-  assert.equal(await page.locator('[data-test="month-report-link"]').count(), 0);
+  assert.equal(audit[0].detail.walks, want.walksInMonth);
+  assert.match(await page.innerText('[data-test="month-status"]'), /Saved on this device: November 2026, 2026-11-01 to 2026-11-30/);
+
+  // The report and the CSV say the same: patients seen and left unseen, per site and both, for the
+  // same month, from P19's own data and from the report page the PDF link opens.
+  const report = await page.evaluate(async (month) => {
+    const { monthReportData } = await import('/app/modules/monthly-report.js');
+    const core = window.ospeli.core;
+    const [events, entities, maps] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps', null)]);
+    return monthReportData(events, { month, entities, maps: maps?.maps || [], now: core.now() });
+  }, MONTH);
+  const fromReport = [...report.sites.map((x) => [x.id, x.name, x]), ['both', 'Both sites', report.both]];
+  for (const [, name, x] of fromReport) {
+    const r = rows.find((y) => y.Site === name);
+    assert.ok(x.seen > 0, `${name}: the report has patients seen`);
+    assert.equal(Number(r['Patients seen']), x.seen, `${name}: seen, CSV = report`);
+    assert.equal(Number(r['Left before being seen']), x.leftUnseen, `${name}: left unseen, CSV = report`);
+  }
+  assert.equal(await page.getAttribute('[data-test="month-report-link"]', 'href'), `#/month-report?month=${MONTH}`);
+  await page.click('[data-test="month-report-link"]');
+  await page.waitForSelector('[data-test="month-report"] [data-part="seen"] [data-site="both"] dd');
+  assert.match(await page.innerText('[data-test="month-report"] h2'), /November 2026/);
+  for (const [sid, name] of fromReport) {
+    const r = rows.find((y) => y.Site === name);
+    assert.equal(await page.innerText(`[data-part="seen"] [data-site="${sid}"] dd`), r['Patients seen'], `${name}: seen on the report page`);
+    assert.equal(await page.innerText(`[data-part="left"] [data-site="${sid}"] dd`), r['Left before being seen'], `${name}: left unseen on the report page`);
+  }
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -162,19 +202,15 @@ test('formula-looking text is written safe: a leading apostrophe, quoted where n
 });
 
 for (const [width, height] of [[360, 800], [390, 844], [1280, 860]]) {
-  test(`${width} px: the export card fits, and the PDF link shows once the one-page report page exists`, async () => {
+  test(`${width} px: the export card fits, and the PDF link opens the one-page report for the same month`, async () => {
     const { context, page, errors } = await openData(width, height);
     const card = page.locator('[data-test="month-export"]');
     await card.waitFor();
-    assert.equal(await page.locator('[data-test="month-report-link"]').count(), 0);
-    // Pretend P19 has landed: a month-report page in the registry. The Data page then offers it.
-    await page.evaluate(async () => {
-      const { MODULES } = await import('/app/modules/registry.js');
-      if (!MODULES.some((m) => m.id === 'month-report')) MODULES.push({ id: 'month-report', name: 'Monthly report', summary: 'test', load: () => import('/app/modules/soon.js') });
-      location.hash = '#/me'; await new Promise((r) => setTimeout(r, 50)); location.hash = '#/data';
-    });
-    await page.waitForSelector('[data-test="month-report-link"]');
-    assert.equal(await page.getAttribute('[data-test="month-report-link"]', 'href'), '#/month-report');
+    // P19's page is on this build (the real registry entry, nothing faked): the Data page offers it.
+    assert.equal(await page.evaluate(async () => typeof (await import('/app/modules/registry.js')).moduleById('month-report')?.load), 'function');
+    assert.equal(await page.locator('[data-test="month-report-link"]').count(), 1);
+    await page.waitForFunction(() => document.querySelector('[data-test="month-which"]')?.textContent === 'November 2026');
+    assert.equal(await page.getAttribute('[data-test="month-report-link"]', 'href'), `#/month-report?month=${MONTH}`);
     assert.equal((await page.innerText('[data-test="month-report-link"]')).trim(), 'Print the one-page report (PDF)');
     const box = await page.locator('[data-test="month-csv"]').boundingBox();
     assert.ok(box.height >= 44, 'tap target');
@@ -184,6 +220,10 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 860]]) {
       await card.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${SHOTS}/owner-export-${width}.png` });
     }
+    // The link opens the real report for that month.
+    await page.click('[data-test="month-report-link"]');
+    await page.waitForSelector('[data-test="month-report"] h2');
+    assert.match(await page.innerText('[data-test="month-report"] h2'), /November 2026/);
     assert.deepEqual(errors, []);
     await context.close();
   });

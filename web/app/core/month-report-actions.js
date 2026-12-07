@@ -19,3 +19,31 @@ export function reportSourceId(month) {
   const m = MONTH.exec(String(month ?? ''));
   return m ? `month-${m[1]}${m[2]}` : null;
 }
+
+// The month, one definition for the report (modules/monthly-report.js) and the owner's CSV
+// (core/owner-export.js): a calendar month on the site's own clock.
+const MIN = 60e3;
+export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const pad = (n) => String(n).padStart(2, '0');
+const siteDate = (t, offset) => new Date((typeof t === 'number' ? t : Date.parse(t)) + offset * MIN);
+// The month on the site's calendar: { month, from, to (ISO, to not included), label }, or null.
+export function monthBounds(month, offsetMinutes = 0) {
+  const m = MONTH.exec(String(month ?? ''));
+  if (!m) return null;
+  const y = Number(m[1]); const mo = Number(m[2]) - 1;
+  const at = (yy, mm) => new Date(Date.UTC(yy, mm, 1) - offsetMinutes * MIN).toISOString();
+  return { month: `${m[1]}-${m[2]}`, from: at(y, mo), to: at(mo === 11 ? y + 1 : y, (mo + 1) % 12), label: `${MONTH_NAMES[mo]} ${y}` };
+}
+// The month a report opens on: this month so far; in its first 7 days, the month just ended.
+export function defaultMonth(nowIso, offsetMinutes = 0) {
+  const d = siteDate(nowIso, offsetMinutes);
+  const y = d.getUTCFullYear(); const mo = d.getUTCMonth();
+  if (d.getUTCDate() > 7) return `${y}-${pad(mo + 1)}`;
+  return mo === 0 ? `${y - 1}-12` : `${y}-${pad(mo)}`;
+}
+export function shiftMonth(month, by) {
+  const m = MONTH.exec(String(month ?? ''));
+  if (!m) return null;
+  const k = Number(m[1]) * 12 + Number(m[2]) - 1 + by;
+  return `${Math.floor(k / 12)}-${pad((k % 12) + 1)}`;
+}
