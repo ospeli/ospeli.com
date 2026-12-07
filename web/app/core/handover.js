@@ -24,6 +24,8 @@ export const LONG_WAIT_MINUTES = 30;
 
 const ago = (h) => (h == null ? null : h);
 const placeOf = (...xs) => xs.find((x) => typeof x === 'string' && x) || null;
+// A set time in words, as the Stores screens say it: "2 h", "90 min".
+export const minutesWords = (m) => (m % 60 ? `${m} min` : `${m / 60} h`);
 
 // The kinds of open item, in the order the screen shows them. read: the module's list read and its
 // input; list: the array in the answer; item: one row in words (no names: role and place only).
@@ -40,6 +42,10 @@ export const OPEN_KINDS = [
     item: (s) => ({ id: s.id, words: `Out of ${s.itemName}`, where: s.placeName || null, flag: null }) },
   { kind: 'stock-request', name: 'Supply requests not issued', read: 'ospeli_stock_requests', input: { state: 'waiting', limit: 200 }, list: 'requests', page: 'stores',
     item: (q) => ({ id: q.id, words: `Supplies asked for${q.fromPlaceName ? ` from ${q.fromPlaceName}` : ''}`, where: q.placeName || null, flag: q.state === 'part' ? 'Part issued' : null, hours: ago(q.waitHours) }) },
+  // Issued by the store, not marked Received yet (#369): on its way, flagged once past the set time.
+  { kind: 'stock-arrival', name: 'Supplies issued, not received yet', read: 'ospeli_stock_requests', input: { state: 'on-its-way', limit: 200 }, list: 'requests', page: 'stores',
+    item: (q) => ({ id: q.id, words: `Supplies issued${q.fromPlaceName ? ` from ${q.fromPlaceName}` : ''}, not received yet`, where: q.placeName || null,
+      flag: q.notReceived ? `Not received after ${minutesWords(q.receiveWithinMinutes)}` : 'On its way' }) },
   { kind: 'order', name: 'Purchase orders', read: 'ospeli_stores_orders', input: { state: 'open', format: 'short', limit: 200 }, list: 'orders', page: 'stores',
     item: (o) => ({ id: o.id, words: o.waitingFor || o.stateName, where: o.placeName || null, flag: o.overUsual ? 'Longer than usual' : null }) },
   { kind: 'feedback', name: 'Complaints and concerns', read: 'ospeli_experience_queue_list', input: { view: 'open', limit: 500 }, list: 'records', page: 'feedback',
