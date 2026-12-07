@@ -50,6 +50,8 @@ export const NOT_AT_EXAMPLE = {
     'critical-care': 'It has no critical care unit or beds.',
     community: 'It runs no home-visit rounds or outreach days. Its clinic sessions are on Outpatient clinics.',
     'public-health': 'It has no immunisation clinic or vaccine fridge set up in this example. Its clinic sessions are on Outpatient clinics.',
+    // ospeli/ospeli#412: the reporting module (frozen) reads hospital sites and measures only.
+    reporting: 'It has none of the hospital measures this page reads (beds, wards, emergency). Its clinic waits and patients seen are on Outpatient clinics and the Monthly report.',
   },
 };
 

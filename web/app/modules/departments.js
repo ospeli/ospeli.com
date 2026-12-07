@@ -203,7 +203,8 @@ export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and tr
 // the nurse (modules/role-home.js SHORT_MENU_MAX); a manager's may be longer, still short.
 // Everything else stays one tap further, under "All pages", and Search finds every page.
 // `allOpen`: "All pages" starts open (a manager: every page one tap from Journey, under the short list).
-const POLYCLINIC_MANAGER = { first: 'home', firstName: 'Now: the clinic flow and what needs you', allOpen: true, menu: ['clinics', 'month-report', 'reporting', 'feedback', 'process', 'stores', 'engineering'] };
+// No 'reporting' (frozen, hospital measures only; ospeli/ospeli#412): Monthly report is the clinic's.
+const POLYCLINIC_MANAGER = { first: 'home', firstName: 'Now: the clinic flow and what needs you', allOpen: true, menu: ['clinics', 'month-report', 'feedback', 'process', 'stores', 'engineering'] };
 export const ROLE_HOME = {
   polyclinic: {
     'clinic-receptionist': { first: 'clinics', firstName: 'Clinic queue', menu: ['clinics', 'feedback', 'engineering', 'process'] },
