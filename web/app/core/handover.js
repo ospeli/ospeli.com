@@ -27,17 +27,27 @@ const placeOf = (...xs) => xs.find((x) => typeof x === 'string' && x) || null;
 // A set time in words, as the Stores screens say it: "2 h", "90 min".
 export const minutesWords = (m) => (m % 60 ? `${m} min` : `${m / 60} h`);
 
-// The kinds of open item, in the order the screen shows them. read: the module's list read and its
-// input; list: the array in the answer; item: one row in words (no names: role and place only).
+// A cleaning job that can hurt someone until it is done is named by what it is (#380): "Spill",
+// "Safety hazard", never only "Room or area clean". The details are support/logic.js's urgentDetails
+// (the module's own pick list); a detail not here reads as the job type and its pick.
+export const SAFETY_WORDS = { Spill: 'Spill', 'Safety hazard, such as broken glass': 'Safety hazard' };
+const taskWords = (t) => SAFETY_WORDS[t.detail] || `${t.kindName || t.kind}${t.detail ? `, ${String(t.detail).toLowerCase()}` : ''}`;
+
+// The kinds of open item, in the order the screen shows them (#380: who is unhappy and what is unsafe
+// first, then actions, then the back of house). read: the module's list read and its input; list: the
+// array in the answer; item: one row in words (no names: role and place only).
 export const OPEN_KINDS = [
+  { kind: 'feedback', name: 'Complaints and concerns', read: 'ospeli_experience_queue_list', input: { view: 'open', limit: 500 }, list: 'records', page: 'feedback',
+    item: (r) => ({ id: r.id, words: `${r.kindName}${r.themeName ? `, ${r.themeName.toLowerCase()}` : ''}: ${String(r.stageName || '').toLowerCase()}`, where: r.serviceName || null, flag: r.overdue ? 'Overdue' : null }) },
+  { kind: 'task', name: 'Cleaning and transport jobs', read: 'ospeli_tasks_list', input: { state: 'open', limit: 500 }, list: 'tasks', page: 'support',
+    item: (t) => ({ id: t.id, words: taskWords(t), where: placeOf(t.toLocationName ? `${t.locationName} to ${t.toLocationName}` : null, t.locationName),
+      flag: t.priority === 'urgent' ? 'Urgent' : t.state === 'started' ? 'Under way' : null,
+      safety: !!SAFETY_WORDS[t.detail] && t.priority === 'urgent' }) },
   { kind: 'action', name: 'Actions', read: 'ospeli_actions_list', input: { status: 'open', limit: 500 }, list: 'actions', page: 'process',
     item: (a) => ({ id: a.id, words: a.title, where: placeOf(a.placeName, a.ownerRoleName && `Owner: ${a.ownerRoleName}`),
       flag: a.overdue ? 'Overdue' : a.status === 'in-progress' ? 'In progress' : null, due: a.dueDate || null }) },
   { kind: 'workorder', name: 'Work orders', read: 'ospeli_workorders_list', input: { state: 'open', limit: 500 }, list: 'workOrders', page: 'engineering',
     item: (w) => ({ id: w.id, words: w.title, where: placeOf(w.locationName, w.assetName), flag: w.overdue ? 'Overdue' : w.priority === 'urgent' ? 'Urgent' : null }) },
-  { kind: 'task', name: 'Cleaning and transport jobs', read: 'ospeli_tasks_list', input: { state: 'open', limit: 500 }, list: 'tasks', page: 'support',
-    item: (t) => ({ id: t.id, words: t.kindName || t.kind, where: placeOf(t.toLocationName ? `${t.locationName} to ${t.toLocationName}` : null, t.locationName),
-      flag: t.priority === 'urgent' ? 'Urgent' : t.state === 'started' ? 'Under way' : null }) },
   { kind: 'stock-out', name: 'Stock-outs', read: 'ospeli_stock_outs', input: { state: 'open', limit: 200 }, list: 'stockOuts', page: 'stores',
     item: (s) => ({ id: s.id, words: `Out of ${s.itemName}`, where: s.placeName || null, flag: null }) },
   { kind: 'stock-request', name: 'Supply requests not issued', read: 'ospeli_stock_requests', input: { state: 'waiting', limit: 200 }, list: 'requests', page: 'stores',
@@ -48,8 +58,6 @@ export const OPEN_KINDS = [
       flag: q.notReceived ? `Not received after ${minutesWords(q.receiveWithinMinutes)}` : 'On its way' }) },
   { kind: 'order', name: 'Purchase orders', read: 'ospeli_stores_orders', input: { state: 'open', format: 'short', limit: 200 }, list: 'orders', page: 'stores',
     item: (o) => ({ id: o.id, words: o.waitingFor || o.stateName, where: o.placeName || null, flag: o.overUsual ? 'Longer than usual' : null }) },
-  { kind: 'feedback', name: 'Complaints and concerns', read: 'ospeli_experience_queue_list', input: { view: 'open', limit: 500 }, list: 'records', page: 'feedback',
-    item: (r) => ({ id: r.id, words: `${r.kindName}${r.themeName ? `, ${r.themeName.toLowerCase()}` : ''}: ${String(r.stageName || '').toLowerCase()}`, where: r.serviceName || null, flag: r.overdue ? 'Overdue' : null }) },
 ];
 export const kindByName = (k) => OPEN_KINDS.find((x) => x.kind === k) || null;
 export const keyOf = (kind, id) => `${kind}:${id}`;
@@ -76,6 +84,37 @@ export async function gatherOpen(run) {
   return { groups: groups.filter(Boolean), asOf };
 }
 export const openKeys = (groups) => groups.flatMap((g) => g.items.map((i) => i.key));
+
+// Concerns sorted out on the spot since a moment (#380): closed as they were logged, so never open,
+// but the next shift should know. Read through Feedback's own closed list, so a role that may not read
+// complaints is told so: { hidden: true, why }. Theme and service only; what was done is not repeated.
+export async function gatherSpot(run, since) {
+  try {
+    const r = await run('ospeli_experience_queue_list', { view: 'closed', limit: 500 });
+    const t = Date.parse(since);
+    const items = (r?.records || []).filter((x) => x.onTheSpot && x.closedAt && Date.parse(x.closedAt) >= t)
+      .sort((a, b) => (a.closedAt < b.closedAt ? 1 : -1))
+      .map((x) => ({ key: keyOf('feedback', x.id), id: x.id, words: `Sorted on the spot: ${x.themeName ? x.themeName.toLowerCase() : 'concern'}`, where: x.serviceName || null, flag: null, at: x.closedAt }));
+    return { since, items, hidden: false };
+  } catch (err) {
+    if (err?.code === 'unknown-command') return null;
+    return { since, items: [], hidden: true, why: err?.code === 'forbidden' ? 'Not shown for your role.' : 'Could not be read just now.' };
+  }
+}
+
+// Long waits as lines (#380, round 3): waits of the same length, for the same thing, at the same
+// place are one line with a count, so two patients waiting 35 min at one clinic are "2 patients",
+// never two lines that read the same. Longest first. Each wait: { minutes, forWords, unit, where? }.
+export function groupWaits(waits) {
+  const out = new Map();
+  for (const w of waits) {
+    const k = [w.minutes, w.forWords, w.unit, w.where || ''].join('|');
+    const g = out.get(k);
+    // who: each patient's code on the line (#365), so the line names them as the queue does.
+    if (g) { g.n += 1; if (w.who) g.who.push(w.who); } else out.set(k, { minutes: w.minutes, forWords: w.forWords, unit: w.unit, where: w.where || null, n: 1, who: w.who ? [w.who] : [] });
+  }
+  return [...out.values()].sort((a, b) => b.minutes - a.minutes || b.n - a.n);
+}
 
 // Actions due: open actions due today or before (the site's calendar), and done actions whose
 // "did it work" check date has come. From ospeli_actions_list answers.
