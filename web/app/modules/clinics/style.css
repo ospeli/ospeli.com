@@ -60,6 +60,9 @@
 .mod-clinics .cl-st.st-in { color: var(--sea-ink); }
 .mod-clinics .cl-st.st-done { color: var(--sea-ink); }
 .mod-clinics .cl-st.st-late, .mod-clinics .cl-st.st-missed { color: var(--danger); }
+/* #362: a tap kept on the phone until the signal is back. Said in words; the edge only adds to them. */
+.mod-clinics .cl-row.is-queued { border-left-style: dashed; border-left-color: var(--mango); }
+.mod-clinics .cl-st.st-queued { color: var(--ink); }
 .mod-clinics .btn.cl-main { min-height: 56px; width: 100%; font-size: 1.15rem; }
 .mod-clinics .btn.cl-main.cl-arrive { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-clinics .btn.cl-main.cl-call { background: var(--sea-ink); border-color: var(--sea-ink); color: var(--surface); border-radius: 999px; }

@@ -154,7 +154,11 @@ export function proposalWhy(p) {
 }
 
 export const EXPORT_VERSION = 1;
-const EVENT_KEYS = new Set(['seq', 'type', 'subject', 'actorRole', 'at', 'recordedAt', 'data']);
+const EVENT_KEYS = new Set(['seq', 'type', 'subject', 'actorRole', 'at', 'recordedAt', 'offline', 'data']);
+// An event made on a linked phone with no connection and sent later (#349): 'tapped' when `at` is the
+// time of the tap (corrected for the phone's clock) and `recordedAt` the time it reached the site;
+// 'time-unsure' when the phone's time could not be trusted, so `at` is the time it reached the site.
+export const OFFLINE_MARKS = ['tapped', 'time-unsure'];
 const AUDIT_KEYS = new Set(['seq', 'at', 'actorRole', 'actorType', 'agent', 'via', 'device', 'action', 'target', 'detail', 'prev', 'hash']);
 
 // Check code for an event log (#283): the same canonical JSON and SHA-256 as an audit entry.
@@ -172,6 +176,10 @@ export class Core {
     this.db = adapter;
     this.channel = null;
     this.clock = clock;
+    // On a site server (#349): the time an event is recorded at when `clock` gives the time of a tap
+    // made offline, and the mark such an event carries. Both null elsewhere: recorded now, no mark.
+    this.recordClock = null;
+    this.eventMark = null;
     this.queue = Promise.resolve();
     this.listeners = new Set();
     this.lastEvent = null;
@@ -375,6 +383,8 @@ export class Core {
   }
 
   now() { return this.clock().toISOString(); }
+  // When a record is written: the real time, even while `now()` gives the time of an offline tap (#349).
+  recordedNow() { return (this.recordClock || this.clock)().toISOString(); }
 
   // Writes run one at a time so sequence numbers and the hash chain stay consistent.
   _serial(fn) {
@@ -390,7 +400,7 @@ export class Core {
     this._post(kind);
   }
 
-  async _audit(actor, action, target, detail, at = this.now()) {
+  async _audit(actor, action, target, detail, at = this.recordedNow()) {
     const who = typeof actor === 'string' ? { role: actor } : { ...actor };
     if (who.type !== 'agent') who.type = who.role === 'system' ? 'system' : 'human';
     const [entry] = await this._appendLog('audit', 'lastAudit', async (tail) => [await makeEntry(tail, {
@@ -469,13 +479,15 @@ export class Core {
   _eventRecord(ev, prevSeq) {
     const errs = validateEvent(ev);
     if (errs.length) throw new Error(`invalid event: ${errs.join('; ')}`);
+    const mark = this.eventMark?.() ?? null;
     return {
       seq: prevSeq + 1,
       type: ev.type,
       subject: ev.subject,
       actorRole: ev.actorRole,
       at: ev.at ? new Date(ev.at).toISOString() : this.now(),
-      recordedAt: this.now(),
+      recordedAt: this.recordedNow(),
+      ...(OFFLINE_MARKS.includes(mark) ? { offline: mark } : {}),
       data: ev.data ?? null,
     };
   }
@@ -713,6 +725,7 @@ export class Core {
       // by the personal-detail checks, which look at subject and data (security sweep, 17 Nov).
       // The answer gives the place, never the field's name or value.
       if (ev && typeof ev === 'object' && Object.keys(ev).some((k) => !EVENT_KEYS.has(k))) errs.push(`event ${i + 1}: has a field Ospeli does not write`);
+      if (ev && typeof ev === 'object' && 'offline' in ev && !OFFLINE_MARKS.includes(ev.offline)) errs.push(`event ${i + 1}: offline must be ${OFFLINE_MARKS.join(' or ')}`);
     });
     // The same for the audit entries: a field outside the check code is not covered by it, so
     // it could carry anything and the self-check would still pass.

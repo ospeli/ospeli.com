@@ -422,7 +422,7 @@ test('a role with no rights sees the queue and the day with no action buttons, a
   await context.close();
 });
 
-test('the queue opens offline; on a device with no connection to its site server the taps wait and the desk is told to note arrivals on paper', async () => {
+test('the queue opens offline; on a device with no connection to its site server the taps are kept on the phone to send (#362, was: note arrivals on paper)', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, touch: true, clock: CLOCK, path: '#/clinics' });
   await asRole(page, 'clinic-receptionist', 'queue');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
@@ -435,8 +435,10 @@ test('the queue opens offline; on a device with no connection to its site server
   // A device connected to a site server that lost its connection: the shell marks the page offline.
   await page.evaluate(() => { document.documentElement.dataset.site = 'offline'; });
   await page.waitForSelector('[data-test="offline"]');
-  assert.match(await page.locator('[data-test="offline"]').textContent(), /note the arrival time on paper/);
-  assert.ok(await page.locator('[data-step="arrived"]').first().isDisabled(), 'taps wait for a connection');
+  // #362: the phone keeps each tap in its outbox and sends it when the signal is back, so the note says
+  // so and Arrived stays live (was: "note the arrival time on paper" and Arrived greyed out).
+  assert.match(await page.locator('[data-test="offline"]').textContent(), /kept on this phone/);
+  assert.equal(await page.locator('[data-step="arrived"]').first().isDisabled(), false, 'taps are kept on the phone, not refused');
   await context.setOffline(false);
   assert.deepEqual(errors.filter((e) => !/net::|Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e)), []);
   await context.close();
