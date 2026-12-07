@@ -621,11 +621,13 @@ export async function render(el, ctx) {
         h('p', { 'data-test': 'now-role' }, `${role.name}. Your role is under Me; every page is under Journey.`))),
     first ? walks : null,
     dept ? stripBox : null,
+    // Both sites now (#374): straight after the strip, so a manager of two sites sees both on the
+    // first screen. It draws nothing at a device with one site.
+    sitesBox,
     needs,
     handover,
     first ? null : walks,
     ...(keysFirst ? [keyNumbers, ...shortcuts] : [...shortcuts, keyNumbers]),
-    sitesBox,
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },
