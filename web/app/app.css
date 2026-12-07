@@ -251,9 +251,10 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .ho-give-row .btn { flex: 1 1 auto; }
 .ho-give-row .meta { flex: none; }
 .ho-first h2 { margin: 0 0 4px; }
-/* #368: risk lines, one short line each; the whole line is in its title. */
-.ho-risks { border-bottom: 1px solid var(--line); padding-bottom: 2px; margin-bottom: 2px; }
-.ho-risk { margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* #368: risk lines, one short line each; the whole line is in its title. Set tight under the heading
+   (15 px, no rule) so the handover keeps #380's 1,700 px cap at 360 px with a risk line showing. */
+.ho-risks { margin: -2px 0 0; }
+.ho-risk { margin: 0; font-size: .9375rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ho-sub + .ho-sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
 .ho-sub h3, .ho-group h3 { margin: 4px 0; font-size: 1rem; }
 .ho-sub p { margin: 0 0 4px; }
