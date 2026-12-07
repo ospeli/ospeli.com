@@ -132,7 +132,7 @@ export function checkProposalWhy({ reason, source, notAName } = {}, { required =
       // text, also with its dots, dashes and underscores read as spaces: no phone or record number,
       // no person's name (7 Dec). The typed value is not repeated in the answer.
       // One recent date (a dated version such as 2026-12-07) is not a personal detail; the rest is read.
-      const rest = v.replace(/20[2-3]\d[._-]?[01]\d[._-]?[0-3]\d/, '');
+      const rest = v.replace(/20[2-3]\d(?:[01]\d[0-3]\d|[._-][01]?\d[._-][0-3]?\d)/, '');
       const spaced = rest.replace(/[._:+-]+/g, ' ').trim();
       const titled = spaced.replace(/\b[a-z]/g, (c) => c.toUpperCase());
       if (personalDetailIn(rest) || personalDetailIn(spaced) || personNameIn(spaced) || personNameIn(titled) || rest.replace(/[^0-9]/g, '').length >= 7) throw whyError(`source.${k} looks like it holds a personal detail (a name with a title, or a number that could be a phone or record number). It names a rule, a model, a version or an agent, never a person. Nothing was queued.`, 'source');
