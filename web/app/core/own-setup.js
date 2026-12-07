@@ -1,7 +1,7 @@
 // Pilot pack P23 (ospeli/ospeli#360): a clinic's own setup, beside the example's three questions
 // (core/setup.js). Its own file, read only when the setup is opened, so the first screen loads none
 // of the clinic module for it.
-import { ROLES } from './model.js';
+import { ROLES, POLYCLINIC_ROLES } from './model.js';
 import { SERVICES } from '../modules/clinics/commands.js';
 import { WAIT_LIMIT_PICKS, WAIT_LIMIT_MINUTES, SESSION_TYPE } from '../modules/clinics/logic.js';
 import { addDays, localDate, weekdayOf } from './slots.js';
@@ -80,7 +80,8 @@ export function ownEntities(d, { offsetMinutes = 0 } = {}) {
     out.push({ id: `dept-${k}-waiting`, type: 'department', name: `Waiting area (${name})`, parentId: `bld-${k}`, kind: 'waiting-area' });
     out.push({ id: `dept-${k}-consulting`, type: 'department', name: `Consulting rooms (${name})`, parentId: `bld-${k}`, kind: 'consulting-rooms', clinicServices: a.clinics });
   });
-  for (const r of ROLES) out.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
+  // The polyclinic's roles only (#405 item 4): the role pickers on this phone list these (siteRoles).
+  for (const r of ROLES.filter((x) => POLYCLINIC_ROLES.includes(x.id))) out.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
   return out;
 }
 // The weekly clinic pattern: each chosen clinic at each site on each open day, in opening hours.

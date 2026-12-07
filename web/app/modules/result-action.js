@@ -8,7 +8,7 @@
 // person decides whether it worked. Steps and roles only: no person is named, timed or ranked.
 import { h } from './ui.js';
 import { waitWords, atLeastWait } from './result-words.js';
-import { ROLES, roleById } from '../core/model.js';
+import { roleById, siteRoles } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
 
@@ -88,6 +88,9 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     found = out.actions.filter((a) => a.status !== 'dropped').map((a) => ({ a, stepId: a.sources.map((s) => (s.kind === 'walk' ? stepIdOfSource(s.id) : null)).find((id) => id && steps.has(id)) })).filter((x) => x.stepId);
   } catch { found = []; }
   const nameOf = (stepId) => m.today.steps.find((s) => s.id === stepId)?.name || 'this step';
+  // The owner picker lists the site's own roles (a clinic's own setup: the polyclinic's, #405 item 4).
+  let roleEnts = [];
+  try { roleEnts = await ctx.core.listEntities('role'); } catch { roleEnts = []; }
 
   const items = found.map(({ a, stepId }) => {
     const ba = beforeAfter(model, a, stepId);
@@ -133,7 +136,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   function openForm() {
     const title = h('input', { type: 'text', id: 'ra-title', 'data-test': 'ra-title', maxlength: String(TITLE_MAX), required: true });
     title.value = titleFor(offer.name);
-    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, ROLES.map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
+    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
     const today = dateIn(0);
     const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: dateIn(DUE_DAYS) });
     const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: dateIn(AGAIN_DAYS) });
