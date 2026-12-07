@@ -740,10 +740,25 @@ export async function startServer({
   const deviceAnswers = new Map();
   // A phone's outbox can send a change again hours later (#325). For a day the server remembers
   // that the change was made: its tag (a hash) and the time, not the answer. Such a late repeat is
-  // answered "made already" with no result, and nothing is done again. In memory only, like above.
+  // answered "made already" with no result, and nothing is done again. Kept in the data file too,
+  // written as soon as the change is made, so a repeat that comes after the site's computer
+  // restarted (a power cut) is still recognised (#416). A hash and a time each, nothing else.
   const DEVICE_KEYS_MS = 24 * 3600 * 1000;
   const DEVICE_KEYS_MAX = 5000;
-  const deviceKeys = new Map(); // tag -> time the change was made
+  const DEVICE_KEYS_META = 'device-change-keys'; // [[tag, ms], ...], oldest first; never sent to a device
+  const keptKeys = (raw) => (Array.isArray(raw) ? raw.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && /^[0-9a-f]{64}$/.test(x[0]) && Number.isFinite(x[1])) : []);
+  const deviceKeys = new Map(keptKeys(await core.getMeta(DEVICE_KEYS_META, [])).map(([tag, at]) => [tag, at])); // tag -> time the change was made
+  let keysSaveFailed = false;
+  const saveDeviceKeys = async () => {
+    try {
+      await core.updateMeta(DEVICE_KEYS_META, () => [...deviceKeys]);
+      keysSaveFailed = false;
+    } catch {
+      // The change is made and remembered in memory; only a restart before the phone resends could repeat it.
+      if (!keysSaveFailed) notify('The record of changes already made by phones could not be saved in the data file. A phone that sends a change again after a restart may have it made twice.');
+      keysSaveFailed = true;
+    }
+  };
   const deviceChange = (d, name, idem, input, carryOut) => {
     const tag = sha(`${d.id}|${name}|${idem}|${canonical(input)}`);
     return oneAtATime(`device|${tag}`, async () => {
@@ -758,6 +773,7 @@ export async function startServer({
       while (deviceAnswers.size > DEVICE_REPLAY_MAX) deviceAnswers.delete(deviceAnswers.keys().next().value);
       deviceKeys.set(tag, now);
       while (deviceKeys.size > DEVICE_KEYS_MAX) deviceKeys.delete(deviceKeys.keys().next().value);
+      await saveDeviceKeys();
       return { answer, replayed: false };
     });
   };
