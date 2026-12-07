@@ -133,3 +133,33 @@ export function measureWords(m) {
     missed: String(m.missed), leftUnseen: String(m.leftUnseen), lateStarts: String(m.lateStarts),
   };
 }
+
+// #411: the four measures week by week. `weeks` blocks of 7 days back from `end` (ISO or ms; the
+// device clock for "the last 4 weeks"), oldest first: [{ n: 1..weeks, from, to (ms, to not included),
+// bySite, both }], each one clinicMeasures for its week, so a week reads the same as a day or a month.
+// maps (optional): the walk maps; each week then lists the changes marked on them in it (changeMarks).
+export const WEEK_MS = 7 * 864e5;
+export function clinicWeeks(events, { end, weeks = 4, maps = null, ...opts } = {}) {
+  const hi = typeof end === 'number' ? end : Date.parse(end);
+  const marks = changeMarks(maps);
+  return Array.from({ length: weeks }, (_, i) => {
+    const from = hi - (weeks - i) * WEEK_MS; const to = from + WEEK_MS;
+    return { n: i + 1, from, to, ...clinicMeasures(events, { ...opts, from, to }), changes: marks.filter((x) => x.at >= from && x.at < to) };
+  });
+}
+
+// The change a person marked on each walk map (ospeli_maps_change_set: walks 1 to N before it), dated
+// as the dated walk chart marks it (modules/result-chart.js markAt): the start of the first walk after
+// the mark, or just after the last walk when none is after it yet. [{ mapId, title, at (ms) }].
+export function changeMarks(maps) {
+  const out = [];
+  for (const m of Array.isArray(maps) ? maps : []) {
+    if (!(Number.isInteger(m?.changeAfterWalk) && m.changeAfterWalk > 0)) continue;
+    const recs = (Array.isArray(m.walks) ? m.walks : []).filter((r) => r?.startedAt);
+    if (!recs.length) continue;
+    const next = recs[Math.min(m.changeAfterWalk, recs.length)];
+    const at = next ? Date.parse(next.startedAt) : Date.parse(recs[recs.length - 1].startedAt) + 1;
+    if (Number.isFinite(at)) out.push({ mapId: m.id, title: m.title || '', at });
+  }
+  return out;
+}
