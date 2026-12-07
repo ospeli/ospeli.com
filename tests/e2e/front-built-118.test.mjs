@@ -17,7 +17,8 @@ const ROUTES = ['app/#/beds', 'app/#/engineering', 'app/#/process', 'app/#/store
 // "In review", not "Built" (scripts/build_areas.py IN_REVIEW). The rest are tagged Built.
 // Public health operations (ospeli/ospeli#270) joined on 5 Dec, in review.
 // Performance reporting (ospeli/ospeli#262) joined on 5 Dec, in review.
-const IN_REVIEW = ['app/#/support', 'app/#/feedback', 'app/#/facilities', 'app/#/transfers', 'app/#/maternity', 'app/#/critical-care', 'app/#/community', 'app/#/public-health', 'app/#/reporting'];
+// 6 Dec: feedback (E4) and facilities (B2) have their built verdicts (MODULE-STATUS) and are tagged Built.
+const IN_REVIEW = ['app/#/support', 'app/#/transfers', 'app/#/maternity', 'app/#/critical-care', 'app/#/community', 'app/#/public-health', 'app/#/reporting'];
 const tagOf = (r) => (IN_REVIEW.includes(r) ? 'In review' : 'Built');
 
 test('desktop 1280 px: sixteen rows in the app, each opening its module and tagged Built or In review as MODULE-STATUS says; none tagged Preview', async () => {
