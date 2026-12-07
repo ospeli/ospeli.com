@@ -272,14 +272,21 @@ export class Core {
     return this.db.getAll('events');
   }
   // A write of events (or anything that replaces them) waits until the storage holds the whole log.
-  async _afterStored() { if (this._history && !this._history.isStored) await this._history.stored; }
+  // If the storing has not begun yet (it waits for the first screen, below), it begins now.
+  async _afterStored() {
+    if (this._history && !this._history.isStored) { this._storeNow?.(); await this._history.stored; }
+  }
 
   // Store a long list of new events a part at a time, each part its own write in the write queue,
   // so a trail entry (a department chosen, a role) is not held up for the whole list. The list is
   // numbered and handed to readers first (onBuilt), so counts never wait for the storage. One trail
   // entry for the list, as appendEvents. Only for the example hospital on a first visit: nothing
   // else writes events until it is stored (_afterStored).
-  async appendEventsInParts(list, actorRole, note = 'bulk events', { chunk = 1000, onBuilt = null, pause = () => new Promise((r) => setTimeout(r, 0)) } = {}) {
+  // storeAfter (pilot pack P22, ospeli/ospeli#359): a promise; the storing begins once it settles
+  // (the first screen is painted), so the first screen is not drawn in between the parts being
+  // written. Readers already have the whole list. A write that waits for the storage (_afterStored)
+  // begins the storing at once, so nothing can wait on the first screen and the first screen on it.
+  async appendEventsInParts(list, actorRole, note = 'bulk events', { chunk = 1000, onBuilt = null, pause = () => new Promise((r) => setTimeout(r, 0)), storeAfter = null } = {}) {
     checkActor(actorRole);
     const recs = await this._serial(async () => {
       let seq = this.lastEvent ? this.lastEvent.seq : 0;
@@ -289,6 +296,10 @@ export class Core {
     });
     this._historyBuilt(recs);
     if (onBuilt) onBuilt(recs);
+    if (storeAfter) {
+      await new Promise((go) => { this._storeNow = go; Promise.resolve(storeAfter).then(go, go); });
+      this._storeNow = null;
+    }
     for (let i = 0; i < recs.length; i += chunk) {
       const part = recs.slice(i, i + chunk);
       await this._serial(async () => {

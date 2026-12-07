@@ -623,6 +623,11 @@ async function boot() {
   // Core.beginHistory). A count that needs the log says it is still counting until then.
   // Settles once the loader below has done everything, its trail entries included (ospeli/ospeli#303).
   let historyDone = Promise.resolve();
+  // Settles once the first screen is painted. On a first visit the example's events are stored only
+  // from then on (pilot pack P22, #359): the first screen already has them as made, and storing
+  // 6,000 records a part at a time while it is drawn held it up by a second or more on a slow phone.
+  let painted;
+  const firstPainted = new Promise((resolve) => { painted = resolve; });
   if (unfinished || emptyStore) {
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
     main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
@@ -639,7 +644,7 @@ async function boot() {
     core.beginHistory(async () => {
       try {
         const { finishSyntheticHospital } = await import('./core/generator.js');
-        await finishSyntheticHospital(core, { end, example });
+        await finishSyntheticHospital(core, { end, example, storeAfter: firstPainted });
         if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
         if (marker) await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
       } finally { loaded(); }
@@ -745,6 +750,7 @@ async function boot() {
   else if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx);
   // Then the event log, after the screen has been painted. "ready" once every count is drawn.
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  painted();
   // The log and the commands together: the storage reads while the commands are read in.
   const commandsIn = loadCommands();
   await core.startHistory();

@@ -258,10 +258,11 @@ export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, da
 
 // chunk, onBuilt: see Core.appendEventsInParts.
 // example: the same example startSyntheticHospital stored the places of (#324).
-export async function finishSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true, chunk, onBuilt, example = 'hospital' } = {}) {
+// storeAfter: the storing begins once it settles (the first screen is painted; Core.appendEventsInParts).
+export async function finishSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true, chunk, onBuilt, storeAfter, example = 'hospital' } = {}) {
   const { events, meta } = generateHospital({ seed, end, days, modules, example });
   try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
-  await core.appendEventsInParts(events, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk, onBuilt });
+  await core.appendEventsInParts(events, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk, onBuilt, storeAfter });
   await core.setMeta('generator', meta);
   await core.setMeta('setup', 'done');
   try { performance.mark('ospeli:site-stored'); } catch { /* no marks here */ }
