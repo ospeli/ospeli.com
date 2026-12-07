@@ -18,6 +18,7 @@ import {
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
+import { siteOffsetMinutes } from '../../core/site-clock.js';
 import { clinicMeasures, LATE_START_MARGIN_MINUTES } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
@@ -109,7 +110,7 @@ const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'clini
 const WAIT_LIMIT_NOTE = `"${CHECK_IN_WORDS}" shows on a patient waiting this long since arriving, or since the last check-in. ${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard: a site sets its own. A courtesy check-in, not triage.`;
 async function state(core) {
   const [events, ents] = await Promise.all([core.events({ type: READ_TYPES }), core.listEntities()]);
-  const offsetMinutes = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+  const offsetMinutes = siteOffsetMinutes(ents) ?? 0; // the one site clock (core/site-clock.js, #370)
   const now = core.now();
   const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
@@ -435,7 +436,7 @@ export const COMMANDS = [
     wardOf: everyWard,
     async precheck(core, input) {
       const ents = await core.listEntities();
-      checkInTarget(await core.events({ type: READ_TYPES }), input, core.now(), ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+      checkInTarget(await core.events({ type: READ_TYPES }), input, core.now(), siteOffsetMinutes(ents) ?? 0);
     },
     async run(core, input, { actor }) {
       const st = await state(core);

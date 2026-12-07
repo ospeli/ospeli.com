@@ -10,6 +10,7 @@ import { CommandError, ALL_ROLES, TIME, SYNTHETIC, EVENT_SEQS, isSynthetic } fro
 import { roleById } from './model.js';
 import { localDate } from './actions.js';
 import { HANDOVER_EVENT, HANDOVER_ID_PATTERN, MAX_KEYS, OPEN_KINDS, gatherOpen, openKeys, actionsDue, deriveHandovers, lastHandover, nextHandoverId, changesSince } from './handover.js';
+import { siteOffsetMinutes } from './site-clock.js';
 
 const DEPARTMENT = { type: 'string', pattern: '^[a-z][a-z-]{1,39}$', maxLength: 40, description: 'The department the handover is for, as Now names it (for example outpatients or wards). Leave out for the whole device.' };
 const SAME_TAP_MS = 60e3;
@@ -18,7 +19,7 @@ async function readAll(core, input, actor) {
   const { runCommand } = await import('./commands.js');
   const run = (name, i) => runCommand(core, name, i, actor);
   const [{ groups, asOf }, events, sites] = await Promise.all([gatherOpen(run), core.events({ type: HANDOVER_EVENT }), core.listEntities('site')]);
-  const offset = sites.find((s) => s.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+  const offset = siteOffsetMinutes(sites) ?? 0; // the one site clock (core/site-clock.js, #370)
   const now = core.now();
   const today = localDate(now, offset);
   const list = deriveHandovers(events);

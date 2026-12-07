@@ -7,6 +7,7 @@ import { shortcutsFor, moduleById, ROLE_MODULES, NOT_AT_EXAMPLE } from './regist
 import { readRoleHome } from './role-home.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
+import { siteHHMM } from '../core/site-clock.js';
 import { currentHour, siteShape } from '../core/example-site.js';
 import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
@@ -369,7 +370,7 @@ export async function latestWalk(run, core = null) {
 // Numbers older than this read as old, in words (ospeli/ospeli#183 item 2). An example setting,
 // not a standard: the screen says so wherever it shows it.
 export const STALE_MINUTES = 15;
-const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const hhmm = (iso) => siteHHMM(iso); // the site's clock, not the phone's zone (#370)
 const asOfWords = (iso) => (iso ? `As of ${hhmm(iso)}` : 'Time not known');
 const unitWord = (s, n) => (s.unit ? (n === 1 ? s.unit : `${s.unit}s`) : '');
 
