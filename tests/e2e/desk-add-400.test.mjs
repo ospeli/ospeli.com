@@ -57,8 +57,10 @@ test('done_when (#400, #402) at 390x844: after own setup the receptionist adds a
   const walk = page.locator('#main [data-test="here-now"] .cl-row[data-state="arrived"]').first();
   const walkText = (await walk.textContent()).replace(/\s+/g, ' ');
   assert.match(walkText, /Patient P\d+/, 'a code, never a name');
-  assert.match(walkText, /Waiting 0 min/);
-  assert.match(walkText, /Waiting 0 min · walk-in, arrived 14:0\d/, 'the arrival time of the tap');
+  // stack-p3: #365 (one clinic wait, crew22) words the queue's wait from the Arrived tap in seconds:
+  // a wait under a minute reads "under 1 min since arriving", where #400 was built on "0 min". Same rule, newer words.
+  assert.match(walkText, /Waiting under 1 min since arriving/);
+  assert.match(walkText, /Waiting under 1 min since arriving · walk-in, arrived 14:0\d/, 'the arrival time of the tap');
   assert.doesNotMatch(walkText, /booked \d\d:\d\d/, 'no made-up booked time');
   assert.deepEqual(await where(page), start, 'same role, same screen');
 
@@ -87,7 +89,7 @@ test('done_when (#400, #402) at 390x844: after own setup the receptionist adds a
   assert.notEqual(booked.code, walkBooked[0].code, 'each patient a new code');
   const row = page.locator(`#main [data-test="here-now"] .cl-row[data-appointment="${booked.subject}"]`);
   const rowText = (await row.textContent()).replace(/\s+/g, ' ');
-  assert.match(rowText, /Waiting 0 min · booked 14:30, arrived 14:0\d/);
+  assert.match(rowText, /Waiting under 1 min since arriving · booked 14:30, arrived 14:0\d/);
   assert.deepEqual(await where(page), start, 'same role, same screen');
 
   // The panel is usable on a phone: no sideways scroll, targets at least 44 px.
