@@ -145,6 +145,38 @@ export function roleGroups(roleIds, chosen) {
   return groups;
 }
 
+// The roles a site offers (ospeli/ospeli#375, pilot re-review item 10). At a clinic shaped like
+// Example Polyclinic (the example, or a clinic's own setup), the role picker under Me, a walk
+// action's owner, the AI helpers' role and the complaint follow-up lists offer only the clinic's
+// jobs: the same ones the Welcome setup offers there (core/setup.js PLACES), grouped the same way.
+// A shape not listed (Example General Hospital, a site's own server) keeps every role, as before.
+// Headings and lists only: a role's id, name and rights do not change.
+export const SITE_ROLE_GROUPS = {
+  polyclinic: [
+    { label: 'Front desk and clinics', ids: ['clinic-receptionist', 'booking-clerk', 'clinic-nurse', 'outpatient-manager'] },
+    { label: 'Whole clinic', ids: ['ops-manager', 'quality-lead', 'patient-liaison'] },
+  ],
+};
+const siteGroups = (shape) => (Object.hasOwn(SITE_ROLE_GROUPS, String(shape)) ? SITE_ROLE_GROUPS[shape] : null);
+// The role ids offered here, in order, or null when every role is offered. `current`: the phone's
+// role now; kept at the end when it is not one of the site's, so a list never hides what is chosen.
+export function siteRoleIds(shape, current = null) {
+  const g = siteGroups(shape);
+  if (!g) return null;
+  const ids = g.flatMap((x) => x.ids);
+  return current && !ids.includes(current) ? [...ids, current] : ids;
+}
+// Whether a role is offered here (every role where the site keeps the full list).
+export const roleOfferedHere = (shape, id) => { const ids = siteRoleIds(shape); return !ids || ids.includes(id); };
+// [{ label, ids }] for the role picker under Me at this site, or null (use roleGroups as before).
+export function siteRoleGroups(shape, current = null) {
+  const g = siteGroups(shape);
+  if (!g) return null;
+  const out = g.map((x) => ({ label: x.label, ids: [...x.ids] }));
+  if (current && !out.some((x) => x.ids.includes(current))) out.push({ label: 'Your role now', ids: [current] });
+  return out;
+}
+
 // The Journey page: the patient's journey as a spine of stages, each with the modules that serve
 // it, then the two boxes. Module ids are from modules/registry.js; planned modules are never
 // listed here: they appear only under "Coming later".

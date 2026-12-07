@@ -80,6 +80,13 @@ export function siteRoles(roleEntities, current = null) {
   if (current) ids.add(current);
   return ROLES.filter((r) => ids.has(r.id));
 }
+// The site's own narrower role list (a clinic's own setup stores the polyclinic's roles, #405 item 4),
+// as ids, or null when the phone stores every role (the examples, an older phone): the caller then
+// offers the site shape's roles (#375, modules/departments.js siteRoleIds) or every role.
+export function storedRoleIds(roleEntities, current = null) {
+  const list = siteRoles(roleEntities, current);
+  return list.length < ROLES.length ? list.map((r) => r.id) : null;
+}
 
 // Words that changed in issue #82. Data made before the change is still on devices and in old
 // exports, with the old words inside stored names (an asset, a department, a fault). History is
