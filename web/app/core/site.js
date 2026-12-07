@@ -8,7 +8,9 @@
 import { CommandError, commandByName, runCommand } from './commands.js';
 
 // The site-wide settings a connected device is sent. Never a key, a token or their hashes.
-export const SITE_META = ['synthetic', 'generator', 'setup', 'agents', 'agent-proposals', 'agent-refusals', 'agents-cleared', 'history-replaced', 'process-maps'];
+export const SITE_META = ['synthetic', 'generator', 'setup', 'agents', 'agent-proposals', 'agent-refusals', 'agents-cleared', 'history-replaced', 'process-maps', 'own-site'];
+// 'own-site': a site's own setup made at the server window (`setup site`, ospeli/ospeli#397), so the
+// device opens shaped as that setup is (core/example-site.js siteShape).
 const SITE_STORES = ['entities', 'events', 'audit'];
 const SYNC_STATE = 'site-sync';
 // The outbox: changes not yet answered by the server, oldest first, each { key, name, input, at, syncedAt }:
