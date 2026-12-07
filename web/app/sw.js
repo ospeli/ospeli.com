@@ -2,11 +2,7 @@
 // Strategy: serve from cache at once. The cache named VERSION is filled once, at install, and never
 // changed after, so a device runs one whole release and moves to the next only with a new VERSION.
 // Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
-<<<<<<< HEAD
 const VERSION = 'ospeli-app-v327';
-=======
-const VERSION = 'ospeli-app-v323';
->>>>>>> origin/pilot/first-open-5s
 const PRECACHE = [
   'core/decision-line.js',
   './',

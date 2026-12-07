@@ -25,7 +25,7 @@ const cmd = (page, name, input, role) => page.evaluate(async ([n, i, r]) => {
   return runCommand(window.ospeli.core, n, i, { type: 'human', role: r });
 }, [name, input, role]);
 const actions = async (page) => (await cmd(page, 'ospeli_actions_list', { status: 'all', format: 'detailed' }, 'ops-manager')).actions;
-const logged = (page, type) => page.evaluate(async (t) => (await window.ospeli.core.events({ type: [t] })).map((e) => ({ role: e.actorRole, data: e.data })), type);
+const logged = (page, type, id) => page.evaluate(async ([t, i]) => (await window.ospeli.core.events({ type: [t] })).filter((e) => e.subject === i).map((e) => ({ role: e.actorRole, data: e.data })), [type, id]);
 const tall = async (page, sel) => (await page.locator(sel).boundingBox()).height >= 44;
 
 for (const result of [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'Did not work']]) {
@@ -44,45 +44,51 @@ for (const result of [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'D
     await page.tap('[data-test="result-action-open"]');
     await page.waitForSelector('[data-test="result-action-form"]');
     assert.equal(await page.inputValue('[data-test="ra-owner"]'), 'clinic-nurse');
+    // The example month (P21) holds its own actions: this test follows the one the nurse makes now.
+    const seeded = new Set((await actions(page)).map((x) => x.id));
+    const mine = async () => (await actions(page)).filter((x) => !seeded.has(x.id));
     await page.tap('[data-test="result-action-create"]');
     await page.waitForSelector('[data-test="ra-item"]');
-    const [a0] = await actions(page);
+    for (let i = 0; i < 50 && (await mine()).length === 0; i++) await page.waitForTimeout(100);
+    const [a0] = await mine();
+    const R = `[data-action="${a0.id}"] `; // this action's own item on the Result
+    assert.equal((await mine()).length, 1, 'one new action');
     assert.equal(a0.status, 'open');
     assert.equal(a0.checkBy, '2026-12-08');
 
     // Step 1: "Done", on the screen.
-    assert.equal(await page.locator('[data-test="ra-done"]').count(), 1, '"Done" is on the screen');
-    assert.equal(flat(await page.textContent('[data-test="ra-done"]')), 'Done');
-    assert.ok(await tall(page, '[data-test="ra-done"]'), 'a 44 px tap');
+    assert.equal(await page.locator(`${R}[data-test="ra-done"]`).count(), 1, '"Done" is on the screen');
+    assert.equal(flat(await page.textContent(`${R}[data-test="ra-done"]`)), 'Done');
+    assert.ok(await tall(page, `${R}[data-test="ra-done"]`), 'a 44 px tap');
     if (SHOTS) await page.locator('[data-test="result-action"]').screenshot({ path: `${SHOTS}/action-close-open-390.png` });
-    await page.tap('[data-test="ra-done"]');
-    await page.waitForSelector('[data-test="ra-check-wait"]');
-    assert.equal((await actions(page))[0].status, 'done');
-    assert.match(flat(await page.textContent('[data-test="ra-check-wait"]')), /Walk again by 8 Dec 2026, then say whether it worked\./);
-    assert.equal(await page.locator('[data-test^="ra-check-"][data-result]').count(), 0, 'no "did it work" before the walk-again date');
+    await page.tap(`${R}[data-test="ra-done"]`);
+    await page.waitForSelector(`${R}[data-test="ra-check-wait"]`);
+    assert.equal((await mine())[0].status, 'done');
+    assert.match(flat(await page.textContent(`${R}[data-test="ra-check-wait"]`)), /Walk again by 8 Dec 2026, then say whether it worked\./);
+    assert.equal(await page.locator(`${R}[data-test^="ra-check-"][data-result]`).count(), 0, 'no "did it work" before the walk-again date');
 
     // Step 2: after the walk-again date (move the page clock), "did it work?" on the screen.
     await page.clock.setSystemTime(new Date('2026-12-09T14:00:00Z'));
     await goMap(page);
-    await page.waitForSelector('[data-test="ra-check"]');
+    await page.waitForSelector(`${R}[data-test="ra-check"]`);
     for (const [, label] of [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'Did not work']]) {
-      const b = page.locator(`[data-test="ra-check"] button`, { hasText: new RegExp(`^${label}$`) });
+      const b = page.locator(`${R}[data-test="ra-check"] button`, { hasText: new RegExp(`^${label}$`) });
       assert.equal(await b.count(), 1, `"${label}" is on the screen`);
       assert.ok((await b.boundingBox()).height >= 44, `"${label}" is a 44 px tap`);
     }
-    assert.match(flat(await page.textContent('[data-test="ra-check"]')), /Did it work\?/);
+    assert.match(flat(await page.textContent(`${R}[data-test="ra-check"]`)), /Did it work\?/);
     if (SHOTS) await page.locator('[data-test="result-action"]').screenshot({ path: `${SHOTS}/action-close-check-390.png` });
-    await page.tap(`[data-test="ra-check"] button[data-result="${result[0]}"]`);
-    await page.waitForSelector('[data-test="ra-checked"]');
-    assert.equal(await page.locator('[data-test="ra-check"]').count(), 0);
-    assert.match(flat(await page.textContent('[data-test="ra-checked"]')), new RegExp(`Did it work: ${result[0] === 'partly' ? 'Partly worked' : result[1]}\\. A person recorded it\\.`));
+    await page.tap(`${R}[data-test="ra-check"] button[data-result="${result[0]}"]`);
+    await page.waitForSelector(`${R}[data-test="ra-checked"]`);
+    assert.equal(await page.locator(`${R}[data-test="ra-check"]`).count(), 0);
+    assert.match(flat(await page.textContent(`${R}[data-test="ra-checked"]`)), new RegExp(`Did it work: ${result[0] === 'partly' ? 'Partly worked' : result[1]}\\. A person recorded it\\.`));
 
-    const [a] = await actions(page);
+    const [a] = await mine();
     assert.equal(a.status, 'done');
     assert.equal(a.checkResult, result[0]);
     // A person's taps, logged with the role.
-    assert.deepEqual(await logged(page, 'action.status'), [{ role: 'clinic-nurse', data: { status: 'done' } }]);
-    assert.deepEqual(await logged(page, 'action.checked'), [{ role: 'clinic-nurse', data: { result: result[0] } }]);
+    assert.deepEqual(await logged(page, 'action.status', a0.id), [{ role: 'clinic-nurse', data: { status: 'done' } }]);
+    assert.deepEqual(await logged(page, 'action.checked', a0.id), [{ role: 'clinic-nurse', data: { result: result[0] } }]);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll');
     if (SHOTS && result[0] === 'worked') await page.locator('[data-test="result-action"]').screenshot({ path: `${SHOTS}/action-close-checked-390.png` });
     assert.deepEqual(errors, []);

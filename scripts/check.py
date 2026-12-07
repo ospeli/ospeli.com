@@ -75,6 +75,7 @@ STAMP = ROOT.parent / "scripts" / "sw-cache-stamp.json"
 if sw.exists():
     refused = cache_stamp.write_stamp(APP, STAMP) if "--stamp-cache" in sys.argv else []
     errors.extend(refused or cache_stamp.stamp_errors(APP, STAMP))
+errors.extend(cache_stamp.conflict_markers(APP))
 
 # The command layer (backlog A2/A3): every command has schemas and an example, and
 # web/app/api/commands.json matches the registry.
