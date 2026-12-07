@@ -27,6 +27,24 @@ import { deriveSlots, firstCalledVsStart } from './slots.js';
 import { minWords } from './durations.js';
 
 export const LATE_START_MARGIN_MINUTES = 10; // example setting, not a standard: a site sets its own
+// #371 (RULES 3): at a small clinic one session or room is one doctor, so a late-start count can point
+// to one person. The Outpatient manager switches it on or off for the site (clinics.late-starts-set,
+// { on }); Off by default at Example Polyclinic and at a site set up as its own, on at the example
+// hospital. Off: no late-start figure anywhere, only this one plain line.
+export const LATE_STARTS_SET = 'clinics.late-starts-set';
+export const LATE_STARTS_OFF = 'Late starts: off at this site';
+export const lateStartsDefault = ({ generator = null, ownSite = null } = {}) => !(generator?.example === 'polyclinic' || generator?.example === 'own' || Boolean(ownSite));
+export function lateStartsOf(events, start = true) {
+  let on = start;
+  for (const e of events || []) if (e?.type === LATE_STARTS_SET && typeof e.data?.on === 'boolean') on = e.data.on;
+  return on;
+}
+// The setting on this device: the log over the default from the phone's meta.
+export async function lateStartsAt(core) {
+  const meta = (k) => Promise.resolve(core.getMeta?.(k, null)).catch(() => null);
+  const [events, generator, ownSite] = await Promise.all([core.events({ type: LATE_STARTS_SET }), meta('generator'), meta('own-site')]);
+  return lateStartsOf(events, lateStartsDefault({ generator, ownSite }));
+}
 export const NOT_ENOUGH_DATA = 'not enough data yet';
 export const NO_SITE = 'no-site';
 const SESSION_TYPE = 'clinic';
@@ -75,7 +93,7 @@ function siteFinder(entities) {
 // events: the event log (slot events are read; others are ignored). from, to: ISO times or ms.
 // entities: places and sites. offsetMinutes: the site clock (default: the first site's). catalogue:
 // the slot catalogue, so undo rules follow the module's own types (optional).
-export function clinicMeasures(events, { from, to, entities = [], offsetMinutes = null, catalogue = null, lateMarginMinutes = LATE_START_MARGIN_MINUTES } = {}) {
+export function clinicMeasures(events, { from, to, entities = [], offsetMinutes = null, catalogue = null, lateMarginMinutes = LATE_START_MARGIN_MINUTES, lateStarts = true } = {}) {
   const lo = typeof from === 'number' ? from : from == null ? -Infinity : Date.parse(from);
   const hi = typeof to === 'number' ? to : to == null ? Infinity : Date.parse(to);
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
@@ -103,7 +121,8 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
     const margin = Number.isFinite(site?.lateStartMarginMinutes) ? site.lateStartMarginMinutes : lateMarginMinutes;
     if (first.minutes > margin) add(first.atMost ? 'lateStartsMaybe' : 'lateStarts');
   }
-  const done = (m) => { const { waits, ...rest } = m; return { ...rest, waitToBeSeenMedianSec: median(waits) }; };
+  // #371: with late starts off, the figure is not given at all (never a 0).
+  const done = (m) => { const { waits, lateStarts: ls, lateStartsMaybe, ...rest } = m; return { ...rest, ...(lateStarts ? { lateStarts: ls, lateStartsMaybe } : {}), waitToBeSeenMedianSec: median(waits) }; };
   return { bySite: Object.fromEntries(Object.entries(bySite).map(([k, m]) => [k, done(m)])), both: done(both) };
 }
 
@@ -145,7 +164,7 @@ export const allSitesName = (count, scope) => `${count === 2 ? 'Both sites' : 'A
 export function measureWords(m) {
   return {
     wait: m.waitToBeSeenMedianSec == null ? NOT_ENOUGH_DATA : minWords(m.waitToBeSeenMedianSec),
-    missed: String(m.missed), leftUnseen: String(m.leftUnseen), lateStarts: String(m.lateStarts),
+    missed: String(m.missed), leftUnseen: String(m.leftUnseen), ...('lateStarts' in m ? { lateStarts: String(m.lateStarts) } : {}),
   };
 }
 

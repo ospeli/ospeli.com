@@ -20,6 +20,8 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 860]]) {
   test(`done_when (#355) at ${width} px: Clinic day shows the four measures per site and for both sites`, async () => {
     const { context, page, errors } = await openPage(env, { width, height, touch: width < 1000, clock: CLOCK, example: 'polyclinic', department: null, locale: 'en-GB', timezoneId: 'UTC' });
     await setRole(page, 'outpatient-manager');
+    // #371: late starts are off by default at Example Polyclinic; this test checks the figure, so the manager switches it on first.
+    await page.evaluate(async () => { const { runCommand } = await import('/app/core/commands.js'); await runCommand(window.ospeli.core, 'ospeli_clinics_late_starts_set', { on: true }, { type: 'human', role: 'outpatient-manager' }); });
     await page.evaluate(() => { location.hash = '#/clinics/summary'; });
     await page.waitForSelector('[data-test="site-measures"]');
     const want = await page.evaluate(async () => {

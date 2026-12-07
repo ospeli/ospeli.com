@@ -155,6 +155,8 @@ test('A1 Clinic day: ospeli_clinics_day_summary carries clinicMeasures for the d
   const at = '2026-11-10T18:00:00.000Z'; // 14:00 at the example site
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(at) });
   await loadSyntheticHospital(core, { end: at, example: 'polyclinic' });
+  // #371: late starts are off by default at Example Polyclinic; this test is about the figure, so it switches it on.
+  await runCommand(core, 'ospeli_clinics_late_starts_set', { on: true }, { type: 'human', role: 'outpatient-manager' });
   const out = await runCommand(core, 'ospeli_clinics_day_summary', {}, { type: 'human', role: 'outpatient-manager' });
   const ents = await core.listEntities();
   const offset = ents.find((e) => e.type === 'site').utcOffsetMinutes;

@@ -243,8 +243,16 @@ async function quickScreen(box, ctx, { opt }) {
       if (err.detail?.confirm === 'notAName') {
         setKids(status, h('p', {}, `The note may hold a person's name ("${err.detail.looksLike}"). Write what happened, not who.`),
           h('div', { class: 'actions' },
-            h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'not-a-name', onclick: () => send({ notAName: true }) }, 'It is not a name. Save'),
+            h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'not-a-name', onclick: () => send({ ...extra, notAName: true }) }, 'It is not a name. Save'),
             h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { setKids(status); note.focus(); } }, 'Change the note')));
+      } else if (err.detail?.confirm === 'onePerson') {
+        // #371: a room, a session or a job title in a Staff attitude note may point to one person. The person decides.
+        setKids(status, h('div', { class: 'fb-one', role: 'group', 'aria-labelledby': 'fb-one-q', 'data-test': 'one-person' },
+          h('p', { id: 'fb-one-q' }, h('b', {}, 'This may point to one person. Save anyway?')),
+          h('p', {}, `The note names "${err.detail.pointsTo}". At a small clinic that can be one member of staff. Write about the service, not who.`),
+          h('div', { class: 'actions' },
+            h('button', { class: 'btn', type: 'button', 'data-test': 'one-person-save', onclick: () => send({ ...extra, onePerson: true }) }, 'Save anyway'),
+            h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'one-person-change', onclick: () => { setKids(status); note.focus(); } }, 'Change it'))));
       } else setKids(status, h('p', { 'data-test': 'log-error' }, `Not saved. ${err.message}`));
     } finally { ui.busy = false; saveBtn.disabled = false; }
   }

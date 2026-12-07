@@ -24,7 +24,7 @@
 // Measures come from the one calculation (core/clinic-measures.js clinicMeasures), per site and for
 // both sites. Walks are listed by map and walk code; actions by their code, with the owner as a role.
 // No patient names (there are none in these records) and no person: flows by role and site only.
-import { clinicMeasures, clinicWeeks, NO_SITE, allSitesName } from './clinic-measures.js';
+import { clinicMeasures, clinicWeeks, NO_SITE, allSitesName, lateStartsOf, LATE_STARTS_OFF } from './clinic-measures.js';
 import { slotCatalogue } from './slots.js';
 import { MODULE_PACKS } from './modules.js';
 import { walkRecords } from './walk.js';
@@ -56,10 +56,11 @@ export function monthPeriod(now, offsetMinutes = 0, month = null) {
 
 // The clinic measures of a month: the one calculation (clinicMeasures, with the slot catalogue as the
 // Clinic day screen counts it), read by both this export and the monthly report.
-export function monthMeasures(events, { month, entities = [], offsetMinutes = 0 } = {}) {
+// lateStarts false (#371): no late-start figure (the report never shows one).
+export function monthMeasures(events, { month, entities = [], offsetMinutes = 0, lateStarts = true } = {}) {
   const b = monthBounds(month, offsetMinutes);
   if (!b) throw new Error('month is YYYY-MM, for example 2026-11');
-  return clinicMeasures(events || [], { from: b.from, to: b.to, entities, offsetMinutes, catalogue: slotCatalogue(MODULE_PACKS, null) });
+  return clinicMeasures(events || [], { from: b.from, to: b.to, entities, offsetMinutes, catalogue: slotCatalogue(MODULE_PACKS, null), lateStarts });
 }
 // Patients seen, as the report counts them: seen with times plus seen with no times.
 export const seenOf = (x) => (x?.seen || 0) + (x?.noTimes || 0);
@@ -108,7 +109,12 @@ function changeSides(map, records) {
 // period, measures, sites, walks, actions } (rows as arrays).
 // scope: what "Both sites" is counted from on this device (core/clinic-pool.js clinicScope; #398): its
 // label goes in the row's name ("Both sites (this phone only)") and its words in the file's head.
-export function ownerExport({ events = [], maps = [], entities = [], now, offsetMinutes = null, month = null, scope = null } = {}) {
+// lateStarts (#371): whether late clinic starts are counted at this site (core/clinic-measures.js
+// lateStartsAt, which the Data page reads); left out, the log's own setting over "on". Off: the
+// late-start columns are left out and the file's head says "Late starts: off at this site".
+export function ownerExport({ events = [], maps = [], entities = [], now, offsetMinutes = null, month = null, scope = null, lateStarts = null } = {}) {
+  const late = typeof lateStarts === 'boolean' ? lateStarts : lateStartsOf(events, true);
+  const lateCols = (cols) => (late ? cols : []);
   const off = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
   const p = monthPeriod(now, off, month);
   const { from, to } = p;
@@ -117,27 +123,27 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
   const inMonth = (iso) => { const t = Date.parse(iso); return t >= from && t < to; };
 
   // Clinic measures: per site in the record's own order, a place with no site, then both sites.
-  const m = monthMeasures(events, { month: p.month, entities, offsetMinutes: off });
+  const m = monthMeasures(events, { month: p.month, entities, offsetMinutes: off, lateStarts: late });
   const sites = entities.filter((e) => e.type === 'site');
-  const blank = clinicMeasures([], {}).both;
+  const blank = clinicMeasures([], { lateStarts: late }).both;
   const measureRows = [
     ...sites.map((s) => [s.id, currentWords(s.name), m.bySite[s.id] || blank]),
     ...(m.bySite[NO_SITE] ? [[NO_SITE, 'No site', m.bySite[NO_SITE]]] : []),
     ...(sites.length > 1 ? [['both', allSitesName(sites.length, scope), m.both]] : []),
-  ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, x.lateStarts, x.lateStartsMaybe, x.sessions]);
+  ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, ...lateCols([x.lateStarts, x.lateStartsMaybe]), x.sessions]);
 
   // #411: the same measures week by week: the last 4 weeks of 7 days back to the file's To (now while
   // the month is running, else the month's end), one row per week per site and one for both, each
   // week saying whether a change was marked on a walk map in it. Its own section: the month rows above
   // stay as they were.
   const weekEnd = Math.min(to, nowMs);
-  const weeks = clinicWeeks(events, { end: weekEnd, maps, entities, offsetMinutes: off, catalogue: slotCatalogue(MODULE_PACKS, null) });
+  const weeks = clinicWeeks(events, { end: weekEnd, maps, entities, offsetMinutes: off, catalogue: slotCatalogue(MODULE_PACKS, null), lateStarts: late });
   const weekRows = weeks.flatMap((w) => [
     ...sites.map((s) => [currentWords(s.name), w.bySite[s.id] || blank]),
     ...(w.bySite[NO_SITE] ? [['No site', w.bySite[NO_SITE]]] : []),
     ...(sites.length > 1 ? [[sites.length === 2 ? 'Both sites' : 'All sites', w.both]] : []),
   ].map(([name, x]) => [w.n, localDay(w.from, off), localDay(w.to - 1, off), name, yesNo(w.changes.length), seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen,
-    x.missed, x.leftUnseen, x.lateStarts]));
+    x.missed, x.leftUnseen, ...lateCols([x.lateStarts])]));
 
   // How patients felt (ospeli/ospeli#408): the report's counts per site and for all sites, counts only.
   const fb = monthFeedback(events, { month: p.month, entities, offsetMinutes: off });
@@ -216,13 +222,14 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ['Kept', 'Made on this device. Nothing was sent anywhere.'],
     ['Weeks', `The last ${weeks.length} weeks of 7 days back to ${weekEnd === nowMs ? `${localDay(nowMs, off)} ${localHm(nowMs, off)}` : `the end of ${localDay(to - 1, off)}`}; week 1 may start before the month. A change marked on a walk map is shown in its week.`],
     ...(scope?.words && sites.length > 1 ? [[sites.length === 2 ? 'Both sites' : 'All sites', scope.words]] : []),
+    ...(late ? [] : [[LATE_STARTS_OFF]]),
     [],
     ['Clinic measures'],
-    ['Site', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', 'Late clinic starts', 'Maybe late starts', 'Clinic sessions counted'],
+    ['Site', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', ...lateCols(['Late clinic starts', 'Maybe late starts']), 'Clinic sessions counted'],
     ...measureRows,
     [],
     ['Clinic measures by week'],
-    ['Week', 'From', 'To', 'Site', 'Change marked', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Missed appointments', 'Left before being seen', 'Late clinic starts'],
+    ['Week', 'From', 'To', 'Site', 'Change marked', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Missed appointments', 'Left before being seen', ...lateCols(['Late clinic starts'])],
     ...weekRows,
     [],
     ...feedbackLines,

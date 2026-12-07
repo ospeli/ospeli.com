@@ -66,6 +66,27 @@ export const THEMES = {
   attitude: { name: 'Staff attitude (the service, never a person)', card: 'How we treated you' },
   other: { name: 'Other', card: 'Something else' },
 };
+// #371 (RULES 3): at a small clinic one room or one session is one doctor, so a "Staff attitude" note
+// that names a room, a session or a job title may point to one person. It is asked about once before
+// it is saved; the person decides (Save anyway, or Change it). Returns the words found, or null.
+// A single job title only: "the doctors" or "nurses" is a group, not one person.
+export const ONE_PERSON_ASK = 'This may point to one person. Save anyway?';
+const TITLES = ['doctor', 'dr', 'physician', 'gp', 'consultant', 'registrar', 'surgeon', 'specialist', 'medical officer', 'nurse', 'matron', 'midwife',
+  'receptionist', 'clerk', 'cashier', 'pharmacist', 'dispenser', 'dentist', 'hygienist', 'therapist', 'physio', 'physiotherapist', 'optometrist', 'optician',
+  'radiographer', 'sonographer', 'technician', 'lab tech', 'phlebotomist', 'dietitian', 'porter', 'cleaner', 'guard', 'manager', 'supervisor', 'paediatrician',
+  'pediatrician', 'gynaecologist', 'gynecologist', 'obstetrician', 'cardiologist', 'dermatologist', 'psychiatrist', 'psychologist', 'counsellor', 'counselor',
+  'paramedic', 'attendant', 'orderly', 'intern', 'scheduler'];
+const ONE_PERSON_RES = [
+  /\b(?:consulting |treatment |exam(?:ination)? |dental )?(?:room|rm|cubicle|booth|office|surgery)\s*(?:no\.?\s*)?(?:\d+|[a-z]\b)/i,
+  /\bsessions?\b/i,
+  /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)?\s+(?:clinic|list)\b/i,
+  new RegExp(`\\b(?:${TITLES.map((t) => t.replace(/ /g, '\\s+')).join('|')})\\b(?!s\\b)`, 'i'),
+];
+export function onePersonIn(text) {
+  if (typeof text !== 'string') return null;
+  for (const re of ONE_PERSON_RES) { const m = re.exec(text); if (m) return m[0].trim(); }
+  return null;
+}
 export const FACES = [[1, 'Very poor'], [2, 'Poor'], [3, 'OK'], [4, 'Good'], [5, 'Very good']];
 
 // Stages for a complaint or concern, after the handling steps ISO 10002 describes, in plain words.
