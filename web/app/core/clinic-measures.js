@@ -56,8 +56,9 @@ export const SINCE_ARRIVING = 'since arriving';
 // visit. With any such tap, the measures read the log in the order things happened (stable: taps at the
 // same moment keep the log's order). The clinics planned come first, as stored: a phone set up after
 // another phone's taps still holds the clinics they were tapped in. A log with none is read exactly as stored.
+// Exported (#426) so the queue, Now and Both sites read a combined log the same way as the measures.
 const PLANNING = new Set(['slot.template-set', 'session.planned']);
-function inTimeOrder(events) {
+export function inTimeOrder(events) {
   if (!events.some((e) => typeof e?.data?.pool === 'string')) return events;
   const rest = events.filter((e) => !PLANNING.has(e.type)).map((e, i) => [Date.parse(e.at), i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   return [...events.filter((e) => PLANNING.has(e.type)), ...rest];
@@ -135,7 +136,7 @@ export function waitingNowIn(d, { now, entities = [], date = null } = {}) {
 // The same from the event log, as clinicMeasures reads it.
 export function waitingNow(events, { now, entities = [], date = null, offsetMinutes = null, catalogue = null } = {}) {
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
-  return waitingNowIn(deriveSlots(events || [], { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) }), { now, entities, date });
+  return waitingNowIn(deriveSlots(inTimeOrder(events || []), { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) }), { now, entities, date });
 }
 // The name of the all-sites figure: "Both sites", "All sites", with what it is counted from on this
 // device when it says (core/clinic-pool.js clinicScope, #398): "Both sites (this phone only)".

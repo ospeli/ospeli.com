@@ -19,7 +19,7 @@ import {
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { siteOffsetMinutes } from '../../core/site-clock.js';
-import { clinicMeasures, clinicWeeks, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf } from '../../core/clinic-measures.js';
+import { clinicMeasures, clinicWeeks, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf, inTimeOrder } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -129,7 +129,8 @@ async function state(core) {
   const [events, ents, start] = await Promise.all([core.events({ type: READ_TYPES }), core.listEntities(), limitStart(core)]);
   const offsetMinutes = siteOffsetMinutes(ents) ?? 0; // the one site clock (core/site-clock.js, #370)
   const now = core.now();
-  const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
+  // #426: a log with taps added from other phones is read in the order things happened, as the measures read it.
+  const d = deriveSlots(inTimeOrder(events), { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
   // #365: every patient waiting now, from the one shared function (Arrived tap to now, whole seconds).
@@ -455,7 +456,7 @@ const ev = (type, subject, actor, core, data) => ({ type, subject, actorRole: ac
 
 // #339: the waiting patient a check-in (or its undo) is about, refused in plain words otherwise.
 function checkInTarget(events, input, now, offsetMinutes, start) {
-  const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
+  const d = deriveSlots(inTimeOrder(events), { catalogue: catalogue(), offsetMinutes });
   const a = d.appointments.get(input.appointmentId);
   const s = a ? d.sessions.get(a.sessionId) : null;
   if (!a || !s || s.sessionType !== SESSION_TYPE) throw new CommandError('not-found', 'No clinic appointment with that id. ospeli_clinics_queue lists them.');
