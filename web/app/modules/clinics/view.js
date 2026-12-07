@@ -18,7 +18,7 @@ import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { isQueued } from '../../core/site.js';
 import { minWords } from '../../core/durations.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
-import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
+import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const askClean = (role) => can(role, 'ospeli_tasks_request');
@@ -846,11 +846,12 @@ function siteMeasuresCard(m) {
       return h('div', { class: 'cl-sm-col', 'data-site': c.id },
         h('h3', {}, c.name),
         h('dl', {},
-          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ['Late clinic starts', w.lateStarts, 'late']]
+          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ['Late clinic starts', w.lateStarts, 'late'],
+            ...(c.longWait ? [['Long-wait check-in', c.longWait.words, 'long-wait']] : [])]
             .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k, sub ? h('span', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null), h('dd', {}, v)))),
         c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);
     })),
-    h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time. Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own). Counts clinics, never a person.`));
+    h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time. Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own). Long-wait check-in: patients who waited past the site's long-wait limit, and of them how many were spoken to ("${CHECK_IN_WORDS}" tapped while they waited). Counts clinics, never a person.`));
 }
 
 function guideCard(ctx, g, act) {

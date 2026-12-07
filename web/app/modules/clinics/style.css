@@ -32,6 +32,11 @@
   .mod-clinics .cl-counts .stat { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
   .mod-clinics .cl-counts .stat b ~ span { flex-basis: 100%; }
   .mod-clinics .cl-counts .stat { padding: 6px 10px; }
+  /* The waiting tile's "longest … since arriving" (#365) wraps to three lines in a phone's third of
+     the width: set a little tighter, with the gap under the tiles, so the desk's list still starts on
+     the first screen beside "Add a patient here now" and the walk ribbon (design-navv2-d). */
+  .mod-clinics .cl-counts { margin-bottom: 4px; }
+  .mod-clinics .cl-counts .stat span { line-height: 1.2; }
   .mod-clinics .cl-tabs { margin-bottom: 8px; }
   /* Two sites name the site on each clinic chip (#271), so the chips would stack three deep and push the
      queue below the first screen: on a phone they sit on one row that scrolls sideways on its own. */
@@ -158,6 +163,8 @@
 .mod-clinics .cl-sm-col dd { margin: 0; font-weight: 800; font-size: .9375rem; text-align: right; }
 .mod-clinics .cl-sm-col dl div { flex-wrap: wrap; }
 .mod-clinics .cl-sm-col .cl-sm-sub { display: block; margin: 0; }
+/* #395: the long-wait count is a sentence, so it sits under its term rather than beside it. */
+.mod-clinics .cl-sm-col [data-measure="long-wait"] dd { flex-basis: 100%; text-align: left; }
 /* #400, #402: "Add a patient here now" on the queue (front desk). */
 .mod-clinics .cl-add-here { margin: 0 0 12px; }
 .mod-clinics .cl-add-here > .btn.cl-add-btn { min-height: 48px; width: 100%; max-width: 640px; margin: 0 0 8px; }

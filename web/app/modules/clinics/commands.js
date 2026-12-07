@@ -18,7 +18,7 @@ import {
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
-import { clinicMeasures, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf } from '../../core/clinic-measures.js';
+import { clinicMeasures, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf, longWaitCount, longWaitWords } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -431,9 +431,14 @@ function siteMeasuresOut(st, date) {
   const m = clinicMeasures(st.events, { from: localInstant(date, '00:00', st.offsetMinutes), to: localInstant(addDays(date, 1), '00:00', st.offsetMinutes),
     entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue() });
   const sites = st.ents.filter((e) => e.type === 'site');
-  return { date, lateMarginMinutes: LATE_START_MARGIN_MINUTES,
-    sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name), lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES, ...(m.bySite[s.id] || clinicMeasures([], {}).both) })),
-    both: sites.length > 1 ? m.both : null };
+  // #395: the long-wait check-in counted for the clinic (patients past the limit, and of those spoken
+  // to), never by a person or a role; "not counted" with the prompt Off.
+  const lw = longWaitCount(st.events, { from: localInstant(date, '00:00', st.offsetMinutes), to: localInstant(addDays(date, 1), '00:00', st.offsetMinutes), now: st.now,
+    entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), limitStart: st.waitLimitStart });
+  const longWait = (c) => ({ longWait: { ...(c || { pastLimit: 0, spokenTo: 0 }), words: longWaitWords(c, lw) } });
+  return { date, lateMarginMinutes: LATE_START_MARGIN_MINUTES, longWaitOff: lw.off, longWaitOffPart: lw.offPart,
+    sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name), lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES, ...(m.bySite[s.id] || clinicMeasures([], {}).both), ...longWait(lw.bySite[s.id]) })),
+    both: sites.length > 1 ? { ...m.both, ...longWait(lw.both) } : null };
 }
 
 const everyWard = everyWardOrOutside; // appointments are site-wide, as in the slot object
@@ -503,7 +508,7 @@ export const COMMANDS = [
     output: { type: 'object', required: ['asOf', 'synthetic', 'date', 'clinics', 'counts', 'kpis', 'guide', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, period: { type: 'object' }, clinics: { type: 'array', items: CLINIC_OUT }, counts: { type: 'object' },
       kpis: { type: 'array', items: KPI_OUT }, guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: SUGGESTION } } },
-      siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person).' },
+      siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person); longWait (#395): { pastLimit, spokenTo, words }, patients who waited past the long-wait limit and of those how many were checked in with, a clinic count, never by a person or a role (longWaitOff: the prompt was Off all day, words "not counted: long-wait prompt is Off").' },
       templates: { type: 'array' }, planned: { type: 'array' }, picks: { type: 'object' }, total: TOTAL, truncated: TRUNCATED, note: { type: 'string' } } },
     wardOf: everyWard,
     async run(core, input) { return daySummary(core, input); },
