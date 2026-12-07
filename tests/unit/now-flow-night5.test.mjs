@@ -18,9 +18,11 @@ const ward = (id, occupied, expected) => ({ id, name: id, counts: { occupied, 'e
 const beds = (...decisionMinutes) => ({ asOf: AS_OF, wards: [ward('ward-a1', 20, 4)], beds: [], waiting: decisionMinutes.map((m, i) => ({ encounter: `enc-${i}`, wardId: null, decisionAt: ago(m), requestedAt: ago(m) })) });
 const lab = (...reqs) => ({ asOf: AS_OF, requests: reqs.map(([state, minutesInStep]) => ({ state, minutesInStep })) });
 // A clinic day: one clinic, with these arrived patients ([minutes since arrival, minutes past booked time]).
+const clinicDay = (patients, toCome) => ({ asOf: AS_OF, date: '2026-11-17', clinics: [{ sessionId: 'ses-1', date: '2026-11-17', counts: { toCome, waiting: patients.length, withClinician: 1, longestWaitMinutes: Math.max(0, ...patients.map((p) => p[0])) } }] });
+// The queue's answer also lists the day's clinics with their counts, as the real command's does (Now reads them there, #427).
 const clinic = (patients, toCome = 3) => ({
-  ospeli_clinics_day_summary: { asOf: AS_OF, date: '2026-11-17', clinics: [{ sessionId: 'ses-1', date: '2026-11-17', counts: { toCome, waiting: patients.length, withClinician: 1, longestWaitMinutes: Math.max(0, ...patients.map((p) => p[0])) } }] },
-  ospeli_clinics_queue: (input) => ({ asOf: AS_OF, sessionId: input.sessionId, patients: patients.map(([since, past], i) => ({ appointmentId: `apt-${i}`, state: 'arrived', arrivedAt: since == null ? null : ago(since), pastBookedMinutes: past, waitMinutes: since, waitSec: since == null ? null : since * 60 })) }),
+  ospeli_clinics_day_summary: clinicDay(patients, toCome),
+  ospeli_clinics_queue: (input) => ({ ...clinicDay(patients, toCome), asOf: AS_OF, sessionId: input.sessionId, patients: patients.map(([since, past], i) => ({ appointmentId: `apt-${i}`, state: 'arrived', arrivedAt: since == null ? null : ago(since), pastBookedMinutes: past, waitMinutes: since, waitSec: since == null ? null : since * 60 })) }),
 });
 
 test('item 2: Laboratory with only requests: no request heads the strip; the headline says there is no timed patient wait and each tile keeps its age', async () => {
