@@ -3,9 +3,9 @@
 // the ROLE that owns it (picked from the list of roles, never a person), a due date and a "walk
 // again" date (the action's check date). Nothing is raised until a person taps Create: then
 // ospeli_actions_create, the core's shared action object, with the map step as its source
-// (core/walk-actions.js). Every later walk of the same map shows the action with that step's wait
-// on the walk it came from (before) and on each walk since (after). Ospeli shows the difference; a
-// person decides whether it worked. Steps and roles only: no person is named, timed or ranked.
+// (core/walk-actions.js). Once a person marks the change, the action shows that step's wait on the
+// walks before the mark and, when the action is done, on the walks after it, each as a range (#386).
+// Ospeli shows the difference; a person decides whether it worked. Steps and roles only: no person is named, timed or ranked.
 import { h } from './ui.js';
 import { waitWords, atLeastWait } from './result-words.js';
 import { ROLES, roleById, storedRoleIds } from '../core/model.js';
@@ -35,21 +35,50 @@ export function offerOf(model) {
   return { walk: w.n, stepId: x.stepId, name: x.name, wait: stepWait(w, x.stepId) };
 }
 
-// Before and after for one action: the newest walk finished by the time it was raised that has the
-// step (before), and every walk started after it was raised (after). Pure: the model and the action only.
+// Before and after for one action (#386): split at the change a person marked (model.afterWalk),
+// the same rule as the dated run chart (result-chart.js), whenever the action was raised. Walks up
+// to the mark are before, walks after it are after; each side is a range, lowest to highest, never
+// one walk against one. With no mark there is nothing to compare. An action that is not done shows
+// no after and takes no credit for a change another action made. Walks whose clock moved are left
+// out, as on the chart. Pure: the model and the action only.
+// Returns { mark, before, after, afterHeld, diff }: before/after are { walks, lo, hi, missing,
+// notSeen } or null; afterHeld is true when the action is not done.
 export function beforeAfter(model, action, stepId) {
-  const t = Date.parse(action.createdAt);
-  const done = model.walks.filter((w) => Date.parse(w.rec.finishedAt || w.rec.startedAt) <= t && stepWait(w, stepId));
-  const b = done[done.length - 1] || null;
-  const before = b ? { n: b.n, ...stepWait(b, stepId) } : null;
-  const after = model.walks.filter((w) => Date.parse(w.rec.startedAt) >= t).map((w) => ({ n: w.n, wait: stepWait(w, stepId) }));
-  const last = [...after].reverse().find((a) => a.wait);
+  const mark = Number.isInteger(model.afterWalk) && model.afterWalk > 0 ? model.afterWalk : null;
+  if (!mark) return { mark: null, before: null, after: null, afterHeld: false, diff: null };
+  const side = (walks) => {
+    const seen = walks.map((w) => ({ n: w.n, wait: stepWait(w, stepId) }));
+    const on = seen.filter((x) => x.wait);
+    if (!on.length) return { walks: [], lo: null, hi: null, missing: seen.map((x) => x.n), notSeen: false };
+    const secs = on.map((x) => x.wait.sec);
+    return { walks: on.map((x) => x.n), lo: Math.min(...secs), hi: Math.max(...secs), missing: seen.filter((x) => !x.wait).map((x) => x.n), notSeen: on.some((x) => x.wait.notSeen) };
+  };
+  const usable = model.walks.filter((w) => w.usable);
+  const before = side(usable.filter((w) => w.n <= mark));
+  const afterHeld = action.status !== 'done';
+  const after = afterHeld ? null : side(usable.filter((w) => w.n > mark));
   let diff = null;
-  if (before && last && !before.notSeen && !last.wait.notSeen) {
-    const d = last.wait.sec - before.sec;
-    diff = d === 0 ? `The same wait on walk ${last.n}.` : `${waitWords(Math.abs(d))} ${d < 0 ? 'shorter' : 'longer'} on walk ${last.n}.`;
+  if (after && before.walks.length && after.walks.length && !before.notSeen && !after.notSeen) {
+    diff = after.hi < before.lo ? 'Every walk after the change had a shorter wait than every walk before it.'
+      : after.lo > before.hi ? 'Every walk after the change had a longer wait than every walk before it.'
+        : 'The waits before and after the change overlap.';
   }
-  return { before, after, diff };
+  return { mark, before, after, afterHeld, diff };
+}
+
+// "walk 3", "walks 1 to 5" (one run), or "walks 2, 3 and 6".
+export function walksWords(ns) {
+  if (ns.length === 1) return `walk ${ns[0]}`;
+  if (ns.every((n, i) => !i || n === ns[i - 1] + 1)) return `walks ${ns[0]} to ${ns[ns.length - 1]}`;
+  return `walks ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`;
+}
+// One side in words: its walks and its wait, lowest to highest.
+export function sideWords(label, s, stepName) {
+  if (!s.walks.length) return `${label}: “${stepName}” was not on ${walksWords(s.missing)}.`;
+  const range = s.lo === s.hi ? `${waitWords(s.lo)} wait` : `${waitWords(s.lo)} to ${waitWords(s.hi)} wait (lowest to highest)`;
+  const some = s.notSeen ? ' Some of it was not seen, so it may have been longer.' : '';
+  const miss = s.missing.length ? ` “${stepName}” was not on ${walksWords(s.missing)}.` : '';
+  return `${label}, ${walksWords(s.walks)}: ${range}.${some}${miss}`;
 }
 
 // YYYY-MM-DD on this device's own calendar, days from now.
@@ -102,14 +131,20 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   const items = found.map(({ a, stepId }) => {
     const ba = beforeAfter(model, a, stepId);
     const meta = [`Owner: ${a.ownerRoleName || roleById(a.ownerRole)?.name || 'not set'}`, a.dueDate ? `Due ${dayWords(a.dueDate)}` : null, a.checkBy ? `Walk again by ${dayWords(a.checkBy)}` : null, a.statusName].filter(Boolean).join(' · ');
-    const after = ba.after.length
-      ? `After, ${ba.after.map((x) => `walk ${x.n}: ${x.wait ? `${x.wait.words} wait` : `“${nameOf(stepId)}” not on this walk`}`).join(' · ')}`
-      : `Not walked again yet.${a.checkBy ? ` Walk again by ${dayWords(a.checkBy)}.` : ''}`;
+    const name = nameOf(stepId);
+    let beforeLine; let afterLine = null;
+    if (!ba.mark) beforeLine = 'Mark the change to compare.';
+    else {
+      beforeLine = ba.before.walks.length || ba.before.missing.length ? sideWords('Before the change', ba.before, name) : 'Before the change: no walk.';
+      if (ba.afterHeld) afterLine = 'No after yet: this action is not done.';
+      else if (!ba.after.walks.length && !ba.after.missing.length) afterLine = `Not walked since the change yet.${a.checkBy ? ` Walk again by ${dayWords(a.checkBy)}.` : ''}`;
+      else afterLine = sideWords('After the change', ba.after, name);
+    }
     return h('li', { class: 'ra-item', 'data-test': 'ra-item', 'data-action': a.id },
       h('b', {}, a.title),
       h('span', { class: 'ra-meta meta' }, meta),
-      h('span', { 'data-test': 'ra-before' }, ba.before ? `Before, walk ${ba.before.n}: ${ba.before.words} wait` : 'Before: no walk of this step before the action.'),
-      h('span', { 'data-test': 'ra-after' }, after),
+      h('span', { 'data-test': 'ra-before' }, beforeLine),
+      afterLine ? h('span', { 'data-test': 'ra-after' }, afterLine) : null,
       ba.diff ? h('span', { class: 'meta', 'data-test': 'ra-diff' }, `${ba.diff} Ospeli shows the difference; a person decides whether it worked.`) : null,
       closeRow(a));
   });
