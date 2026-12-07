@@ -6,7 +6,7 @@
 import { h, setKids } from './ui.js';
 import { departmentById } from './departments.js';
 import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
-import { flowCounts, fmtWait, plural } from './home.js';
+import { flowCounts, fmtWait, plural, counterHere } from './home.js';
 import { LONG_WAIT_MINUTES, kindByName } from '../core/handover.js';
 import { siteShape } from '../core/example-site.js';
 
@@ -40,7 +40,7 @@ export async function renderHandover(el, ctx) {
 
   const draw = async () => {
     const input = dept ? { department: dept.id } : {};
-    const [r, flow] = await Promise.all([ctx.run('ospeli_handover_now', input), dept ? flowCounts(ctx.run, dept).catch(() => null) : null]);
+    const [r, flow] = await Promise.all([ctx.run('ospeli_handover_now', input), dept ? flowCounts(ctx.run, dept, { counter: !notHere.pharmacy && await counterHere(ctx.core) }).catch(() => null) : null]);
     const all = r.groups.flatMap((g) => g.items);
     const byKey = new Map(all.map((i) => [i.key, i]));
     const total = r.groups.reduce((n, g) => n + g.items.length, 0);
