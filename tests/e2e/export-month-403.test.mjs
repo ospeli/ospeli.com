@@ -91,6 +91,8 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 860]]) {
 
     const { name, s } = await saveCsv(page);
     assert.equal(name, 'ospeli-month-2026-12-01-to-2026-12-31.csv');
+    // The status line is written after the file is handed over and the export is logged: wait for it.
+    await page.waitForFunction(() => /Saved on this device/.test(document.querySelector('[data-test="month-status"]')?.textContent || ''));
     assert.match(await page.innerText('[data-test="month-status"]'), /Saved on this device: December 2026, 2026-12-01 to 2026-12-31/);
     const rows = s['Clinic measures'].rows;
     assert.equal(s['Clinic measures'].header[1], 'Patients seen');
