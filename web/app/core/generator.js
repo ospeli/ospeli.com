@@ -257,7 +257,8 @@ export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, da
   await core.setMeta('setup', 'started');
   await core.putEntities(entities, 'system', `${meta.hospital}, seed ${seed}`);
   try { performance.mark('ospeli:entities-stored'); } catch { /* no marks here */ }
-  await storeExampleWalks(core, { seed, end: meta.end, modules, example });
+  const exampleWalks = await storeExampleWalks(core, { seed, end: meta.end, modules, example });
+  if (exampleWalks) meta.exampleWalks = exampleWalks;
   await core.appendEvents(events, 'system', `${days} days of synthetic events, seed ${seed}`);
   await core.setMeta('synthetic', true);
   await core.setMeta('generator', meta);
@@ -272,7 +273,8 @@ export async function finishSyntheticHospital(core, { seed = DEFAULT_SEED, end, 
   try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
   // The walks before the events: once the events are stored the setup is finished at once (and a
   // setup cut short before then is made again whole on the next open).
-  await storeExampleWalks(core, { seed, end: meta.end, modules, example });
+  const exampleWalks = await storeExampleWalks(core, { seed, end: meta.end, modules, example });
+  if (exampleWalks) meta.exampleWalks = exampleWalks;
   await core.appendEventsInParts(events, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk, onBuilt });
   await core.setMeta('generator', meta);
   await core.setMeta('setup', 'done');
@@ -283,11 +285,13 @@ export async function finishSyntheticHospital(core, { seed = DEFAULT_SEED, end, 
 // Example Polyclinic's walks (pilot pack P21, #358; core/example-month.js): two walked maps, one per
 // site, made with the real walk commands on a scratch core and stored as this device's maps and
 // walks. On their own random stream, so they never change the events above. The hospital has none.
+// Returns the ids of those maps and walks ({ maps, walks }), kept in the generator meta as
+// exampleWalks so Welcome does not count them as walks a person entered on this phone.
 export async function storeExampleWalks(core, { seed = DEFAULT_SEED, end, modules = true, example = 'hospital' } = {}) {
   if (!modules || example !== 'polyclinic') return null;
   const offsetMinutes = buildPolyclinicModel().find((e) => e.type === 'site')?.utcOffsetMinutes ?? 0;
   const { maps, walks } = await buildExampleWalks({ r: rng((seed ^ hashOf('example-walks')) >>> 0), endMs: Date.parse(end), offsetMinutes });
   await core.setMeta('process-maps', maps);
   await core.setMeta('process-walks', walks);
-  return maps.maps.length;
+  return { maps: (maps?.maps || []).map((m) => m.id), walks: (walks?.walks || []).map((w) => w.id) };
 }

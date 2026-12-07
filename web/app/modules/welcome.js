@@ -62,8 +62,10 @@ export async function render(el, ctx) {
   const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
   let held = null;
   if (swap) {
-    const walks = ((await ctx.core.getMeta('process-walks', null))?.walks || []).length;
-    const maps = ((await ctx.core.getMeta('process-maps', null))?.maps || []).length;
+    // The example's own walks and maps (Example Polyclinic's month, P21) were not entered by a person.
+    const mine = (list, ids) => (list || []).filter((x) => !(Array.isArray(ids) && ids.includes(x.id))).length;
+    const walks = mine((await ctx.core.getMeta('process-walks', null))?.walks, gen?.exampleWalks?.walks);
+    const maps = mine((await ctx.core.getMeta('process-maps', null))?.maps, gen?.exampleWalks?.maps);
     const other = (await ctx.core.auditLog()).some((a) => a.actorType === 'human' && !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
     const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null, other ? 'other entries' : null].filter(Boolean);
     if (parts.length) held = parts.join(', ');

@@ -7,7 +7,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, waitUntil } from './helpers.mjs';
 import { TAP_GUARD_MS } from '../../web/app/modules/ui.js';
 
 let env;
@@ -155,7 +155,12 @@ test('a phone that holds a walk: one tap never removes it. The first tap asks an
   await read(page); await page.locator('[data-test="welcome-replace"]').tap();
   await landed(page, '#/clinics');
   assert.equal((await state(page)).site, 'Example Polyclinic');
-  assert.equal(await walks(), 0);
+  // The person's walk is gone: the phone holds only Example Polyclinic's own example walks (P21, #358).
+  await waitUntil(page, async () => (await window.ospeli.core.getMeta('setup')) === 'done');
+  const kept = await page.evaluate(async () => ({ ids: ((await window.ospeli.core.getMeta('process-walks'))?.walks || []).map((w) => `${w.id}:${w.status}`),
+    example: (await window.ospeli.core.getMeta('generator'))?.exampleWalks?.walks || [] }));
+  assert.deepEqual(kept.ids, kept.example.map((id) => `${id}:finished`), 'only the example\'s own finished walks');
+  assert.ok(kept.example.length > 0);
   assert.deepEqual(errors, []);
   await context.close();
 });
