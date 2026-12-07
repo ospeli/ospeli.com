@@ -718,10 +718,10 @@ const SEED_HOURS = {
   'ward-request': [[8, 1], [9, 2], [10, 3], [11, 3], [12, 2], [13, 2], [14, 3], [15, 3], [16, 2], [17, 1]],
   other: [[9, 1], [11, 1], [14, 1], [16, 1]],
 };
-export function seed({ r, startMs, endMs, entities, events = [] }) {
+export function seed({ r, fork = null, startMs, endMs, entities, events = [] }) {
   const wards = entities.filter((e) => e.type === 'ward').map((e) => e.id);
   const bedsOf = (w) => entities.filter((e) => e.type === 'bed' && e.parentId === w).map((e) => e.id);
-  if (!wards.length) return seedCounter({ r, startMs, endMs, entities, events });
+  if (!wards.length) return seedCounter({ r, fork, startMs, endMs, entities, events });
   const off = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
   const HOUR = 60 * MIN;
   const planned = (hour) => (hour < 11 ? r.weighted([['this-morning', 1], ['this-afternoon', 3]]) : hour < 16 ? r.weighted([['this-afternoon', 3], ['this-evening', 1]]) : r.weighted([['this-evening', 1], ['tomorrow', 3]]));
@@ -812,7 +812,7 @@ export function seed({ r, startMs, endMs, entities, events = [] }) {
 // prescription in at their site's counter a few minutes later, with their patient code; a few
 // come from outside with no code. Handed over after a few minutes to half an hour, slower in the
 // busy late morning. The last hour leaves a few waiting.
-function seedCounter({ r, startMs, endMs, entities, events }) {
+function seedCounter({ r, fork, startMs, endMs, entities, events }) {
   const sites = entities.filter((e) => e.type === 'site').map((e) => e.id);
   if (!sites.length) return [];
   const byId = new Map(entities.map((e) => [e.id, e]));
@@ -825,14 +825,17 @@ function seedCounter({ r, startMs, endMs, entities, events }) {
     else if (e.type === 'appointment.finished') finished.push(e);
   }
   const jobs = [];
+  const rs = fork ? fork('pharmacy-scripts') : r; // its own stream too: a visit's script never moves another day's
   for (const f of finished) {
     const b = booked.get(f.subject);
     const site = b && sessionSite.get(b.sessionId);
-    if (!site || !r.chance(0.55)) continue;
-    jobs.push({ t: f.t + r.int(2, 15) * MIN, siteId: site, code: b.code });
+    if (!site || !rs.chance(0.55)) continue;
+    jobs.push({ t: f.t + rs.int(2, 15) * MIN, siteId: site, code: b.code });
   }
-  // A few prescriptions from outside (no code): one or two a day at each site, in opening hours.
-  for (let d = localDayStart(startMs, off); d < endMs; d += DAY) for (const site of sites) for (let i = 0, n = r.int(0, 2); i < n; i++) jobs.push({ t: d + (9 * 60 + r.int(0, 480)) * MIN, siteId: site, code: null });
+  // A few prescriptions from outside (no code): one or two a day at each site, in opening hours. From
+  // a stream of their own (#378), so a change to today's clinics never moves the earlier days' scripts.
+  const ro = fork ? fork('pharmacy-outside') : r;
+  for (let d = localDayStart(startMs, off); d < endMs; d += DAY) for (const site of sites) for (let i = 0, n = ro.int(0, 2); i < n; i++) jobs.push({ t: d + (9 * 60 + ro.int(0, 480)) * MIN, siteId: site, code: null });
   jobs.sort((a, b) => a.t - b.t);
   const out = []; let n = 0;
   for (const j of jobs) {
