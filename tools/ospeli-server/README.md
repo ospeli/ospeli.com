@@ -59,13 +59,33 @@ Phones and other computers can reach Ospeli only if you start it like this:
 
     node tools/ospeli-server/server.mjs --host 0.0.0.0
 
-That link is not encrypted: synthetic data, on a network you trust.
+### The link is encrypted: this site's own certificate
+The first time you start it that way, Ospeli makes a certificate for this site and answers over https only (TLS 1.2 or newer). Nothing leaves the site and no web address is needed. The window then shows two addresses:
 
-If your IT person has a certificate and its key for this computer (two PEM files), Ospeli can answer over https instead:
+- first, a small page to set up a new device, for example `http://192.168.1.20:8788`
+- then the app, for example `https://192.168.1.20:8787/app/`
+
+**Each phone or laptop is set up once, in about 2 minutes.** On that device, open the set-up page and follow its 4 steps: get the site certificate, check it with the person who looks after Ospeli, tell the device to trust it, open Ospeli. The page has the steps for iPhone and iPad, Android, Windows and Mac. After that the device's browser checks on every visit that it is really talking to this computer, the app opens with no connection, and the audit self-check runs on the device.
+
+- **Check the fingerprint before a device trusts the certificate.** The set-up page travels over a link that is not encrypted yet, so someone already on the Wi-Fi could hand a device a different certificate, and that one could listen to more than Ospeli. Type `certificate` in the server window: it shows the fingerprint (and the shorter "Thumbprint" Windows shows). The fingerprint the device shows must match. If it differs, do not install it. Set devices up beside the Ospeli computer, with the person who looks after it.
+- **Never tap past a browser warning.** A warning page means that device does not trust the certificate yet. Go back to the set-up page.
+- The set-up page gives out the certificate and the steps and nothing else: no site information, no app, no sign-in. The certificate it gives out is not a secret.
+- This computer's part of the certificate is made again by itself when Ospeli starts, if the computer's network address changed or it has under 30 days left. Devices already set up need do nothing.
+- The certificate's files are in a folder beside the data file (`site.db.certificate`). Only the account that runs Ospeli can read the two key files (on Windows, whoever that folder already allows). Keep that folder on this computer only. It is not in any backup: on a new computer Ospeli makes a new certificate and each device is set up again.
+- The site certificate is made to vouch only for web servers on a private network (addresses such as 192.168.x.x or 10.x.x.x, and names ending in `.local`), not for web sites on the internet, software or email. Tested with OpenSSL and with Chromium on Linux, which both refuse a certificate it signs for an internet name; not yet tested on an iPhone, Android, Windows or Mac.
+- When a phone stops being used for Ospeli, remove the certificate from it the way that phone removes any certificate or profile.
+
+What this does not do yet: it has been tested on this project's own machines with test programs and a desktop browser (Chromium on Linux), not yet on a real iPhone, Android phone, Windows laptop or Mac. The steps on the set-up page, and where each device shows the fingerprint, are written from each system's own settings and may differ by version. If the computer's clock is ahead of a phone's, the phone may say the certificate is not valid yet: set both clocks. The certificate is renewed only when Ospeli starts, so after the computer's network address changes, start Ospeli again.
+
+Ospeli needs the OpenSSL program to make the certificate. Mac and Linux normally have it (not yet run on a Mac). On Windows, install "Git for Windows" and start Ospeli from its "Git Bash" window. If it is missing, Ospeli says so and starts nothing.
+
+If your IT person has a certificate and its key for this computer (two PEM files), Ospeli can use that one instead:
 
     node tools/ospeli-server/server.mjs --host 0.0.0.0 --tls-cert FILE --tls-key FILE
 
-It then answers over https only (TLS 1.2 or newer) and a device's cookie is sent only over https. Ospeli does not make a certificate for you, and each phone or computer must already trust the one you give; an easy way to set that up is not built yet. Over plain http on a network address a phone's browser also switches off some features: the app does not open without a connection there, and the audit self-check does not run on the phone.
+Each phone or computer must then already trust the certificate you give.
+
+For a first look only, with made-up data on a network you trust, `--plain-http` starts it with no encryption. Over plain http a phone's browser also switches off some features: the app does not open without a connection there, and the audit self-check does not run on the phone. `--plain-http` stops working once this site has its certificate, and it never works on data that is not marked made-up.
 
 ## Stop everything
 Type `stop agents`. Every bot is shut out at once. `start agents` lets the listed bots in again.
@@ -106,7 +126,7 @@ COPY is a file made with `backup` or `locked backup`; a locked one asks for its 
 - People also act in the server window. Those entries are recorded as a person in a role, marked `via: console`. This is not a named sign-in: anyone who can use the server's window can act there, so keep that computer's login to the people who should.
 - A call from a connected device that is turned away (a role that may not run the command, a command that does not exist, input the command does not accept, a call that came from a page on another site, a made-up or removed device cookie) is recorded as `device.refused` with the device's label, the command's name and a fixed reason, never what was typed. The same refusal within a minute is counted, not listed. A device code cancelled by five wrong tries is recorded as `devices.code-cancelled` and the server window says so, with the address the last try came from.
 - Limits on the network side: at most 200 connections open at once and 40 from one address; callers without a key or a connected device share a small number of calls a minute per address, and a flood from many addresses cannot reset anyone's count. These slow a flood down; they do not make the server safe on a network you do not trust.
-- It listens on this computer only. `--host 0.0.0.0` lets other computers on your network reach it; keys then travel unencrypted, so use it only on a network you trust.
+- It listens on this computer only. `--host 0.0.0.0` lets other computers on your network reach it, over https with this site's own certificate (see above). Each device is set up once to trust it.
 - The data file, and every copy `backup` saves, can be read only by the computer account that runs Ospeli (on Windows, by whoever that folder already allows). The data file and plain copies are not encrypted: anyone who can sign in as that account, or who takes the disk, can read them. Only a copy made with `locked backup` needs a passphrase (see above).
 - One server per data file. Other options: `--port 8787`, `--data FILE`, `--tls-cert FILE --tls-key FILE`, `--example polyclinic`.
 
