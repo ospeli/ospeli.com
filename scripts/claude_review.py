@@ -80,7 +80,8 @@ def claude(base, rules):
     stat = git("diff", "--stat", f"{base}...HEAD")
     log = git("log", "--format=%s", f"{base}..HEAD")[:3000]
     diff = git("diff", f"{base}...HEAD")
-    truncated = len(diff) > MAX_DIFF_CHARS
+    whole = len(diff)
+    truncated = whole > MAX_DIFF_CHARS
     diff = diff[:MAX_DIFF_CHARS]
     prompt = f"""You are an independent reviewer for Ospeli, an offline-first healthcare OPERATIONS web app.
 You did not write this change. Judge it only against these ground rules and checks:
@@ -118,6 +119,8 @@ Use CONCERNS only for a real breach of a rule above, not for style."""
     out = json.loads(m.group(0)) if m else {"verdict": "CONCERNS", "concerns": [], "summary": "Reviewer reply could not be read: " + text[:200]}
     out["usage"] = data.get("usage", {})
     out["truncated"] = truncated
+    out["diff_chars"] = whole
+    out["read_chars"] = len(diff)
     return out
 
 
@@ -146,6 +149,13 @@ def main():
     lines += [f"- Deterministic: {d}" for d in det] or ["- Deterministic checks: clean"]
     c = result["claude"] or {}
     lines.append(f"- Claude ({MODEL}): {c.get('verdict')} — {c.get('summary', '')}")
+    # A verdict on part of a change is said as that (security read, 7 Dec): the model saw only the
+    # first MAX_DIFF_CHARS characters; the deterministic checks above read all of it.
+    result["note"] = ""
+    if c.get("truncated"):
+        pct = max(1, round(100 * c.get("read_chars", 0) / max(1, c.get("diff_chars", 1))))
+        result["note"] = f"model read the first {pct}% of the change"
+        lines.append(f"- Not the whole change: the model read the first {c.get('read_chars')} of {c.get('diff_chars')} characters ({pct}%). The rest was checked only by the deterministic checks.")
     for x in c.get("concerns", []) or []:
         lines.append(f"  - {x.get('file')} {x.get('line', '')}: [{x.get('rule')}] {x.get('why')}")
     text = "\n".join(lines)
