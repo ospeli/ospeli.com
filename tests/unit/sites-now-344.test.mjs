@@ -51,7 +51,7 @@ test('done_when: a site with no events for 30 min shows "last heard 30 min ago" 
   assert.equal(central.heard, 'last heard 2 min ago');
   assert.equal(central.quiet, false);
   assert.equal(central.quietWords, '');
-  assert.equal(central.state, '3 waiting to be seen · longest wait 47 min');
+  assert.equal(central.state, '3 waiting to be seen · longest wait 47 min since arriving');
   assert.equal(river.state, 'No one waiting to be seen');
   assert.equal(model.title, 'Both sites now');
   assert.deepEqual(model.sites.map((s) => s.name), ['Central site', 'Riverside site']);

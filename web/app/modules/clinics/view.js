@@ -16,15 +16,21 @@ import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { measureWords } from '../../core/clinic-measures.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { isQueued } from '../../core/site.js';
+import { minWords } from '../../core/durations.js';
+import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const askClean = (role) => can(role, 'ospeli_tasks_request');
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
 const UNDONE_STEP = { arrived: 'Arrived', called: 'Called in', 'no-show': 'Missed appointment' };
+// #365: the wait to be seen by the one rounding rule (core/durations.js), from the Arrived tap.
+const waitWords = (p) => (p.waitSec != null ? minWords(p.waitSec) : fmtWait(p.waitMinutes ?? 0));
 const UNDO_WORDS = { arrived: (l) => `${l} back to not arrived yet`, called: (l) => `${l} back to waiting`, 'no-show': (l) => `${l} back to not arrived yet: tap Arrived when they are here` };
 const keepPx = (el, px) => { if (px) el.style.minHeight = `${px}px`; return el; };
-const LOCK_MS = 3e3; // after "Call in", the same place's "Finished" cannot be tapped this long
+// Who taps Call in on the queue (#393): the clinic nurse and the clinic receptionist. A role list, never a person.
+const CALL_IN_ROLES = ['clinic-nurse', 'clinic-receptionist'];
+const LOCK_MS = 3e3; // after "Call in" ("Arrived" for a role that also calls in), the row's next button cannot be tapped this long
 const LONG_WAIT_DAYS = 21; // a long wait on the list is marked (example setting, not a standard)
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -163,7 +169,10 @@ function queueScreen(ctx) {
   const act = runner(ctx, load);
   const mayStep = can(ctx.role, 'ospeli_slots_step');
   const nurse = ctx.role === 'clinic-nurse';
-  const desk = mayStep && !nurse; // the desk marks arrivals and missed appointments; the nurse calls in and finishes
+  const desk = mayStep && !nurse; // the desk marks arrivals and missed appointments; the nurse calls in and finishes (the desk may call in too, below)
+  // #393 (founder decision, 6 Dec 2026): the front desk calls in too, so the wait to be seen is
+  // measured when no nurse has a phone. Call in and its undo only: Finished stays with the nurse.
+  const mayCall = mayStep && CALL_IN_ROLES.includes(ctx.role);
   const mayCorrect = can(ctx.role, 'ospeli_slots_step_correct');
   const mayCheck = can(ctx.role, 'ospeli_clinics_check_in');
   // #339: the long-wait prompt. A patient waiting past the site's limit shows "Check in with them"
@@ -180,9 +189,9 @@ function queueScreen(ctx) {
     if (c.due) {
       return h('div', { class: 'cl-checkin', 'data-test': 'check-in-box' },
         h('button', { class: 'btn cl-checkin-btn', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in',
-          'aria-label': `${data.checkInWords}: ${p.label}, waiting ${fmtWait(p.waitMinutes ?? 0)}`, onclick: (e) => send(e, false) }, data.checkInWords),
+          'aria-label': `${data.checkInWords}: ${p.label}, waiting ${waitWords(p)}`, onclick: (e) => send(e, false) }, data.checkInWords),
         h('p', { class: 'cl-hint', 'data-test': 'check-in-why' }, c.lastCheckedMinutes == null
-          ? `Waiting ${fmtWait(p.waitMinutes ?? 0)}: past the ${fmtWait(data.waitLimitMinutes)} limit set here. Tap once you have spoken with them.`
+          ? `Waiting ${waitWords(p)}: past the ${fmtWait(data.waitLimitMinutes)} limit set here. Tap once you have spoken with them.`
           : `Last checked ${fmtWait(c.lastCheckedMinutes)} ago. Tap once you have spoken with them again.`));
     }
     if (c.lastCheckedMinutes == null) return null;
@@ -304,7 +313,9 @@ function queueScreen(ctx) {
         hold(e, p);
         e.currentTarget.disabled = true;
         act('ospeli_slots_step', { appointmentId: p.appointmentId, step, expectedState: p.state }, `${p.label}: ${label.toLowerCase()}`, {
-          onDone: () => { if (step === 'called') ui.lockUntil.set(p.appointmentId, Date.now() + LOCK_MS); },
+          // After Arrived (the desk now calls in too, #393) and after Call in, the row's next button waits a
+          // moment, so a second tap under the same finger cannot call in or finish at once.
+          onDone: () => { if (step === 'called' || (step === 'arrived' && mayCall)) ui.lockUntil.set(p.appointmentId, Date.now() + LOCK_MS); },
           onError: (err) => { if (err.code === 'conflict') { ctx.toast(`Already changed: ${err.message}`); return true; } return false; } });
       } }, extra.text || label);
     const wait = (label) => {
@@ -313,7 +324,7 @@ function queueScreen(ctx) {
       return left > 0 ? { locked: true, text: `${label} (wait ${Math.ceil(left / 1000)} s)` } : {};
     };
     if (desk && p.state === 'booked') return stepBtn('arrived', 'Arrived', 'cl-arrive', wait('Arrived'));
-    if (nurse && p.state === 'arrived') return stepBtn('called', 'Call in', 'cl-call', wait('Call in'));
+    if (mayCall && p.state === 'arrived') return stepBtn('called', 'Call in', 'cl-call', wait('Call in'));
     if (nurse && p.state === 'called') {
       const left = (ui.lockUntil.get(p.appointmentId) || 0) - Date.now();
       if (left > 0) { clearTimeout(timer); timer = setTimeout(draw, 500); }
@@ -327,11 +338,11 @@ function queueScreen(ctx) {
     // slot (#193), so neither an early arrival's long wait nor a late arrival reads as the clinic running late.
     // A late arrival is said in words, as the patient's arrival, not the clinic's lateness.
     if (p.state === 'arrived') {
-      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${fmtWait(p.waitMinutes ?? 0)} · ${bookedWords(p)}, arrived ${p.clocks.arrived}`,
+      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${waitWords(p)} ${SINCE_ARRIVING} · ${bookedWords(p)}, arrived ${p.clocks.arrived}`,
         p.arrivedAfterBookedMinutes ? h('span', { class: 'cl-arr-late', 'data-test': 'arrived-after' }, ` · arrived ${fmtWait(p.arrivedAfterBookedMinutes)} after the booked time`) : null,
         p.pastBookedMinutes ? h('span', { class: 'cl-past', 'data-test': 'past-booked' }, ` · past booked time: ${fmtWait(p.pastBookedMinutes)}`) : null);
     }
-    if (p.state === 'called') return h('span', { class: 'cl-st st-in' }, `With the clinician since ${p.clocks.called} (waited ${fmtWait(p.waitMinutes ?? 0)})`);
+    if (p.state === 'called') return h('span', { class: 'cl-st st-in' }, `With the clinician since ${p.clocks.called} (waited ${waitWords(p)})`);
     if (p.state === 'finished' && p.noTimes) return h('span', { class: 'cl-st st-done', 'data-test': 'no-times' }, `${data.picks.noTimesName} (seen, call and finish not tapped)`);
     if (p.state === 'finished') return h('span', { class: 'cl-st st-done' }, `Finished ${p.clocks.finished}`);
     if (p.state === 'no-show') return h('span', { class: 'cl-st st-missed' }, 'Missed appointment');
@@ -378,7 +389,7 @@ function queueScreen(ctx) {
         h('p', { class: 'cl-hint' }, `${p.label} goes back to booked, so Arrived can be marked. Only today, before the clinic is finished. Pick why:`),
         h('div', { class: 'cl-reasons' }, data.picks.undoReasons.map((r) => undoBtn(p, 'no-show', r === data.picks.undoReasons[0] ? 'Undo: marked by mistake' : `Undo: ${r.toLowerCase()}`, r)))));
     }
-    if (nurse && p.state === 'called' && mayCorrect && p.mayUndo) {
+    if (mayCall && p.state === 'called' && mayCorrect && p.mayUndo) {
       extra.push(detailsBox('Called in by mistake?', 'wrong-called', `uncall:${p.appointmentId}`,
         h('p', { class: 'cl-hint' }, `${p.label} goes back to waiting, keeping the arrival time.`), undoBtn(p, 'called', 'Undo Call in')));
     }
@@ -460,7 +471,7 @@ function queueScreen(ctx) {
         h('div', { class: 'cl-counts', 'data-test': 'counts' },
           h('div', { class: 'stat', 'data-count': 'to-come' }, h('span', {}, 'To come'), h('b', {}, String(n.toCome))),
           h('div', { class: `stat${n.longestPastBookedMinutes >= LATE_MINUTES ? ' is-alert' : ''}`, 'data-count': 'waiting' }, h('span', {}, 'Waiting'), h('b', {}, String(n.waiting)),
-            h('span', { 'data-test': 'waiting-sub' }, !n.waiting ? 'nobody yet' : n.longestPastBookedMinutes ? `${fmtWait(n.longestPastBookedMinutes)} past booked time` : 'none past booked time')),
+            h('span', { 'data-test': 'waiting-sub' }, !n.waiting ? 'nobody yet' : `longest ${n.longestWaitSec != null ? minWords(n.longestWaitSec) : fmtWait(n.longestWaitMinutes ?? 0)} ${SINCE_ARRIVING}`)),
           h('div', { class: 'stat', 'data-count': 'done' }, h('span', {}, 'Finished'), h('b', {}, String(n.finished)), h('span', {}, `${n.withClinician} in now, ${n.missed} missed`)))),
       addBox(),
       desk ? findBox() : null,
@@ -471,7 +482,8 @@ function queueScreen(ctx) {
       folded.length ? detailsBox(`Seen, left or missed (${folded.length})`, 'done-rows', `done:${c.sessionId}`, h('ol', { class: 'cl-rows' }, folded.map(row))) : null,
       mayStep ? null : h('p', { class: 'cl-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the queue. Arrivals and calls are marked by ${roleNames('ospeli_slots_step')}.`),
       h('p', { class: 'cl-hint' }, `The list is in booked-time order. "Did not come?" appears ${data.graceMinutes} minutes after the booked time (an example setting, not a standard).`),
-      h('p', { class: 'cl-hint', 'data-test': 'wait-limit-note' }, `"${data.checkInWords}" shows after ${fmtWait(data.waitLimitMinutes)} waiting, and again ${fmtWait(data.waitLimitMinutes)} after each check-in (an example setting, not a standard).`),
+      h('p', { class: 'cl-hint', 'data-test': 'wait-limit-note' }, data.waitLimitMinutes == null ? `${data.waitLimitWords}. Nobody shows "${data.checkInWords}" here.`
+        : `"${data.checkInWords}" shows after ${fmtWait(data.waitLimitMinutes)} waiting, and again ${fmtWait(data.waitLimitMinutes)} after each check-in (an example setting, not a standard).`),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
     const f = box.querySelector('#cl-find');
     if (f && document.activeElement !== f && ui.find && f.value !== ui.find) f.value = ui.find;
@@ -784,7 +796,7 @@ function summaryScreen(ctx) {
         h('p', { class: 'cl-sum', 'data-test': 'day-sum' }, `Used ${c.used}${usedOf.length ? ` (of which ${usedOf.join(', ')})` : ''} + empty ${c.empty} = ${c.capacity} offered${c.templateSlots !== c.capacity ? ` (${c.templateSlots} in the template, reduced)` : ' (as in the template)'}.`),
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
-        h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${fmtWait(c.counts.longestWaitMinutes)}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
+        h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${c.counts.longestWaitSec != null ? minWords(c.counts.longestWaitSec) : fmtWait(c.counts.longestWaitMinutes)} ${SINCE_ARRIVING}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
         h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? ` ${endWords}` : ''),
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
         closeOut(c),
@@ -861,14 +873,19 @@ function guideCard(ctx, g, act) {
 }
 
 // #339: the site's own long-wait limit, set where the clinic settings live. Picks only, no typed text.
+// #394: "Off" beside the minute picks switches the prompt off for the site (null: Off).
 function waitLimitCard(ctx, picks, act) {
   if (!picks?.waitLimitPicks) return null;
   const may = can(ctx.role, 'ospeli_clinics_wait_limit_set');
   const now = picks.waitLimitMinutes;
-  return h('section', { class: 'card cl-guide', 'data-test': 'wait-limit', 'aria-labelledby': 'cl-limit-h' },
+  const off = now == null;
+  return h('section', { class: 'card cl-guide', 'data-test': 'wait-limit', 'data-off': String(off), 'aria-labelledby': 'cl-limit-h' },
     h('h2', { id: 'cl-limit-h' }, 'Long-wait check-in'),
-    h('p', {}, h('b', {}, `Now: ${fmtWait(now)}.`), ` ${picks.waitLimitNote}`),
-    may ? h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Long-wait limit' }, [...new Set([...picks.waitLimitPicks, now])].sort((a, b) => a - b).map((m) => h('button', {
+    h('p', {}, h('b', {}, `Now: ${off ? 'Off' : fmtWait(now)}.`), ` ${picks.waitLimitNote}`),
+    may ? h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Long-wait limit' },
+      h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(off), 'data-minutes': 'off', 'data-cmd': 'ospeli_clinics_wait_limit_set',
+        onclick: () => { if (!off) act('ospeli_clinics_wait_limit_set', { off: true }, 'Long-wait check-in: Off'); } }, 'Off'),
+      [...new Set([...picks.waitLimitPicks, ...(off ? [] : [now])])].sort((a, b) => a - b).map((m) => h('button', {
       class: 'chip-btn', type: 'button', 'aria-pressed': String(m === now), 'data-minutes': String(m), 'data-cmd': 'ospeli_clinics_wait_limit_set',
       onclick: () => { if (m !== now) act('ospeli_clinics_wait_limit_set', { minutes: m }, `Long-wait limit: ${fmtWait(m)}`); } }, fmtWait(m))))
       : h('p', { class: 'cl-hint' }, `${roleNames('ospeli_clinics_wait_limit_set')} can change it.`));
