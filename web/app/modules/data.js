@@ -8,6 +8,7 @@ import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js'
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
 import { walksCard } from './walk-pool-card.js';
+import { ownerExportCard } from './owner-export-card.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
 
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
@@ -103,6 +104,8 @@ export function actionLabel(e, places = new Map()) {
   if (e.action === 'data.exported' && e.detail?.locked === true) return 'Data exported, locked with a passphrase';
   const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved' }[e.action];
   if (plain) return plain;
+  // The month saved for the owner (#361): the month only, read in its own shape.
+  if (e.action === 'month.exported') { const m = String(e.detail?.month || ''); return /^\d{4}-\d{2}$/.test(m) ? `Month saved as a spreadsheet: ${m}` : 'Month saved as a spreadsheet'; }
   // A walks file added (#327): counts only, read as numbers so nothing typed in a file is shown.
   if (e.action === 'walks.imported') { const d = e.detail || {}; return `Walks file added: ${Number(d.added) || 0} new, ${Number(d.already) || 0} already here`; }
   const d = e.detail || {};
@@ -470,6 +473,7 @@ export async function render(el, ctx) {
         h('p', {}, `${ctx.device.label} · ${roleName(ctx.role)}. What is done here is recorded as a person in this role, from this device. It is not a personal sign-in.`),
         h('p', { class: 'meta' }, 'Backups, and disconnecting this device, are done at the computer that runs Ospeli.')));
   }
+  const ownerCard = onSite ? null : await ownerExportCard(ctx);
   if (!onSite) el.append(
     h('div', { class: 'page-head' },
       h('div', {},
@@ -485,6 +489,7 @@ export async function render(el, ctx) {
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
         lastExport),
+      ownerCard,
       h('div', { class: 'card' },
         h('h2', {}, 'Import'),
         h('p', {}, 'Load an Ospeli export file. It is checked first, including the audit trail; a bad file changes nothing.'),
