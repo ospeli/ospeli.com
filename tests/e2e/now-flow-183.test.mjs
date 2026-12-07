@@ -227,22 +227,25 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
   });
 }
 
-test('night 5 item 3: Outpatients is headed by the wait from the later of arrival and booked time, read from each clinic\'s queue', async () => {
+// #365 changed this test's expectation on purpose: the clinic wait on Now runs from the Arrived tap (the
+// P18 "wait to be seen", the same as the queue, Both sites now and the handover), no longer from the later
+// of arrival and booked time. Worked out here from each arrival time, in whole seconds, then said in minutes.
+test('night 5 item 3 (#365): Outpatients is headed by the longest wait since arriving, read from each clinic\'s queue', async () => {
   const { page, context, errors } = await openPage(env, { width: 390, height: 844, touch: true, department: 'outpatients', clock: CLOCK });
   await page.waitForSelector('[data-test="now-flow"]');
   const day = await asHuman(page, 'ospeli_clinics_day_summary', { limit: 200 }, 'clinic-receptionist');
-  let best = -1; let early = -1;
+  let best = -1;
   for (const c of day.clinics.filter((x) => x.date === day.date && x.counts.waiting > 0)) {
     const q = await asHuman(page, 'ospeli_clinics_queue', { sessionId: c.sessionId, limit: 300 }, 'clinic-receptionist');
     for (const p of q.patients.filter((x) => x.state === 'arrived' && x.arrivedAt)) {
-      const since = Math.max(0, Math.round((Date.parse(q.asOf) - Date.parse(p.arrivedAt)) / 60000));
-      best = Math.max(best, Math.min(since, p.pastBookedMinutes)); early = Math.max(early, since);
+      best = Math.max(best, Math.floor(Date.parse(q.asOf) / 1000) - Math.floor(Date.parse(p.arrivedAt) / 1000));
     }
   }
-  assert.ok(best >= 1, 'the example hospital has a patient waiting past their booked time');
+  assert.ok(best >= 60, 'the example has a patient waiting a minute or more');
+  const mins = Math.round(best / 60);
   const text = (await page.textContent('[data-test="flow-wait"]')).replace(/^→/, '');
-  const h = Math.floor(best / 60); const m = best % 60;
-  assert.equal(text, `Longest timed wait: ${h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`} to be seen since booked time or later arrival (1 patient)`, `longest since arrival is ${early} min`);
+  const h = Math.floor(mins / 60); const m = mins % 60;
+  assert.equal(text, `Longest timed wait: ${h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`} to be seen since arriving (1 patient)`);
   assert.deepEqual(errors, []);
   await context.close();
 });

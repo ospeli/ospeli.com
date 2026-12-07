@@ -7,7 +7,8 @@
 // nothing here writes. Its own file, loaded while Now draws its strip; Now waits for its first draw
 // (on first open, for the whole log), so it reads nothing more once Now is on screen.
 import { h, setKids } from './ui.js';
-import { fmtWait, waitPastBooked } from './home.js';
+import { fmtWait } from './home.js';
+import { waitingNow, waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
 import { SITE_DEVICES } from '../core/site.js';
 
 export const QUIET_MINUTES = 30; // example setting, not a standard
@@ -73,7 +74,7 @@ export function quietDevices(list, nowIso) {
 }
 
 // The card's words. clinics: ospeli_clinics_day_summary's answer (null: not read); waits: the longest
-// wait to be seen per site, in whole minutes, worked out as Now's flow strip does (waitPastBooked).
+// wait to be seen per site, in whole minutes, from the Arrived tap (#365: core/clinic-measures.js waitingNow).
 export function sitesNowModel({ sites, entities, events, clinics, waits = {}, nowIso }) {
   const siteOf = siteFinder(entities);
   const last = lastHeardBySite(entities, events);
@@ -88,7 +89,7 @@ export function sitesNowModel({ sites, entities, events, clinics, waits = {}, no
         const here = today.filter((c) => siteOf(c.placeId) === s.id);
         const waiting = here.reduce((n, c) => n + (c.counts?.waiting || 0), 0);
         state = !here.length ? 'No clinic today' : !waiting ? 'No one waiting to be seen'
-          : `${waiting} waiting to be seen${waits[s.id] != null ? ` · longest wait ${fmtWait(waits[s.id])}` : ''}`;
+          : `${waiting} waiting to be seen${waits[s.id] != null ? ` · longest wait ${fmtWait(waits[s.id])} ${SINCE_ARRIVING}` : ''}`;
       }
       return { id: s.id, name: s.name, state, heardAt: at, heard: heardWords(at, nowIso), quiet,
         quietWords: quiet ? `Quiet: nothing recorded here for ${QUIET_MINUTES} min or more.` : '' };
@@ -100,15 +101,11 @@ export function sitesNowModel({ sites, entities, events, clinics, waits = {}, no
 async function readSitesNow(ctx, sites) {
   const read = async (name, input) => { try { return await ctx.run(name, input); } catch { return null; } };
   const [entities, events, clinics] = await Promise.all([ctx.core.listEntities(), ctx.core.events(), read('ospeli_clinics_day_summary', { limit: 200 })]);
-  const siteOf = siteFinder(entities);
   const waits = {};
-  for (const c of (clinics?.clinics || []).filter((x) => x.date === clinics.date && x.counts?.waiting > 0)) {
-    const q = await read('ospeli_clinics_queue', { sessionId: c.sessionId, limit: 300 });
-    const site = siteOf(c.placeId);
-    for (const p of (q?.patients || []).filter((x) => x.state === 'arrived')) {
-      const w = waitPastBooked(p, q.asOf);
-      if (w != null && site && !(waits[site] >= w)) waits[site] = w;
-    }
+  if (clinics) {
+    const now = typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString();
+    const live = waitingNow(events, { now, entities, date: clinics.date });
+    for (const [site, g] of Object.entries(live.bySite)) if (g.longestSec != null) waits[site] = waitMinutesOf(g.longestSec);
   }
   return { entities, events, clinics, waits };
 }

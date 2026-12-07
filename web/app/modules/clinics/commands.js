@@ -18,7 +18,7 @@ import {
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
-import { clinicMeasures, LATE_START_MARGIN_MINUTES } from '../../core/clinic-measures.js';
+import { clinicMeasures, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -113,7 +113,9 @@ async function state(core) {
   const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
-  return { events, ents, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
+  // #365: every patient waiting now, from the one shared function (Arrived tap to now, whole seconds).
+  const live = new Map(waitingNowIn(d, { now, entities: ents }).all.waiting.map((r) => [r.appointmentId, r]));
+  return { live, events, ents, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
     waitLimit: waitLimitOf(events), checks: checksByAppointment(events) };
 }
 const placeName = (s, id_) => { const p = id_ ? s.places.get(id_) : null; return p ? currentWords(p.name) : null; };
@@ -158,7 +160,8 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
   appointmentId: { type: 'string' }, code: { type: 'string' }, label: { type: 'string', description: 'What to call the patient on screen, for example "Patient P12". Never a name.' },
   slotTime: { type: 'string' }, slotType: { type: 'string' }, slotTypeWord: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' },
   arrivedAt: NULLABLE('string'), calledAt: NULLABLE('string'), finishedAt: NULLABLE('string'),
-  waitMinutes: { type: ['integer', 'null'], description: 'Minutes from arrived to called, or to now while still waiting.' },
+  waitSec: { type: ['integer', 'null'], description: 'The wait to be seen in whole seconds, from the Arrived tap (never the booked time) to the first call, or to now while still waiting: the same definition as the clinic measures (core/clinic-measures.js). null before arrival.' },
+  waitMinutes: { type: ['integer', 'null'], description: 'waitSec in whole minutes (0 under a minute); minutes from arrived to called, or to now while still waiting.' },
   pastBookedMinutes: { type: ['integer', 'null'], description: 'Minutes past the booked time now (0 before it); null once called. Not arrived (booked): from the booked time to now. Arrived: from the later of arrival and the booked time to now, as in the waiting time measure, so a patient who arrives late has waited 0 minutes past the booked time on arrival.' },
   arrivedAfterBookedMinutes: { type: ['integer', 'null'], description: 'Arrived, called or finished: minutes the patient arrived after the booked time (0 when early or on time); null before arrival. About the patient\'s arrival, not the clinic running late.' },
   undone: { type: 'array', description: 'Each step a person undid as marked by mistake, oldest first: the step (arrived, called or no-show), its time and the undo\'s time at the site (HH:MM), the role that undid it, and the reason picked. The wrong step and the undo both stay in the log.',
@@ -174,7 +177,7 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
 const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 'start', 'state'], properties: {
   sessionId: { type: 'string' }, service: { type: 'string' }, serviceWord: { type: 'string' }, name: { type: 'string', description: 'The clinic: a service at a place, never a person.' },
   placeId: NULLABLE('string'), siteName: { ...NULLABLE('string'), description: 'The site the clinic runs at, when the record holds more than one site; null otherwise.' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
-  runningNow: { type: 'boolean' }, counts: { type: 'object', description: 'toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes (arrived to now) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting).' },
+  runningNow: { type: 'boolean' }, counts: { type: 'object', description: 'toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting).' },
   noTimes: { type: 'integer', description: 'Day summary: patients closed as "Seen, no times" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures.' },
   nobodyHereAtStart: { type: 'boolean', description: 'Day summary: true when no patient had arrived by the planned start (the first booked patients missed or came late), so the start figure alone would blame the clinic. Read firstCalledFromArrivalMinutes beside it.' },
   firstCalledFromArrivalMinutes: { type: ['number', 'null'], description: 'Day summary: minutes from the later of the planned start and the first patient\'s arrival to the first patient called in; null: nobody called yet. Shown beside the start figure, never instead of it.' },
@@ -188,25 +191,29 @@ function clinicOut(st, s) {
   const day = dayOf(st.d, s, st.now);
   const nowMs = Date.parse(st.now);
   const past = (s.appointments || []).map((id) => st.d.appointments.get(id)).filter((a) => a?.state === 'arrived').map((a) => pastBooked(st, a));
+  const waits = (s.appointments || []).map((id) => st.live.get(id)?.waitSec).filter((x) => x != null);
+  const longestWaitSec = waits.length ? Math.max(...waits) : null;
   return { sessionId: s.id, service: s.service, serviceWord: SERVICES[s.service] || s.service, name: clinicName(st, s), placeId: s.placeId, siteName: siteName(st, s.placeId), date: s.date, start: s.start,
     // #195: a planned clinic between its start and end with anyone arrived reads what is happening, not the booking state.
     end: hhmmAt(s.endMs, st.offsetMinutes), state: s.state, reason: s.reason,
     stateName: s.state === 'planned' && nowMs >= s.startMs && nowMs < s.endMs && day.attended > 0 ? RUNNING_NOW : CLINIC_STATE_NAMES[s.state],
     runningNow: s.state !== 'cancelled' && nowMs >= s.startMs - 30 * MIN && nowMs <= s.endMs + 60 * MIN,
-    counts: { toCome: day.toCome, waiting: day.waitingNow, withClinician: day.withClinician, finished: day.finished, missed: day.missed, empty: day.empty, longestWaitMinutes: day.longestWaitMinutes,
+    counts: { toCome: day.toCome, waiting: day.waitingNow, withClinician: day.withClinician, finished: day.finished, missed: day.missed, empty: day.empty, longestWaitMinutes: waitMinutesOf(longestWaitSec), longestWaitSec,
       longestPastBookedMinutes: past.length ? Math.max(...past) : null } };
 }
 function patientOut(st, { a }) {
   const from = noShowFromMs(st.d, a);
   const ci = checkInPrompt({ state: a.state, arrivedMs: arrivedMs(a), nowMs: Date.parse(st.now), limit: st.waitLimit, checks: st.checks.get(a.id) || [] });
   const past = ['booked', 'arrived'].includes(a.state) ? pastBooked(st, a) : null;
+  // #365: the wait to be seen as P18 counts it; while waiting, from the shared waitingNowIn.
+  const waitSec = a.state === 'arrived' ? st.live.get(a.id)?.waitSec ?? null : visitWaitSec(a);
   return { appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, slotType: a.slotType, slotTypeWord: SLOT_TYPES[a.slotType] || a.slotType,
     state: a.state, stateName: a.state === 'cancelled' ? LEFT_REASON : a.noTimes ? NO_TIMES_NAME : APPOINTMENT_STATES[a.state].name, noTimes: Boolean(a.noTimes),
     mayUndo: a.state === 'arrived' || a.state === 'called' || (a.state === 'no-show' && !a.rebookedBy), arrivedAt: a.arrivedAt, calledAt: a.calledAt, finishedAt: a.finishedAt,
     clocks: { arrived: siteClock(st, a.arrivedAt), called: siteClock(st, a.calledAt), finished: siteClock(st, a.finishedAt) },
     // #146: each step a person undid, from the corrections the appointment already keeps (display only).
     undone: (a.corrections || []).map((x) => ({ step: x.undo, stepClock: siteClock(st, x.stepAt), clock: siteClock(st, x.at), byRole: x.byRole ?? null, reason: x.reason })),
-    waitMinutes: waitMinutes(a, st.now), pastBookedMinutes: past, arrivedAfterBookedMinutes: arrivedAfterBookedMinutes(dueMs(st.d, a), arrivedMs(a)), late: past != null && past >= LATE_MINUTES, mayMarkMissed: a.state === 'booked' && from != null && Date.parse(st.now) >= from, missedFrom: from == null ? null : new Date(from).toISOString(), rebook: Boolean(a.rebookOf),
+    waitSec, waitMinutes: waitSec != null ? waitMinutesOf(waitSec) : waitMinutes(a, st.now), pastBookedMinutes: past, arrivedAfterBookedMinutes: arrivedAfterBookedMinutes(dueMs(st.d, a), arrivedMs(a)), late: past != null && past >= LATE_MINUTES, mayMarkMissed: a.state === 'booked' && from != null && Date.parse(st.now) >= from, missedFrom: from == null ? null : new Date(from).toISOString(), rebook: Boolean(a.rebookOf),
     checkIn: { due: ci.due, lastCheckedMinutes: ci.lastCheckedMinutes, mayUndo: ci.lastCheckedMinutes != null } };
 }
 
