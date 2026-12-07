@@ -40,8 +40,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(flat(await page.textContent('[data-test="change-open"]')), 'Mark a change');
     await page.tap('[data-test="change-open"]');
     assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1', 'walk 2', 'walk 3']);
-    // #189 night 5 item 3: the choice offered first gives a table (after the walk before the newest).
-    assert.equal(await page.inputValue('[data-test="change-after"]'), '2', 'with 2 or more walks, after walk N-1 is offered first');
+    // ospeli/ospeli#376 (was #189 night 5 item 3, after walk N-1): the latest walk is offered first.
+    assert.equal(await page.inputValue('[data-test="change-after"]'), '3', 'with 2 or more walks, after the latest walk is offered first');
     assert.match(flat(await page.textContent('[data-test="change-box"]')), /We changed something after ?walk 1 ?walk 2 ?walk 3/);
     await page.selectOption('[data-test="change-after"]', '2');
     await page.tap('[data-test="change-save"]');

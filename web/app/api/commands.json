@@ -8006,7 +8006,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "description": "What is being followed, e.g. \"Morning clinic visit\". Never a person's name. Defaults to \"Walk 1\", \"Walk 2\"…"
+            "description": "What is being followed, e.g. \"Morning clinic visit\". Never a person's name. Defaults to \"Walk 1\", \"Walk 2\"…; the map a walk with no title makes is named after what it follows (\"Patient visit\", \"Prescription\", \"Sample\", or \"Visit\")."
           },
           "mapId": {
             "type": "string",

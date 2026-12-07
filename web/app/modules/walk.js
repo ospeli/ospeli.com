@@ -21,7 +21,7 @@
 // record keeps where each name and role came from (#170): a tapped row is "chosen", the main
 // button's step is "from the list", and the list's role is "from the list" until a person picks one.
 import { h } from './ui.js';
-import { fmtClock, walkStateLine, sameButtonTwice, timesWords } from '../core/walk.js';
+import { fmtClock, walkStateLine, sameButtonTwice, timesWords, MAX_WALKS_PER_MAP } from '../core/walk.js';
 import { stepTime } from '../core/durations.js';
 import { handsOnRow, handsOnTarget } from './walk-hands-on.js';
 
@@ -44,7 +44,7 @@ export async function renderWalk(box, ctx, againOf = null) {
   const ui = { busy: false, sheet: false, more: false, name: '', role: '', picked: { name: false, role: false }, msg: false, next: false, confirm: false, check: false, checkEdit: null, undoUntil: 0, question: null, error: '', flash: null, kept: null, rename: false, title: '', startError: null, typed: false, from: { name: null, role: null }, follow: false };
   const root = document.documentElement;
   root.dataset.walkFull = '1';
-  let data = null; let again = null; let offset = 0; let timer = null; let undoTimer = null; let lock = null; let stopped = false;
+  let data = null; let again = null; let offer = null; let offset = 0; let timer = null; let undoTimer = null; let lock = null; let stopped = false;
 
   const keepAwake = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; } };
   const onVisible = () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); } };
@@ -97,6 +97,22 @@ export async function renderWalk(box, ctx, againOf = null) {
       // The words are those of the department the map was walked in, not of the chip on this device (ospeli/ospeli#220).
       const dep = m.walk?.department; if (m.range && dep && dep !== ctx.department) data = await ctx.run('ospeli_walks_get', { department: dep });
     } catch { again = null; } }
+    // A first walk from the bottom bar (ospeli/ospeli#376): the map walked last in this department is
+    // offered first, so the next visit goes onto the same map instead of making a new one each time.
+    offer = null;
+    if (!data.walk && !again) { try { offer = await latestWalked(); } catch { offer = null; } }
+  }
+  // The walked map changed last that can take another walk, of this department (or one walked before
+  // departments were kept, or any when none is chosen on this device).
+  async function latestWalked() {
+    const list = await ctx.run('ospeli_maps_list', { limit: 200 });
+    const walked = list.maps.filter((m) => m.walk && m.steps && (m.walkCount || 1) < MAX_WALKS_PER_MAP).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    for (const x of walked) {
+      const m = await ctx.run('ospeli_maps_get', { mapId: x.id });
+      const dep = m.walk?.department || null;
+      if (m.range && (!dep || !ctx.department || dep === ctx.department)) return { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, aimUpTo: m.range.aimUpTo };
+    }
+    return null;
   }
   async function tap(name, input = {}) {
     if (ui.busy) return null;
@@ -556,11 +572,15 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('h1', { id: 'wk-before-h' }, 'Before you walk'),
       again ? [h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim} to ${again.aimUpTo}` : ''} · same step list`, again.times?.missing.length && again.walkNo <= again.aimUpTo ? h('span', { class: 'walk-times', 'data-test': 'walk-before-times' }, `. ${timesWords(again.times)}`) : null),
         again.walkNo <= again.aim ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-why' }, aimWhy(again.aim, again.aimUpTo)) : null]
-        : h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
+        : [offer ? h('div', { class: 'walk-add-box', 'data-test': 'walk-before-add' },
+          h('a', { class: 'btn walk-add', href: `#/process/walk/${encodeURIComponent(offer.mapId)}`, 'data-test': 'walk-add' },
+            `Add to ${offer.title} (walk ${offer.walkNo}${offer.walkNo <= offer.aimUpTo ? ` of ${aimSpan(offer.aim, offer.aimUpTo)}` : ''})`),
+          h('p', { class: 'meta' }, 'The same steps, on the same map. Or say below what else you are walking, for a new map.')) : null,
+        h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
           h('label', { for: 'wk-title' }, 'What are you walking?'),
           h('input', { id: 'wk-title', maxlength: '80', autocomplete: 'off', enterkeyhint: 'done', placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, value: ui.title, oninput: (e) => { ui.title = e.target.value; ui.startError = null; } }),
           h('div', { class: 'walk-chips is-row', role: 'group', 'aria-label': 'Examples', 'data-test': 'walk-row-title' },
-            (data.titles || []).map((t) => h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-chip': 'title', 'aria-pressed': String(ui.title === t), onclick: () => { ui.title = ui.title === t ? '' : t; ui.startError = null; draw(); } }, t)))),
+            (data.titles || []).map((t) => h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-chip': 'title', 'aria-pressed': String(ui.title === t), onclick: () => { ui.title = ui.title === t ? '' : t; ui.startError = null; draw(); } }, t))))],
       ui.startError ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.startError.text,
         ui.startError.ask ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => start({ notAName: true }) }, 'Not a name. Start the walk') : null) : null,
       h('ul', { class: 'walk-before-list' }, (data.before || []).map((line, i) => h('li', { class: i === 0 ? 'first' : null }, line))),
