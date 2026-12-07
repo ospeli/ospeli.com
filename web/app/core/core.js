@@ -229,10 +229,17 @@ export class Core {
   // opened device), so it can be counted and written to at once. Otherwise (a first visit) the
   // loader hands the whole log over with _historyBuilt as soon as it is made, readers get that
   // list, and writes of events, exports, imports and resets wait until the storage holds it all.
+  // Pilot pack P22 (ospeli/ospeli#359), the last 7 days first: on a first visit the loader may store
+  // the newest part of the log before the older part (appendEventsInParts, recentSince). Once the
+  // newest part is stored, a person's change is no longer held back (historyWritable): it is
+  // numbered after the whole log, stored, and added to the list readers get, while the older part
+  // is stored below it. Readers still get the whole log from the start; nothing is counted from part
+  // of it. Exports, imports, resets and practice still wait until every event is stored.
   beginHistory(loader, { stored = false } = {}) {
-    const h = { loader, started: null, list: null, complete: false, isStored: stored };
+    const h = { loader, started: null, list: null, complete: false, isStored: stored, isWritable: stored };
     h.ready = new Promise((resolve) => { h.resolveReady = resolve; });
     h.stored = stored ? Promise.resolve() : new Promise((resolve) => { h.resolveStored = resolve; });
+    h.writable = stored ? Promise.resolve() : new Promise((resolve) => { h.resolveWritable = resolve; });
     this._history = h;
   }
   get historyComplete() { return !this._history || this._history.complete; }
@@ -253,6 +260,14 @@ export class Core {
   }
   historyReady() { return this._history ? this.startHistory() : Promise.resolve(); }
   historyStored() { return this._history ? this._history.stored : Promise.resolve(); }
+  // Settles once a change can be written without waiting for the rest of the log to be stored.
+  historyWritable() { return this._history ? this._history.writable : Promise.resolve(); }
+  _historyWritableNow() {
+    const h = this._history;
+    if (!h || h.isWritable) return;
+    h.isWritable = true;
+    h.resolveWritable?.();
+  }
   // The whole log is known (list: the records as made, while the storage is still being filled).
   _historyBuilt(list) {
     const h = this._history;
@@ -266,6 +281,7 @@ export class Core {
   _historyStoredNow() {
     const h = this._history;
     if (!h) return;
+    this._historyWritableNow();
     h.isStored = true; h.list = null;
     h.resolveStored?.();
     if (h.complete) this._history = null;
@@ -281,34 +297,101 @@ export class Core {
   }
   // A write of events (or anything that replaces them) waits until the storage holds the whole log.
   async _afterStored() { if (this._history && !this._history.isStored) await this._history.stored; }
+  // An append of events waits only until the newest part of the log is stored (the last 7 days first).
+  async _afterWritable() { if (this._history && !this._history.isWritable) await this._history.writable; }
+  // The whole log as an append builds on it: the list readers get while the storage is still being
+  // filled, else the storage. Called inside the write queue.
+  _logForWrite() {
+    const h = this._history;
+    return h && h.list && !h.isStored ? h.list.slice() : this.db.getAll('events');
+  }
+  // Records just appended while the storage is still being filled join the list readers get.
+  _addToList(recs) {
+    const h = this._history;
+    if (h && h.list && !h.isStored && recs.length) h.list = h.list.concat(recs);
+  }
 
   // Store a long list of new events a part at a time, each part its own write in the write queue,
   // so a trail entry (a department chosen, a role) is not held up for the whole list. The list is
   // numbered and handed to readers first (onBuilt), so counts never wait for the storage. One trail
   // entry for the list, as appendEvents. Only for the example hospital on a first visit: nothing
   // else writes events until it is stored (_afterStored).
-  async appendEventsInParts(list, actorRole, note = 'bulk events', { chunk = 1000, onBuilt = null, pause = () => new Promise((r) => setTimeout(r, 0)) } = {}) {
+  // recentSince (pilot pack P22, #359), the last 7 days first: the log's newest event is stored at
+  // once, so the storage's last record is the log's last; onNote runs (the example site notes there
+  // how to finish the setup if the page closes, generator.js resumeSyntheticHospital), and from then
+  // on a person's change is written at once, numbered after the whole log (historyWritable). Once
+  // `olderAfter` settles (the app's first screen drawn and taking taps), so that storing never competes
+  // with drawing that screen, the events at or after recentSince are stored, then the older ones,
+  // oldest first; onRecentStored runs between. Without recentSince, every part in order, as before.
+  async appendEventsInParts(list, actorRole, note = 'bulk events', { chunk = 1000, onBuilt = null, pause, recentSince = null, onNote = null, onRecentStored = null, olderAfter = null } = {}) {
+    pause ||= () => new Promise((r) => setTimeout(r, 0));
     checkActor(actorRole);
     const recs = await this._serial(async () => {
       let seq = this.lastEvent ? this.lastEvent.seq : 0;
-      const all = list.map((ev) => this._eventRecord(ev, seq++));
+      const recordedAt = this.now();
+      const all = list.map((ev) => this._eventRecord(ev, seq++, recordedAt));
       all.forEach(deepFreeze); // read by every page meanwhile, so nobody may change one (as the storage's own answer)
       return all;
     });
     this._historyBuilt(recs);
     if (onBuilt) onBuilt(recs);
-    for (let i = 0; i < recs.length; i += chunk) {
-      const part = recs.slice(i, i + chunk);
-      await this._serial(async () => {
-        await this.db.addMany('events', part, { after: this.lastEvent ?? null });
-        this.lastEvent = part[part.length - 1];
-      });
-      if (i + chunk < recs.length) await pause();
+    let first = true; // a pause between two parts, so a trail entry or a change is not held up
+    const store = async (from, to) => {
+      for (let i = from; i < to; i += chunk) {
+        if (!first) await pause();
+        first = false;
+        const part = recs.slice(i, Math.min(i + chunk, to));
+        await this._serial(async () => {
+          // Built on the record that is last in the storage now: the log's newest, or a change made since.
+          await this.db.addMany('events', part, { after: this.lastEvent ?? null });
+          const end = part[part.length - 1];
+          if (!this.lastEvent || end.seq > this.lastEvent.seq) this.lastEvent = end;
+        });
+      }
+    };
+    const n = recs.length;
+    if (recentSince == null || n < 2) await store(0, n);
+    else {
+      let cut = recs.findIndex((r) => r.at >= recentSince);
+      if (cut < 0) cut = n - 1;
+      await store(n - 1, n);
+      if (onNote) await onNote({ firstSeq: recs[0].seq, count: n });
+      this._historyWritableNow();
+      this._emitLocal('history', { writable: true });
+      if (olderAfter) await olderAfter;
+      await store(cut, n - 1);
+      if (onRecentStored) await onRecentStored();
+      await store(0, cut);
     }
     await this._serial(() => this._audit(actorRole, 'events.loaded', null, { count: recs.length, note }));
     this._historyStoredNow();
     this._emit('events', { count: recs.length });
     return recs.length;
+  }
+
+  // A first visit closed after the newest part was stored (pilot pack P22, #359): a person may have
+  // written changes since, so the setup is finished, not started again. `list` is the same events
+  // made again (the generator is repeatable), numbered from firstSeq; the ones not in the storage are
+  // stored, under the changes made since; nothing in the storage is touched. Readers get the whole
+  // log at once (the made list with the stored changes after it), as on a first visit.
+  async resumeEventsInParts(list, firstSeq, actorRole, note = 'bulk events', { chunk = 1000, pause = () => new Promise((r) => setTimeout(r, 0)) } = {}) {
+    checkActor(actorRole);
+    const stored = await this.db.getAll('events');
+    const have = new Map(stored.map((r) => [r.seq, r]));
+    const made = list.map((ev, i) => have.get(firstSeq + i) ?? deepFreeze(this._eventRecord(ev, firstSeq + i - 1)));
+    const since = stored.filter((r) => r.seq >= firstSeq + list.length);
+    const missing = made.filter((r) => !have.has(r.seq));
+    this._historyBuilt(made.concat(since));
+    this._historyWritableNow(); // the storage's last record is already the log's last
+    for (let i = 0; i < missing.length; i += chunk) {
+      const part = missing.slice(i, i + chunk);
+      await this._serial(async () => { await this.db.addMany('events', part, { after: this.lastEvent ?? null }); });
+      await pause();
+    }
+    await this._serial(() => this._audit(actorRole, 'events.loaded', null, { count: list.length, note, resumed: missing.length }));
+    this._historyStoredNow();
+    this._emit('events', { count: missing.length });
+    return missing.length;
   }
 
   static async open({ adapter = new MemoryAdapter(), clock = () => new Date() } = {}) {
@@ -476,7 +559,7 @@ export class Core {
   }
 
   // ---- event log (the core has no update or delete for events; import and reset replace it, issue #71) ----
-  _eventRecord(ev, prevSeq) {
+  _eventRecord(ev, prevSeq, recordedAt = null) {
     const errs = validateEvent(ev);
     if (errs.length) throw new Error(`invalid event: ${errs.join('; ')}`);
     const mark = this.eventMark?.() ?? null;
@@ -486,30 +569,32 @@ export class Core {
       subject: ev.subject,
       actorRole: ev.actorRole,
       at: ev.at ? new Date(ev.at).toISOString() : this.now(),
-      recordedAt: this.recordedNow(),
+      recordedAt: recordedAt ?? this.recordedNow(), // one time for a whole batch made at once
       ...(OFFLINE_MARKS.includes(mark) ? { offline: mark } : {}),
       data: ev.data ?? null,
     };
   }
 
   async appendEvent(ev) {
-    await this._afterStored();
+    await this._afterWritable();
     return this._serial(async () => {
       const [rec] = await this._appendLog('events', 'lastEvent',
         async (tail) => [this._eventRecord(ev, tail ? tail.seq : 0)]);
+      this._addToList([rec]);
       this._emit('event', rec);
       return rec;
     });
   }
 
   async appendEvents(list, actorRole, note = 'bulk events') {
-    await this._afterStored();
+    await this._afterWritable();
     return this._serial(async () => {
       checkActor(actorRole);
       const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
         let seq = tail ? tail.seq : 0;
         return list.map((ev) => this._eventRecord(ev, seq++));
       });
+      this._addToList(recs);
       await this._audit(actorRole, 'events.loaded', null, { count: recs.length, note });
       this._emit('events', { count: recs.length });
       return recs.length;
@@ -520,14 +605,15 @@ export class Core {
   // storage, so writes from another tab count). `build(events)` returns the events to append
   // or throws to refuse. If another tab writes in between, it runs again on the fresh log.
   async appendChecked(build) {
-    await this._afterStored();
+    await this._afterWritable();
     return this._serial(async () => {
       const recs = await this._appendLog('events', 'lastEvent', async (tail) => {
-        const fresh = await this.db.getAll('events');
+        const fresh = await this._logForWrite();
         const list = await build(fresh);
         let seq = Math.max(tail ? tail.seq : 0, fresh.length ? fresh[fresh.length - 1].seq : 0);
         return list.map((ev) => this._eventRecord(ev, seq++));
       });
+      this._addToList(recs);
       for (const rec of recs) this._emit('event', rec);
       return recs;
     });
@@ -561,7 +647,8 @@ export class Core {
   // carries a check code for the event log as it is now, so the trail's chain covers the events too:
   // an event edited in the file no longer matches, and the import is refused. Like the trail's own
   // self-check, this catches an edit, not a file re-coded on purpose (issue #79).
-  recordExport(actorRole, extra = {}) {
+  async recordExport(actorRole, extra = {}) {
+    await this._afterStored(); // the check code covers the whole log, so it waits until all of it is stored
     return this._serial(async () => {
       checkActor(actorRole);
       const events = await this.db.getAll('events');

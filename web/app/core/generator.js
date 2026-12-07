@@ -265,17 +265,28 @@ export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, da
   return { entities: entities.length, events: events.length, meta };
 }
 
-// chunk, onBuilt: see Core.appendEventsInParts.
+// chunk, onBuilt, pause, olderAfter: see Core.appendEventsInParts.
 // example: the same example startSyntheticHospital stored the places of (#324).
-export async function finishSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true, chunk, onBuilt, example = 'hospital' } = {}) {
+// recentDays (pilot pack P22, ospeli/ospeli#359): the last 7 days first. The newest event is stored
+// at once and a person's change is written at once from then on; after the first screen (olderAfter)
+// the newest days are stored, then the older days, under any change. 'setup-fill' notes how the events
+// were made, so a page closed before all are stored finishes the setup on the next open
+// (resumeSyntheticHospital) and keeps those changes. null: every event in order, a change waiting
+// for all of it, as before.
+export const RECENT_DAYS = 7;
+export async function finishSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true, chunk, onBuilt, pause, olderAfter, example = 'hospital', recentDays = RECENT_DAYS } = {}) {
   const { events, meta } = generateHospital({ seed, end, days, modules, example });
   try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
   // The walks before the events: once the events are stored the setup is finished at once (and a
   // setup cut short before then is made again whole on the next open).
   await storeExampleWalks(core, { seed, end: meta.end, modules, example });
-  await core.appendEventsInParts(events, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk, onBuilt });
+  const recentSince = recentDays == null ? null : new Date(Date.parse(meta.end) - recentDays * DAY).toISOString();
+  const onNote = ({ firstSeq, count }) => core.setMeta('setup-fill', { seed, end: meta.end, days, modules, example, firstSeq, count });
+  const onRecentStored = () => { try { performance.mark('ospeli:recent-stored'); } catch { /* no marks here */ } };
+  await core.appendEventsInParts(events, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk, onBuilt, pause, olderAfter, recentSince, onNote, onRecentStored });
   await core.setMeta('generator', meta);
   await core.setMeta('setup', 'done');
+  await core.setMeta('setup-fill', null);
   try { performance.mark('ospeli:site-stored'); } catch { /* no marks here */ }
   return { events: events.length, meta };
 }
@@ -290,4 +301,18 @@ export async function storeExampleWalks(core, { seed = DEFAULT_SEED, end, module
   await core.setMeta('process-maps', maps);
   await core.setMeta('process-walks', walks);
   return maps.maps.length;
+}
+
+// The rest of a first visit's setup, after the page was closed with the newest days stored and the
+// older ones not all (finishSyntheticHospital). The same events are made again from the note and
+// the missing ones stored; every change a person made meanwhile stays. Answers how many were stored.
+export async function resumeSyntheticHospital(core, fill, { chunk } = {}) {
+  const { seed, end, days, modules = true, example, firstSeq } = fill;
+  const { events, meta } = generateHospital({ seed, end, days, modules, example });
+  if (events.length !== fill.count) throw new Error('the example events made again do not match the setup note');
+  const stored = await core.resumeEventsInParts(events, firstSeq, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk });
+  await core.setMeta('generator', meta);
+  await core.setMeta('setup', 'done');
+  await core.setMeta('setup-fill', null);
+  return stored;
 }

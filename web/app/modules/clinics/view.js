@@ -39,7 +39,9 @@ const detailsBox = (label, test, key, ...kids) => h('details', { class: 'cl-more
   ontoggle: (e) => { if (e.currentTarget.open) openPanels.add(key); else openPanels.delete(key); } }, h('summary', {}, label), ...kids);
 
 export async function render(el, ctx) {
-  await moduleStyle('clinics');
+  // The style sheet comes in while the screen's data is read, not before it (pilot pack P22, #359):
+  // the page is handed over only once both are in, so it is never shown without its style.
+  const styled = moduleStyle('clinics');
   const screens = screensFor(ctx.role);
   const screen = screens.includes(ctx.rest[0]) ? ctx.rest[0] : screens[0];
   const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Outpatient clinics'), h('h1', {}, TITLES[screen])));
@@ -49,7 +51,7 @@ export async function render(el, ctx) {
   // The shell moves the page's children into <main>, so the module's class goes on its own wrapper.
   const root = h('div', { class: 'mod-clinics cl', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el);
   el.append(root);
-  await view.load();
+  await Promise.all([styled, view.load()]);
   const off = redrawOnChange(ctx, () => view.load());
   // A device that loses or gets back its connection redraws (the queue's taps need one).
   const watch = new MutationObserver(() => view.draw?.());
