@@ -378,6 +378,9 @@ function checkInTarget(events, input, now, offsetMinutes, start) {
   if (!a || !s || s.sessionType !== SESSION_TYPE) throw new CommandError('not-found', 'No clinic appointment with that id. ospeli_clinics_queue lists them.');
   if (a.state !== 'arrived') throw new CommandError('conflict', `${codeLabel(a.code)} is not waiting now (${APPOINTMENT_STATES[a.state]?.name || a.state}).`);
   const limit = waitLimitOf(events, start);
+  // #394: with the prompt Off there is no limit to check in against, so a new check-in is refused; the
+  // undo of an earlier one (from before Off) stays allowed.
+  if (!input.undo && limit == null) throw new CommandError('conflict', `The long-wait check-in is Off at this site, so there is no check-in to record. The Outpatient manager can choose a limit on Clinic day.`);
   const ci = checkInPrompt({ state: a.state, arrivedMs: arrivedMs(a), nowMs: Date.parse(now), limit, checks: checksByAppointment(events).get(a.id) || [] });
   if (input.undo && ci.lastCheckedMinutes == null) throw new CommandError('conflict', `No check-in to undo for ${codeLabel(a.code)} in this wait.`);
   return { a, ci, limit };
@@ -456,7 +459,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_clinics_check_in',
-    summary: 'Record that someone at the clinic checked in with a patient who has waited past the site\'s limit (the queue shows "Check in with them"). A courtesy check-in, not triage: it records the role, the time and the wait so far, never a person\'s name or anything said. With undo: true, takes back the last check-in for that patient (both entries stay in the log). People only: it records something a person did.',
+    summary: 'Record that someone at the clinic checked in with a patient who has waited past the site\'s limit (the queue shows "Check in with them"). A courtesy check-in, not triage: it records the role, the time and the wait so far, never a person\'s name or anything said. With undo: true, takes back the last check-in for that patient (both entries stay in the log). Refused while the site\'s long-wait check-in is Off (#394), except the undo. People only: it records something a person did.',
     kind: 'write', roles: SESSION_TYPES[0].stepRoles, approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['appointmentId'], properties: {
       appointmentId: { type: 'string', pattern: APPOINTMENT_ID_PATTERN, maxLength: 20, description: 'The waiting patient\'s appointment id, from ospeli_clinics_queue.' },

@@ -35704,7 +35704,7 @@
     },
     {
       "name": "ospeli_clinics_check_in",
-      "summary": "Record that someone at the clinic checked in with a patient who has waited past the site's limit (the queue shows \"Check in with them\"). A courtesy check-in, not triage: it records the role, the time and the wait so far, never a person's name or anything said. With undo: true, takes back the last check-in for that patient (both entries stay in the log). People only: it records something a person did.",
+      "summary": "Record that someone at the clinic checked in with a patient who has waited past the site's limit (the queue shows \"Check in with them\"). A courtesy check-in, not triage: it records the role, the time and the wait so far, never a person's name or anything said. With undo: true, takes back the last check-in for that patient (both entries stay in the log). Refused while the site's long-wait check-in is Off (#394), except the undo. People only: it records something a person did.",
       "kind": "write",
       "roles": [
         "clinic-receptionist",

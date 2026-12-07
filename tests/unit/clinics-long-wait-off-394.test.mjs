@@ -121,3 +121,19 @@ test('own site (#394): a site set up as its own (a P23 marker) starts Off; the e
   const { run } = await site();
   assert.equal((await run('ospeli_clinics_queue', {}, 'clinic-receptionist')).waitLimitMinutes, 30, 'the example keeps 30');
 });
+
+test('#394: with the prompt Off, a check-in is refused in plain words (nothing written); the undo of an earlier check-in stays allowed', async () => {
+  const { core, run, advance } = await site();
+  const { id } = await arriveOne(run);
+  advance(45);
+  await run('ospeli_clinics_check_in', { appointmentId: id }, 'clinic-receptionist'); // at 30 min, before Off
+  await run('ospeli_clinics_wait_limit_set', { off: true }, 'outpatient-manager');
+  advance(60);
+  const before = (await core.events({ type: 'clinics.checked-in-with' })).length;
+  await assert.rejects(run('ospeli_clinics_check_in', { appointmentId: id }, 'clinic-receptionist'),
+    (e) => code('conflict')(e) && /Off/.test(e.message) && !/null|undefined|NaN/.test(e.message), 'refused in plain words');
+  assert.equal((await core.events({ type: 'clinics.checked-in-with' })).length, before, 'nothing written');
+  assert.ok((await core.events()).filter((e) => e.type === 'clinics.checked-in-with').every((e) => e.data.limitMinutes != null), 'no check-in recorded with no limit');
+  const u = await run('ospeli_clinics_check_in', { appointmentId: id, undo: true }, 'clinic-receptionist');
+  assert.equal(u.status, 'done', 'the undo of the earlier check-in is still allowed');
+});
