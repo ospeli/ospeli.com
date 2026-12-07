@@ -35137,8 +35137,19 @@
             "description": "Example setting, not a standard."
           },
           "waitLimitMinutes": {
-            "type": "integer",
-            "description": "The site's long-wait limit (#339): a patient waiting this long since arriving, or since the last check-in, shows checkInWords. Default 30, an example setting, not a standard."
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The site's long-wait limit (#339): a patient waiting this long since arriving, or since the last check-in, shows checkInWords. Default 30 at the example sites, an example setting, not a standard. null: the prompt is Off for this site (#394), the default for a site set up as its own."
+          },
+          "waitLimitOff": {
+            "type": "boolean",
+            "description": "true: the long-wait prompt is Off (#394): no patient is due at any wait."
+          },
+          "waitLimitWords": {
+            "type": "string",
+            "description": "The setting in words, e.g. \"Long-wait check-in: Off\" or \"Long-wait check-in: 30 min\"."
           },
           "checkInWords": {
             "type": "string"
@@ -35745,7 +35756,7 @@
     },
     {
       "name": "ospeli_clinics_wait_limit_set",
-      "summary": "Set this site's long-wait limit: a patient waiting this many minutes since arriving, or since the last check-in, shows \"Check in with them\" on the clinic queue. The default, 30 minutes, is an example setting, not a standard. People only.",
+      "summary": "Set this site's long-wait limit: a patient waiting this many minutes since arriving, or since the last check-in, shows \"Check in with them\" on the clinic queue. Or switch the prompt Off for the site with { off: true } (#394): then no patient shows it at any wait. Give minutes or off, not both. The example sites start at 30 minutes, an example setting, not a standard; a site set up as its own starts Off. People only.",
       "kind": "write",
       "roles": [
         "outpatient-manager"
@@ -35756,15 +35767,17 @@
       "input": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "minutes"
-        ],
         "properties": {
           "minutes": {
             "type": "integer",
             "minimum": 5,
             "maximum": 240,
-            "description": "Minutes, 5 to 240. The screen offers 15, 20, 30, 45, 60 and 90."
+            "description": "Minutes, 5 to 240. The screen offers 15, 20, 30, 45, 60 and 90. Leave out with off."
+          },
+          "off": {
+            "type": "boolean",
+            "const": true,
+            "description": "true: switch the long-wait prompt Off for this site. Leave out with minutes."
           }
         }
       },
@@ -35772,7 +35785,8 @@
         "type": "object",
         "required": [
           "status",
-          "minutes"
+          "minutes",
+          "off"
         ],
         "properties": {
           "status": {
@@ -35783,7 +35797,14 @@
             ]
           },
           "minutes": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "null: Off."
+          },
+          "off": {
+            "type": "boolean"
           },
           "events": {
             "type": "array",
