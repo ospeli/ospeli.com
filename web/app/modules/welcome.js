@@ -119,10 +119,18 @@ export async function render(el, ctx) {
 // 5 Dec 2026: never with one tap). Walks and maps by count; anything else a person recorded (a
 // clinic's own setup included), as "other entries". null when there is nothing.
 const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
+// On a phone holding the example, its own walks and maps (Example Polyclinic's month, pilot pack P21,
+// #358: made with the example, never tapped on this phone) are example data like its events, so
+// only those a person walked or changed here count: the ones this phone's trail names.
 async function heldOnPhone(ctx) {
-  const walks = ((await ctx.core.getMeta('process-walks', null))?.walks || []).length;
-  const maps = ((await ctx.core.getMeta('process-maps', null))?.maps || []).length;
-  const other = (await ctx.core.auditLog()).some((a) => a.actorType === 'human' && !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
+  const [rawWalks, rawMaps, trail, example] = await Promise.all([ctx.core.getMeta('process-walks', null), ctx.core.getMeta('process-maps', null),
+    ctx.core.auditLog(), ctx.core.getMeta('synthetic', null)]);
+  const human = trail.filter((a) => a.actorType === 'human');
+  const walkedHere = new Set(human.filter((a) => /^walk/.test(a.action)).map((a) => a.target));
+  const mappedHere = new Set(human.flatMap((a) => (/^map/.test(a.action) ? [a.target] : a.action === 'walk.finished' ? [a.detail?.mapId] : [])));
+  const walks = (rawWalks?.walks || []).filter((w) => example !== true || walkedHere.has(w.id)).length;
+  const maps = (rawMaps?.maps || []).filter((m) => example !== true || mappedHere.has(m.id)).length;
+  const other = human.some((a) => !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
   const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null, other ? 'other entries' : null].filter(Boolean);
   return parts.length ? parts.join(', ') : null;
 }

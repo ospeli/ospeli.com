@@ -3,7 +3,7 @@
 // event log stored in the browser unchanged, byte for byte; leaving practice from the line throws
 // the taps away. On a device connected to its site, practice taps are never sent and never enter
 // the outbox, with or without a connection. 44 px targets, 15 px text, 4.5:1 contrast, no sideways
-// scroll at 360, 390 and 1280 px. Synthetic data only (Example Polyclinic, Example General Hospital).
+// scroll at 360, 390 and 1280 px. Synthetic data only (Example General Hospital; the connected device's site).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
@@ -71,7 +71,12 @@ async function tapNext(page, n) {
 
 for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
   test(`done_when at ${width} px: 10 practice taps on Clinics leave the stored event log unchanged; leaving throws them away`, async () => {
-    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: TUE, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
+    // Example General Hospital's outpatients: its clinic running at 09:00 has patients queued from the
+    // start, so the nurse has ten taps or more. Since P21 (#358) Example Polyclinic's last two weeks
+    // tell the after-the-change story (patients come near their own time), so its clinic at 09:00 has
+    // one patient waiting and three taps of work: too few for ten, and rightly so.
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: TUE, example: 'hospital', department: 'outpatients', locale: 'en-GB', timezoneId: 'UTC' });
+    await page.evaluate(() => { location.hash = '#/clinics'; });
     await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics' && document.querySelector('.cl'));
     // The clinic nurse calls patients in and finishes them: a clinic running has ten such taps or more.
     await setRole(page, 'clinic-nurse');
