@@ -2056,8 +2056,8 @@ COMMAND_LIST.push({
   kind: 'read', roles: ALL_ROLES, approval: false,
   input: { type: 'object', additionalProperties: false, properties: {
     place: { type: 'string', enum: PLACES.map((p) => p.id), description: 'The kind of place. Both are fictional example sites.' },
-    department: { type: 'string', maxLength: 40, description: 'A department id from `departments` for that place.' },
-    role: { type: 'string', maxLength: 40, description: 'A job id from `roles` for that department.' } } },
+    department: { type: 'string', maxLength: 40, pattern: '^[a-z0-9][a-z0-9-]*$', description: 'A department id from `departments` for that place.' },
+    role: { type: 'string', maxLength: 40, pattern: '^[a-z0-9][a-z0-9-]*$', description: 'A job id from `roles` for that department.' } } },
   output: {
     type: 'object', required: ['step', 'places', 'departments', 'roles', 'dropped', 'basis'],
     properties: {

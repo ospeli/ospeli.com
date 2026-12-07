@@ -130,6 +130,9 @@ export const COMMANDS = [
     name: 'ospeli_critcare_board',
     summary: 'The critical care unit now, for the charge nurse\'s phone and the bed meeting: each bed (open or closed, staffed or not, occupied by which patient code, ready to step down), the counts, referrals waiting for a bed with their wait, patients ready to step down waiting for a ward bed with hours waiting, and the guide\'s suggestions. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
+    // The unit is not a ward on the bed board, so no ward gate can run for it: like the unit's
+    // writes, its reads (patient codes, referrals, measures) are for an agent allowed on every ward (7 Dec).
+    siteWide: true,
     input: { type: 'object', additionalProperties: false, properties: { limit: LIMIT(50, 200, 'referrals and patients ready to step down, each list') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'unit', 'beds', 'counts', 'referrals', 'ready', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, unit: { type: 'string' }, beds: { type: 'array' }, counts: { type: 'object' }, referrals: { type: 'array' }, ready: { type: 'array' },
@@ -181,7 +184,7 @@ export const COMMANDS = [
   {
     name: 'ospeli_critcare_measures',
     summary: 'The unit\'s measures for a period, each worked out again from the record with its definition, what it counts, what it leaves out and its source: occupancy (over open and over staffed bed-hours), step-down delay, out-of-hours moves to a ward, referrals turned away for capacity, the wait for a bed, ward bed asked to offered, and bed held to admitted. Read-only.',
-    kind: 'read', roles: ALL_ROLES, approval: false,
+    kind: 'read', roles: ALL_ROLES, approval: false, siteWide: true,
     input: { type: 'object', additionalProperties: false, properties: {
       days: { type: 'integer', minimum: 1, maximum: 90, description: 'The period: this many days up to now. Default 30.' } } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'since', 'until', 'kpis'], properties: { asOf: TIME, synthetic: SYNTHETIC, since: TIME, until: TIME, kpis: { type: 'array' }, note: { type: 'string' } } },
