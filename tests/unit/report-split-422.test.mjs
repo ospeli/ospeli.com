@@ -36,7 +36,9 @@ function map(id, title, days, after, siteId = null) {
     steps: [{ stepId: 's1', waitSec: 300, workSec: 120 }, { stepId: 's2', waitSec: i < after ? 2400 : 900, workSec: 600 }] }));
   return { id, title, today: STEPS, walks, walk: walks.at(-1), changeAfterWalk: after, ...(siteId ? { siteId } : {}) };
 }
-const want = (events, entities, from, to) => clinicMeasures(events, { from, to, entities, offsetMinutes: OFF });
+// The report reads the clinic measures with late starts left out (#371: a late start can point to one
+// person, so the one-page report never counts them); the expected figures are read the same way.
+const want = (events, entities, from, to) => clinicMeasures(events, { from, to, entities, offsetMinutes: OFF, lateStarts: false });
 const mins = (m) => `${Math.round(m.waitToBeSeenMedianSec / 60)} min`;
 
 test('done_when 1 (#422): each site splits at its own map\'s date; "Both sites" uses and names the dates it used', async () => {
