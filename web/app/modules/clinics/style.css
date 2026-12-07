@@ -178,3 +178,5 @@
 .mod-clinics .cl-sw-changed th, .mod-clinics .cl-sw-changed td { background: var(--mango-tint); }
 .mod-clinics .cl-sw-changed th:first-child { box-shadow: inset 4px 0 0 var(--mango); }
 .mod-clinics .cl-sw-mark { display: block; font-size: .9375rem; font-weight: 800; color: var(--navy); }
+/* #398: on a phone on its own, what "Both sites" is counted from (mango: a caution, not an alarm). */
+.mod-clinics .cl-sm-scope { background: var(--mango-tint); border-left: 4px solid var(--mango); color: var(--ink); font-size: .9375rem; font-weight: 700; padding: 6px 10px; border-radius: 6px; margin: 0 0 8px; overflow-wrap: anywhere; }

@@ -51,6 +51,18 @@ export const waitMinutesOf = (sec) => (sec == null ? null : sec < 60 ? 0 : Math.
 // The words every screen puts after a clinic wait, so no two different waits share one name (#365).
 export const SINCE_ARRIVING = 'since arriving';
 
+// Taps added from another phone's file (core/clinic-pool.js, #398 #404) sit in this log after the
+// taps already here, so a nurse phone's Call in can come before the desk phone's Arrived for the same
+// visit. With any such tap, the measures read the log in the order things happened (stable: taps at the
+// same moment keep the log's order). The clinics planned come first, as stored: a phone set up after
+// another phone's taps still holds the clinics they were tapped in. A log with none is read exactly as stored.
+const PLANNING = new Set(['slot.template-set', 'session.planned']);
+function inTimeOrder(events) {
+  if (!events.some((e) => typeof e?.data?.pool === 'string')) return events;
+  const rest = events.filter((e) => !PLANNING.has(e.type)).map((e, i) => [Date.parse(e.at), i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+  return [...events.filter((e) => PLANNING.has(e.type)), ...rest];
+}
+
 function siteFinder(entities) {
   const byId = new Map((entities || []).map((e) => [e.id, e]));
   return (id) => {
@@ -67,7 +79,7 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
   const lo = typeof from === 'number' ? from : from == null ? -Infinity : Date.parse(from);
   const hi = typeof to === 'number' ? to : to == null ? Infinity : Date.parse(to);
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
-  const d = deriveSlots(events || [], { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) });
+  const d = deriveSlots(inTimeOrder(events || []), { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) });
   const siteOf = siteFinder(entities);
   const bySite = {};
   const both = blank();
@@ -125,6 +137,9 @@ export function waitingNow(events, { now, entities = [], date = null, offsetMinu
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
   return waitingNowIn(deriveSlots(events || [], { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) }), { now, entities, date });
 }
+// The name of the all-sites figure: "Both sites", "All sites", with what it is counted from on this
+// device when it says (core/clinic-pool.js clinicScope, #398): "Both sites (this phone only)".
+export const allSitesName = (count, scope) => `${count === 2 ? 'Both sites' : 'All sites'}${scope?.label ? ` (${scope.label})` : ''}`;
 
 // The four figures in words, by the one rounding rule (core/durations.js: times across visits in whole minutes).
 export function measureWords(m) {

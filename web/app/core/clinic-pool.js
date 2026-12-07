@@ -1,0 +1,303 @@
+// Combine clinic queue taps across phones (ospeli/ospeli#398, #404; pilot pack, phones on their own).
+// Each phone on its own keeps only its own taps: the desk phone's Arrived, the nurse phone's Call in,
+// one site's phone, the other's. A clinic taps file carries a phone's clinic taps, with the set-up they
+// were tapped on, to another phone set up the same way; adding it there combines them, each tap once.
+// Like walk pooling (core/walk-pool.js, P4).
+//
+// Each tap is known across phones by a pooled id: 16 letters made from the tap itself (what, which
+// record, when, which role, what was picked), so the same tap read twice has the same id. A tap added
+// from a file keeps the id it came with (in its data, `pool`), so a file that holds this phone's own
+// taps, back from another phone, adds nothing.
+//
+// Record ids are per phone: ses-00002 and apt-00001 exist on every phone. So a file's clinic is found
+// here by what it is (place, date, start, clinic), and a file's booking by its visit (that clinic, the
+// patient code, the slot): the same visit booked on two phones is one visit here, and its Arrived from
+// one phone and Call in from the other make one wait. A booking that is not here takes a free id.
+// A patient code opened the same way on two phones, and booked for the same visit on both, is one code;
+// otherwise both openings are kept and the waiting list says "Opened twice: check your list"
+// (core/codes.js): it may be two people.
+//
+// Adding a file only ever adds: no tap, record or setting here is changed or removed. A file from a
+// phone set up differently (other sites, hours or clinics) is refused in plain words, and nothing is
+// changed. A phone's own settings (the long-wait limit, the guide) stay on that phone.
+import { SLOT_EVENT_TYPES, localInstant, addDays } from './slots.js';
+import { CODE_EVENT_TYPES } from './codes.js';
+import { CHECKED_IN, CHECK_IN_UNDONE } from '../modules/clinics/logic.js';
+import { canonical, sha256 } from './audit.js';
+import { allSitesName } from './clinic-measures.js';
+import { validateEntity, validateEvent, roleById } from './model.js';
+import { findIdentifierFields, findIdentifierValues, PRACTICE_REFUSED } from './core.js';
+
+export const CLINIC_FILE_FORMAT = 'ospeli-clinic-taps';
+export const CLINIC_FILE_VERSION = 1;
+export const CLINIC_REFUSED = 'Clinic taps not added. Nothing was changed.';
+const MAX_FILE_CHARS = 20_000_000;
+const MAX_EVENTS = 200_000;
+const MAX_PLACES = 500;
+
+// What a clinic taps file carries: the clinic queue's own records, and nothing else.
+export const TAP_TYPES = new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, CHECKED_IN, CHECK_IN_UNDONE]);
+const SETUP_TYPES = new Set(['slot.template-set', 'session.planned']);
+// A tap someone made for a patient at a clinic, read to say which sites a phone holds taps from.
+const VISIT_TAPS = new Set(['appointment.arrived', 'appointment.called', 'appointment.finished', 'appointment.no-show', 'appointment.cancelled',
+  'appointment.seen-no-times', 'appointment.step-undone', CHECKED_IN, CHECK_IN_UNDONE]);
+const PLACE_TYPES = new Set(['site', 'building', 'department']);
+const POOL_ID = /^[a-p]{16}$/;
+const ISO = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/;
+const FILE_EVENT_KEYS = new Set(['pool', 'type', 'subject', 'actorRole', 'at', 'data']);
+const isTime = (v) => typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v));
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const withoutPool = (d) => { if (!isObj(d)) return null; const { pool: _p, ...rest } = d; return Object.keys(rest).length ? rest : null; };
+
+// A tap's pooled id: the one it came with, or one made from the tap itself. Letters only, so it never
+// reads as a phone, record or ID number.
+export async function poolIdOf(e) {
+  if (typeof e?.data?.pool === 'string' && POOL_ID.test(e.data.pool)) return e.data.pool;
+  const hex = await sha256(canonical([e.type, e.subject, new Date(e.at).toISOString(), e.actorRole, withoutPool(e.data)]));
+  return [...hex.slice(0, 16)].map((c) => 'abcdefghijklmnop'[parseInt(c, 16)]).join('');
+}
+
+// The places a clinic set-up is made of, as they are compared: sites, buildings and departments
+// with their names, hours and clinics, in id order. Not their version or when they were stored.
+export function placeSetup(entities) {
+  return (entities || []).filter((e) => PLACE_TYPES.has(e?.type)).map(({ version: _v, updatedAt: _u, ...rest }) => rest)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+// "Main site", "Main site and Second site", "A, B and C".
+export const andList = (names) => (names.length < 2 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+const siteNames = (places) => places.filter((e) => e.type === 'site').map((e) => e.name);
+
+// Why this phone cannot take a file with these places, in plain words; null when set up the same way.
+export function setupProblem(fileSetup, localEntities) {
+  const here = placeSetup(localEntities);
+  if (!here.some((e) => e.type === 'site')) return 'This phone is not set up yet. Set it up the same way as the other phone, then try again.';
+  if (canonical(placeSetup(fileSetup)) === canonical(here)) return null;
+  const theirs = siteNames(placeSetup(fileSetup)); const mine = siteNames(here);
+  const why = canonical(theirs) !== canonical(mine) ? `its sites are ${andList(theirs) || 'none'}; this phone's are ${andList(mine)}` : 'the same sites, but other opening hours or clinics';
+  return `This file is from a phone set up differently: ${why}. Set up both phones the same way, then try again.`;
+}
+
+// This phone's clinic taps as one file. Records the save in the audit trail by role, with a count.
+export async function clinicFileFrom(core, actor) {
+  const [events, entities] = await Promise.all([core.events(), core.listEntities()]);
+  const out = [];
+  for (const e of events) {
+    if (!TAP_TYPES.has(e.type)) continue;
+    out.push({ pool: await poolIdOf(e), type: e.type, subject: e.subject, actorRole: e.actorRole, at: e.at, data: withoutPool(e.data) });
+  }
+  const taps = out.filter((e) => !SETUP_TYPES.has(e.type)).length;
+  const file = { format: CLINIC_FILE_FORMAT, version: CLINIC_FILE_VERSION, exportedAt: core.now(), setup: placeSetup(entities), events: out };
+  await core.recordAs(actor, 'clinic.taps-saved', null, { taps });
+  return { file, taps };
+}
+
+// The plain-words reason a file is refused, or the file. Never the parser's own words.
+const NOT_CLINIC_FILE = 'This is not an Ospeli clinic taps file.';
+const damaged = (where) => ({ error: `This clinic taps file is damaged (${where}). Save it again on the phone it came from.` });
+export function readClinicFile(text) {
+  if (typeof text !== 'string' || !text.length || text.length > MAX_FILE_CHARS) return { error: NOT_CLINIC_FILE };
+  let f;
+  try { f = JSON.parse(text); } catch { return { error: NOT_CLINIC_FILE }; }
+  if (!isObj(f)) return { error: NOT_CLINIC_FILE };
+  if (f.format === 'ospeli-export') return { error: 'This is a full data export, not a clinic taps file. Save a clinic taps file on the other phone.' };
+  if (f.format === 'ospeli-walks') return { error: 'This is a walks file. Add it under Walks from other phones.' };
+  if (f.format !== CLINIC_FILE_FORMAT) return { error: NOT_CLINIC_FILE };
+  if (Number.isInteger(f.version) && f.version > CLINIC_FILE_VERSION) return { error: 'This clinic taps file is from a newer Ospeli. Update this phone, then try again.' };
+  if (f.version !== CLINIC_FILE_VERSION) return { error: 'This clinic taps file\'s version cannot be read.' };
+  if (!Array.isArray(f.setup) || f.setup.length > MAX_PLACES) return damaged('its set-up');
+  const ids = new Set();
+  for (const [i, e] of f.setup.entries()) {
+    if (!isObj(e) || !PLACE_TYPES.has(e.type) || validateEntity(e).length || ids.has(e.id)) return damaged(`its set-up, place ${i + 1}`);
+    ids.add(e.id);
+  }
+  if (!Array.isArray(f.events) || f.events.length > MAX_EVENTS) return damaged('the list of taps');
+  const pools = new Set();
+  for (const [i, e] of f.events.entries()) {
+    const at = `tap ${i + 1}`;
+    if (!isObj(e) || Object.keys(e).some((k) => !FILE_EVENT_KEYS.has(k))) return damaged(at);
+    if (typeof e.pool !== 'string' || !POOL_ID.test(e.pool) || pools.has(e.pool)) return damaged(at);
+    pools.add(e.pool);
+    if (!TAP_TYPES.has(e.type) || validateEvent(e).length || !roleById(e.actorRole)) return damaged(at);
+    if (!isTime(e.at)) return damaged(`${at}, its time`);
+    if (e.data != null && !isObj(e.data)) return damaged(at);
+  }
+  // Every value and field name is read, as an import reads them: codes, picks and times only.
+  const probe = { entities: f.setup, events: f.events.map(({ pool: _p, ...e }) => e) };
+  if (findIdentifierFields(probe).length || findIdentifierValues(probe).length) return { error: 'This clinic taps file has text that looks like personal details (a name with a title, a phone, record or ID number, an email address or a date). Clinic taps carry patient codes, picks and times only.' };
+  return { file: f };
+}
+
+const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+export function addWords({ added = 0, already = 0, left = 0, events = added }) {
+  let s = `${n(added, 'new clinic tap')}, ${already} already here.`;
+  if (left) s += ` ${n(left, 'tap')} not added: the record ${left === 1 ? 'it names is' : 'they name are'} not in the file.`;
+  if (!events) s += ' Nothing was changed.';
+  return s;
+}
+
+const num = (prefix, id) => { const m = new RegExp(`^${prefix}-(\\d{5,})$`).exec(id || ''); return m ? Number(m[1]) : 0; };
+const tplKey = (d) => canonical([d.placeId ?? null, d.weekday ?? null, d.sessionType ?? null, d.service ?? null]);
+const sesKey = (d) => canonical([d.placeId ?? null, d.assetId ?? null, d.date ?? null, d.start ?? null, d.sessionType ?? null, d.service ?? null]);
+const visitKey = (sessionId, d) => canonical([sessionId, d.code ?? null, d.slotTime ?? null, d.visitOrder ?? null]);
+const openingKey = (d) => canonical([d.kind ?? null, d.service ?? null, d.source ?? null, d.placeId ?? null]);
+
+// The new events a file adds to this log (`fresh`), and the counts. Pure apart from the hashing.
+async function plan(fresh, file) {
+  const here = new Map(); // pooled id -> this log's event
+  const tpls = new Map(); const sess = new Map(); const visits = new Map(); const openings = new Map();
+  const used = { tpl: new Set(), ses: new Set(), apt: new Set() };
+  const top = { tpl: 0, ses: 0, apt: 0 };
+  for (const e of fresh) {
+    if (!TAP_TYPES.has(e.type)) continue;
+    here.set(await poolIdOf(e), e);
+    const d = e.data || {};
+    if (e.type === 'slot.template-set') { if (!tpls.has(tplKey(d))) tpls.set(tplKey(d), e.subject); used.tpl.add(e.subject); top.tpl = Math.max(top.tpl, num('tpl', e.subject)); }
+    if (e.type === 'session.planned') { if (!sess.has(sesKey(d))) sess.set(sesKey(d), e.subject); used.ses.add(e.subject); top.ses = Math.max(top.ses, num('ses', e.subject)); }
+    if (e.type === 'appointment.booked') { if (!visits.has(visitKey(d.sessionId, d))) visits.set(visitKey(d.sessionId, d), e.subject); used.apt.add(e.subject); top.apt = Math.max(top.apt, num('apt', e.subject)); }
+    if (e.type === 'code.opened' && !openings.has(e.subject)) openings.set(e.subject, openingKey(d));
+  }
+  const PREFIX = { tpl: 'tpl', ses: 'ses', apt: 'apt' };
+  const idFor = (k, theirs) => {
+    if (!used[k].has(theirs) && num(PREFIX[k], theirs)) { used[k].add(theirs); return theirs; }
+    let id;
+    do { top[k] += 1; id = `${PREFIX[k]}-${String(top[k]).padStart(5, '0')}`; } while (used[k].has(id));
+    used[k].add(id); return id;
+  };
+  // A code is the same patient here only when one of its bookings in the file is a visit already here
+  // (the same clinic, code and slot). Otherwise both openings are kept: maybe two people.
+  const sameCodes = new Set();
+  const fileSes = new Map();
+  for (const fe of file.events) {
+    const d = fe.data || {};
+    if (fe.type === 'session.planned' && sess.has(sesKey(d))) fileSes.set(fe.subject, sess.get(sesKey(d)));
+    if (fe.type === 'appointment.booked' && fileSes.has(d.sessionId) && visits.has(visitKey(fileSes.get(d.sessionId), d))) sameCodes.add(d.code);
+  }
+  const map = { tpl: new Map(), ses: new Map(), apt: new Map() };
+  const KIND = { 'slot.template-set': 'tpl', 'session.planned': 'ses', 'appointment.booked': 'apt' };
+  const matchedTpl = new Set(); // the file's templates that are this phone's own: their later versions are its too
+  const out = []; let already = 0; let left = 0;
+  for (const fe of file.events) {
+    const k = KIND[fe.type];
+    const mine = here.get(fe.pool);
+    if (mine) { if (k && !map[k].has(fe.subject)) map[k].set(fe.subject, mine.subject); if (!SETUP_TYPES.has(fe.type)) already += 1; continue; }
+    const d = fe.data ? clone(fe.data) : {};
+    let subject = fe.subject;
+    if (fe.type === 'slot.template-set') {
+      const local = tpls.get(tplKey(d));
+      if (matchedTpl.has(fe.subject) || (local && !map.tpl.has(fe.subject))) { if (!map.tpl.has(fe.subject)) map.tpl.set(fe.subject, local); matchedTpl.add(fe.subject); continue; } // the set-up both phones share: not a tap
+      subject = map.tpl.get(fe.subject) || idFor('tpl', fe.subject);
+      map.tpl.set(fe.subject, subject); tpls.set(tplKey(d), subject);
+      if (d.templateId != null) d.templateId = subject;
+    } else if (fe.type === 'session.planned') {
+      const local = sess.get(sesKey(d));
+      if (local) { map.ses.set(fe.subject, local); continue; } // a clinic both phones planned: not a tap
+      subject = idFor('ses', fe.subject);
+      map.ses.set(fe.subject, subject); sess.set(sesKey(d), subject);
+      if (d.templateId != null) { if (map.tpl.has(d.templateId)) d.templateId = map.tpl.get(d.templateId); else delete d.templateId; }
+    } else if (fe.type.startsWith('session.')) {
+      subject = map.ses.get(fe.subject);
+      if (!subject) { left += 1; continue; }
+    } else if (fe.type === 'appointment.booked') {
+      const sid = map.ses.get(d.sessionId);
+      if (!sid) { left += 1; continue; }
+      const local = visits.get(visitKey(sid, d));
+      if (local) { map.apt.set(fe.subject, local); already += 1; continue; }
+      subject = idFor('apt', fe.subject);
+      map.apt.set(fe.subject, subject); visits.set(visitKey(sid, d), subject);
+      d.sessionId = sid;
+      if (d.rebookOf != null) { if (map.apt.has(d.rebookOf)) d.rebookOf = map.apt.get(d.rebookOf); else delete d.rebookOf; }
+    } else if (fe.type.startsWith('appointment.') || fe.type === CHECKED_IN || fe.type === CHECK_IN_UNDONE) {
+      subject = map.apt.get(fe.subject);
+      if (!subject) { left += 1; continue; }
+      if (d.sessionId != null) { const sid = map.ses.get(d.sessionId); if (!sid) { left += 1; continue; } d.sessionId = sid; }
+    } else if (fe.type === 'code.opened') {
+      // The same code opened the same way on another phone, for a visit booked here too: one patient, not two.
+      if (openings.get(fe.subject) === openingKey(d) && sameCodes.has(fe.subject)) { already += 1; continue; }
+      if (!openings.has(fe.subject)) openings.set(fe.subject, openingKey(d));
+    } else if (fe.type === 'code.stage' && d.appointmentId != null) {
+      if (map.apt.has(d.appointmentId)) d.appointmentId = map.apt.get(d.appointmentId); else delete d.appointmentId;
+    }
+    out.push({ type: fe.type, subject, actorRole: fe.actorRole, at: fe.at, data: { ...d, pool: fe.pool } });
+  }
+  return { events: out, added: out.filter((e) => !SETUP_TYPES.has(e.type)).length, already, left };
+}
+
+// Add a clinic taps file's taps to this phone. Returns { ok, words, added, already, left }; a refused
+// file changes nothing.
+export async function addClinicFile(core, text, actor) {
+  if (core.practice) return { ok: false, words: `${CLINIC_REFUSED} ${PRACTICE_REFUSED}` };
+  const read = readClinicFile(text);
+  if (read.error) return { ok: false, words: `${CLINIC_REFUSED} ${read.error}` };
+  const problem = setupProblem(read.file.setup, await core.listEntities());
+  if (problem) return { ok: false, words: `${CLINIC_REFUSED} ${problem}` };
+  let counts = { added: 0, already: 0, left: 0 };
+  let recs;
+  try {
+    recs = await core.appendChecked(async (fresh) => {
+      const p = await plan(fresh, read.file);
+      counts = { added: p.added, already: p.already, left: p.left };
+      return p.events;
+    });
+  } catch (err) {
+    return { ok: false, words: `${CLINIC_REFUSED} ${err?.message || ''}`.trim() };
+  }
+  // Counted as taps: a clinic planned on the other phone and not here is added too, but is not a tap.
+  const detail = { taps: read.file.events.filter((e) => !SETUP_TYPES.has(e.type)).length, events: recs.length, ...counts };
+  await core.recordAs(actor, 'clinic.taps-added', null, detail);
+  return { ok: true, ...detail, words: addWords(detail) };
+}
+
+// ---- "this phone only" (#398) ----
+// What a "Both sites" figure on this phone is counted from, in plain words. null: nothing to say (a
+// device linked to its site's server holds every phone's taps, or there are fewer than two sites).
+// example: the example site's made-up data. Otherwise: this phone's own taps (label 'this phone
+// only'), or this phone's with other phones' files added ('this phone and files added'), and the
+// sites it holds visit taps from, and those it holds none from. from, to: only taps in that period.
+export function clinicScope({ events = [], entities = [], linked = false, example = false, from = null, to = null } = {}) {
+  if (linked) return null;
+  const sites = (entities || []).filter((e) => e.type === 'site');
+  if (sites.length < 2) return null;
+  const both = sites.length === 2 ? 'both sites' : `all ${sites.length} sites`;
+  if (example) return { kind: 'example', label: '', words: `Example data, made on this phone for ${both}. It is not taps from your phones.`, withTaps: sites.map((s) => s.name), without: [] };
+  const ms = (v, none) => (v == null ? none : typeof v === 'number' ? v : Date.parse(v));
+  const lo = ms(from, -Infinity); const hi = ms(to, Infinity);
+  const byId = new Map((entities || []).map((e) => [e.id, e]));
+  const siteOf = (id) => { let e = byId.get(id); let k = 0; while (e && e.type !== 'site' && k++ < 20) e = byId.get(e.parentId); return e?.type === 'site' ? e.id : null; };
+  const sesPlace = new Map(); const aptSes = new Map(); const tapped = new Set(); let combined = false;
+  for (const e of events || []) {
+    if (!TAP_TYPES.has(e.type)) continue;
+    if (typeof e.data?.pool === 'string') combined = true;
+    if (e.type === 'session.planned' && !sesPlace.has(e.subject)) sesPlace.set(e.subject, e.data?.placeId);
+    else if (e.type === 'appointment.booked' && !aptSes.has(e.subject)) aptSes.set(e.subject, e.data?.sessionId);
+    else if (e.type === 'appointment.moved') aptSes.set(e.subject, e.data?.sessionId);
+    else if (VISIT_TAPS.has(e.type)) {
+      const t = Date.parse(e.at);
+      if (!(t >= lo && t < hi)) continue;
+      const site = siteOf(sesPlace.get(aptSes.get(e.subject)));
+      if (site) tapped.add(site);
+    }
+  }
+  const withTaps = sites.filter((s) => tapped.has(s.id)).map((s) => s.name);
+  const without = sites.filter((s) => !tapped.has(s.id)).map((s) => s.name);
+  const none = without.length && withTaps.length ? `, none from ${andList(without)}` : '';
+  if (combined) {
+    return { kind: 'combined', label: 'this phone and files added', withTaps, without,
+      words: `This phone and the clinic taps added from other phones: ${withTaps.length ? `taps from ${andList(withTaps)}${none}` : 'no clinic taps yet'}. A phone whose file was not added is not counted.` };
+  }
+  return { kind: 'phone', label: 'this phone only', withTaps, without,
+    words: `This phone only: ${withTaps.length ? `it holds clinic taps from ${andList(withTaps)}${none}` : 'it holds no clinic taps yet'}. To count ${both}, add the other phones’ clinic taps on the Data page.` };
+}
+export { allSitesName };
+
+// What a page needs to say it: the scope for this device, read from what it holds. ctx: the app's
+// context (core, site). day: 'YYYY-MM-DD' at the site, or from, to: the period of the figures.
+export async function scopeFor(ctx, { day = null, from = null, to = null } = {}) {
+  if (ctx.site || ctx.storage === 'site') return null;
+  const [events, entities, gen] = await Promise.all([ctx.core.events(), ctx.core.listEntities(), ctx.core.getMeta('generator', null)]);
+  if (day) {
+    const off = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+    from = localInstant(day, '00:00', off); to = localInstant(addDays(day, 1), '00:00', off);
+  }
+  return clinicScope({ events, entities, example: !!gen, from, to });
+}

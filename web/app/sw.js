@@ -156,8 +156,10 @@ const PRECACHE = [
   'modules/reporting/style.css',
   'core/durations.js',
   'core/walk-pool.js',
+  'core/clinic-pool.js',
   'modules/first-open.js',
   'modules/walk-pool-card.js',
+  'modules/clinic-pool-card.js',
   'modules/sites-now.js',
   'modules/role-home.js',
 ];
