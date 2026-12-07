@@ -136,6 +136,14 @@ export function checkProposalWhy({ reason, source, notAName } = {}, { required =
       if (source[k] == null) continue;
       const v = source[k];
       if (typeof v !== 'string' || v.length > f.max || !SOURCE_TEXT.test(v)) throw whyError(`source.${k} must be ${f.words}: up to ${f.max} letters, digits, dots, dashes, colons, pluses or underscores, with no spaces. Nothing was queued.`, 'source');
+      // A source value is kept in the audit trail and shown on the card, so it is read like typed
+      // text, also with its dots, dashes and underscores read as spaces: no phone or record number,
+      // no person's name (7 Dec). The typed value is not repeated in the answer.
+      // One recent date (a dated version such as 2026-12-07) is not a personal detail; the rest is read.
+      const rest = v.replace(/20[2-3]\d[._-]?[01]\d[._-]?[0-3]\d/, '');
+      const spaced = rest.replace(/[._:+-]+/g, ' ').trim();
+      const titled = spaced.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+      if (personalDetailIn(rest) || personalDetailIn(spaced) || personNameIn(spaced) || personNameIn(titled) || rest.replace(/[^0-9]/g, '').length >= 7) throw whyError(`source.${k} looks like it holds a personal detail (a name with a title, or a number that could be a phone or record number). It names a rule, a model, a version or an agent, never a person. Nothing was queued.`, 'source');
       kept[k] = v;
     }
     if (kept.kind === 'rule' && !kept.ruleId) throw whyError('A source of kind rule names the rule: add source.ruleId (and source.version if it has one). Nothing was queued.', 'source');
