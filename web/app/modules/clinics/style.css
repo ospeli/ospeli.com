@@ -181,13 +181,13 @@
 .mod-clinics .mr-brand { display: none; }
 @media print {
   body:has(.cl-month) .mod-clinics .cl-tabs, .mod-clinics .cl-month .no-print { display: none !important; }
-  .mod-clinics .cl-month { max-width: none; gap: 6pt; font-size: 10.5pt; color: #000; }
+  .mod-clinics .cl-month { max-width: none; gap: 6pt; font-size: 10.5pt; color: var(--ink); }
   .mod-clinics .mr-brand { display: flex !important; align-items: center; justify-content: space-between; border-bottom: 2pt solid var(--sea); padding-bottom: 4pt; font-weight: 800; font-size: 12pt; color: var(--navy); }
   .mod-clinics .mr-brand img { height: 30pt; width: auto; }
   .mod-clinics .mr-title { font-size: 15pt; }
   .mod-clinics .mr-how { font-size: 8.5pt; }
-  .mod-clinics .mr-part { box-shadow: none; border: 1px solid #888; background: #fff; padding: 5pt 7pt; break-inside: avoid; }
+  .mod-clinics .mr-part { box-shadow: none; border: 1px solid var(--line-strong); background: var(--surface); padding: 5pt 7pt; break-inside: avoid; }
   .mod-clinics .mr-part h3 { font-size: 11pt; }
   .mod-clinics .mr-n { -webkit-print-color-adjust: exact; print-color-adjust: exact; width: 16pt; height: 16pt; font-size: 9pt; }
-  .mod-clinics .mr-foot { font-size: 8.5pt; color: #333; }
+  .mod-clinics .mr-foot { font-size: 8.5pt; color: var(--ink-soft); }
 }
