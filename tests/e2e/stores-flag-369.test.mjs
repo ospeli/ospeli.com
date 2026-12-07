@@ -72,6 +72,10 @@ test('Example Polyclinic: an issue with no Received after the set time is flagge
   // The shift handover.
   await page.click('#main [data-test="now-handover-open"]');
   const row = page.locator(`#main [data-test="handover-open"] li[data-key="stock-arrival:${req.id}"]`);
+  // #380 folds each kind under "All open items" to its count: one tap on the count shows its rows.
+  const count = page.locator('#main [data-test="handover-open"] [data-kind="stock-arrival"] summary');
+  await count.waitFor({ timeout: 60000 });
+  await count.click();
   await row.waitFor({ timeout: 60000 });
   assert.match(await row.innerText(), /Not received after 2 h/);
   assert.deepEqual(errors, []);
