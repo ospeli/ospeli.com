@@ -21,6 +21,7 @@ const WITNESS_COMMANDS = [
   'ospeli_budgets_commitment_record', 'ospeli_beds_mark_vacated', 'ospeli_beds_start_clean',
   'ospeli_diagnostics_specimen_collect', 'ospeli_diagnostics_specimen_receive',
   'ospeli_experience_reply_date_set', 'ospeli_experience_update_given', // #221 items 4 and 5: agreed with, or given to, the person who complained
+  'ospeli_experience_follow_up_done', // #350: the follow-up agreed at closing, done by a person
   'ospeli_facilities_waste_record',
   'ospeli_maternity_transfer_out', // A7 slice 3: a baby left the neonatal care spaces; a person who was there records it
   'ospeli_pharmacy_request_collect',
