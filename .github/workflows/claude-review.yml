@@ -54,7 +54,8 @@ jobs:
         run: |
           sha=$(git -C ../src rev-parse HEAD)
           verdict=$(python -c "import json;print(json.load(open('review.json'))['verdict'])")
+          note=$(python -c "import json;n=json.load(open('review.json')).get('note') or '';print(' ('+n+')' if n else '')")
           state=success; [ "$verdict" = "PASS" ] || state=failure
           url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           gh api "repos/${{ github.repository }}/statuses/$sha" -f state="$state" -f context=claude-review \
-            -f description="Rules review (main's reviewer): $verdict" -f target_url="$url"
+            -f description="Rules review (main's reviewer): $verdict$note" -f target_url="$url"
