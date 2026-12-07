@@ -361,7 +361,8 @@ function queueScreen(ctx) {
       folded.length ? detailsBox(`Seen, left or missed (${folded.length})`, 'done-rows', `done:${c.sessionId}`, h('ol', { class: 'cl-rows' }, folded.map(row))) : null,
       mayStep ? null : h('p', { class: 'cl-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the queue. Arrivals and calls are marked by ${roleNames('ospeli_slots_step')}.`),
       h('p', { class: 'cl-hint' }, `The list is in booked-time order. "Did not come?" appears ${data.graceMinutes} minutes after the booked time (an example setting, not a standard).`),
-      h('p', { class: 'cl-hint', 'data-test': 'wait-limit-note' }, `"${data.checkInWords}" shows after ${fmtWait(data.waitLimitMinutes)} waiting, and again ${fmtWait(data.waitLimitMinutes)} after each check-in (an example setting, not a standard).`),
+      h('p', { class: 'cl-hint', 'data-test': 'wait-limit-note' }, data.waitLimitMinutes == null ? `${data.waitLimitWords}. Nobody shows "${data.checkInWords}" here.`
+        : `"${data.checkInWords}" shows after ${fmtWait(data.waitLimitMinutes)} waiting, and again ${fmtWait(data.waitLimitMinutes)} after each check-in (an example setting, not a standard).`),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
     const f = box.querySelector('#cl-find');
     if (f && document.activeElement !== f && ui.find && f.value !== ui.find) f.value = ui.find;
@@ -723,14 +724,19 @@ function guideCard(ctx, g, act) {
 }
 
 // #339: the site's own long-wait limit, set where the clinic settings live. Picks only, no typed text.
+// #394: "Off" beside the minute picks switches the prompt off for the site (null: Off).
 function waitLimitCard(ctx, picks, act) {
   if (!picks?.waitLimitPicks) return null;
   const may = can(ctx.role, 'ospeli_clinics_wait_limit_set');
   const now = picks.waitLimitMinutes;
-  return h('section', { class: 'card cl-guide', 'data-test': 'wait-limit', 'aria-labelledby': 'cl-limit-h' },
+  const off = now == null;
+  return h('section', { class: 'card cl-guide', 'data-test': 'wait-limit', 'data-off': String(off), 'aria-labelledby': 'cl-limit-h' },
     h('h2', { id: 'cl-limit-h' }, 'Long-wait check-in'),
-    h('p', {}, h('b', {}, `Now: ${fmtWait(now)}.`), ` ${picks.waitLimitNote}`),
-    may ? h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Long-wait limit' }, [...new Set([...picks.waitLimitPicks, now])].sort((a, b) => a - b).map((m) => h('button', {
+    h('p', {}, h('b', {}, `Now: ${off ? 'Off' : fmtWait(now)}.`), ` ${picks.waitLimitNote}`),
+    may ? h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Long-wait limit' },
+      h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(off), 'data-minutes': 'off', 'data-cmd': 'ospeli_clinics_wait_limit_set',
+        onclick: () => { if (!off) act('ospeli_clinics_wait_limit_set', { off: true }, 'Long-wait check-in: Off'); } }, 'Off'),
+      [...new Set([...picks.waitLimitPicks, ...(off ? [] : [now])])].sort((a, b) => a - b).map((m) => h('button', {
       class: 'chip-btn', type: 'button', 'aria-pressed': String(m === now), 'data-minutes': String(m), 'data-cmd': 'ospeli_clinics_wait_limit_set',
       onclick: () => { if (m !== now) act('ospeli_clinics_wait_limit_set', { minutes: m }, `Long-wait limit: ${fmtWait(m)}`); } }, fmtWait(m))))
       : h('p', { class: 'cl-hint' }, `${roleNames('ospeli_clinics_wait_limit_set')} can change it.`));

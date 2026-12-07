@@ -26,7 +26,7 @@ import { CODE_EVENT_TYPES, deriveCodes, appointmentsByCode, codeLabel } from '..
 import {
   SESSION_TYPE, CODE_KIND, GUIDE_SUBJECT, ON_TIME_MINUTES, MIN_GROUP, GUIDE_RULES, guideOn, clinicView, missedRate, slotUtilisation, usedSlots, referralToFirst, clinicWait, clinicWaitPastBooked,
   startPunctuality, queueOf, dayOf, moveTargets, sessionsFromDerived, waitingReferrals, MOVE_NOTICE_HOURS, LATE_MINUTES, pastBookedMinutes, arrivedAfterBookedMinutes, ruleMissedHigh, ruleEmptySoon, ruleArrivalsBunched,
-  WAIT_LIMIT_MINUTES, WAIT_LIMIT_PICKS, CHECK_IN_WORDS, CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, waitLimitOf, checksByAppointment, checkInPrompt,
+  WAIT_LIMIT_MINUTES, WAIT_LIMIT_PICKS, CHECK_IN_WORDS, CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, waitLimitOf, defaultWaitLimit, isOwnSite, waitLimitWords, checksByAppointment, checkInPrompt,
 } from './logic.js';
 
 export const id = 'clinics';
@@ -105,15 +105,25 @@ let catalogueCache = null;
 const catalogue = () => (catalogueCache ||= slotCatalogue([{ id, SESSION_TYPES, SLOT_TYPES, NO_SHOW_GRACE_MINUTES }], null));
 const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'clinics.guide-set', CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET])];
 const WAIT_LIMIT_NOTE = `"${CHECK_IN_WORDS}" shows on a patient waiting this long since arriving, or since the last check-in. ${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard: a site sets its own. A courtesy check-in, not triage.`;
+// #394: with the prompt Off, the note says so in words (never a 0 or a blank limit).
+const WAIT_OFF_NOTE = `Off: no patient shows "${CHECK_IN_WORDS}", at any wait. Choose a limit to switch it on (${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard).`;
+const waitNote = (limit) => (limit == null ? WAIT_OFF_NOTE : WAIT_LIMIT_NOTE);
+// #394: the limit before any entry in the log. An example site: the 30 minute example; a site set up
+// as its own (the P23 marker in the phone's meta): Off.
+const metaOf = (core, key) => Promise.resolve(core.getMeta?.(key, null)).catch(() => null);
+async function limitStart(core) {
+  const [generator, ownSite] = await Promise.all([metaOf(core, 'generator'), metaOf(core, 'own-site')]);
+  return defaultWaitLimit({ ownSite: isOwnSite({ generator, ownSite }) });
+}
 async function state(core) {
-  const [events, ents] = await Promise.all([core.events({ type: READ_TYPES }), core.listEntities()]);
+  const [events, ents, start] = await Promise.all([core.events({ type: READ_TYPES }), core.listEntities(), limitStart(core)]);
   const offsetMinutes = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
   const now = core.now();
   const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
   return { events, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
-    waitLimit: waitLimitOf(events), checks: checksByAppointment(events) };
+    waitLimit: waitLimitOf(events, start), waitLimitStart: start, checks: checksByAppointment(events) };
 }
 const placeName = (s, id_) => { const p = id_ ? s.places.get(id_) : null; return p ? currentWords(p.name) : null; };
 // The site a place sits in, named only when the record holds more than one site (the Example
@@ -241,7 +251,7 @@ async function queue(core, input) {
     asOf: st.now, synthetic: await isSynthetic(core), date, clinics: clinics.map((s) => clinicOut(st, s)),
     sessionId: chosen?.id ?? null, clinic: chosen ? clinicOut(st, chosen) : null,
     patients: cut.items.map((p) => patientOut(st, p)), total: cut.total, truncated: cut.truncated,
-    graceMinutes: NO_SHOW_GRACE_MINUTES, waitLimitMinutes: st.waitLimit, checkInWords: CHECK_IN_WORDS, waitLimitNote: WAIT_LIMIT_NOTE, picks: { missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, undoReasons: [...UNDO_REASONS] },
+    graceMinutes: NO_SHOW_GRACE_MINUTES, waitLimitMinutes: st.waitLimit, waitLimitOff: st.waitLimit == null, waitLimitWords: waitLimitWords(st.waitLimit), checkInWords: CHECK_IN_WORDS, waitLimitNote: waitNote(st.waitLimit), picks: { missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, undoReasons: [...UNDO_REASONS] },
     ...around, offlineNote: OFFLINE, note: NOT_FOR,
   };
 }
@@ -332,7 +342,7 @@ async function daySummary(core, input) {
     ...(short ? {} : { templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
       picks: { sessionChange: [...catalogue().reasons.sessionChange], cancelForSession: 'Session cancelled or reduced', bookedInError: 'Booked in error', openedInError: 'Opened in error',
         missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, moveNoticeHours: MOVE_NOTICE_HOURS, lateMinutes: LATE_MINUTES, onTimeMinutes: ON_TIME_MINUTES, minGroup: MIN_GROUP,
-        waitLimitMinutes: st.waitLimit, waitLimitPicks: [...WAIT_LIMIT_PICKS], waitLimitNote: WAIT_LIMIT_NOTE, checkInWords: CHECK_IN_WORDS } }),
+        waitLimitMinutes: st.waitLimit, waitLimitOff: st.waitLimit == null, waitLimitWords: waitLimitWords(st.waitLimit), waitLimitPicks: [...WAIT_LIMIT_PICKS], waitLimitNote: waitNote(st.waitLimit), checkInWords: CHECK_IN_WORDS } }),
     note: NOT_FOR,
   };
 }
@@ -341,16 +351,27 @@ const everyWard = everyWardOrOutside; // appointments are site-wide, as in the s
 const ev = (type, subject, actor, core, data) => ({ type, subject, actorRole: actor.role, at: core.now(), data });
 
 // #339: the waiting patient a check-in (or its undo) is about, refused in plain words otherwise.
-function checkInTarget(events, input, now, offsetMinutes) {
+function checkInTarget(events, input, now, offsetMinutes, start) {
   const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
   const a = d.appointments.get(input.appointmentId);
   const s = a ? d.sessions.get(a.sessionId) : null;
   if (!a || !s || s.sessionType !== SESSION_TYPE) throw new CommandError('not-found', 'No clinic appointment with that id. ospeli_clinics_queue lists them.');
   if (a.state !== 'arrived') throw new CommandError('conflict', `${codeLabel(a.code)} is not waiting now (${APPOINTMENT_STATES[a.state]?.name || a.state}).`);
-  const limit = waitLimitOf(events);
+  const limit = waitLimitOf(events, start);
   const ci = checkInPrompt({ state: a.state, arrivedMs: arrivedMs(a), nowMs: Date.parse(now), limit, checks: checksByAppointment(events).get(a.id) || [] });
   if (input.undo && ci.lastCheckedMinutes == null) throw new CommandError('conflict', `No check-in to undo for ${codeLabel(a.code)} in this wait.`);
   return { a, ci, limit };
+}
+
+// #394: exactly one of minutes or off; what is stored is { minutes } or { off: true }, nothing else.
+function limitInput(input) {
+  const hasM = Object.hasOwn(input, 'minutes'); const hasOff = Object.hasOwn(input, 'off');
+  if (hasM === hasOff) throw new CommandError('invalid-input', 'Give minutes (5 to 240) or off: true, not both and not neither.');
+  return hasOff ? { off: true } : { minutes: input.minutes };
+}
+function limitConflict(now, input) {
+  if (input.off === true && now == null) throw new CommandError('conflict', 'The long-wait check-in is already Off.');
+  if (Number.isInteger(input.minutes) && now === input.minutes) throw new CommandError('conflict', `The limit is already ${input.minutes} minutes.`);
 }
 
 export const COMMANDS = [
@@ -366,7 +387,9 @@ export const COMMANDS = [
     output: { type: 'object', required: ['asOf', 'synthetic', 'date', 'clinics', 'sessionId', 'patients', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, clinics: { type: 'array', items: CLINIC_OUT }, sessionId: NULLABLE('string'), clinic: { type: ['object', 'null'] },
       patients: { type: 'array', items: PATIENT_OUT }, total: TOTAL, truncated: TRUNCATED, graceMinutes: { type: 'integer', description: 'Example setting, not a standard.' },
-      waitLimitMinutes: { type: 'integer', description: 'The site\'s long-wait limit (#339): a patient waiting this long since arriving, or since the last check-in, shows checkInWords. Default 30, an example setting, not a standard.' },
+      waitLimitMinutes: { type: ['integer', 'null'], description: 'The site\'s long-wait limit (#339): a patient waiting this long since arriving, or since the last check-in, shows checkInWords. Default 30 at the example sites, an example setting, not a standard. null: the prompt is Off for this site (#394), the default for a site set up as its own.' },
+      waitLimitOff: { type: 'boolean', description: 'true: the long-wait prompt is Off (#394): no patient is due at any wait.' },
+      waitLimitWords: { type: 'string', description: 'The setting in words, e.g. "Long-wait check-in: Off" or "Long-wait check-in: 30 min".' },
       checkInWords: { type: 'string' }, waitLimitNote: { type: 'string' },
       picks: { type: 'object' }, offlineNote: { type: 'string' }, note: { type: 'string' },
       nextClinic: { type: ['object', 'null'], description: 'Only when no clinic is chosen (none on this day): the next clinic after this day, with sessionId, date, start and name; null if none is planned.' },
@@ -421,13 +444,13 @@ export const COMMANDS = [
     wardOf: everyWard,
     async precheck(core, input) {
       const ents = await core.listEntities();
-      checkInTarget(await core.events({ type: READ_TYPES }), input, core.now(), ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+      checkInTarget(await core.events({ type: READ_TYPES }), input, core.now(), ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0, await limitStart(core));
     },
     async run(core, input, { actor }) {
       const st = await state(core);
       let rec = null;
       const recs = await core.appendChecked(async (events) => {
-        const { a, ci, limit } = checkInTarget(events, input, core.now(), st.offsetMinutes);
+        const { a, ci, limit } = checkInTarget(events, input, core.now(), st.offsetMinutes, st.waitLimitStart);
         rec = input.undo
           ? { type: CHECK_IN_UNDONE, data: { sessionId: a.sessionId, reason: 'Marked by mistake' }, wait: ci.waitMinutes }
           : { type: CHECKED_IN, data: { sessionId: a.sessionId, waitMinutes: ci.waitMinutes, limitMinutes: limit }, wait: ci.waitMinutes };
@@ -440,18 +463,22 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_clinics_wait_limit_set',
-    summary: 'Set this site\'s long-wait limit: a patient waiting this many minutes since arriving, or since the last check-in, shows "Check in with them" on the clinic queue. The default, 30 minutes, is an example setting, not a standard. People only.',
+    summary: 'Set this site\'s long-wait limit: a patient waiting this many minutes since arriving, or since the last check-in, shows "Check in with them" on the clinic queue. Or switch the prompt Off for the site with { off: true } (#394): then no patient shows it at any wait. Give minutes or off, not both. The example sites start at 30 minutes, an example setting, not a standard; a site set up as its own starts Off. People only.',
     kind: 'write', roles: ['outpatient-manager'], approval: true, agents: false,
-    input: { type: 'object', additionalProperties: false, required: ['minutes'], properties: { minutes: { type: 'integer', minimum: 5, maximum: 240, description: 'Minutes, 5 to 240. The screen offers 15, 20, 30, 45, 60 and 90.' } } },
-    output: { type: 'object', required: ['status', 'minutes'], properties: { status: WRITE_STATUS, minutes: { type: 'integer' }, events: EVENT_SEQS } },
-    async precheck(core, input) { if (waitLimitOf(await core.events({ type: WAIT_LIMIT_SET })) === input.minutes) throw new CommandError('conflict', `The limit is already ${input.minutes} minutes.`); },
+    input: { type: 'object', additionalProperties: false, properties: {
+      minutes: { type: 'integer', minimum: 5, maximum: 240, description: 'Minutes, 5 to 240. The screen offers 15, 20, 30, 45, 60 and 90. Leave out with off.' },
+      off: { type: 'boolean', const: true, description: 'true: switch the long-wait prompt Off for this site. Leave out with minutes.' } } },
+    output: { type: 'object', required: ['status', 'minutes', 'off'], properties: { status: WRITE_STATUS, minutes: { type: ['integer', 'null'], description: 'null: Off.' }, off: { type: 'boolean' }, events: EVENT_SEQS } },
+    async precheck(core, input) { limitInput(input); limitConflict(waitLimitOf(await core.events({ type: WAIT_LIMIT_SET }), await limitStart(core)), input); },
     async run(core, input, { actor }) {
+      const data = limitInput(input);
+      const start = await limitStart(core);
       const recs = await core.appendChecked(async (events) => {
-        if (waitLimitOf(events) === input.minutes) throw new CommandError('conflict', `The limit is already ${input.minutes} minutes.`);
-        return [ev(WAIT_LIMIT_SET, GUIDE_SUBJECT, actor, core, { minutes: input.minutes })];
+        limitConflict(waitLimitOf(events, start), input);
+        return [ev(WAIT_LIMIT_SET, GUIDE_SUBJECT, actor, core, data)];
       });
-      await core.recordAs(actor, WAIT_LIMIT_SET, GUIDE_SUBJECT, { minutes: input.minutes });
-      return { status: 'done', minutes: input.minutes, events: recs.map((r) => r.seq) };
+      await core.recordAs(actor, WAIT_LIMIT_SET, GUIDE_SUBJECT, data);
+      return { status: 'done', minutes: data.off ? null : data.minutes, off: Boolean(data.off), events: recs.map((r) => r.seq) };
     },
     example: { input: { minutes: 45 } },
   },
