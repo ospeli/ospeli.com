@@ -8,7 +8,8 @@ import { addDays, localDate, weekdayOf } from './slots.js';
 import { checkTypedText } from './kit.js';
 
 export { SESSION_TYPE };
-// The clinic queue's own default limit (P9): a setup that keeps it writes no entry for it.
+// The clinic queue's own default limit (P9) on the example sites. A site's own setup always writes its
+// choice into the log (#394), so it never leans on this default.
 export const P9_DEFAULT = WAIT_LIMIT_MINUTES;
 
 // Four questions and nothing else: the site names, the opening hours, the clinic list and the
@@ -24,16 +25,19 @@ export const OWN_DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fr
 // clinic module's example list offered as quick picks (a pick list, not a standard).
 export const OWN_CLINICS = Object.entries(SERVICES).map(([id, name]) => ({ id, name }));
 export const OWN_MAX_CLINICS = Object.keys(OWN_SERVICES).length;
-export const OWN_LIMIT_PICKS = [...WAIT_LIMIT_PICKS];
+// #394 (founder decision 6 Dec 2026, row 9): a site set up as its own starts with the long-wait
+// prompt Off. Off is null (never 0) and is the first pick, beside the minutes.
+export const OWN_LIMIT_OFF = null;
+export const OWN_LIMIT_PICKS = [OWN_LIMIT_OFF, ...WAIT_LIMIT_PICKS];
 // Example settings, not a standard. Slots of 15 minutes: the length of one booking in each clinic.
 export const OWN_SLOT_MINUTES = 15;
 // Clinics planned from today for this many days (8 weeks), so the queue is never empty from the
 // second week; the clinic manager plans further on Clinic day from the weekly pattern.
 export const OWN_PLAN_DAYS = 56;
-// The long-wait limit starts at the clinic queue's own default (P9, WAIT_LIMIT_MINUTES): it follows
-// that setting, never a number of its own.
+// The long-wait prompt starts Off on a site's own setup (#394); the minutes offered are the clinic
+// queue's own picks (P9, WAIT_LIMIT_PICKS).
 export const ownDefaults = () => ({ sites: ['Main site', 'Second site'], days: [1, 2, 3, 4, 5], opens: '08:00', closes: '16:00',
-  clinics: ['general-medicine', 'diabetes', 'eye'].map((id) => SERVICES[id]), waitLimit: WAIT_LIMIT_MINUTES });
+  clinics: ['general-medicine', 'diabetes', 'eye'].map((id) => SERVICES[id]), waitLimit: OWN_LIMIT_OFF });
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const mins = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -109,7 +113,7 @@ export function ownProblem(d, upTo = 'limit') {
     if (named) return named;
     for (const c of d.clinics) { const p = clinicTimesProblem(d, c); if (p) return p; }
   }
-  if (n >= 3 && !(Number.isInteger(d.waitLimit) && d.waitLimit >= 5 && d.waitLimit <= 240)) return 'Choose when to check in with someone waiting.';
+  if (n >= 3 && d.waitLimit !== OWN_LIMIT_OFF && !(Number.isInteger(d.waitLimit) && d.waitLimit >= 5 && d.waitLimit <= 240)) return 'Choose when to check in with someone waiting.';
   return null;
 }
 // The answers as they are kept: names tidied, lists in order, nothing else.
@@ -190,13 +194,18 @@ export function ownPlanDates(nowIso, offsetMinutes, weekday) {
 // Write a clinic's own setup on a core that was just reset: its places, the setup itself (meta
 // 'own-site'), and through the commands (`run(name, input)`, as the clinic manager, a person): the
 // weekly clinic pattern in opening hours, the next 8 weeks' clinics from it, and the long-wait limit of
-// the clinic queue (P9) where it is not the queue's own default.
+// the clinic queue (P9): always written into the shared log (#394), Off or minutes, so every phone
+// reading the same log agrees (the phone's own-site default is only a fallback).
 export async function writeOwnSetup(core, answers, { offsetMinutes = 0, run }) {
   const problem = ownProblem(answers);
   if (problem) throw new Error(problem);
   const a = ownAnswers(answers);
   await core.putEntities(ownEntities(a, { offsetMinutes }), 'outpatient-manager', 'own setup');
   await core.setMeta('setup', 'done');
+  // The limit entry goes in while this phone's default differs from it, so the command (which refuses
+  // a choice that is already in force) takes it: Off before the own-site marker (the default is then
+  // the example's 30), minutes after it (the default is then Off).
+  if (a.waitLimit === OWN_LIMIT_OFF) await run('ospeli_clinics_wait_limit_set', { off: true });
   await core.setMeta(OWN_SITE_KEY, { shape: OWN_SHAPE, name: ownName(a.sites), ...a, at: core.now() });
   const from = ownToday(core.now(), offsetMinutes);
   let sessions = 0;
@@ -208,6 +217,6 @@ export async function writeOwnSetup(core, answers, { offsetMinutes = 0, run }) {
       sessions += 1;
     }
   }
-  if (a.waitLimit !== P9_DEFAULT) await run('ospeli_clinics_wait_limit_set', { minutes: a.waitLimit });
+  if (a.waitLimit !== OWN_LIMIT_OFF) await run('ospeli_clinics_wait_limit_set', { minutes: a.waitLimit });
   return { answers: a, sessions };
 }
