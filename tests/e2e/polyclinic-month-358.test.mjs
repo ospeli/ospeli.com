@@ -69,12 +69,13 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
     assert.ok(chart.after >= 6 && chart.ringed >= 6, `${chart.after} after, ${chart.ringed} meet the rule`);
     assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A real change: the \d+ walks after the mark all took less time than the middle line/);
     // Dated over four weeks: the first walk is 3 weeks or more before the last.
-    const dates = chart.list.map((x) => /Walk \d+, (\d{1,2} \w{3}):/.exec(x)[1]);
+    // Each list line names the walk's time of day since #390 ("Walk 1, 2 Nov, morning: ..."), exactly one of the four.
+    const dates = chart.list.map((x) => /Walk \d+, (\d{1,2} \w{3}), (?:morning|midday|afternoon|evening):/.exec(x)[1]);
     const day = (s) => Date.parse(`${s} 2026 UTC`) || Date.parse(`${s} 2026`);
     const span = (day(dates.at(-1)) - day(dates[0])) / 864e5;
     assert.ok(span >= 20 || span < 0, `walks from ${dates[0]} to ${dates.at(-1)}`); // < 0: across a new year
     const firstAfter = chart.list.find((x) => /after the change/.test(x));
-    const daysBeforeEnd = (Date.parse(CLOCK) - day(/, (\d{1,2} \w{3}):/.exec(firstAfter)[1])) / 864e5;
+    const daysBeforeEnd = (Date.parse(CLOCK) - day(/, (\d{1,2} \w{3}), (?:morning|midday|afternoon|evening):/.exec(firstAfter)[1])) / 864e5;
     assert.ok(daysBeforeEnd > 7 && daysBeforeEnd <= 15, `the change is in week 3 (${firstAfter})`);
     assert.equal(chart.sw, 0, 'no sideways scroll');
     if (SHOTS) {
@@ -102,8 +103,10 @@ test('a fresh install: P18 clinic measures per site and both, and the P19 monthl
   await page.evaluate(() => { location.hash = '#/clinics/summary'; });
   await page.waitForSelector('[data-test="site-measures"] [data-measure="late"]');
   for (const site of ['site-central', 'site-riverside', 'both']) {
-    const vals = await page.locator(`[data-test="site-measures"] [data-site="${site}"] dd`).allInnerTexts();
+    // The four measures; since #395 the long-wait check-in count is a fifth row beside them.
+    const vals = await page.locator(`[data-test="site-measures"] [data-site="${site}"] [data-measure]:not([data-measure="long-wait"]) dd`).allInnerTexts();
     assert.equal(vals.length, 4, `${site}: four measures`);
+    assert.equal(await page.locator(`[data-test="site-measures"] [data-site="${site}"] [data-measure="long-wait"] dd`).count(), 1, `${site}: the long-wait count`);
     for (const v of vals) assert.ok(v.trim(), `${site}: a value`);
   }
   await page.evaluate(() => { location.hash = '#/month-report?month=2026-11'; });
