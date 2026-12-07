@@ -8,9 +8,10 @@
 // person decides whether it worked. Steps and roles only: no person is named, timed or ranked.
 import { h } from './ui.js';
 import { waitWords, atLeastWait } from './result-words.js';
-import { ROLES, roleById } from '../core/model.js';
+import { roleById, siteRoles } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
+import { CHECK_RESULTS, OPEN_STATES as OPEN } from '../core/actions.js';
 
 export const DUE_DAYS = 14;
 export const AGAIN_DAYS = 28;
@@ -67,6 +68,10 @@ const STYLE = `
 .result-action .ra-form input, .result-action .ra-form select { font: inherit; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .result-action .ra-dates { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .result-action .btn { min-height: 44px; }
+.result-action .ra-close { display: grid; gap: 6px; margin-top: 4px; }
+.result-action .ra-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.result-action .ra-btns .btn { min-width: 44px; }
+@media print { .result-action .ra-btns { display: none; } }
 .ra-longest { font: inherit; color: inherit; background: none; border: 0; padding: 11px 0; margin: -11px 0; display: inline-block; max-width: 100%; text-align: left; cursor: pointer; overflow-wrap: anywhere; text-decoration: underline 2px var(--sea); text-underline-offset: 4px; }
 .ra-longest::after { content: ' ›'; color: var(--sea); }
 @media print { .result-action .ra-form, .result-action[hidden] { display: none; } .ra-longest { padding: 0; margin: 0; text-decoration: none; } .ra-longest::after { content: none; } }
@@ -88,6 +93,9 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     found = out.actions.filter((a) => a.status !== 'dropped').map((a) => ({ a, stepId: a.sources.map((s) => (s.kind === 'walk' ? stepIdOfSource(s.id) : null)).find((id) => id && steps.has(id)) })).filter((x) => x.stepId);
   } catch { found = []; }
   const nameOf = (stepId) => m.today.steps.find((s) => s.id === stepId)?.name || 'this step';
+  // The owner picker lists the site's own roles (a clinic's own setup: the polyclinic's, #405 item 4).
+  let roleEnts = [];
+  try { roleEnts = await ctx.core.listEntities('role'); } catch { roleEnts = []; }
 
   const items = found.map(({ a, stepId }) => {
     const ba = beforeAfter(model, a, stepId);
@@ -100,8 +108,39 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
       h('span', { class: 'ra-meta meta' }, meta),
       h('span', { 'data-test': 'ra-before' }, ba.before ? `Before, walk ${ba.before.n}: ${ba.before.words} wait` : 'Before: no walk of this step before the action.'),
       h('span', { 'data-test': 'ra-after' }, after),
-      ba.diff ? h('span', { class: 'meta', 'data-test': 'ra-diff' }, `${ba.diff} Ospeli shows the difference; a person decides whether it worked.`) : null);
+      ba.diff ? h('span', { class: 'meta', 'data-test': 'ra-diff' }, `${ba.diff} Ospeli shows the difference; a person decides whether it worked.`) : null,
+      closeRow(a));
   });
+
+  // Closing the action (#384): the owner role taps "Done" when the work is finished; once the
+  // walk-again date has come (or when there is none), a person taps whether it worked. Both are a
+  // person's taps through the commands (ospeli_actions_status, ospeli_actions_check), logged with the
+  // role. Nothing here is suggested or done by itself, and none of it needs AI.
+  function closeRow(a) {
+    const msg = h('span', { class: 'meta', role: 'status', 'data-test': 'ra-close-msg' });
+    const act = async (btn, name, input, said) => {
+      btn.disabled = true;
+      try { await ctx.run(name, input); ctx.toast?.(said); await redraw(); } catch (err) { msg.textContent = `Not saved. ${err?.message || ''}`; btn.disabled = false; }
+    };
+    if (OPEN.includes(a.status)) {
+      const done = h('button', { type: 'button', class: 'btn', 'data-test': 'ra-done', 'data-cmd': 'ospeli_actions_status', 'aria-label': `Done: ${a.title}`,
+        onclick: () => act(done, 'ospeli_actions_status', { actionId: a.id, status: 'done', expectedState: a.status }, 'Marked done. Walk again by the date, then say whether it worked.') }, 'Done');
+      return h('div', { class: 'ra-close' }, h('span', {}, 'When the work is finished, tap Done.'), h('div', { class: 'ra-btns' }, done), msg);
+    }
+    if (a.status !== 'done') return null;
+    if (a.checkResult) {
+      return h('span', { 'data-test': 'ra-checked' }, `Did it work: ${CHECK_RESULTS[a.checkResult] || a.checkResult}. A person recorded it.`);
+    }
+    if (a.checkBy && !a.checkDue) return h('span', { 'data-test': 'ra-check-wait' }, `Done. Walk again by ${dayWords(a.checkBy)}, then say whether it worked.`);
+    const pick = ([id, label]) => {
+      const b = h('button', { type: 'button', class: 'btn btn-ghost', 'data-result': id, 'data-cmd': 'ospeli_actions_check',
+        onclick: () => act(b, 'ospeli_actions_check', { actionId: a.id, result: id }, `Recorded: ${CHECK_RESULTS[id]}.`) }, label);
+      return b;
+    };
+    return h('div', { class: 'ra-close', 'data-test': 'ra-check', role: 'group', 'aria-label': `Did it work? ${a.title}` },
+      h('span', {}, 'Did it work? Look at the walk again, then tap one. You decide.'),
+      h('div', { class: 'ra-btns' }, [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'Did not work']].map(pick)), msg);
+  }
 
   const offer = offerOf(model);
   const openFor = (stepId) => found.some((x) => x.stepId === stepId && ['open', 'in-progress'].includes(x.a.status));
@@ -133,7 +172,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   function openForm() {
     const title = h('input', { type: 'text', id: 'ra-title', 'data-test': 'ra-title', maxlength: String(TITLE_MAX), required: true });
     title.value = titleFor(offer.name);
-    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, ROLES.map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
+    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
     const today = dateIn(0);
     const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: dateIn(DUE_DAYS) });
     const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: dateIn(AGAIN_DAYS) });

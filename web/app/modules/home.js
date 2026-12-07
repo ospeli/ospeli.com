@@ -4,13 +4,30 @@
 // read commands; a stage with no honest count shows "–" and says "not counted yet".
 import { h, setKids } from './ui.js';
 import { shortcutsFor, moduleById, ROLE_MODULES, NOT_AT_EXAMPLE } from './registry.js';
+import { readRoleHome } from './role-home.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
-import { currentHour } from '../core/example-site.js';
+import { currentHour, siteShape } from '../core/example-site.js';
 import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
-import { fmtWholeMin } from '../core/walk.js';
-import { longestWalks, NO_LONG_WAIT } from './result-words.js';
+import { stepsInSeconds } from '../core/walk.js';
+import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
+import { readBackupAge } from '../core/backup-age.js';
+
+// "Last backup of this phone" (ospeli/ospeli#399): on the shift handover, and on Now for the
+// managers who run the site. Read from the last export in the audit trail, as the Data page does.
+// Flagged in mango (a reminder, not an alarm) once a clinic day has gone by with no export. A device
+// that works through the site's own computer keeps nothing of its own to back up, and says so.
+export const BACKUP_ON_NOW = ['outpatient-manager', 'ops-manager'];
+export async function backupLine(ctx) {
+  if (ctx.site) {
+    return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': 'false', 'data-backup': 'site' },
+      'This device keeps its data on your site\'s computer. Backups are made there.');
+  }
+  const a = await readBackupAge(ctx.core);
+  return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': String(a.flagged), role: a.flagged ? 'status' : null },
+    a.text, a.flagged ? [' ', h('a', { class: 'btn btn-ghost backup-go', href: '#/data', 'data-test': 'backup-go' }, 'Open Data')] : null);
+}
 
 // The card's line is in the department's own words where it has them (#166).
 const card = (m, dept) => h('a', { class: `card${m.load ? '' : ' is-soon'}`, href: `#/${m.id}` },
@@ -357,11 +374,10 @@ export async function latestWalk(run, core = null) {
       return { id: m.id, title, text, sentence: `${title}, ${rg.count} walks. ${text}` };
     }
     if (map.walk?.clockMoved) return { id: m.id, title, text: CLOCK_MOVED, clockMoved: true, sentence: `${title}: ${CLOCK_MOVED}.` };
-    const s = await run('ospeli_maps_summary', { mapId: m.id });
-    const b = s.biggestWait;
-    const sec = b ? (b.waitSec ?? b.wait * 60) : 0;
-    const text = b ? `longest wait ${b.atLeast ? 'at least ' : ''}${fmtWholeMin(sec)} before ${b.name}` : 'no wait of 30 seconds or more';
-    return { id: m.id, title: s.title, text, sentence: `${s.title}: ${text}` };
+    // The Result's own headline words: the same pick, the same tie rule and the same rounding (#329).
+    const lw = longestOneWalk(oneWalkTop(stepsInSeconds(map.today.steps)));
+    const text = lw ? `${lw.lead === 'Longest wait: ' ? 'longest wait ' : 'longest waits, tied: '}${lw.text}` : 'no wait of 30 seconds or more';
+    return { id: m.id, title, text, sentence: `${title}: ${text}` };
   } catch { return null; }
 }
 
@@ -474,15 +490,20 @@ function decisionsCard(dept, waiting, asOf, proposalWords) {
 }
 
 export async function render(el, ctx) {
+  // The shift handover (pilot pack P12, #342) is Now's own second screen, #/home/handover; its code
+  // loads only when it is opened, so Now's first open carries none of it.
+  if (ctx.rest?.[0] === 'handover') return (await import('./handover-view.js')).renderHandover(el, ctx);
   const role = roleById(ctx.role);
   const dept = departmentById(ctx.department);
   // The department's pages first, then the role's own; each page once, built pages only.
   const builtPages = (ids) => ids.map(moduleById).filter((m) => m && m.load);
   // An example of another kind (Example Polyclinic): pages it does not use, and device counts of what
   // it does not have, are left out (Critic review of #271, problem 3).
-  const gen = await Promise.resolve(ctx.core.getMeta?.('generator', null)).catch(() => null);
-  const notHere = (gen?.example && NOT_AT_EXAMPLE[gen.example]) || {};
-  const mine = (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);
+  const shape = await siteShape(ctx.core); // an example, or a clinic's own setup shaped like one (P23)
+  const notHere = (shape && NOT_AT_EXAMPLE[shape]) || {};
+  // Pilot pack P15: a job with a short menu at this example site sees that menu here (role-home.js).
+  const roleHome = (await readRoleHome(ctx)).home;
+  const mine = roleHome ? builtPages(roleHome.menu) : (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);
   // KPIs this role owns first, then the rest.
   const kpiIds = [...KPIS.filter((k) => k.owner === ctx.role), ...KPIS.filter((k) => k.owner !== ctx.role)].map((k) => k.id);
   const synthetic = (await ctx.core.getMeta('synthetic', null)) === true;
@@ -573,12 +594,32 @@ export async function render(el, ctx) {
   // With no map made from a walk on this device (the stored maps ospeli_maps_list reads), there is no
   // line to work out: "No walk yet" is drawn without loading the commands (first open, swarm 4 Dec).
   const anyWalk = ((await ctx.core.getMeta('process-maps', null))?.maps || []).some((m) => m.walk);
-  const [, walkLine] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds()]);
+  // Both sites now (#344): its own card and file. It is drawn from the event log, so it says it is
+  // still counting until it is first drawn from the whole log, and a Now drawn before the log came in
+  // waits for it before "ready" (first open, same numbers). A Now drawn with the whole log in draws it
+  // alongside the strip and waits for it, so the card reads nothing more once Now is on screen.
+  const sitesBox = h('div', { 'data-test': 'sites-now-box', 'data-counting': 'sites' });
+  let stopSites = null;
+  let gone = false;
+  const sitesDrawn = import('./sites-now.js')
+    .then((m) => { if (gone) return null; stopSites = m.mountSitesNow(sitesBox, ctx); return stopSites.drawn; })
+    .catch(() => {})
+    .finally(() => { delete sitesBox.dataset.counting; });
+  const backupWanted = !ctx.site && BACKUP_ON_NOW.includes(ctx.role);
+  const [, walkLine, , , backup] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds(), counting ? null : sitesDrawn,
+    backupWanted ? backupLine(ctx).catch(() => null) : null])
+    .catch((err) => { gone = true; stopSites?.(); throw err; });
   const off = ctx.core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') drawNeeds(); });
   const tick = setInterval(showAge, 60000);
 
   const needs = dept ? h('section', { class: 'section needs', 'aria-labelledby': 'needs-h', 'data-test': 'now-needs' },
     h('h2', { id: 'needs-h' }, 'Needs you, in flow order'), needsBox) : needsBox;
+  // One tap to the shift handover (pilot pack P12, #342): open items, long waits, actions due and
+  // what changed since the last handover. Nothing is recorded until a person taps there.
+  const handover = h('section', { class: 'section now-handover', 'data-test': 'now-handover' },
+    h('a', { class: 'btn btn-ghost', href: '#/home/handover', 'data-test': 'now-handover-open' }, 'Shift handover'),
+    h('span', { class: 'meta' }, 'Open items, long waits, actions due, and what changed since the last handover.'),
+    backup);
   // A department with no module of its own yet (walksFirst) sees "From your walks" first, and with
   // no walk yet, the one thing it can do now: walk a visit.
   const first = walksFirst(dept);
@@ -600,8 +641,10 @@ export async function render(el, ctx) {
     first ? walks : null,
     dept ? stripBox : null,
     needs,
+    handover,
     first ? null : walks,
     ...(keysFirst ? [keyNumbers, ...shortcuts] : [...shortcuts, keyNumbers]),
+    sitesBox,
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },
@@ -646,7 +689,7 @@ export async function render(el, ctx) {
         if (kctx) setKids(keysBox, kpiTiles(kpiIds, kctx));
         eventsBox.textContent = String(n); delete eventsBox.dataset.counting;
         eventsBox.nextSibling.textContent = 'Events logged';
-        await Promise.all([drawStrip(), drawNeeds()]);
+        await Promise.all([drawStrip(), drawNeeds(), sitesDrawn]);
         showAge();
       } finally { fill(); }
     };
@@ -655,5 +698,5 @@ export async function render(el, ctx) {
     if (ctx.core.historyComplete) fillIn();
   }
   // A page left before the log came in is done with: nobody waits for it.
-  return () => { left = true; clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
+  return () => { left = true; gone = true; stopSites?.(); clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
 }

@@ -74,6 +74,7 @@ function facts(t, { big = false } = {}) {
     h('p', { class: 'trf-what' }, h(big ? 'b' : 'span', { class: 'trf-type' }, t.typeName),
       h('span', { class: `chip trf-when${t.needed === 'booked' ? ' is-booked' : ''}` }, t.neededText),
       t.late ? h('span', { class: 'chip trf-late', 'data-test': 'late' }, 'Late') : null,
+      t.notReceived ? h('span', { class: 'chip trf-late', 'data-test': 'not-received' }, `Not received after ${t.receiveWithinMinutes} min`) : null,
       t.delays.length ? h('span', { class: 'chip trf-delay', 'data-test': 'delayed' }, `Delayed: ${t.delays.at(-1).reasonName.toLowerCase()}`) : null),
     h('p', { class: 'trf-where' }, h('span', {}, 'From '), h('b', {}, t.pickup.name), t.pickup.siteName ? h('span', { class: 'trf-site' }, `, ${t.pickup.siteName}`) : null),
     h('p', { class: 'trf-where' }, h('span', {}, 'To '), h('b', {}, t.destination.name)),
@@ -209,7 +210,8 @@ function jobsScreen(ctx) {
       after.length ? h('section', { class: 'trf-list', 'aria-labelledby': 'trf-after-h' }, h('h2', { id: 'trf-after-h' }, `Next in line (${after.length})`),
         h('ul', {}, after.map((t) => h('li', { class: 'trf-row', 'data-transfer': t.id }, h('div', { class: 'trf-row-text' }, facts(t)))))) : null);
   }
-  const stepText = (s, since) => (since < LOCK_MS ? `${s.label} (wait ${Math.ceil((LOCK_MS - since) / 1000)} s)` : s.label);
+  // The last step's button says "Received" (P11, #341): the receiving person has the patient.
+  const stepText = (s, since) => (since < LOCK_MS ? `${s.tap || s.label} (wait ${Math.ceil((LOCK_MS - since) / 1000)} s)` : s.tap || s.label);
   // A press on the step button holds the redraw until the finger lifts, then the screen is drawn
   // just after the tap: a button taken away under a finger loses the tap (ospeli/ospeli#132).
   function lift() {
@@ -289,8 +291,8 @@ function boardScreen(ctx) {
       h('div', { class: 'trf-counts', 'data-test': 'board-counts' },
         h('div', { class: 'stat', 'data-count': 'waiting' }, h('span', {}, 'Waiting'), h('b', {}, String(c.waiting)), h('span', {}, longest ? `longest ${fmtWait(longest)}` : 'none long')),
         h('div', { class: 'stat', 'data-count': 'vehicles' }, h('span', {}, 'Free vehicles'), h('b', {}, `${c.vehiclesFree} of ${d.vehicles.length}`), h('span', {}, `${d.vehicles.filter((v) => v.state === 'free' && v.crewed).length} crewed`)),
-        h('div', { class: `stat${c.vehiclesOffRoad || c.late ? ' is-alert' : ''}`, 'data-count': 'road' }, h('span', {}, 'Journeys under way'), h('b', {}, String(c.onTheRoad)),
-          h('span', {}, [c.vehiclesOffRoad ? `${c.vehiclesOffRoad} off road` : null, c.late ? `${c.late} late` : null].filter(Boolean).join(', ') || 'none late'))),
+        h('div', { class: `stat${c.vehiclesOffRoad || c.late || c.notReceived ? ' is-alert' : ''}`, 'data-count': 'road' }, h('span', {}, 'Journeys under way'), h('b', {}, String(c.onTheRoad)),
+          h('span', {}, [c.vehiclesOffRoad ? `${c.vehiclesOffRoad} off road` : null, c.late ? `${c.late} late` : null, c.notReceived ? `${c.notReceived} not received` : null].filter(Boolean).join(', ') || 'none late'))),
       h('p', { class: 'meta trf-countline', 'data-test': 'count-line' }, `Discharges waiting for transport: ${c.dischargesWaiting}. Given to a vehicle, not yet at pickup: ${c.assigned}. Out of service: ${c.vehiclesOffRoad}.`),
       readOnly ? h('p', { class: 'meta', 'data-test': 'read-only' }, `${roleById(ctx.role).name} can see the board. Vehicles are given by ${roleNames('ospeli_transfers_assign')}.`) : null,
       h('section', { class: 'section', 'aria-labelledby': 'trf-q-h' }, h('h2', { id: 'trf-q-h' }, `Waiting for a vehicle (${shown(d.waiting).length})`),

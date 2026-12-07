@@ -3,9 +3,13 @@ import { h, fmtTime } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
 import { loadSyntheticHospital, currentHour, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../core/generator.js';
 import { commandByName } from '../core/commands.js';
+import { PRACTICE_REFUSED } from '../core/core.js';
 import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js';
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
+import { walksCard } from './walk-pool-card.js';
+import { moduleById } from './registry.js';
+import { ownerExport, monthPeriod } from '../core/owner-export.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
 
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
@@ -99,8 +103,10 @@ function deviceLabel(e) {
 // cell as data-action and title.
 export function actionLabel(e, places = new Map()) {
   if (e.action === 'data.exported' && e.detail?.locked === true) return 'Data exported, locked with a passphrase';
-  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded' }[e.action];
+  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved', 'month.exported': 'Month saved as a spreadsheet file (CSV)' }[e.action];
   if (plain) return plain;
+  // A walks file added (#327): counts only, read as numbers so nothing typed in a file is shown.
+  if (e.action === 'walks.imported') { const d = e.detail || {}; return `Walks file added: ${Number(d.added) || 0} new, ${Number(d.already) || 0} already here`; }
   const d = e.detail || {};
   if (e.action === 'agent.read' && d.command) {
     const where = whereWords(d.command, d.input, places);
@@ -245,6 +251,10 @@ export async function render(el, ctx) {
   async function refresh() {
     const [log, entities] = await Promise.all([core.auditLog(), core.listEntities()]);
     const places = new Map(entities.map((x) => [x.id, x]));
+    // The owner's month (P24 with P19): the report's calendar month, named on the card and linked.
+    const mp = monthPeriod(core.now(), entities.find((x) => x.type === 'site' && x.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+    monthWhich.textContent = mp.label;
+    if (reportLink) reportLink.setAttribute('href', `#/month-report?month=${mp.month}`);
     // The pill says what the self-check proves and no more (issue #79). Green only for a trail
     // that passed and was never replaced on this device; an empty or replaced trail stays neutral.
     const res = await core.auditCheck();
@@ -294,6 +304,7 @@ export async function render(el, ctx) {
   // changes nothing.
   const NOT_EXPORT = 'Import refused. Nothing was changed. This is not an Ospeli export file.';
   async function importText(text) {
+    if (core.practice) { status.textContent = `Import refused. Nothing was changed. ${PRACTICE_REFUSED}`; return; } // #343
     // A file that is not an export is told in plain words, never with the parser's own message (#150).
     let data;
     try { data = JSON.parse(text); } catch { status.textContent = NOT_EXPORT; return; }
@@ -357,7 +368,22 @@ export async function render(el, ctx) {
   // only backup of a stand-alone device, so the page says how old it is.
   const lastExport = h('p', { class: 'last-export', 'data-test': 'last-export', 'data-old': 'false' }, '');
   const NUDGE_DAYS = 7;
+  // Whether the browser agreed to keep this device's data (#399). The app asks it on every open, the
+  // first included (app.js, #87); this says its answer in plain words. Without it the browser may
+  // clear the data when the phone runs short of space, so the export at close is the backup.
+  const storageKept = h('p', { class: 'last-export storage-kept', 'data-test': 'storage-kept', 'data-kept': 'asking' }, 'Asking the browser whether it keeps this data…');
+  Promise.resolve().then(() => navigator.storage?.persisted?.()).catch(() => null).then((kept) => {
+    storageKept.dataset.kept = kept === true ? 'true' : kept === false ? 'false' : 'unknown';
+    storageKept.textContent = kept === true
+      ? 'Kept on this device: the browser has agreed to keep Ospeli\'s data, so it will not clear it to free space. An export is still the only copy off this device.'
+      : kept === false
+        ? 'The browser has not agreed to keep Ospeli\'s data: it may clear it if the device runs short of space. Export a copy at the close of each clinic day.'
+        : 'This browser does not say whether it keeps Ospeli\'s data. Export a copy at the close of each clinic day.';
+  });
+  // Practice mode (ospeli/ospeli#343): export, import and reset wait until practice ends.
+  const practising = () => { if (!core.practice) return false; ctx.toast(PRACTICE_REFUSED); return true; };
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
+    if (practising()) return;
     // Record the export first, so the file carries its own audit entry.
     await core.recordExport(ctx.role);
     const data = await core.exportData();
@@ -376,6 +402,7 @@ export async function render(el, ctx) {
   const sheetBox = h('div', { class: 'recovery-box', hidden: true, 'data-test': 'recovery-box' });
   const lockForm = h('form', { class: 'locked-form', hidden: true, 'data-test': 'lock-form', onsubmit: async (ev) => {
     ev.preventDefault();
+    if (core.practice) { lockStatus.textContent = PRACTICE_REFUSED; return; }
     const problem = passphraseProblem(pass1.value);
     if (problem) { lockStatus.textContent = problem; return; }
     if (pass1.value !== pass2.value) { lockStatus.textContent = 'The two do not match. Nothing was saved.'; return; }
@@ -412,7 +439,34 @@ export async function render(el, ctx) {
     ? 'An export with a passphrase is locked: the file cannot be read without it. The copy this browser keeps on the device is not locked; that relies on the device\'s own lock.'
     : `An export with a passphrase is not offered on this page. ${NEEDS_HTTPS}`);
 
+  // Export for the owner (pilot pack P24, ospeli/ospeli#361): the month's walks, clinic measures and
+  // actions as one CSV file, made here and kept on this device (core/owner-export.js). The month is
+  // the one-page report's (P19): the same calendar month, and the link opens that report for it.
+  const monthStatus = h('p', { class: 'meta', role: 'status', 'data-test': 'month-status' });
+  const monthWhich = h('strong', { 'data-test': 'month-which' }, 'this month');
+  const monthBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'month-csv', onclick: async () => {
+    if (practising()) return;
+    monthBtn.disabled = true;
+    try {
+      const [events, entities, maps] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps', null)]);
+      const res = ownerExport({ events, entities, maps: maps?.maps || [], now: core.now() });
+      download(res.fileName, res.text, 'text/csv;charset=utf-8');
+      await core.record(ctx.role, 'month.exported', null, { from: res.period.fromDay, to: res.period.toDay, walks: res.walks, actions: res.actions });
+      monthStatus.textContent = `Saved on this device: ${res.period.label}, ${res.period.fromDay} to ${res.period.toDay}, ${res.walks} ${res.walks === 1 ? 'walk' : 'walks'}, ${res.actions} ${res.actions === 1 ? 'action' : 'actions'}. Nothing was sent anywhere.`;
+      ctx.toast('Month saved');
+      await refresh();
+    } finally { monthBtn.disabled = false; }
+  } }, 'Save the month (CSV)');
+  const reportLink = moduleById('month-report')?.load
+    ? h('a', { class: 'btn btn-ghost', href: '#/month-report', 'data-test': 'month-report-link' }, 'Print the one-page report (PDF)') : null;
+  const monthCard = h('div', { class: 'card', 'data-test': 'month-export' },
+    h('h2', {}, 'The month for the owner'),
+    h('p', {}, 'One spreadsheet file of ', monthWhich, ', the same month as the one-page report: clinic measures for each site and both sites, the walks, and the actions. It opens in Excel, LibreOffice or Google Sheets.'),
+    h('div', { class: 'actions' }, monthBtn, reportLink),
+    monthStatus);
+
   const resetBtn = h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => {
+    if (practising()) return;
     const agentsOn = await core.agentAccessInUse();
     if (!confirm(`Delete all Ospeli data on this device?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
     await core.reset(ctx.role);
@@ -428,6 +482,7 @@ export async function render(el, ctx) {
   const loader = (example, label, test) => {
     const name = EXAMPLES[example].name;
     const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': test, onclick: async () => {
+      if (practising()) return;
       const agentsOn = await core.agentAccessInUse();
       if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
       btn.disabled = true;
@@ -473,12 +528,14 @@ export async function render(el, ctx) {
         h('p', {}, 'Download everything as one JSON file: the hospital model, the event log and the audit trail.'),
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
-        lastExport),
+        lastExport, storageKept),
+      monthCard,
       h('div', { class: 'card' },
         h('h2', {}, 'Import'),
         h('p', {}, 'Load an Ospeli export file. It is checked first, including the audit trail; a bad file changes nothing.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-choose', onclick: () => file.click() }, 'Choose file…'), file),
         openForm, status),
+      walksCard(ctx, () => refresh()),
       h('div', { class: 'card' },
         h('h2', {}, HOSPITAL_NAME),
         h('p', {}, 'A fictional hospital with 6 wards, 120 beds and 30 days of generated activity. Every name and number is synthetic.'),

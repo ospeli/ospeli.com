@@ -1,0 +1,364 @@
+// The one-page monthly report for the clinic's owner (pilot pack P19, ospeli/ospeli#356; X2).
+//   #/month-report               this month so far (in the first 7 days of a month: the month before)
+//   #/month-report?month=YYYY-MM that month, on the site's own calendar
+// Five parts on one A4 page: (1) the longest wait and where it is (the step, from the month's
+// walks), (2) before and after the change a person marked on a walk map (the dated walk chart's
+// mark, P5, read by the same run-chart rules), (3) patients seen and (4) left before being seen,
+// per site and for both (P18's shared calculation, core/clinic-measures.js, so the Clinic day
+// screen, this report and the owner's export say the same figures), and (5) one action sentence a
+// person types. Print waits for that sentence; the browser's own print makes the paper or the PDF.
+//
+// Where the sentence is kept: as an action on the shared action object (core/actions.js; source
+// "Monthly report", id month-YYYYMM, core/month-report-actions.js), not as a controlled document
+// (core/documents.js). The document register is for policies and procedures that are drafted,
+// sent for review, approved and reviewed by a date; a month's one sentence has none of those steps,
+// and no module opts in to the register yet. An action is what the sentence is: what is to be done
+// next, by a role, checked later for whether it worked; it is saved in the event log, exported and
+// audited like every other action. The rest of the report is counted again from the log each time.
+//
+// No AI: every figure is counted by fixed rules and the sentence is typed by a person, so the
+// report reads and prints the same with AI helpers off. Measures flows, never people: steps,
+// sites and roles only. Synthetic data only in this build.
+import { h, setKids, redrawOnChange } from './ui.js';
+import { deriveActions } from '../core/actions.js';
+import { minWords } from '../core/durations.js';
+import { roleById } from '../core/model.js';
+import { chartPoints, markAt } from './result-chart.js';
+import { runChart, runWords, median } from './result-run.js';
+import { walksLongest, walkItems, waitBeforeOf, compareModel, sideWords } from './result-data.js';
+import { stepIdOfSource } from '../core/walk-actions.js';
+import { clinicMeasures, measureWords } from '../core/clinic-measures.js';
+import { slotCatalogue } from '../core/slots.js';
+import { MODULE_PACKS } from '../core/modules.js';
+import { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, MONTH_NAMES, monthBounds, defaultMonth, shiftMonth } from '../core/month-report-actions.js';
+import { monthMeasures, seenOf } from '../core/owner-export.js';
+
+// The month itself (monthBounds, defaultMonth) is the core's, so the owner's CSV (core/owner-export.js) covers the same dates.
+export { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, monthBounds, defaultMonth, shiftMonth };
+export const SENTENCE_MAX = 80; // the action object's title length (core/actions.js TITLE_MAX)
+const MIN = 60e3;
+const MONTH = /^([0-9]{4})-(0[1-9]|1[0-2])$/;
+const msOf = (t) => (typeof t === 'number' ? t : Date.parse(t));
+const siteDate = (t, offset) => new Date(msOf(t) + offset * MIN);
+
+// A map's step list: the stored map keeps it as `today`; ospeli_maps_get answers it as today.steps.
+const stepsOf = (m) => (Array.isArray(m?.today) ? m.today : m?.today?.steps || []);
+
+const NO_RANGE = { walks: [] }; // no range from ospeli_maps_get: every walk usable unless its clock moved
+const usableRec = (r) => r && r.startedAt && !r.clockMoved && !r.stoppedEarly;
+
+// (1) The longest wait this month: of the waits that were a walk's longest (the Result page's own
+// rule, walksLongest), the step with the longest typical (median) wait, on any walked map.
+// Never one figure from walks on both sides of a change a person marked (ospeli/ospeli#410): where
+// the month's walks of a map sit on both sides of its mark, the step is the longest wait BEFORE the
+// change, and that step's own wait is given for each side apart (its first time on each walk, as
+// the Result page's headline says it, result-data.js changeHeadline): `before` and `after`.
+const DAY = 24 * 60 * MIN;
+const markOf = (m, count) => (Number.isInteger(m?.changeAfterWalk) && m.changeAfterWalk > 0 ? Math.min(m.changeAfterWalk, count) : 0);
+const keyOfStep = (s) => s.stepId || `off:${s.name}`;
+function longestGroups(list, records, only) {
+  const res = walksLongest(list, records, NO_RANGE, only);
+  const groups = new Map();
+  for (const w of res.walks.filter((x) => only.includes(x.n))) {
+    for (const l of w.longest) {
+      const g = groups.get(l.key) || { key: l.key, step: l.name, after: l.after || null, waits: [], atLeast: false };
+      g.waits.push(l.waitSec); g.atLeast ||= !!l.atLeast;
+      groups.set(l.key, g);
+    }
+  }
+  return [...groups.values()].map((g) => ({ ...g, med: Math.round(median(g.waits)) }))
+    .sort((a, b) => b.med - a.med || b.waits.length - a.waits.length)[0] || null;
+}
+// One side's wait before a step: the median over the walks (ns) that have the step.
+function sideWait(records, key, ns) {
+  const at = ns.map((n) => records[n - 1].steps.find((s) => keyOfStep(s) === key)).filter(Boolean);
+  return { medianSec: at.length ? Math.round(median(at.map(waitBeforeOf))) : null, walks: at.length, of: ns.length, atLeast: at.some((s) => s.waitNotSeenSec > 0) };
+}
+function longestOfMonth(maps, lo, hi) {
+  let best = null;
+  for (const m of maps) {
+    const records = Array.isArray(m?.walks) ? m.walks : [];
+    const list = stepsOf(m);
+    const only = records.map((r, k) => (usableRec(r) && msOf(r.startedAt) >= lo && msOf(r.startedAt) < hi ? k + 1 : 0)).filter(Boolean);
+    if (!only.length || !list.length) continue;
+    const mark = markOf(m, records.length);
+    const onlyB = mark ? only.filter((n) => n <= mark) : only;
+    const onlyA = mark ? only.filter((n) => n > mark) : [];
+    let cand;
+    if (onlyB.length && onlyA.length) {
+      const g = longestGroups(list, records, onlyB);
+      if (!g) continue;
+      const before = sideWait(records, g.key, onlyB); const after = sideWait(records, g.key, onlyA);
+      cand = { map: m.title, mapId: m.id, step: g.step, afterStep: g.after, medianSec: before.medianSec, walks: g.waits.length, ofWalks: onlyB.length, atLeast: before.atLeast, before, after };
+    } else {
+      const g = longestGroups(list, records, only);
+      if (!g) continue;
+      cand = { map: m.title, mapId: m.id, step: g.step, afterStep: g.after, medianSec: g.med, walks: g.waits.length, ofWalks: only.length, atLeast: g.atLeast, ...(mark ? { side: onlyA.length ? 'after' : 'before' } : {}) };
+    }
+    if (!best || cand.medianSec > best.medianSec || (cand.medianSec === best.medianSec && cand.walks > best.walks)) best = cand;
+  }
+  if (!best) return null;
+  // afterStep: the step a wait off the list came after; before, after: the two sides of a mark (#410).
+  const where = best.afterStep ? `after “${best.afterStep}”` : `before “${best.step}”`;
+  return { ...best, where, words: `${best.atLeast ? 'at least ' : ''}${minWords(best.medianSec)} ${where}` };
+}
+const walksN = (n) => `${n} ${n === 1 ? 'walk' : 'walks'}`;
+// Part 1's big lines: one figure, or (#410) "Before the change: …" and "After: …" for the same step.
+export function longestLines(lw) {
+  if (!lw) return [];
+  if (!lw.before) return [`${lw.words}${lw.side === 'after' ? ' (all walks after the change)' : lw.side === 'before' ? ' (all walks before the change)' : ''}`];
+  const t = (sd) => `${sd.atLeast ? 'at least ' : ''}${minWords(sd.medianSec)}`;
+  return [`Before the change: ${t(lw.before)} ${lw.where} (${walksN(lw.before.walks)})`,
+    lw.after.walks ? `After: ${t(lw.after)} (${walksN(lw.after.walks)})` : `After: not on the ${walksN(lw.after.of)} after the change`];
+}
+
+// The parts of a Result model (result-view.js resultModel) that the dated walk chart reads: each
+// walk's start-to-finish time as its bar adds it up (steps after the visit left out) and the mark.
+function chartModel(m, records) {
+  const list = stepsOf(m);
+  const walks = records.map((r, i) => {
+    const all = walkItems(list, r);
+    const items = all.some((x) => !x.afterVisit) ? all.filter((x) => !x.afterVisit) : all;
+    const sum = (k) => items.reduce((n, x) => n + (x[k] || 0), 0);
+    return { n: i + 1, rec: r, usable: !r.clockMoved, elapsed: sum('waitSec') + sum('workSec') + sum('waitNotSeenSec') + sum('workNotSeenSec') };
+  });
+  return { walks, afterWalk: Math.min(m.changeAfterWalk, records.length) };
+}
+
+// (2) Before and after the change marked on each walk map, with the walks up to the month's end,
+// read as the dated walk chart reads them (result-chart.js points and mark, result-run.js rules).
+function beforeAfterOf(maps, hi, events) {
+  const out = [];
+  // The steps that actions name (an action raised from a walk's step, core/walk-actions.js), not dropped.
+  const stepIds = new Set(deriveActions(events).all.filter((a) => a.status !== 'dropped')
+    .flatMap((a) => a.sources.filter((s) => s.kind === 'walk').map((s) => stepIdOfSource(s.id)).filter(Boolean)));
+  for (const m of maps) {
+    if (!(Number.isInteger(m?.changeAfterWalk) && m.changeAfterWalk > 0)) continue;
+    const all = Array.isArray(m.walks) ? m.walks : [];
+    const records = all.filter((r) => r?.startedAt && msOf(r.startedAt) < hi);
+    if (!records.length) continue;
+    const model = chartModel(m, records);
+    const at = markAt(model);
+    const c = runChart(chartPoints(model), at);
+    const side = (s) => { const xs = c.points.filter((p) => p.side === s).map((p) => p.sec); return { walks: xs.length, medianSec: xs.length ? Math.round(median(xs)) : null }; };
+    // The mark keeps no date of its own (#410): the report says the first walk after it, never "changed on".
+    const firstAfter = records[model.afterWalk]?.startedAt ?? null;
+    const lastBefore = records[model.afterWalk - 1]?.startedAt ?? null;
+    out.push({ map: m.title, mapId: m.id, changeAt: at == null ? null : new Date(msOf(at)).toISOString(), afterWalk: model.afterWalk, firstAfter, lastBefore,
+      before: side('before'), after: side('after'), verdict: c.verdict, verdictWords: runWords(c), steps: actionSteps(m, records, model.afterWalk, stepIds) });
+  }
+  return out;
+}
+
+// (2, #410) The wait of each step an action names, before and after, split at the mark: the Result
+// page's own before-and-after table (result-data.js compareModel), each side as its range.
+function actionSteps(m, records, afterWalk, stepIds) {
+  const list = stepsOf(m);
+  const mine = list.filter((st) => stepIds.has(st.id));
+  if (!mine.length) return [];
+  // Only the step rows are read: the totals' range is left empty (complete: false), as Part 2 has its own.
+  const cm = compareModel({ list, records, rg: { walks: records.map(() => ({ complete: false })) }, afterWalk });
+  if (!cm.both) return [];
+  return mine.map((st) => cm.rows.find((r) => r.kind === 'step' && r.stepId === st.id)).filter(Boolean).map((r) => ({
+    stepId: r.stepId, step: r.name, before: r.before?.wait || null, after: r.after?.wait || null, diff: r.diff.text,
+    words: `“${r.name}”: wait ${r.before ? sideWords(r.before.wait) : 'did not happen'} before, ${r.after ? sideWords(r.after.wait) : 'did not happen'} after; ${r.diff.text}`,
+  }));
+}
+
+// (#411) The clinic's wait to be seen (P18, core/clinic-measures.js) before and after the change.
+// The mark keeps no date, so the change is somewhere between the last walk before it and the first
+// walk after it: the days in between are left out of both sides. With several marked maps, the
+// latest walk before any mark and the earliest walk after any mark. No mark: the whole month.
+const dayStart = (t, offset) => { const l = t + offset * MIN; return l - (((l % DAY) + DAY) % DAY) - offset * MIN; };
+function clinicWaitOf(events, entities, offset, lo, hi, ba, month) {
+  const marked = ba.filter((c) => c.firstAfter && c.lastBefore);
+  if (!marked.length) return { split: false, month };
+  const fa = dayStart(Math.min(...marked.map((c) => msOf(c.firstAfter))), offset);
+  const lb = Math.min(fa, dayStart(Math.max(...marked.map((c) => msOf(c.lastBefore))), offset) + DAY);
+  const catalogue = slotCatalogue(MODULE_PACKS, null);
+  const of = (from, to) => { const x = clinicMeasures(events, { from: Math.max(lo, from), to: Math.min(hi, to), entities, offsetMinutes: offset, catalogue }); return { both: x.both, bySite: x.bySite }; };
+  return { split: true, beforeTo: new Date(lb).toISOString(), afterFrom: new Date(fa).toISOString(), before: of(lo, lb), after: of(fa, hi) };
+}
+
+// (5) The month's sentence: the newest action raised from this month's report that is not dropped.
+function actionOf(events, month) {
+  const id = reportSourceId(month);
+  const mine = deriveActions(events).all.filter((a) => a.status !== 'dropped' && a.sources.some((s) => s.kind === 'report' && s.id === id));
+  const a = mine.sort((x, y) => (x.createdAt < y.createdAt ? -1 : 1)).at(-1);
+  return a ? { id: a.id, title: a.title, ownerRole: a.ownerRole, ownerName: roleById(a.ownerRole)?.name || a.ownerRole, status: a.status, createdAt: a.createdAt } : null;
+}
+
+// The five parts as plain data, from the event log and the walk maps alone; no clock of its own.
+// events: the event log; month: 'YYYY-MM'; entities: places and sites; maps: the walk maps
+// (the 'process-maps' setting's maps); now: the time it is read (only for "so far");
+// offsetMinutes: the site clock (default: the first site's).
+// Returns { month, label, from, to, partial, longestWait, beforeAfter: [], clinicWait, sites: [{ id, name, seen,
+//   leftUnseen }], both: { seen, leftUnseen }, action, ready } (ready: the sentence is there, so it prints).
+// longestWait.before/.after: the two sides of a change mark (#410); beforeAfter[].steps: the steps
+// actions name, before and after; clinicWait: wait to be seen split at the change (#411).
+export function monthReportData(events, { month, entities = [], maps = [], now = null, offsetMinutes = null } = {}) {
+  const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+  const b = monthBounds(month, offset);
+  if (!b) throw new Error('month is YYYY-MM, for example 2026-11');
+  const lo = Date.parse(b.from); const hi = Date.parse(b.to);
+  const ms = monthMeasures(events || [], { month: b.month, entities, offsetMinutes: offset });
+  const count = (m) => ({ seen: seenOf(m), leftUnseen: m?.leftUnseen || 0 });
+  const sites = entities.filter((e) => e.type === 'site').map((s) => ({ id: s.id, name: s.name, ...count(ms.bySite[s.id]) }));
+  const action = actionOf(events || [], b.month);
+  const mapList = Array.isArray(maps) ? maps : [];
+  const beforeAfter = beforeAfterOf(mapList, hi, events || []);
+  return {
+    month: b.month, label: b.label, from: b.from, to: b.to, offsetMinutes: offset,
+    partial: now != null && msOf(now) < hi,
+    longestWait: longestOfMonth(mapList, lo, hi),
+    beforeAfter,
+    clinicWait: clinicWaitOf(events || [], entities, offset, lo, hi, beforeAfter, { both: ms.both, bySite: ms.bySite }),
+    sites, both: count(ms.both),
+    action, ready: !!action,
+  };
+}
+
+// ---- the screen ----
+const monthOfHash = () => { const q = /\?(.*)$/.exec(location.hash)?.[1] || ''; const m = new URLSearchParams(q).get('month'); return MONTH.test(m || '') ? m : null; };
+const dayWords = (iso, offset) => { const d = siteDate(iso, offset); return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()].slice(0, 3)}`; };
+// The heading's period, the month said once (#405 item 3): "1 to 12 January 2027 (so far)" while the
+// month runs (the site's day), "1 January 2027 (so far)" on its first day, else "January 2027".
+export function periodWords(r, now, offset) {
+  if (!r.partial) return r.label;
+  const day = siteDate(now, offset).getUTCDate();
+  return `${day === 1 ? '1' : `1 to ${day}`} ${r.label} (so far)`;
+}
+// "Changed on" (#410): the mark keeps only the walk number, so the date said is the first walk after it, named so.
+export const changedOnWords = (c, offset) => `change marked after walk ${c.afterWalk}; ${c.firstAfter ? `first walk after the change: ${dayWords(c.firstAfter, offset)}` : 'no walk after the change yet'}`;
+const sentence = (s) => String(s || '').replace(/^\s*([a-z])/, (_, c) => c.toUpperCase());
+let draft = { month: null, text: '' }; // what is typed, kept while the page redraws
+
+export async function render(el, ctx) {
+  const root = h('div', { class: 'mod-month-report' });
+  el.append(root);
+  let msg = '';
+  let printNote = '';
+  let busy = false;
+  let editing = false;
+
+  async function read() {
+    const [events, entities, raw, gen, own] = await Promise.all([ctx.core.events(), ctx.core.listEntities(), ctx.core.getMeta('process-maps', null),
+      ctx.core.getMeta('generator', null), ctx.core.getMeta('own-site', null)]);
+    const offset = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+    const month = monthOfHash() || defaultMonth(ctx.core.now(), offset);
+    return { r: monthReportData(events, { month, entities, maps: raw?.maps || [], now: ctx.core.now(), offsetMinutes: offset }), place: gen?.hospital || own?.name || entities.find((e) => e.type === 'site')?.hospital || 'This site', now: ctx.core.now() };
+  }
+
+  async function save(r, text) {
+    if (busy) return;
+    const t = text.trim();
+    if (t.length < 3) { msg = 'Type one sentence: what is to be done next.'; return load(); }
+    busy = true;
+    try {
+      if (r.action) await ctx.run('ospeli_actions_update', { actionId: r.action.id, title: t });
+      else await ctx.run('ospeli_actions_create', { title: t, ownerRole: ctx.role, source: { kind: 'report', id: reportSourceId(r.month) } });
+      msg = ''; printNote = ''; editing = false; draft = { month: null, text: '' };
+      ctx.toast?.('Saved. It is also on the list of actions.');
+    } catch (err) { msg = `Not saved. ${sentence(err.message)}`; } finally { busy = false; }
+    return load();
+  }
+
+  async function load() {
+    let x;
+    try { x = await read(); } catch (err) { setKids(root, h('p', { class: 'notice', role: 'alert' }, `Could not read the report. ${err.message}`)); return; }
+    const { r, place, now } = x;
+    const go = (m) => { location.hash = `#/month-report?month=${m}`; };
+    const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Monthly report'), h('h1', {}, 'One page for the owner')));
+    const nav = h('div', { class: 'mr-nav', role: 'group', 'aria-label': 'Month' },
+      h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'mr-prev', onclick: () => go(shiftMonth(r.month, -1)) }, '‹ Month before'),
+      h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'mr-next', disabled: !r.partial ? null : true, onclick: () => go(shiftMonth(r.month, 1)) }, 'Month after ›'));
+    setKids(root, head, nav, sheet(r, place, now));
+  }
+
+  // (#411) The clinic's wait to be seen (P18), before and after the change, per site and for both.
+  function clinicWaitLine(r) {
+    const cw = r.clinicWait; const off = r.offsetMinutes;
+    const both = r.sites.length === 2 ? 'Both sites' : 'All sites';
+    const rows = [...r.sites.map((s) => [s.id, s.name]), ['both', both]];
+    const pick = (x, id) => (id === 'both' ? x.both : x.bySite[id]) || { waitToBeSeenMedianSec: null, seen: 0 };
+    const w = (m) => (m.waitToBeSeenMedianSec == null ? 'none called in' : measureWords(m).wait);
+    const head = h('b', {}, 'Wait to be seen at the clinic');
+    if (!cw.split) {
+      return h('p', { 'data-test': 'mr-clinic-wait' }, head, ' (arriving to called in, median), this month: ',
+        rows.map(([id, name]) => `${name} ${w(pick(cw.month, id))}`).join(' · '), `. ${r.beforeAfter.length ? 'No walk after the change yet, so' : 'No change marked, so'} not split.`);
+    }
+    const lastBefore = msOf(cw.beforeTo) - DAY; const fa = msOf(cw.afterFrom);
+    const gap = fa > msOf(cw.beforeTo) ? ` ${dayWords(cw.beforeTo, off)}${fa - DAY > msOf(cw.beforeTo) ? ` to ${dayWords(fa - DAY, off)}` : ''}, between the last walk before the change and the first after it, left out.` : '';
+    const b = pick(cw.before, 'both'); const a = pick(cw.after, 'both');
+    return h('p', { 'data-test': 'mr-clinic-wait' }, head, ' (arriving to called in, median), before → after the change: ',
+      rows.map(([id, name]) => `${name} ${w(pick(cw.before, id))} → ${w(pick(cw.after, id))}`).join(' · '),
+      `. Patients called in, ${both.toLowerCase()}: ${b.seen} before, ${a.seen} after. Before: up to ${dayWords(lastBefore, off)}; after: from ${dayWords(fa, off)}.${gap}`);
+  }
+
+  function sheet(r, place, now) {
+    const off = r.offsetMinutes;
+    const may = REPORT_ROLES.includes(ctx.role);
+    const part = (id, n, title, ...body) => h('section', { class: 'mr-part', 'data-part': id, 'aria-labelledby': `mr-h-${id}` }, h('h3', { id: `mr-h-${id}` }, h('span', { class: 'mr-n' }, `${n}`), ' ', title), ...body);
+    const lw = r.longestWait;
+    const longest = part('longest', 1, 'Longest wait, and where',
+      lw ? [...longestLines(lw).map((l) => h('p', { class: 'mr-big', 'data-test': 'mr-longest' }, sentence(l))),
+        h('p', {}, lw.before
+          ? `${lw.map}. The longest wait on ${lw.walks} of the ${walksN(lw.ofWalks)} before the change marked on the map; each time is the middle value (median) of that step's wait on the walks of its own side, never both sides together.`
+          : `${lw.map}. The longest wait on ${lw.walks} of ${lw.ofWalks} ${lw.ofWalks === 1 ? 'walk' : 'walks'} this month; the time is the middle value (median) of those walks.`)]
+        : h('p', {}, 'No walk this month. Walk a patient\'s visit (Process maps) to see where the time goes.'));
+    const ba = part('before-after', 2, 'Before and after the change',
+      r.beforeAfter.length ? h('ul', { class: 'mr-list' }, r.beforeAfter.map((c) => h('li', {},
+        h('b', {}, c.map), `: ${changedOnWords(c, off)}. `,
+        `Start to finish, before: ${c.before.medianSec != null ? `${minWords(c.before.medianSec)} (median of ${c.before.walks} ${c.before.walks === 1 ? 'walk' : 'walks'})` : 'no walk'}; `,
+        `after: ${c.after.walks ? `${minWords(c.after.medianSec)} (median of ${c.after.walks} ${c.after.walks === 1 ? 'walk' : 'walks'})` : 'no walk yet'}. `,
+        c.steps.map((x) => h('span', { class: 'mr-step', 'data-test': 'mr-step' }, `${x.words}.`)),
+        h('span', { class: 'mr-verdict' }, c.verdictWords))))
+        : h('p', {}, 'No change marked on a walk map yet. Mark one on a walk\'s Result when you change the way the clinic works.'),
+      clinicWaitLine(r));
+    const table = (id, n, title, key) => part(id, n, title,
+      h('dl', { class: 'mr-sites' }, [...r.sites.map((s) => [s.id, s.name, s[key]]), ['both', r.sites.length === 2 ? 'Both sites' : 'All sites', r.both[key]]]
+        .map(([sid, name, v]) => h('div', { 'data-site': sid }, h('dt', {}, name), h('dd', {}, String(v))))));
+    const seen = table('seen', 3, 'Patients seen', 'seen');
+    const left = table('left', 4, 'Left before being seen', 'leftUnseen');
+
+    // (5) The sentence: typed and saved by a person; on paper only the saved words.
+    const a = r.action;
+    const kids = [];
+    if (a && !editing) {
+      kids.push(h('p', { class: 'mr-big mr-sentence', 'data-test': 'mr-saved' }, a.title),
+        h('p', { class: 'meta' }, `Owner: ${a.ownerName}. Saved ${dayWords(a.createdAt, off)}; kept on the list of actions.`));
+      if (may) kids.push(h('p', { class: 'mr-form' }, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'mr-change', onclick: () => { editing = true; draft = { month: r.month, text: a.title }; load(); } }, 'Change the sentence')));
+    } else if (may) {
+      const text = draft.month === r.month ? draft.text : '';
+      const box = h('input', { type: 'text', id: 'mr-sentence', maxlength: String(SENTENCE_MAX), value: text, autocomplete: 'off', 'aria-describedby': 'mr-sentence-hint',
+        oninput: (e) => { draft = { month: r.month, text: e.target.value }; } });
+      kids.push(h('div', { class: 'mr-form' },
+        h('label', { for: 'mr-sentence' }, 'One sentence: what will be done next'),
+        h('p', { class: 'meta', id: 'mr-sentence-hint' }, `At most ${SENTENCE_MAX} characters. What, never who: no names. For example "Open the second desk window at 08:15 on clinic mornings".`),
+        box,
+        h('p', {}, h('button', { type: 'button', class: 'btn', 'data-test': 'mr-save', onclick: () => save(r, box.value) }, 'Save the sentence')),
+        msg ? h('p', { class: 'notice', role: 'alert' }, msg) : null));
+    } else {
+      kids.push(h('p', {}, `Not typed yet. The sentence is typed by the ${REPORT_ROLES.map((x) => roleById(x)?.name || x).join(', the ')}.`));
+    }
+    const action = part('action', 5, 'What we will do next', ...kids);
+
+    const print = h('div', { class: 'mr-actions' },
+      h('button', { type: 'button', class: 'btn', 'data-test': 'mr-print', 'aria-describedby': 'mr-print-note',
+        onclick: () => { if (document.documentElement.dataset.practice === 'on') { printNote = 'Practice is on: the report would show practice taps. Print after you leave practice.'; load(); return; } if (!r.ready) { printNote = 'Type and save the action sentence first (part 5). Then print.'; load(); return; } window.print(); } }, 'Print or save as PDF'),
+      h('p', { class: printNote ? 'notice' : 'meta', id: 'mr-print-note', 'data-test': 'mr-print-note', role: printNote ? 'alert' : null },
+        printNote || (r.ready ? 'Opens your browser\'s print: choose a printer, or "Save as PDF". One A4 page.' : 'Print opens once the action sentence (part 5) is saved.')));
+
+    const period = periodWords(r, now, off);
+    return h('article', { class: 'mr-sheet', 'data-test': 'month-report', 'data-print-alone': '', 'aria-labelledby': 'mr-title' },
+      h('header', { class: 'mr-head' },
+        h('h2', { id: 'mr-title' }, `${place}: ${r.label}`),
+        h('p', { class: 'meta' }, `Monthly report, ${period}. Counted on this device from what staff recorded; no AI is used.`)),
+      h('div', { class: 'mr-grid' }, longest, ba, seen, left, action),
+      h('p', { class: 'meta mr-foot' }, 'How this is counted: walks are timed by step and role, never by person. Patients seen: called in by a clinician, or closed as seen with no times. Left before being seen: arrived, then left. Example settings, not standards.'),
+      print);
+  }
+
+  await load();
+  return redrawOnChange(ctx, () => { if (!busy) load(); });
+}

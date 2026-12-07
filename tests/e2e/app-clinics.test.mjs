@@ -9,9 +9,14 @@
 // guide suggestions wait for a person and the guide switches off; an agent's booking waits for a
 // person; typed text never reaches the screen as HTML; a role with no rights sees no buttons; the
 // queue opens offline. Synthetic data only.
-import { test, before, after } from 'node:test';
+import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, setRole, chooseDepartment, queueOld } from './helpers.mjs';
+
+// #414: each test has its own time limit, so a test that stops fails with its name. Not
+// `--test-timeout` on the command line: with one file that is the limit for the whole file
+// (about 140 s on a quiet machine, 300-450 s when busy), and it cancels whichever test is running.
+const test = (name, fn) => nodeTest(name, { timeout: 180e3 }, fn);
 
 let env;
 before(async () => { env = await startApp(); });
@@ -422,7 +427,7 @@ test('a role with no rights sees the queue and the day with no action buttons, a
   await context.close();
 });
 
-test('the queue opens offline; on a device with no connection to its site server the taps wait and the desk is told to note arrivals on paper', async () => {
+test('the queue opens offline; on a device with no connection to its site server the taps are kept on the phone to send (#362, was: note arrivals on paper)', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, touch: true, clock: CLOCK, path: '#/clinics' });
   await asRole(page, 'clinic-receptionist', 'queue');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
@@ -435,8 +440,10 @@ test('the queue opens offline; on a device with no connection to its site server
   // A device connected to a site server that lost its connection: the shell marks the page offline.
   await page.evaluate(() => { document.documentElement.dataset.site = 'offline'; });
   await page.waitForSelector('[data-test="offline"]');
-  assert.match(await page.locator('[data-test="offline"]').textContent(), /note the arrival time on paper/);
-  assert.ok(await page.locator('[data-step="arrived"]').first().isDisabled(), 'taps wait for a connection');
+  // #362: the phone keeps each tap in its outbox and sends it when the signal is back, so the note says
+  // so and Arrived stays live (was: "note the arrival time on paper" and Arrived greyed out).
+  assert.match(await page.locator('[data-test="offline"]').textContent(), /kept on this phone/);
+  assert.equal(await page.locator('[data-step="arrived"]').first().isDisabled(), false, 'taps are kept on the phone, not refused');
   await context.setOffline(false);
   assert.deepEqual(errors.filter((e) => !/net::|Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e)), []);
   await context.close();
@@ -647,7 +654,10 @@ test('a past day\'s close-out has no link to today\'s queue and says Arrived is 
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '' });
   await page.clock.fastForward('24:00:00'); // Wednesday 10:00 at the site: Tuesday's clinics were left open
   await openAs(page, 'outpatient-manager');
-  await page.evaluate(() => { location.hash = '#/clinics/summary'; });
+  // #414: the manager's first card already drew Clinic day, so its list is on the page before the
+  // summary route draws it again. Wait for the new drawing (asRole marks the old one stale), or the
+  // tap below can land on the old page and the new one shows today.
+  await asRole(page, 'outpatient-manager', 'summary');
   await page.waitForSelector('[data-test="clinics"]');
   await page.locator('[data-day="-1"]').tap();
   await page.waitForFunction(() => document.querySelector('[data-day="-1"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[data-test="close-out"]'));
