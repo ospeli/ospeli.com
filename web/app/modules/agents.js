@@ -7,8 +7,6 @@ import { h } from './ui.js';
 import { ROLES, roleById } from '../core/model.js';
 import { since } from '../core/beds.js';
 import { MAX_AGENT_DAYS } from '../core/commands.js';
-import { siteShape } from '../core/example-site.js';
-import { siteRoleIds } from './departments.js';
 
 const ADMIN_NAMES = ['ops-manager', 'coo'].map((r) => roleById(r).name).join(' or ');
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -17,8 +15,6 @@ const ago = (iso, now) => (now - Date.parse(iso) < 60_000 ? 'just now' : `${sinc
 
 export async function render(el, ctx) {
   const wards = (await ctx.core.listEntities('ward')).sort((a, b) => a.name.localeCompare(b.name));
-  // The roles an agent may act for (#375): a clinic's own jobs at a clinic, every role elsewhere.
-  const agentRoles = siteRoleIds(ctx.site ? null : await Promise.resolve(siteShape(ctx.core)).catch(() => null)) || ROLES.map((r) => r.id);
   const wardName = (id) => wards.find((w) => w.id === id)?.name || id;
   const body = h('div', { 'data-test': 'agents' });
   const status = h('p', { class: 'ag-status', role: 'status', 'data-test': 'agents-status' });
@@ -43,7 +39,7 @@ export async function render(el, ctx) {
 
   function openAdd(view) {
     const name = h('input', { id: 'ag-name', type: 'text', maxlength: 41, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'night-flow-helper' });
-    const role = h('select', { id: 'ag-role' }, agentRoles.map((id) => new Option(roleById(id).name, id)));
+    const role = h('select', { id: 'ag-role' }, ROLES.map((r) => new Option(r.name, r.id)));
     const days = h('select', { id: 'ag-days' }, [[7, '7 days'], [30, '30 days'], [MAX_AGENT_DAYS, `${MAX_AGENT_DAYS} days (the most)`]].map(([v, t]) => new Option(t, v, v === 30, v === 30)));
     const ticks = wards.map((w) => h('label', { class: 'ag-tick' },
       h('input', { type: 'checkbox', value: w.id }), h('span', {}, w.name, view.wards[w.id] === true ? '' : ' (off for agents)')));

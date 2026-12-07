@@ -8,12 +8,10 @@
 // Ospeli shows the difference; a person decides whether it worked. Steps and roles only: no person is named, timed or ranked.
 import { h } from './ui.js';
 import { waitWords, atLeastWait } from './result-words.js';
-import { ROLES, roleById, storedRoleIds } from '../core/model.js';
+import { roleById, siteRoles } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
 import { CHECK_RESULTS, OPEN_STATES as OPEN } from '../core/actions.js';
-import { siteShape } from '../core/example-site.js';
-import { siteRoleIds } from './departments.js';
 
 export const DUE_DAYS = 14;
 export const AGAIN_DAYS = 28;
@@ -191,9 +189,6 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     items.length ? h('h3', {}, 'Actions from these walks') : null);
   if (items.length) card.append(h('ul', { class: 'ra-list' }, items));
   if (!showOffer) return items.length ? card : null;
-  // The roles an owner may be (#375): a clinic's own jobs at a clinic, every role elsewhere, as Me offers.
-  // The owner list: the site's own stored roles (#405 item 4), else the site shape's (#375), else every role.
-  const ownerIds = storedRoleIds(roleEnts, roleById(ctx.role) ? ctx.role : null) || siteRoleIds(ctx.site ? null : await Promise.resolve(siteShape(ctx.core)).catch(() => null), roleById(ctx.role) ? ctx.role : null) || ROLES.map((r) => r.id);
 
   const line = `Longest wait on walk ${offer.walk}: ${offer.wait.words} before “${offer.name}”.`;
   const lines = bars ? bars.querySelectorAll('[data-test="bar-longest"]') : [];
@@ -212,9 +207,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   function openForm() {
     const title = h('input', { type: 'text', id: 'ra-title', 'data-test': 'ra-title', maxlength: String(TITLE_MAX), required: true });
     title.value = titleFor(offer.name);
-    // The owner: a role offered at this site (#375: a clinic's own jobs only), the creator's role first chosen.
-    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, ownerIds.map((id) => h('option', { value: id }, roleById(id).name)));
-    owner.value = roleById(ctx.role) ? ctx.role : ownerIds[0];
+    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
     const today = dateIn(0);
     const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: dateIn(DUE_DAYS) });
     const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: dateIn(AGAIN_DAYS) });
