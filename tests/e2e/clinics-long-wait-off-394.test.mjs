@@ -17,6 +17,17 @@ const run = (page, name, input, role) => page.evaluate(async ([n, i, r]) => {
   try { return await runCommand(window.ospeli.core, n, i, { type: 'human', role: r }); } catch (err) { return { error: err.code, message: err.message }; }
 }, [name, input, role]);
 const go = async (page, hash) => { await page.evaluate((x) => { location.hash = x; }, hash); };
+// The Clinic day card may be drawn again while the example's history is still being stored (a redraw
+// replaces the chips): tap the pick, and tap again only if the page was redrawn before it took.
+async function pick(page, minutes) {
+  const sel = `[data-test="wait-limit"] [data-minutes="${minutes}"]`;
+  const pressed = (s) => document.querySelector(s)?.getAttribute('aria-pressed') === 'true';
+  for (let i = 0; i < 4; i++) {
+    await page.locator(sel).tap().catch(() => {});
+    try { await page.waitForFunction(pressed, sel, { timeout: 8000 }); return; } catch { /* redrawn under the finger: tap again */ }
+  }
+  await page.waitForFunction(pressed, sel);
+}
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
   test(`done_when (#394) at ${width} x ${height}: Off on Clinic day; no "Check in with them" at any wait; in the log; 30 brings it back`, async () => {
@@ -25,15 +36,16 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await go(page, '#/clinics/summary');
     const card = page.locator('[data-test="wait-limit"]');
     await card.waitFor();
-    const off = card.locator('[data-minutes="off"]');
-    assert.equal((await off.textContent()).trim(), 'Off', 'an Off choice beside the minute picks');
-    const box = await off.boundingBox();
-    assert.ok(box.height >= 44, `Off is a 44 px target (${box.height})`);
-    await off.tap();
-    await page.waitForFunction(() => document.querySelector('[data-test="wait-limit"] [data-minutes="off"]')?.getAttribute('aria-pressed') === 'true');
+    await card.locator('[data-minutes="off"]').waitFor();
+    const look = await page.evaluate(() => { const b = document.querySelector('[data-test="wait-limit"] [data-minutes="off"]'); return { text: b.textContent.trim(), height: b.getBoundingClientRect().height, pressed: b.getAttribute('aria-pressed') }; });
+    assert.deepEqual([look.text, look.pressed], ['Off', 'false'], 'an Off choice beside the minute picks; the example starts at 30');
+    assert.ok(look.height >= 44, `Off is a 44 px target (${look.height})`);
+    await pick(page, 'off');
     assert.match(await card.textContent(), /Now: Off\./);
     assert.doesNotMatch(await card.textContent(), /NaN|null|undefined|Now: 0/);
-    const e = await page.evaluate(async () => (await window.ospeli.core.events({ type: 'clinics.wait-limit-set' })).at(-1));
+    const sets = await page.evaluate(async () => (await window.ospeli.core.events({ type: 'clinics.wait-limit-set' })));
+    assert.equal(sets.length, 1, 'one entry for one choice');
+    const e = sets.at(-1);
     assert.equal(e.actorRole, 'outpatient-manager', 'the role in the log');
     assert.ok(Date.parse(e.at) > 0, 'the time in the log');
     assert.deepEqual(e.data, { off: true });
@@ -57,8 +69,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // Back to 30: the prompt comes back for the same patient.
     await go(page, '#/clinics/summary');
     await card.locator('[data-minutes="30"]').waitFor();
-    await card.locator('[data-minutes="30"]').tap();
-    await page.waitForFunction(() => document.querySelector('[data-test="wait-limit"] [data-minutes="30"]')?.getAttribute('aria-pressed') === 'true');
+    await pick(page, 30);
     await go(page, '#/clinics/queue');
     await row.locator('[data-test="check-in"]').waitFor();
     assert.equal((await row.locator('[data-test="check-in"]').textContent()).trim(), 'Check in with them');
