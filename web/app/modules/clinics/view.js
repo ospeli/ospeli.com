@@ -14,6 +14,7 @@ import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES, serviceWordsOf } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { measureWords } from '../../core/clinic-measures.js';
+import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { isQueued } from '../../core/site.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
@@ -667,7 +668,7 @@ function referralsScreen(ctx) {
 // ---------------------------------------------------------------- Clinic day (outpatient manager)
 function summaryScreen(ctx) {
   const box = h('div', { class: 'cl-summary' });
-  const ui = { offset: 0, today: null, cancelReason: new Map(), closed: new Map() }; // closed: sessionId -> rows closed during this visit
+  const ui = { offset: 0, today: null, month: null, cancelReason: new Map(), closed: new Map() }; // closed: sessionId -> rows closed during this visit; month: the measures' month (#403), null for the day
   let data = null;
   const props = proposals(ctx, 'summary');
   const mayPlan = can(ctx.role, 'ospeli_slots_session_change');
@@ -675,7 +676,7 @@ function summaryScreen(ctx) {
   const mayStep = can(ctx.role, 'ospeli_slots_step');
   const load = async () => {
     if (!ui.today) ui.today = (await ctx.run('ospeli_clinics_day_summary', { format: 'short', limit: 1 })).date;
-    data = await ctx.run('ospeli_clinics_day_summary', { date: addDays(ui.today, ui.offset), days: 28, limit: 200 });
+    data = await ctx.run('ospeli_clinics_day_summary', { date: addDays(ui.today, ui.offset), days: 28, limit: 200, ...(ui.month ? { month: ui.month } : {}) });
     draw();
     await props.load();
   };
@@ -795,6 +796,20 @@ function summaryScreen(ctx) {
         mayPlan && open && !c.ended ? cancelFlow(c) : null,
       ]);
   }
+  // #403: the measures for the day shown, or for a chosen month (the monthly report's and the owner's
+  // CSV's month: by default the report's own), so a person can check the file against this screen.
+  function measuresPick() {
+    if (!ui.today) return null;
+    const at = `${ui.today}T12:00:00Z`; // the site's today, read on its own calendar
+    const choices = monthChoices(at, 0, 12);
+    const pick = h('select', { id: 'cl-sm-month', 'data-test': 'sm-month', onchange: (e) => { ui.month = e.target.value; load(); } },
+      choices.map((c) => new Option(c.label, c.month, false, c.month === ui.month)));
+    return h('div', { class: 'cl-sm-pick' },
+      h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Measures for' },
+        h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(!ui.month), 'data-test': 'sm-for-day', onclick: () => { if (ui.month) { ui.month = null; load(); } } }, 'The day'),
+        h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(!!ui.month), 'data-test': 'sm-for-month', onclick: () => { if (!ui.month) { ui.month = defaultMonth(at, 0); load(); } } }, 'A month')),
+      ui.month ? h('p', { class: 'cl-sm-month' }, h('label', { for: 'cl-sm-month' }, 'Month'), pick) : null);
+  }
   function draw() {
     if (!data) return;
     const n = data.counts;
@@ -810,7 +825,7 @@ function summaryScreen(ctx) {
       h('section', { class: 'section', 'aria-labelledby': 'cl-days-h' }, h('h2', { id: 'cl-days-h' }, `Clinics on ${shortDate(data.date)}`),
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       // P18 measures below the day's clinics: the manager's first screen starts with today's clinics (app-clinics).
-      siteMeasuresCard(data.siteMeasures),
+      siteMeasuresCard(data.siteMeasures, measuresPick()),
       guideCard(ctx, data.guide, act),
       waitLimitCard(ctx, data.picks, act),
       kpiSection(data),
@@ -823,18 +838,21 @@ function summaryScreen(ctx) {
 
 // P18 (#355): the day's four clinic measures per site and for both sites (core/clinic-measures.js). For the
 // manager; counts clinics and visits, never a person.
-function siteMeasuresCard(m) {
+function siteMeasuresCard(m, pick = null) {
   if (!m?.sites?.length) return null;
+  const month = !!m.month; // #403: a chosen month, with patients seen as the report and the CSV count them
   const cols = [...m.sites, ...(m.both ? [{ id: 'both', name: m.sites.length === 2 ? 'Both sites' : 'All sites', ...m.both }] : [])];
   const margins = [...new Set(m.sites.map((s) => s.lateMarginMinutes))];
   return h('section', { class: 'card cl-sm', 'data-test': 'site-measures', 'aria-labelledby': 'cl-sm-h' },
-    h('h2', { id: 'cl-sm-h' }, `Clinic measures, ${shortDate(m.date)}`),
+    h('h2', { id: 'cl-sm-h' }, `Clinic measures, ${month ? m.label : shortDate(m.date)}`),
+    pick,
+    month ? h('p', { class: 'cl-hint', 'data-test': 'sm-month-note' }, `The whole of ${m.label}: the same month and figures as the one-page monthly report and the owner's CSV (Data).`) : null,
     h('div', { class: 'cl-sm-grid' }, cols.map((c) => {
       const w = measureWords(c);
       return h('div', { class: 'cl-sm-col', 'data-site': c.id },
         h('h3', {}, c.name),
         h('dl', {},
-          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ['Late clinic starts', w.lateStarts, 'late']]
+          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ['Late clinic starts', w.lateStarts, 'late'], ...(month ? [['Patients seen', String((c.seen || 0) + (c.noTimes || 0)), 'seen']] : [])]
             .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k, sub ? h('span', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null), h('dd', {}, v)))),
         c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);
     })),

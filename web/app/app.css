@@ -484,6 +484,10 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .trail-mark-form input { font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; min-height: 44px; padding: 8px 10px; flex: 1 1 14rem; min-width: 0; max-width: 24rem; }
 .audit-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .audit-filter select { min-height: 44px; font: inherit; }
+/* #403: the owner's month on the Data page, chosen; the report's month by default. */
+.month-pick { display: grid; gap: 4px; margin: 0 0 10px; max-width: 320px; }
+.month-pick label { font-weight: 700; }
+.month-pick select { font: inherit; font-size: 1rem; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; }
 .banner { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #FDF1D9;
   border: 1.5px solid var(--mango); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 10px; }
 .banner:focus { outline: 3px solid var(--mango); outline-offset: 2px; }

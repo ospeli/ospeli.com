@@ -158,6 +158,12 @@
 .mod-clinics .cl-sm-col dd { margin: 0; font-weight: 800; font-size: .9375rem; text-align: right; }
 .mod-clinics .cl-sm-col dl div { flex-wrap: wrap; }
 .mod-clinics .cl-sm-col .cl-sm-sub { display: block; margin: 0; }
+/* #403: the measures for the day or for a chosen month. */
+.mod-clinics .cl-sm-pick { margin: 0 0 8px; }
+.mod-clinics .cl-sm-pick .chip-btn { min-height: 44px; font-size: 1rem; }
+.mod-clinics .cl-sm-month { display: grid; gap: 4px; margin: 8px 0 0; max-width: 320px; }
+.mod-clinics .cl-sm-month label { font-weight: 700; }
+.mod-clinics .cl-sm-month select { font: inherit; font-size: 1rem; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; }
 /* #400, #402: "Add a patient here now" on the queue (front desk). */
 .mod-clinics .cl-add-here { margin: 0 0 12px; }
 .mod-clinics .cl-add-here > .btn.cl-add-btn { min-height: 48px; width: 100%; max-width: 640px; margin: 0 0 8px; }
