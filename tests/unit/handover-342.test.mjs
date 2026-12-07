@@ -20,14 +20,19 @@ const MANAGER = person('ops-manager'); // a role that may read every list, compl
 async function site(example) {
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(END) });
   await loadSyntheticHospital(core, { end: END, example });
-  // The synthetic day has no actions of its own: raise three through the command, as a person would,
-  // one due today, one due before today (overdue) and one done.
+  // Raise three actions through the command, as a person would, one due today, one due before today
+  // (overdue) and one done. Their ids follow any the example month already holds (P21, #358: Example
+  // Polyclinic's month brings three actions of its own, none due today), so they are kept here.
+  const ids = [];
   for (const [title, dueDate] of [['Clear the waiting area exit', '2026-12-04'], ['Move the spare chairs out of the corridor', '2026-12-10'], ['Fix the queue screen cable', '2026-12-04']]) {
-    await runCommand(core, 'ospeli_actions_create', { title, ownerRole: 'ops-manager', source: { kind: 'walk', id: 'map001-1' }, dueDate }, MANAGER);
+    ids.push((await runCommand(core, 'ospeli_actions_create', { title, ownerRole: 'ops-manager', source: { kind: 'walk', id: 'map001-1' }, dueDate }, MANAGER)).actionId);
   }
-  await runCommand(core, 'ospeli_actions_status', { actionId: 'act-00003', status: 'done' }, MANAGER);
+  await runCommand(core, 'ospeli_actions_status', { actionId: ids[2], status: 'done' }, MANAGER);
+  made.set(core, ids);
   return core;
 }
+const made = new Map();
+const nextId = (id) => `act-${String(Number(id.slice(4)) + 1).padStart(5, '0')}`;
 
 const shownKeys = (h) => h.groups.flatMap((g) => g.items.map((i) => i.key));
 
@@ -47,7 +52,7 @@ for (const [example, department] of [['polyclinic', 'outpatients'], ['hospital',
     assert.equal(new Set(shown).size, shown.length, 'each item once');
     for (const g of h.groups) { assert.equal(g.hidden, false, `${g.name} readable by the manager`); assert.equal(g.truncated, false, `${g.name} not cut short`); assert.equal(g.items.length, g.total); }
     // Actions due: the one due today, never the one due later or the one done.
-    assert.deepEqual(h.actionsDue.map((a) => [a.id, a.what]), [['act-00001', 'Due today']]);
+    assert.deepEqual(h.actionsDue.map((a) => [a.id, a.what]), [[made.get(core)[0], 'Due today']]);
     assert.equal(h.last, null, 'no handover recorded yet');
     assert.equal(h.changed, null);
     assert.ok(!(await core.events({ type: HANDOVER_EVENT })).length, 'reading the handover records nothing');
@@ -75,7 +80,7 @@ test('a handover is recorded by a person\'s tap; the next one says what opened a
   assert.equal(next.last.id, 'ho-00001');
   assert.equal(next.last.byRoleName, 'Operations manager');
   assert.deepEqual(next.changed.closed, [`workorder:${wo}`]);
-  assert.deepEqual(next.changed.opened, ['action:act-00004']);
+  assert.deepEqual(next.changed.opened, [`action:${nextId(made.get(core)[2])}`]);
   assert.ok(next.changed.events >= 2, `events since: ${next.changed.events}`);
   // Another department's handover does not reset this one's.
   await runCommand(core, 'ospeli_handover_give', { department: 'whole-hospital' }, MANAGER);

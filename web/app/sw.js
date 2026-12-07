@@ -19,6 +19,7 @@ const PRECACHE = [
   'core/db.js',
   'core/generator.js',
   'core/example-site.js',
+  'core/example-month.js',
   'core/kpi.js',
   'core/model.js',
   'core/beds.js',
