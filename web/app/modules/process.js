@@ -16,6 +16,7 @@ import { renderWalk, aimShort } from './walk.js';
 import { minWords, waitWords as stepTime, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, oneWalkTop, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
+import { ROUNDING_WORDS } from '../core/durations.js';
 import { visitWordsBlock, visitTimes, WAIT_TO_BE_SEEN, DOOR_TO_DOOR } from '../core/visit-words.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
 import { paceCard } from './result-pace.js';
@@ -307,7 +308,7 @@ export async function render(el, ctx) {
     let readBox = null;
     // The same caveats the guide's own notes repeat (#182 item 13): said once, here.
     const limits = 'People may work differently when someone is watching, and work that ran at the same time as another step is not recorded. Steps are timed, never people.';
-    const tableWords = 'The table shows each step walk by walk, in whole minutes (in seconds under a minute): the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still after an interruption is not in its wait: it is said on the step\'s row, and it is part of the waiting in all.';
+    const tableWords = 'The table shows each step walk by walk: the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still after an interruption is not in its wait: it is said on the step\'s row, and it is part of the waiting in all.';
     if (rangeView) {
       const tot = { elapsed: totalSpan(rg, 'elapsed'), wait: totalSpan(rg, 'wait'), work: totalSpan(rg, 'work') };
       // Each walk's longest wait by the wait before the step (#180 point 2), from the walks' records.
@@ -359,7 +360,7 @@ export async function render(el, ctx) {
             : `Shortest to longest from ${rg.count} walks. These are examples, not an average or a fixed number. Ask why the time changes from walk to walk.`),
           h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
           walkNote(true),
-          `Times are in whole minutes, from the taps on this phone. ${SAME_RULE}`,
+          `Times are from the taps on this phone. ${ROUNDING_WORDS} ${SAME_RULE}`,
           `The longest wait is each walk's own longest wait. ${WALK_BASIS.longestWait}`,
           partly || rg.totals.notSeen.n ? '“Not seen”: the walk was paused (the person walking stepped out). That time is inside start to finish, and in neither waiting nor hands-on. “At least” is said only of a walk that was paused during that time; “partly not seen” means another walk was paused during it, so its time may have been longer.' : null,
           tableWords,
@@ -393,7 +394,7 @@ export async function render(el, ctx) {
         h('li', { class: 'wa-note' }, `One walk, one observation. Ask what the wait was for, and walk the next ${nextWord(m.walk?.department)} before changing anything.`),
         h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
         walkNote(true),
-        'Times are in whole minutes, or in seconds under a minute, from the taps on this phone. Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way.',
+        `Times are from the taps on this phone. ${ROUNDING_WORDS} Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way.`,
         `Waiting share: waiting divided by ${extra.notSeen ? 'the time seen (start to finish less the time not seen)' : 'start to finish'}, as a whole percent. Local definition.`,
         WALK_BASIS.longestWait,
         extra.planned ? `${WALK_BASIS.planned}` : null,
@@ -510,7 +511,7 @@ export async function render(el, ctx) {
         headLines: [m.title, `${multi ? `${rg.count} walks` : 'Measured on one walk'}${dept ? ` · ${dept}` : ''}${dates ? ` · ${dates}` : ''}`],
         headline: textOf('[data-test="walk-longest"]') || textOf('[data-test="walk-clock"]'),
         totals: [...panel.querySelectorAll('.walk-answer .wa-big, .walk-answer .wa-line')].map((p) => p.textContent.replace(/\s+/g, ' ').trim()),
-        read: `Times are whole minutes from the taps on one phone. Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. Waiting is not always waste. No average is given.${momentWords ? ` ${momentWords}` : ''}` });
+        read: `Times are from the taps on one phone. ${ROUNDING_WORDS} Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. Waiting is not always waste. No average is given.${momentWords ? ` ${momentWords}` : ''}` });
       const synthetic = (await core.getMeta('synthetic', null)) === true;
       // After one walk the next thing to do is walk the next patient, so on a phone's first screen the
       // button comes before the bar (#179 item 4). With two or more walks the bars come first.
