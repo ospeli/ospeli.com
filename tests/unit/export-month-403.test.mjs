@@ -18,7 +18,7 @@ import { MemoryAdapter } from '../../web/app/core/db.js';
 import { runCommand } from '../../web/app/core/commands.js';
 import { ownerExport, monthMeasures } from '../../web/app/core/owner-export.js';
 import { monthChoices, defaultMonth } from '../../web/app/core/month-report-actions.js';
-import { monthReportData } from '../../web/app/modules/monthly-report.js';
+import { monthReportData, longestLines } from '../../web/app/modules/monthly-report.js';
 import { minWords } from '../../web/app/core/durations.js';
 
 const END = '2027-01-12T18:00:00Z'; // Tuesday 14:00 at the example site (UTC-4)
@@ -115,7 +115,11 @@ test('done_when (#403) 2: the CSV uses the report\'s words and carries its longe
     assert.equal(row.Map, r.longestWait.map);
     assert.equal(row.Step, r.longestWait.step);
     assert.equal(row.Where, r.longestWait.where);
-    assert.equal(row['In the report'], r.longestWait.words.replace(/^./, (c) => c.toUpperCase()));
+    // The report's own part 1 line(s), word for word: since #410 "Before the change: …" and "After: …"
+    // when a change is marked, or its one line with "(all walks after the change)" (longestLines);
+    // with no change marked, r.longestWait.words exactly.
+    assert.equal(row['In the report'], longestLines(r.longestWait).map((l) => l.replace(/^./, (c) => c.toUpperCase())).join(' '));
+    if (!r.longestWait.before && !r.longestWait.side) assert.equal(row['In the report'], r.longestWait.words.replace(/^./, (c) => c.toUpperCase()));
     assert.equal(Number(row['Longest wait (min)']), Math.round(r.longestWait.medianSec / 60));
     if (r.longestWait.medianSec >= 60 && r.longestWait.medianSec < 3600) assert.equal(`${Number(row['Longest wait (min)'])} min`, minWords(r.longestWait.medianSec), 'the one rounding rule');
     assert.equal(Number(row['Walks it was the longest']), r.longestWait.walks);

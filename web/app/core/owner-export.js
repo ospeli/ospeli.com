@@ -31,7 +31,7 @@ import { clinicMeasures, clinicWeeks, NO_SITE, allSitesName, lateStartsOf, LATE_
 // The report's parts 1 and 2 (longest wait, before and after the change), read from the report's own
 // data so the file says the same figures and words (#403). The report reads monthMeasures from here:
 // the two modules import each other, and each uses the other only inside functions.
-import { monthReportData } from '../modules/monthly-report.js';
+import { monthReportData, longestLines } from '../modules/monthly-report.js';
 import { slotCatalogue } from './slots.js';
 import { MODULE_PACKS } from './modules.js';
 import { walkRecords } from './walk.js';
@@ -134,8 +134,10 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
   // The report's longest wait (part 1) and before and after lines (part 2), for the same month (#403).
   const rep = monthReportData(events, { month: p.month, entities, maps, now: nowMs, offsetMinutes: off });
   const lw = rep.longestWait;
+  // "In the report": the report's own line(s) for part 1, word for word: one line, or "Before the change: …"
+  // and "After: …" when a change is marked (#410, longestLines).
   const longestRows = lw
-    ? [[currentWords(lw.map || ''), lw.step, lw.where, wholeMin(lw.medianSec), lw.medianSec, lw.walks, lw.ofWalks, lw.words.replace(/^./, (c) => c.toUpperCase())]]
+    ? [[currentWords(lw.map || ''), lw.step, lw.where, wholeMin(lw.medianSec), lw.medianSec, lw.walks, lw.ofWalks, longestLines(lw).map((l) => l.replace(/^./, (c) => c.toUpperCase())).join(' ')]]
     : [['No walk this month.']];
   const changeRows = rep.beforeAfter.length
     ? rep.beforeAfter.map((c) => [currentWords(c.map || ''), c.changeAt ? localDay(Date.parse(c.changeAt), off) : null, c.afterWalk,

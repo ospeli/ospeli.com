@@ -49,6 +49,8 @@ function sections(rows) {
 async function open(width, height) {
   const opened = await openPage(env, { width, height, touch: width < 1000, clock: CLOCK, example: 'polyclinic', department: null, locale: 'en-GB', timezoneId: 'UTC' });
   await setRole(opened.page, 'outpatient-manager');
+  // #371: late starts are off by default at Example Polyclinic; this file checks them row for row, so switch them on.
+  await opened.page.evaluate(async () => { const { runCommand } = await import('/app/core/commands.js'); await runCommand(window.ospeli.core, 'ospeli_clinics_late_starts_set', { on: true }, { type: 'human', role: 'outpatient-manager' }); });
   return opened;
 }
 
@@ -107,7 +109,8 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 860]]) {
     assert.ok(Number(rows.find((y) => y.Site === 'Both sites')['Patients seen']) > 0);
     // Part 1 and part 2, the same words.
     const lw = s['Longest wait'].rows[0];
-    assert.equal((await page.innerText('[data-part="longest"] .mr-big')).trim(), lw['In the report']);
+    // Every line of the report's part 1 (one, or before and after the change since #410), in order.
+    assert.equal((await page.locator('[data-part="longest"] [data-test="mr-longest"]').allInnerTexts()).map((t) => t.trim()).join(' '), lw['In the report']);
     const baLines = await page.locator('[data-part="before-after"] li').allInnerTexts();
     assert.equal(baLines.length, s['Before and after the change'].rows.length);
     for (const [i, x] of s['Before and after the change'].rows.entries()) {
