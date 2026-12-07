@@ -54,12 +54,15 @@ export function handoverCommands() {
         actionsDue: { type: 'array', items: { type: 'object', required: ['id', 'title', 'what'], properties: { id: { type: 'string' }, title: { type: 'string' }, what: { type: 'string' }, dueDate: { type: ['string', 'null'] }, overdue: { type: 'boolean' }, ownerRoleName: { type: ['string', 'null'] } } } },
         last: { type: ['object', 'null'], description: 'The last handover for this department, or null when none is recorded on this device.', properties: {
           id: { type: 'string' }, at: TIME, byRole: { type: 'string' }, byRoleName: { type: 'string' }, department: { type: ['string', 'null'] }, open: { type: 'integer' } } },
+        ai: { type: ['object', 'null'], description: 'The last time AI helpers were turned on or off on this site (#415): on, when, and the role, never a person. null when never changed.', properties: {
+          on: { type: 'boolean' }, at: TIME, byRole: { type: 'string' }, byRoleName: { type: 'string' } } },
         changed: { type: ['object', 'null'], description: 'Since the last handover: opened (keys open now that were not then), closed (keys open then that are not now), events (logged since). null when there is no handover yet.' } } },
       async run(core, input, { actor }) {
         const r = await readAll(core, input, actor);
+        const { agentsChanged } = await import('./commands.js');
         return { asOf: r.asOf, synthetic: await isSynthetic(core), groups: r.groups.map(({ page, ...g }) => g), actionsDue: r.due,
           last: r.last ? { id: r.last.id, at: r.last.at, byRole: r.last.byRole, byRoleName: roleById(r.last.byRole)?.name || r.last.byRole, department: r.last.department, open: r.last.open.length } : null,
-          changed: r.changed };
+          changed: r.changed, ai: await agentsChanged(core) };
       },
       example: { input: { department: 'outpatients' } },
     },

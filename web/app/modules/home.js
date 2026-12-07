@@ -13,6 +13,7 @@ import { KPIS } from '../core/kpi.js';
 import { stepsInSeconds } from '../core/walk.js';
 import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
 import { readBackupAge } from '../core/backup-age.js';
+import { aiChangeWords, readAiChange } from './ai-change.js';
 
 // "Last backup of this phone" (ospeli/ospeli#399): on the shift handover, and on Now for the
 // managers who run the site. Read from the last export in the audit trail, as the Data page does.
@@ -606,8 +607,8 @@ export async function render(el, ctx) {
     .catch(() => {})
     .finally(() => { delete sitesBox.dataset.counting; });
   const backupWanted = !ctx.site && BACKUP_ON_NOW.includes(ctx.role);
-  const [, walkLine, , , backup] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds(), counting ? null : sitesDrawn,
-    backupWanted ? backupLine(ctx).catch(() => null) : null])
+  const [, walkLine, , , backup, aiChange] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds(), counting ? null : sitesDrawn,
+    backupWanted ? backupLine(ctx).catch(() => null) : null, readAiChange(ctx.core)])
     .catch((err) => { gone = true; stopSites?.(); throw err; });
   const off = ctx.core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') drawNeeds(); });
   const tick = setInterval(showAge, 60000);
@@ -619,7 +620,9 @@ export async function render(el, ctx) {
   const handover = h('section', { class: 'section now-handover', 'data-test': 'now-handover' },
     h('a', { class: 'btn btn-ghost', href: '#/home/handover', 'data-test': 'now-handover-open' }, 'Shift handover'),
     h('span', { class: 'meta' }, 'Open items, long waits, actions due, and what changed since the last handover.'),
-    backup);
+    backup,
+    // #415: AI helpers turned on or off, by which role and when, whichever phone of the site did it.
+    aiChange ? h('p', { class: 'now-ai-change', 'data-test': 'now-ai-change' }, aiChangeWords(aiChange)) : null);
   // A department with no module of its own yet (walksFirst) sees "From your walks" first, and with
   // no walk yet, the one thing it can do now: walk a visit.
   const first = walksFirst(dept);

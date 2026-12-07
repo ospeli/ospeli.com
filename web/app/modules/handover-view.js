@@ -9,6 +9,7 @@ import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
 import { flowCounts, fmtWait, plural, backupLine } from './home.js';
 import { LONG_WAIT_MINUTES, kindByName } from '../core/handover.js';
 import { siteShape } from '../core/example-site.js';
+import { aiChangeWords } from './ai-change.js';
 
 const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -51,6 +52,8 @@ export async function renderHandover(el, ctx) {
     const c = r.changed;
     const since = h('section', { class: 'section', 'aria-labelledby': 'ho-since-h', 'data-test': 'handover-since' },
       h('h2', { id: 'ho-since-h' }, 'Since the last handover'),
+      // #415: the last turn on or off of AI helpers, by role and time, whichever phone did it.
+      r.ai ? h('p', { class: 'card', 'data-test': 'handover-ai' }, aiChangeWords(r.ai)) : null,
       !r.last ? h('p', { class: 'card', 'data-test': 'handover-none' }, 'No handover is recorded on this device yet. Everything below is as it stands now.')
         : h('div', { class: 'card' },
           h('p', { 'data-test': 'handover-last' }, `Last handover ${day(r.last.at)} at ${hhmm(r.last.at)}, by the ${r.last.byRoleName.toLowerCase()}. ${plural(c.events, 'event')} logged since.`),

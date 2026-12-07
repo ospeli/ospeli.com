@@ -5,10 +5,10 @@
 // ospeli_agents_stop_all); the same commands are in api/commands.json. Agents cannot run any of them.
 import { h } from './ui.js';
 import { ROLES, roleById } from '../core/model.js';
+import { aiChangeWords } from './ai-change.js';
 import { since } from '../core/beds.js';
 import { MAX_AGENT_DAYS } from '../core/commands.js';
 
-const ADMIN_NAMES = ['ops-manager', 'coo'].map((r) => roleById(r).name).join(' or ');
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const ago = (iso, now) => (now - Date.parse(iso) < 60_000 ? 'just now' : `${since(iso, now)} ago`);
@@ -132,7 +132,7 @@ export async function render(el, ctx) {
     const strangers = view.recent.filter((r) => !r.onList && r.refused > 0);
 
     body.replaceChildren(...[
-      view.cleared ? h('p', { class: 'ag-banner', 'data-test': 'agents-cleared' }, `Agents were switched off when this device's data was ${view.cleared.by === 'import' ? 'replaced by an import' : 'reset'}, ${ago(view.cleared.at, now)}. The ${ADMIN_NAMES} can switch them on again here.`) : null,
+      view.cleared ? h('p', { class: 'ag-banner', 'data-test': 'agents-cleared' }, `Agents were switched off when this device's data was ${view.cleared.by === 'import' ? 'replaced by an import' : 'reset'}, ${ago(view.cleared.at, now)}. The ${view.holderNames} can switch them on again here.`) : null,
       view.stopped ? h('p', { class: 'ag-banner', 'data-test': 'agents-stopped' }, `All agents stopped by ${view.stopped.byRoleName}, ${ago(view.stopped.at, now)}.`) : null,
       h('section', { class: 'card ag-card', 'aria-labelledby': 'ag-dial-h' },
         h('h2', { id: 'ag-dial-h' }, 'AI helpers on this site: off or on'),
@@ -142,7 +142,9 @@ export async function render(el, ctx) {
           dialBtn('advise', 'Advise: suggest only', 'Agents you allow can read and suggest. A person accepts or declines each one.')),
         can ? stop : null,
         h('p', { class: 'ag-text' }, 'There is no setting above Advise: no agent can change anything by itself.'),
-        can ? null : h('p', { class: 'ag-text', 'data-test': 'agents-readonly' }, `Only the ${ADMIN_NAMES} can change these settings.${on ? ' Anyone can stop all agents.' : ''}`)),
+        // #415: the last turn on or off, by role and time (never a person), as Now and the handover say it.
+        view.changed ? h('p', { class: 'ag-text', 'data-test': 'agents-changed' }, aiChangeWords(view.changed)) : null,
+        can ? null : h('p', { class: 'ag-text', 'data-test': 'agents-readonly' }, `Only the ${view.holderNames} can change these settings.${on ? ' Anyone can stop all agents.' : ''}`)),
       on ? wardBox : null,
       on || view.agents.length ? h('section', { class: 'card ag-card', 'aria-labelledby': 'ag-list-h' },
         h('h2', { id: 'ag-list-h' }, `Agents you allow (${view.agents.length})`),

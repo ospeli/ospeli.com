@@ -28,7 +28,8 @@ import { documentCommands } from './document-commands.js';
 import { rosterCommands } from './roster-commands.js';
 import { budgetCommands } from './budget-commands.js';
 import { handoverCommands } from './handover-commands.js';
-import { ROLES, roleById, currentWords } from './model.js';
+import { ROLES, roleById, currentWords, POLYCLINIC_ROLES } from './model.js';
+import { siteShape } from './example-site.js';
 import { suggestSetup, PLACES } from './setup.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from './kpi.js';
@@ -402,17 +403,21 @@ const COMMAND_LIST = [
   {
     name: 'ospeli_agents_set_access',
     summary: 'Switch agent access on or off for the hospital and for each ward. People only.',
-    kind: 'write', roles: ['ops-manager', 'coo'], approval: true, agents: false,
+    kind: 'write', roles: agentHolderRoles(), approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['allowed'], properties: { allowed: { type: 'boolean', description: 'true lets the site\'s listed agents in (Advise: they read and propose; a person decides). false switches every agent off.' }, wards: { type: 'object', additionalProperties: { type: 'boolean' }, description: 'Ward id to true or false, for example { "ward-a1": true }. Only the wards named change; the others keep their setting. An id that is not a ward is refused: places outside a ward cannot be switched on yet.' } } },
     output: { type: 'object', required: ['allowed', 'wards'], properties: { allowed: { type: 'boolean' }, wards: { type: 'object' } } },
     async run(core, input, { actor }) {
+      await mustHoldAgents(core, actor);
       const prev = await agentAccess(core);
       // Only wards can be switched on today; an id that is not a ward is refused, not stored and ignored (#117).
       const wardIds = new Set((await core.listEntities('ward')).map((w) => w.id));
       const bad = Object.keys(input.wards || {}).find((w) => !wardIds.has(w));
       if (bad) throw new CommandError('invalid-input', `There is no ward ${bad}. Wards on this site: ${[...wardIds].slice(0, 8).join(', ')}. Departments, plant and other places outside a ward cannot be switched on for agents yet.`);
       const next = { allowed: input.allowed, wards: { ...prev.wards, ...(input.wards || {}) } };
-      await core.updateMeta('agents', (raw) => ({ ...(raw || {}), ...next }));
+      // On or off changed: the role and the time are kept with the site's setting, so every phone of
+      // the site shows it on Now and the handover (#415). A role, never a person.
+      const changed = prev.allowed !== next.allowed ? { changed: { on: next.allowed, at: core.now(), byRole: actor.role } } : {};
+      await core.updateMeta('agents', (raw) => ({ ...(raw || {}), ...next, ...changed }));
       if (next.allowed) await core.setMeta('agents-cleared', null);
       await core.recordAs(actor, 'agents.access-changed', null, { from: prev, to: next });
       return next;
@@ -427,7 +432,6 @@ const COMMAND_LIST = [
 // another role is refused. This is a control and a record, not security: the app runs in one
 // browser with no server, so there is no secret key yet. Keys arrive with the site server (A8).
 const AGENT_NAME = '^[A-Za-z0-9][A-Za-z0-9 ._-]{1,40}$';
-const AGENT_ADMINS = ['ops-manager', 'coo'];
 export const MAX_AGENT_DAYS = 90;
 const agentKey = (name) => String(name).trim().toLowerCase();
 export async function agentList(core) {
@@ -459,6 +463,9 @@ COMMAND_LIST.push(
         agents: { type: 'array', items: AGENT_RECORD },
         recent: { type: 'array', items: { type: 'object', required: ['agent', 'lastAt', 'reads', 'proposals', 'refused'], properties: { agent: { type: 'string' }, lastAt: TIME, reads: { type: 'integer' }, proposals: { type: 'integer' }, refused: { type: 'integer' }, onList: { type: 'boolean' } } } },
         canChange: { type: 'boolean', description: 'Whether the caller\'s role may change these settings.' },
+        holders: { type: 'array', items: ID, description: 'The roles that may change these settings on this site: at a polyclinic (or a clinic\'s own setup) roles on its own list, the outpatient manager first; elsewhere the operations manager or COO.' },
+        holderNames: { type: 'string', description: 'The same roles in words, for example "Operations manager or COO".' },
+        changed: { type: ['object', 'null'], description: 'The last time AI helpers were turned on or off on this site: on, when, and the role (never a person). null when never changed.', properties: { on: { type: 'boolean' }, at: TIME, byRole: ID, byRoleName: { type: 'string' } } },
         stopped: { type: ['object', 'null'], description: 'When the dial is off because someone pressed stop: when, and the role that pressed it.', properties: { at: TIME, byRole: ID, byRoleName: { type: 'string' } } },
         cleared: { type: ['object', 'null'], description: 'When agents are off because this device\'s data was reset or replaced (reset, a fresh copy or an import): when, how, and the role that did it.', properties: { at: TIME, by: { type: 'string', enum: ['reset', 'import'] }, byRole: ID, byRoleName: { type: 'string' } } },
         keys: { type: 'string', enum: ['none'], description: 'No secret keys in the browser app: agents are named, not verified. Keys arrive with the site server.' },
@@ -468,6 +475,7 @@ COMMAND_LIST.push(
       const now = core.now();
       const access = await agentAccess(core);
       const list = await agentList(core);
+      const holders = agentAdmins(await siteShape(core));
       const since = Date.parse(now) - 7 * 864e5;
       const by = new Map();
       const row = (name, at) => {
@@ -498,7 +506,7 @@ COMMAND_LIST.push(
         dial: access.allowed ? 'advise' : 'off', ...access,
         agents: list.map((r) => publicAgent(r, now)),
         recent: [...by.values()].sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1)),
-        canChange: AGENT_ADMINS.includes(actor.role), keys: 'none', stopped: access.allowed ? null : stopped, cleared: access.allowed ? null : cleared,
+        canChange: holders.includes(actor.role), holders, holderNames: roleWords(holders), changed: await agentsChanged(core), keys: 'none', stopped: access.allowed ? null : stopped, cleared: access.allowed ? null : cleared,
       };
     },
     example: { input: {} },
@@ -506,7 +514,7 @@ COMMAND_LIST.push(
   {
     name: 'ospeli_agents_add',
     summary: 'Put an agent on this site\'s list: its name, the one role it works for, the wards it may see and how many days until it ends (90 at most). Adding a name again replaces its entry. People only.',
-    kind: 'write', roles: AGENT_ADMINS, approval: true, agents: false,
+    kind: 'write', roles: agentHolderRoles(), approval: true, agents: false,
     input: {
       type: 'object', additionalProperties: false, required: ['name', 'role', 'days'],
       properties: {
@@ -518,6 +526,7 @@ COMMAND_LIST.push(
     },
     output: { type: 'object', required: ['status', 'agent'], properties: { status: { type: 'string', enum: ['done'] }, agent: AGENT_RECORD } },
     async run(core, input, { actor }) {
+      await mustHoldAgents(core, actor);
       const name = input.name.trim();
       if (personNameIn(name) || personNameIn(name, { roleField: true })) throw new CommandError('invalid-input', 'name looks like a person\'s name. Give the agent a name that says what it does, for example night-flow-helper.');
       const wardIds = new Set((await core.listEntities('ward')).map((w) => w.id));
@@ -535,10 +544,11 @@ COMMAND_LIST.push(
   {
     name: 'ospeli_agents_remove',
     summary: 'Take an agent off this site\'s list. It is refused from its next call. Its proposals still waiting are marked (agentAllowed false, with the reason on the card) so nobody accepts them without looking. People only.',
-    kind: 'write', roles: AGENT_ADMINS, approval: true, agents: false,
+    kind: 'write', roles: agentHolderRoles(), approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string', pattern: AGENT_NAME, description: 'The agent\'s name as it is listed on the Agents screen, for example night-flow-helper. ospeli_agents_list gives the names.' } } },
     output: { type: 'object', required: ['status', 'name'], properties: { status: { type: 'string', enum: ['done'] }, name: { type: 'string' } } },
     async run(core, input, { actor }) {
+      await mustHoldAgents(core, actor);
       const list = await agentList(core);
       const found = list.find((r) => agentKey(r.name) === agentKey(input.name));
       if (!found) throw new CommandError('not-found', `No agent called ${input.name} is on the list${list.length ? ` (on the list: ${list.map((r) => r.name).slice(0, 8).join(', ')})` : ''}.`);
@@ -550,13 +560,14 @@ COMMAND_LIST.push(
   },
   {
     name: 'ospeli_agents_stop_all',
-    summary: 'Stop every agent on this site now: the dial goes to off and every ward is switched off. Anyone can stop; only the operations manager or chief operating officer can start again. People only.',
+    summary: 'Stop every agent on this site now: the dial goes to off and every ward is switched off. Anyone can stop; only the roles that hold the switch on this site (ospeli_agents_list holders) can start again. People only.',
     kind: 'write', roles: ALL_ROLES, approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, properties: {} },
     output: { type: 'object', required: ['status', 'dial', 'wasOn'], properties: { status: { type: 'string', enum: ['done'] }, dial: { type: 'string', enum: ['off'] }, wasOn: { type: 'boolean' } } },
     async run(core, input, { actor }) {
       const prev = await agentAccess(core);
-      await core.updateMeta('agents', (raw) => ({ ...(raw || {}), allowed: false, wards: {} }));
+      const changed = prev.allowed ? { changed: { on: false, at: core.now(), byRole: actor.role } } : {};
+      await core.updateMeta('agents', (raw) => ({ ...(raw || {}), allowed: false, wards: {}, ...changed }));
       await core.recordAs(actor, 'agents.stopped', null, { from: prev });
       return { status: 'done', dial: 'off', wasOn: prev.allowed };
     },
@@ -2271,6 +2282,28 @@ export function describeCommand(name) {
 }
 export const listCommands = () => COMMAND_LIST.map((c) => describeCommand(c.name));
 
+// Who holds the AI helpers switch (#415, Rule 5: an off switch per site). Example General Hospital
+// (and a phone that says nothing of its shape): the operations manager or COO, as before. A
+// polyclinic (Example Polyclinic, or a clinic's own setup, P23): roles on the polyclinic's own list,
+// the outpatient manager (the clinic's site lead) first, so the person who answers for the site can
+// hold it. The hospital rule is not loosened: the outpatient manager holds it only at a polyclinic.
+// Functions, not constants: the command list above is built before constants here are set.
+export function agentAdmins(shape) {
+  return shape === 'polyclinic' ? ['outpatient-manager', 'ops-manager'].filter((r) => POLYCLINIC_ROLES.includes(r)) : ['ops-manager', 'coo'];
+}
+// Every role that holds the switch somewhere (the commands' role list); the site decides in run.
+function agentHolderRoles() { return [...new Set([...agentAdmins('hospital'), ...agentAdmins('polyclinic')])]; }
+const roleWords = (ids) => ids.map((r) => roleById(r).name).join(' or ');
+async function mustHoldAgents(core, actor) {
+  const holders = agentAdmins(await siteShape(core));
+  if (!holders.includes(actor.role)) throw new CommandError('forbidden', `${roleById(actor.role).name} cannot change AI helpers on this site. Only the ${roleWords(holders)} can.`, { roles: holders });
+}
+// The last turn on or off (#415), from the site's setting: { on, at, byRole, byRoleName } or null.
+export async function agentsChanged(core) {
+  const c = (await core.getMeta('agents', null))?.changed;
+  return c && typeof c.on === 'boolean' && c.at && roleById(c.byRole) ? { on: c.on, at: c.at, byRole: c.byRole, byRoleName: roleById(c.byRole).name } : null;
+}
+
 export async function agentAccess(core) {
   const a = await core.getMeta('agents', null);
   return { allowed: a?.allowed === true, wards: { ...(a?.wards || {}) } };
@@ -2489,7 +2522,7 @@ async function runChecked(core, name, input, actor, opts = {}) {
   }
   if (!access.allowed) refuse('agents-off', 'Agent access is off for this hospital.', null, 'dial-off');
   const listed = (await agentList(core)).find((r) => agentKey(r.name) === agentKey(who.agent));
-  if (!listed) refuse('forbidden', `Agent ${who.agent} is not on this site's list. ${AGENT_ADMINS.map((r) => roleById(r).name).join(' or ')} can add it on the Agents screen.`, null, 'not-listed');
+  if (!listed) refuse('forbidden', `Agent ${who.agent} is not on this site's list. ${roleWords(agentAdmins(await siteShape(core)))} can add it on the Agents screen.`, null, 'not-listed');
   if (Date.parse(listed.until) <= Date.parse(core.now())) refuse('forbidden', `Agent ${who.agent} passed its end date. A person can add it again on the Agents screen.`, null, 'ended');
   if (listed.role !== who.role) refuse('forbidden', `Agent ${who.agent} works for ${roleById(listed.role).name} on this site, not ${roleById(who.role).name}.`, null, 'other-role');
   if (!cmd.roles.includes(who.role)) refuse('forbidden', `${roleById(who.role).name} cannot run ${name}.`, { roles: cmd.roles }, 'role-cannot');

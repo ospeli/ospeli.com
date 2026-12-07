@@ -226,6 +226,7 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .now-walk-link { display: inline-flex; align-items: center; min-height: 44px; }
 /* Shift handover (pilot pack P12, #342): the link on Now and the handover screen at #/home/handover. */
 .now-handover { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.now-ai-change { flex-basis: 100%; margin: 0; font-size: 15px; }
 /* On a phone it is one compact 44 px row, without the description line, so the role's first
    shortcut under "Your pages" stays on the first screen (issue #10). */
 @media (max-width: 640px) { .section.now-handover { margin: 12px 0; } .now-handover .meta { display: none; } }

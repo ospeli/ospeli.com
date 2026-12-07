@@ -2254,7 +2254,8 @@
       "kind": "write",
       "roles": [
         "ops-manager",
-        "coo"
+        "coo",
+        "outpatient-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -2483,6 +2484,44 @@
             "type": "boolean",
             "description": "Whether the caller's role may change these settings."
           },
+          "holders": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64
+            },
+            "description": "The roles that may change these settings on this site: at a polyclinic (or a clinic's own setup) roles on its own list, the outpatient manager first; elsewhere the operations manager or COO."
+          },
+          "holderNames": {
+            "type": "string",
+            "description": "The same roles in words, for example \"Operations manager or COO\"."
+          },
+          "changed": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The last time AI helpers were turned on or off on this site: on, when, and the role (never a person). null when never changed.",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40
+              },
+              "byRole": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "byRoleName": {
+                "type": "string"
+              }
+            }
+          },
           "stopped": {
             "type": [
               "object",
@@ -2553,7 +2592,8 @@
       "kind": "write",
       "roles": [
         "ops-manager",
-        "coo"
+        "coo",
+        "outpatient-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -2722,7 +2762,8 @@
       "kind": "write",
       "roles": [
         "ops-manager",
-        "coo"
+        "coo",
+        "outpatient-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -2769,7 +2810,7 @@
     },
     {
       "name": "ospeli_agents_stop_all",
-      "summary": "Stop every agent on this site now: the dial goes to off and every ward is switched off. Anyone can stop; only the operations manager or chief operating officer can start again. People only.",
+      "summary": "Stop every agent on this site now: the dial goes to off and every ward is switched off. Anyone can stop; only the roles that hold the switch on this site (ospeli_agents_list holders) can start again. People only.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -28137,6 +28178,29 @@
               },
               "open": {
                 "type": "integer"
+              }
+            }
+          },
+          "ai": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The last time AI helpers were turned on or off on this site (#415): on, when, and the role, never a person. null when never changed.",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40
+              },
+              "byRole": {
+                "type": "string"
+              },
+              "byRoleName": {
+                "type": "string"
               }
             }
           },
