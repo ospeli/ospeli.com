@@ -13,8 +13,14 @@ import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
 import { CHECK_RESULTS, OPEN_STATES as OPEN } from '../core/actions.js';
 
-export const DUE_DAYS = 14;
-export const AGAIN_DAYS = 28;
+// The form's dates (#421), an offer a person can change: walk again in 14 days or by the pilot's last
+// day, whichever is earlier, and due a week on, always before the walk-again date. The pilot plan
+// raises the action in week 2 and walks again in week 4 of four, so the walk again and "Did it work?"
+// come inside the pilot. The pilot's four weeks run from the first walk on the map (week 1 is the
+// baseline walks). Example settings, not a standard.
+export const DUE_DAYS = 7;
+export const AGAIN_DAYS = 14;
+export const PILOT_DAYS = 28;
 const TITLE_MAX = 80;
 
 // A step's wait on one walk of the Result model: its first time on that walk. null when it was not on the walk.
@@ -79,9 +85,29 @@ export function sideWords(label, s, stepName) {
   return `${label}, ${walksWords(s.walks)}: ${range}.${some}${miss}`;
 }
 
-// YYYY-MM-DD on this device's own calendar, days from now.
-const dateIn = (days) => { const d = new Date(); d.setDate(d.getDate() + days); const two = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+// YYYY-MM-DD on this device's own calendar: a time's day, or days from now.
+const ymdOf = (d) => { const two = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+const dateIn = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return ymdOf(d); };
+const plusDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const dayWords = (ymd) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+
+// The dates the form offers (#421). today and firstWalk (the map's first walk day, or null) as
+// YYYY-MM-DD. Walk again in AGAIN_DAYS, or on the pilot's last day when that comes first and is still
+// ahead; due DUE_DAYS on, and before the walk-again date. afterPilot: the offered walk-again date is
+// after the pilot ends (raised on its last day or later). Pure.
+export function actionDates({ today, firstWalk = null }) {
+  const pilotEnd = firstWalk ? plusDays(firstWalk, PILOT_DAYS - 1) : null;
+  let again = plusDays(today, AGAIN_DAYS);
+  if (pilotEnd && pilotEnd > today && pilotEnd < again) again = pilotEnd;
+  const weekOn = plusDays(today, DUE_DAYS);
+  const due = weekOn < again ? weekOn : plusDays(again, -1);
+  return { due, again, pilotEnd, afterPilot: !!pilotEnd && again > pilotEnd };
+}
+// The plain words under the dates when the walk-again date is after the pilot ends; '' otherwise.
+export function pilotWords({ again, pilotEnd, firstWalk }) {
+  if (!again || !pilotEnd || again <= pilotEnd) return '';
+  return `${dayWords(again)} is after the pilot ends on ${dayWords(pilotEnd)} (four weeks from the first walk on this map, ${dayWords(firstWalk)}). The walk again and "Did it work?" would come after the pilot. You can pick an earlier date.`;
+}
 export const titleFor = (name) => { const t = `Shorten the wait before “${name}”`; return t.length <= TITLE_MAX ? t : `${t.slice(0, TITLE_MAX - 2)}…”`; };
 
 const STYLE = `
@@ -95,6 +121,8 @@ const STYLE = `
 .result-action .ra-form { display: grid; gap: 10px; }
 .result-action .ra-form label { display: grid; gap: 4px; font-weight: 700; }
 .result-action .ra-form input, .result-action .ra-form select { font: inherit; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.result-action .ra-again-note { font-size: 1rem; border-left: 4px solid var(--mango); padding: 2px 0 2px 10px; overflow-wrap: anywhere; }
+.result-action .ra-again-note[hidden] { display: none; }
 .result-action .ra-dates { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .result-action .btn { min-height: 44px; }
 .result-action .ra-close { display: grid; gap: 6px; margin-top: 4px; }
@@ -209,8 +237,15 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     title.value = titleFor(offer.name);
     const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
     const today = dateIn(0);
-    const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: dateIn(DUE_DAYS) });
-    const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: dateIn(AGAIN_DAYS) });
+    const starts = (records || []).map((r) => new Date(r?.startedAt)).filter((d) => Number.isFinite(+d)).sort((a, b) => a - b);
+    const firstWalk = starts.length ? ymdOf(starts[0]) : null;
+    const offered = actionDates({ today, firstWalk });
+    const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: offered.due });
+    const againNote = h('p', { class: 'ra-again-note', id: 'ra-again-note', 'data-test': 'ra-again-note', 'aria-live': 'polite' });
+    const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: offered.again, 'aria-describedby': 'ra-again-note' });
+    const sayPilot = () => { const w = pilotWords({ again: again.value, pilotEnd: offered.pilotEnd, firstWalk }); againNote.textContent = w; againNote.hidden = !w; };
+    again.addEventListener('input', sayPilot); again.addEventListener('change', sayPilot);
+    sayPilot();
     const msg = h('p', { class: 'meta', role: 'status', 'data-test': 'ra-msg' });
     let notAName = false;
     const create = h('button', { type: 'button', class: 'btn', 'data-test': 'result-action-create', 'data-cmd': 'ospeli_actions_create', onclick: async () => {
@@ -232,6 +267,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
       h('label', { for: 'ra-title' }, 'What to do', title),
       h('label', { for: 'ra-owner' }, 'Owner (a role, not a person)', owner),
       h('div', { class: 'ra-dates' }, h('label', { for: 'ra-due' }, 'Due by', due), h('label', { for: 'ra-again' }, 'Walk again by', again)),
+      againNote,
       msg,
       h('div', { class: 'form-actions' }, create,
         h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'result-action-cancel', onclick: () => closeForm(form) }, 'Cancel')));
