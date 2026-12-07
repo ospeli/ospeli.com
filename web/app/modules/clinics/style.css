@@ -33,6 +33,7 @@
   .mod-clinics .cl-counts .stat b ~ span { flex-basis: 100%; }
   /* #365's "longest … since arriving" runs to three lines in a third of a phone: set close, so the first patient's button stays above the dock (stack-p3, app-clinics). */
   .mod-clinics .cl-counts .stat b ~ span { line-height: 1.2; }
+  .mod-clinics .cl-counts { margin: 4px 0; }
   .mod-clinics .cl-counts .stat { padding: 6px 10px; }
   .mod-clinics .cl-tabs { margin-bottom: 8px; }
   /* Two sites name the site on each clinic chip (#271), so the chips would stack three deep and push the
