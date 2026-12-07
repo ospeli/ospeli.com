@@ -54,11 +54,24 @@ export const CHECK_IN_WORDS = 'Check in with them';
 export const CHECKED_IN = 'clinics.checked-in-with';
 export const CHECK_IN_UNDONE = 'clinics.check-in-undone';
 export const WAIT_LIMIT_SET = 'clinics.wait-limit-set';
-export function waitLimitOf(events) {
-  let m = WAIT_LIMIT_MINUTES;
-  for (const e of events) if (e.type === WAIT_LIMIT_SET && Number.isInteger(e.data?.minutes)) m = e.data.minutes;
+// #394: a site may switch the prompt Off ({ off: true } in the log); Off reads as null here, never 0.
+// `start`: the limit before any entry (defaultWaitLimit). Old { minutes } entries read as before.
+export function waitLimitOf(events, start = WAIT_LIMIT_MINUTES) {
+  let m = start;
+  for (const e of events) {
+    if (e.type !== WAIT_LIMIT_SET) continue;
+    if (e.data?.off === true) m = null;
+    else if (Number.isInteger(e.data?.minutes)) m = e.data.minutes;
+  }
   return m;
 }
+// #394 (founder decision 6 Dec 2026): the example sites keep the 30 minute example; a site set up as
+// its own site (not an example) starts with the prompt Off until its manager chooses a limit.
+export const defaultWaitLimit = ({ ownSite = false } = {}) => (ownSite ? null : WAIT_LIMIT_MINUTES);
+// "Own site, not the example", from the phone's meta: the P23 set-up marks it either as the generator
+// note's example 'own' or as an 'own-site' entry. An example site, or nothing, is not.
+export const isOwnSite = ({ generator = null, ownSite = null } = {}) => generator?.example === 'own' || Boolean(ownSite);
+export const waitLimitWords = (m) => `Long-wait check-in: ${m == null ? 'Off' : `${m} min`}`;
 // Each appointment's check-in times (ms), oldest first; an undo takes back the latest one.
 export function checksByAppointment(events) {
   const out = new Map();
@@ -74,7 +87,8 @@ export function checkInPrompt({ state, arrivedMs, nowMs, limit, checks = [] }) {
   if (state !== 'arrived' || !Number.isFinite(arrivedMs)) return { due: false, lastCheckedMinutes: null, waitMinutes: null };
   const last = checks.filter((t) => t >= arrivedMs).at(-1) ?? null;
   const since = last ?? arrivedMs;
-  return { due: nowMs - since >= limit * MIN, lastCheckedMinutes: last == null ? null : Math.max(0, Math.floor((nowMs - last) / MIN)), waitMinutes: Math.max(0, Math.round((nowMs - arrivedMs) / MIN)) };
+  // #394: Off (limit null) is never due; the wait and the last check still read.
+  return { due: Number.isInteger(limit) && nowMs - since >= limit * MIN, lastCheckedMinutes: last == null ? null : Math.max(0, Math.floor((nowMs - last) / MIN)), waitMinutes: Math.max(0, Math.round((nowMs - arrivedMs) / MIN)) };
 }
 export const EARLY_MINUTES = 30;        // guide rule 3: arrived this long or more before the booked slot
 export const BUNCHED_SHARE = 0.5;        // guide rule 3: share of arrivals that early

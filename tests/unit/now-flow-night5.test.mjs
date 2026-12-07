@@ -20,7 +20,7 @@ const lab = (...reqs) => ({ asOf: AS_OF, requests: reqs.map(([state, minutesInSt
 // A clinic day: one clinic, with these arrived patients ([minutes since arrival, minutes past booked time]).
 const clinic = (patients, toCome = 3) => ({
   ospeli_clinics_day_summary: { asOf: AS_OF, date: '2026-11-17', clinics: [{ sessionId: 'ses-1', date: '2026-11-17', counts: { toCome, waiting: patients.length, withClinician: 1, longestWaitMinutes: Math.max(0, ...patients.map((p) => p[0])) } }] },
-  ospeli_clinics_queue: (input) => ({ asOf: AS_OF, sessionId: input.sessionId, patients: patients.map(([since, past], i) => ({ appointmentId: `apt-${i}`, state: 'arrived', arrivedAt: since == null ? null : ago(since), pastBookedMinutes: past, waitMinutes: since })) }),
+  ospeli_clinics_queue: (input) => ({ asOf: AS_OF, sessionId: input.sessionId, patients: patients.map(([since, past], i) => ({ appointmentId: `apt-${i}`, state: 'arrived', arrivedAt: since == null ? null : ago(since), pastBookedMinutes: past, waitMinutes: since, waitSec: since == null ? null : since * 60 })) }),
 });
 
 test('item 2: Laboratory with only requests: no request heads the strip; the headline says there is no timed patient wait and each tile keeps its age', async () => {
@@ -84,14 +84,19 @@ test('item 3: the clinic wait runs from the later of arrival and booked time', (
   assert.equal(waitPastBooked({ arrivedAt: null, pastBookedMinutes: 5 }, AS_OF), null);
 });
 
-test('item 3: Outpatients is headed by time past the booked time, not by a patient who arrived early', async () => {
+// #365 changed this test's expectation on purpose: Now's clinic wait now runs from the Arrived tap, as
+// P18 (#355) defines "wait to be seen" and as the queue, Both sites now and the handover say it. Before
+// #365 it ran from the later of arrival and booked time and this test expected 18 min (the late arrival).
+test('item 3 (#365): Outpatients is headed by the longest wait since arriving, the same wait the queue shows', async () => {
   const dept = departmentById('outpatients');
   // Early: here 70 min, booked 5 min ago. Late: here 18 min, booked 50 min ago. On time: here 15 min, booked 14 min ago.
   const flow = await flowCounts(runner(clinic([[70, 5], [18, 50], [15, 14]])), dept);
   const line = flowHeadline(dept, flow);
-  assert.equal(flow.wait.minutes, 18, 'the late arrival\'s 18 min, not the early arrival\'s 70 min');
-  assert.equal(line.text, 'Longest timed wait: 18 min to be seen since booked time or later arrival (1 patient)');
-  assert.doesNotMatch(line.text, /1 h 10 min/);
+  assert.equal(flow.wait.minutes, 70, 'the early arrival\'s 70 min since arriving');
+  assert.equal(line.text, 'Longest timed wait: 1 h 10 min to be seen since arriving (1 patient)');
+  // The same wait the queue shows: the longest waitMinutes on the queue, and nothing measured from the booked time.
+  assert.equal(flow.wait.minutes, Math.max(...clinic([[70, 5], [18, 50], [15, 14]]).ospeli_clinics_queue({ sessionId: 'ses-1' }).patients.map((p) => p.waitMinutes)));
+  assert.doesNotMatch(line.text, /booked time|18 min/, 'the late arrival\'s booked time does not head the line');
   // An arrived patient with no arrival time is said, not guessed.
   const gap = await flowCounts(runner(clinic([[18, 50], [null, 3]])), dept);
   assert.equal(flowHeadline(dept, gap).leftOut, 'Leave is not counted yet. Not timed: 1 patient waiting with no arrival time.');
