@@ -30,6 +30,8 @@ async function seeded() {
   if (cached) return cached;
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(END) });
   await loadSyntheticHospital(core, { end: END, example: 'polyclinic' });
+  // #371: late starts are off by default at Example Polyclinic; the four measures include them, so switch them on.
+  await runCommand(core, 'ospeli_clinics_late_starts_set', { on: true }, ME);
   const [events, entities, maps] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps')]);
   cached = { core, events, entities, maps: maps.maps };
   return cached;
@@ -163,7 +165,10 @@ test('done_when (#403) 3: Clinic day, asked for a month, gives the four measures
       assert.equal(Number(x['Patients seen']), c.seen + c.noTimes, `${month} ${c.name}: patients seen`);
     }
     // The same one calculation as the CSV and the report.
-    assert.deepEqual(sm.both, { ...monthMeasures(events, { month, entities, offsetMinutes: OFF }).both });
+    // (#395 adds the long-wait check-in count beside the four measures; it is not part of the CSV's.)
+    const { longWait, ...both } = sm.both;
+    assert.equal(typeof longWait?.words, 'string');
+    assert.deepEqual(both, { ...monthMeasures(events, { month, entities, offsetMinutes: OFF }).both });
   }
   // Without a month, the day as before.
   const day = await runCommand(core, 'ospeli_clinics_day_summary', { limit: 1 }, ME);
