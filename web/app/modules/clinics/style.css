@@ -152,4 +152,4 @@
 .mod-clinics .cl-sm-col dt { font-size: .9375rem; overflow-wrap: anywhere; }
 .mod-clinics .cl-sm-col dd { margin: 0; font-weight: 800; font-size: .9375rem; text-align: right; }
 .mod-clinics .cl-sm-col dl div { flex-wrap: wrap; }
-.mod-clinics .cl-sm-col .cl-sm-sub { flex-basis: 100%; margin: 0; }
+.mod-clinics .cl-sm-col .cl-sm-sub { display: block; margin: 0; }
