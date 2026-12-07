@@ -15,6 +15,9 @@ import { ALL_ROLES, median } from '../../core/kit.js';
 // ward asks for. Every detail is a pick list, so no personal or clinical detail can be typed. The
 // ward decides what kind of clean it needs; Ospeli records the pick and decides nothing.
 const ASK = ['ward-nurse', 'ae-nic', 'bed-manager', 'support-supervisor'];
+// The clinic receptionist and the clinic nurse stand in a polyclinic's waiting area: they may ask
+// for a clean (a spill, a safety hazard) and nothing else here (ospeli/ospeli#379).
+const ASK_CLEAN = [...ASK, 'clinic-receptionist', 'clinic-nurse'];
 const LEADS = ['support-supervisor', 'bed-manager']; // who may move a job to the front, as for a bed clean
 // The first tap says "I am going" (it claims the job for the team, so nobody else goes too).
 const MOVE = { team: 'transport', needsTo: true, placeTypes: ['ward', 'department', 'bed'], startLabel: 'On my way', startedName: 'On the way', doneLabel: 'Delivered',
@@ -35,7 +38,7 @@ export const KINDS = [
     details: ['Routine clean', 'Spill', 'After a patient leaves a room', 'Extra clean asked for by the ward', SAFETY_DETAIL],
     urgentDetails: ['Spill', SAFETY_DETAIL],
     startLabel: 'Start clean', startedName: 'Cleaning', doneLabel: 'Clean done',
-    requestRoles: ASK, doRoles: ['cleaner', 'support-supervisor'], leadRoles: LEADS },
+    requestRoles: ASK_CLEAN, doRoles: ['cleaner', 'support-supervisor'], leadRoles: LEADS },
 ];
 // The priority a new job starts with when the person or caller gives none: urgent for a detail on
 // its kind's urgentDetails list, routine otherwise. The one place this rule lives.

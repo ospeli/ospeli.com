@@ -491,6 +491,7 @@ function askScreen(ctx, { places, names }) {
   }
   function drawForm() {
     const askable = data.kinds.kinds.filter((k) => k.askable && k.requestRoles.includes(ctx.role));
+    if (!pick.kind && askable.length === 1) pick.kind = askable[0].id; // one kind to ask for (the front desk: a clean): chosen already
     const k = data.kindById.get(pick.kind);
     kindBox.replaceChildren(...askable.map((x) => choice(x.name, pick.kind === x.id, () => { pick.kind = x.id; pick.detail = null; if (pick.prioBy === 'default') { pick.priority = 'routine'; pick.prioBy = null; } drawForm(); kindBox.querySelector(`[data-kind="${x.id}"]`)?.focus(); }, { 'data-kind': x.id })));
     detailBox.replaceChildren(...(k?.details || []).map((d) => choice(d, pick.detail === d, () => { pickDetail(k, d); drawForm(); detailBox.querySelector(`[data-detail="${d}"]`)?.focus(); }, { 'data-detail': d })));
