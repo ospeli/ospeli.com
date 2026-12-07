@@ -39233,6 +39233,284 @@
       }
     },
     {
+      "name": "ospeli_pharmacy_outpatient",
+      "summary": "Outpatient dispensing at the pharmacy counter: the time from a prescription handed in to the medicines handed over, as a median and a 90th percentile (nearest rank), in all and by site, for prescriptions handed over in the period; the prescriptions handed in and still waiting, oldest first; and what is out of stock now (item and site). A prescription is a site and two times: no patient, no medicine name, no dose, nothing of what was prescribed. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "finance-officer",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager",
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "The period for the times: the last this many days. Default 7."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "Instead of days: count prescriptions handed over from this time on."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "sites",
+          "times",
+          "waiting",
+          "stockOuts"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "hasWards": {
+            "type": "boolean",
+            "description": "false at an outpatient-only site (the ward screens have nothing to show)."
+          },
+          "sites": {
+            "type": "array"
+          },
+          "items": {
+            "type": "object",
+            "description": "The item picks: id to generic example name."
+          },
+          "times": {
+            "type": "object",
+            "description": "median, p90 and n in minutes (null when none), bySite, period, method (how the percentile is worked out), clockBack when a handed over was recorded before its handed in."
+          },
+          "waiting": {
+            "type": "array",
+            "description": "Handed in, not handed over yet: { id, siteId, siteName, handedInAt, handedInText, waitMinutes, undo }."
+          },
+          "stockOuts": {
+            "type": "array",
+            "description": "Out of stock now: { itemId, itemName, siteId, siteName, since, sinceText }."
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "days": 7
+        }
+      }
+    },
+    {
+      "name": "ospeli_pharmacy_outpatient_step",
+      "summary": "Record an outpatient prescription at the counter: handed-in (with siteId: a new prescription, waiting), handed-over (with prescriptionId: the medicines given), or undo (with prescriptionId: take back the last tap, within 10 minutes; both events stay in the record). Only times and the site are stored; nothing about the patient or what was prescribed. People only: a person who was there records it; an agent's call is refused.",
+      "kind": "write",
+      "roles": [
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "step"
+        ],
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "handed-in",
+              "handed-over",
+              "undo"
+            ],
+            "description": "handed-in (send siteId), handed-over or undo (send prescriptionId)."
+          },
+          "siteId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "handed-in only: the site whose counter took the prescription, for example site-central. ospeli_pharmacy_outpatient lists the sites."
+          },
+          "prescriptionId": {
+            "type": "string",
+            "pattern": "^op-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "handed-over and undo: op- and five digits, from ospeli_pharmacy_outpatient (waiting)."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "prescriptionId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "step": "handed-in",
+          "siteId": "site-main"
+        }
+      }
+    },
+    {
+      "name": "ospeli_pharmacy_stock_out",
+      "summary": "Say an item is out of stock at a site (out: true), or back in stock (out: false). The item is a pick from a short list of generic example names (Tablets A, Tablets B, Capsules C, Syrup D, Cream E, Eye drops F, Inhaler G); a site sets its own. The list shows on Outpatient dispensing with the item and the site. Nothing is worked out from it and nothing is substituted. People only.",
+      "kind": "write",
+      "roles": [
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "itemId",
+          "siteId",
+          "out"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "enum": [
+              "tablets-a",
+              "tablets-b",
+              "capsules-c",
+              "syrup-d",
+              "cream-e",
+              "eye-drops-f",
+              "inhaler-g"
+            ],
+            "description": "The item: tablets-a (Tablets A), tablets-b (Tablets B), capsules-c (Capsules C), syrup-d (Syrup D), cream-e (Cream E), eye-drops-f (Eye drops F), inhaler-g (Inhaler G)."
+          },
+          "siteId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The site, for example site-central. ospeli_pharmacy_outpatient lists the sites."
+          },
+          "out": {
+            "type": "boolean",
+            "description": "true: out of stock now. false: back in stock."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "out": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "itemId": "tablets-a",
+          "siteId": "site-main",
+          "out": true
+        }
+      }
+    },
+    {
       "name": "ospeli_maternity_board",
       "summary": "The maternity unit's flow board now: whether the unit is closed to admissions (since when, why, which role decided); each place (waiting in the assessment area, in a birthing room, in a postnatal bed, ready to go home) with the patients in it by code (\"Patient P5012\", never a name) and how long they have been there; birthing rooms open and in use; neonatal care spaces open, in use and free as last declared; the postnatal ward's beds from the bed board; arrivals and leavings today; three measures with definitions and sources; and the guide's suggestions with their basis (empty while the guide is off). Moves are marked with ospeli_codes_stage, arrivals with ospeli_codes_open, leaving with ospeli_codes_close. Places, times and counts only: no clinical detail. Read-only.",
       "kind": "read",

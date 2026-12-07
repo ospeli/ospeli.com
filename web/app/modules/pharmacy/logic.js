@@ -383,7 +383,7 @@ export function ruleWaitingTooLong(all, { nowMs, offsetMinutes = 0, label = (r) 
 // Plain data and rules, no screen code. Kept here rather than in a screens.js so the module's files
 // stay the four the offline list already holds; the shell's "Waiting for your decision" list
 // (modules/screens.js) can import screensFor and shownOn from this file.
-export const SCREEN_TITLES = { queue: 'Dispensing queue', discharge: 'Discharge medicines', summary: 'Turnaround' };
+export const SCREEN_TITLES = { queue: 'Dispensing queue', discharge: 'Discharge medicines', summary: 'Turnaround', outpatient: 'Outpatient dispensing' };
 export const TITLES = SCREEN_TITLES; // the name the shell's "Waiting for your decision" reads (modules/proposals.js)
 export function screensFor(role) {
   if (role === 'pharmacy-technician' || role === 'pharmacist') return ['queue', 'discharge', 'summary'];
@@ -399,4 +399,88 @@ export function shownOn(p) {
   if (c === 'ospeli_pharmacy_request_raise') return ['discharge', 'queue'];
   if (c === 'ospeli_pharmacy_request_collect') return ['queue', 'discharge', 'summary'];
   return ['queue', 'summary'];
+}
+
+// ---- outpatient dispensing (pilot pack P20, ospeli/ospeli#357) ----
+// A prescription here is a site and two times: "Handed in" at the counter and "Handed over" with the
+// medicines. Nothing else: no patient, no medicine name, no dose, nothing of what was prescribed,
+// and Ospeli checks none of it. "Out of stock" is an item from a short list of generic example
+// names at a site, and "Back in stock" ends it. Measures count prescriptions, never a person.
+//   pharmacy.outpatient-handed-in    subject op-00001   { siteId }
+//   pharmacy.outpatient-handed-over  subject op-00001   {}
+//   pharmacy.outpatient-undone       subject op-00001   { step }   a mistaken tap taken back (a new event; history kept)
+//   pharmacy.item-out                subject pso-<site>-<item>   { itemId, siteId }
+//   pharmacy.item-back               subject pso-<site>-<item>   { itemId, siteId }
+export const OUTPATIENT_ID_PATTERN = '^op-[0-9]{5,}$';
+const OP = new RegExp(OUTPATIENT_ID_PATTERN);
+// Generic example names only (a form and a letter), never a real medicine. A site sets its own list.
+export const OUTPATIENT_ITEMS = {
+  'tablets-a': 'Tablets A', 'tablets-b': 'Tablets B', 'capsules-c': 'Capsules C', 'syrup-d': 'Syrup D',
+  'cream-e': 'Cream E', 'eye-drops-f': 'Eye drops F', 'inhaler-g': 'Inhaler G',
+};
+export const P90 = 90;
+export const PERCENTILE_METHOD = 'Median: the middle time, or the mean of the two middle times when the count is even. 90th percentile: nearest rank, the time at rank ceil(0.9 x n) when the times are sorted, so 9 in 10 prescriptions were handed over within it.';
+
+// The middle value (mean of the two middle values for an even count); null for none.
+export const medianOf = (xs) => median(xs);
+// Nearest-rank percentile: sort, take the value at rank ceil(p/100 x n) (rank 1 at least). null for none.
+export function percentileNearestRank(xs, p) {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const rank = Math.min(s.length, Math.max(1, Math.ceil((p / 100) * s.length)));
+  return s[rank - 1];
+}
+
+export function deriveOutpatient(events) {
+  const out = new Map();
+  for (const ev of events) {
+    if (typeof ev?.type !== 'string' || !ev.type.startsWith('pharmacy.outpatient-') || !OP.test(String(ev.subject))) continue;
+    const t = Date.parse(ev.at);
+    if (Number.isNaN(t)) continue;
+    const at = new Date(t).toISOString();
+    const p = out.get(ev.subject);
+    if (ev.type === 'pharmacy.outpatient-handed-in') {
+      if (p || !isId(ev.data?.siteId)) continue;
+      out.set(ev.subject, { id: ev.subject, siteId: ev.data.siteId, handedInAt: at, handedOverAt: null, undone: false, lastAt: at });
+    } else if (!p || p.undone) continue;
+    else if (ev.type === 'pharmacy.outpatient-handed-over') { if (!p.handedOverAt) { p.handedOverAt = at; p.lastAt = at; } }
+    else if (ev.type === 'pharmacy.outpatient-undone') {
+      if (ev.data?.step === 'handed-over' && p.handedOverAt) { p.handedOverAt = null; p.lastAt = at; }
+      else if (ev.data?.step === 'handed-in' && !p.handedOverAt) p.undone = true;
+    }
+  }
+  for (const [k, p] of out) if (p.undone) out.delete(k);
+  return out;
+}
+export function nextOutpatientId(events) {
+  let n = 0;
+  for (const e of events) if (e.type === 'pharmacy.outpatient-handed-in') { const m = /^op-([0-9]+)$/.exec(String(e.subject)); if (m) n = Math.max(n, Number(m[1])); }
+  return `op-${String(n + 1).padStart(5, '0')}`;
+}
+
+// Handed in to handed over, in clock minutes, for prescriptions handed over in [since, until):
+// median, 90th percentile (nearest rank) and how many, in all and by site. A handed over recorded
+// before its handed in (a device clock set back) is left out and counted as clockBack.
+export function outpatientTimes(all, { since, until }) {
+  const timed = [...all.values()].filter((p) => inPeriod(p.handedOverAt, since, until)).map((p) => ({ siteId: p.siteId, minutes: (Date.parse(p.handedOverAt) - Date.parse(p.handedInAt)) / MIN }));
+  const rows = timed.filter((x) => x.minutes >= 0);
+  const sum = (xs) => ({ median: median(xs), p90: percentileNearestRank(xs, P90), n: xs.length });
+  const sites = [...new Set(rows.map((x) => x.siteId))].sort();
+  return { ...sum(rows.map((x) => x.minutes)), bySite: sites.map((s) => ({ siteId: s, ...sum(rows.filter((x) => x.siteId === s).map((x) => x.minutes)) })),
+    ...(timed.length > rows.length ? { clockBack: timed.length - rows.length } : {}) };
+}
+
+export const stockOutSubject = (siteId, itemId) => `pso-${siteId}-${itemId}`;
+// Items out of stock now, by site: { itemId, siteId, since }, longest out first.
+export function openStockOuts(events) {
+  const open = new Map();
+  for (const e of events) {
+    if (e?.type !== 'pharmacy.item-out' && e?.type !== 'pharmacy.item-back') continue;
+    const { itemId, siteId } = e.data || {};
+    if (!OUTPATIENT_ITEMS[itemId] || !isId(siteId) || Number.isNaN(Date.parse(e.at))) continue;
+    const k = stockOutSubject(siteId, itemId);
+    if (e.type === 'pharmacy.item-out') { if (!open.has(k)) open.set(k, { itemId, siteId, since: new Date(Date.parse(e.at)).toISOString() }); }
+    else open.delete(k);
+  }
+  return [...open.values()].sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : a.siteId < b.siteId ? -1 : 1));
 }

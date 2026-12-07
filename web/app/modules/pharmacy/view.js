@@ -10,6 +10,8 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { SCREEN_TITLES, screensFor, shownOn, KINDS, PLANNED, MAX_ITEMS, UNDO_MINUTES, urgentText, URGENT_SHARE_FROM } from './logic.js';
+// #/pharmacy/outpatient  Outpatient dispensing (pilot pack P20, #357): handed in to handed over, and
+// what is out of stock. At a site with no wards (Example Polyclinic) it is the page's only screen.
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
@@ -28,12 +30,17 @@ const detailsBox = (label, test, key, ...kids) => h('details', { class: 'ph-more
 
 export async function render(el, ctx) {
   await moduleStyle('pharmacy');
-  const screens = screensFor(ctx.role);
+  // A site with no wards (Example Polyclinic) has nothing for the ward screens: outpatient dispensing
+  // only (#357). A hospital keeps its three screens; a fourth tab there pushed the manager's guide
+  // switch under the dock at 390 px (#254), so it waits for its own layout decision.
+  let hasWards = true;
+  try { hasWards = (await ctx.run('ospeli_pharmacy_outpatient', { days: 1 })).hasWards !== false; } catch { hasWards = true; }
+  const screens = hasWards ? screensFor(ctx.role) : ['outpatient'];
   const screen = screens.includes(ctx.rest[0]) ? ctx.rest[0] : screens[0];
   const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Pharmacy operations'), h('h1', {}, SCREEN_TITLES[screen])));
-  const tabs = h('nav', { class: 'ph-tabs', 'aria-label': 'Pharmacy operations' },
+  const tabs = screens.length < 2 ? null : h('nav', { class: 'ph-tabs', 'aria-label': 'Pharmacy operations' },
     screens.map((s) => h('a', { href: `#/pharmacy/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, SCREEN_TITLES[s])));
-  const view = { queue: queueScreen, discharge: dischargeScreen, summary: summaryScreen }[screen](ctx);
+  const view = { queue: queueScreen, discharge: dischargeScreen, summary: summaryScreen, outpatient: outpatientScreen }[screen](ctx);
   // The shell moves the page's children into <main>, so the module's class goes on its own wrapper.
   const root = h('div', { class: 'mod-pharmacy ph', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el);
   el.append(root);
@@ -547,6 +554,90 @@ function summaryScreen(ctx) {
       notFor(data.note));
   }
   return { el: box, load, draw };
+}
+
+// ---------------------------------------------------------------- Outpatient dispensing (the counter; P20, #357)
+// Handed in and Handed over at the counter, the time between them as a median and a 90th percentile,
+// and the out-of-stock list (item and site). A prescription is a site and two times: nothing typed.
+function outpatientScreen(ctx) {
+  const box = h('div', { class: 'ph-out', 'data-test': 'outpatient' });
+  const ui = { site: null, soSite: null, soItem: null, lockUntil: new Map() };
+  let data = null; let timer = null;
+  const mayRecord = can(ctx.role, 'ospeli_pharmacy_outpatient_step');
+  const maySay = can(ctx.role, 'ospeli_pharmacy_stock_out');
+  const load = async () => { data = await ctx.run('ospeli_pharmacy_outpatient', {}); draw(); };
+  const act = runner(ctx, load);
+  const locked = (key) => { const left = (ui.lockUntil.get(key) || 0) - Date.now(); if (left > 0) { clearTimeout(timer); timer = setTimeout(draw, Math.min(left + 20, 500)); } return left > 0; };
+  const lock = (key) => ui.lockUntil.set(key, Date.now() + LOCK_MS);
+  const chips = (list, picked, test, attr, onpick, label) => h('div', { class: 'ph-choices', role: 'group', 'aria-label': label },
+    list.map(([id, name]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(picked === id), 'data-test': test, [`data-${attr}`]: id, onclick: () => { onpick(id); draw(); } }, name)));
+  const mins = (v) => (v == null ? 'None yet' : `${Math.round(v)} min`);
+
+  function timesCard() {
+    const t = data.times;
+    return h('section', { class: 'card ph-op-times', 'data-test': 'op-times', 'aria-labelledby': 'ph-op-times-h' },
+      h('h2', { id: 'ph-op-times-h' }, 'Handed in to handed over'),
+      t.n ? [
+        h('p', { class: 'ph-big' }, `Half were handed over within ${mins(t.median)}; 9 in 10 within ${mins(t.p90)}.`),
+        h('p', { class: 'ph-hint' }, `${plural(t.n, 'prescription', 'prescriptions')} handed over in the last ${t.period.days || 7} days, every site. Median ${mins(t.median)}, 90th percentile ${mins(t.p90)}.`),
+      ] : h('p', { class: 'empty-state' }, 'None yet: no prescription handed over in the last 7 days. The times show here after the first Handed over.'),
+      t.bySite.length ? h('ul', { class: 'ph-breakdown', 'data-test': 'op-by-site' }, t.bySite.map((s) => h('li', { 'data-site': s.siteId }, `${s.siteName}: half within ${mins(s.median)}, 9 in 10 within ${mins(s.p90)} (${s.n})`))) : null,
+      t.clockBack ? h('p', { class: 'ph-hint' }, `${plural(t.clockBack, 'prescription', 'prescriptions')} left out: Handed over was recorded before Handed in (a device clock set back).`) : null,
+      h('details', { class: 'ph-def' }, h('summary', {}, 'How it is counted'), h('p', { 'data-test': 'op-method' }, t.method),
+        h('p', {}, 'From the tap Handed in at the counter to the tap Handed over, on the clock. No target set; your site sets its own if it wants one (example setting, not a standard).')));
+  }
+  function counterCard() {
+    if (!mayRecord) return h('p', { class: 'ph-hint', 'data-test': 'read-only' }, `${roleById(ctx.role)?.name || 'This role'} can see the times. Handed in and Handed over are recorded by ${roleNames('ospeli_pharmacy_outpatient_step')}.`);
+    if (!ui.site && data.sites.length === 1) ui.site = data.sites[0].id;
+    return h('section', { class: 'card ph-form', 'aria-labelledby': 'ph-op-in-h' },
+      h('h2', { id: 'ph-op-in-h' }, 'A prescription handed in'),
+      h('p', { class: 'ph-label' }, 'Which site\'s counter?'),
+      chips(data.sites.map((x) => [x.id, x.name]), ui.site, 'op-site', 'site', (id) => { ui.site = id; }, 'Which site'),
+      h('button', { class: 'btn ph-send', type: 'button', 'data-cmd': 'ospeli_pharmacy_outpatient_step', 'data-test': 'handed-in', disabled: !ui.site || offline() || locked('in'),
+        onclick: (e) => { e.currentTarget.disabled = true; lock('in'); act('ospeli_pharmacy_outpatient_step', { step: 'handed-in', siteId: ui.site }, 'Handed in: the clock has started'); } },
+      ui.site ? 'Handed in' : 'Pick the site first'),
+      h('p', { class: 'ph-hint' }, 'Records the time only. Nothing about the patient or what was prescribed.'));
+  }
+  function waitingList() {
+    const w = data.waiting;
+    return h('section', { class: 'section', 'aria-labelledby': 'ph-op-wait-h' },
+      h('h2', { id: 'ph-op-wait-h' }, `Waiting to be handed over (${w.length})`),
+      w.length ? h('ol', { class: 'ph-rows', 'data-test': 'op-waiting' }, w.map((p) => h('li', { class: 'ph-row', 'data-prescription': p.id },
+        h('div', { class: 'ph-row-text' }, h('p', { class: 'ph-who' }, h('b', {}, p.siteName)),
+          h('p', { class: 'ph-line' }, `Handed in ${p.handedInText} · waiting ${fmtWait(p.waitMinutes)}`)),
+        mayRecord ? h('div', { class: 'ph-row-act' },
+          h('button', { class: 'btn ph-main ph-collect', type: 'button', 'data-cmd': 'ospeli_pharmacy_outpatient_step', 'data-test': 'handed-over', disabled: offline() || locked(p.id),
+            onclick: (e) => { e.currentTarget.disabled = true; lock(p.id); act('ospeli_pharmacy_outpatient_step', { step: 'handed-over', prescriptionId: p.id }, `${p.siteName}: handed over`); } }, 'Handed over'),
+          p.undo ? detailsBox('Handed in by mistake?', 'op-undo', `op-undo:${p.id}`, h('p', { class: 'ph-hint' }, `Undo it within ${UNDO_MINUTES} minutes. The tap and the undo both stay in the record.`),
+            h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-test': 'undo', disabled: offline(),
+              onclick: (e) => { e.currentTarget.disabled = true; openPanels.delete(`op-undo:${p.id}`); act('ospeli_pharmacy_outpatient_step', { step: 'undo', prescriptionId: p.id }, 'Handed in undone'); } }, 'Undo Handed in')) : null) : null)))
+        : h('p', { class: 'empty-state', 'data-test': 'op-waiting-empty' }, 'All clear: nothing handed in is waiting.'));
+  }
+  function stockCard() {
+    const list = data.stockOuts;
+    return h('section', { class: 'card ph-op-stock', 'aria-labelledby': 'ph-op-so-h' },
+      h('h2', { id: 'ph-op-so-h' }, `Out of stock now (${list.length})`),
+      list.length ? h('ul', { class: 'ph-rows', 'data-test': 'stock-outs' }, list.map((x) => h('li', { class: 'ph-row', 'data-item': x.itemId, 'data-site': x.siteId },
+        h('div', { class: 'ph-row-text' }, h('p', { class: 'ph-who' }, h('b', {}, x.itemName), ` at ${x.siteName}`), h('p', { class: 'ph-line' }, `Out since ${x.sinceText}`)),
+        maySay ? h('div', { class: 'ph-row-act' }, h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_pharmacy_stock_out', 'data-test': 'mark-back', disabled: offline() || locked(`so:${x.siteId}:${x.itemId}`),
+          onclick: (e) => { e.currentTarget.disabled = true; lock(`so:${x.siteId}:${x.itemId}`); act('ospeli_pharmacy_stock_out', { itemId: x.itemId, siteId: x.siteId, out: false }, `${x.itemName} at ${x.siteName}: back in stock`); } }, 'Back in stock')) : null)))
+        : h('p', { class: 'empty-state', 'data-test': 'stock-outs-empty' }, 'Nothing is marked out of stock.'),
+      maySay ? detailsBox('Mark an item out of stock', 'mark-out-box', 'op-mark-out',
+        h('p', { class: 'ph-label' }, 'Which site?'),
+        chips(data.sites.map((x) => [x.id, x.name]), ui.soSite, 'so-site', 'site', (id) => { ui.soSite = id; }, 'Which site'),
+        h('p', { class: 'ph-label' }, 'Which item?'),
+        chips(Object.entries(data.items), ui.soItem, 'so-item', 'item', (id) => { ui.soItem = id; }, 'Which item'),
+        h('button', { class: 'btn ph-send', type: 'button', 'data-cmd': 'ospeli_pharmacy_stock_out', 'data-test': 'mark-out', disabled: !ui.soSite || !ui.soItem || offline() || locked('so'),
+          onclick: (e) => { e.currentTarget.disabled = true; lock('so'); const it = data.items[ui.soItem]; act('ospeli_pharmacy_stock_out', { itemId: ui.soItem, siteId: ui.soSite, out: true }, `${it}: out of stock`, { onDone: () => { ui.soItem = null; } }); } },
+        !ui.soSite ? 'Pick the site first' : !ui.soItem ? 'Pick the item' : 'Out of stock'),
+        h('p', { class: 'ph-hint' }, 'Example item names, not real medicines; a site sets its own list.')) : null);
+  }
+  function draw() {
+    if (!data) return;
+    clearTimeout(timer);
+    setKids(box, offlineNote(), timesCard(), counterCard(), waitingList(), stockCard(), notFor(data.note));
+  }
+  return { el: box, load, draw, stop: () => clearTimeout(timer) };
 }
 
 function describeProposal(p) {

@@ -21,6 +21,7 @@ import {
   STALL_MINUTES, LATE_HOUR, REQUEST_ID_PATTERN, GUIDE_RULES, PLANNED_BY, RECHECK_REASONS, WARD_CANCEL_REASONS,
   deriveRequests, stateOf, isOpen, nextRequestId, sortQueue, orderReason, nextStep, undoable, estimateFor, inWorkDay, plannedByMs, dischargeToday, heldMinutes,
   dischargeTurnaround, stageTimes, collectionWait, guideOn, ruleLateRequests, ruleWaitingTooLong, whenText, clockText, localDayStart, urgentByWard,
+  OUTPATIENT_ID_PATTERN, OUTPATIENT_ITEMS, PERCENTILE_METHOD, deriveOutpatient, nextOutpatientId, outpatientTimes, openStockOuts, stockOutSubject,
 } from './logic.js';
 
 export const id = 'pharmacy';
@@ -595,7 +596,122 @@ export const COMMANDS = [
     },
     example: { input: { on: false } },
   },
+  // ---- outpatient dispensing (pilot pack P20, ospeli/ospeli#357) ----
+  {
+    name: 'ospeli_pharmacy_outpatient',
+    summary: `Outpatient dispensing at the pharmacy counter: the time from a prescription handed in to the medicines handed over, as a median and a 90th percentile (nearest rank), in all and by site, for prescriptions handed over in the period; the prescriptions handed in and still waiting, oldest first; and what is out of stock now (item and site). A prescription is a site and two times: no patient, no medicine name, no dose, nothing of what was prescribed. Read-only.`,
+    kind: 'read', roles: ALL_ROLES, approval: false,
+    input: { type: 'object', additionalProperties: false, properties: {
+      days: { type: 'integer', minimum: 1, maximum: 30, description: 'The period for the times: the last this many days. Default 7.' },
+      since: { ...TIME, description: 'Instead of days: count prescriptions handed over from this time on.' } } },
+    output: { type: 'object', required: ['asOf', 'synthetic', 'sites', 'times', 'waiting', 'stockOuts'], properties: {
+      asOf: TIME, synthetic: SYNTHETIC, hasWards: { type: 'boolean', description: 'false at an outpatient-only site (the ward screens have nothing to show).' },
+      sites: { type: 'array' }, items: { type: 'object', description: 'The item picks: id to generic example name.' },
+      times: { type: 'object', description: 'median, p90 and n in minutes (null when none), bySite, period, method (how the percentile is worked out), clockBack when a handed over was recorded before its handed in.' },
+      waiting: { type: 'array', description: 'Handed in, not handed over yet: { id, siteId, siteName, handedInAt, handedInText, waitMinutes, undo }.' },
+      stockOuts: { type: 'array', description: 'Out of stock now: { itemId, itemName, siteId, siteName, since, sinceText }.' }, note: { type: 'string' } } },
+    async run(core, input) {
+      const now = core.now(); const nowMs = Date.parse(now);
+      const [events, ents] = await Promise.all([core.events(), core.listEntities()]);
+      const sites = ents.filter((e) => e.type === 'site');
+      const siteName = (id) => { const s = sites.find((x) => x.id === id); return s ? currentWords(s.name) : GONE; };
+      const off = sites.find((e) => e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+      const days = input.days ?? 7;
+      const since = input.since ? new Date(Date.parse(input.since)).toISOString() : new Date(nowMs - days * DAY).toISOString();
+      const all = deriveOutpatient(events);
+      const t = outpatientTimes(all, { since, until: now });
+      const r1 = (v) => (v == null ? null : Math.round(v * 10) / 10);
+      const waiting = [...all.values()].filter((p) => !p.handedOverAt).sort((a, b) => (a.handedInAt < b.handedInAt ? -1 : a.handedInAt > b.handedInAt ? 1 : a.id < b.id ? -1 : 1))
+        .map((p) => ({ id: p.id, siteId: p.siteId, siteName: siteName(p.siteId), handedInAt: p.handedInAt, handedInText: whenText(Date.parse(p.handedInAt), nowMs, off),
+          waitMinutes: Math.max(0, Math.floor((nowMs - Date.parse(p.handedInAt)) / MIN)), undo: nowMs - Date.parse(p.lastAt) <= UNDO_MINUTES * MIN }));
+      return {
+        asOf: now, synthetic: await synth(core), hasWards: ents.some((e) => e.type === 'ward'),
+        sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name) })), items: { ...OUTPATIENT_ITEMS },
+        times: { median: r1(t.median), p90: r1(t.p90), n: t.n, bySite: t.bySite.map((s) => ({ ...s, median: r1(s.median), p90: r1(s.p90), siteName: siteName(s.siteId) })),
+          period: { since, until: now, days: input.since ? null : days }, method: PERCENTILE_METHOD,
+          ...(t.clockBack ? { clockBack: t.clockBack } : {}) },
+        waiting, stockOuts: openStockOuts(events).map((x) => ({ ...x, itemName: OUTPATIENT_ITEMS[x.itemId], siteName: siteName(x.siteId), sinceText: whenText(Date.parse(x.since), nowMs, off) })),
+        note: OUTPATIENT_NOTE,
+      };
+    },
+    example: { input: { days: 7 } },
+  },
+  {
+    name: 'ospeli_pharmacy_outpatient_step',
+    summary: `Record an outpatient prescription at the counter: handed-in (with siteId: a new prescription, waiting), handed-over (with prescriptionId: the medicines given), or undo (with prescriptionId: take back the last tap, within ${UNDO_MINUTES} minutes; both events stay in the record). Only times and the site are stored; nothing about the patient or what was prescribed. People only: a person who was there records it; an agent's call is refused.`,
+    kind: 'write', roles: PHARMACY, approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['step'], properties: {
+      step: { type: 'string', enum: ['handed-in', 'handed-over', 'undo'], description: 'handed-in (send siteId), handed-over or undo (send prescriptionId).' },
+      siteId: { ...ID, description: 'handed-in only: the site whose counter took the prescription, for example site-central. ospeli_pharmacy_outpatient lists the sites.' },
+      prescriptionId: { type: 'string', pattern: OUTPATIENT_ID_PATTERN, maxLength: 20, description: 'handed-over and undo: op- and five digits, from ospeli_pharmacy_outpatient (waiting).' } } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, prescriptionId: { type: 'string' }, state: { type: 'string' }, events: EVENT_SEQS } },
+    async precheck(core, input, { actor }) { await planOutpatient(core, input, actor, await core.events()); },
+    async run(core, input, { actor }) {
+      let res = null;
+      const recs = await core.appendChecked(async (events) => { res = await planOutpatient(core, input, actor, events); return res.events; });
+      await core.recordAs(actor, recs[0].type, res.id, input.step === 'handed-in' ? { siteId: input.siteId } : { step: input.step });
+      return { status: 'done', prescriptionId: res.id, state: res.state, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { step: 'handed-in', siteId: 'site-main' } },
+  },
+  {
+    name: 'ospeli_pharmacy_stock_out',
+    summary: `Say an item is out of stock at a site (out: true), or back in stock (out: false). The item is a pick from a short list of generic example names (${Object.values(OUTPATIENT_ITEMS).join(', ')}); a site sets its own. The list shows on Outpatient dispensing with the item and the site. Nothing is worked out from it and nothing is substituted. People only.`,
+    kind: 'write', roles: PHARMACY, approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['itemId', 'siteId', 'out'], properties: {
+      itemId: { type: 'string', enum: Object.keys(OUTPATIENT_ITEMS), description: `The item: ${pickList(OUTPATIENT_ITEMS)}.` },
+      siteId: { ...ID, description: 'The site, for example site-central. ospeli_pharmacy_outpatient lists the sites.' },
+      out: { type: 'boolean', description: 'true: out of stock now. false: back in stock.' } } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, out: { type: 'boolean' }, events: EVENT_SEQS } },
+    async precheck(core, input, { actor }) { await planStockOut(core, input, actor, await core.events()); },
+    async run(core, input, { actor }) {
+      const recs = await core.appendChecked(async (events) => planStockOut(core, input, actor, events));
+      await core.recordAs(actor, recs[0].type, recs[0].subject, { itemId: input.itemId, siteId: input.siteId });
+      return { status: 'done', out: input.out, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { itemId: 'tablets-a', siteId: 'site-main', out: true } },
+  },
 ];
+
+// ---- outpatient dispensing: the checks behind the two writes ----
+const OUTPATIENT_NOTE = 'Operations only. A prescription here is a site and two times, Handed in and Handed over. Ospeli does not hold what was prescribed, check it, or advise on medicines or doses. Times count prescriptions, never a person.';
+async function siteOf(core, siteId) {
+  const s = siteId ? await core.getEntity(siteId) : null;
+  if (s?.type !== 'site') { const ids = (await core.listEntities('site')).map((x) => x.id); throw new CommandError('not-found', `siteId must be one of this site's sites: ${ids.join(', ')}.`, { sites: ids }); }
+  return s;
+}
+async function planOutpatient(core, input, actor, events) {
+  const now = core.now();
+  const ev = (type, subject, data = {}) => [{ type, subject, actorRole: actor.role, at: now, data }];
+  if (input.step === 'handed-in') {
+    if (input.prescriptionId != null) throw new CommandError('invalid-input', 'handed-in makes a new prescription: send siteId, not prescriptionId.');
+    await siteOf(core, input.siteId);
+    const id = nextOutpatientId(events);
+    return { id, state: 'waiting', events: ev('pharmacy.outpatient-handed-in', id, { siteId: input.siteId }) };
+  }
+  if (input.siteId != null) throw new CommandError('invalid-input', `${input.step} names the prescription: send prescriptionId, not siteId.`);
+  const p = deriveOutpatient(events).get(input.prescriptionId);
+  if (!p) throw new CommandError('not-found', 'No prescription with that id. ospeli_pharmacy_outpatient lists the ones waiting.');
+  if (input.step === 'handed-over') {
+    if (p.handedOverAt) throw new CommandError('conflict', `${p.id} is already handed over. Nothing was saved.`, { state: 'handed-over' });
+    return { id: p.id, state: 'handed-over', events: ev('pharmacy.outpatient-handed-over', p.id) };
+  }
+  if (input.step === 'undo') {
+    if (Date.parse(now) - Date.parse(p.lastAt) > UNDO_MINUTES * MIN) throw new CommandError('conflict', `Nothing to undo: only the last tap on ${p.id}, within ${UNDO_MINUTES} minutes.`);
+    const step = p.handedOverAt ? 'handed-over' : 'handed-in';
+    return { id: p.id, state: step === 'handed-over' ? 'waiting' : 'removed', events: ev('pharmacy.outpatient-undone', p.id, { step }) };
+  }
+  throw new CommandError('invalid-input', 'step is one of handed-in, handed-over, undo.');
+}
+async function planStockOut(core, input, actor, events) {
+  if (!OUTPATIENT_ITEMS[input.itemId]) throw new CommandError('invalid-input', `itemId is one of: ${pickList(OUTPATIENT_ITEMS)}.`);
+  const site = await siteOf(core, input.siteId);
+  const open = openStockOuts(events).some((x) => x.itemId === input.itemId && x.siteId === input.siteId);
+  const what = `${OUTPATIENT_ITEMS[input.itemId]} at ${currentWords(site.name)}`;
+  if (input.out && open) throw new CommandError('conflict', `${what} is already on the out-of-stock list. Nothing new was saved.`);
+  if (!input.out && !open) throw new CommandError('conflict', `${what} is not on the out-of-stock list. Nothing was saved.`);
+  return [{ type: input.out ? 'pharmacy.item-out' : 'pharmacy.item-back', subject: stockOutSubject(input.siteId, input.itemId), actorRole: actor.role, at: core.now(), data: { itemId: input.itemId, siteId: input.siteId } }];
+}
 
 // Examples that need a request in a given state: made the way people make it on screen.
 export async function prepareExample(core, command, { run }) {
@@ -624,7 +740,7 @@ const SEED_HOURS = {
 export function seed({ r, startMs, endMs, entities }) {
   const wards = entities.filter((e) => e.type === 'ward').map((e) => e.id);
   const bedsOf = (w) => entities.filter((e) => e.type === 'bed' && e.parentId === w).map((e) => e.id);
-  if (!wards.length) return [];
+  if (!wards.length) return seedOutpatient({ r, startMs, endMs, entities }); // an outpatient-only site (Example Polyclinic, #357)
   const off = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
   const HOUR = 60 * MIN;
   const planned = (hour) => (hour < 11 ? r.weighted([['this-morning', 1], ['this-afternoon', 3]]) : hour < 16 ? r.weighted([['this-afternoon', 3], ['this-evening', 1]]) : r.weighted([['this-evening', 1], ['tomorrow', 3]]));
@@ -708,4 +824,56 @@ export function seed({ r, startMs, endMs, entities }) {
     lifecycle(q, subject, x.steps.map(([s, ago, role, data]) => [`pharmacy.request-${s}`, endMs - ago * MIN, role, data || {}]));
   }
   return out.filter((e) => e.t >= startMs && e.t < endMs).sort((a, b) => a.t - b.t);
+}
+
+// ---- synthetic history at an outpatient-only site (Example Polyclinic; P20, #357) ----
+// Generic patterns only, entirely fictional: prescriptions handed in at each site's counter through
+// the day, more in the morning clinics, the busier site busier; most handed over within a quarter of an
+// hour, with a long tail at busy times. A few at the end still waiting, a few stock-outs over the month
+// that came back, and two out of stock now. Example item names only.
+const OP_HOURS = [[8, 2], [9, 4], [10, 5], [11, 5], [12, 3], [13, 2], [14, 3], [15, 3], [16, 2], [17, 1]];
+function seedOutpatient({ r, startMs, endMs, entities }) {
+  const sites = entities.filter((e) => e.type === 'site').map((e) => e.id).sort();
+  if (!sites.length) return [];
+  const off = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+  const HOUR = 60 * MIN;
+  const out = [];
+  const push = (t, type, subject, actorRole, data = {}) => { if (t >= startMs && t < endMs) out.push({ t, type, subject, actorRole, data }); };
+  const handedIn = [];
+  for (let d = localDayStart(startMs, off); d < endMs; d += DAY) {
+    const weekend = [0, 6].includes(new Date(d + 12 * HOUR + off * MIN).getUTCDay());
+    sites.forEach((siteId, i) => {
+      const n = weekend ? r.int(2, 6) : i === 0 ? r.int(14, 24) : r.int(7, 13);
+      for (let k = 0; k < n; k++) {
+        const hour = r.weighted(OP_HOURS);
+        const t = d + hour * HOUR + r.int(0, 59) * MIN;
+        const busy = hour >= 9 && hour <= 11;
+        handedIn.push({ t, siteId, minutes: Math.max(2, r.lognormal(busy ? 14 : 9, 0.6)) });
+      }
+    });
+  }
+  handedIn.sort((a, b) => a.t - b.t);
+  let n = 0;
+  for (const p of handedIn) {
+    if (p.t < startMs || p.t >= endMs) continue;
+    const id = `op-${String(++n).padStart(5, '0')}`;
+    push(p.t, 'pharmacy.outpatient-handed-in', id, r.chance(0.7) ? 'pharmacy-technician' : 'pharmacist', { siteId: p.siteId });
+    push(p.t + p.minutes * MIN, 'pharmacy.outpatient-handed-over', id, r.chance(0.6) ? 'pharmacy-technician' : 'pharmacist');
+  }
+  // The end: a few handed in and still waiting.
+  for (const [ago, siteId] of [[18, sites[0]], [9, sites[sites.length - 1]], [4, sites[0]]]) {
+    push(endMs - ago * MIN, 'pharmacy.outpatient-handed-in', `op-${String(++n).padStart(5, '0')}`, 'pharmacy-technician', { siteId });
+  }
+  // Stock-outs: some came back during the month; two are out now.
+  const items = Object.keys(OUTPATIENT_ITEMS);
+  for (let k = 0; k < 4; k++) {
+    const siteId = r.pick(sites); const itemId = r.pick(items);
+    const t = startMs + r.int(1, 25) * DAY + r.int(9, 15) * HOUR;
+    push(t, 'pharmacy.item-out', stockOutSubject(siteId, itemId), 'pharmacist', { itemId, siteId });
+    push(t + r.int(4, 60) * HOUR, 'pharmacy.item-back', stockOutSubject(siteId, itemId), 'pharmacy-technician', { itemId, siteId });
+  }
+  for (const [ago, siteId, itemId] of [[26, sites[0], 'eye-drops-f'], [5, sites[sites.length - 1], 'inhaler-g']]) {
+    push(endMs - ago * HOUR, 'pharmacy.item-out', stockOutSubject(siteId, itemId), 'pharmacist', { itemId, siteId });
+  }
+  return out.sort((a, b) => a.t - b.t);
 }
