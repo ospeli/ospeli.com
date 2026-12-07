@@ -209,7 +209,7 @@ async function renderOwn(box, ctx, stepId, page = box) {
     ];
   } else {
     const a = o.ownAnswers(own);
-    const limitWords = (m) => `${m} min`;
+    const limitWords = (m) => (m == null ? 'Off' : `${m} min`); // #394: Off first, and the default
     const summary = h('dl', { class: 'own-summary', 'data-test': 'own-summary' },
       h('dt', {}, 'Sites'), h('dd', {}, a.sites.join(', ')),
       h('dt', {}, 'Open'), h('dd', {}, o.ownHoursWords(a)),
@@ -222,8 +222,8 @@ async function renderOwn(box, ctx, stepId, page = box) {
         h('button', { type: 'button', class: 'btn', 'data-test': 'own-replace', onclick: (e) => finish(e.currentTarget) }, 'Replace and finish setup'),
         h('a', { class: 'btn btn-ghost', href: '#/home', 'data-test': 'own-keep' }, 'Keep this phone as it is'))) : null;
     body = [
-      h('p', {}, '"Check in with them" shows on the clinic queue beside a patient waiting this long. An example setting, not a standard: the clinic manager can change it on Clinic day.'),
-      h('div', { class: 'own-chips', role: 'group', 'aria-label': 'Check in after' }, o.OWN_LIMIT_PICKS.map((m) => h('button', { type: 'button', class: 'own-chip', 'data-test': 'own-limit', 'data-minutes': String(m),
+      h('p', {}, 'Off: no reminder on the clinic queue. Or pick minutes: "Check in with them" then shows beside a patient waiting this long. An example setting, not a standard: the clinic manager can change it on Clinic day.'),
+      h('div', { class: 'own-chips', role: 'group', 'aria-label': 'Check in after' }, o.OWN_LIMIT_PICKS.map((m) => h('button', { type: 'button', class: 'own-chip', 'data-test': 'own-limit', 'data-minutes': m == null ? 'off' : String(m),
         'aria-pressed': String(m === own.waitLimit), onclick: (e) => {
           own.waitLimit = m;
           for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
