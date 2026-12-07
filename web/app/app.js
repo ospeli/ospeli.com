@@ -11,7 +11,8 @@ import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAG
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
 import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
-import { coldOpenHash } from './modules/role-home.js';
+import { coldOpenHash, roleHome } from './modules/role-home.js';
+import { backupLine } from './modules/backup-line.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -358,9 +359,10 @@ async function route(ctx) {
   page.className = 'page';
   document.title = `${mod.name} · Ospeli`;
   let pageCleanup = null;
+  let shape = null;
   try {
     // An example site, or a clinic's own setup shaped like one (pilot pack P23, #360).
-    const shape = await siteShape(ctx.core);
+    shape = await siteShape(ctx.core);
     const notHere = shape && NOT_AT_EXAMPLE[shape]?.[mod.id];
     if (notHere) renderNotHere(page, mod, (await ctx.core.getMeta('generator', null))?.hospital || (await ctx.core.getMeta('own-site', null))?.name, notHere);
     else if (mod.load) {
@@ -389,11 +391,25 @@ async function route(ctx) {
   // that must wait for a page to be drawn before they act.
   document.documentElement.dataset.route = `#/${[id, ...rest].join('/')}`;
   document.documentElement.dataset.drawn = String(Number(document.documentElement.dataset.drawn || 0) + 1);
+  showBackup(ctx, id === 'home' || id === roleHome(shape, ctx.role)?.first, token);
   showWaiting(ctx);
   ctx.ribbon?.refresh();
   if (ctx.routed) main.focus({ preventScroll: true });
   ctx.routed = true;
   window.scrollTo(0, 0);
+}
+
+// The backup line (ospeli/ospeli#399) on the role's first screen (Now, or the job's own first page):
+// drawn just after the page, once the event log is in. data-backup-checked follows data-drawn when
+// the check for the page on screen is done, so "ready" and tests can wait for it.
+function showBackup(ctx, first, token) {
+  const done = () => { if (token === routeToken) document.documentElement.dataset.backupChecked = document.documentElement.dataset.drawn; };
+  if (!first) { done(); ctx.backupChecked = Promise.resolve(); return; }
+  ctx.backupChecked = backupLine(ctx).then((line) => {
+    if (token !== routeToken) return;
+    main.querySelector('[data-test="backup-due"]')?.remove();
+    if (line) main.prepend(line);
+  }, () => { /* no line: the Data page still says it */ }).finally(done);
 }
 
 // What the person's own commands are doing, for pages that redraw when the data changes
@@ -757,10 +773,13 @@ async function boot() {
 
   // Ask the browser to keep this site's data, and say what it answered (issue #87).
   // Asked now and answered by "ready"; the first screen does not wait for the answer.
+  // Asked once per start, guarded: a browser without persist() (or one that throws) answers "not kept".
+  // The Data page says the answer in plain words (ospeli/ospeli#399); it waits on ctx.keeping.
   let storageText = adapter.kind !== 'indexeddb' ? 'Not saved: this browser blocks storage' : 'Saved on this device. The browser may clear it: export a backup.';
   const keeping = adapter.kind !== 'indexeddb' ? null : Promise.resolve().then(() => navigator.storage?.persist?.())
-    .then((kept) => { if (kept) storageText = 'Saved on this device'; }, () => { /* not kept */ });
+    .then((kept) => { if (kept === true) storageText = 'Saved on this device'; return kept === true; }, () => false);
   ctx.storageText = () => storageText;
+  ctx.keeping = keeping || Promise.resolve(null);
   const lostShown = await showDataLost(core, { then: () => { if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx); } });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
@@ -792,6 +811,7 @@ async function boot() {
   await historyDone;
   for (let seen; ctx.trailCounted && ctx.trailCounted !== seen;) { seen = ctx.trailCounted; await seen; }
   await keeping;
+  for (let seen; ctx.backupChecked && ctx.backupChecked !== seen;) { seen = ctx.backupChecked; await seen; }
   document.documentElement.dataset.ready = 'true';
   mark('ready');
 

@@ -368,6 +368,11 @@ export async function render(el, ctx) {
   // only backup of a stand-alone device, so the page says how old it is.
   const lastExport = h('p', { class: 'last-export', 'data-test': 'last-export', 'data-old': 'false' }, '');
   const NUDGE_DAYS = 7;
+  // Whether the browser agreed to keep this phone's storage (app.js asks once per start, #399).
+  const kept = ctx.storage === 'indexeddb' ? await ctx.keeping : null;
+  const storageKept = kept == null ? null : h('p', { class: 'storage-kept', 'data-test': 'storage-kept', 'data-kept': String(kept) }, kept
+    ? 'The browser keeps this phone\'s data: it will not clear it to make space. An export is still the only copy off this phone.'
+    : 'The browser may clear this phone\'s data, for example when the phone runs low on space. Export a backup at least once a week.');
   // Practice mode (ospeli/ospeli#343): export, import and reset wait until practice ends.
   const practising = () => { if (!core.practice) return false; ctx.toast(PRACTICE_REFUSED); return true; };
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
@@ -516,7 +521,7 @@ export async function render(el, ctx) {
         h('p', {}, 'Download everything as one JSON file: the hospital model, the event log and the audit trail.'),
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
-        lastExport),
+        lastExport, storageKept),
       monthCard,
       h('div', { class: 'card' },
         h('h2', {}, 'Import'),

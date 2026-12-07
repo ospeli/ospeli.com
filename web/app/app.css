@@ -820,6 +820,11 @@ html[data-practice="on"] .topbar { border-bottom: 4px solid var(--mango); }
   html.print-recovery .recovery-sheet .rs-line { height: 30pt; border-bottom: 1pt solid #000; }
 }
 .last-export { margin: 10px 0 0; font-size: .9375rem; color: var(--ink-soft); }
+/* The backup line on a phone on its own (ospeli/ospeli#399): one plain line on the first screen. */
+.backup-due { margin: 0 0 12px; padding: 4px 12px; background: #fdf1d7; border-left: 4px solid var(--mango); border-radius: 6px; color: var(--ink); font-size: .9375rem; line-height: 1.4; overflow-wrap: anywhere; }
+.backup-due-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 700; text-decoration: underline; }
+.storage-kept { margin: 10px 0 0; font-size: .9375rem; color: var(--ink-soft); }
+.storage-kept[data-kept="false"] { color: var(--ink); font-weight: 700; border-left: 4px solid var(--mango); padding-left: 8px; }
 .last-export[data-old="true"] { color: var(--ink); font-weight: 700; border-left: 4px solid var(--mango); padding-left: 8px; }
 .device-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: .9375rem; }
 .device-notice span { flex: 1 1 240px; min-width: 0; }
