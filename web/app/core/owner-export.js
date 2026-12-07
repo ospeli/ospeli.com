@@ -21,10 +21,17 @@
 // Feedback (#408): counts of complaints, concerns, compliments and feedback cards received in the
 // month, per site and for all sites (core/month-feedback.js, the report's own figures). Never a person,
 // a role, a record id or a typed note.
+// After the file's own lines, the report's part 1 (the longest wait and where) and part 2 (before and
+// after the change marked on each walk map), as the report counts them (#403), then its parts 3 and 4
+// as the Clinic measures section ("Patients seen", "Left before being seen").
 // Measures come from the one calculation (core/clinic-measures.js clinicMeasures), per site and for
 // both sites. Walks are listed by map and walk code; actions by their code, with the owner as a role.
 // No patient names (there are none in these records) and no person: flows by role and site only.
 import { clinicMeasures, clinicWeeks, NO_SITE, allSitesName, lateStartsOf, LATE_STARTS_OFF } from './clinic-measures.js';
+// The report's parts 1 and 2 (longest wait, before and after the change), read from the report's own
+// data so the file says the same figures and words (#403). The report reads monthMeasures from here:
+// the two modules import each other, and each uses the other only inside functions.
+import { monthReportData } from '../modules/monthly-report.js';
 import { slotCatalogue } from './slots.js';
 import { MODULE_PACKS } from './modules.js';
 import { walkRecords } from './walk.js';
@@ -124,6 +131,16 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
 
   // Clinic measures: per site in the record's own order, a place with no site, then both sites.
   const m = monthMeasures(events, { month: p.month, entities, offsetMinutes: off, lateStarts: late });
+  // The report's longest wait (part 1) and before and after lines (part 2), for the same month (#403).
+  const rep = monthReportData(events, { month: p.month, entities, maps, now: nowMs, offsetMinutes: off });
+  const lw = rep.longestWait;
+  const longestRows = lw
+    ? [[currentWords(lw.map || ''), lw.step, lw.where, wholeMin(lw.medianSec), lw.medianSec, lw.walks, lw.ofWalks, lw.words.replace(/^./, (c) => c.toUpperCase())]]
+    : [['No walk this month.']];
+  const changeRows = rep.beforeAfter.length
+    ? rep.beforeAfter.map((c) => [currentWords(c.map || ''), c.changeAt ? localDay(Date.parse(c.changeAt), off) : null, c.afterWalk,
+      wholeMin(c.before.medianSec), c.before.walks, wholeMin(c.after.medianSec), c.after.walks, c.verdictWords])
+    : [['No change marked on a walk map yet.']];
   const sites = entities.filter((e) => e.type === 'site');
   const blank = clinicMeasures([], { lateStarts: late }).both;
   const measureRows = [
@@ -223,6 +240,14 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ['Weeks', `The last ${weeks.length} weeks of 7 days back to ${weekEnd === nowMs ? `${localDay(nowMs, off)} ${localHm(nowMs, off)}` : `the end of ${localDay(to - 1, off)}`}; week 1 may start before the month. A change marked on a walk map is shown in its week.`],
     ...(scope?.words && sites.length > 1 ? [[sites.length === 2 ? 'Both sites' : 'All sites', scope.words]] : []),
     ...(late ? [] : [[LATE_STARTS_OFF]]),
+    [],
+    ['Longest wait'],
+    ['Map', 'Step', 'Where', 'Longest wait (min)', 'Longest wait (seconds)', 'Walks it was the longest', 'Walks in the month', 'In the report'],
+    ...longestRows,
+    [],
+    ['Before and after the change'],
+    ['Map', 'Changed on', 'Changed after walk', 'Before: start to finish (min)', 'Before: walks', 'After: start to finish (min)', 'After: walks', 'What the chart says'],
+    ...changeRows,
     [],
     ['Clinic measures'],
     ['Site', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', ...lateCols(['Late clinic starts', 'Maybe late starts']), 'Clinic sessions counted'],

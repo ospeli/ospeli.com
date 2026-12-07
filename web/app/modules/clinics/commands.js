@@ -22,6 +22,7 @@ import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { siteOffsetMinutes } from '../../core/site-clock.js';
 import { clinicMeasures, clinicWeeks, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf, inTimeOrder, LATE_STARTS_SET, LATE_STARTS_OFF, lateStartsOf, lateStartsDefault, longWaitCount, longWaitWords } from '../../core/clinic-measures.js';
+import { monthBounds } from '../../core/month-report-actions.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -392,6 +393,7 @@ async function daySummary(core, input) {
   const st = await state(core);
   const date = input.date ?? st.today;
   if (!validDate(date)) throw new CommandError('invalid-input', 'date is not a real date. Use YYYY-MM-DD, for example "2026-11-09".');
+  if (input.month != null && !monthBounds(input.month)) throw new CommandError('invalid-input', 'month is not a month. Use YYYY-MM, for example "2026-12".');
   const days = input.days ?? 28;
   const since = new Date(Date.parse(st.now) - days * DAY).toISOString();
   const short = input.format === 'short';
@@ -435,7 +437,7 @@ async function daySummary(core, input) {
       longestReferralWaitDays: waiting.length ? waiting[0].waitingDays : null },
     kpis: kpisOut(st, { since, until: st.now }, short),
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions },
-    ...(short ? {} : { siteMeasures: siteMeasuresOut(st, date), siteWeeks: siteWeeksOut(st, (await core.getMeta('process-maps', null))?.maps), templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
+    ...(short ? {} : { siteMeasures: siteMeasuresOut(st, date, input.month), siteWeeks: siteWeeksOut(st, (await core.getMeta('process-maps', null))?.maps), templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
       picks: { sessionChange: [...catalogue().reasons.sessionChange], cancelForSession: 'Session cancelled or reduced', bookedInError: 'Booked in error', openedInError: 'Opened in error',
         missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, moveNoticeHours: MOVE_NOTICE_HOURS, lateMinutes: LATE_MINUTES, onTimeMinutes: ON_TIME_MINUTES, minGroup: MIN_GROUP,
         waitLimitMinutes: st.waitLimit, waitLimitOff: st.waitLimit == null, waitLimitWords: waitLimitWords(st.waitLimit), waitLimitPicks: [...WAIT_LIMIT_PICKS], waitLimitNote: waitNote(st.waitLimit), checkInWords: CHECK_IN_WORDS,
@@ -446,18 +448,21 @@ async function daySummary(core, input) {
 
 // P18 (#355): the four clinic measures for one day, per site and for all sites together (core/clinic-measures.js,
 // the one calculation the monthly report and the export read too). Sites in the record's own order.
-function siteMeasuresOut(st, date) {
+// With a month (#403): the same four measures for that calendar month on the site's clock, the dates
+// the monthly report and the owner's CSV use (core/month-report-actions.js monthBounds), so the screen
+// and the file can be checked row for row.
+function siteMeasuresOut(st, date, month = null) {
   const on = st.lateStarts;
-  const m = clinicMeasures(st.events, { from: localInstant(date, '00:00', st.offsetMinutes), to: localInstant(addDays(date, 1), '00:00', st.offsetMinutes),
-    entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), lateStarts: on });
+  const b = month ? monthBounds(month, st.offsetMinutes) : null;
+  const from = b ? b.from : localInstant(date, '00:00', st.offsetMinutes); const to = b ? b.to : localInstant(addDays(date, 1), '00:00', st.offsetMinutes);
+  const m = clinicMeasures(st.events, { from, to, entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), lateStarts: on });
   const sites = st.ents.filter((e) => e.type === 'site');
   const margin = (s) => (on ? { lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES } : {});
   // #395: the long-wait check-in counted for the clinic (patients past the limit, and of those spoken
   // to), never by a person or a role; "not counted" with the prompt Off.
-  const lw = longWaitCount(st.events, { from: localInstant(date, '00:00', st.offsetMinutes), to: localInstant(addDays(date, 1), '00:00', st.offsetMinutes), now: st.now,
-    entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), limitStart: st.waitLimitStart });
+  const lw = longWaitCount(st.events, { from, to, now: st.now, entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), limitStart: st.waitLimitStart });
   const longWait = (c) => ({ longWait: { ...(c || { pastLimit: 0, spokenTo: 0 }), words: longWaitWords(c, lw) } });
-  return { date, ...(on ? { lateMarginMinutes: LATE_START_MARGIN_MINUTES } : { lateStartsOff: true }), longWaitOff: lw.off, longWaitOffPart: lw.offPart,
+  return { date, ...(b ? { month: b.month, label: b.label } : {}), ...(on ? { lateMarginMinutes: LATE_START_MARGIN_MINUTES } : { lateStartsOff: true }), longWaitOff: lw.off, longWaitOffPart: lw.offPart,
     sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name), ...margin(s), ...(m.bySite[s.id] || clinicMeasures([], { lateStarts: on }).both), ...longWait(lw.bySite[s.id]) })),
     both: sites.length > 1 ? { ...m.both, ...longWait(lw.both) } : null };
 }
@@ -550,12 +555,13 @@ export const COMMANDS = [
     input: { type: 'object', additionalProperties: false, properties: {
       date: DATE('The day to summarise. Default: today.'),
       days: { type: 'integer', minimum: 1, maximum: 30, description: 'The period for the measures: the last this many days. Default 28.' },
+      month: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$', maxLength: 7, description: 'Full format only: siteMeasures for this calendar month (YYYY-MM, on the site\'s own calendar; the monthly report\'s and the owner\'s CSV dates) instead of the day. Default: the day.' },
       format: FORMAT('counts and measure values only', 'with each booking still open, move options, measure definitions by clinic, templates and pick lists'),
       limit: LIMIT(50, 200, 'clinics') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'date', 'clinics', 'counts', 'kpis', 'guide', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, period: { type: 'object' }, clinics: { type: 'array', items: CLINIC_OUT }, counts: { type: 'object' },
       kpis: { type: 'array', items: KPI_OUT }, guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: SUGGESTION } } },
-      siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person); longWait (#395): { pastLimit, spokenTo, words }, patients who waited past the long-wait limit and of those how many were checked in with, a clinic count, never by a person or a role (longWaitOff: the prompt was Off all day, words "not counted: long-wait prompt is Off").' },
+      siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked (or the month asked: month, label), per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person); longWait (#395): { pastLimit, spokenTo, words }, patients who waited past the long-wait limit and of those how many were checked in with, a clinic count, never by a person or a role (longWaitOff: the prompt was Off all day, words "not counted: long-wait prompt is Off").' },
       siteWeeks: { type: 'object', description: 'Full format only (#411): the same four measures for each of the last 4 weeks of 7 days back to now (weeks, oldest first: n, from, to, fromDay, toDay, bySite, both, changes: the changes a person marked on a walk map in that week). Counts clinics, never a person.' },
       templates: { type: 'array' }, planned: { type: 'array' }, picks: { type: 'object' }, total: TOTAL, truncated: TRUNCATED, note: { type: 'string' } } },
     wardOf: everyWard,

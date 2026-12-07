@@ -36052,6 +36052,12 @@
             "maximum": 30,
             "description": "The period for the measures: the last this many days. Default 28."
           },
+          "month": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "maxLength": 7,
+            "description": "Full format only: siteMeasures for this calendar month (YYYY-MM, on the site's own calendar; the monthly report's and the owner's CSV dates) instead of the day. Default: the day."
+          },
           "format": {
             "type": "string",
             "enum": [
@@ -36394,7 +36400,7 @@
           },
           "siteMeasures": {
             "type": "object",
-            "description": "Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site's margin after the planned start; never a person); longWait (#395): { pastLimit, spokenTo, words }, patients who waited past the long-wait limit and of those how many were checked in with, a clinic count, never by a person or a role (longWaitOff: the prompt was Off all day, words \"not counted: long-wait prompt is Off\")."
+            "description": "Full format only (P18): for the day asked (or the month asked: month, label), per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site's margin after the planned start; never a person); longWait (#395): { pastLimit, spokenTo, words }, patients who waited past the long-wait limit and of those how many were checked in with, a clinic count, never by a person or a role (longWaitOff: the prompt was Off all day, words \"not counted: long-wait prompt is Off\")."
           },
           "siteWeeks": {
             "type": "object",

@@ -47,3 +47,11 @@ export function shiftMonth(month, by) {
   const k = Number(m[1]) * 12 + Number(m[2]) - 1 + by;
   return `${Math.floor(k / 12)}-${pad((k % 12) + 1)}`;
 }
+// The months a person can choose (#403: the owner's CSV on the Data page and Clinic day's measures),
+// newest first: this month on the site's calendar and the `count - 1` before it, as { month, label }.
+// The report's default month (defaultMonth) is always among them.
+export function monthChoices(nowIso, offsetMinutes = 0, count = 12) {
+  const d = siteDate(nowIso, offsetMinutes);
+  const here = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`;
+  return Array.from({ length: Math.max(1, count) }, (_, i) => { const m = shiftMonth(here, -i); return { month: m, label: monthBounds(m).label }; });
+}
