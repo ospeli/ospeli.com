@@ -44,7 +44,6 @@ export const NOT_AT_EXAMPLE = {
     ae: 'It has no emergency department.',
     transfers: 'It has no vehicles of its own.',
     facilities: 'It has no standby generator or utilities building to check.',
-    pharmacy: 'Its pharmacy holds stock (Stores and supplies) but takes no dispensing requests from wards.',
     diagnostics: 'It has no laboratory. Its ultrasound room is set up; ultrasound bookings are not built yet.',
     maternity: 'It has no maternity unit or birthing rooms. Its antenatal clinics are on Outpatient clinics.',
     'critical-care': 'It has no critical care unit or beds.',

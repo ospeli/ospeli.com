@@ -24,6 +24,8 @@ const WITNESS_COMMANDS = [
   'ospeli_facilities_waste_record',
   'ospeli_maternity_transfer_out', // A7 slice 3: a baby left the neonatal care spaces; a person who was there records it
   'ospeli_pharmacy_request_collect',
+  'ospeli_pharmacy_script_hand_in', // pilot pack P20 (#357): handed in at the counter, seen by a person
+  'ospeli_pharmacy_script_hand_over', // and handed over to the patient
   'ospeli_slots_step',
   'ospeli_stock_arrived', 'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
   'ospeli_support_meals_record',

@@ -39237,6 +39237,279 @@
       }
     },
     {
+      "name": "ospeli_pharmacy_counter",
+      "summary": "The outpatient dispensing counter at one site: the prescriptions handed in and not yet handed over (oldest first, each by its slip number and, when it has one, its patient code: no name), and the time from handed in to handed over for today and the last 7 days: how many, the median and the 90th percentile (The 90th percentile is by the nearest rank: the times are put in order and the one at place 0.9 × n, rounded up, is taken (for 10 times, the 9th). The median is the middle time, or the mean of the two middle times. Times are shown in whole minutes, or under 1 min (the app's one rounding rule). Fewer than 10 handed over: no 90th percentile). A job holds no medicine names or doses. Measured by site, never by a person. Read-only.",
+      "kind": "read",
+      "roles": [
+        "ward-nurse",
+        "bed-manager",
+        "estates-tech",
+        "ae-nic",
+        "ops-manager",
+        "coo",
+        "patient-liaison",
+        "receptionist",
+        "quality-lead",
+        "porter",
+        "cleaner",
+        "support-supervisor",
+        "storekeeper",
+        "supply-manager",
+        "facilities-assistant",
+        "facilities-manager",
+        "driver",
+        "transport-coordinator",
+        "fleet-supervisor",
+        "clinic-receptionist",
+        "clinic-nurse",
+        "booking-clerk",
+        "outpatient-manager",
+        "lab-reception",
+        "unit-clerk",
+        "lab-scientist",
+        "radiographer",
+        "diagnostics-manager",
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager",
+        "finance-officer",
+        "midwife-in-charge",
+        "neonatal-nic",
+        "cc-nic",
+        "cc-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "community-manager",
+        "outreach-worker",
+        "immunisation-manager"
+      ],
+      "humanApproval": false,
+      "agentsMayCall": true,
+      "agentBehaviour": "runs and is audited as an agent read",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "siteId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The site, for example site-central. Leave out for the first site."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "synthetic",
+          "siteId",
+          "sites",
+          "waiting",
+          "times",
+          "definition",
+          "note"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "True while the data on this device is synthetic."
+          },
+          "offsetMinutes": {
+            "type": "integer"
+          },
+          "siteId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "siteName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sites": {
+            "type": "array"
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "slip",
+                "handedInAt",
+                "waitMinutes"
+              ]
+            }
+          },
+          "times": {
+            "type": "array",
+            "description": "One row for today (site time) and one for the last 7 days: { period, name, n, median, p90 (seconds), medianText, p90Text }."
+          },
+          "definition": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "example": {
+        "input": {}
+      }
+    },
+    {
+      "name": "ospeli_pharmacy_script_hand_in",
+      "summary": "Record that a prescription was handed in at the dispensing counter of a site. It gets a slip number (op- and five digits). Optionally the patient code (pc-, no name). Nothing about what was prescribed is recorded. People only: a person who was there records this.",
+      "kind": "write",
+      "roles": [
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "siteId"
+        ],
+        "properties": {
+          "siteId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64,
+            "description": "The site, for example site-central."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Optional: the patient code, for example pc-00012. Never a name."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "scriptId": {
+            "type": "string",
+            "pattern": "^op-[0-9]{5,}$"
+          },
+          "slip": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "siteId": "site-main"
+        }
+      }
+    },
+    {
+      "name": "ospeli_pharmacy_script_hand_over",
+      "summary": "Record that a prescription handed in at the counter was handed over to the patient. Refused if it was handed over already, so a double tap saves nothing. People only: a person who was there records this.",
+      "kind": "write",
+      "roles": [
+        "pharmacy-technician",
+        "pharmacist",
+        "pharmacy-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only: a person who was there records this",
+      "witness": "people only: a person who was there records this",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scriptId"
+        ],
+        "properties": {
+          "scriptId": {
+            "type": "string",
+            "pattern": "^op-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "The slip, op- and five digits, from ospeli_pharmacy_counter \"waiting\"."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "scriptId": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "scriptId": "op-00001"
+        },
+        "needs": "A prescription handed in and not handed over: ospeli_pharmacy_script_hand_in makes one, and ospeli_pharmacy_counter lists those waiting."
+      }
+    },
+    {
       "name": "ospeli_maternity_board",
       "summary": "The maternity unit's flow board now: whether the unit is closed to admissions (since when, why, which role decided); each place (waiting in the assessment area, in a birthing room, in a postnatal bed, ready to go home) with the patients in it by code (\"Patient P5012\", never a name) and how long they have been there; birthing rooms open and in use; neonatal care spaces open, in use and free as last declared; the postnatal ward's beds from the bed board; arrivals and leavings today; three measures with definitions and sources; and the guide's suggestions with their basis (empty while the guide is off). Moves are marked with ospeli_codes_stage, arrivals with ospeli_codes_open, leaving with ospeli_codes_close. Places, times and counts only: no clinical detail. Read-only.",
       "kind": "read",
