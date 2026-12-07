@@ -35,6 +35,8 @@ const WITNESS_COMMANDS = [
 const WITNESS_STEPS = {
   ospeli_budgets_actual_record: { field: 'source', values: ['entered'] },
   ospeli_pharmacy_request_step: { field: 'step', values: ['ready', 'start'] },
+  ospeli_slots_book: { field: 'arrivedNow', values: [true] }, // #400, #402: a patient here now is marked Arrived at the tap
+  ospeli_codes_open: { field: 'hereNow', values: [true] }, // #400: a code opened for a patient at the desk now
   ospeli_slots_session_change: { field: 'change', values: ['held'] },
   ospeli_stores_order_step: { field: 'step', values: ['delivered'] },
 };

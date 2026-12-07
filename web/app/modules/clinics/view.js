@@ -26,6 +26,8 @@ const LOCK_MS = 3e3; // after "Call in", the same place's "Finished" cannot be t
 const LONG_WAIT_DAYS = 21; // a long wait on the list is marked (example setting, not a standard)
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+// A walk-in added here now has no slot (#402): it is never given a booked time.
+const bookedWords = (p) => (p.slotTime ? `booked ${p.slotTime}` : 'walk-in');
 // In practice mode a tap runs on this device only and is never sent (ospeli/ospeli#343), so no connection is needed.
 const offline = () => document.documentElement.dataset.site === 'offline' && document.documentElement.dataset.practice !== 'on';
 const fmtKpi = (k) => (k.value == null ? (k.tooFew ? 'Too few to show' : 'None yet') : k.unit === '%' ? `${Math.round(k.value * 100)}%` : k.unit === 'days' ? `${Math.round(k.value)} days` : `${Math.round(k.value)} min`);
@@ -199,10 +201,81 @@ function queueScreen(ctx) {
       h('span', { class: 'sr-only', id: 'cl-find-hint' }, 'Type the number after P: for Patient P12, type 12.'));
   }
 
+  // #400, #402: the front desk puts a patient who is here now on today's queue, from this screen:
+  // "Add a patient here now", the clinic, then Walk-in (no booked time is made up) or the time on the
+  // site's own list for the day. Ospeli gives a new code and marks Arrived at the tap; no name is kept.
+  const mayAdd = desk && can(ctx.role, 'ospeli_codes_open') && can(ctx.role, 'ospeli_slots_book');
+  const add = { open: false, sessionId: null, slots: null, busy: false };
+  const addable = () => data.clinics.filter((x) => x.date === data.date && (x.state === 'planned' || x.state === 'reduced'));
+  const clinicWords = (x) => `${x.serviceWord.replace(/ clinic$/, '')}${x.siteName ? `, ${x.siteName.replace(/ site$/, '')}` : ''}`;
+  async function loadSlots(x) {
+    add.slots = null;
+    try {
+      const r = await ctx.run('ospeli_slots_sessions', { sessionType: 'clinic', from: data.date, to: data.date, limit: 200 });
+      const s = r.sessions.find((y) => y.id === x.sessionId);
+      const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+      const nowMs = Date.parse(r.asOf);
+      add.slots = (s?.slots || []).filter((y) => !y.appointmentId).map((y) => ({ time: y.time, near: Math.abs(Date.parse(s.startsAt) + (toMin(y.time) - toMin(s.start)) * 60e3 - nowMs) <= 60 * 60e3 }));
+    } catch { add.slots = []; }
+    if (add.sessionId === x.sessionId) draw();
+  }
+  function pickClinic(x) { add.sessionId = x.sessionId; loadSlots(x); draw(); }
+  async function addHere(x, slotTime, e) {
+    if (add.busy) return;
+    add.busy = true;
+    e.currentTarget.disabled = true;
+    let label = null;
+    try {
+      // Each tap here is a new patient at the desk (the button is held while it runs): hereNow, so the
+      // waiting list's "opened a moment ago" question is not asked.
+      const open = await ctx.run('ospeli_codes_open', { kind: CODE_KIND, service: x.service, source: slotTime ? 'referral' : 'walk-in', hereNow: true });
+      label = open.label;
+      await ctx.run('ospeli_slots_book', { sessionId: x.sessionId, code: open.code, slotType: 'new', bookedFrom: slotTime ? 'referral' : 'walk-in', ...(slotTime ? { slotTime } : {}), arrivedNow: true });
+      ctx.toast(`${label} is here${slotTime ? ` (booked ${slotTime})` : ''}: arrived now. Write ${label} on your own list.`);
+      Object.assign(add, { open: false, sessionId: null, slots: null });
+      ui.sessionId = x.sessionId; ui.find = ''; if (findInput) findInput.value = '';
+    } catch (err) {
+      ctx.toast(label ? `Not added to the queue: ${err.message} ${label} was made and is on the waiting list.` : `Not added. ${err.message}`);
+    } finally {
+      add.busy = false;
+      await load();
+    }
+  }
+  function addBox() {
+    if (!mayAdd) return null;
+    const list = addable();
+    if (!list.length) return null;
+    if (add.open && !add.sessionId && list.length === 1) { add.sessionId = list[0].sessionId; loadSlots(list[0]); }
+    const x = list.find((y) => y.sessionId === add.sessionId) || null;
+    const off = offline();
+    const slotBtn = (t) => h('button', { class: 'btn btn-ghost btn-small cl-slot', type: 'button', 'data-test': 'add-booked', 'data-slot': t.time, 'data-cmd': 'ospeli_slots_book', disabled: off,
+      onclick: (e) => addHere(x, t.time, e) }, t.time);
+    const near = (add.slots || []).filter((t) => t.near);
+    const other = (add.slots || []).filter((t) => !t.near);
+    return h('div', { class: 'cl-add-here' },
+      h('button', { class: `btn${add.open ? ' btn-ghost' : ''} cl-add-btn`, type: 'button', 'data-test': 'add-here', 'aria-expanded': String(add.open),
+        onclick: () => { add.open = !add.open; if (!add.open) add.sessionId = null; draw(); } }, add.open ? 'Close' : 'Add a patient here now'),
+      add.open ? h('section', { class: 'card cl-form', 'data-test': 'add-panel', 'aria-label': 'Add a patient here now' },
+        h('p', { class: 'cl-hint' }, 'For a patient at the desk now. Ospeli gives a new patient number and marks Arrived at your tap. No name is kept: write the number on your own list.'),
+        h('p', { class: 'cl-label' }, 'Which clinic?'),
+        h('div', { class: 'cl-choices', role: 'group', 'aria-label': 'Which clinic' }, list.map((y) => h('button', {
+          class: 'chip-btn', type: 'button', 'data-test': 'add-clinic', 'data-session': y.sessionId, 'data-service': y.service, 'aria-pressed': String(y.sessionId === add.sessionId),
+          onclick: () => pickClinic(y) }, clinicWords(y)))),
+        x ? [
+          h('button', { class: 'btn cl-add', type: 'button', 'data-test': 'add-walk-in', 'data-cmd': 'ospeli_slots_book', disabled: off, onclick: (e) => addHere(x, null, e) }, 'Walk-in: arrived now'),
+          h('p', { class: 'cl-label' }, 'Booked for today? Tap the time on your list:'),
+          add.slots == null ? h('p', { class: 'cl-hint' }, 'Looking up the free times…')
+            : !add.slots.length ? h('p', { class: 'cl-hint', 'data-test': 'add-no-slots' }, 'No free booked time left today in this clinic. Add the patient as a walk-in.')
+              : [near.length ? h('div', { class: 'cl-reasons', 'data-test': 'add-near' }, near.map(slotBtn)) : null,
+                other.length ? detailsBox(near.length ? 'Other times today' : 'Times today', 'add-other', `add-other:${x.sessionId}`, h('div', { class: 'cl-reasons' }, other.map(slotBtn))) : null],
+        ] : null,
+        offlineNote(data.offlineNote)) : null);
+  }
+
   function mainButton(p) {
     const off = offline();
     const stepBtn = (step, label, cls, extra = {}) => h('button', { class: `btn cl-main ${cls}`, type: 'button', 'data-cmd': 'ospeli_slots_step', 'data-step': step, 'data-test': 'main-action',
-      disabled: off || extra.locked, 'aria-label': `${label}: ${p.label}, booked ${p.slotTime}`,
+      disabled: off || extra.locked, 'aria-label': `${label}: ${p.label}, ${bookedWords(p)}`,
       onclick: (e) => {
         hold(e, p);
         e.currentTarget.disabled = true;
@@ -230,7 +303,7 @@ function queueScreen(ctx) {
     // slot (#193), so neither an early arrival's long wait nor a late arrival reads as the clinic running late.
     // A late arrival is said in words, as the patient's arrival, not the clinic's lateness.
     if (p.state === 'arrived') {
-      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${fmtWait(p.waitMinutes ?? 0)} · booked ${p.slotTime}, arrived ${p.clocks.arrived}`,
+      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${fmtWait(p.waitMinutes ?? 0)} · ${bookedWords(p)}, arrived ${p.clocks.arrived}`,
         p.arrivedAfterBookedMinutes ? h('span', { class: 'cl-arr-late', 'data-test': 'arrived-after' }, ` · arrived ${fmtWait(p.arrivedAfterBookedMinutes)} after the booked time`) : null,
         p.pastBookedMinutes ? h('span', { class: 'cl-past', 'data-test': 'past-booked' }, ` · past booked time: ${fmtWait(p.pastBookedMinutes)}`) : null);
     }
@@ -258,11 +331,11 @@ function queueScreen(ctx) {
           onclick: (e) => { hold(e, p); e.currentTarget.disabled = true; act('ospeli_slots_step', { appointmentId: p.appointmentId, step: 'no-show', reason, expectedState: 'booked' }, `${p.label}: missed appointment`); } }, reason)))));
     }
     if (desk && p.state === 'arrived') {
-      extra.push(detailsBox('Left, or marked by mistake?', 'left', `left:${p.appointmentId}`,
-        h('p', { class: 'cl-hint' }, `If ${p.label} has gone home without being called (the slot stays counted as used):`),
+      extra.push(detailsBox(p.slotTime ? 'Left, or marked by mistake?' : 'Left before being seen?', 'left', `left:${p.appointmentId}`,
+        h('p', { class: 'cl-hint' }, `If ${p.label} has gone home without being called${p.slotTime ? ' (the slot stays counted as used)' : ''}:`),
         h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_cancel', disabled: off,
           onclick: (e) => { hold(e, p); e.currentTarget.disabled = true; act('ospeli_slots_cancel', { appointmentId: p.appointmentId, by: 'patient', reason: data.picks.leftReason, expectedState: 'arrived' }, `${p.label}: left before being seen`); } }, 'Yes, left before being seen'),
-        mayCorrect && p.mayUndo ? [h('p', { class: 'cl-hint', 'data-test': 'wrong-arrived' }, `Marked arrived by mistake? Undo it: ${p.label} goes back to not arrived yet. The mistake and the undo both stay in the record.`),
+        mayCorrect && p.mayUndo && p.slotTime ? [h('p', { class: 'cl-hint', 'data-test': 'wrong-arrived' }, `Marked arrived by mistake? Undo it: ${p.label} goes back to not arrived yet. The mistake and the undo both stay in the record.`),
           undoBtn(p, 'arrived', 'Undo Arrived')] : null));
     }
     if (desk && p.state === 'no-show' && mayCorrect && p.mayUndo) {
@@ -277,7 +350,7 @@ function queueScreen(ctx) {
     const done = ['finished', 'no-show', 'cancelled'].includes(p.state);
     const li = h('li', { class: `cl-row st-${p.state}${done ? ' is-done' : ''}`, 'data-appointment': p.appointmentId, 'data-state': p.state, 'data-code': p.code },
       h('div', { class: 'cl-row-text' },
-        h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTypeWord), p.rebook ? h('span', { class: 'chip' }, 'Rebooked') : null),
+        h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime || p.clocks.arrived), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTime ? p.slotTypeWord : 'Walk-in'), p.rebook ? h('span', { class: 'chip' }, 'Rebooked') : null),
         h('p', { class: 'cl-state' }, stateLine(p)), undoneLine(p)),
       h('div', { class: 'cl-row-act' }, mainButton(p), extra));
     const px = ui.keepHeight.get(p.appointmentId);
@@ -292,7 +365,7 @@ function queueScreen(ctx) {
   function drawLook(c) {
     const lookRow = (p) => h('li', { class: `cl-row st-${p.state}`, 'data-appointment': p.appointmentId, 'data-state': p.state },
       h('div', { class: 'cl-row-text' },
-        h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTypeWord)),
+        h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime || p.clocks.arrived), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTime ? p.slotTypeWord : 'Walk-in')),
         h('p', { class: 'cl-state' }, stateLine(p)), undoneLine(p)));
     const ahead = c.date > data.date;
     setKids(box,
@@ -354,6 +427,7 @@ function queueScreen(ctx) {
           h('div', { class: `stat${n.longestPastBookedMinutes >= LATE_MINUTES ? ' is-alert' : ''}`, 'data-count': 'waiting' }, h('span', {}, 'Waiting'), h('b', {}, String(n.waiting)),
             h('span', { 'data-test': 'waiting-sub' }, !n.waiting ? 'nobody yet' : n.longestPastBookedMinutes ? `${fmtWait(n.longestPastBookedMinutes)} past booked time` : 'none past booked time')),
           h('div', { class: 'stat', 'data-count': 'done' }, h('span', {}, 'Finished'), h('b', {}, String(n.finished)), h('span', {}, `${n.withClinician} in now, ${n.missed} missed`)))),
+      addBox(),
       desk ? findBox() : null,
       desk && !ui.find ? h('h3', { class: 'cl-sec' }, `Still to come (${list.length})`) : null,
       list.length ? h('ol', { class: 'cl-rows', 'data-test': 'queue' }, list.map(row))
@@ -626,8 +700,8 @@ function summaryScreen(ctx) {
       rows.some((a) => a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'late-finish' }, 'A Finished tapped now is recorded at this time, after the clinic\'s end, so the overrun figure will include it.') : null,
       rows.some((a) => a.state === 'arrived' || a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Seen but not tapped through? "${data.picks.noTimesName}" closes the visit as attended with no call or finish time. The start, wait and overrun figures leave it out and say how many.`) : null,
       h('ul', { class: 'cl-moves' }, rows.map((a) => (!openIds.has(a.appointmentId) ? keepPx(h('li', { class: 'is-done', 'data-appointment': a.appointmentId, 'data-state': 'closed', 'data-test': 'closed-here' },
-        h('p', {}, h('b', {}, `${a.slotTime} ${a.label}`), ` · Closed: ${a.closedWords}`)), a.px) : h('li', { 'data-appointment': a.appointmentId, 'data-state': a.state },
-        h('p', {}, h('b', {}, `${a.slotTime} ${a.label}`), ` · ${a.stateName}`),
+        h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · Closed: ${a.closedWords}`)), a.px) : h('li', { 'data-appointment': a.appointmentId, 'data-state': a.state },
+        h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · ${a.stateName}`),
         mayStep ? h('div', { class: 'cl-reasons' },
           a.state === 'called' ? step(a, 'finished', 'Finished (recorded now, late)') : null,
           a.state === 'arrived' || a.state === 'called' ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null,

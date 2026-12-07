@@ -108,6 +108,8 @@ export function codeCatalogue(packs = [], roleIds = []) {
         for (const r of k[list]) if (roleIds && !roleIds.includes(r)) bad(`unknown role ${r} in ${list}`);
       }
       if (!k.dueBy && k.dueRoles != null) bad('dueRoles is only for a kind with dueBy: true');
+      // deskRoles (optional, ospeli/ospeli#400): roles that open a code only for a patient at the desk now (hereNow).
+      if (k.deskRoles != null && (!Array.isArray(k.deskRoles) || !k.deskRoles.length || k.deskRoles.some((r) => roleIds && !roleIds.includes(r)))) bad('deskRoles, when given, lists known roles');
       const stages = new Map();
       for (const s of k.stages || []) {
         if (!s || typeof s.id !== 'string' || !STAGE_ID.test(s.id)) bad(`stage id ${s?.id} must be lower-case letters, digits, dots and hyphens`);
@@ -128,7 +130,7 @@ export function codeCatalogue(packs = [], roleIds = []) {
       }
       kinds.set(k.id, {
         id: k.id, word: k.word, module: p.id, services: Object.fromEntries(services), sources: [...k.sources], placeTypes: [...k.placeTypes],
-        openRoles: [...k.openRoles], stageRoles: [...k.stageRoles], closeRoles: [...k.closeRoles], dueBy: k.dueBy === true, dueRoles: k.dueBy ? [...k.dueRoles] : [],
+        openRoles: [...k.openRoles], deskRoles: [...(k.deskRoles || [])], stageRoles: [...k.stageRoles], closeRoles: [...k.closeRoles], dueBy: k.dueBy === true, dueRoles: k.dueBy ? [...k.dueRoles] : [],
         stages, openStage: k.openStage ?? null, links: k.links === true,
       });
     }

@@ -108,13 +108,14 @@ export function codeCommands(packs = []) {
   const DECIDE = {
     open(c, input, role) {
       const kind = kindOf(input.kind);
-      may(kind.openRoles, role, 'open', a(kind.word));
+      // A desk role (#400) opens a code only for a patient at the desk now; the queue then books it with arrivedNow.
+      may(input.hereNow === true ? [...kind.openRoles, ...kind.deskRoles] : kind.openRoles, role, 'open', a(kind.word));
       if (!kind.services[input.service]) throw invalid(`${a(kind.word).replace(/^./, (x) => x.toUpperCase())} is for one of: ${Object.keys(kind.services).join(', ')}.`, { services: Object.keys(kind.services) });
       if (!kind.sources.includes(input.source)) throw invalid(`${a(kind.word).replace(/^./, (x) => x.toUpperCase())} begins from: ${kind.sources.join(', ')}.`, { sources: kind.sources });
       const placeId = placeFor(c, kind, input.placeId);
       // A double tap would open a second code for the same person, and two codes can never be
       // matched afterwards. So the same opening by the same role within two minutes asks first.
-      if (input.again !== true) {
+      if (input.again !== true && input.hereNow !== true) {
         const t = Date.parse(c.now);
         for (let i = c.events.length - 1; i >= 0; i--) {
           const e = c.events[i];
@@ -202,9 +203,9 @@ export function codeCommands(packs = []) {
     events: { ...EVENT_SEQS, description: 'Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice.' }, proposal: PROPOSAL_OUT } };
   // Codes are site-wide: an agent may read or propose only if it is allowed on every ward of the site.
   const everyWard = everyWardOrOutside;
-  function write({ verb, summary, roles, required, properties, target, people = false, example }) {
+  function write({ verb, summary, roles, required, properties, target, people = false, witness, example }) {
     return {
-      name: `ospeli_codes_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}),
+      name: `ospeli_codes_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}), ...(witness ? { witness } : {}),
       input: { type: 'object', additionalProperties: false, required, properties },
       output: WRITE_OUT,
       ...(target ? { target } : {}),
@@ -358,11 +359,12 @@ export function codeCommands(packs = []) {
       example: { input: { code: 'pc-00001' }, needs: NEED_CODE },
     },
     write({
-      verb: 'open', roles: union('openRoles'), target: null,
-      summary: 'Open a patient code for a new episode: a kind, a service from the list and how it began. Ospeli makes the code (pc-00001, shown as "Patient P1"); none can be typed in. A new referral is always a new code: two codes are never matched as one person. It holds no name, no date of birth, no contact and no reason for the visit: no direct identifiers. The site holds the list that links a code to a person; code and list together are personal data. The same opening within two minutes asks before making a second code.',
+      verb: 'open', roles: union('openRoles', 'deskRoles'), target: null, ...(all.some((k) => k.deskRoles.length) ? { witness: { field: 'hereNow', values: [true] } } : {}),
+      summary: 'Open a patient code for a new episode: a kind, a service from the list and how it began. Ospeli makes the code (pc-00001, shown as "Patient P1"); none can be typed in. A new referral is always a new code: two codes are never matched as one person. It holds no name, no date of birth, no contact and no reason for the visit: no direct identifiers. The site holds the list that links a code to a person; code and list together are personal data. The same opening within two minutes asks before making a second code. With hereNow, the patient is at the desk now (each tap is a new patient, so nothing is asked): a kind\'s desk roles may open a code only so, and the queue books it with arrivedNow. People only with hereNow.',
       required: ['kind', 'service', 'source'],
       properties: { kind: KIND, service: SERVICE, source: SOURCE, placeId: PLACE,
-        again: { type: 'boolean', description: 'Send true only after the command asked whether this is really another patient (the same kind, service and source was opened a moment ago), and it is.' } },
+        again: { type: 'boolean', description: 'Send true only after the command asked whether this is really another patient (the same kind, service and source was opened a moment ago), and it is.' },
+        hereNow: { type: 'boolean', enum: [true], description: 'Send true only for a patient at the desk now, who is then booked with ospeli_slots_book arrivedNow. A kind\'s desk roles (deskRoles) may open a code only so.' } },
       // The example is for the command's first role, so it names a kind that role may open.
       example: (({ id, services, sources }) => ({ input: { kind: id, service: Object.keys(services)[0], source: sources[0] } }))(all.find((k) => k.openRoles.includes(union('openRoles')[0]))),
     }),

@@ -153,3 +153,7 @@
 .mod-clinics .cl-sm-col dd { margin: 0; font-weight: 800; font-size: .9375rem; text-align: right; }
 .mod-clinics .cl-sm-col dl div { flex-wrap: wrap; }
 .mod-clinics .cl-sm-col .cl-sm-sub { flex-basis: 100%; margin: 0; }
+/* #400, #402: "Add a patient here now" on the queue (front desk). */
+.mod-clinics .cl-add-here { margin: 0 0 12px; }
+.mod-clinics .cl-add-here > .btn.cl-add-btn { min-height: 48px; width: 100%; max-width: 640px; margin: 0 0 8px; }
+.mod-clinics .cl-add-here .cl-reasons .btn.cl-slot { min-width: 72px; min-height: 44px; justify-content: center; }

@@ -331,9 +331,11 @@ export function sessionFill(d, sessionId) {
   return { capacity, booked, free: Math.max(0, capacity - booked) };
 }
 
-// When an appointment is due: its slot time, or the session's start for a visit order.
+// When an appointment is due: its slot time, or the session's start for a visit order. A walk-in in
+// a session with timed slots has no slot (ospeli/ospeli#402): it is due when it arrived.
 export function dueMs(d, a) {
   const s = d.sessions.get(a.sessionId);
+  if (s && s.timed && !a.slotTime && a.arrivedAt) return Date.parse(a.arrivedAt);
   return s ? (a.slotTime ? localInstant(s.date, a.slotTime, d.offsetMinutes) : s.startMs) : null;
 }
 // The earliest moment a no-show may be recorded: the type's grace after the time the patient was

@@ -174,8 +174,9 @@ export function queueOf(d, sessionId, now) {
   if (!s) return [];
   return (s.appointments || []).map((id) => d.appointments.get(id)).filter(Boolean)
     .filter((a) => a.state !== 'cancelled' || a.arrivedAt) // cancelled before arriving: not coming, counted only
-    .sort((a, b) => (a.slotTime < b.slotTime ? -1 : a.slotTime > b.slotTime ? 1 : a.id < b.id ? -1 : 1))
-    .map((a) => ({ a, dueMs: dueMs(d, a) }));
+    .map((a) => ({ a, dueMs: dueMs(d, a) }))
+    // A walk-in has no slot (#402): it sits at the time it arrived.
+    .sort((x, y) => x.dueMs - y.dueMs || (x.a.id < y.a.id ? -1 : 1));
 }
 export const minutesBetween = (fromIso, toIso) => Math.max(0, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / MIN));
 

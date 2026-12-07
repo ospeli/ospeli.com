@@ -298,8 +298,14 @@ export function slotCommands(packs = []) {
     book(c, input, role) {
       const s = sessionOr404(c, input.sessionId);
       const type = typeOf(s.sessionType);
-      may(type, ['bookRoles'], role, 'book into');
-      const want = wantedPlace(s, type, input);
+      // ospeli/ospeli#400, #402: the desk that marks arrivals may also put a patient who is here now
+      // on the session's list (arrivedNow): the booking and Arrived are written together, at the tap.
+      const here = input.arrivedNow === true;
+      may(type, here ? ['bookRoles', 'stepRoles'] : ['bookRoles'], role, here ? 'add a patient here now to' : 'book into');
+      // A walk-in here now in a session with timed slots takes no slot: no booked time is made up.
+      const walkIn = here && s.timed && input.bookedFrom === 'walk-in' && input.slotTime == null;
+      if (here && s.timed && input.slotTime == null && !walkIn) throw invalid('Send slotTime: the time the patient was booked for. Only a walk-in (bookedFrom "walk-in") here now is added with no slot time.', { free: freeSlots(s).slice(0, 12) });
+      const want = walkIn ? { slotTime: null, visitOrder: null } : wantedPlace(s, type, input);
       if (s.timed || !type.areas) {
         if (input.area != null) throw invalid(`A ${type.word.toLowerCase()} takes no area: leave it out.`);
       } else if (!type.areas.includes(input.area)) throw invalid(`Pick the area from this list: ${type.areas.join(', ')}. An area is a zone code, never an address.`, { areas: type.areas });
@@ -308,13 +314,19 @@ export function slotCommands(packs = []) {
       const state = codeState(c.d, input.code);
       if (!state) throw new CommandError('not-found', 'No patient code with that id is open. Ospeli makes the code when the visit is opened; it is never typed in from another system.');
       // The same booking again (a double tap, a resend after a lost answer): the first one is the answer.
-      const mine = appointmentsOf(c.d, s.id).find((a) => a.state === 'booked' && a.code === input.code && a.slotTime === want.slotTime && a.visitOrder === want.visitOrder && a.slotType === input.slotType && (a.rebookOf ?? null) === (input.rebookOf ?? null));
+      const mine = appointmentsOf(c.d, s.id).find((a) => a.state === (here ? 'arrived' : 'booked') && a.code === input.code && a.slotTime === want.slotTime && a.visitOrder === want.visitOrder && a.slotType === input.slotType && (a.rebookOf ?? null) === (input.rebookOf ?? null));
       if (mine) return { out: { appointmentId: mine.id, sessionId: s.id, state: 'booked' }, events: [] };
       if (state === 'closed') throw conflict('This patient code is closed. A new visit gets a new code.');
       bookable(c, s);
-      if (s.timed && !slotTimes(s).includes(want.slotTime)) throw invalid('That time is not a slot in this session.', { free: freeSlots(s).slice(0, 12) });
+      if (here) {
+        // Arrived is marked on the session's own day only (#192), so a patient here now is too.
+        const today = localDate(c.now, c.offsetMinutes);
+        if (today !== s.date) throw conflict(`This ${type.word.toLowerCase()} is on ${s.date} and today is ${today}. A patient here now is added on its own day only.`, { date: s.date, today });
+        if (input.rebookOf) throw invalid('A patient here now is a new booking: leave rebookOf out, or book the rebook first and mark Arrived.');
+      }
+      if (!walkIn && s.timed && !slotTimes(s).includes(want.slotTime)) throw invalid('That time is not a slot in this session.', { free: freeSlots(s).slice(0, 12) });
       codeOpenElsewhere(c, s, input.code);
-      freePlace(c, s, want);
+      if (!walkIn) freePlace(c, s, want);
       if (input.rebookOf) {
         const old = c.d.appointments.get(input.rebookOf);
         if (!old) throw new CommandError('not-found', 'rebookOf names no appointment. Leave it out unless this booking replaces a cancelled or missed one.');
@@ -324,10 +336,12 @@ export function slotCommands(packs = []) {
         if (old.rebookedBy) throw conflict(`That appointment was already rebooked as ${old.rebookedBy}.`, { existing: old.rebookedBy });
       }
       const id = nextAppointmentId(c.events);
-      const data = { sessionId: s.id, sessionType: s.sessionType, ...(s.timed ? { slotTime: want.slotTime } : { visitOrder: want.visitOrder }), ...(input.area ? { area: input.area } : {}),
+      const data = { sessionId: s.id, sessionType: s.sessionType, ...(walkIn ? {} : s.timed ? { slotTime: want.slotTime } : { visitOrder: want.visitOrder }), ...(input.area ? { area: input.area } : {}),
         code: input.code, slotType: input.slotType, bookedFrom: input.bookedFrom, ...(input.rebookOf ? { rebookOf: input.rebookOf } : {}), ...(input.requestRef ? { requestRef: { module: input.requestRef.module, id: input.requestRef.id } } : {}) };
-      return { out: { appointmentId: id, sessionId: s.id, state: 'booked' }, events: [ev('appointment.booked', id, role, c.now, data)],
-        audit: ['appointment.booked', id, { sessionId: s.id, sessionType: s.sessionType, slotType: input.slotType, bookedFrom: input.bookedFrom }] };
+      const events = [ev('appointment.booked', id, role, c.now, data)];
+      if (here) events.push(ev('appointment.arrived', id, role, c.now, null));
+      return { out: { appointmentId: id, sessionId: s.id, state: here ? 'arrived' : 'booked' }, events,
+        audit: ['appointment.booked', id, { sessionId: s.id, sessionType: s.sessionType, slotType: input.slotType, bookedFrom: input.bookedFrom, ...(here ? { arrivedNow: true } : {}) }] };
     },
 
     move(c, input, role) {
@@ -443,6 +457,8 @@ export function slotCommands(packs = []) {
         const after = (type) => c.events.filter((e) => e.type === type && e.subject === a.code && Date.parse(e.at) >= Date.parse(a.finishedAt)).length;
         if (after('code.stage') > after('code.stage-undone')) throw conflict('This patient code has moved on to a later stage since. Undo that stage first (ospeli_codes_stage_correct), then this one.', { state: a.state, fix: 'ospeli_codes_stage_correct' });
       }
+      // #402: a walk-in added here now has no booked time to go back to.
+      if (undo === 'arrived' && s.timed && !a.slotTime) throw conflict(`This walk-in was added when they arrived, so there is no booked time to go back to. If they left before being seen, record "${LEFT_REASON}".`, { state: a.state, walkIn: true });
       if (undo === 'finished' && a.noTimes) throw conflict(`This visit was closed as "${NO_TIMES_NAME}". It cannot be undone step by step.`, { state: a.state });
       if (undo === 'cancelled') {
         if (a.arrivedAt) throw conflict('This patient had arrived before the cancel, so it cannot be undone. If they are still here, book them again.', { state: a.state, fix: 'ospeli_slots_book with rebookOf' });
@@ -684,14 +700,15 @@ export function slotCommands(packs = []) {
       example: { input: { sessionId: 'ses-00001', change: 'reduced', reason: reasons.sessionChange[0], ...(firstTimed ? { removeSlotTimes: ['10:00'] } : { capacity: 4 }) }, needs: `${NEED_SESSION} For this example it must have a free slot at 10:00 (or, for a visit order, a capacity above 4 with no more than 4 booked).` },
     }),
     write({
-      verb: 'book', roles: union('bookRoles'), target: (input) => ({ id: `${input.sessionId}:${input.slotTime ?? input.visitOrder ?? ''}`, word: 'slot' }),
-      summary: 'Book a patient code into a free place in a session: a slot time for timed slots, or a place in the visit order (with an area from the list) for a round. Refused if the place is taken, the session is full, not released, held or cancelled, or the code was never opened. The same booking sent twice answers with the first and writes nothing. It holds a code, a time and picks: no name, no reason for the visit, no urgency.',
+      verb: 'book', roles: [...union('bookRoles'), ...union('stepRoles').filter((r) => !union('bookRoles').includes(r))], witness: { field: 'arrivedNow', values: [true] }, target: (input) => ({ id: `${input.sessionId}:${input.slotTime ?? input.visitOrder ?? ''}`, word: 'slot' }),
+      summary: 'Book a patient code into a free place in a session: a slot time for timed slots, or a place in the visit order (with an area from the list) for a round. Refused if the place is taken, the session is full, not released, held or cancelled, or the code was never opened. The same booking sent twice answers with the first and writes nothing. It holds a code, a time and picks: no name, no reason for the visit, no urgency. With arrivedNow, the patient is here now: the booking and Arrived are written together, at this moment, on the session\'s own day only; the roles that mark steps may do this too, and a walk-in (bookedFrom "walk-in") in a session with timed slots is added with no slot time. People only with arrivedNow: a person at the desk records it.',
       required: ['sessionId', 'code', 'slotType', 'bookedFrom'],
       properties: { sessionId: SESSION_ID, slotTime: SLOT_TIME, visitOrder: VISIT_ORDER,
         area: { type: 'string', pattern: AREA_PATTERN, maxLength: 20, description: 'Only for a type of session with areas (ospeli_slots_types): pick one zone code from its list, for example "North 2". Never an address.' },
         code: CODE, slotType: SLOT_TYPE, bookedFrom: { type: 'string', enum: BOOKED_FROM, description: `How the booking came about: ${BOOKED_FROM.join(', ')}.` },
         rebookOf: { ...APPOINTMENT_ID, description: 'Only when this booking replaces a cancelled or missed appointment of the same code: that appointment\'s id. One rebook per appointment.' },
-        requestRef: REF },
+        requestRef: REF,
+        arrivedNow: { type: 'boolean', enum: [true], description: 'Send true only when the patient is here now, at the desk: Arrived is marked at the same moment. A walk-in (bookedFrom "walk-in") in a session with timed slots then takes no slot time. Only on the session\'s own day.' } },
       example: { input: { sessionId: 'ses-00001', ...(first.timed ? { slotTime: '09:00' } : { visitOrder: 1, ...(first.areas ? { area: first.areas[0] } : {}) }), code: 'pc-00001', slotType: slotTypeIds[0] ?? 'none', bookedFrom: BOOKED_FROM[0] },
         needs: `${NEED_SESSION} And an open patient code: pc-00001 is an example.` },
     }),

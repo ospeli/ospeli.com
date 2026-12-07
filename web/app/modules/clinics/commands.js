@@ -53,7 +53,8 @@ export const NO_SHOW_GRACE_MINUTES = 15;
 
 export const CODE_KINDS = [
   { id: CODE_KIND, word: 'Outpatient referral', services: SERVICES, sources: ['referral', 'walk-in'], placeTypes: ['department'],
-    openRoles: ['booking-clerk', 'outpatient-manager'], stageRoles: ['booking-clerk', 'outpatient-manager'], closeRoles: ['booking-clerk', 'outpatient-manager'],
+    // #400, #402: the front desk opens a new code only for a patient here now (Add a patient here now, on the queue).
+    openRoles: ['booking-clerk', 'outpatient-manager'], deskRoles: ['clinic-receptionist'], stageRoles: ['booking-clerk', 'outpatient-manager'], closeRoles: ['booking-clerk', 'outpatient-manager'],
     stages: [{ id: 'referral.accepted', word: 'Referral accepted', after: [] }],
     openStage: 'referral.accepted' },
 ];
@@ -157,7 +158,7 @@ const SUGGESTION = { type: 'object', required: ['rule', 'id', 'text', 'why', 'ba
   action: { type: ['object', 'null'], description: 'The first command a person may tap to follow it (a prefilled booking); null: advice only. The guide never runs it.' }, actions: { type: 'array' } } };
 const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label', 'slotTime', 'state'], properties: {
   appointmentId: { type: 'string' }, code: { type: 'string' }, label: { type: 'string', description: 'What to call the patient on screen, for example "Patient P12". Never a name.' },
-  slotTime: { type: 'string' }, slotType: { type: 'string' }, slotTypeWord: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' },
+  slotTime: { type: ['string', 'null'], description: 'The booked time; null for a walk-in added here now, which has no slot (#402).' }, slotType: { type: 'string' }, slotTypeWord: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' },
   arrivedAt: NULLABLE('string'), calledAt: NULLABLE('string'), finishedAt: NULLABLE('string'),
   waitMinutes: { type: ['integer', 'null'], description: 'Minutes from arrived to called, or to now while still waiting.' },
   pastBookedMinutes: { type: ['integer', 'null'], description: 'Minutes past the booked time now (0 before it); null once called. Not arrived (booked): from the booked time to now. Arrived: from the later of arrival and the booked time to now, as in the waiting time measure, so a patient who arrives late has waited 0 minutes past the booked time on arrival.' },
