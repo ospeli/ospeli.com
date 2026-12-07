@@ -1455,3 +1455,43 @@ div.walk-rowbtn.is-own { cursor: default; }
 .welcome-warn { background: var(--mango-tint); border-color: var(--line-strong); border-left: 6px solid var(--mango); }
 .welcome-warn p { margin: 0 0 8px; }
 .dept-setup[hidden] { display: none; }
+/* The one-page monthly report (modules/monthly-report.js, pilot pack P19): on screen a card of five
+   numbered parts; printed alone (data-print-alone) on one A4 page, without the month buttons, the form or Print. */
+.mod-month-report .mr-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.mod-month-report .mr-nav .btn { min-height: 44px; }
+.mr-sheet { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line-strong); border-radius: 12px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.mr-head h2 { margin: 0 0 4px; font-size: 1.25rem; overflow-wrap: anywhere; }
+.mr-head p { margin: 0; }
+.mr-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .mr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mr-grid .mr-part:is([data-part="longest"], [data-part="before-after"], [data-part="action"]) { grid-column: 1 / -1; } }
+.mr-part { border-top: 2px solid var(--seafoam); padding-top: 8px; min-width: 0; overflow-wrap: anywhere; }
+.mr-part h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.mr-part p { margin: 0 0 6px; }
+.mr-n { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--navy); color: #fff; font-size: .9375rem; }
+.mr-big { font-size: 1.15rem; font-weight: 800; }
+.mr-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.mr-verdict { display: block; color: var(--ink-soft); }
+.mr-sites { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 8px; }
+.mr-sites div { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; }
+.mr-sites dt { font-size: .9375rem; }
+.mr-sites dd { margin: 0; font-size: 1.4rem; font-weight: 800; }
+.mr-sites div[data-site="both"] { background: var(--sand); color: var(--navy); }
+.mr-form { display: grid; gap: 6px; }
+.mr-form label { font-weight: 800; }
+.mr-form input { font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; min-height: 44px; padding: 6px 10px; width: 100%; box-sizing: border-box; }
+.mr-form .btn, .mr-actions .btn { min-height: 44px; }
+.mr-actions { display: grid; gap: 6px; justify-items: start; }
+.mr-foot { margin: 0; }
+@media print {
+  .mod-month-report .page-head, .mod-month-report .mr-nav, .mr-sheet .mr-form, .mr-sheet .mr-actions { display: none !important; }
+  .mr-sheet { border: 0; padding: 0; gap: 6pt; font-size: 10pt; line-height: 1.3; color: #000; background: #fff; }
+  .mr-head h2 { font-size: 15pt; }
+  .mr-grid { gap: 6pt; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mr-grid .mr-part:is([data-part="longest"], [data-part="before-after"], [data-part="action"]) { grid-column: 1 / -1; }
+  .mr-part { break-inside: avoid; padding-top: 4pt; border-top: 1pt solid #888; }
+  .mr-part h3 { font-size: 11.5pt; margin-bottom: 3pt; }
+  .mr-big { font-size: 12pt; }
+  .mr-sites div { padding: 3pt 5pt; }
+  .mr-sites dd { font-size: 14pt; }
+  .mr-n { background: none; color: #000; border: 1pt solid #000; }
+}

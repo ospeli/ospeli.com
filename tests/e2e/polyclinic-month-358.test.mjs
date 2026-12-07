@@ -12,7 +12,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, setRole } from './helpers.mjs';
 import { monthFacts } from '../polyclinic-month-facts.mjs';
 
 let env;
@@ -87,9 +87,34 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
   });
 }
 
-// TODO P18 / P19 (ospeli/ospeli#358 done_when, built in parallel on their own branches): once they
-// land, add here, on the same fresh install:
-//   - P18 clinic measures (A1 Clinics): median wait to be seen, missed appointments, left before
-//     being seen and late clinic starts are shown, non-empty, for Central, Riverside and both;
-//   - P19 one-page monthly report (X2): opens with all five parts filled in (longest wait and where,
-//     before/after, seen and left unseen, the person's action sentence) and prints on one A4 page.
+// P18 and P19 (ospeli/ospeli#358 done_when), on the same fresh install: the clinic measures (A1
+// Clinics) are shown, non-empty, for Central, Riverside and both; the one-page monthly report (X2)
+// opens with all five parts filled in and, once a person has typed the action sentence, prints on
+// one A4 page.
+test('a fresh install: P18 clinic measures per site and both, and the P19 monthly report on one A4 page', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
+  await setRole(page, 'outpatient-manager');
+  await page.evaluate(() => { location.hash = '#/clinics/summary'; });
+  await page.waitForSelector('[data-test="site-measures"]');
+  for (const site of ['site-central', 'site-riverside', 'both']) {
+    const vals = await page.locator(`[data-test="site-measures"] [data-site="${site}"] dd`).allInnerTexts();
+    assert.equal(vals.length, 4, `${site}: four measures`);
+    for (const v of vals) assert.ok(v.trim(), `${site}: a value`);
+  }
+  await page.evaluate(() => { location.hash = '#/month-report?month=2026-11'; });
+  await page.waitForSelector('[data-test="month-report"] [data-part="action"]');
+  assert.match(await page.innerText('[data-part="longest"]'), /\d+ min before “/);
+  assert.match(await page.innerText('[data-part="before-after"]'), /Clinic visit \(Central\)/);
+  for (const p of ['seen', 'left']) {
+    for (const site of ['site-central', 'site-riverside', 'both']) assert.match(await page.innerText(`[data-part="${p}"] [data-site="${site}"] dd`), /^\d+$/);
+  }
+  assert.ok(Number(await page.innerText('[data-part="seen"] [data-site="both"] dd')) > 0, 'patients seen');
+  await page.fill('#mr-sentence', 'Open the second desk window at 08:15 on clinic mornings');
+  await page.click('[data-test="mr-save"]');
+  await page.waitForSelector('[data-test="mr-saved"]');
+  await page.emulateMedia({ media: 'print' });
+  const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true });
+  assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length, 1, 'one A4 page');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

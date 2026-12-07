@@ -24802,9 +24802,10 @@
           "sourceKind": {
             "type": "string",
             "enum": [
-              "walk"
+              "walk",
+              "report"
             ],
-            "description": "Only actions answering this kind of record: walk."
+            "description": "Only actions answering this kind of record: walk, report."
           },
           "sourceId": {
             "type": "string",
@@ -25398,7 +25399,8 @@
           "sourceKind": {
             "type": "string",
             "enum": [
-              "walk"
+              "walk",
+              "report"
             ],
             "description": "Only actions answering this kind of record."
           }
@@ -25588,14 +25590,15 @@
               "kind",
               "id"
             ],
-            "description": "The record this action answers: kind (walk) and that record's id, for example { \"kind\": \"walk\", \"id\": \"wal-00001\" }.",
+            "description": "The record this action answers: kind (walk, report) and that record's id, for example { \"kind\": \"walk\", \"id\": \"wal-00001\" }.",
             "properties": {
               "kind": {
                 "type": "string",
                 "enum": [
-                  "walk"
+                  "walk",
+                  "report"
                 ],
-                "description": "The kind of record: walk."
+                "description": "The kind of record: walk, report."
               },
               "id": {
                 "type": "string",
@@ -26274,14 +26277,15 @@
               "kind",
               "id"
             ],
-            "description": "The record this action answers: kind (walk) and that record's id, for example { \"kind\": \"walk\", \"id\": \"wal-00001\" }.",
+            "description": "The record this action answers: kind (walk, report) and that record's id, for example { \"kind\": \"walk\", \"id\": \"wal-00001\" }.",
             "properties": {
               "kind": {
                 "type": "string",
                 "enum": [
-                  "walk"
+                  "walk",
+                  "report"
                 ],
-                "description": "The kind of record: walk."
+                "description": "The kind of record: walk, report."
               },
               "id": {
                 "type": "string",

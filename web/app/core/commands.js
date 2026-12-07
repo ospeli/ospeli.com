@@ -23,6 +23,7 @@ import { slotCommands } from './slot-commands.js';
 import { codeCommands } from './code-commands.js';
 import { actionCommands } from './action-commands.js';
 import { WALK_ACTIONS } from './walk-actions.js';
+import { MONTH_REPORT_ACTIONS } from './month-report-actions.js';
 import { documentCommands } from './document-commands.js';
 import { rosterCommands } from './roster-commands.js';
 import { budgetCommands } from './budget-commands.js';
@@ -2064,7 +2065,7 @@ COMMAND_LIST.push(
 // item, the shared appointment or slot object, the patient code, the shared controlled document and
 // the roster or shift object (a module with no category, session type, DOCUMENT_KINDS, kind or team
 // adds no commands), the shared action object (core/actions.js; the modules' ACTION_SOURCES and the
-// core's process walk, core/walk-actions.js), the shared budget line (always offered: its categories are the core's), and
+// core's process walk, core/walk-actions.js, and the monthly report, core/month-report-actions.js), the shared budget line (always offered: its categories are the core's), and
 // then each module's own commands (core/modules.js). A name may be used once.
 // Welcome setup (core/setup.js): what a phone's Welcome page asks and shows. A read: it changes
 // nothing. A phone's place, department and job are that phone's own settings; only a person sets
@@ -2097,7 +2098,7 @@ COMMAND_LIST.push({
   async run(core, input) { return suggestSetup(input); },
 });
 
-COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...actionCommands([...MODULE_PACKS, WALK_ACTIONS]), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...budgetCommands(MODULE_PACKS), ...handoverCommands(), ...MODULE_COMMANDS);
+COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...actionCommands([...MODULE_PACKS, WALK_ACTIONS, MONTH_REPORT_ACTIONS]), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...budgetCommands(MODULE_PACKS), ...handoverCommands(), ...MODULE_COMMANDS);
 {
   const seen = new Set();
   for (const c of COMMAND_LIST) {
