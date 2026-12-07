@@ -70,9 +70,19 @@ function readHead(path) {
     return h && h.format === HEAD_FORMAT && Number.isInteger(h.seq) && h.seq >= 0 && typeof h.hash === 'string' ? h : { unreadable: true };
   } catch { return { unreadable: true }; }
 }
-function writeHead(path, newest, at) {
+// found: a removal or change found at a start and not yet looked into by a person (audit seen).
+// It is kept in the head file, so every later start says so again: before 7 Dec the head moved on
+// to the cut trail at once and the second start after a removal was silent.
+const FOUND_KINDS = ['shorter', 'changed'];
+const foundOf = (head) => {
+  const f = head && !head.unreadable ? head.found : null;
+  if (!f || !FOUND_KINDS.includes(f.kind) || typeof f.mark !== 'string' || !/^\d{1,9} [0-9a-f-]{24}$/.test(f.mark) || typeof f.on !== 'string' || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(f.on)) return null;
+  const n = (x) => (Number.isInteger(x) && x >= 0 ? x : 0);
+  return { kind: f.kind, had: n(f.had), now: n(f.now), at: n(f.at), mark: f.mark, on: f.on };
+};
+function writeHead(path, newest, at, found = null) {
   const tmp = `${path}.${process.pid}.tmp`;
-  const head = { format: HEAD_FORMAT, seq: newest ? newest.seq : 0, hash: newest ? newest.hash : '', at };
+  const head = { format: HEAD_FORMAT, seq: newest ? newest.seq : 0, hash: newest ? newest.hash : '', at, ...(found ? { found } : {}) };
   try { unlinkSync(tmp); } catch { /* none left over */ }
   writeFileSync(tmp, `${JSON.stringify(head)}\n`, { flag: 'wx', mode: 0o600 });
   try { chmodSync(tmp, 0o600); renameSync(tmp, path); } catch (err) { try { unlinkSync(tmp); } catch { /* nothing to remove */ } throw err; }
@@ -88,10 +98,13 @@ function headProblem(head, log) {
   if (!entry || entry.seq !== head.seq || entry.hash !== head.hash) return { kind: 'changed', at: head.seq, mark };
   return null;
 }
-const headLine = (p) => (p.kind === 'shorter'
-  ? `Audit trail: ${p.now} ${p.now === 1 ? 'entry' : 'entries'}, but Ospeli last left ${p.had}. Entries were removed from the data file while Ospeli was off. Tell the person who looks after this server. Found when Ospeli started. The last mark Ospeli knew: ${p.mark}.`
+const SEEN_WORDS = 'Ospeli says this at every start until someone has looked into it and typed: audit seen';
+const headLine = (p) => (p.earlier
+  ? `Audit trail: at an earlier start (${p.on.slice(0, 16).replace('T', ' ')} UTC) Ospeli found that ${p.kind === 'shorter' ? `entries had been removed from the data file while it was off (${p.had} before, ${p.now} after)` : `the trail had been changed at or before entry ${p.at} while it was off`}. Tell the person who looks after this server. The last mark Ospeli knew then: ${p.mark}. ${SEEN_WORDS}`
+  : p.kind === 'shorter'
+  ? `Audit trail: ${p.now} ${p.now === 1 ? 'entry' : 'entries'}, but Ospeli last left ${p.had}. Entries were removed from the data file while Ospeli was off. Tell the person who looks after this server. Found when Ospeli started. The last mark Ospeli knew: ${p.mark}. ${SEEN_WORDS}`
   : p.kind === 'changed'
-    ? `Audit trail: entry ${p.at} is not the one Ospeli last left. The trail was changed at or before entry ${p.at} while Ospeli was off. Tell the person who looks after this server. Found when Ospeli started. The last mark Ospeli knew: ${p.mark}.`
+    ? `Audit trail: entry ${p.at} is not the one Ospeli last left. The trail was changed at or before entry ${p.at} while Ospeli was off. Tell the person who looks after this server. Found when Ospeli started. The last mark Ospeli knew: ${p.mark}. ${SEEN_WORDS}`
     : `Audit trail: no record of the newest entry was found beside the data file (${p.kind === 'unreadable' ? 'the record there could not be read' : 'the first start with this version, a copied data file, or the record was removed'}), so Ospeli could not see whether entries were removed while it was off. It keeps one from now.`);
 const brokenLine = (check) => `Audit trail: BROKEN at entry ${check.at} (${check.reason}). Tell the person who looks after this server.`;
 
@@ -196,12 +209,17 @@ export async function startServer({
   // Compare the trail with the head Ospeli last left, before anything is written (issue #73);
   // from here on every write to the trail moves the head on.
   const headFile = headFileOf(file);
-  const trailHead = headProblem(readHead(headFile), await adapter.getAll('audit'));
+  const headRead = readHead(headFile);
+  const headNow = headProblem(headRead, await adapter.getAll('audit'));
+  // A removal or change found now, or one found at an earlier start that nobody has typed
+  // "audit seen" for yet. The newer finding replaces the older one.
+  let found = headNow && FOUND_KINDS.includes(headNow.kind) ? { ...headNow, on: clock().toISOString() } : foundOf(headRead);
+  let trailHead = headNow && FOUND_KINDS.includes(headNow.kind) ? headNow : found ? { ...found, earlier: true } : headNow;
   let headWriteFailed = false;
   const newestOf = (list, from = null) => list.reduce((a, b) => (a === null || b.seq >= a.seq ? b : a), from);
   let newest = newestOf([...adapter.data.audit.values()]);
   const saveHead = () => {
-    try { writeHead(headFile, newest, clock().toISOString()); headWriteFailed = false; } catch {
+    try { writeHead(headFile, newest, clock().toISOString(), found); headWriteFailed = false; } catch {
       if (!headWriteFailed) notify(`The record of the audit trail's newest entry could not be saved beside the data file (${headFile}), so the next start cannot check for removed entries.`);
       headWriteFailed = true;
     }
@@ -938,6 +956,7 @@ export async function startServer({
     '  remove device 2      disconnect device 2 on that list',
     '  audit                check the audit trail, show the last entries and a mark to write down',
     '  audit check MARK     see whether the trail still holds the entries a mark was taken from',
+    '  audit seen           after a warning that entries were removed or changed: say it has been looked into',
     '  backup FILE          save a copy of all data to FILE',
     '  locked backup FILE   save a copy that cannot be read without a passphrase you choose',
     '  open backup FILE NEW open a locked copy into a new data file NEW (asks for the passphrase)',
@@ -998,7 +1017,7 @@ export async function startServer({
       ...(shareUrl && !ownCert ? ([secure ? 'The link uses https with the certificate you gave. Each phone or computer must already trust that certificate.' : 'Warning: keys and device links travel unencrypted on your network. Use this only on a network you trust, with made-up data.']) : []),
       ...(startCheck.ok ? [] : [`Warning: the audit trail did not pass its self-check when Ospeli started (entry ${startCheck.at}). Type: audit`]),
       ...(!trailHead ? [] : trailHead.kind === 'shorter' || trailHead.kind === 'changed'
-        ? [`Warning: the audit trail is not the one Ospeli left when it last ran (${trailHead.kind === 'shorter' ? `${trailHead.had - trailHead.now} newest ${trailHead.had - trailHead.now === 1 ? 'entry' : 'entries'} removed` : `changed at or before entry ${trailHead.at}`}). Tell the person who looks after this server.`]
+        ? [`Warning: the audit trail is not the one Ospeli left when it last ran (${trailHead.kind === 'shorter' ? `${trailHead.had - trailHead.now} newest ${trailHead.had - trailHead.now === 1 ? 'entry' : 'entries'} removed` : `changed at or before entry ${trailHead.at}`}${trailHead.earlier ? `; found at an earlier start, ${trailHead.on.slice(0, 10)}` : ''}). Tell the person who looks after this server. Once someone has looked into it, type: audit seen`]
         : ['Note: no record of the audit trail\'s newest entry was found beside the data file, so removed entries could not be checked at this start. Ospeli keeps one from now.']),
       ...(openToOthers(file) ? ['Warning: other accounts on this computer can read the data file. Keep this computer for the people who look after Ospeli.'] : []),
       access.allowed ? `Bots and scripts: ON for ${live} bot${live === 1 ? '' : 's'}. They read and suggest; a person here says yes or no.` : 'Bots and scripts: OFF. No bot or script can read or suggest yet.',
@@ -1279,6 +1298,15 @@ export async function startServer({
           ...log.slice(-8).map((e) => `  ${e.seq}  ${e.at.slice(0, 16).replace('T', ' ')}  ${who(e)}  ${e.action}${e.detail?.command ? ` ${e.detail.command}` : ''}`),
           ...(check.ok && log.length ? [`Mark for the trail as it is now: ${markOf(log[log.length - 1])}`,
             'Write the mark down or send it somewhere off this computer; Ospeli keeps no copy. To see later whether those entries are still the same, type: audit check and the mark'] : [])].join('\n');
+      }
+      // A person says the warning about a removed or changed trail has been looked into. It is
+      // recorded in the trail as their step, and only then does Ospeli stop repeating it.
+      if (low === 'audit seen') {
+        if (!found) return 'There is no warning about removed or changed audit entries to mark as seen.';
+        const was = found;
+        await core.recordAs(person(CONSOLE_ADMIN), 'audit.warning-seen', null, { kind: was.kind, mark: was.mark, found: was.on });
+        found = null; trailHead = null; saveHead();
+        return `Recorded: a person at this window has seen the warning that the audit trail was ${was.kind === 'shorter' ? 'cut short' : 'changed'} (found ${was.on.slice(0, 10)}). Ospeli will not repeat it at the next start. The entry stays in the trail.`;
       }
       if ((m = MARK_SHAPE.exec(text))) return checkMark(Number(m[1]), m[2].replace(/[ -]/g, '').toLowerCase());
       if (/^audit\b/i.test(text)) return 'Type audit to check the trail and see its mark. To check a mark you wrote down, type audit check and the mark, for example: audit check 412 3fa9-c01d-77be-0a1b-22cd';
