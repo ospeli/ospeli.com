@@ -10,7 +10,7 @@ import { h, setKids, fmtTime, moduleStyle } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { roleLabel, FOLLOW_UP_HOW } from './logic.js';
+import { roleLabel, FOLLOW_UP_HOW, followUpDefault } from './logic.js';
 
 const C = {
   log: 'ospeli_experience_complaint_log', queue: 'ospeli_experience_queue_list', get: 'ospeli_experience_record_get',
@@ -191,10 +191,17 @@ async function quickScreen(box, ctx, { opt }) {
   const when = h('input', { type: 'date', id: 'fb-when', 'data-test': 'fb-when' });
   const clinicalRow = h('label', { class: 'fb-check', for: 'fb-clinical' }, clinical, h('span', {}, 'It is about clinical care. Tick this to mark it. Ospeli tells no one: pass it to clinical review the way your site does. Write nothing about the care here.'));
   const resolvedRow = h('label', { class: 'fb-check', for: 'fb-resolved' }, resolved, h('span', {}, 'Sorted out on the spot (closes it now)'));
-  // #340: sorted out on the spot asks what was done. Checked like the note; never who.
-  const done = h('textarea', { id: 'fb-done', rows: 2, maxlength: opt.noteMax, 'data-test': 'fb-done', 'aria-describedby': 'fb-done-hint' });
-  const doneRow = h('div', { class: 'fb-field fb-done', hidden: true }, h('label', { for: 'fb-done' }, 'What was done?'), done,
-    h('p', { id: 'fb-done-hint', class: 'fb-hint' }, 'A few words on how it was sorted out, never who.'));
+  // #340, #382: sorted out on the spot asks what was done, as one pick from the theme's own list (no
+  // typing; the short note above stays for anything to add), and whether they left satisfied. "No"
+  // keeps it open as a concern.
+  const spotList = h('div', { 'data-test': 'fb-spot-picks' });
+  const drawSpot = () => setKids(spotList, picked(form, 'fb-theme')
+    ? picks('fb-spot', opt.spotDone[picked(form, 'fb-theme')] || opt.spotDone.other)
+    : h('p', { class: 'fb-hint', 'data-test': 'fb-spot-theme-first' }, 'Pick what it was about first.'));
+  const doneRow = h('div', { class: 'fb-done', hidden: true, 'data-test': 'fb-done' },
+    h('fieldset', { class: 'fb-q' }, h('legend', {}, 'What was done?'), spotList),
+    h('fieldset', { class: 'fb-q' }, h('legend', {}, 'Did they leave satisfied?'), picks('fb-satisfied', opt.leftSatisfied, { cls: 'fb-small-picks' }),
+      h('p', { class: 'fb-hint' }, '"No" keeps it open as a concern, so it is followed up.')));
   const showDone = () => { doneRow.hidden = !resolved.checked; };
   resolved.addEventListener('change', showDone);
   const saveBtn = h('button', { class: 'btn fb-save', type: 'submit', 'data-cmd': C.log }, 'Save');
@@ -204,7 +211,7 @@ async function quickScreen(box, ctx, { opt }) {
     h('h2', { id: 'fb-log-h' }, 'Log feedback'),
     h('fieldset', { class: 'fb-q' }, h('legend', {}, 'What is it?'), picks('fb-kind', kinds, { onpick: showKind, cls: 'fb-kinds' })),
     h('div', { class: 'fb-field' }, h('label', { for: 'fb-service' }, 'Which service'), svcSel),
-    h('fieldset', { class: 'fb-q' }, h('legend', {}, 'What was it about?'), picks('fb-theme', opt.themes.map((t) => ({ id: t.id, name: t.name.replace(/ \(.*\)$/, '') })))),
+    h('fieldset', { class: 'fb-q' }, h('legend', {}, 'What was it about?'), picks('fb-theme', opt.themes.map((t) => ({ id: t.id, name: t.name.replace(/ \(.*\)$/, '') })), { onpick: () => drawSpot() })),
     h('fieldset', { class: 'fb-q' }, h('legend', {}, 'How did it reach you?'), picks('fb-channel', opt.staffChannels, { value: 'in-person', cls: 'fb-small-picks' })),
     h('div', { class: 'fb-field' }, h('label', { for: 'fb-note' }, 'Short note (optional)'), note,
       h('p', { id: 'fb-note-hint', class: 'fb-hint' }, 'About the service or what happened, never who. No names, phone numbers or email addresses. ', count)),
@@ -214,7 +221,7 @@ async function quickScreen(box, ctx, { opt }) {
     h('div', { class: 'actions' }, saveBtn),
     status,
     h('p', { class: 'fb-hint' }, 'If they want a reply, take their contact details at the desk in the usual way. Ospeli does not keep names or contact details and sends nothing.'));
-  showKind(null);
+  showKind(null); drawSpot();
 
   async function send(extra = {}) {
     const kind = picked(form, 'fb-kind'); const theme = picked(form, 'fb-theme');
@@ -222,8 +229,11 @@ async function quickScreen(box, ctx, { opt }) {
     const input = { kind, channel: picked(form, 'fb-channel') || 'in-person', serviceId: svcSel.value, theme, ...extra };
     if (note.value.trim()) input.note = note.value.trim();
     if (clinical.checked) input.clinical = true;
-    if (resolved.checked) input.resolvedNow = true;
-    if (resolved.checked && done.value.trim()) input.whatWasDone = done.value.trim();
+    if (resolved.checked) {
+      const spot = picked(form, 'fb-spot'); const left = picked(form, 'fb-satisfied');
+      if (!spot || !left) { status.className = 'fb-status fb-bad'; setKids(status, h('p', { 'data-test': 'log-error' }, `Not saved. ${!spot ? 'What was done? Pick one.' : 'Did they leave satisfied? Pick Yes, Not sure or No.'}`)); return; }
+      Object.assign(input, { resolvedNow: true, spotDone: spot, leftSatisfied: left });
+    }
     if (when.value) {
       const t = new Date(`${when.value}T12:00`);
       input.receivedAt = (t > new Date() ? new Date() : t).toISOString();
@@ -235,11 +245,12 @@ async function quickScreen(box, ctx, { opt }) {
       // In practice nothing is kept (#377, #381): the line says so first.
       const practising = document.documentElement.dataset.practice === 'on';
       setKids(status, h('p', {}, h('b', {}, practising ? `Practice: not saved. ${ref(out.recordId)} as a try. ` : `Saved: ${ref(out.recordId)}. `),
-        `${opt.kinds.find((k) => k.id === kind).name}, ${serviceNames(opt).get(input.serviceId)}${out.stage === 'closed' ? ', closed as sorted out on the spot.' : out.replyDueAt ? `. Reply due by ${day(out.replyDueAt)} (example setting).` : '.'}`),
+        `${opt.kinds.find((k) => k.id === kind).name}, ${serviceNames(opt).get(input.serviceId)}${out.stage === 'closed' ? ', closed as sorted out on the spot.' : input.leftSatisfied === 'no' ? `, kept open: they did not leave satisfied. Reply due by ${day(out.replyDueAt)} (example setting).` : out.replyDueAt ? `. Reply due by ${day(out.replyDueAt)} (example setting).` : '.'}`),
         h('p', {}, `If the person wants a reply, write ${ref(out.recordId)} on your contact note.`));
       ctx.toast(`Saved ${ref(out.recordId)}`);
       form.querySelectorAll('input[name="fb-kind"], input[name="fb-theme"]').forEach((x) => { x.checked = false; });
-      note.value = ''; count.textContent = `0 of ${opt.noteMax}`; clinical.checked = false; resolved.checked = false; done.value = ''; when.value = ''; showKind(null);
+      note.value = ''; count.textContent = `0 of ${opt.noteMax}`; clinical.checked = false; resolved.checked = false; when.value = '';
+      form.querySelectorAll('input[name="fb-spot"], input[name="fb-satisfied"]').forEach((x) => { x.checked = false; }); drawSpot(); showKind(null);
       numbers();
     } catch (err) {
       status.className = 'fb-status fb-bad';
@@ -629,7 +640,8 @@ async function recordScreen(box, ctx, { opt, recordId }) {
         // The command decides: closing without them is refused in plain words, and nothing is saved.
         const label = replied ? 'Close' : 'Close as withdrawn';
         const s = choose('fb-outcome', items, 'Choose the outcome');
-        const fd = h('input', { id: 'fb-followup-date', type: 'date', min: today, 'data-test': 'fb-followup-date' });
+        // #382: the date starts filled in, followUpDays on (an example setting the site can change).
+        const fd = h('input', { id: 'fb-followup-date', type: 'date', min: today, value: followUpDefault(today, opt.settings), 'data-test': 'fb-followup-date' });
         const fr = choose('fb-followup-role', opt.ownerRoles, 'Choose a role');
         const btn = h('button', { class: replied ? 'btn' : 'btn btn-ghost', type: 'button', 'data-cmd': C.update, 'data-step': 'close', disabled: true,
           onclick: () => go('close', STEP_DONE.close, () => ({ outcome: s.value, ...(fd.value ? { followUpDate: fd.value } : {}), ...(fr.value ? { followUpRole: fr.value } : {}) })) }, 'Choose the outcome');
@@ -727,7 +739,10 @@ async function recordScreen(box, ctx, { opt, recordId }) {
           // #340: a closed complaint's follow-up, and what was done on the spot; "Not recorded" on older records.
           r.kind === 'complaint' && r.stage === 'closed' && r.outcome !== 'withdrawn' ? h('div', { class: 'def-row', 'data-test': 'record-followup' }, h('dt', {}, 'Follow-up'),
             h('dd', {}, r.followUpDate ? `${day(`${r.followUpDate}T12:00:00`)} · ${r.followUpName}${FOLLOW_STATE[r.followUpState] ? ` · ${FOLLOW_STATE[r.followUpState](r)}` : ''}` : 'Not recorded')) : null,
-          r.onTheSpot ? h('div', { class: 'def-row', 'data-test': 'record-done' }, h('dt', {}, 'What was done'), h('dd', {}, r.whatWasDone || 'Not recorded')) : null),
+          r.onTheSpot ? h('div', { class: 'def-row', 'data-test': 'record-done' }, h('dt', {}, 'What was done'), h('dd', {}, r.whatWasDone || 'Not recorded')) : null,
+          // #382: a concern kept open because the person did not leave satisfied says what was tried.
+          !r.onTheSpot && r.whatWasDone ? h('div', { class: 'def-row', 'data-test': 'record-tried' }, h('dt', {}, 'Tried on the spot'), h('dd', {}, r.whatWasDone)) : null,
+          r.leftSatisfiedName ? h('div', { class: 'def-row', 'data-test': 'record-satisfied' }, h('dt', {}, 'Left satisfied?'), h('dd', {}, r.leftSatisfiedName)) : null),
         r.note ? h('div', { class: 'fb-note' }, h('p', { class: 'meta' }, 'Note, as typed (checked for personal details before it was kept)'), h('p', { class: 'fb-typed', 'data-test': 'record-note' }, r.note)) : null),
       h('section', { class: 'card', 'aria-labelledby': 'fb-next-h', 'data-test': 'next' }, h('h3', { id: 'fb-next-h' }, 'Next step'),
         ui.saved ? h('p', { class: `fb-saved ${ui.saved.ok ? 'fb-ok' : 'fb-bad'}`, role: 'status', tabindex: '-1', 'data-test': 'saved' }, ui.saved.text) : null,

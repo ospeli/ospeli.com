@@ -39,7 +39,30 @@ export const FOLLOW_UP_HOW = { spoke: 'Spoke with the person', 'not-reached': 'C
 // withdrawn by the person has nothing to follow up with them.
 export const needsFollowUp = (r, outcome) => r.kind === 'complaint' && outcome !== 'withdrawn';
 export const FOLLOW_UP_REFUSAL = 'Add a follow-up date and who follows it up before closing.';
-export const WHAT_WAS_DONE_REFUSAL = 'What was done? Add a few words about how it was sorted out on the spot, never who.';
+export const WHAT_WAS_DONE_REFUSAL = 'What was done? Add a few words or pick one, about how it was sorted out on the spot, never who.';
+// What was done for a concern sorted out on the spot (#340, #382): picks, so the desk taps and types
+// nothing. Each theme has its own short list; its first line is the one the example data uses. Plain
+// service steps, never a clinical one. An example list, not a standard.
+export const SPOT_DONE_PICKS = {
+  'explained-wait': 'Explained the wait and gave an expected time', 'checked-queue': 'Checked their place in the queue and told them',
+  'next-steps': 'Went through the next steps again', 'wrote-steps': 'Wrote the next steps down for them',
+  cleaned: 'Area cleaned and tidied', 'moved-seat': 'Moved them to a quieter or cooler place',
+  booked: 'Booked the next appointment at the desk', 'showed-way': 'Showed them the way',
+  'fresh-meal': 'A fresh meal was brought', 'other-choice': 'Offered another choice',
+  'form-fixed': 'Form checked and corrected at the desk', 'explained-bill': 'Went through the invoice with them',
+  apologised: 'Apologised and talked it through', 'told-lead': 'Listened and passed it to the team lead',
+  'sorted-there': 'Sorted out with the person there and then',
+};
+export const SPOT_DONE = {
+  waiting: ['explained-wait', 'checked-queue', 'apologised'], communication: ['next-steps', 'wrote-steps', 'apologised'],
+  environment: ['cleaned', 'moved-seat', 'apologised'], access: ['booked', 'showed-way', 'apologised'],
+  food: ['fresh-meal', 'other-choice', 'apologised'], billing: ['form-fixed', 'explained-bill', 'apologised'],
+  attitude: ['apologised', 'told-lead', 'sorted-there'], other: ['sorted-there', 'apologised'],
+};
+export const spotDoneFor = (theme) => SPOT_DONE[theme] || SPOT_DONE.other;
+// "Did they leave satisfied?" (#382), asked when a concern is sorted out on the spot. Yes and Not sure
+// close it as sorted; No keeps it open as a concern, so an unhappy person is not lost.
+export const LEFT_SATISFIED = { yes: 'Yes', 'not-sure': 'Not sure', no: 'No' };
 
 export const RECORD_ID_PATTERN = '^fb-[0-9]{5}$';
 export const ACTION_ID_PATTERN = '^fb-[0-9]{5}-a[0-9]{1,2}$';
@@ -107,8 +130,12 @@ export const SETTINGS = {
   ackWorkingDays: 2,
   replyWorkingDays: 10,
   remindDaysBefore: 3,
+  followUpDays: 7, // #382: the close step's follow-up date starts this many days on (the person can change it)
   basis: 'Example settings, set locally, not a standard. ISO 10002 names the handling steps, not the number of days.',
 };
+// The follow-up date a complaint's close step starts with (#382): `today` (site local 'YYYY-MM-DD')
+// plus the site's followUpDays.
+export const followUpDefault = (today, s = SETTINGS) => new Date(Date.parse(`${today}T00:00:00Z`) + (s.followUpDays ?? SETTINGS.followUpDays) * 864e5).toISOString().slice(0, 10);
 export const settingsText = (s = SETTINGS) => `Acknowledge within ${s.ackWorkingDays} working days, reply within ${s.replyWorkingDays} working days (Monday to Friday). ${s.basis}`;
 
 // Add working days (Monday to Friday, site local time), keeping the time of day.
@@ -157,6 +184,8 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
         replyDueAt: timed ? addWorkingDays(receivedAt, settings.replyWorkingDays, offsetMinutes) : null,
         actions: [], timeline: [{ step: 'received', at: receivedAt, role: e.actorRole, channel: d.channel }],
         replyDates: [], updates: [], // #221 items 4 and 5: entries, each { date, at, role, undone }
+        // #382: a concern the person left unhappy with ("No") stays open with what was tried; additive only.
+        ...(d.leftSatisfied ? { leftSatisfied: d.leftSatisfied } : {}), ...(d.whatWasDone != null ? { whatWasDone: d.whatWasDone } : {}),
         // #350: r.followUps, entries each { date, how, at, role, undone }, is added only when the log has
         // one, so an older log replays to exactly the record it made before. Read it with `|| []`.
       });
@@ -174,6 +203,7 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
       // them, so an older log replays to exactly the record it made before. Read them with `?? null`.
       if (d.onTheSpot) r.onTheSpot = true;
       if (d.whatWasDone != null) r.whatWasDone = d.whatWasDone;
+      if (d.leftSatisfied != null) r.leftSatisfied = d.leftSatisfied; // #382
       if (d.followUpDate != null) { r.followUpDate = d.followUpDate; r.followUpRole = d.followUpRole ?? null; }
       line('closed', { outcome: d.outcome });
     }

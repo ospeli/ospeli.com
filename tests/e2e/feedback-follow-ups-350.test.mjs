@@ -33,7 +33,8 @@ for (const width of [360, 390, 1280]) {
     await page.clock.fastForward(2 * DAY);
     await page.evaluate(() => { location.hash = '#/home'; });
     await page.evaluate(() => { location.hash = '#/feedback/queue'; });
-    await waitUntil(page, () => !!document.querySelector('[data-test="follow-ups-list"] [data-follow-up]'));
+    // Wait for the queue drawn after the clock moved (the list from before the jump shows it "coming up").
+    await waitUntil(page, (r) => document.querySelector(`[data-test="follow-ups-list"] [data-follow-up="${r}"]`)?.dataset.state === 'overdue', id);
     // The example site has a few older follow-ups not yet recorded: overdue ones come first, oldest first.
     const states = await page.$$eval('[data-test="follow-ups-list"] [data-follow-up]', (els) => els.map((e) => e.dataset.state));
     const order = { overdue: 0, today: 1, 'coming-up': 2 };
