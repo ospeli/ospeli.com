@@ -14,7 +14,7 @@
 .mod-clinics .cl-label { font-weight: 800; margin: 6px 0 4px; }
 .mod-clinics .cl-empty { font-size: 1.0625rem; font-weight: 700; }
 .mod-clinics .chip { white-space: normal; }
-.mod-clinics .chip-btn { min-height: 44px; }
+.mod-clinics .chip-btn { min-height: 44px; min-width: 44px; } /* #394: the short "Off" chip is a 44 px target too */
 .mod-clinics .chips, .mod-clinics .cl-pick, .mod-clinics .cl-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .mod-clinics .notice { margin: 10px 0; }
 .mod-clinics .cl-offline { border-left-color: var(--coral); font-weight: 800; }
