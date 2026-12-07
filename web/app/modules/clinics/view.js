@@ -759,7 +759,7 @@ function siteMeasuresCard(m) {
         h('h3', {}, c.name),
         h('dl', {},
           [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ['Late clinic starts', w.lateStarts, 'late']]
-            .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k), h('dd', {}, v), sub ? h('p', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null))),
+            .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k, sub ? h('span', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null), h('dd', {}, v)))),
         c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);
     })),
     h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time. Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own). Counts clinics, never a person.`));
