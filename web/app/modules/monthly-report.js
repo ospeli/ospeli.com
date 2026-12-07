@@ -29,7 +29,8 @@ import { chartPoints, markAt } from './result-chart.js';
 import { runChart, runWords, median } from './result-run.js';
 import { walksLongest, walkItems, waitBeforeOf, compareModel, sideWords } from './result-data.js';
 import { stepIdOfSource } from '../core/walk-actions.js';
-import { clinicMeasures, measureWords, changeMarks } from '../core/clinic-measures.js';
+import { clinicMeasures, measureWords, changeMarks, longWaitCount, longWaitWords } from '../core/clinic-measures.js';
+import { defaultWaitLimit, isOwnSite, WAIT_LIMIT_MINUTES } from './clinics/logic.js';
 import { slotCatalogue } from '../core/slots.js';
 import { MODULE_PACKS } from '../core/modules.js';
 import { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, MONTH_NAMES, monthBounds, defaultMonth, shiftMonth } from '../core/month-report-actions.js';
@@ -219,6 +220,18 @@ function clinicWaitOf(events, entities, offset, lo, hi, ba, month) {
   return { split: true, month, windows, beforeTo: windows.both.split ? windows.both.beforeTo : null, afterFrom: windows.both.split ? windows.both.afterFrom : null, before, after };
 }
 
+// (#395) The long-wait check-in, counted for the clinic: of the patients who waited past the
+// long-wait limit this month, how many were spoken to; per site and for both, never by a person or a
+// role (core/clinic-measures.js longWaitCount, the count Clinic day shows). With the prompt Off all
+// month: "not counted: long-wait prompt is Off".
+function longWaitOf(events, { lo, hi, now, entities, offset, start }) {
+  const c = longWaitCount(events, { from: lo, to: hi, now, entities, offsetMinutes: offset, catalogue: slotCatalogue(MODULE_PACKS, null), limitStart: start });
+  const blank = { pastLimit: 0, spokenTo: 0 };
+  return { off: c.off, offPart: c.offPart,
+    sites: entities.filter((e) => e.type === 'site').map((x) => { const n = c.bySite[x.id] || blank; return { id: x.id, ...n, words: longWaitWords(n, c) }; }),
+    both: { ...c.both, words: longWaitWords(c.both, c) } };
+}
+
 // (5) The month's sentence: the newest action raised from this month's report that is not dropped.
 function actionOf(events, month) {
   const id = reportSourceId(month);
@@ -238,7 +251,7 @@ function actionOf(events, month) {
 // longestWait.before/.after: the two sides of a change mark (#410); beforeAfter[].steps: the steps
 // actions name, before and after; clinicWait: wait to be seen split at the change (#411), each site at
 // its own map's change, windows: { [siteId], both } (#422).
-export function monthReportData(events, { month, entities = [], maps = [], now = null, offsetMinutes = null } = {}) {
+export function monthReportData(events, { month, entities = [], maps = [], now = null, offsetMinutes = null, waitLimitStart = WAIT_LIMIT_MINUTES } = {}) {
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
   const b = monthBounds(month, offset);
   if (!b) throw new Error('month is YYYY-MM, for example 2026-11');
@@ -258,6 +271,7 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
     clinicWait: clinicWaitOf(events || [], entities, offset, lo, hi, beforeAfter, { both: ms.both, bySite: ms.bySite }),
     sites, both: count(ms.both),
     feedback: monthFeedback(events || [], { month: b.month, entities, offsetMinutes: offset }),
+    longWait: longWaitOf(events || [], { lo, hi, now, entities, offset, start: waitLimitStart }),
     action, ready: !!action,
   };
 }
@@ -346,7 +360,8 @@ export async function render(el, ctx) {
       ctx.core.getMeta('generator', null), ctx.core.getMeta('own-site', null)]);
     const offset = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
     const month = monthOfHash() || defaultMonth(ctx.core.now(), offset);
-    const r = monthReportData(events, { month, entities, maps: raw?.maps || [], now: ctx.core.now(), offsetMinutes: offset });
+    const waitLimitStart = defaultWaitLimit({ ownSite: isOwnSite({ generator: gen, ownSite: own }) });
+    const r = monthReportData(events, { month, entities, maps: raw?.maps || [], now: ctx.core.now(), offsetMinutes: offset, waitLimitStart });
     // What parts 3 and 4's all-sites figure is counted from on this device (#398).
     const linked = !!ctx.site || ctx.storage === 'site';
     const scope = clinicScope({ events, entities, linked, example: !!gen, from: r.from, to: r.to });
@@ -411,6 +426,17 @@ export async function render(el, ctx) {
     return h('div', { class: 'mr-feelings', 'data-test': 'mr-feedback' }, h('p', { class: 'mr-feel-h' }, h('b', {}, 'How patients felt'), ' (feedback received this month, counts only)'), body);
   }
 
+  // (#395) The long-wait check-in, per site and for both: a clinic count, never a person or a role.
+  function longWaitLine(r) {
+    const lw = r.longWait;
+    const head = h('b', {}, 'Long-wait check-in');
+    if (lw.off) return h('p', { class: 'mr-lw', 'data-test': 'mr-long-wait' }, head, `: ${lw.both.words}.`);
+    const names = new Map(r.sites.map((s) => [s.id, s.name]));
+    const rows = [...lw.sites.map((x) => [x.id, names.get(x.id) || x.id, x.words]), ['both', r.sites.length === 2 ? 'Both sites' : 'All sites', lw.both.words]];
+    return h('div', { class: 'mr-lw', 'data-test': 'mr-long-wait' }, h('p', {}, head, ', patients this month:'),
+      h('ul', { class: 'mr-list' }, rows.map(([id, name, words]) => h('li', { 'data-site': id }, `${name}: ${words}`))));
+  }
+
   function sheet(r, place, now, scope = null) {
     const off = r.offsetMinutes;
     const may = REPORT_ROLES.includes(ctx.role);
@@ -437,6 +463,7 @@ export async function render(el, ctx) {
     const seen = table('seen', 3, 'Patients seen', 'seen');
     const left = table('left', 4, 'Left before being seen', 'leftUnseen');
     left.append(feelings(r));
+    left.append(longWaitLine(r));
 
     // (5) The sentence: typed and saved by a person; on paper only the saved words.
     const a = r.action;
@@ -487,7 +514,7 @@ export async function render(el, ctx) {
         h('p', { class: 'meta' }, `Monthly report, ${period}. Counted on this device from what staff recorded; no AI is used.`),
         scope ? h('p', { class: 'meta', 'data-test': 'mr-scope', style: scope.label ? 'font-weight:700' : null }, scope.words) : null),
       h('div', { class: 'mr-grid' }, longest, ba, seen, left, action),
-      h('p', { class: 'meta mr-foot' }, 'How this is counted: walks are timed by step and role, never by person. Patients seen: called in by a clinician, or closed as seen with no times. Left before being seen: arrived, then left. How patients felt: complaints, concerns, compliments and feedback cards by the day received, as on the Feedback page. Example settings, not standards.'),
+      h('p', { class: 'meta mr-foot' }, 'How this is counted: walks are timed by step and role, never by person. Patients seen: called in by a clinician, or closed as seen with no times. Left before being seen: arrived, then left. How patients felt: complaints, concerns, compliments and feedback cards by the day received, as on the Feedback page. Long-wait check-in: patients who waited past the site\'s limit, and of them how many were spoken to; never by person or role. Example settings, not standards.'),
       print);
   }
 
