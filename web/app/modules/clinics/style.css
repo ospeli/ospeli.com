@@ -10,6 +10,8 @@
 .mod-clinics .cl-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
 .mod-clinics .cl-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+/* Not a tab: a way out to the cleaning team (#379), at the end of the row, in words. */
+.mod-clinics .cl-tabs a.cl-ask-clean { margin-left: auto; border-color: var(--coral); }
 .mod-clinics .cl-hint { color: var(--ink-soft); margin: 0 0 6px; overflow-wrap: anywhere; }
 .mod-clinics .cl-label { font-weight: 800; margin: 6px 0 4px; }
 .mod-clinics .cl-empty { font-size: 1.0625rem; font-weight: 700; }

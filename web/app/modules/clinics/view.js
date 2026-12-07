@@ -18,6 +18,7 @@ import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
+const askClean = (role) => can(role, 'ospeli_tasks_request');
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
 const UNDONE_STEP = { arrived: 'Arrived', called: 'Called in', 'no-show': 'Missed appointment' };
 const UNDO_WORDS = { arrived: (l) => `${l} back to not arrived yet`, called: (l) => `${l} back to waiting`, 'no-show': (l) => `${l} back to not arrived yet: tap Arrived when they are here` };
@@ -41,7 +42,10 @@ export async function render(el, ctx) {
   const screen = screens.includes(ctx.rest[0]) ? ctx.rest[0] : screens[0];
   const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Outpatient clinics'), h('h1', {}, TITLES[screen])));
   const tabs = h('nav', { class: 'cl-tabs', 'aria-label': 'Outpatient clinics' },
-    screens.map((s) => h('a', { href: `#/clinics/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, TITLES[s])));
+    screens.map((s) => h('a', { href: `#/clinics/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, TITLES[s])),
+    // A spill in the waiting area is seen from the queue: one tap to the cleaning team's Ask for
+    // help, where Spill starts as urgent (ospeli/ospeli#379, P17). Only for a role that may ask.
+    screen === 'queue' && askClean(ctx.role) ? h('a', { class: 'cl-ask-clean', href: '#/support/ask', 'data-test': 'ask-clean' }, 'Report a spill') : null);
   const view = { queue: queueScreen, referrals: referralsScreen, summary: summaryScreen, templates: templatesScreen }[screen](ctx);
   // The shell moves the page's children into <main>, so the module's class goes on its own wrapper.
   const root = h('div', { class: 'mod-clinics cl', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el);

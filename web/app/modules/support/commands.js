@@ -608,12 +608,32 @@ function seedAudits(r, startMs, endMs, has, atLocal) {
   }));
 }
 
+// A clinic site with no wards (Example Polyclinic): no history, only a short queue open at the end
+// time, so the cleaning board is not empty and P17 shows there (ospeli/ospeli#379). One spill in a
+// waiting area, being cleaned (so a new spill asked for now is still the cleaner's next job), and a
+// routine clean of consulting rooms waiting. No random draws: the other jobs and modules stay as
+// they were. Asked by the roles that work there, never a person.
+function clinicJobs(endMs, entities) {
+  const of = (kind) => entities.filter((e) => e.type === 'department' && e.kind === kind).map((e) => e.id);
+  const waiting = of('waiting-area');
+  const rooms = of('consulting-rooms');
+  if (!waiting.length || !rooms.length) return [];
+  const at = (mins) => endMs - mins * MIN;
+  const ask = (id, mins, role, place, detail, priority) => ({ t: at(mins), type: 'task.requested', subject: id, actorRole: role,
+    data: { kind: 'room-clean', locationId: place, toLocationId: null, priority, detail } });
+  return [
+    ask('task-00001', 22, 'clinic-nurse', rooms[0], 'Routine clean', 'routine'),
+    ask('task-00002', 12, 'clinic-receptionist', waiting[waiting.length - 1], 'Spill', defaultPriority('room-clean', 'Spill')),
+    { t: at(6), type: 'task.started', subject: 'task-00002', actorRole: 'cleaner' },
+  ];
+}
+
 function seedTasks(r, startMs, endMs, entities, localHour) {
   const wards = entities.filter((e) => e.type === 'ward').map((e) => e.id);
   const bedsOf = (w) => entities.filter((e) => e.type === 'bed' && e.parentId === w).map((e) => e.id);
   const dept = (id) => (entities.some((e) => e.id === id) ? id : null);
   const [ED, IMAGING, THEATRES, LAB] = ['dept-emergency', 'dept-imaging', 'dept-theatres', 'dept-laboratory'].map(dept);
-  if (!wards.length || !ED || !IMAGING || !LAB) return [];
+  if (!wards.length || !ED || !IMAGING || !LAB) return clinicJobs(endMs, entities);
   const otherWard = (w) => r.pick(wards.filter((x) => x !== w));
   const minutes = (median, sigma, cap) => Math.min(cap, Math.max(1, Math.round(r.lognormal(median, sigma)))) * MIN;
 
