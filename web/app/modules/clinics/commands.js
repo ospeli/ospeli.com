@@ -21,7 +21,7 @@ import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { clinicMeasures, LATE_START_MARGIN_MINUTES } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
-  slotGrid, localInstant, weekdayOf, waitMinutes, noShowFromMs, templateOn, dueMs,
+  slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs,
 } from '../../core/slots.js';
 import { CODE_EVENT_TYPES, deriveCodes, appointmentsByCode, codeLabel } from '../../core/codes.js';
 import { changeAt as monthChangeAt, WEEK, MONTH_WEEKS } from '../../core/example-month.js';
@@ -246,6 +246,62 @@ async function queue(core, input) {
     graceMinutes: NO_SHOW_GRACE_MINUTES, waitLimitMinutes: st.waitLimit, checkInWords: CHECK_IN_WORDS, waitLimitNote: WAIT_LIMIT_NOTE, picks: { missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, undoReasons: [...UNDO_REASONS] },
     ...around, offlineNote: OFFLINE, note: NOT_FOR,
   };
+}
+
+// ---- practice patients (ospeli/ospeli#381) ----
+// Practice mode only: three practice patients on today's clinic, so a new person has someone to mark.
+// Codes only (P901 style, never names): one waiting past the long-wait limit (to check in with), two
+// booked for now and the next slot (to mark arrived and undo). They go on the clinic the queue shows
+// by itself; with no clinic today, a practice clinic shaped like the site's last one starts an hour
+// ago. Returns the events to add to the practice log, or [] when this site has no clinics. Never
+// called with practice off: the caller (modules/practice.js) adds them to practice's own storage,
+// which is thrown away when practice ends, so nothing here reaches the record or its measures.
+export async function practicePatients(core) {
+  const st = await state(core);
+  const nowMs = Date.parse(st.now);
+  const live = clinicsOn(st, st.today).filter((s) => s.state === 'planned' || s.state === 'reduced');
+  let s = live.find((x) => nowMs >= x.startMs - 30 * MIN && nowMs <= x.endMs + 60 * MIN) || live.find((x) => x.startMs > nowMs) || null;
+  const events = [];
+  const at = (ms) => new Date(ms).toISOString();
+  let slots; let sessionId; let sessionType;
+  if (s) {
+    ({ id: sessionId, sessionType } = s);
+    slots = slotGrid(s.start, s.minutes, s.slotMinutes).filter((t) => !s.removed.includes(t));
+  } else {
+    const last = st.events.filter((e) => e.type === 'session.planned' && e.data?.sessionType === SESSION_TYPE && e.data?.slotMinutes).at(-1);
+    if (!last) return [];
+    const local = Math.floor(((nowMs + st.offsetMinutes * MIN) % DAY) / MIN);
+    const startMin = Math.max(0, local - 60 - (local % 5));
+    const start = `${String(Math.floor(startMin / 60)).padStart(2, '0')}:${String(startMin % 60).padStart(2, '0')}`;
+    const { templateId: _t, ...shape } = last.data;
+    const data = { ...shape, date: st.today, start, minutes: Math.min(180, 24 * 60 - startMin), released: true };
+    sessionId = nextSessionId(st.events);
+    sessionType = SESSION_TYPE;
+    events.push({ type: 'session.planned', subject: sessionId, actorRole: 'system', at: at(nowMs - 2 * HOUR), data });
+    s = { date: st.today, start, minutes: data.minutes };
+    slots = slotGrid(start, data.minutes, data.slotMinutes);
+  }
+  if (!slots.length) return [];
+  const slotMs = (t) => localInstant(s.date, t, st.offsetMinutes);
+  const nowIdx = Math.max(0, slots.findIndex((t) => slotMs(t) >= nowMs));
+  const pick = (i) => slots[Math.min(slots.length - 1, Math.max(0, i))];
+  const arrivedAt = nowMs - (st.waitLimit + 10) * MIN;
+  const waitIdx = slots.findIndex((t) => slotMs(t) > arrivedAt);
+  // A code not used yet: P901 to P903, else P9901 to P9903, and so on.
+  const used = new Set(st.events.filter((e) => e.data?.code).map((e) => e.data.code).concat([...st.d.codes.keys()]));
+  const base = [901, 9901, 99901, 999901].find((b) => [0, 1, 2].every((k) => !used.has(`pc-${String(b + k).padStart(5, '0')}`))) ?? 999901;
+  const code = (k) => `pc-${String(base + k).padStart(5, '0')}`;
+  let apt = Number(nextAppointmentId(st.events).slice(4));
+  const book = (k, slotTime, slotType) => {
+    const id = `apt-${String(apt++).padStart(5, '0')}`;
+    events.push({ type: 'appointment.booked', subject: id, actorRole: 'system', at: at(nowMs - DAY), data: { sessionId, sessionType, slotTime, code: code(k), slotType, bookedFrom: 'referral' } });
+    return id;
+  };
+  const w = book(0, pick(waitIdx < 0 ? 0 : waitIdx), 'follow-up');
+  events.push({ type: 'appointment.arrived', subject: w, actorRole: 'clinic-receptionist', at: at(arrivedAt), data: null });
+  book(1, pick(nowIdx), 'new');
+  book(2, pick(nowIdx + 1), 'follow-up');
+  return events;
 }
 
 // ---- the day summary: each clinic's day, the measures, the guide, the templates ----

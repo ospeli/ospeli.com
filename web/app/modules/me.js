@@ -2,6 +2,7 @@
 // Role (job title), appearance, AI helpers with their off switches, data and audit, and what is
 // coming later. A planned feature (the dark theme too) is said only in the Coming later row
 // (design audit 4 Dec, template rule). The role is set here once; it is no longer asked on first open.
+import { practiceListFor } from './practice.js';
 import { h } from './ui.js';
 import { MODULES, moduleById } from './registry.js';
 import { ROLES, roleById } from '../core/model.js';
@@ -75,7 +76,9 @@ export async function render(el, ctx) {
       h('h2', { id: 'me-practice-h' }, 'Practice'),
       h('p', {}, practising
         ? 'Practice is on. Nothing you tap is saved or sent. Leave practice to throw the practice taps away.'
-        : `Try the app without changing anything. In practice, nothing you tap is saved${ctx.site ? ' or sent to your site' : ''}. Leaving practice, or closing the app, throws the practice taps away.`),
+        : `Try the app without changing anything. In practice, nothing you tap is saved${ctx.site ? ' or sent to your site' : ''}. Leaving practice, or closing the app, throws the practice taps away.${practiceListFor(ctx.role) ? ' You get three practice patients (P901 style codes) and a short list to try.' : ''}`),
+      // #381: practice ends by itself.
+      h('p', { class: 'meta', 'data-test': 'me-practice-ends' }, 'After 15 minutes with no tap, the phone asks if you are still practising. With no answer in 2 minutes, practice ends by itself.'),
       h('p', { class: 'actions' }, h('button', { class: practising ? 'btn btn-ghost' : 'btn', type: 'button', 'data-test': practising ? 'me-practice-leave' : 'me-practice-start',
         onclick: (e) => { e.currentTarget.disabled = true; ctx.setPractice(!practising); } }, practising ? 'Leave practice' : 'Start practice'))),
     h('section', { class: 'card', 'aria-labelledby': 'me-look-h', 'data-test': 'me-appearance' },

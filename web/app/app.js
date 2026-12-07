@@ -12,6 +12,7 @@ import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
 import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
+import { practiceList, addPracticePatients } from './modules/practice.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -29,9 +30,16 @@ let routeToken = 0;
 
 // A short message over the hospital row of the top bar. `ms`: how long it shows (a brief note after
 // a tap on the walk ribbon shows for less, #182 item 12).
+// In practice nothing is saved, so no message may say it was (ospeli/ospeli#377): each one starts
+// "Practice:", "recorded" becomes "done", and it ends "Not saved." unless it says so already.
+export function practiceWords(msg) {
+  if (/^Practice\b/.test(msg)) return msg;
+  const body = String(msg).replace(/^Saved\b\s*/, 'Logged ').replace(/\brecorded\b/gi, 'done').replace(/\s+$/, '');
+  return `Practice: ${body}${/[.!?]$/.test(body) ? '' : '.'}${/not saved/i.test(body) ? '' : ' Not saved.'}`;
+}
 export function toast(msg, ms = 3200) {
   const t = $('#toast');
-  t.textContent = msg;
+  t.textContent = document.documentElement.dataset.practice === 'on' ? practiceWords(msg) : msg;
   placeToast(t);
   t.classList.add('show');
   clearTimeout(toastTimer);
@@ -267,21 +275,60 @@ function showPractice(ctx) {
   if (!bar && on) {
     bar = h('div', { class: 'practice-bar', 'data-test': 'practice-bar' },
       h('span', { role: 'status' }, 'Practice: nothing is saved.'),
-      h('button', { type: 'button', class: 'btn btn-ghost practice-leave', 'data-test': 'practice-leave', onclick: () => setPractice(ctx, false) }, 'Leave', h('span', { class: 'practice-word' }, ' practice')));
+      h('button', { type: 'button', class: 'btn btn-ghost practice-leave', 'data-test': 'practice-leave', onclick: () => setPractice(ctx, false) }, 'Leave', h('span', { class: 'practice-word' }, ' practice')),
+      // #381: the role's list of things to try, under the line (hidden for a role with none).
+      h('details', { class: 'practice-list', 'data-test': 'practice-list', hidden: true }));
     $('.topbar').append(bar);
   }
   if (bar) bar.hidden = !on;
   if (on) document.documentElement.dataset.practice = 'on'; else delete document.documentElement.dataset.practice;
   fitTop();
 }
-async function setPractice(ctx, on) {
+
+// Practice ends by itself (ospeli/ospeli#381): after 15 minutes with no tap the phone asks "Still
+// practising?"; with no answer in 2 more minutes it leaves practice, throwing the practice taps away,
+// so a receptionist who started practice and then served real patients loses at most those minutes.
+const PRACTICE_IDLE_MS = 15 * 60e3;
+const PRACTICE_ASK_MS = 2 * 60e3;
+function practiceIdle(ctx) {
+  let idleTimer = null; let askTimer = null;
+  const dlg = h('dialog', { class: 'sheet practice-idle', 'data-test': 'practice-idle', 'aria-labelledby': 'practice-idle-h' });
+  const close = () => { clearTimeout(askTimer); askTimer = null; if (dlg.open) dlg.close(); };
+  const leave = () => { stop(); setPractice(ctx, false, 'Practice ended: no tap for 17 minutes. Nothing from practice was kept.'); };
+  const ask = () => {
+    if (!ctx.core.practice) return;
+    dlg.replaceChildren(
+      h('h2', { id: 'practice-idle-h' }, 'Still practising?'),
+      h('p', {}, 'No tap for 15 minutes. Practice ends in 2 minutes if nobody answers, and nothing from practice is kept.'),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'btn', 'data-test': 'practice-keep', onclick: () => { close(); arm(); } }, 'Keep practising'),
+        h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'practice-idle-leave', onclick: () => { close(); leave(); } }, 'Leave practice')));
+    if (!dlg.isConnected) document.body.append(dlg);
+    if (!dlg.open) dlg.showModal();
+    askTimer = setTimeout(() => { close(); leave(); }, PRACTICE_ASK_MS);
+  };
+  const arm = () => { clearTimeout(idleTimer); idleTimer = setTimeout(ask, PRACTICE_IDLE_MS); };
+  const tapped = () => { if (!askTimer) arm(); }; // while asking, only an answer counts
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); arm(); }); // Escape: keep practising
+  const EVENTS = ['pointerdown', 'keydown'];
+  for (const ev of EVENTS) document.addEventListener(ev, tapped, true);
+  function stop() { clearTimeout(idleTimer); close(); for (const ev of EVENTS) document.removeEventListener(ev, tapped, true); dlg.remove(); }
+  arm();
+  return stop;
+}
+
+async function setPractice(ctx, on, endWords = 'Practice ended. Nothing from practice was kept.') {
   if (on) {
     const from = { role: ctx.role, department: ctx.department };
     await ctx.historyDone; // a first visit's own trail entries are real: written before practice begins
     if (!(await ctx.core.startPractice())) return;
     ctx.practiceFrom = from;
+    // #381: practice patients (codes only) on today's clinic, for a role with something to try there.
+    try { await addPracticePatients(ctx.core, ctx.role); } catch (err) { console.warn('practice patients', err); }
+    ctx.practiceStop = practiceIdle(ctx);
   } else {
     if (!(await ctx.core.endPractice())) return;
+    ctx.practiceStop?.(); ctx.practiceStop = null;
     const from = ctx.practiceFrom;
     ctx.practiceFrom = null;
     if (from) {
@@ -291,8 +338,13 @@ async function setPractice(ctx, on) {
     }
   }
   showPractice(ctx);
+  ctx.practiceListStop?.(); ctx.practiceListStop = null;
+  const box = document.querySelector('[data-test="practice-list"]');
+  if (on && box) ctx.practiceListStop = practiceList(ctx.core, ctx.role, box, { onChange: fitTop });
+  else if (box) box.hidden = true;
+  fitTop();
   // Starting needs no message: the line in the top bar says it. Ending does, as the line goes.
-  if (!on) toast('Practice ended. Nothing from practice was kept.');
+  if (!on) toast(endWords);
   route(ctx);
 }
 // Which dock item a page belongs to: its own, or Journey for a module page reached from there.
