@@ -15,6 +15,7 @@ const PRECACHE = [
   'core/clinic-measures.js',
   'core/owner-export.js',
   'core/audit.js',
+  'core/backup-age.js',
   'core/locked-file.js',
   'core/core.js',
   'core/db.js',

@@ -12,6 +12,22 @@ import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
 import { stepsInSeconds } from '../core/walk.js';
 import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
+import { readBackupAge } from '../core/backup-age.js';
+
+// "Last backup of this phone" (ospeli/ospeli#399): on the shift handover, and on Now for the
+// managers who run the site. Read from the last export in the audit trail, as the Data page does.
+// Flagged in mango (a reminder, not an alarm) once a clinic day has gone by with no export. A device
+// that works through the site's own computer keeps nothing of its own to back up, and says so.
+export const BACKUP_ON_NOW = ['outpatient-manager', 'ops-manager'];
+export async function backupLine(ctx) {
+  if (ctx.site) {
+    return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': 'false', 'data-backup': 'site' },
+      'This device keeps its data on your site\'s computer. Backups are made there.');
+  }
+  const a = await readBackupAge(ctx.core);
+  return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': String(a.flagged), role: a.flagged ? 'status' : null },
+    a.text, a.flagged ? [' ', h('a', { class: 'btn btn-ghost backup-go', href: '#/data', 'data-test': 'backup-go' }, 'Open Data')] : null);
+}
 
 // The card's line is in the department's own words where it has them (#166).
 const card = (m, dept) => h('a', { class: `card${m.load ? '' : ' is-soon'}`, href: `#/${m.id}` },
@@ -589,7 +605,9 @@ export async function render(el, ctx) {
     .then((m) => { if (gone) return null; stopSites = m.mountSitesNow(sitesBox, ctx); return stopSites.drawn; })
     .catch(() => {})
     .finally(() => { delete sitesBox.dataset.counting; });
-  const [, walkLine] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds(), counting ? null : sitesDrawn])
+  const backupWanted = !ctx.site && BACKUP_ON_NOW.includes(ctx.role);
+  const [, walkLine, , , backup] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds(), counting ? null : sitesDrawn,
+    backupWanted ? backupLine(ctx).catch(() => null) : null])
     .catch((err) => { gone = true; stopSites?.(); throw err; });
   const off = ctx.core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') drawNeeds(); });
   const tick = setInterval(showAge, 60000);
@@ -600,7 +618,8 @@ export async function render(el, ctx) {
   // what changed since the last handover. Nothing is recorded until a person taps there.
   const handover = h('section', { class: 'section now-handover', 'data-test': 'now-handover' },
     h('a', { class: 'btn btn-ghost', href: '#/home/handover', 'data-test': 'now-handover-open' }, 'Shift handover'),
-    h('span', { class: 'meta' }, 'Open items, long waits, actions due, and what changed since the last handover.'));
+    h('span', { class: 'meta' }, 'Open items, long waits, actions due, and what changed since the last handover.'),
+    backup);
   // A department with no module of its own yet (walksFirst) sees "From your walks" first, and with
   // no walk yet, the one thing it can do now: walk a visit.
   const first = walksFirst(dept);
