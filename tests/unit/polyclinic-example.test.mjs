@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateHospital, loadSyntheticHospital, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../../web/app/core/generator.js';
-import { validateEntity, validateEvent, ROLES } from '../../web/app/core/model.js';
+import { validateEntity, validateEvent, ROLES, POLYCLINIC_ROLES } from '../../web/app/core/model.js';
 import { MODULE_PACKS } from '../../web/app/core/modules.js';
 import { NOT_AT_EXAMPLE, moduleById } from '../../web/app/modules/registry.js';
 import { stockCatalogue, deriveStock } from '../../web/app/core/stock.js';
@@ -53,7 +53,7 @@ test('Example Polyclinic: two sites under one owner, each with a front desk, a w
   assert.equal(of('ward').length, 0, 'no wards');
   assert.equal(of('bed').length, 0, 'no beds');
   assert.equal(of('asset').filter((a) => a.kind === 'vehicle' || a.kind === 'generator').length, 0, 'no vehicles and no standby generator');
-  assert.equal(of('role').length, ROLES.length);
+  assert.equal(of('role').length, ROLES.filter((r) => POLYCLINIC_ROLES.includes(r.id)).length, 'the polyclinic\'s roles only (#375)');
   for (const e of g.entities) assert.deepEqual(validateEntity(e), [], e.id);
   for (const e of g.entities) assert.doesNotMatch(JSON.stringify(e), /General Hospital/, 'nothing of the hospital is left in it');
 });

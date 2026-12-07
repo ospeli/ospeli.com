@@ -2,7 +2,7 @@
 // that need no events (first open on a cheap phone, swarm 4 Dec). Entirely fictional. The events are
 // made by generator.js, which loads every module's own history; this file loads none, so the app's
 // first screen does not wait for it.
-import { ROLES } from './model.js';
+import { ROLES, POLYCLINIC_ROLES } from './model.js';
 
 export const HOSPITAL_NAME = 'Example General Hospital';
 export const POLYCLINIC_NAME = 'Example Polyclinic';
@@ -108,7 +108,9 @@ export function buildPolyclinicModel() {
     }
   }
   entities.push({ id: 'store-pharmacy', type: 'store', name: 'Pharmacy (Central)', parentId: 'bld-central', kind: 'pharmacy' });
-  for (const r of ROLES) entities.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
+  // The polyclinic's roles only, as a clinic's own setup stores (#375, #405 item 4): the role pickers
+  // list these (core/model.js siteRoles), not the hospital's ward, maternity or critical care jobs.
+  for (const r of ROLES.filter((x) => POLYCLINIC_ROLES.includes(x.id))) entities.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
   entities.push({ id: 'shift-day', type: 'shift', name: 'Day shift', start: '07:00', end: '19:00' });
   return entities;
 }
