@@ -95,11 +95,11 @@ export const RULE_WORDS = `A real change needs ${SHIFT_RUN} in a row on one side
 export const middleWords = (c) => `the middle line (${minWords(c.median)}, the median of the ${walksN(c.before)} ${c.verdict === 'no-mark' ? 'so far' : 'before the mark'})`;
 
 // The time-of-day line, or '' when before and after share a time of day (or one side has no walk).
-export const timesWords = (c) => (!c.timesDiffer ? '' : `Before and after were walked at different times of day: the walks before the mark ${listWords(c.timesBefore.map(timeOfDayPhrase))}, the walks after it ${listWords(c.timesAfter.map(timeOfDayPhrase))}. The difference may be the time of day.`);
+export const timeOfDayWords = (c) => (!c.timesDiffer ? '' : `Before and after were walked at different times of day: the walks before the mark ${listWords(c.timesBefore.map(timeOfDayPhrase))}, the walks after it ${listWords(c.timesAfter.map(timeOfDayPhrase))}. The difference may be the time of day.`);
 
 // The verdict in plain words. Ospeli says what the rule shows; a person decides what it means.
 export function runWords(c) {
-  const t = timesWords(c);
+  const t = timeOfDayWords(c);
   return t ? `${verdictWords(c)} ${t}` : verdictWords(c);
 }
 function verdictWords(c) {
