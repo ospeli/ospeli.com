@@ -177,6 +177,8 @@ export const ROLE_HOME = {
     'clinic-receptionist': { first: 'clinics', firstName: 'Clinic queue', menu: ['clinics', 'feedback', 'engineering', 'process'] },
     'booking-clerk': { first: 'clinics', firstName: 'Waiting list', menu: ['clinics', 'feedback', 'process'] },
     'clinic-nurse': { first: 'clinics', firstName: 'Clinic queue: call patients in', menu: ['clinics', 'stores', 'engineering', 'process'] },
+    // The cleaner (#383): the cleaning board, report a fault, walks. No patient counts, 3 pages or fewer.
+    cleaner: { first: 'support', firstName: 'My team\'s jobs', menu: ['support', 'engineering', 'process'] },
     'outpatient-manager': POLYCLINIC_MANAGER,
     'ops-manager': POLYCLINIC_MANAGER,
   },

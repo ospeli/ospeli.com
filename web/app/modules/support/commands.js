@@ -14,6 +14,7 @@ import {
 import { currentWords } from '../../core/model.js';
 import { deriveTasks, taskTimes, BED_CLEAN } from '../../core/tasks.js';
 import { deriveBoard } from '../../core/beds.js';
+import { siteShape } from '../../core/example-site.js';
 import {
   TEAMS, KINDS, TEAM_OF, TEAM_NAMES, RISK_CATEGORIES, RISK_NAME, AUDIT_ELEMENTS, ELEMENT_NAME, AUDIT_PLACE_TYPES, AUDIT_SET_NOTE, PASS_MARK,
   BED_TURNAROUND_TARGET, TRANSPORT_LIMIT_MINUTES, SHARE_FROM, GUIDE_RULES, deriveAudits, nextAuditId, guideOn, queueMarks, bedTurnaround, porterRequestToDone, auditScore,
@@ -64,6 +65,11 @@ export const KPIS = [
     source: 'local definition', target: null, targetText: 'No target set: track the trend.' },
 ];
 const TASK_KPIS = ['support-bed-turnaround', 'porter-request-to-done', 'cleanliness-audit-score'];
+// Job measures the task board leaves out at a site of this shape (ospeli/ospeli#383): Example
+// Polyclinic, or a clinic's own setup shaped like it, has no beds to turn round and no patient moves
+// for a transport team. Still computed and returned in `kpis`; only the board's list is shorter.
+const NOT_ON_BOARD = { polyclinic: ['support-bed-turnaround', 'porter-request-to-done'] };
+const boardKpis = (shape) => { const off = Object.hasOwn(NOT_ON_BOARD, String(shape)) ? NOT_ON_BOARD[shape] : []; return TASK_KPIS.filter((id) => !off.includes(id)); };
 
 // ---- places ----
 async function placeMap(core) {
@@ -115,7 +121,7 @@ async function overview(core, input, wards) {
   const now = core.now();
   const days = input.days ?? 7;
   const since = new Date(Date.parse(now) - days * DAY).toISOString();
-  const [events, map, offsetMinutes] = await Promise.all([core.events(), placeMap(core), siteOffset(core)]);
+  const [events, map, offsetMinutes, shape] = await Promise.all([core.events(), placeMap(core), siteOffset(core), siteShape(core)]);
   const bedList = [...map.values()].filter((p) => p.type === 'bed');
   const beds = new Map(bedList.map((b) => [b.id, b.parentId]));
   const see = visible(map, wards);
@@ -179,7 +185,7 @@ async function overview(core, input, wards) {
   return {
     asOf: now, synthetic: await synth(core), period: { since, until: now, days }, kpis, planned: [], teams, bedDemand, marks,
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions },
-    taskKpis: [...TASK_KPIS],
+    taskKpis: boardKpis(shape),
     note: `Measures jobs, waits, linen and meal counts, never individual cleaners or transport assistants. Does not set isolation or infection decisions or patient diets. ${MEALS_NOTE}`,
   };
 }
