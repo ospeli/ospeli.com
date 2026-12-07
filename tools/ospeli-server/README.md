@@ -2,7 +2,7 @@
 
 Runs the Ospeli core on your site's own computer, with an HTTP API. Your scripts and bots can read and propose; every change waits until a person accepts it, at the server window or on a phone or laptop connected to it.
 Agent access is Off until a person switches it on. Synthetic data only: do not load real records.
-Not built yet: named sign-in for people, changes made on a device with no connection, the AI assistant connector, the event feed. The code is public to read; an open-source licence is planned for March 2027.
+Not built yet: named sign-in for people, the AI assistant connector, the event feed. The code is public to read; an open-source licence is planned for March 2027.
 
 ## What it looks like
 Six lines from a real session with the made-up hospital: a bot asked to hold a bed, and nothing moved until a person said yes.
@@ -53,7 +53,8 @@ Type `proposals`. Nothing changes until you type `accept 1` or `decline 1`.
 In the server window type `add device`. Say where the device is (for example: front desk tablet) and which role will use it. Ospeli shows a one-time code and the address to open.
 On the phone or laptop, open that address in a browser and type the code. You do this once per device.
 That device now shows your site's information, opens on its role's own screen, and can say yes or no to what a bot suggests.
-With no connection it shows the last information it had, says so, and refuses changes. They are not kept for later yet.
+With no connection it shows the last information it had and says so. A change made then (Arrived or Check in on the clinic queue, Received in Stores, and the other screens' changes) is kept on that device and sent when the connection is back, oldest first, with the time it was tapped; the top bar says "Waiting to send: 3." and a clinic row says "Arrived 08:20, waiting to send". The server times each one at the tap (a phone clock more than 2 minutes off is corrected; a tap time in the future, from before the device last heard from the server, or over a day old is stored at the time it arrived and marked as unsure). A change the server turns down when it arrives (someone changed the same thing first, say) is said on that device's screen. Kept changes stay on the device through a restart of the page or the server; a device removed with `remove device` clears them, unsent, with everything else it kept, the next time it reaches the server.
+Still not done with no connection: a yes or no to what a bot suggests (accept, decline) is refused, not kept, because it answers what the site holds now. On the clinic queue the counts (To come, Waiting) leave out kept taps until they are sent, and a sent change does not yet show that it was made offline. Over plain http on a network address the app itself does not open with no connection (below), so a page closed while offline cannot be opened again until the connection is back; its kept changes wait on the device.
 `devices` lists the connected devices; `remove device 1` disconnects one. A device not used for 30 days asks for a new code.
 Phones and other computers can reach Ospeli only if you start it like this:
 

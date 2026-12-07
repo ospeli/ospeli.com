@@ -575,6 +575,11 @@ if not _known.exists():
 import public_status
 errors.extend(public_status.problems())
 
+# Issue #373: the site server README must not say changes made with no connection are lost or
+# not built; the outbox keeps them (#325, #362).
+import server_readme
+errors.extend(server_readme.problems())
+
 for e in errors:
     print("FAIL", e)
 print(f"Checked {len(pages)} pages, {len(errors)} problems")
