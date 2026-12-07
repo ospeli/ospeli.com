@@ -13,6 +13,7 @@ import { KPIS } from '../core/kpi.js';
 import { stepsInSeconds } from '../core/walk.js';
 import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
 import { readBackupAge } from '../core/backup-age.js';
+import { aiSwitchChange, aiSwitchWords } from '../core/ai-switch.js';
 
 // "Last backup of this phone" (ospeli/ospeli#399): on the shift handover, and on Now for the
 // managers who run the site. Read from the last export in the audit trail, as the Data page does.
@@ -27,6 +28,18 @@ export async function backupLine(ctx) {
   const a = await readBackupAge(ctx.core);
   return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': String(a.flagged), role: a.flagged ? 'status' : null },
     a.text, a.flagged ? [' ', h('a', { class: 'btn btn-ghost backup-go', href: '#/data', 'data-test': 'backup-go' }, 'Open Data')] : null);
+}
+
+// "AI helpers turned on by <role> at <time>" (ospeli/ospeli#415): on Now and on the shift handover,
+// for everyone, whichever phone on the site changed the switch. Nothing while nobody has: off is the
+// default. One tap to the switch itself.
+const aiTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const aiDay = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+export async function aiSwitchLine(ctx) {
+  const c = await aiSwitchChange(ctx.core);
+  if (!c) return null;
+  return h('p', { class: 'ai-switch-line', 'data-test': 'ai-switch-line', 'data-on': String(c.on) },
+    aiSwitchWords(c, { time: aiTime, day: aiDay }), ' ', h('a', { class: 'btn btn-ghost ai-switch-go', href: '#/agents', 'data-test': 'ai-switch-go' }, 'Open AI helpers'));
 }
 
 // The card's line is in the department's own words where it has them (#166).
@@ -606,8 +619,8 @@ export async function render(el, ctx) {
     .catch(() => {})
     .finally(() => { delete sitesBox.dataset.counting; });
   const backupWanted = !ctx.site && BACKUP_ON_NOW.includes(ctx.role);
-  const [, walkLine, , , backup] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds(), counting ? null : sitesDrawn,
-    backupWanted ? backupLine(ctx).catch(() => null) : null])
+  const [, walkLine, , , backup, aiLine] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds(), counting ? null : sitesDrawn,
+    backupWanted ? backupLine(ctx).catch(() => null) : null, aiSwitchLine(ctx).catch(() => null)])
     .catch((err) => { gone = true; stopSites?.(); throw err; });
   const off = ctx.core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') drawNeeds(); });
   const tick = setInterval(showAge, 60000);
@@ -619,7 +632,7 @@ export async function render(el, ctx) {
   const handover = h('section', { class: 'section now-handover', 'data-test': 'now-handover' },
     h('a', { class: 'btn btn-ghost', href: '#/home/handover', 'data-test': 'now-handover-open' }, 'Shift handover'),
     h('span', { class: 'meta' }, 'Open items, long waits, actions due, and what changed since the last handover.'),
-    backup);
+    backup, aiLine);
   // A department with no module of its own yet (walksFirst) sees "From your walks" first, and with
   // no walk yet, the one thing it can do now: walk a visit.
   const first = walksFirst(dept);

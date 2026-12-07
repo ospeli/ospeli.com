@@ -42,7 +42,7 @@ test('first-time user at 360 px: an operations manager turns agents on in 2 taps
   // Default role (ward nurse): sees the state, cannot change it, and is told who can.
   assert.equal(await page.getAttribute('[data-test="agents-dial"]', 'data-dial-now'), 'off');
   assert.equal(await page.isDisabled('[data-dial="advise"]'), true);
-  assert.match(await page.textContent('[data-test="agents-readonly"]'), /Only the Operations manager or COO can change these settings/);
+  assert.match(await page.textContent('[data-test="agents-readonly"]'), /Only the Outpatient manager, Operations manager or COO can change these settings/);
   assert.equal(await page.locator('[data-test="agents-stop"]').count(), 0, 'nothing to stop while off');
 
   await setRole(page, 'ops-manager');

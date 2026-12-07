@@ -6,9 +6,10 @@
 import { h } from './ui.js';
 import { ROLES, roleById } from '../core/model.js';
 import { since } from '../core/beds.js';
-import { MAX_AGENT_DAYS } from '../core/commands.js';
+import { MAX_AGENT_DAYS, AGENT_ADMINS } from '../core/commands.js';
 
-const ADMIN_NAMES = ['ops-manager', 'coo'].map((r) => roleById(r).name).join(' or ');
+// "Outpatient manager, Operations manager or COO" (#415: the polyclinic's own manager first).
+const ADMIN_NAMES = AGENT_ADMINS.map((r) => roleById(r).name).reduce((out, n, i, all) => (i === 0 ? n : `${out}${i === all.length - 1 ? ' or ' : ', '}${n}`), '');
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const ago = (iso, now) => (now - Date.parse(iso) < 60_000 ? 'just now' : `${since(iso, now)} ago`);

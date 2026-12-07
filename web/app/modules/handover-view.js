@@ -6,7 +6,7 @@
 import { h, setKids } from './ui.js';
 import { departmentById } from './departments.js';
 import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
-import { flowCounts, fmtWait, plural, backupLine } from './home.js';
+import { flowCounts, fmtWait, plural, backupLine, aiSwitchLine } from './home.js';
 import { LONG_WAIT_MINUTES, kindByName } from '../core/handover.js';
 import { siteShape } from '../core/example-site.js';
 
@@ -40,8 +40,9 @@ export async function renderHandover(el, ctx) {
 
   const draw = async () => {
     const input = dept ? { department: dept.id } : {};
-    const [r, flow, backup] = await Promise.all([ctx.run('ospeli_handover_now', input), dept ? flowCounts(ctx.run, dept).catch(() => null) : null,
-      backupLine(ctx).catch(() => null)]); // #399: when this phone was last backed up
+    const [r, flow, backup, aiLine] = await Promise.all([ctx.run('ospeli_handover_now', input), dept ? flowCounts(ctx.run, dept).catch(() => null) : null,
+      backupLine(ctx).catch(() => null), // #399: when this phone was last backed up
+      aiSwitchLine(ctx).catch(() => null)]); // #415: who last switched AI helpers on or off
     const all = r.groups.flatMap((g) => g.items);
     const byKey = new Map(all.map((i) => [i.key, i]));
     const total = r.groups.reduce((n, g) => n + g.items.length, 0);
@@ -107,7 +108,8 @@ export async function renderHandover(el, ctx) {
       h('p', { class: 'meta', 'data-test': 'handover-asof' }, `As of ${hhmm(r.asOf)}`));
 
     const backupBox = backup ? h('section', { class: 'section ho-backup', 'aria-label': 'Backup of this phone', 'data-test': 'handover-backup' }, backup) : null;
-    setKids(body, [backupBox, since, waitBox, due, open, foot].filter(Boolean));
+    const aiBox = aiLine ? h('section', { class: 'section ho-ai', 'aria-label': 'AI helpers', 'data-test': 'handover-ai' }, aiLine) : null;
+    setKids(body, [backupBox, aiBox, since, waitBox, due, open, foot].filter(Boolean));
     document.documentElement.dataset.handover = String(Number(document.documentElement.dataset.handover || 0) + 1);
   };
   // The handover reads the whole log: on a first open it waits for the log to be in.

@@ -246,6 +246,10 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .backup-age { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 1rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--seafoam); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .backup-age[data-flag="true"] { font-weight: 700; background: var(--mango-tint); border-left-color: var(--mango); }
 .backup-age .backup-go { min-height: 44px; font-weight: 700; }
+/* Who last switched AI helpers on or off (#415): on Now beside the handover, and on the handover. On is marked in mango (worth knowing, not an alarm). */
+.ai-switch-line { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 1rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--seafoam); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ai-switch-line[data-on="true"] { font-weight: 700; background: var(--mango-tint); border-left-color: var(--mango); }
+.ai-switch-line .ai-switch-go { min-height: 44px; font-weight: 700; }
 .section.ho-backup { margin-top: 0; }
 /* Today: an agent's proposal waiting for this role (issue #52) */
 .decisions { border-left: 6px solid var(--mango); margin-bottom: 16px; }
