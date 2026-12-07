@@ -172,7 +172,9 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   function openForm() {
     const title = h('input', { type: 'text', id: 'ra-title', 'data-test': 'ra-title', maxlength: String(TITLE_MAX), required: true });
     title.value = titleFor(offer.name);
-    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
+    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id }, r.name)));
+    // The owner starts at the creator's role (#375), set by value, not left to the first option.
+    if (roleById(ctx.role)) owner.value = ctx.role;
     const today = dateIn(0);
     const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: dateIn(DUE_DAYS) });
     const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: dateIn(AGAIN_DAYS) });

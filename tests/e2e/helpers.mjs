@@ -92,6 +92,13 @@ export async function setRole(page, role) {
   if (state.role === role) return;
   await page.evaluate(() => { location.hash = '#/me'; });
   await page.waitForSelector('#main #role-select');
+  // #375: at Example Polyclinic (or a clinic's own setup) the picker lists only the clinic's roles.
+  // A test that opens a page as another role (every-route) adds that one option for the switch;
+  // the app keeps it in the list from then on, as the role chosen now.
+  await page.evaluate((r) => {
+    const sel = document.querySelector('#main #role-select');
+    if (![...sel.options].some((o) => o.value === r)) sel.append(new Option(r, r));
+  }, role);
   await page.selectOption('#role-select', role);
   await page.waitForFunction((r) => document.documentElement.dataset.role === r, role);
   const onHome = /^(#\/?(home\/?)?)?$/.test(state.hash);

@@ -7,7 +7,7 @@
 // The role decides which part opens first. Every read and write is a command (ctx.run), the same
 // one an agent would call. Typed text is always set as text.
 import { h, setKids, fmtTime, moduleStyle } from '../ui.js';
-import { roleById } from '../../core/model.js';
+import { roleById, siteRoles } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { roleLabel } from './logic.js';
@@ -72,6 +72,13 @@ export async function render(el, ctx) {
     return null;
   }
   const opt = base.options;
+  // The roles a pick offers (#375): the site's own roles (Example Polyclinic or a clinic's own setup:
+  // no ward lead), every owner role elsewhere. A record's owner keeps its name (names.owner below).
+  let roleEnts = [];
+  try { roleEnts = await ctx.core.listEntities('role'); } catch { roleEnts = []; }
+  const here = new Set(siteRoles(roleEnts).map((r) => r.id));
+  opt.pickRoles = opt.ownerRoles.filter((r) => here.has(r.id));
+  if (!opt.pickRoles.length) opt.pickRoles = opt.ownerRoles;
   if (!opt.services.length) {
     el.append(head('Patient feedback'), h('div', { class: 'card notice' }, h('p', {}, 'No hospital is loaded on this device. ', h('a', { href: '#/data' }, 'Data and audit'), ' loads Example General Hospital.')));
     return null;
@@ -617,7 +624,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
         const label = replied ? 'Close' : 'Close as withdrawn';
         const s = choose('fb-outcome', items, 'Choose the outcome');
         const fd = h('input', { id: 'fb-followup-date', type: 'date', min: today, 'data-test': 'fb-followup-date' });
-        const fr = choose('fb-followup-role', opt.ownerRoles, 'Choose a role');
+        const fr = choose('fb-followup-role', opt.pickRoles, 'Choose a role');
         const btn = h('button', { class: replied ? 'btn' : 'btn btn-ghost', type: 'button', 'data-cmd': C.update, 'data-step': 'close', disabled: true,
           onclick: () => go('close', STEP_DONE.close, () => ({ outcome: s.value, ...(fd.value ? { followUpDate: fd.value } : {}), ...(fr.value ? { followUpRole: fr.value } : {}) })) }, 'Choose the outcome');
         s.addEventListener('change', () => { btn.disabled = !s.value; btn.textContent = s.value ? label : 'Choose the outcome'; });
@@ -629,7 +636,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
           btn));
       }
     }
-    if (next.has('set-owner')) controls.push(step('set-owner', 'Change owner', { id: 'fb-owner', items: opt.ownerRoles.filter((x) => x.id !== r.ownerRole), prompt: 'Choose a role', missing: 'Choose the new owner role', key: 'ownerRole', field: 'Owner role' }));
+    if (next.has('set-owner')) controls.push(step('set-owner', 'Change owner', { id: 'fb-owner', items: opt.pickRoles.filter((x) => x.id !== r.ownerRole), prompt: 'Choose a role', missing: 'Choose the new owner role', key: 'ownerRole', field: 'Owner role' }));
     if (next.has('clinical-review')) controls.push(plain('clinical-review', 'Mark as passed to clinical review', `Mark ${ref(r.id)} as passed to clinical review? Ospeli tells no one: pass it the way your site does. Ospeli records only the mark. Both due dates stay as they were: the reply clock does not stop for clinical review.`));
     if (next.has('clinical-return')) controls.push(plain('clinical-return', 'Back from clinical review', `Record that ${ref(r.id)} is back from clinical review? No date changes: the reply was timed all along.`));
     if (next.has('share')) controls.push(plain('share', 'Mark as shared with the service'));
@@ -671,7 +678,7 @@ async function recordScreen(box, ctx, { opt, recordId }) {
         onclick: () => act(C.action, { op: 'close', recordId: r.id, actionId: a.id }, `${a.id} done`) }, 'Mark done') : null));
     let agree = null;
     if (d.mayAgreeActions) {
-      const what = choose('fb-act-what', opt.actionKinds, 'Choose what will change'); const who = choose('fb-act-owner', opt.ownerRoles, 'Choose a role', r.ownerRole);
+      const what = choose('fb-act-what', opt.actionKinds, 'Choose what will change'); const who = choose('fb-act-owner', [...opt.pickRoles, ...opt.ownerRoles.filter((x) => x.id === r.ownerRole && !opt.pickRoles.includes(x))], 'Choose a role', r.ownerRole);
       const when = choose('fb-act-due', opt.dueInDays.map((n) => ({ id: String(n), name: `In ${n} days` })), 'Choose when', '30');
       const nt = h('input', { id: 'fb-act-note', type: 'text', maxlength: opt.noteMax, 'data-test': 'fb-act-note' });
       const btn = h('button', { class: 'btn', type: 'button', 'data-cmd': C.action, 'data-test': 'agree-action', disabled: true,
