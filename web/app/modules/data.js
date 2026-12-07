@@ -8,6 +8,8 @@ import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js'
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
 import { walksCard } from './walk-pool-card.js';
+import { moduleById } from './registry.js';
+import { ownerExport } from '../core/owner-export.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
 
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
@@ -101,7 +103,7 @@ function deviceLabel(e) {
 // cell as data-action and title.
 export function actionLabel(e, places = new Map()) {
   if (e.action === 'data.exported' && e.detail?.locked === true) return 'Data exported, locked with a passphrase';
-  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved' }[e.action];
+  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved', 'month.exported': 'Month saved as a spreadsheet file (CSV)' }[e.action];
   if (plain) return plain;
   // A walks file added (#327): counts only, read as numbers so nothing typed in a file is shown.
   if (e.action === 'walks.imported') { const d = e.detail || {}; return `Walks file added: ${Number(d.added) || 0} new, ${Number(d.already) || 0} already here`; }
@@ -421,6 +423,31 @@ export async function render(el, ctx) {
     ? 'An export with a passphrase is locked: the file cannot be read without it. The copy this browser keeps on the device is not locked; that relies on the device\'s own lock.'
     : `An export with a passphrase is not offered on this page. ${NEEDS_HTTPS}`);
 
+  // Export for the owner (pilot pack P24, ospeli/ospeli#361): the month's walks, clinic measures and
+  // actions as one CSV file, made here and kept on this device (core/owner-export.js). The one-page
+  // report (P19) is offered beside it only when this build has that page.
+  const monthStatus = h('p', { class: 'meta', role: 'status', 'data-test': 'month-status' });
+  const monthBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'month-csv', onclick: async () => {
+    if (practising()) return;
+    monthBtn.disabled = true;
+    try {
+      const [events, entities, maps] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps', null)]);
+      const res = ownerExport({ events, entities, maps: maps?.maps || [], now: core.now() });
+      download(res.fileName, res.text, 'text/csv;charset=utf-8');
+      await core.record(ctx.role, 'month.exported', null, { from: res.period.fromDay, to: res.period.toDay, walks: res.walks, actions: res.actions });
+      monthStatus.textContent = `Saved on this device: ${res.period.fromDay} to ${res.period.toDay}, ${res.walks} ${res.walks === 1 ? 'walk' : 'walks'}, ${res.actions} ${res.actions === 1 ? 'action' : 'actions'}. Nothing was sent anywhere.`;
+      ctx.toast('Month saved');
+      await refresh();
+    } finally { monthBtn.disabled = false; }
+  } }, 'Save the month (CSV)');
+  const reportLink = moduleById('month-report')?.load
+    ? h('a', { class: 'btn btn-ghost', href: '#/month-report', 'data-test': 'month-report-link' }, 'Print the one-page report (PDF)') : null;
+  const monthCard = h('div', { class: 'card', 'data-test': 'month-export' },
+    h('h2', {}, 'The month for the owner'),
+    h('p', {}, 'One spreadsheet file of the last four weeks: clinic measures for each site and both sites, the walks, and the actions. It opens in Excel, LibreOffice or Google Sheets.'),
+    h('div', { class: 'actions' }, monthBtn, reportLink),
+    monthStatus);
+
   const resetBtn = h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => {
     if (practising()) return;
     const agentsOn = await core.agentAccessInUse();
@@ -485,6 +512,7 @@ export async function render(el, ctx) {
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
         lastExport),
+      monthCard,
       h('div', { class: 'card' },
         h('h2', {}, 'Import'),
         h('p', {}, 'Load an Ospeli export file. It is checked first, including the audit trail; a bad file changes nothing.'),

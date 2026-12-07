@@ -1,0 +1,141 @@
+// Export for the owner (pilot pack P24, ospeli/ospeli#361): the month's walks, clinic measures and
+// actions as one CSV file a spreadsheet opens, made on the device and kept there (a download; nothing
+// is sent anywhere). Pure: no clock, no storage, no screen. The Data page passes in what it read.
+//
+// The month: the last four weeks up to now, from local midnight 28 days before today to now (the
+// span the example month covers, core/example-month.js). The file says its own From and To.
+//
+// One file with sections, not one file per table: a phone saves one download per tap without asking
+// again, and Excel and LibreOffice open a single .csv straight into one sheet, where each section is
+// a title row, a header row and its rows, with an empty row between sections.
+// Spreadsheet-safe: UTF-8 with a byte order mark (so Excel reads the accents and dashes as UTF-8),
+// commas, CRLF line ends, a cell quoted when it holds a comma, a quote or a line break, and a text
+// cell that starts with = + - @ (or a tab or carriage return) given a leading apostrophe, so a
+// spreadsheet never runs it as a formula. Dates are ISO (YYYY-MM-DD) and times HH:MM at the site;
+// durations are plain numbers of minutes (whole minutes, the one rounding rule, core/durations.js),
+// with the exact seconds beside the median wait.
+//
+// Measures come from the one calculation (core/clinic-measures.js clinicMeasures), per site and for
+// both sites. Walks are listed by map and walk code; actions by their code, with the owner as a role.
+// No patient names (there are none in these records) and no person: flows by role and site only.
+import { clinicMeasures, NO_SITE } from './clinic-measures.js';
+import { slotCatalogue } from './slots.js';
+import { MODULE_PACKS } from './modules.js';
+import { walkRecords } from './walk.js';
+import { visitTimes } from './visit-words.js';
+import { deriveActions, ACTION_STATES, CHECK_RESULTS, SOURCE_KINDS } from './actions.js';
+import { roleById, currentWords } from './model.js';
+
+const MIN = 60e3;
+const DAY = 24 * 60 * MIN;
+export const MONTH_DAYS = 28;
+export const BOM = '﻿';
+export const EOL = '\r\n';
+
+const localDay = (ms, off) => new Date(ms + off * MIN).toISOString().slice(0, 10);
+const localHm = (ms, off) => new Date(ms + off * MIN).toISOString().slice(11, 16);
+const wholeMin = (sec) => (sec == null ? null : Math.round(sec / 60));
+
+// The month for a device clock `now` (ISO or ms) at a site `offsetMinutes` from UTC: { from, to } in ms.
+export function monthPeriod(now, offsetMinutes = 0) {
+  const t = typeof now === 'number' ? now : Date.parse(now);
+  const local = t + offsetMinutes * MIN;
+  const from = local - (local % DAY) - MONTH_DAYS * DAY - offsetMinutes * MIN;
+  return { from, to: t };
+}
+
+// One cell. Numbers as they are; text made safe for a spreadsheet (formula injection) and quoted when needed.
+export function csvCell(v) {
+  if (v == null) return '';
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+  let s = String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+export const csvLine = (cells) => cells.map(csvCell).join(',');
+
+// A place's name in today's words, or its id.
+const nameOf = (places, id) => (id && places.get(id) ? currentWords(places.get(id).name) : id || '');
+const roleName = (id) => roleById(id)?.name || id || '';
+const yesNo = (b) => (b ? 'Yes' : 'No');
+
+// The steps of one walk record with their names, for the visit times (Arrived to Left).
+function recordItems(list, rec) {
+  const byId = new Map(list.map((s) => [s.id, s]));
+  return (rec.steps || []).map((s) => {
+    const st = s.stepId != null ? byId.get(s.stepId) : null;
+    return { name: st ? st.name : s.name || '', waitSec: s.waitSec || 0, workSec: s.workSec || 0, afterVisit: !!(s.afterVisit || st?.afterVisit) };
+  });
+}
+
+// Everything the file holds. events: the event log; maps: the 'process-maps' setting's maps;
+// entities: places and sites; now: the device clock; offsetMinutes: the site clock (default: the
+// first site's). Returns { text, fileName, period, measures, sites, walks, actions } (rows as arrays).
+export function ownerExport({ events = [], maps = [], entities = [], now, offsetMinutes = null } = {}) {
+  const off = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+  const { from, to } = monthPeriod(now, off);
+  const places = new Map(entities.map((e) => [e.id, e]));
+  const inMonth = (iso) => { const t = Date.parse(iso); return t >= from && t < to; };
+
+  // Clinic measures: per site in the record's own order, a place with no site, then both sites.
+  const m = clinicMeasures(events, { from, to, entities, offsetMinutes: off, catalogue: slotCatalogue(MODULE_PACKS, null) });
+  const sites = entities.filter((e) => e.type === 'site');
+  const blank = clinicMeasures([], {}).both;
+  const measureRows = [
+    ...sites.map((s) => [s.id, currentWords(s.name), m.bySite[s.id] || blank]),
+    ...(m.bySite[NO_SITE] ? [[NO_SITE, 'No site', m.bySite[NO_SITE]]] : []),
+    ...(sites.length > 1 ? [['both', sites.length === 2 ? 'Both sites' : 'All sites', m.both]] : []),
+  ].map(([, name, x]) => [name, wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, x.lateStarts, x.lateStartsMaybe, x.sessions]);
+
+  // Walks started in the month, map by map, oldest first.
+  const walkRows = [];
+  for (const map of maps || []) {
+    const list = Array.isArray(map.today) ? map.today : map.today?.steps || [];
+    for (const rec of walkRecords(map)) {
+      if (!inMonth(rec.startedAt)) continue;
+      const items = recordItems(list, rec);
+      const inVisit = items.filter((s) => !s.afterVisit);
+      const wait = inVisit.reduce((n, s) => n + s.waitSec, 0);
+      const work = inVisit.reduce((n, s) => n + s.workSec, 0);
+      const vt = visitTimes(items);
+      const t = Date.parse(rec.startedAt);
+      walkRows.push([t, [currentWords(map.title || ''), String(rec.id).replace(/@.*$/, ''), localDay(t, off), localHm(t, off), yesNo(!rec.stoppedEarly), yesNo(rec.clockMoved),
+        wholeMin(wait + work), wholeMin(wait), wholeMin(work), vt ? wholeMin(vt.waitToBeSeenSec) : null, vt ? wholeMin(vt.doorToDoorSec) : null]]);
+    }
+  }
+  walkRows.sort((a, b) => a[0] - b[0]);
+
+  // Actions open at some time in the month: raised before its end, not done or dropped before its start.
+  const actionRows = deriveActions(events).all
+    .filter((a) => Date.parse(a.createdAt) < to && !(a.doneAt && Date.parse(a.doneAt) < from) && !(a.droppedAt && Date.parse(a.droppedAt) < from))
+    .map((a) => [a.id, a.title, roleName(a.ownerRole), ACTION_STATES[a.status]?.name || a.status, localDay(Date.parse(a.createdAt), off), a.dueDate,
+      a.doneAt ? localDay(Date.parse(a.doneAt), off) : null, a.checkResult ? CHECK_RESULTS[a.checkResult] : null,
+      a.sources.map((s) => SOURCE_KINDS[s.kind]).join('; '), nameOf(places, a.placeId)]);
+
+  const fromDay = localDay(from, off); const toDay = localDay(to, off);
+  const lines = [
+    ['Ospeli: the month for the owner'],
+    ['What', 'Value'],
+    ['From', fromDay], ['To', toDay], ['Made at', `${toDay} ${localHm(to, off)}`],
+    ['Times', 'Dates and times at the site. Durations in whole minutes.'],
+    ['Kept', 'Made on this device. Nothing was sent anywhere.'],
+    [],
+    ['Clinic measures'],
+    ['Site', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', 'Late clinic starts', 'Maybe late starts', 'Clinic sessions counted'],
+    ...measureRows,
+    [],
+    ['Walks'],
+    ['Map', 'Walk', 'Date', 'Start time', 'Walked to the end', 'Clock changed', 'Start to finish (min)', 'Waiting (min)', 'Hands-on (min)', 'Wait to be seen (min)', 'Door to door (min)'],
+    ...walkRows.map(([, r]) => r),
+    [],
+    ['Actions'],
+    ['Action', 'What', 'Owner (role)', 'Status', 'Raised', 'Due', 'Done', 'Did it work', 'Came from', 'Place'],
+    ...actionRows,
+  ];
+  return {
+    text: BOM + lines.map(csvLine).join(EOL) + EOL,
+    fileName: `ospeli-month-${fromDay}-to-${toDay}.csv`,
+    period: { from, to, fromDay, toDay },
+    measures: m, sites: sites.length, walks: walkRows.length, actions: actionRows.length,
+  };
+}
