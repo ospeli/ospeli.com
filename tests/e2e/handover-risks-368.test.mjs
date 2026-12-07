@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
 
 const emit = process.emitWarning;
 process.emitWarning = (w, ...rest) => (/SQLite/i.test(String(w?.message || w)) ? undefined : emit.call(process, w, ...rest));
@@ -144,7 +144,7 @@ test('done_when (#368) at 390x844, linked phones: a handover on phone A is the l
   assert.equal(given.length, 1, 'the handover is one event in the site\'s shared log');
 
   // Phone B sees it as the last handover, once it has synced.
-  await b.page.waitForFunction(async () => (await window.ospeli.core.events({ type: 'handover.given' })).length === 1, null, { timeout: 30000 });
+  await waitUntil(b.page, async () => (await window.ospeli.core.events({ type: 'handover.given' })).length === 1, null, { timeout: 30000 });
   await openHandover(b.page);
   assert.match(await text(b.page, '#main [data-test="handover-last"]'), /^Last handover .* by the outpatient manager\./, 'phone B shows phone A\'s handover');
   assert.equal(await b.page.locator('#main [data-test="handover-none"]').count(), 0);
