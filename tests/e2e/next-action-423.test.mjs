@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startApp, openPage, setRole } from './helpers.mjs';
+import { walkIt, WALK1 } from './result-seed.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -91,10 +92,24 @@ test('done_when 2 (#423): past 80 characters says "N characters too long" and sa
 
 test('done_when 1 (#423): saving fills in a due date and a walk-again date a person can change; the CSV row has both', async () => {
   const { context, page, errors } = await open(1280, 900);
-  // The walk action form's own default rule (#326), not a second one.
+  // The walk action form's own dates rule (#421, core/actions.js actionDates), not a second one, with
+  // the pilot window of a map walked this month (none still running on 8 Dec: the seed's pilot began 5 Nov).
+  const want = await page.evaluate(async (today) => {
+    const { actionDates } = await import('/app/core/actions.js');
+    const { pilotFirstWalk, monthBounds } = await import('/app/modules/monthly-report.js');
+    const core = window.ospeli.core;
+    const [ents, maps] = await Promise.all([core.listEntities(), core.getMeta('process-maps', null)]);
+    const off = ents.find((e) => e.type === 'site').utcOffsetMinutes;
+    const b = monthBounds('2026-11', off);
+    const firstWalk = pilotFirstWalk(maps?.maps || [], { from: b.from, to: b.to, today, offsetMinutes: off });
+    return { firstWalk, ...actionDates({ today, firstWalk }) };
+  }, TODAY);
   const { DUE_DAYS, AGAIN_DAYS } = await page.evaluate(async () => { const m = await import('/app/modules/result-action.js'); return { DUE_DAYS: m.DUE_DAYS, AGAIN_DAYS: m.AGAIN_DAYS }; });
-  assert.equal(await page.inputValue('[data-test="mr-due"]'), addDays(TODAY, DUE_DAYS), 'due date filled in');
-  assert.equal(await page.inputValue('[data-test="mr-again"]'), addDays(TODAY, AGAIN_DAYS), 'walk-again date filled in');
+  assert.equal(want.firstWalk, null, 'no pilot still running on 8 Dec');
+  assert.equal(want.due, addDays(TODAY, DUE_DAYS));
+  assert.equal(want.again, addDays(TODAY, AGAIN_DAYS));
+  assert.equal(await page.inputValue('[data-test="mr-due"]'), want.due, 'due date filled in');
+  assert.equal(await page.inputValue('[data-test="mr-again"]'), want.again, 'walk-again date filled in');
   // Labelled, so a person knows what each date is.
   assert.match(flat(await page.innerText('[data-part="action"] .mr-form')), /Due by.*Walk again by/);
   // A walk-again date before the due date is refused, in plain words, and nothing is saved.
@@ -139,6 +154,35 @@ test('done_when 1 (#423): saving fills in a due date and a walk-again date a per
   assert.equal(row['Owner (role)'], 'Outpatient manager');
   assert.equal(row.Due, '2027-01-20');
   assert.equal(row['Walk again by'], '2027-02-03');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('with #421: inside a running pilot the sentence\'s walk-again date is on or before the pilot\'s last day', async () => {
+  // A map first walked on 10 Nov (day 1 of its pilot; last day 7 Dec), the sentence typed on 25 Nov.
+  const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, path: '#/process', locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-10T09:00:00Z', department: 'imaging' });
+  await walkIt(page, WALK1);
+  await page.clock.setSystemTime(new Date('2026-11-25T09:00:00Z'));
+  await setRole(page, 'ops-manager');
+  await page.evaluate(() => { location.hash = '#/month-report?month=2026-11'; });
+  await page.waitForSelector('[data-part="action"] #mr-sentence');
+  const want = await page.evaluate(async () => {
+    const { actionDates, localDate } = await import('/app/core/actions.js');
+    const { pilotFirstWalk, monthBounds } = await import('/app/modules/monthly-report.js');
+    const core = window.ospeli.core;
+    const [ents, maps] = await Promise.all([core.listEntities(), core.getMeta('process-maps', null)]);
+    const off = ents.find((e) => e.type === 'site').utcOffsetMinutes;
+    const today = localDate(core.now(), off);
+    const b = monthBounds('2026-11', off);
+    const firstWalk = pilotFirstWalk(maps?.maps || [], { from: b.from, to: b.to, today, offsetMinutes: off });
+    return { today, firstWalk, ...actionDates({ today, firstWalk }) };
+  });
+  assert.equal(want.firstWalk, '2026-11-10', `a pilot is running on ${want.today}`);
+  assert.equal(want.again, '2026-12-07', 'the pilot\'s last day, before 14 days on (9 Dec)');
+  assert.ok(want.again <= want.pilotEnd, `walk again ${want.again} on or before the pilot's last day ${want.pilotEnd}`);
+  assert.ok(want.due < want.again && want.due >= want.today);
+  assert.equal(await page.inputValue('[data-test="mr-due"]'), want.due);
+  assert.equal(await page.inputValue('[data-test="mr-again"]'), want.again);
   assert.deepEqual(errors, []);
   await context.close();
 });

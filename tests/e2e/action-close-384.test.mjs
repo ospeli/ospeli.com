@@ -54,7 +54,8 @@ for (const result of [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'D
     const R = `[data-action="${a0.id}"] `; // this action's own item on the Result
     assert.equal((await mine()).length, 1, 'one new action');
     assert.equal(a0.status, 'open');
-    assert.equal(a0.checkBy, '2026-12-08');
+    // #421: the offered walk-again date is 14 days on, inside the pilot (was 2026-12-08, 28 days on).
+    assert.equal(a0.checkBy, '2026-11-24');
 
     // Step 1: "Done", on the screen.
     assert.equal(await page.locator(`${R}[data-test="ra-done"]`).count(), 1, '"Done" is on the screen');
@@ -64,7 +65,7 @@ for (const result of [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'D
     await page.tap(`${R}[data-test="ra-done"]`);
     await page.waitForSelector(`${R}[data-test="ra-check-wait"]`);
     assert.equal((await mine())[0].status, 'done');
-    assert.match(flat(await page.textContent(`${R}[data-test="ra-check-wait"]`)), /Walk again by 8 Dec 2026, then say whether it worked\./);
+    assert.match(flat(await page.textContent(`${R}[data-test="ra-check-wait"]`)), /Walk again by 24 Nov 2026, then say whether it worked\./); // #421 (was 8 Dec 2026)
     assert.equal(await page.locator(`${R}[data-test^="ra-check-"][data-result]`).count(), 0, 'no "did it work" before the walk-again date');
 
     // Step 2: after the walk-again date (move the page clock), "did it work?" on the screen.

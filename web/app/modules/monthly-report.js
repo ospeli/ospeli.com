@@ -239,6 +239,23 @@ export function periodWords(r, now, offset) {
 // "Changed on" (#410): the mark keeps only the walk number, so the date said is the first walk after it, named so.
 export const changedOnWords = (c, offset) => `change marked after walk ${c.afterWalk}; ${c.firstAfter ? `first walk after the change: ${dayWords(c.firstAfter, offset)}` : 'no walk after the change yet'}`;
 const sentence = (s) => String(s || '').replace(/^\s*([a-z])/, (_, c) => c.toUpperCase());
+// (#423, with #421) The pilot whose window the report sentence's dates keep inside. #421 decides a
+// pilot by its map: PILOT_DAYS from the map's first walk. The sentence has no map of its own, so of
+// the maps walked in the report's month (from..to, ISO), the pilots still running on today (YYYY-MM-DD,
+// site calendar) are taken and the one that ends first wins. Returns that map's first walk day, or
+// null (no pilot running: the 14-day rule alone, due 7 days before it). Pure.
+export function pilotFirstWalk(maps, { from, to, today, offsetMinutes = 0 }) {
+  const lo = Date.parse(from); const hi = Date.parse(to);
+  let best = null;
+  for (const m of Array.isArray(maps) ? maps : []) {
+    const starts = (Array.isArray(m?.walks) ? m.walks : []).map((r) => msOf(r?.startedAt)).filter(Number.isFinite);
+    if (!starts.some((t) => t >= lo && t < hi)) continue;
+    const first = localDate(new Date(Math.min(...starts)).toISOString(), offsetMinutes);
+    const end = actionDates({ today, firstWalk: first }).pilotEnd;
+    if (end > today && (!best || end < best.end)) best = { first, end };
+  }
+  return best ? best.first : null;
+}
 // (#423) "3 characters too long", or null when the sentence fits. The box never cuts what is typed.
 export const tooLongWords = (text) => { const n = String(text || '').trim().length - SENTENCE_MAX; return n > 0 ? `${n} ${n === 1 ? 'character' : 'characters'} too long` : null; };
 const ymdWords = (ymd) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
@@ -252,6 +269,7 @@ export async function render(el, ctx) {
   let printNote = '';
   let busy = false;
   let editing = false;
+  let maps = []; // the walk maps, for the pilot window of the sentence's dates (#421)
 
   async function read() {
     const [events, entities, raw, gen, own] = await Promise.all([ctx.core.events(), ctx.core.listEntities(), ctx.core.getMeta('process-maps', null),
@@ -262,7 +280,7 @@ export async function render(el, ctx) {
     // What parts 3 and 4's all-sites figure is counted from on this device (#398).
     const linked = !!ctx.site || ctx.storage === 'site';
     const scope = clinicScope({ events, entities, linked, example: !!gen, from: r.from, to: r.to });
-    return { r, scope, place: gen?.hospital || own?.name || entities.find((e) => e.type === 'site')?.hospital || 'This site', now: ctx.core.now() };
+    return { r, scope, maps: raw?.maps || [], place: gen?.hospital || own?.name || entities.find((e) => e.type === 'site')?.hospital || 'This site', now: ctx.core.now() };
   }
 
   // (#423) The sentence is an action like a walk's: saved with a due date and a walk-again date (the
@@ -296,6 +314,7 @@ export async function render(el, ctx) {
     let x;
     try { x = await read(); } catch (err) { setKids(root, h('p', { class: 'notice', role: 'alert' }, `Could not read the report. ${err.message}`)); return; }
     const { r, place, now, scope } = x;
+    maps = x.maps;
     const go = (m) => { location.hash = `#/month-report?month=${m}`; };
     const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Monthly report'), h('h1', {}, 'One page for the owner')));
     const nav = h('div', { class: 'mr-nav', role: 'group', 'aria-label': 'Month' },
@@ -373,9 +392,10 @@ export async function render(el, ctx) {
       if (may) kids.push(h('p', { class: 'mr-form' }, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'mr-change', onclick: () => { editing = true; draft = { month: r.month, text: a.title, due: a.dueDate, again: a.checkBy }; load(); } }, 'Change the sentence')));
     } else if (may) {
       const mine = draft.month === r.month ? draft : NO_DRAFT;
-      // The walk action form's default dates (core/actions.js actionDates, #326), from the site's today.
+      // The walk action form's dates (core/actions.js actionDates, #421), from the site's today and the
+      // pilot still running on a map walked this month (pilotFirstWalk).
       const today = localDate(now, off);
-      const dflt = actionDates(today);
+      const dflt = actionDates({ today, firstWalk: pilotFirstWalk(maps, { from: r.from, to: r.to, today, offsetMinutes: off }) });
       const count = h('p', { class: 'meta mr-count', id: 'mr-sentence-count', 'data-test': 'mr-count', 'aria-live': 'polite' });
       const tell = (v) => { const over = tooLongWords(v); count.textContent = over ? `${over}. Make it shorter to save it.` : `${SENTENCE_MAX - v.trim().length} characters left.`; count.classList.toggle('is-over', !!over); };
       // No maxlength: the box never cuts what is typed; the count says how many too many (#423).
