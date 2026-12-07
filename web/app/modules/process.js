@@ -1,7 +1,7 @@
 // Process maps (backlog PM1): map a process step by step and role by role, see where the time
 // goes, and try a change in a Proposed version beside Today. Every control runs a named command
 // (core/commands.js: ospeli_maps_list, ospeli_maps_get, ospeli_maps_suggest, ospeli_maps_create, map.step.*, ospeli_maps_try_suggestion,
-// ospeli_maps_hide_suggestion, ospeli_maps_reset_proposed, ospeli_maps_guide_set), the same ones an agent would.
+// ospeli_maps_hide_suggestion, ospeli_maps_reset_proposed, ospeli_maps_guide_set, ospeli_maps_agree), the same ones an agent would.
 // Walk mode (backlog PM2): #/process/walk is the walk in progress (modules/walk.js); a finished walk
 // opens here as a map whose times are shown in whole minutes (modules/result-words.js) and labelled as measured on one walk.
 // Deep link: #/process/<mapId>. The guide is rule-based, says why, and has an off switch.
@@ -20,6 +20,9 @@ import { visitWordsBlock, visitTimes, WAIT_TO_BE_SEEN, DOOR_TO_DOOR } from '../c
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
 import { paceCard } from './result-pace.js';
 import { resultActionCard } from './result-action.js';
+import { ourWayCard } from './our-way.js';
+import { runChart } from './result-run.js';
+import { chartPoints, markAt, CHART_FROM } from './result-chart.js';
 import { recordFromSteps, walkItems, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
@@ -198,6 +201,8 @@ export async function render(el, ctx) {
     const roles = [...new Set([...m.today.steps, ...m.proposed.steps].map((s) => s.role))];
     const colour = (r) => ROLE_COLOURS[Math.max(0, roles.indexOf(r)) % ROLE_COLOURS.length];
     const isP = ui.version === 'proposed';
+    // What a version is called in "Our way since … from …" (#389).
+    const wayLabel = (ver) => (ver === 'proposed' ? 'Proposed' : multi ? 'the walks' : walked ? 'this walk' : 'Today');
     walkedNow = walked;
     const moved = walked && !!m.walk.clockMoved;
     const top = walked && !moved ? oneWalkTop(steps) : [];
@@ -526,7 +531,12 @@ export async function render(el, ctx) {
       // Finding → action → re-walk (#326): the longest wait as an action, and actions from these walks with before and after.
       const bars = barsCard(model, change, read);
       const actionCard = await resultActionCard({ ctx, m, model, records, bars, redraw: drawMap });
-      panel.append(...[stats, multi ? null : againBtn, bars, actionCard,
+      // Our way now (#389): once the dated chart says "A real change", a person may make Proposed the
+      // agreed way (one tap, with the owner role they pick). The agreed way shows here either way.
+      const pts = records ? chartPoints(model) : [];
+      const real = pts.length >= CHART_FROM && ['shift', 'trend'].includes(runChart(pts, markAt(model)).verdict);
+      const wayCard = await ourWayCard({ ctx, m, version: 'proposed', button: 'Make Proposed our agreed way', label: wayLabel, offer: real, testId: 'our-way-offer', redraw: drawMap });
+      panel.append(...[stats, multi ? null : againBtn, bars, actionCard, wayCard,
         // Demand beside the map (#330): arrivals an hour from Clinics and the steps slower than that pace.
         records ? paceCard({ ctx, core, m, records, list: m.today.steps }) : null,
         actionsRow({ ctx, model, list: m.today.steps, records: records || [], department: dept, again: multi ? againBtn : null, text: summary }),
@@ -536,12 +546,14 @@ export async function render(el, ctx) {
       body.replaceChildren(head, panel);
       return;
     }
+    // Our way now (#389): agree the version in view as the way the team works now.
+    const wayEdit = await ourWayCard({ ctx, m, version: ui.version, button: 'Agree this as our way', label: wayLabel, redraw: drawMap });
     // Edit map tab: the stats are the answer's, so on the walks' own version they live on Result.
     const editNote = walked && measuredView ? h('p', { class: 'meta', 'data-test': 'edit-note' }, 'The answer, Print and the table are on the Result tab. Changes here change the map for every walk.') : null;
     // A walked map's Edit map opens on the step list (#182 item 23); a map typed by hand keeps its order.
     const layout = h('div', { class: `pm-layout${walked ? ' steps-first' : ''}`, ...(walked ? { id: 'tab-edit-panel', role: 'tabpanel', 'aria-labelledby': 'tab-edit' } : {}) },
-      ...(walked ? [h('div', { class: 'pm-steps' }, stepsBox, editorNow ? null : editor), h('div', { class: 'pm-main' }, measuredView ? editNote : stats, bars), h('div', { class: 'pm-guide' }, guide)]
-        : [h('div', { class: 'pm-main' }, stats, bars), h('div', { class: 'pm-guide' }, guide), h('div', { class: 'pm-steps' }, stepsBox, editorNow ? null : editor)]));
+      ...(walked ? [h('div', { class: 'pm-steps' }, stepsBox, editorNow ? null : editor), h('div', { class: 'pm-main' }, measuredView ? editNote : stats, bars, wayEdit), h('div', { class: 'pm-guide' }, guide)]
+        : [h('div', { class: 'pm-main' }, stats, bars, wayEdit), h('div', { class: 'pm-guide' }, guide), h('div', { class: 'pm-steps' }, stepsBox, editorNow ? null : editor)]));
     // On a phone the guide switch sits in the Guide card of an open map, so the map starts at its
     // title and the answer is on the first screen (at the card's foot, clear of the short messages). It is the same button either way.
     if (phone()) guide.append(h('div', { class: 'guide-head in-card' }, guideBtn, h('span', { class: 'meta' }, 'People decide; Ospeli suggests.')));

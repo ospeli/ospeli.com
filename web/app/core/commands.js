@@ -1240,6 +1240,12 @@ const mapSummary = (m) => {
   return { id: m.id, title: m.title, from: m.from, steps: m.today.length, elapsedToday: t.elapsed, elapsedProposed: p.elapsed, revision: m.revision, updatedAt: m.updatedAt,
     ...(m.walk ? { walk: true, elapsedSecToday: startToFinishSec(m.today), walkCount: walkRecords(m).length } : {}) };
 };
+// Our way now (#389), as ospeli_maps_get returns it: null when no version is agreed.
+const agreedOf = (map, withSteps) => {
+  const a = map.agreed;
+  if (!a || !Array.isArray(a.steps) || !a.steps.length || !a.ownerRole || !a.at) return null;
+  return { version: a.version, ownerRole: a.ownerRole, ownerRoleName: roleById(a.ownerRole)?.name ?? null, at: a.at, stepCount: a.steps.length, ...(withSteps ? { steps: a.steps } : {}) };
+};
 // The walks of a map and their ranges (issue #124 item 1). sameHour: every walk began within the same hour of the day.
 const rangesOf = (map) => walkRanges(map.today, walkRecords(map));
 const sameHourOf = (records) => records.length > 1 && new Set(records.map((r) => new Date(r.startedAt).getHours())).size === 1;
@@ -1277,10 +1283,14 @@ COMMAND_LIST.push(
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, required: ['mapId'], properties: {
       mapId: MAP_ID, format: { type: 'string', enum: ['short', 'detailed'], description: 'short: numbers only; detailed (default): steps too.' } } },
-    output: { type: 'object', required: ['id', 'title', 'revision', 'today', 'proposed', 'changed', 'changeAfterWalk'], properties: {
+    output: { type: 'object', required: ['id', 'title', 'revision', 'today', 'proposed', 'changed', 'changeAfterWalk', 'agreed'], properties: {
       id: MAP_ID, title: { type: 'string' }, start: { type: 'string' }, revision: { type: 'integer' }, changed: { type: 'boolean', description: 'Proposed differs from Today.' },
       changeAfterWalk: { type: ['integer', 'null'], minimum: 1, description: 'Set by a person (ospeli_maps_change_set): the way this process works was changed after this walk, so walks 1 to N are before and later walks after. null when no change is marked. A difference between before and after is shown, never judged: a few walks are examples, not a sample.' },
       tried: { type: 'array', items: { type: 'string' } },
+      agreed: { type: ['object', 'null'], description: 'Our way now (ospeli_maps_agree, people only): the version a person agreed as the way the team works now, with the role that owns it and the date. A copy of the steps at that moment; later edits do not move it. null when none is agreed.',
+        required: ['version', 'ownerRole', 'ownerRoleName', 'at', 'stepCount'], properties: {
+          version: VERSION, ownerRole: { type: 'string', description: 'The role that owns it, never a person.' }, ownerRoleName: { type: ['string', 'null'] }, at: TIME,
+          stepCount: { type: 'integer', minimum: 1 }, steps: { type: 'array', description: 'detailed only: the agreed steps.', items: MAP_STEP } } },
       walk: { type: 'object', description: 'Present when the map was made from one walk (ospeli_walks_finish). One walk is one observation, not a measurement of the process.', required: ['id', 'startedAt', 'finishedAt'],
         properties: { id: { type: 'string' }, startedAt: TIME, finishedAt: TIME, clockMoved: { type: 'boolean', description: 'Present and true when a tap was stamped earlier than the tap before it: the device clock was set back during the walk, so its times cannot be relied on.' },
           notSeenSec: { type: 'integer', minimum: 1, description: 'Seconds of the walk that were not seen (the person walking paused and stepped out). Inside start to finish; neither waiting nor hands-on.' },
@@ -1322,6 +1332,7 @@ COMMAND_LIST.push(
       return { id: map.id, title: map.title, start: map.start, revision: map.revision, ...(map.walk ? { walk: map.walk, range: { ...rangesOf(map), sameHour: sameHourOf(walkRecords(map)) } } : {}),
         changed: JSON.stringify(map.today) !== JSON.stringify(map.proposed), tried: [...map.tried],
         changeAfterWalk: Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? map.changeAfterWalk : null,
+        agreed: agreedOf(map, input.format !== 'short'),
         today: part(map.today), proposed: part(map.proposed) };
     },
     example: { input: { mapId: 'map-001', format: 'short' } },
@@ -1555,6 +1566,25 @@ COMMAND_LIST.push(
         throw new CommandError('invalid-input', walks ? `This map has ${walks} ${walks === 1 ? 'walk' : 'walks'}: a change can be marked after walk 1 to ${walks}, or 0 to remove the mark.` : 'This map was not made from a walk, so there is no walk to mark a change after. Only 0 (no mark) is accepted.', { walks });
       }
       if (input.afterWalk) map.changeAfterWalk = input.afterWalk; else delete map.changeAfterWalk;
+      return {};
+    },
+  }),
+  // Our way now (ospeli/ospeli#389): after a change is kept, a person agrees a version of the map
+  // as the way the team works now. Its steps are copied (a later edit does not move it), with the
+  // ROLE that owns it (from the role list, never a name) and the date (this device's clock). Agreeing
+  // again replaces it. People only: Ospeli never agrees a way itself. Needs no guide and no agent.
+  mapWrite({
+    name: 'ospeli_maps_agree', audit: 'map.agreed', agents: false,
+    auditDetail: (input) => ({ ownerRole: input.ownerRole }),
+    summary: 'Agree one version of a map (Today or Proposed) as "our way now": its steps are kept as the agreed way, with the role that owns it and today\'s date. Agreeing again replaces it. People only; Ospeli never agrees a way itself.',
+    required: ['version', 'ownerRole'],
+    props: { version: { ...VERSION, description: 'Which version becomes our way: "today" (as it runs now) or "proposed" (the change).' },
+      ownerRole: { type: 'string', enum: ALL_ROLES, description: `The ROLE that owns the agreed way, never a person: ${ALL_ROLES.join(', ')}.` } },
+    example: { version: 'today', ownerRole: 'ops-manager' },
+    mutate(map, input, core) {
+      const steps = map[input.version];
+      if (!steps.length) throw new CommandError('invalid-input', `The ${input.version === 'proposed' ? 'Proposed' : 'Today'} version has no steps yet. Add a step first.`);
+      map.agreed = { version: input.version, ownerRole: input.ownerRole, at: core.now(), steps: JSON.parse(JSON.stringify(steps)) };
       return {};
     },
   }),
@@ -2166,6 +2196,7 @@ const EXAMPLE_NEEDS = {
   ospeli_maps_try_suggestion: NEED_SUGGESTION,
   ospeli_maps_hide_suggestion: NEED_SUGGESTION,
   ospeli_maps_reset_proposed: NEED_MAP,
+  ospeli_maps_agree: `${NEED_MAP} The version must have at least one step.`,
   ospeli_maps_change_set: `${NEED_MAP} The example (0) removes a mark. To mark a change after walk N (1 or more), the map must be made from walks: ospeli_walks_finish makes one, and ospeli_walks_start with its mapId adds a walk.`,
   ospeli_walks_step_start: `${NEED_WALK} No step may be running.`,
   ospeli_walks_step_remove: `${NEED_WALK} The step must have ended and be marked as done again (a list step timed a second time).`,
