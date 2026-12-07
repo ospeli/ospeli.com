@@ -8,6 +8,7 @@ import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js'
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
 import { walksCard } from './walk-pool-card.js';
+import { weekCard } from './week-pool-card.js';
 import { clinicTapsCard } from './clinic-pool-card.js';
 import { clinicScope } from '../core/clinic-pool.js';
 import { moduleById } from './registry.js';
@@ -545,6 +546,7 @@ export async function render(el, ctx) {
         h('p', {}, 'Load an Ospeli export file. It is checked first, including the audit trail; a bad file changes nothing.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-choose', onclick: () => file.click() }, 'Choose file…'), file),
         openForm, status),
+      weekCard(ctx, () => refresh()),
       walksCard(ctx, () => refresh()),
       clinicTapsCard(ctx, () => refresh()),
       h('div', { class: 'card' },

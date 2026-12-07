@@ -855,6 +855,13 @@ html[data-practice="on"] .topbar { border-bottom: 4px solid var(--mango); }
 .locked-form input[type="password"] { font: inherit; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; width: 100%; min-width: 0; background: var(--surface); color: var(--navy); }
 .locked-form .actions { margin-top: 6px; }
 .walks-pool-status { margin-top: 10px; }
+/* The question before walks join a map with the same name and steps (#387): a person decides. */
+.walks-ask { margin-top: 12px; padding: 12px 14px; border-left: 4px solid var(--sea); border-radius: 10px; background: var(--wash); color: var(--ink); }
+.walks-ask[hidden] { display: none; }
+.walks-ask p { margin: 0 0 8px; }
+.walks-ask .meta { font-size: .9375rem; color: var(--ink); }
+.walks-ask .walks-ask-q { font-weight: 800; font-size: 17px; }
+.walks-ask .actions { margin-top: 4px; }
 /* The recovery sheet for a locked export: on screen a plain card; printed alone on one page. */
 .recovery-box { display: grid; gap: 8px; margin: 12px 0 0; }
 .recovery-box[hidden] { display: none; }
