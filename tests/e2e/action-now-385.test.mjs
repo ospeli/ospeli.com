@@ -92,11 +92,12 @@ test('390 px: the owner role marks the action Done from Now in 2 taps or fewer; 
   assert.equal(await done.count(), 1, '"Done" on Now');
   assert.ok((await done.boundingBox()).height >= 44, 'a 44 px tap');
   await done.tap(); taps += 1;
-  await page.waitForFunction(async (id) => {
-    const { runCommand } = await import('./core/commands.js');
-    const out = await runCommand(window.ospeli.core, 'ospeli_actions_get', { actionId: id }, { type: 'human', role: 'clinic-nurse' }).catch(() => null);
-    return out?.action?.status === 'done';
-  }, actionId);
+  let status = null;
+  for (let k = 0; k < 50 && status !== 'done'; k++) {
+    status = (await cmd(page, 'ospeli_actions_get', { actionId }, 'clinic-nurse')).action?.status;
+    if (status !== 'done') await page.waitForTimeout(100);
+  }
+  assert.equal(status, 'done', 'the action is done');
   assert.ok(taps <= 2, `Done from Now in ${taps} taps`);
   const log = await page.evaluate(async (id) => (await window.ospeli.core.events({ type: ['action.status'] })).filter((e) => e.subject === id).map((e) => e.actorRole), actionId);
   assert.deepEqual(log, ['clinic-nurse'], 'one status change, by the owner role');
