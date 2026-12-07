@@ -82,7 +82,12 @@ export function wardBedCounts(wards) {
   const stay = sum(wards, (w) => w.counts?.occupied); const expected = sum(wards, (w) => w.counts?.['expected-discharge']);
   return { stay, expected, occupied: stay + expected };
 }
-export async function flowCounts(run, dept) {
+// Outpatient dispensing (pilot pack P20, #409): a site with no wards has the pharmacy counter, as the
+// Pharmacy page decides (pharmacy/view.js). Its Leave tile and long waits come from ospeli_pharmacy_counter.
+export const counterHere = async (core) => { try { return !(await core.listEntities('ward')).length; } catch { return false; } };
+export const COUNTER_WORDS = 'waiting at the pharmacy counter';
+// opts.counter: the place has the outpatient counter (counterHere), so Outpatients Leave counts it.
+export async function flowCounts(run, dept, opts = {}) {
   const times = [];
   const read = async (name, input) => { try { const r = await run(name, input); if (r?.asOf) times.push(r.asOf); return r; } catch { return null; } };
   const c = {}; const waits = []; const untimed = [];
@@ -131,6 +136,22 @@ export async function flowCounts(run, dept) {
       put('wait', sum(today, (x) => x.counts?.waiting), 'arrived, waiting to be seen', 'arrived, waiting');
       put('seen', sum(today, (x) => x.counts?.withClinician), 'with the clinician');
       await clinicWaits(['wait', 'seen'], today);
+    }
+    // Leave (#409): prescriptions handed in and not handed over at each site's counter, the same read
+    // as the counter page. Counted by site, never a person; each wait from its Handed in.
+    if (opts.counter) {
+      const first = await read('ospeli_pharmacy_counter', {});
+      if (first) {
+        const reads = [first, ...await Promise.all(first.sites.filter((x) => x.id !== first.siteId).map((x) => read('ospeli_pharmacy_counter', { siteId: x.id })))].filter(Boolean);
+        const all = reads.flatMap((r) => r.waiting.map((w) => ({ ...w, siteName: r.siteName })));
+        put('leave', all.length, `prescriptions ${COUNTER_WORDS}`, 'waiting at the counter');
+        c.leave.unit = 'prescription';
+        const bySite = reads.filter((r) => r.waiting.length);
+        if (reads.length > 1 && bySite.length) c.leave.also = bySite.map((r) => `${r.siteName}: ${r.waiting.length}`).join(', ');
+        for (const w of all) waits.push({ between: ['seen', 'leave'], minutes: w.waitMinutes, forWords: `${COUNTER_WORDS}, ${w.siteName}`, unit: 'prescription', counter: true });
+        const top = maxOf(all, (w) => w.waitMinutes);
+        if (top) c.leave.longest = top.waitMinutes;
+      }
     }
   } else if (dept.id === 'emergency' || dept.id === 'wards') {
     const [beds, board] = await Promise.all([read('ospeli_beds_board', { format: 'short' }), dept.id === 'wards' ? read('ospeli_transfers_board', { limit: 500 }) : null]);
@@ -277,7 +298,10 @@ export function flowHeadline(dept, flow) {
   // Requests are never ranked with people's waits (night 5 item 2): their age stays on their tile ("oldest …").
   const notRanked = w && requests ? 'Requests are not ranked.' : '';
   // Under a patient's wait, a longer vehicle wait is said, so it is not hidden either.
-  const also = w && PEOPLE.has(w.unit) && flow.vehicle && flow.vehicle.minutes > w.minutes ? `A vehicle wait is longer: ${fmtWait(flow.vehicle.minutes)} (1 journey).` : '';
+  // And a longer wait at the pharmacy counter (#409): a prescription, never ranked with patients.
+  const counterTop = (flow.waits || []).filter((x) => x.counter).reduce((m, x) => (!m || x.minutes > m.minutes ? x : m), null);
+  const also = [w && PEOPLE.has(w.unit) && flow.vehicle && flow.vehicle.minutes > w.minutes ? `A vehicle wait is longer: ${fmtWait(flow.vehicle.minutes)} (1 journey).` : '',
+    w && counterTop && counterTop.minutes > w.minutes ? `A wait at the pharmacy counter is longer: ${fmtWait(counterTop.minutes)} (1 prescription).` : ''].filter(Boolean).join(' ');
   // No timed patient or vehicle wait, only requests: say so; no request heads the strip.
   const none = !w && requests ? 'No timed patient wait. Requests are not ranked; each tile shows its oldest.' : '';
   const subset = left.length || (w && !PEOPLE.has(w.unit) && requests);
@@ -402,7 +426,8 @@ export async function latestWalk(run, core = null) {
 export const STALE_MINUTES = 15;
 const hhmm = (iso) => siteHHMM(iso); // the site's clock, not the phone's zone (#370)
 const asOfWords = (iso) => (iso ? `As of ${hhmm(iso)}` : 'Time not known');
-const unitWord = (s, n) => (s.unit ? (n === 1 ? s.unit : `${s.unit}s`) : '');
+// A count may carry its own unit where the stage has none (Outpatients Leave at the counter, #409).
+const unitWord = (s, n, c) => { const u = c?.unit || s.unit; return u ? (n === 1 ? u : `${u}s`) : ''; };
 
 // notHere: the pages the loaded example does not use (registry.js NOT_AT_EXAMPLE); a stage's page list leaves them out.
 function flowStrip(dept, flow, notHere = {}) {
@@ -432,7 +457,7 @@ function flowStrip(dept, flow, notHere = {}) {
       h('span', { class: 'flow-name' }, s.tile || s.name), ' ',
       h('b', { class: 'flow-n' }, c ? String(c.n) : '–'), ' ',
       h('span', { class: 'flow-what', 'data-test': 'flow-what' },
-        h('span', { class: 'flow-unit', 'data-test': 'flow-unit' }, c ? (s.apart ? `${unitWord(s, c.n)}, last 24 h` : unitWord(s, c.n)) : 'not counted yet'), show),
+        h('span', { class: 'flow-unit', 'data-test': 'flow-unit' }, c ? (s.apart ? `${unitWord(s, c.n, c)}, last 24 h` : unitWord(s, c.n, c)) : 'not counted yet'), show),
       c && c.longest != null ? [' ', h('span', { class: 'flow-longest', 'data-test': 'flow-longest' }, `${c.oldest ? 'oldest' : 'longest'} ${fmtWait(c.longest)}`)] : null,
       c && c.also ? [' ', h('span', { class: 'flow-also', 'data-test': 'flow-also' }, c.also)] : null,
       h('span', { class: 'sr-only' }, `${c && c.words && c.words !== (s.tile ? s.tile.toLowerCase() : c.show) ? ` (${c.words})` : ''}. ${opens}.`),
@@ -586,7 +611,7 @@ export async function render(el, ctx) {
       : h('p', { class: 'meta', 'data-test': 'needs-none' }, `Nothing ${myBox.childElementCount ? 'else ' : ''}needs you right now. Proposals, work orders, equipment and journeys for your department show here.`));
     showAge();
   };
-  const drawStrip = async () => { if (dept) setKids(stripBox, ctx.core.historyComplete ? flowStrip(dept, await flowCounts(ctx.run, dept), notHere) : countingStrip(dept)); };
+  const drawStrip = async () => { if (dept) setKids(stripBox, ctx.core.historyComplete ? flowStrip(dept, await flowCounts(ctx.run, dept, { counter: !notHere.pharmacy && await counterHere(ctx.core) }), notHere) : countingStrip(dept)); };
 
   // Age, in words (#183 item 2): each "As of" says how old it is once it is past STALE_MINUTES,
   // and the strip says so plainly, with one tap to read the numbers again. A device that works

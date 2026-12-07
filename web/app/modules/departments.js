@@ -29,7 +29,10 @@
 //   Waits with a start time: moves not started yet (minutes since asked), journeys waiting for a vehicle.
 // Outpatients (ospeli_clinics_day_summary, today's clinics only)
 //   Arrive · patients · today · booked, not arrived yet. Wait · patients · now · arrived, not called.
-//   Seen · patients · now · with the clinician. Leave · not counted.
+//   Seen · patients · now · with the clinician. Leave · not counted, except where the place has the
+//     outpatient dispensing counter (a site with no wards, #409): prescriptions · now · handed in, not
+//     handed over, at every site (ospeli_pharmacy_counter, the counter page's read); longest = minutes
+//     since Handed in. Its waits are listed on the handover; on Now they never head the strip.
 //   Waits with a start time: each patient waiting now (ospeli_clinics_queue, arrived), from the later
 //     of arrival and booked time (crew night 5 item 3), never from an early arrival.
 // Emergency (the emergency department module is planned, not built)
