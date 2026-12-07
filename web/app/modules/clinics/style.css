@@ -162,3 +162,9 @@
 .mod-clinics .cl-add-here { margin: 0 0 12px; }
 .mod-clinics .cl-add-here > .btn.cl-add-btn { min-height: 48px; width: 100%; max-width: 640px; margin: 0 0 8px; }
 .mod-clinics .cl-add-here .cl-reasons .btn.cl-slot { min-width: 72px; min-height: 44px; justify-content: center; }
+/* #371: the per-site switch for late-start figures, under the clinic measures. */
+.mod-clinics .cl-late-switch { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.mod-clinics .cl-late-switch h3 { margin: 0 0 4px; font-size: 1rem; }
+.mod-clinics .cl-late-sites { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.mod-clinics .cl-late-sites li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.mod-clinics .cl-late-sites .btn { min-height: 44px; }

@@ -19,7 +19,8 @@
 //                          lateStartMarginMinutes). A session is a service at a place: this counts
 //                          sessions, never a person (#371). A session whose first recorded call may not
 //                          have been its first (a patient seen with no times arrived before it) is not
-//                          counted late; lateStartsMaybe says how many.
+//                          counted late; lateStartsMaybe says how many. null (lateStartsOff) where the
+//                          site's manager has late-start figures off (LATE_STARTS_SET, #371).
 //
 // Sites: a session's site is found from its place by walking up parentId through `entities`. A
 // session at a place with no site is counted under NO_SITE. No clock: the caller passes the period.
@@ -27,6 +28,17 @@ import { deriveSlots, firstCalledVsStart } from './slots.js';
 import { minWords } from './durations.js';
 
 export const LATE_START_MARGIN_MINUTES = 10; // example setting, not a standard: a site sets its own
+// #371: in a small team one clinic session is one doctor, so a late-start figure measures a person.
+// Each site's manager switches late-start figures on or off (event LATE_STARTS_SET, { siteId, on };
+// the last one for the site wins). With none, a site is on unless its record says lateStartFigures:
+// false (Example Polyclinic's sites). Off: no late-start count for that site, and none for all sites.
+export const LATE_STARTS_SET = 'clinics.late-starts-set';
+export function lateStartsOn(events, site) {
+  if (!site) return true;
+  let on = site.lateStartFigures !== false;
+  for (const e of events || []) if (e.type === LATE_STARTS_SET && e.data?.siteId === site.id && typeof e.data.on === 'boolean') on = e.data.on;
+  return on;
+}
 export const NOT_ENOUGH_DATA = 'not enough data yet';
 export const NO_SITE = 'no-site';
 const SESSION_TYPE = 'clinic';
@@ -82,13 +94,18 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
     if (first.minutes > margin) add(first.atMost ? 'lateStartsMaybe' : 'lateStarts');
   }
   const done = (m) => { const { waits, ...rest } = m; return { ...rest, waitToBeSeenMedianSec: median(waits) }; };
-  return { bySite: Object.fromEntries(Object.entries(bySite).map(([k, m]) => [k, done(m)])), both: done(both) };
+  const off = (m) => ({ ...m, lateStarts: null, lateStartsMaybe: null, lateStartsOff: true });
+  const offSites = new Set(entities.filter((e) => e.type === 'site' && !lateStartsOn(events, e)).map((e) => e.id));
+  return {
+    bySite: Object.fromEntries(Object.entries(bySite).map(([k, m]) => [k, offSites.has(k) ? off(done(m)) : done(m)])),
+    both: offSites.size ? off(done(both)) : done(both),
+  };
 }
 
 // The four figures in words, by the one rounding rule (core/durations.js: times across visits in whole minutes).
 export function measureWords(m) {
   return {
     wait: m.waitToBeSeenMedianSec == null ? NOT_ENOUGH_DATA : minWords(m.waitToBeSeenMedianSec),
-    missed: String(m.missed), leftUnseen: String(m.leftUnseen), lateStarts: String(m.lateStarts),
+    missed: String(m.missed), leftUnseen: String(m.leftUnseen), lateStarts: m.lateStarts == null ? 'Off' : String(m.lateStarts),
   };
 }

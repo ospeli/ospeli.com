@@ -82,6 +82,24 @@ export function checkTypedText(input, fields, { advice = 'Describe what happened
   }
 }
 
+// #371: in a small team one room, one clinic session or one job title is one person, so a note about
+// how staff behaved that names one may point at a person with no name in it. The caller asks once
+// ("This may point to one person. Save anyway?"), never refuses. Returns the words found, or null.
+const ONE_PERSON_WORDS = [
+  /\b(?:consulting\s+|treatment\s+|exam(?:ination)?\s+)?room\s*(?:\d+|[a-z]\b|one|two|three|four|five|six)?/i,
+  /\brm\.?\s*\d+/i,
+  /\b(?:cubicle|counter|bay)\s*\d+/i,
+  /\bsession\b/i,
+  /\b(?:morning|afternoon|evening|\d{1,2}[:.]\d{2})\s+clinic\b/i,
+  /\b(?:doctors?|dr|gps?|physicians?|consultants?|surgeons?|dentists?|nurses?|midwi(?:fe|ves)|receptionists?|clerks?|cashiers?|pharmacists?|technicians?|radiographers?|sonographers?|phlebotomists?|therapists?|physios?|physiotherapists?|optometrists?|specialists?|managers?|supervisors?|porters?|guards?|cleaners?|schedulers?)\b/i,
+];
+export function pointsAtOnePersonIn(text) {
+  if (typeof text !== 'string') return null;
+  for (const re of ONE_PERSON_WORDS) { const m = text.match(re); if (m) return m[0].trim(); }
+  return null;
+}
+export const SAVE_ANYWAY = { type: 'boolean', description: 'Send true only after the command asked "This may point to one person. Save anyway?" and the person chose to save the note as it is (#371).' };
+
 // Places a module may point at: a site, building, department, ward or bed in the hospital model.
 export const PLACE_TYPES = ['site', 'building', 'department', 'ward', 'bed'];
 export async function placeOrNull(core, id) {

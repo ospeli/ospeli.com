@@ -149,14 +149,15 @@ export const clinicWaitPastBooked = (d, { since, until, service = null }) => wai
 // 5. Clinic start punctuality: clinic sessions held in the period whose first patient was called
 //    no later than ON_TIME_MINUTES after the planned start (early counts as on time), out of the
 //    sessions held in which anyone was called. Helper firstCalledVsStart for each session.
-export function startPunctuality(d, { since, until, service = null, windowMinutes = ON_TIME_MINUTES }) {
+// skip: sessions to leave out (a site with late-start figures off, #371).
+export function startPunctuality(d, { since, until, service = null, windowMinutes = ON_TIME_MINUTES, skip = null }) {
   const lo = since == null ? -Infinity : Date.parse(since); const hi = Date.parse(until);
   // noCallTimes: held sessions with patients seen ("Seen, no times") but no call time at all: seen, not "nobody called".
   // lateMaybe: counted late on the first recorded call, but a patient seen with no times arrived before it, so the
   // clinic may have started on time (firstCalledVsStart's atMost).
   let onTime = 0; let held = 0; let nobodyCalled = 0; let noCallTimes = 0; let lateMaybe = 0;
   for (const s of clinicView(d, service).sessions.values()) {
-    if (s.state !== 'held' || !(s.startMs >= lo && s.startMs < hi)) continue;
+    if (s.state !== 'held' || !(s.startMs >= lo && s.startMs < hi) || (skip && skip(s))) continue;
     const { minutes, leftOut, atMost } = firstCalledVsStart(d, { sessionId: s.id });
     if (minutes == null) { if (leftOut) noCallTimes++; else nobodyCalled++; continue; }
     held++;

@@ -9,7 +9,7 @@
 
 import {
   CommandError, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS,
-  NOT_A_NAME, checkTypedText, wardOfPlace, isSynthetic, DAY, HOUR, MIN,
+  NOT_A_NAME, checkTypedText, wardOfPlace, isSynthetic, DAY, HOUR, MIN, pointsAtOnePersonIn, SAVE_ANYWAY,
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { personalDetailIn, personNameIn } from '../../core/processmap.js';
@@ -74,6 +74,15 @@ function checkNote(input, field = 'note') {
     if (word) throw new CommandError('invalid-input', `Take out ${word}. Write what happened, not who.`, { field, personal: what || 'a name' });
     throw err;
   }
+}
+// #371: in a small team a room, a clinic session or a job title is one person. A "Staff attitude" note
+// that names one is asked about once, never refused: the same input with saveAnyway saves it. Staff
+// notes only; a patient's own feedback card is not questioned.
+function checkOnePerson(input) {
+  if (input.theme !== 'attitude' || input.kind === 'card' || input.saveAnyway === true || typeof input.note !== 'string') return;
+  const words = pointsAtOnePersonIn(input.note);
+  if (!words) return;
+  throw new CommandError('invalid-input', `This may point to one person ("${words}"). Save anyway? In a small team a room, a clinic session or a job title can be one person. Write what happened to the service, or send the same input again with "saveAnyway": true.`, { confirm: 'saveAnyway', field: 'note', looksLike: words });
 }
 // "Sorted out on the spot" asks what was done (#340): needed with resolvedNow, and only with it.
 function checkWhatWasDone(input) {
@@ -419,7 +428,7 @@ export const COMMANDS = [
         serviceId: SERVICE_ID,
         theme: enumOf(THEMES, 'What it was about: a service or a process, never a person. Optional on a card only.'),
         rating: { type: 'integer', minimum: 1, maximum: 5, description: 'Cards only: 1 very poor, 2 poor, 3 OK, 4 good, 5 very good.' },
-        note: NOTE, notAName: NOT_A_NAME,
+        note: NOTE, notAName: NOT_A_NAME, saveAnyway: SAVE_ANYWAY,
         clinical: { type: 'boolean', description: 'true when it is about clinical care. It is marked as passed to clinical review; Ospeli records only that mark and tells no one: the site passes it to clinical review its own way.' },
         resolvedNow: { type: 'boolean', description: 'Concerns only: sorted out on the spot. The record is closed as resolved at once. Needs whatWasDone.' },
         whatWasDone: { type: 'string', maxLength: NOTE_MAX, description: `With resolvedNow only, and needed with it: what was done to sort it out, ${NOTE_MAX} characters at most. Checked like the note: never a name, phone number, email address, record number or date of birth.` },
@@ -427,11 +436,12 @@ export const COMMANDS = [
       },
     },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, recordId: RECORD_ID, stage: STAGE, ackDueAt: { type: ['string', 'null'] }, replyDueAt: { type: ['string', 'null'] }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
-    check: (input) => { checkNote(input); if (input.whatWasDone != null) checkNote(input, 'whatWasDone'); },
+    check: (input) => { checkNote(input); if (input.whatWasDone != null) checkNote(input, 'whatWasDone'); checkOnePerson(input); },
     wardOf: (core, input) => wardOfPlace(core, input.serviceId),
     async precheck(core, input, { actor } = {}) { await verifyLog(core, input, actor); },
     async run(core, input, { actor }) {
       checkNote(input);
+      checkOnePerson(input);
       let rid = null; let stage = null;
       const offsetMinutes = await siteOffset(core);
       const recs = await core.appendChecked(async (evs) => {

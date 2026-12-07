@@ -28342,6 +28342,10 @@
             "type": "boolean",
             "description": "Send true only after the command asked whether the text holds a person's name and it does not. Never use it to keep a real name."
           },
+          "saveAnyway": {
+            "type": "boolean",
+            "description": "Send true only after the command asked \"This may point to one person. Save anyway?\" and the person chose to save the note as it is (#371)."
+          },
           "clinical": {
             "type": "boolean",
             "description": "true when it is about clinical care. It is marked as passed to clinical review; Ospeli records only that mark and tells no one: the site passes it to clinical review its own way."
@@ -34986,6 +34990,10 @@
                   "type": "boolean",
                   "description": "Day summary: true when a patient seen with no times arrived before the first recorded call, so the first call may have been sooner than shown."
                 },
+                "startFigureOff": {
+                  "type": "boolean",
+                  "description": "Day summary: true when the site's manager has late-start figures off (ospeli_clinics_late_starts_set, #371; off by default at Example Polyclinic). firstCalledMinutes and firstCalledFromArrivalMinutes are then null: in a small team one clinic session is one person."
+                },
                 "overrunAtLeast": {
                   "type": "boolean",
                   "description": "Day summary: true when some patients have no finish time, so the last recorded finish is only the earliest the clinic can have ended."
@@ -35457,6 +35465,10 @@
                   "type": "boolean",
                   "description": "Day summary: true when a patient seen with no times arrived before the first recorded call, so the first call may have been sooner than shown."
                 },
+                "startFigureOff": {
+                  "type": "boolean",
+                  "description": "Day summary: true when the site's manager has late-start figures off (ospeli_clinics_late_starts_set, #371; off by default at Example Polyclinic). firstCalledMinutes and firstCalledFromArrivalMinutes are then null: in a small team one clinic session is one person."
+                },
                 "overrunAtLeast": {
                   "type": "boolean",
                   "description": "Day summary: true when some patients have no finish time, so the last recorded finish is only the earliest the clinic can have ended."
@@ -35546,6 +35558,14 @@
                 "byService": {
                   "type": "array",
                   "description": "The same figure for each clinic (service at a place). A clinic with too few cases shows null (small-number rule)."
+                },
+                "off": {
+                  "type": "boolean",
+                  "description": "Clinic start punctuality only: true when every site's manager has late-start figures off (#371); value is then null. Absent otherwise."
+                },
+                "sitesOff": {
+                  "type": "integer",
+                  "description": "Clinic start punctuality only: how many sites have late-start figures off; their clinics are left out. Absent when none."
                 },
                 "leftOut": {
                   "type": "integer",
@@ -35669,7 +35689,7 @@
           },
           "siteMeasures": {
             "type": "object",
-            "description": "Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site's margin after the planned start; never a person)."
+            "description": "Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site's margin after the planned start; never a person; null where the site's manager has late-start figures off), and per site lateStartsOn (#371: switched with ospeli_clinics_late_starts_set; off by default at Example Polyclinic)."
           },
           "templates": {
             "type": "array"
@@ -35879,6 +35899,73 @@
       "example": {
         "input": {
           "minutes": 45
+        }
+      }
+    },
+    {
+      "name": "ospeli_clinics_late_starts_set",
+      "summary": "Switch late-start figures on or off for one site (#371): \"First patient called N min after the start\" on each clinic, the late clinic starts count and the clinic start punctuality measure. In a small team one clinic session is one doctor, so the figure can point at one person; off by default at Example Polyclinic. Everything else works the same. The manager only, people only.",
+      "kind": "write",
+      "roles": [
+        "outpatient-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "siteId",
+          "on"
+        ],
+        "properties": {
+          "siteId": {
+            "type": "string",
+            "pattern": "^site-[a-z0-9-]+$",
+            "maxLength": 64,
+            "description": "The site, for example site-central. ospeli_clinics_day_summary (full format) lists the sites in siteMeasures.sites."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "true: show late-start figures for this site. false: none."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "siteId",
+          "on"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "siteId": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "siteId": "site-main",
+          "on": false
         }
       }
     },

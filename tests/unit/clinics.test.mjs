@@ -236,8 +236,9 @@ test('attack: typed or hostile text, unknown fields and made-up ids are refused 
   // No command of this module takes typed text at all: every string is a pick, an id, a date or digits.
   for (const c of pack.COMMANDS) for (const [k, s] of Object.entries(c.input.properties || {})) if (s.type === 'string') assert.ok(s.enum || s.pattern, `${c.name}.${k} is a pick or a pattern`);
   // The module writes no booking, step, session or code command of its own. Its writes are the guide
-  // switch and, since #339, the long-wait check-in and the site's wait limit (people only).
-  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_clinics_queue', 'ospeli_clinics_day_summary', 'ospeli_clinics_guide_set', 'ospeli_clinics_check_in', 'ospeli_clinics_wait_limit_set']);
+  // switch and, since #339, the long-wait check-in and the site's wait limit, and since #371 each
+  // site's late-start figures switch (people only).
+  assert.deepEqual(pack.COMMANDS.map((c) => c.name), ['ospeli_clinics_queue', 'ospeli_clinics_day_summary', 'ospeli_clinics_guide_set', 'ospeli_clinics_check_in', 'ospeli_clinics_wait_limit_set', 'ospeli_clinics_late_starts_set']);
   for (const c of pack.COMMANDS.filter((x) => x.kind === 'write')) assert.equal(c.agents, false, `${c.name} is for people only`);
 });
 

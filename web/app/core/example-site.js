@@ -91,7 +91,9 @@ const POLY_SITES = [
 ];
 export function buildPolyclinicModel() {
   const entities = [];
-  for (const [k, name] of POLY_SITES) entities.push({ id: `site-${k}`, type: 'site', name, hospital: POLYCLINIC_NAME, utcOffsetMinutes: UTC_OFFSET_MINUTES });
+  // lateStartFigures: false (#371): one clinic session here is one doctor, so late-start figures are
+  // off until the site's manager switches them on (core/clinic-measures.js lateStartsOn).
+  for (const [k, name] of POLY_SITES) entities.push({ id: `site-${k}`, type: 'site', name, hospital: POLYCLINIC_NAME, utcOffsetMinutes: UTC_OFFSET_MINUTES, lateStartFigures: false });
   for (const [k, name, rooms, clinicServices, weekendClinics] of POLY_SITES) {
     const place = name.replace(' site', '');
     entities.push({ id: `bld-${k}`, type: 'building', name: `${place} clinic building`, parentId: `site-${k}` });

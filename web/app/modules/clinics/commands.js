@@ -18,7 +18,7 @@ import {
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
-import { clinicMeasures, LATE_START_MARGIN_MINUTES } from '../../core/clinic-measures.js';
+import { clinicMeasures, LATE_START_MARGIN_MINUTES, LATE_STARTS_SET, lateStartsOn } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -112,7 +112,7 @@ const OFFLINE = 'No connection: your taps are kept on this phone, with the time 
 // ---- the record, read once per call ----
 let catalogueCache = null;
 const catalogue = () => (catalogueCache ||= slotCatalogue([{ id, SESSION_TYPES, SLOT_TYPES, NO_SHOW_GRACE_MINUTES }], null));
-const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'clinics.guide-set', CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET])];
+const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'clinics.guide-set', CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, LATE_STARTS_SET])];
 const WAIT_LIMIT_NOTE = `"${CHECK_IN_WORDS}" shows on a patient waiting this long since arriving, or since the last check-in. ${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard: a site sets its own. A courtesy check-in, not triage.`;
 async function state(core) {
   const [events, ents] = await Promise.all([core.events({ type: READ_TYPES }), core.listEntities()]);
@@ -121,7 +121,10 @@ async function state(core) {
   const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
-  return { events, ents, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
+  // #371: the sites whose manager has late-start figures off (Example Polyclinic's, by default).
+  const lateOff = new Set(ents.filter((e) => e.type === 'site' && !lateStartsOn(events, e)).map((e) => e.id));
+  const siteIdOf = (placeId) => { for (let p = placeId ? places.get(placeId) : null, n = 0; p && n < 12; p = p.parentId ? places.get(p.parentId) : null, n++) if (p.type === 'site') return p.id; return null; };
+  return { events, ents, now, offsetMinutes, lateOff, startOff: (placeId) => lateOff.size > 0 && lateOff.has(siteIdOf(placeId)), today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
     waitLimit: waitLimitOf(events), checks: checksByAppointment(events), words: serviceWordsOf(ents) };
 }
 // The clinics' names: a site's own setup (P23, #360), kept on its clinic places as serviceNames, in
@@ -156,6 +159,8 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   id: { type: 'string' }, name: { type: 'string' }, unit: { type: 'string' }, value: { type: ['number', 'null'], description: 'null when nothing was counted in the period, or the group is too small to show.' },
   numerator: NULLABLE('number'), denominator: NULLABLE('number'), n: NULLABLE('integer'), waiting: { type: ['integer', 'null'], description: 'Referral to first appointment only: open referrals with no finished visit yet, shown beside the median.' },
   byService: { type: 'array', description: 'The same figure for each clinic (service at a place). A clinic with too few cases shows null (small-number rule).' },
+  off: { type: 'boolean', description: 'Clinic start punctuality only: true when every site\'s manager has late-start figures off (#371); value is then null. Absent otherwise.' },
+  sitesOff: { type: 'integer', description: 'Clinic start punctuality only: how many sites have late-start figures off; their clinics are left out. Absent when none.' },
   leftOut: { type: 'integer', description: 'Wait to be seen only: patients closed as "Seen, no times" with no call time, left out of the median.' },
   pastBooked: { type: 'object', required: ['n', 'medianMinutes'], properties: { n: { type: 'integer' }, medianMinutes: NULLABLE('number') },
     description: 'Wait to be seen only: the wait past the booked time (from the later of arrival and the booked time to called), median minutes, for the same patients. Shown beside the headline, never instead of it.' },
@@ -193,6 +198,7 @@ const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 
   nobodyHereAtStart: { type: 'boolean', description: 'Day summary: true when no patient had arrived by the planned start (the first booked patients missed or came late), so the start figure alone would blame the clinic. Read firstCalledFromArrivalMinutes beside it.' },
   firstCalledFromArrivalMinutes: { type: ['number', 'null'], description: 'Day summary: minutes from the later of the planned start and the first patient\'s arrival to the first patient called in; null: nobody called yet. Shown beside the start figure, never instead of it.' },
   firstCalledAtMost: { type: 'boolean', description: 'Day summary: true when a patient seen with no times arrived before the first recorded call, so the first call may have been sooner than shown.' },
+  startFigureOff: { type: 'boolean', description: 'Day summary: true when the site\'s manager has late-start figures off (ospeli_clinics_late_starts_set, #371; off by default at Example Polyclinic). firstCalledMinutes and firstCalledFromArrivalMinutes are then null: in a small team one clinic session is one person.' },
   overrunAtLeast: { type: 'boolean', description: 'Day summary: true when some patients have no finish time, so the last recorded finish is only the earliest the clinic can have ended.' },
   corrections: { type: 'integer', description: 'Day summary: steps undone in this clinic (marked by mistake). The wrong step and the undo both stay in the log.' },
   cancelledOnTheDay: { type: 'object', required: ['total', 'bySite', 'byPatient'], description: 'Day summary: short-notice cancellations. Bookings cancelled on the clinic\'s own date (the site\'s clock) before the patient arrived, by the site or by the patient (both are in total, split beside it). Bookings cancelled as made in error are left out. Also inside cancelled.',
@@ -336,11 +342,17 @@ function kpisOut(st, { since, until }, short) {
         waiting: referralToFirst({ ...st.codesD, codes: new Map([...st.codesD.codes].filter(([, c]) => c.service === s)) }, st.index, { since, until }).waiting })) },
     'clinic-wait': { value: wait.medianMinutes, n: wait.n, leftOut: wait.leftOut, pastBooked: clinicWaitPastBooked(st.d, { since, until }), numerator: null, denominator: null,
       byService: services.map((s) => { const w = clinicWait(st.d, { since, until, service: s }); return { service: s, name: st.words[s], value: w.n >= MIN_GROUP ? w.medianMinutes : null, n: w.n, tooFew: w.n < MIN_GROUP }; }) },
-    'clinic-start-punctuality': (() => { const r = ratio((o) => startPunctuality(st.d, o)); const all = startPunctuality(st.d, { since, until }); return { ...r, nobodyCalled: all.nobodyCalled, noCallTimes: all.noCallTimes, lateMaybe: all.lateMaybe }; })(),
+    // #371: sessions at a site with late-start figures off are left out; with every site off, the measure is off.
+    'clinic-start-punctuality': (() => {
+      const skip = (sess) => st.startOff(sess.placeId);
+      const r = ratio((o) => startPunctuality(st.d, { ...o, skip })); const all = startPunctuality(st.d, { since, until, skip });
+      const everyOff = st.lateOff.size > 0 && st.lateOff.size >= st.siteCount;
+      return { ...r, nobodyCalled: all.nobodyCalled, noCallTimes: all.noCallTimes, lateMaybe: all.lateMaybe, ...(everyOff ? { off: true } : {}), ...(st.lateOff.size ? { sitesOff: st.lateOff.size } : {}) };
+    })(),
   };
   return KPIS.map((k) => {
     const v = values[k.id];
-    const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, waiting: v.waiting ?? null, targetText: k.targetText };
+    const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, waiting: v.waiting ?? null, targetText: k.targetText, ...(v.off ? { off: true } : {}), ...(v.sitesOff ? { sitesOff: v.sitesOff } : {}) };
     if (short) return base;
     return { ...base, byService: v.byService, ...(v.nobodyCalled != null ? { nobodyCalled: v.nobodyCalled, noCallTimes: v.noCallTimes, lateMaybe: v.lateMaybe } : {}),
       ...(v.leftOut != null ? { leftOut: v.leftOut } : {}), ...(v.pastBooked ? { pastBooked: v.pastBooked } : {}), ...(v.attended != null ? { attended: v.attended, missed: v.missed } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
@@ -371,6 +383,8 @@ async function daySummary(core, input) {
       attended: day.attended, leftBeforeSeen: day.leftBeforeSeen, firstCalledMinutes: day.firstCalledMinutes, firstCalledFromArrivalMinutes: day.firstCalledFromArrivalMinutes, nobodyHereAtStart: day.nobodyHereAtStart, overrunMinutes: day.overrunMinutes,
       noTimes: day.noTimes, firstCalledAtMost: day.firstCalledAtMost, overrunAtLeast: day.overrunAtLeast, corrections: day.corrections,
       ended: nowMs >= s.endMs, openCount: day.open.length,
+      // #371: late-start figures off at this clinic's site: no start figure for it at all.
+      ...(st.startOff(s.placeId) ? { startFigureOff: true, firstCalledMinutes: null, firstCalledFromArrivalMinutes: null, nobodyHereAtStart: false, firstCalledAtMost: false } : {}),
       // Held only once nobody is still booked, waiting or in: each open one is closed first.
       mayMarkHeld: (s.state === 'planned' || s.state === 'reduced') && st.today >= s.date && nowMs >= s.startMs && !day.open.length };
     if (short) return base;
@@ -415,7 +429,8 @@ function siteMeasuresOut(st, date) {
     entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue() });
   const sites = st.ents.filter((e) => e.type === 'site');
   return { date, lateMarginMinutes: LATE_START_MARGIN_MINUTES,
-    sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name), lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES, ...(m.bySite[s.id] || clinicMeasures([], {}).both) })),
+    sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name), lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES,
+      ...(m.bySite[s.id] || clinicMeasures([], {}).both), lateStartsOn: !st.lateOff.has(s.id), ...(st.lateOff.has(s.id) ? { lateStarts: null, lateStartsMaybe: null, lateStartsOff: true } : {}) })),
     both: sites.length > 1 ? m.both : null };
 }
 
@@ -470,7 +485,7 @@ export const COMMANDS = [
     output: { type: 'object', required: ['asOf', 'synthetic', 'date', 'clinics', 'counts', 'kpis', 'guide', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, period: { type: 'object' }, clinics: { type: 'array', items: CLINIC_OUT }, counts: { type: 'object' },
       kpis: { type: 'array', items: KPI_OUT }, guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: SUGGESTION } } },
-      siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person).' },
+      siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person; null where the site\'s manager has late-start figures off), and per site lateStartsOn (#371: switched with ospeli_clinics_late_starts_set; off by default at Example Polyclinic).' },
       templates: { type: 'array' }, planned: { type: 'array' }, picks: { type: 'object' }, total: TOTAL, truncated: TRUNCATED, note: { type: 'string' } } },
     wardOf: everyWard,
     async run(core, input) { return daySummary(core, input); },
@@ -538,7 +553,34 @@ export const COMMANDS = [
     },
     example: { input: { minutes: 45 } },
   },
+  {
+    name: 'ospeli_clinics_late_starts_set',
+    summary: 'Switch late-start figures on or off for one site (#371): "First patient called N min after the start" on each clinic, the late clinic starts count and the clinic start punctuality measure. In a small team one clinic session is one doctor, so the figure can point at one person; off by default at Example Polyclinic. Everything else works the same. The manager only, people only.',
+    kind: 'write', roles: ['outpatient-manager'], approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['siteId', 'on'], properties: {
+      siteId: { type: 'string', pattern: '^site-[a-z0-9-]+$', maxLength: 64, description: 'The site, for example site-central. ospeli_clinics_day_summary (full format) lists the sites in siteMeasures.sites.' },
+      on: { type: 'boolean', description: 'true: show late-start figures for this site. false: none.' } } },
+    output: { type: 'object', required: ['status', 'siteId', 'on'], properties: { status: WRITE_STATUS, siteId: { type: 'string' }, on: { type: 'boolean' }, events: EVENT_SEQS } },
+    async precheck(core, input) { await lateStartsTarget(core, await core.events({ type: LATE_STARTS_SET }), input); },
+    async run(core, input, { actor }) {
+      const recs = await core.appendChecked(async (events) => {
+        await lateStartsTarget(core, events, input);
+        return [ev(LATE_STARTS_SET, input.siteId, actor, core, { siteId: input.siteId, on: input.on })];
+      });
+      await core.recordAs(actor, LATE_STARTS_SET, input.siteId, { siteId: input.siteId, on: input.on });
+      return { status: 'done', siteId: input.siteId, on: input.on, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { siteId: 'site-main', on: false } },
+  },
 ];
+// The site a late-start switch is for, and a refusal when it is already that way.
+async function lateStartsTarget(core, events, input) {
+  const sites = await core.listEntities('site');
+  const site = sites.find((x) => x.id === input.siteId);
+  if (!site) throw new CommandError('not-found', `No site with that id. The sites here: ${sites.map((x) => x.id).join(', ') || 'none'}.`);
+  if (lateStartsOn(events.filter((e) => e.type === LATE_STARTS_SET), site) === input.on) throw new CommandError('conflict', `Late-start figures are already ${input.on ? 'on' : 'off'} at ${currentWords(site.name)}.`);
+  return site;
+}
 
 // Every example runs as written on a fresh example hospital, except the check-in, which needs a
 // patient waiting today: a person plans a clinic today, books a referral into it and marks Arrived.

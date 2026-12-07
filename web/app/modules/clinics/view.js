@@ -34,7 +34,7 @@ const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // A walk-in added here now has no slot (#402): it is never given a booked time.
 const bookedWords = (p) => (p.slotTime ? `booked ${p.slotTime}` : 'walk-in');
 const offline = () => document.documentElement.dataset.site === 'offline' && document.documentElement.dataset.practice !== 'on';
-const fmtKpi = (k) => (k.value == null ? (k.tooFew ? 'Too few to show' : 'None yet') : k.unit === '%' ? `${Math.round(k.value * 100)}%` : k.unit === 'days' ? `${Math.round(k.value)} days` : `${Math.round(k.value)} min`);
+const fmtKpi = (k) => (k.off ? 'Off' : k.value == null ? (k.tooFew ? 'Too few to show' : 'None yet') : k.unit === '%' ? `${Math.round(k.value * 100)}%` : k.unit === 'days' ? `${Math.round(k.value)} days` : `${Math.round(k.value)} min`);
 
 // Panels a person opened stay open when the page is drawn again (after a save here or on another device).
 const openPanels = new Set();
@@ -754,7 +754,8 @@ function summaryScreen(ctx) {
   function clinicCard(c) {
     // With patients closed as "Seen, no times", the start figure may be later than the truth and the end
     // figure is only the earliest the clinic can have ended: the words say which way they lean.
-    const startWords = c.firstCalledMinutes == null ? (c.noTimes ? 'No call time recorded.' : 'Nobody called yet.')
+    // #371: late-start figures off at this clinic's site (the manager's switch): no start figure.
+    const startWords = c.startFigureOff ? '' : c.firstCalledMinutes == null ? (c.noTimes ? 'No call time recorded.' : 'Nobody called yet.')
       : c.firstCalledAtMost ? (c.firstCalledMinutes <= 0 ? 'First recorded call on time.' : `First recorded call ${fmtWait(c.firstCalledMinutes)} after the start; the first patient may have been seen sooner.`)
       : c.firstCalledMinutes <= 0 ? 'First patient called on time.' : `First patient called ${fmtWait(c.firstCalledMinutes)} after the start.`;
     // #144 point 4: the first booked patients missed or came late, so nobody was here at the start. The start
@@ -785,7 +786,7 @@ function summaryScreen(ctx) {
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
         h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${fmtWait(c.counts.longestWaitMinutes)}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
-        h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? ` ${endWords}` : ''),
+        startWords || fromArrival || endWords ? h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? `${startWords ? ' ' : ''}${endWords}` : '') : null,
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
         closeOut(c),
         h('div', { class: 'cl-reasons' },
@@ -810,7 +811,7 @@ function summaryScreen(ctx) {
       h('section', { class: 'section', 'aria-labelledby': 'cl-days-h' }, h('h2', { id: 'cl-days-h' }, `Clinics on ${shortDate(data.date)}`),
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       // P18 measures below the day's clinics: the manager's first screen starts with today's clinics (app-clinics).
-      siteMeasuresCard(data.siteMeasures),
+      siteMeasuresCard(data.siteMeasures, ctx, act),
       guideCard(ctx, data.guide, act),
       waitLimitCard(ctx, data.picks, act),
       kpiSection(data),
@@ -823,8 +824,9 @@ function summaryScreen(ctx) {
 
 // P18 (#355): the day's four clinic measures per site and for both sites (core/clinic-measures.js). For the
 // manager; counts clinics and visits, never a person.
-function siteMeasuresCard(m) {
+function siteMeasuresCard(m, ctx, act) {
   if (!m?.sites?.length) return null;
+  const maySwitch = can(ctx.role, 'ospeli_clinics_late_starts_set');
   const cols = [...m.sites, ...(m.both ? [{ id: 'both', name: m.sites.length === 2 ? 'Both sites' : 'All sites', ...m.both }] : [])];
   const margins = [...new Set(m.sites.map((s) => s.lateMarginMinutes))];
   return h('section', { class: 'card cl-sm', 'data-test': 'site-measures', 'aria-labelledby': 'cl-sm-h' },
@@ -838,7 +840,21 @@ function siteMeasuresCard(m) {
             .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k, sub ? h('span', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null), h('dd', {}, v)))),
         c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);
     })),
-    h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time. Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own). Counts clinics, never a person.`));
+    h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time. Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own). Counts clinics, never a person.`),
+    lateSwitch(m, maySwitch, act));
+}
+// #371: in a small team one clinic session is one doctor, so the manager switches late-start figures
+// on or off for each site. Off: no "First patient called" line, no late starts count, no punctuality.
+function lateSwitch(m, may, act) {
+  return h('div', { class: 'cl-late-switch', 'data-test': 'late-switch' },
+    h('h3', {}, 'Late-start figures'),
+    h('p', { class: 'cl-hint' }, 'Where one clinic session is one doctor, a late start points at one person. Each site chooses whether to show them.'),
+    h('ul', { class: 'cl-late-sites' }, m.sites.map((x) => h('li', { 'data-site': x.id, 'data-on': String(x.lateStartsOn !== false) },
+      h('span', {}, h('b', {}, x.name), `: ${x.lateStartsOn !== false ? 'on' : 'off'}`),
+      may ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-pressed': String(x.lateStartsOn !== false), 'data-cmd': 'ospeli_clinics_late_starts_set', 'data-test': 'late-starts-switch',
+        onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_clinics_late_starts_set', { siteId: x.id, on: x.lateStartsOn === false }, `Late-start figures ${x.lateStartsOn === false ? 'on' : 'off'}: ${x.name}`); } },
+      x.lateStartsOn === false ? 'Switch on' : 'Switch off') : null))),
+    may ? null : h('p', { class: 'cl-hint' }, `${roleNames('ospeli_clinics_late_starts_set')} can switch them.`));
 }
 
 function guideCard(ctx, g, act) {
@@ -878,7 +894,8 @@ function kpiSection(d) {
   const sub = (k) => {
     if (k.id === 'referral-to-first-appointment') return `Median of ${k.n} referrals first seen in the period. Still waiting counts every open referral not seen yet, booked or not.`;
     if (k.id === 'clinic-wait') return `Median of ${k.n} patients, arrived to called.${k.leftOut ? ` ${k.leftOut} seen with no times (${d.picks.noTimesName}) left out.` : ''}`;
-    if (k.id === 'clinic-start-punctuality') return `${k.numerator} of ${k.denominator} clinics held started on time (window ${d.picks.onTimeMinutes} min, example setting).${k.lateMaybe ? ` ${k.lateMaybe} counted late may have started on time: a patient seen with no times arrived before the first recorded call.` : ''}${k.nobodyCalled ? ` ${k.nobodyCalled} held with nobody called left out.` : ''}${k.noCallTimes ? ` ${k.noCallTimes} held with patients seen but no call time left out.` : ''}`;
+    if (k.id === 'clinic-start-punctuality' && k.off) return 'Off: late-start figures are switched off at every site (see Late-start figures above).';
+    if (k.id === 'clinic-start-punctuality') return `${k.sitesOff ? `Sites with late-start figures off are left out. ` : ''}${k.numerator} of ${k.denominator} clinics held started on time (window ${d.picks.onTimeMinutes} min, example setting).${k.lateMaybe ? ` ${k.lateMaybe} counted late may have started on time: a patient seen with no times arrived before the first recorded call.` : ''}${k.nobodyCalled ? ` ${k.nobodyCalled} held with nobody called left out.` : ''}${k.noCallTimes ? ` ${k.noCallTimes} held with patients seen but no call time left out.` : ''}`;
     if (k.id === 'slot-utilisation') return `${k.numerator} of ${k.denominator} released slots used in clinics held.`;
     return `${k.numerator} of ${k.denominator} appointments due were missed.`;
   };
@@ -892,7 +909,7 @@ function kpiSection(d) {
       h('p', { class: 'cl-hint' }, sub(k)),
       k.id === 'clinic-wait' && k.pastBooked ? h('p', { class: 'cl-hint', 'data-test': 'past-booked' }, `Headline: arrived to called. Beside it, wait past booked time: ${k.pastBooked.medianMinutes == null ? 'none yet' : `median ${fmtWait(k.pastBooked.medianMinutes)}`}, from the later of arrival and the booked time, so an early arrival is not the clinic running late.`) : null,
       k.id === 'slot-utilisation' && k.attended != null ? h('p', { class: 'cl-hint', 'data-test': 'used-split' }, `A missed appointment counts as a used slot: of the ${k.numerator} used, ${k.attended} attended and ${k.missed} missed.`) : null,
-      h('ul', { class: 'cl-breakdown' }, k.byService.map((b) => h('li', {}, `${b.name.replace(/ clinic$/, '')}: ${by(k, b)}`))),
+      k.off ? null : h('ul', { class: 'cl-breakdown' }, k.byService.map((b) => h('li', {}, `${b.name.replace(/ clinic$/, '')}: ${by(k, b)}`))),
       h('details', { class: 'cl-def' }, h('summary', {}, 'How it is counted'),
         h('p', {}, k.definition), h('p', {}, `Counts: ${k.counts}`), h('p', {}, `Out of: ${k.outOf}`), h('p', {}, `Leaves out: ${k.leavesOut}`), h('p', {}, `Source: ${k.source}`), h('p', {}, `Target: ${k.targetText}`))))));
 }

@@ -21,7 +21,7 @@
 // Measures come from the one calculation (core/clinic-measures.js clinicMeasures), per site and for
 // both sites. Walks are listed by map and walk code; actions by their code, with the owner as a role.
 // No patient names (there are none in these records) and no person: flows by role and site only.
-import { clinicMeasures, NO_SITE } from './clinic-measures.js';
+import { clinicMeasures, NO_SITE, lateStartsOn } from './clinic-measures.js';
 import { slotCatalogue } from './slots.js';
 import { MODULE_PACKS } from './modules.js';
 import { walkRecords } from './walk.js';
@@ -92,15 +92,17 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
   const places = new Map(entities.map((e) => [e.id, e]));
   const inMonth = (iso) => { const t = Date.parse(iso); return t >= from && t < to; };
 
+  // #371: a site whose manager has late-start figures off exports "Off", never the count.
+  const lateCell = (v) => (v == null ? 'Off' : v);
   // Clinic measures: per site in the record's own order, a place with no site, then both sites.
   const m = monthMeasures(events, { month: p.month, entities, offsetMinutes: off });
   const sites = entities.filter((e) => e.type === 'site');
   const blank = clinicMeasures([], {}).both;
   const measureRows = [
-    ...sites.map((s) => [s.id, currentWords(s.name), m.bySite[s.id] || blank]),
+    ...sites.map((s) => [s.id, currentWords(s.name), m.bySite[s.id] || (lateStartsOn(events, s) ? blank : { ...blank, lateStarts: null, lateStartsMaybe: null })]),
     ...(m.bySite[NO_SITE] ? [[NO_SITE, 'No site', m.bySite[NO_SITE]]] : []),
     ...(sites.length > 1 ? [['both', sites.length === 2 ? 'Both sites' : 'All sites', m.both]] : []),
-  ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, x.lateStarts, x.lateStartsMaybe, x.sessions]);
+  ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, lateCell(x.lateStarts), lateCell(x.lateStartsMaybe), x.sessions]);
 
   // Walks started in the month, map by map, oldest first.
   const walkRows = [];

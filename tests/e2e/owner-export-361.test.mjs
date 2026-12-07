@@ -68,6 +68,12 @@ async function openData(width, height) {
 
 test('done_when (#361): one tap saves the month as CSV with the same totals as P18, and the stored walks and actions', async () => {
   const { context, page, errors } = await openData(390, 844);
+  // #371: late-start figures are off by default at Example Polyclinic; the manager switches them on at
+  // both sites first, so the file's late starts can be checked against P18 as before.
+  await page.evaluate(async () => {
+    const { runCommand } = await import('/app/core/commands.js');
+    for (const siteId of ['site-central', 'site-riverside']) await runCommand(window.ospeli.core, 'ospeli_clinics_late_starts_set', { siteId, on: true }, { type: 'human', role: 'outpatient-manager' });
+  });
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('[data-test="month-csv"]')]);
   assert.match(download.suggestedFilename(), /^ospeli-month-\d{4}-\d\d-\d\d-to-\d{4}-\d\d-\d\d\.csv$/);
   const file = join(tmpdir(), `owner-export-${process.pid}.csv`);
