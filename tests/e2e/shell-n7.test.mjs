@@ -59,7 +59,7 @@ test('360x740: Emergency after one walk: the walk line is first, with See map, a
   await go(page, '#/journey'); await go(page, '#/home');
   await page.waitForSelector('[data-test="now-walk-line"]');
   assert.equal((await order(page))[0], 'walks');
-  assert.match(await page.textContent('[data-test="now-walk-line"]'), /^Walk-in visit: longest wait 10 min before “Triage”$/); // #329: the Result headline's own words
+  assert.match(await page.textContent('[data-test="now-walk-line"]'), /^Walk-in visit: longest wait 10 min before Triage$/);
   assert.equal(await page.locator('[data-test="now-walk-map"]').count(), 1);
   assert.equal(await page.locator('[data-test="now-walk-start"]').count(), 0);
   assert.deepEqual(errors, []);

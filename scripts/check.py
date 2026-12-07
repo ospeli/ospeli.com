@@ -75,7 +75,6 @@ STAMP = ROOT.parent / "scripts" / "sw-cache-stamp.json"
 if sw.exists():
     refused = cache_stamp.write_stamp(APP, STAMP) if "--stamp-cache" in sys.argv else []
     errors.extend(refused or cache_stamp.stamp_errors(APP, STAMP))
-errors.extend(cache_stamp.conflict_markers(APP))
 
 # The command layer (backlog A2/A3): every command has schemas and an example, and
 # web/app/api/commands.json matches the registry.
@@ -203,7 +202,7 @@ else:
 # roadmap, and is named in llms.txt and agents.md. Every command namespace in commands.json
 # belongs to a Built area page (scripts/build_areas.py COMMAND_PREFIXES) or to the shared core.
 _reg = (ROOT / "app" / "modules" / "registry.js").read_text(encoding="utf-8")
-_core_ns = ("ospeli_agents_", "ospeli_kpi_", "ospeli_proposals_", "ospeli_setup_", "ospeli_handover_")  # handover: Now's shift handover, a core screen (#342)
+_core_ns = ("ospeli_agents_", "ospeli_kpi_", "ospeli_proposals_", "ospeli_setup_")
 _mods = [(m.group(1), m.group(2)) for m in re.finditer(r"\{ id: '([a-z-]+)', name: '([^']+)'[^\n]*?(?:week:|commands:)[^\n]*?load:", _reg)]
 # A row in the app is tagged Built or, without a verdict yet, In review (issue #315).
 _built_rows = re.findall(r'<div class="mod[^"]*">\s*<span class="st built">(?:Built|In review)</span>.*?</div>', home, re.S)

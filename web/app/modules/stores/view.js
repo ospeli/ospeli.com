@@ -11,7 +11,6 @@ import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { isQueued } from '../../core/site.js';
 import { TITLES, screensFor } from './screens.js';
 import { STEP_ROLES, STEP_NAMES, UNITS, EXAMPLE_NOTE, percentText, CHECK_TIMES } from './logic.js';
 
@@ -31,26 +30,15 @@ const daysText = (d) => { if (d == null) return ''; if (d >= 1) return `${Math.r
 // Dates as day and month, times on the 24-hour clock, in the device's own time: "8 Nov, 19:19".
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
-const clock = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const when = (iso) => { const d = new Date(iso); return `${day(iso)}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-const ISSUED_RECENT_HOURS = 4; // an issue in the example history this recent may still be on its way (example setting, not a standard)
+const ISSUED_RECENT_HOURS = 4; // an issue this recent may still be on its way to the ward (example setting, not a standard)
 const levelWord = (isStore) => (isStore ? 'reorder level' : 'fill-to level');
-// Issued is not arrived: the ward sees that the store issued it, and "arrived" only once the ward confirmed it (#113).
-const stateWords = (q) => ({ open: 'Waiting', part: 'Part issued from the store', issued: 'Issued from the store', arrived: 'Arrived on the ward', cancelled: 'Cancelled' })[q.state] || q.stateName;
+// Issued is not arrived: the ward sees that the store issued it, never that it arrived.
+const stateWords = (q) => ({ open: 'Waiting', part: 'Part issued from the store', issued: 'Issued from the store', cancelled: 'Cancelled' })[q.state] || q.stateName;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // A double tap: the core refuses the same movement again and says so. That is not an error to retry.
 const already = (err) => err?.code === 'conflict' && (err.detail?.confirm === 'again' || err.detail?.already === true || err.detail?.state === 'issued');
-// With no connection a linked phone keeps each change in its outbox and sends it later (#362): the
-// buttons stay, and this only decides whether the note says so. Practice saves nothing, so says nothing.
-const offline = () => document.documentElement.dataset.site === 'offline' && document.documentElement.dataset.practice !== 'on';
-const KEPT = 'Kept on this phone, waiting to send.';
-// The requests a change waits on the phone for, by command (#362): requestId -> the time of the tap.
-async function queuedFor(ctx, name) {
-  const out = new Map();
-  if (!ctx.site?.queued) return out;
-  for (const c of await ctx.site.queued().catch(() => [])) if (c.name === name && c.input?.requestId) out.set(c.input.requestId, c.at);
-  return out;
-}
+const offline = () => document.documentElement.dataset.site === 'offline';
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* still works for this visit */ } },
@@ -85,13 +73,8 @@ export async function render(el, ctx) {
   if (cur) requestAnimationFrame(() => { if (tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, cur.offsetLeft - tabs.offsetLeft - 8); });
   const off = redrawOnChange(ctx, () => view.load(), { wait: 120 });
   // Keep the waits fresh, but never redraw under a person who is typing or picking.
-  const typing = () => { const a = document.activeElement; return a && wrap.contains(a) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName); };
-  const tick = setInterval(() => { if (!typing()) view.load(); }, 60e3);
-  // A linked phone that loses or gets back its connection says so on the screen (#362), but not under
-  // a person typing a number: the next redraw says it.
-  const watch = new MutationObserver(() => { if (!typing()) view.load(); });
-  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-site'] });
-  return () => { off(); clearInterval(tick); watch.disconnect(); };
+  const tick = setInterval(() => { const a = document.activeElement; if (a && wrap.contains(a) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return; view.load(); }, 60e3);
+  return () => { off(); clearInterval(tick); };
 }
 
 // ---------------------------------------------------------------- shared pieces
@@ -149,7 +132,7 @@ function placeSelect(id, list, { blank, value, onchange }) {
 // caught says "Already saved". Returns the answer, or null when it was not saved.
 function actions(ctx, reload) {
   let busy = false;
-  return async function act(cmd, input, words, { onDone = null, onError = null, onQueued = null } = {}) {
+  return async function act(cmd, input, words, { onDone = null, onError = null } = {}) {
     if (busy) return null;
     if (refuseBad(ctx)) return null;
     busy = true;
@@ -159,8 +142,7 @@ function actions(ctx, reload) {
       if (onDone) onDone(out);
       return out;
     } catch (err) {
-      // Kept on this phone to send when the connection is back (#362): said as kept, not as a failure.
-      if (isQueued(err)) { ctx.toast(typeof words === 'string' ? `${words}. ${KEPT}` : KEPT); if (onQueued) onQueued(); } else if (already(err)) ctx.toast('Already saved');
+      if (already(err)) ctx.toast('Already saved');
       else if (onError) onError(err);
       else ctx.toast(`Not saved. ${err.message}`);
       return null;
@@ -170,7 +152,7 @@ function actions(ctx, reload) {
     }
   };
 }
-const offlineNote = (what) => (offline() ? h('p', { class: 'card notice', role: 'status', 'data-test': 'offline' }, `No connection: ${what} you save is kept on this phone and sent when the connection is back.`) : null);
+const offlineNote = (what) => (offline() ? h('p', { class: 'card notice', 'data-test': 'offline' }, `Not connected to the site: ${what} cannot be saved until the connection is back.`) : null);
 function placesOf(levels, stores) {
   const storeIds = new Set(stores.map((s) => s.id));
   const m = new Map();
@@ -239,7 +221,7 @@ function countScreen(ctx, shared) {
     for (const [id, name] of ui.wards) shared.names.set(id, name);
     if (!known()) ui.ward = '';
     const reqs = ui.ward ? await ctx.run('ospeli_stock_requests', { placeId: ui.ward, state: 'all', limit: 20 }) : null;
-    data = { levels, rows: levels.levels.filter((r) => r.placeId === ui.ward && r.level), reqs, keptArrived: await queuedFor(ctx, 'ospeli_stock_arrived') };
+    data = { levels, rows: levels.levels.filter((r) => r.placeId === ui.ward && r.level), reqs };
     draw();
     await props.load();
   };
@@ -265,7 +247,6 @@ function countScreen(ctx, shared) {
     const place = ui.ward;
     await act('ospeli_stock_count', { placeId: place, lines, seenSeq: data.levels.asOfSeq }, (out) => (out.requestId ? `Count saved. ${reqName(out.requestId)} sent to the store` : 'Count saved'), {
       onDone: (out) => { ui.values.clear(); ui.moved.clear(); ui.result = { ...out, place }; },
-      onQueued: () => { ui.values.clear(); ui.moved.clear(); ui.result = { kept: lines.length, place }; },
       onError: (err) => {
         if (err.code === 'conflict' && err.detail?.changed) {
           for (const id of err.detail.changed) { ui.values.delete(id); ui.moved.add(id); }
@@ -288,15 +269,11 @@ function countScreen(ctx, shared) {
     const status = waiting.length
       ? h('p', { class: 'sto-status', 'data-test': 'ward-status' }, h('b', {}, `${plural(waiting.length, 'request')} waiting`), ` for this ward: ${waiting.map((q) => `${reqName(q.id)}, ${stateWords(q).toLowerCase()} ${hoursText(q.waitHours)}`).join('; ')}. `, h('a', { class: 'sto-link', href: '#sto-ward-reqs' }, 'See it'))
       : null;
-    // Issued is not arrived (#113): what is on its way until the ward confirms it, from the levels.
+    // Issued is not arrived: an issue in the last few hours may still be on its way to the ward.
     const now = Date.parse(data.levels.asOf);
-    const coming = new Map(data.rows.filter((r) => r.inTransit > 0).map((r) => [r.itemId, r.inTransit]));
     const onWay = new Map();
-    for (const r of data.rows) if (r.inTransit > 0 && r.inTransitSince) onWay.set(r.itemId, Math.max(0, (now - Date.parse(r.inTransitSince)) / 36e5));
-    // The example history was saved before arrival was confirmed: an issue there in the last few
-    // hours may still be on its way, so it is marked the same way.
     for (const q of all) {
-      if (q.state !== 'issued' || !q.issuedAt || q.issues?.some((x) => x.awaitArrival)) continue;
+      if (q.state !== 'issued' || !q.issuedAt) continue;
       const hrs = (now - Date.parse(q.issuedAt)) / 36e5;
       if (hrs >= 0 && hrs < ISSUED_RECENT_HOURS) for (const l of q.lines) if (l.issued > 0 && !onWay.has(l.itemId)) onWay.set(l.itemId, hrs);
     }
@@ -309,10 +286,7 @@ function countScreen(ctx, shared) {
         const under = v != null && v < r.level;
         li.classList.toggle('is-under', under);
         li.classList.toggle('is-counted', v != null);
-        const way = coming.get(r.itemId) || 0;
-        marker.textContent = v == null ? (ui.moved.has(r.itemId) ? 'Count again' : '') : under ? (r.openRequestId ? `Under level: already asked for (${reqName(r.openRequestId)})`
-          : way ? (r.level - v - way > 0 ? `Under level: ${r.level - v - way} will be asked for (${way} already on its way)` : `Under level: ${way} on its way from the store, so nothing more is asked for`)
-          : onWay.has(r.itemId) ? `Under level: saving asks the store again for ${r.level - v}, though stock was issued ${agoWords(onWay.get(r.itemId))}. Is it on the shelf yet?` : `Under level: ${r.level - v} will be asked for`) : 'At or over level';
+        marker.textContent = v == null ? (ui.moved.has(r.itemId) ? 'Count again' : '') : under ? (r.openRequestId ? `Under level: already asked for (${reqName(r.openRequestId)})` : onWay.has(r.itemId) ? `Under level: saving asks the store again for ${r.level - v}, though stock was issued ${agoWords(onWay.get(r.itemId))}. Is it on the shelf yet?` : `Under level: ${r.level - v} will be asked for`) : 'At or over level';
         label();
       };
       li.append(...[
@@ -325,8 +299,7 @@ function countScreen(ctx, shared) {
       mark();
       return li;
     }));
-    const result = ui.result?.kept ? h('p', { class: 'card notice sto-result', role: 'status', 'data-test': 'count-result' }, `Count of ${plural(ui.result.kept, 'item')} at ${shared.names.get(ui.result.place) || 'the ward'} kept on this phone, waiting to send. Anything under its level is asked for when it reaches the site.`)
-      : ui.result?.check ? h('p', { class: 'card notice sto-result', role: 'status', 'data-test': 'count-check' }, `${ui.result.check}: more than ${CHECK_TIMES} times the level. Is that right? Tap save again to keep it, or change the number.`)
+    const result = ui.result?.check ? h('p', { class: 'card notice sto-result', role: 'status', 'data-test': 'count-check' }, `${ui.result.check}: more than ${CHECK_TIMES} times the level. Is that right? Tap save again to keep it, or change the number.`)
       : ui.result ? (ui.result.error
       ? h('p', { class: 'card notice sto-result', role: 'status', 'data-test': 'count-result' }, ui.result.error)
       : h('div', { class: 'card sto-result is-ok', role: 'status', 'data-test': 'count-result' },
@@ -335,8 +308,8 @@ function countScreen(ctx, shared) {
           : h('p', {}, ui.result.requestNote || 'Nothing is under its level: no request needed.'))) : null;
     label();
     setKids(box,
-      offlineNote('a count'),
-      top, status, result, arrivals(),
+      offline() ? h('p', { class: 'card notice', 'data-test': 'offline' }, 'Not connected to the site: the count cannot be saved until the connection is back. Keep this screen open; your count is kept.') : null,
+      top, status, result,
       rows.length ? [
         h('p', { class: 'sto-hint' }, mayCount ? 'Count what is on the shelf. Leave an item blank if you did not count it. "At level" fills in the fill-to level; if there is more than that, use +. Anything under its fill-to level is asked for when you save.' : `${roleName(ctx.role)} can see this list. Counts are saved by ${roleNames(commandByName('ospeli_stock_count').roles)}.`),
         list,
@@ -344,41 +317,13 @@ function countScreen(ctx, shared) {
       ] : h('p', { class: 'card sto-empty', 'data-test': 'count-empty' }, 'No fill-to levels are set for this ward yet. The supply chain manager sets them.'),
       wardRequests());
   }
-  // What the store issued and is on its way here: a person on the ward confirms it is on the shelf (#113).
-  function arrivals() {
-    const list = (data.reqs?.requests || []).filter((q) => q.onItsWay);
-    if (!list.length) return null;
-    const mayArrive = can(ctx.role, 'ospeli_stock_arrived');
-    const now = Date.parse(data.levels.asOf);
-    return h('section', { class: 'card sto-arrivals', 'aria-labelledby': 'sto-arr-h', 'data-test': 'arrivals' },
-      h('h2', { id: 'sto-arr-h' }, 'On its way from the store'),
-      h('ul', { class: 'sto-plain' }, list.map((q) => {
-        const way = q.issues.filter((x) => x.onItsWay);
-        const lines = new Map();
-        for (const x of way) for (const l of x.lines) lines.set(l.itemId, (lines.get(l.itemId) || 0) + l.qty);
-        const since = Math.max(0, (now - Math.min(...way.map((x) => Date.parse(x.at)))) / 36e5);
-        const words = [...lines].map(([id, n]) => `${shared.item.get(id)?.name || id} ${n}`);
-        // A long delivery keeps its button on the first screen: the items fold away (#113).
-        // P11 (#341): still on its way after the site's set time: flagged as not received.
-        return h('li', { 'data-request': q.id, class: q.notReceived ? 'is-not-received' : null },
-          q.notReceived ? h('p', {}, h('span', { class: 'chip sto-not-received', 'data-test': 'not-received' }, `Not received after ${q.receiveWithinMinutes % 60 ? `${q.receiveWithinMinutes} min` : `${q.receiveWithinMinutes / 60} h`}`)) : null,
-          h('p', {}, h('b', {}, reqName(q.id)), `, issued ${agoWords(since)}: `, words.length > 3 ? `${plural(words.length, 'item')}.` : `${words.join(', ')}.`),
-          words.length > 3 ? keepOpen(ui.open, `way-${q.id}`, 'What is on its way', h('ul', { class: 'sto-mini' }, words.map((w) => h('li', {}, w)))) : null,
-          // Received with no connection waits on the phone (#362): said in place, with no second button.
-          mayArrive && data.keptArrived.has(q.id) ? h('p', { class: 'sto-fact sto-queued', role: 'status', 'data-test': 'queued' }, `Received ${clock(data.keptArrived.get(q.id))}, waiting to send`)
-            : mayArrive ? h('button', { class: 'btn sto-arrive', type: 'button', 'data-cmd': 'ospeli_stock_arrived', 'data-test': 'arrived',
-              onclick: () => act('ospeli_stock_arrived', { requestId: q.id }, `Received: ${reqName(q.id)}`) }, 'Received') : null);
-      })),
-      h('p', { class: 'meta' }, mayArrive ? 'Tap Received once it is on the shelf. Until then it counts nowhere, and a count does not ask for it again.'
-        : `Received on the shelf by ${roleNames(commandByName('ospeli_stock_arrived')?.roles || [])}. Until then it counts nowhere.`));
-  }
   function wardRequests() {
     const list = data.reqs?.requests || [];
     return h('section', { class: 'section', id: 'sto-ward-reqs', 'aria-labelledby': 'sto-wr-h', 'data-test': 'ward-requests' },
       h('h2', { id: 'sto-wr-h' }, 'This ward\'s requests'),
       list.length ? h('ul', { class: 'sto-plain' }, list.map((q) => h('li', { 'data-request': q.id, 'data-state': q.state },
         h('p', {}, h('b', {}, reqName(q.id)), ' ', h('span', { class: `chip sto-state is-${q.state}`, 'data-test': 'state' }, stateWords(q)),
-          ` ${q.state === 'issued' || q.state === 'arrived' ? `in ${hoursText(q.waitHours)}, ${when(q.issuedAt)}${q.arrivedAt ? `; on the shelf ${when(q.arrivedAt)}` : q.onItsWay ? '; on its way' : ''}` : q.state === 'cancelled' ? `(${q.cancelReason})` : `for ${hoursText(q.waitHours)}`}`),
+          ` ${q.state === 'issued' ? `in ${hoursText(q.waitHours)}, ${when(q.issuedAt)}` : q.state === 'cancelled' ? `(${q.cancelReason})` : `for ${hoursText(q.waitHours)}`}`),
         keepOpen(ui.open, q.id, `${plural(q.lines.length, 'item')} asked for`, h('ul', { class: 'sto-mini' }, q.lines.map((l) => h('li', {}, `${l.itemName}: ${l.issued} of ${l.qty} issued from the store`))))))) : h('p', { class: 'meta' }, 'No request from this ward yet.'));
   }
   return { el: h('div', {}, props.el, box), load };
@@ -394,15 +339,14 @@ function requestsScreen(ctx, shared) {
   const load = async () => {
     const [reqs, ov] = await Promise.all([ctx.run('ospeli_stock_requests', { state: 'waiting', limit: 200 }), ctx.run('ospeli_stores_overview', { days: 30, format: 'short' })]);
     for (const q of reqs.requests) { shared.names.set(q.placeId, q.placeName); shared.names.set(q.fromPlaceId, q.fromPlaceName); }
-    data = { reqs: reqs.requests.filter((q) => q.lines.some((l) => shared.item.has(l.itemId))), ov, keptIssue: await queuedFor(ctx, 'ospeli_stock_issue') };
+    data = { reqs: reqs.requests.filter((q) => q.lines.some((l) => shared.item.has(l.itemId))), ov };
     draw();
     await props.load();
   };
   const act = actions(ctx, load);
   const issue = (q, lines) => act('ospeli_stock_issue', { requestId: q.id, expectedState: q.state, ...(lines ? { lines } : {}) },
     (out) => `${out.state === 'issued' ? 'Issued in full' : 'Part issued'}: ${reqName(q.id)} to ${q.placeName}`,
-    { onQueued: () => { ui.pick.delete(q.id); ui.lockUntil = Date.now() + LOCK_MS; setTimeout(() => draw(), LOCK_MS + 50); },
-      onDone: (out) => {
+    { onDone: (out) => {
       ui.pick.delete(q.id); ui.lockUntil = Date.now() + LOCK_MS; ui.undone = null;
       ui.done = { id: q.id, place: q.placeName, state: out.state, left: out.left.length, until: Date.now() + UNDO_MS };
       setTimeout(() => draw(), LOCK_MS + 50); setTimeout(() => draw(), UNDO_MS + 50);
@@ -453,8 +397,7 @@ function requestsScreen(ctx, shared) {
         h('p', { class: 'sto-wait', 'data-test': 'wait' }, `Waiting ${hoursText(q.waitHours)}`),
         h('p', { class: 'meta' }, `${reqName(q.id)} · ${q.raisedBy === 'count' ? 'raised by a count' : 'asked for by hand'}${q.state === 'part' ? ' · part issued' : ''} · ${plural(owed.length, 'item')} to issue`),
         owed.length <= 3 ? h('p', { class: 'meta', 'data-test': 'owed' }, `Still owed: ${owed.map((l) => `${l.itemName} ${l.left}`).join(', ')}`) : null),
-      mayIssue && data.keptIssue.has(q.id) ? h('p', { class: 'sto-fact sto-queued', role: 'status', 'data-test': 'queued' }, `Issue tapped ${clock(data.keptIssue.get(q.id))}, waiting to send`)
-      : mayIssue
+      mayIssue
         ? (none ? h('p', { class: 'sto-fact', 'data-test': 'cannot-full' }, 'The store has none of what is still owed. It stays waiting until a delivery is received.')
           : [pick, h('div', { class: first ? 'sto-issuebar' : 'sto-acts' }, btn)])
         : keepOpen(ui.open, `lines:${q.id}`, `See the ${plural(q.lines.length, 'item')}`, h('ul', { class: 'sto-mini' }, q.lines.map((l) => h('li', { class: l.left > l.usableAtSupplier ? 'is-short' : null },
@@ -514,7 +457,6 @@ function receiveScreen(ctx, shared) {
     const ref = ui.source === 'Purchase' && ui.orderId && ui.orderId !== 'none' ? ui.orderId : null;
     await act('ospeli_stock_receive', { placeId: ui.placeId, lines, source: ui.source, ...(ref ? { orderRef: ref } : {}) }, 'Delivery received', {
       onDone: () => { ui.msg = `Received into ${shared.names.get(ui.placeId)}: ${plural(lines.length, 'item')}${ref ? `, against order ${ref}` : ''}.`; ui.lines.clear(); ui.source = null; ui.orderId = ''; },
-      onQueued: () => { ui.msg = `Delivery into ${shared.names.get(ui.placeId)} kept on this phone, waiting to send: ${plural(lines.length, 'item')}.`; ui.lines.clear(); ui.source = null; ui.orderId = ''; },
       onError: (err) => { ui.msg = `Not saved. ${err.message}`; },
     });
   });

@@ -102,7 +102,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // 13. Finish: "Check the names".
     await tap(main); await page.waitForSelector('[data-test="walk-check"]');
     const rows = (await page.locator('[data-test="walk-check-row"]').allTextContents()).map((r) => r.replace(/\s+/g, ' '));
-    assert.match(rows[4], /5\. Ready for the ward .*waited \d s · a moment/); // #329: seconds, as the Result says it (was "under 1 min")
+    assert.match(rows[4], /5\. Ready for the ward .*waited under 1 min · a moment/);
     assert.match(rows[5], /6\. Collected · Ward staff.*waited 15 min · a moment/, 'the time on the shelf is the wait before "Collected"');
     assert.doesNotMatch(rows.join(' '), /Not set|\bpatients?\b/i, 'every step has a role, and none is a patient\'s');
     assert.equal(await page.locator('[data-test="walk-check"] input').count(), 0, 'nothing to type unless a step is opened');

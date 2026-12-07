@@ -92,20 +92,3 @@ def stamp_errors(app, stamp_path):
     if now["version"] == old.get("version"):
         return [f"app/sw.js: precached files changed but VERSION is still {now['version']}; bump VERSION, then run python scripts/check.py --stamp-cache"]
     return [f"{stamp_path.name} is stale (VERSION is now {now['version']}): run python scripts/check.py --stamp-cache"]
-
-
-def conflict_markers(app):
-    """Files under app/ holding a merge-conflict marker line (lane A, 6 Dec 2026: a merge left
-    '<<<<<<< HEAD' in sw.js and the app would not install offline). One problem per file."""
-    import pathlib
-    mark = re.compile(r"^(<{7} |>{7} |={7}$)", re.M)
-    out = []
-    for f in sorted(pathlib.Path(app).rglob("*")):
-        if not f.is_file() or f.suffix not in (".js", ".mjs", ".css", ".html", ".json", ".webmanifest"):
-            continue
-        text = f.read_text(encoding="utf-8", errors="replace")
-        m = mark.search(text)
-        if m:
-            line = text.count("\n", 0, m.start()) + 1
-            out.append(f"app/{f.relative_to(app).as_posix()}: merge-conflict marker at line {line}")
-    return out

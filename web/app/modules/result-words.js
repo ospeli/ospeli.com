@@ -3,22 +3,35 @@
 // counts said as "1 of 2 walks", never "all 1 walks". Pure functions over the numbers the core
 // gives (core/walk.js); nothing here changes a number, it only says it.
 import { MIN_LONGEST_WAIT_SEC, waitPlace, longestWaits, wholeWaits, infoWords } from '../core/walk.js';
-import { minWords, stepTime, tiedWords, SECONDS_UNDER } from '../core/durations.js';
 
 // Local definition, an example setting and not a standard: two walks' times are called "the same"
 // only when the shorter is within 10% of the longer.
 export const SAME_WITHIN = 0.1;
 export const SAME_RULE = `Two walks are called “the same” only when their times are within ${Math.round(SAME_WITHIN * 100)}% of each other (example setting, not a standard).`;
 
-// Whole minutes for a time on the result: "under 1 min", "27 min", "1 h 49 min", "2 h" (core/durations.js, #329).
-export { minWords };
+// Whole minutes for a time on the result: "under 1 min", "27 min", "1 h 49 min", "2 h".
+// floor: round down, for a time that is the least it can have been ("at least").
+export function minWords(sec, { floor = false } = {}) {
+  sec = Math.max(0, +sec || 0);
+  if (sec < 60) return 'under 1 min';
+  const m = floor ? Math.floor(sec / 60) : Math.round(sec / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60); const r = m % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}
 
 // A longest wait (Domain lead, 27 Nov): under 5 minutes it keeps its seconds, so 2 min 30 s is not
 // read as 3 min ("45 s", "2 min 30 s", "4 min"); from 5 minutes up, whole minutes as minWords.
 // floor: round down, for a time that is the least it can have been.
-// The one rounding rule for one step's time is core/durations.js stepTime (#329); the name stays.
-export { SECONDS_UNDER };
-export const waitWords = stepTime;
+export const SECONDS_UNDER = 300;
+export function waitWords(sec, { floor = false } = {}) {
+  sec = Math.max(0, +sec || 0);
+  if (sec >= SECONDS_UNDER) return minWords(sec, { floor });
+  const s = floor ? Math.floor(sec) : Math.round(sec);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60); const r = s % 60;
+  return r ? `${m} min ${r} s` : `${m} min`;
+}
 // A longest wait the walk was paused during: the seen part is the least it can have been.
 export const atLeastWait = (seenSec) => `at least ${waitWords(seenSec, { floor: true })}`;
 // The longest wait before a step on one walk, with its seconds under 5 minutes.
@@ -135,18 +148,14 @@ export function rangeWords(r, { of = null, fine = false } = {}) {
 
 // ---- the headline: where the longest wait is ----
 
-// One walk's tied or single longest wait, by the one pick every screen uses (#329): the wait before
-// each step (time a step stood still is not ranked, #180 point 2), a call or form inside a wait read
-// whole (#219), and on a tie every tied step in walk order. stepsSec: the map's steps in seconds.
-export const oneWalkTop = (stepsSec) => longestWaits(wholeWaits(stepsSec).map((x) => ({ ...x, wait: Math.max(0, (x.wait || 0) - (x.interruptedWaitSec || 0)), interruptedWaitSec: 0 })));
 // One walk: top is core/walk.js longestWaits(steps in seconds). Null when no wait reaches the floor.
 export function longestOneWalk(top) {
   if (!top.length) return null;
   const whole = (x) => `${longestAmount(x)} ${waitPlace(x)}${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${infoWords(x)}`;
   if (top.length === 1) return { lead: 'Longest wait: ', text: whole(top[0]) };
-  // Tied: the one tie rule (core/durations.js tiedWords): every tied step in walk order, the time said once when plain.
-  const plain = (x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0) && !(x.infoInWait > 0) && !x.afterOf;
-  return { lead: 'Longest waits, tied: ', text: tiedWords(top.map((x) => ({ time: longestAmount(x), place: waitPlace(x), rest: `${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${infoWords(x)}`, plain: plain(x) }))) };
+  // Tied: one time when none of them was paused, interrupted or noted, otherwise each said in full.
+  const plain = top.every((x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0) && !(x.infoInWait > 0) && !x.afterOf);
+  return { lead: 'Longest waits, tied: ', text: plain ? `${waitWords(top[0].wait)} before ${top.map((x) => `“${x.name}”`).join(' and ')}` : top.map(whole).join(' and ') };
 }
 export const NO_LONG_WAIT = (several) => `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on ${several ? 'these walks' : 'this walk'}.`;
 
@@ -233,10 +242,10 @@ export function guideTitle(sg, steps, rg = null, records = null) {
   if (sg.id.startsWith('walk-wait-')) {
     // The core's own pick (the wait before a step; time a step stood still is not ranked: #180 point 2).
     const tied = longestWaits(wholeWaits(steps));
+    const max = tied[0]?.wait || 0;
     const w = longestOneWalk(tied);
     if (!w) return sg.title;
-    // The headline's own words, by the one tie rule (#329).
-    return tied.length === 1 ? `Longest wait on this walk: ${w.text}` : `Longest wait on this walk, tied: ${w.text}`;
+    return tied.length === 1 ? `Longest wait on this walk: ${w.text}` : `Longest wait on this walk, tied: ${waitWords(max)} each, ${tied.map((x) => `${waitPlace(x)}${infoWords(x)}`).join(' and ')}${tied.some((x) => x.waitNotSeenSec > 0) ? ' · partly not seen' : ''}`;
   }
   if (sg.id === 'walk-planned') {
     const p = steps.filter((x) => x.plannedWait);

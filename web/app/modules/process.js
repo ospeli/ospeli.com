@@ -11,14 +11,13 @@
 // Today / Proposed. A map typed by hand has no tabs.
 import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
-import { WALK_VOCAB, stepsInSeconds, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS, timesWords } from '../core/walk.js';
+import { WALK_VOCAB, stepsInSeconds, longestWaits, wholeWaits, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS } from '../core/walk.js';
 import { renderWalk, aimShort } from './walk.js';
-import { minWords, waitWords as stepTime, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, oneWalkTop, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
+import { minWords, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
 import { visitWordsBlock, visitTimes, WAIT_TO_BE_SEEN, DOOR_TO_DOOR } from '../core/visit-words.js';
 import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
-import { paceCard } from './result-pace.js';
 import { resultActionCard } from './result-action.js';
 import { recordFromSteps, walkItems, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals } from './result-data.js';
 
@@ -200,7 +199,7 @@ export async function render(el, ctx) {
     const isP = ui.version === 'proposed';
     walkedNow = walked;
     const moved = walked && !!m.walk.clockMoved;
-    const top = walked && !moved ? oneWalkTop(steps) : [];
+    const top = walked && !moved ? longestWaits(wholeWaits(steps)) : [];
     hotIds = walked ? top.map((x) => x.id) : null;
     const rangeView = multi && measuredView;
     rangeOf = rangeView ? new Map(rg.steps.map((x) => [x.stepId, x])) : null; rangeNow = rangeView ? rg : null;
@@ -211,7 +210,7 @@ export async function render(el, ctx) {
     const nextNo = walked ? rg.count + 1 : 0;
     const againBtn = walked && !walkNow && m.today.steps.length ? h('div', { class: 'walk-again-box' },
       nextPatientBtn(m.id, null, m.walk?.department || null),
-      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim} to ${rg.aimUpTo}` : ''} on the same steps.${nextNo <= rg.aim ? ` ${aimShort}` : ''} Saved on this device only.`)) : null;
+      h('p', { class: 'meta', 'data-test': 'walk-again-note' }, `Walk ${nextNo}${nextNo <= rg.aim ? ` of ${rg.aim}` : ''} on the same steps.${nextNo <= rg.aim ? ` ${aimShort(rg.aim)}` : ''} Saved on this device only.`)) : null;
 
     const seg = (id, label, on, onclick, extra = {}) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(on), 'data-test': id, onclick, ...extra }, label);
     // The walks' own records, for the Result tab's bars, table, CSV and the "at" in the headline.
@@ -353,9 +352,7 @@ export async function render(el, ctx) {
       }
       readBox = readThis([
           h('li', { 'data-test': 'walk-count' }, rg.count < rg.aim
-            // #327: the advice on the next walk is for the screen; on paper the page stays one A4 sheet (as the walk-again box).
-            ? [`${rg.count} of ${rg.aim} to ${rg.aimUpTo} walks: shortest to longest. These are examples, not an average. `,
-              h('span', { class: 'walk-plan-words' }, `Walk the ${rg.count === 2 ? 'third' : 'next'} on another day or at another hour. ${timesWords(rg.times)}`)]
+            ? `${rg.count} of ${rg.aim} walks: shortest to longest. These are examples, not an average. Walk the ${rg.count === 2 ? 'third' : 'next'} on another day or at another hour.`
             : `Shortest to longest from ${rg.count} walks. These are examples, not an average or a fixed number. Ask why the time changes from walk to walk.`),
           h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
           walkNote(true),
@@ -371,7 +368,7 @@ export async function render(el, ctx) {
         ]);
     }
     // One walk: the longest wait by the wait before the step (#180 point 2); the time a step stood still is on its row.
-    const topBefore = walked && !moved ? oneWalkTop(steps) : [];
+    const topBefore = walked && !moved ? longestWaits(wholeWaits(steps).map((x) => ({ ...x, wait: waitBeforeOf({ waitSec: x.wait, interruptedWaitSec: x.interruptedWaitSec }), interruptedWaitSec: 0 }))) : [];
     const lw1 = measuredView && !rangeView && !moved ? longestOneWalk(topBefore) : null;
     const reason1 = lw1 && topBefore.length === 1 && records?.length === 1 && rg?.walks ? walksLongest(m.today.steps, records, rg).reason : null;
     // The answer's totals (#218): seconds under a minute, as the walk screen says them.
@@ -527,8 +524,6 @@ export async function render(el, ctx) {
       const bars = barsCard(model, change, read);
       const actionCard = await resultActionCard({ ctx, m, model, records, bars, redraw: drawMap });
       panel.append(...[stats, multi ? null : againBtn, bars, actionCard,
-        // Demand beside the map (#330): arrivals an hour from Clinics and the steps slower than that pace.
-        records ? paceCard({ ctx, core, m, records, list: m.today.steps }) : null,
         actionsRow({ ctx, model, list: m.today.steps, records: records || [], department: dept, again: multi ? againBtn : null, text: summary }),
         !records ? h('p', { class: 'card meta', 'data-test': 'result-table' }, 'The walks\' step times could not be read on this device.')
           : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model)),
@@ -603,13 +598,13 @@ export async function render(el, ctx) {
   const spanAt = (s) => (spansOf ? spansOf.get(s.id) || null : null);
   // A wait by the one rule for a wait (#228): seconds under 5 minutes, as the Result's headline says it.
   const waitOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.wait, { fine: true }); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.wait), { of: r.happened, fine: true }) : T(s.wait); };
-  const workOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.work); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.work)) : walkedNow ? stepTime(s.work) : T(s.work); };
+  const workOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.work); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.work)) : T(s.work); };
   const walksNote = (s) => { const r = stepRange(s); if (!r) return ''; const sp = spanAt(s); const n = sp ? sp.happened : r.happened; const of = sp ? sp.of : r.of;
     return `${n < of ? ` · on ${n} of ${of} walks` : ''}${r.again ? ` · done again on ${r.again} ${r.again === 1 ? 'walk' : 'walks'}` : ''}`; };
   // The wait before a step. On a walked map it opens one choice: mark the wait as planned or
   // required (ospeli_maps_step_update with plannedWait). Two taps; the rule is shown with the choice.
   function waitLine(s, hot, m) {
-    const seen = s.waitNotSeenSec ? ` · ${walkedNow ? stepTime(s.waitNotSeenSec) : T(s.waitNotSeenSec)} more not seen` : '';
+    const seen = s.waitNotSeenSec ? ` · ${T(s.waitNotSeenSec)} more not seen` : '';
     const r = stepRange(s);
     if (!r && !(s.wait || s.par || s.waitNotSeenSec || s.plannedWait)) return null;
     const text = r ? `Waits ${waitOf(s)}${s.plannedWait ? ' · planned or required' : ''}${hot ? ` · ${hotWords(rangeNow, s.id) || 'longest wait'}` : ''}` : s.par ? `Starts alongside the step before${s.wait ? `, after ${T(s.wait)}` : ''}`

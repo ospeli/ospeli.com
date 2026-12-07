@@ -155,29 +155,8 @@ export const JOURNEY = [
   { id: 'leave', name: 'Leave and move', modules: ['transfers', 'community'], forward: true },
 ];
 export const KEEPS_RUNNING = ['stores', 'support', 'facilities', 'engineering'];
-export const SEE_AND_IMPROVE = ['process', 'reporting', 'month-report'];
+export const SEE_AND_IMPROVE = ['process', 'reporting'];
 // Pages reached from Me, not from the Journey page.
 export const ME_PAGES = ['agents', 'data'];
 // Shorter words on a Journey chip where the module's full name is long.
-export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy', 'public-health': 'Public health', reporting: 'Reporting', 'month-report': 'Monthly report' };
-
-// Role-based home (pilot pack P15). At an example site, a job's first screen and its short menu:
-// the pages it is offered first, on the Journey page ("Your pages", then "All pages") and on Now.
-// Example settings a site can edit here, not a standard. Keyed by example site, then role (job
-// title only; never a named person). A role not listed, and every role at Example General
-// Hospital, keeps the full Journey and Now's pages as before. Rules: modules/role-home.js.
-// `first`: the page a cold open lands on ('home' is Now, with the flow strip and what needs you).
-// `firstName`: that screen in words, for Me. `menu`: module ids, at most 4 for the front desk and
-// the nurse (modules/role-home.js SHORT_MENU_MAX); a manager's may be longer, still short.
-// Everything else stays one tap further, under "All pages", and Search finds every page.
-// `allOpen`: "All pages" starts open (a manager: every page one tap from Journey, under the short list).
-const POLYCLINIC_MANAGER = { first: 'home', firstName: 'Now: the clinic flow and what needs you', allOpen: true, menu: ['clinics', 'month-report', 'reporting', 'feedback', 'process', 'stores', 'engineering'] };
-export const ROLE_HOME = {
-  polyclinic: {
-    'clinic-receptionist': { first: 'clinics', firstName: 'Clinic queue', menu: ['clinics', 'feedback', 'engineering', 'process'] },
-    'booking-clerk': { first: 'clinics', firstName: 'Waiting list', menu: ['clinics', 'feedback', 'process'] },
-    'clinic-nurse': { first: 'clinics', firstName: 'Clinic queue: call patients in', menu: ['clinics', 'stores', 'engineering', 'process'] },
-    'outpatient-manager': POLYCLINIC_MANAGER,
-    'ops-manager': POLYCLINIC_MANAGER,
-  },
-};
+export const CHIP_NAMES = { process: 'Walks and maps', support: 'Cleaning and transport', clinics: 'Clinics', feedback: 'Feedback', stores: 'Stores', facilities: 'Facilities', transfers: 'Transfers', pharmacy: 'Pharmacy', 'public-health': 'Public health', reporting: 'Reporting' };

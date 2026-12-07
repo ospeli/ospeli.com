@@ -5,8 +5,6 @@
 import { h } from './ui.js';
 import { MODULES, moduleById } from './registry.js';
 import { departmentById, JOURNEY, KEEPS_RUNNING, SEE_AND_IMPROVE, CHIP_NAMES } from './departments.js';
-import { readRoleHome } from './role-home.js';
-import { roleById } from '../core/model.js';
 
 export async function render(el, ctx) {
   const dept = departmentById(ctx.department);
@@ -36,30 +34,15 @@ export async function render(el, ctx) {
     h('div', { class: 'j-chips' }, built(SEE_AND_IMPROVE).map(chip)),
     planned.length ? later : null);
 
-  // Pilot pack P15: a job with a short menu at this example site (role-home.js) sees its own pages
-  // first, then every page under one row, "All pages (n)", closed (open for a manager). Search finds
-  // every page, those under the row too. "Show all pages" under Me gives this page as before.
-  const { home } = await readRoleHome(ctx);
-  const allCount = new Set([...JOURNEY.flatMap((s) => s.modules), ...KEEPS_RUNNING, ...SEE_AND_IMPROVE].filter((id) => moduleById(id)?.load)).size;
-  const mine = home ? h('section', { class: 'card j-box j-yours', 'aria-labelledby': 'j-yours-h', 'data-test': 'journey-mine' },
-    h('h2', { id: 'j-yours-h' }, 'Your pages'),
-    h('p', { class: 'meta' }, `For your job: ${roleById(ctx.role).name}. Every other page is under All pages. Change this under Me.`),
-    h('div', { class: 'j-chips' }, built(home.menu).map(chip))) : null;
-  const all = home ? h('details', { class: 'j-all', 'data-test': 'all-pages', open: home.allOpen },
-    h('summary', {}, `All pages (${allCount})`), spine, running, improve) : null;
-
   // The page's own box: `el` is emptied into the screen by the shell, so it cannot be searched later.
-  const wrap = home ? h('div', { class: 'journey', 'data-test': 'journey' }, search, none, mine, all)
-    : h('div', { class: 'journey', 'data-test': 'journey' }, search, none, spine, running, improve);
+  const wrap = h('div', { class: 'journey', 'data-test': 'journey' }, search, none, spine, running, improve);
   const filter = () => {
     const q = search.value.trim().toLowerCase();
     let shown = 0;
     for (const a of wrap.querySelectorAll('.j-chip')) { const hit = !q || a.dataset.words.includes(q); a.hidden = !hit; if (hit) shown += 1; }
     // A search opens "Coming later" when a planned page matches, and closes it again when the box is cleared.
     later.open = !!q && [...later.querySelectorAll('.j-chip')].some((a) => !a.hidden);
-    // The same for "All pages": open while a page under it matches; as it was set for the job when cleared.
-    if (all) all.open = q ? [...all.querySelectorAll('.j-chip')].some((a) => !a.hidden) : home.allOpen;
-    for (const st of wrap.querySelectorAll('.j-stage, .j-box, .j-all')) st.classList.toggle('is-empty', !!q && ![...st.querySelectorAll('.j-chip')].some((a) => !a.hidden));
+    for (const st of wrap.querySelectorAll('.j-stage, .j-box')) st.classList.toggle('is-empty', !!q && ![...st.querySelectorAll('.j-chip')].some((a) => !a.hidden));
     none.hidden = shown > 0;
   };
   search.addEventListener('input', filter);

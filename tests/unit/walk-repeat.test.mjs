@@ -46,7 +46,7 @@ test('a second walk follows the saved step list: nothing is named, no new map is
 
   const { started, done } = await secondWalk(x, mapId);
   assert.equal(started.walk.title, 'Morning clinic visit');
-  assert.deepEqual({ ...started.walk.repeat, list: undefined, left: undefined }, { mapId, walkNo: 2, aim: 8, next: { n: 1, name: 'Checked in at reception', role: 'Reception' }, now: null, list: undefined, left: undefined });
+  assert.deepEqual({ ...started.walk.repeat, list: undefined, left: undefined }, { mapId, walkNo: 2, aim: 3, next: { n: 1, name: 'Checked in at reception', role: 'Reception' }, now: null, list: undefined, left: undefined });
   assert.deepEqual(started.walk.repeat.list.map((s) => s.state), ['next', 'later', 'later', 'later']);
   // Every step took its name and role from the list.
   assert.deepEqual(done.walk.steps.map((s) => [s.name, s.role, s.listStep, s.named]), NAMES.map((n, i) => [n[0], n[1], i + 1, true]));
@@ -56,7 +56,7 @@ test('a second walk follows the saved step list: nothing is named, no new map is
 
   const m = await x.tap('ospeli_maps_get', { mapId });
   const r = m.range;
-  assert.equal(r.count, 2); assert.equal(r.complete, 2); assert.equal(r.aim, 8); assert.equal(r.sameHour, false);
+  assert.equal(r.count, 2); assert.equal(r.complete, 2); assert.equal(r.aim, 3); assert.equal(r.sameHour, false);
   assert.deepEqual(r.totals, { elapsed: { min: 3660, max: 4020, n: 2 }, wait: { min: 2520, max: 2880, n: 2 }, work: { min: 1140, max: 1140, n: 2 }, notSeen: { n: 0 } });
   assert.equal(fmtRange(r.totals.elapsed), '1 h 01 to 1 h 07');
   assert.equal(fmtRange(r.totals.wait), '42 to 48 min');
@@ -77,7 +77,7 @@ test('a second walk follows the saved step list: nothing is named, no new map is
   const g = (await x.tap('ospeli_maps_suggest', { mapId, version: 'today' })).suggestions;
   assert.deepEqual(g.map((s) => s.id), ['walks-longest', 'walks-more', 'walks-compare']);
   assert.equal(g[0].title, 'The longest wait was before “Seen by a doctor” on both walks');
-  assert.equal(g[1].title, '2 of 8 to 10 walks so far'); // the aim rose from 3 to 8 to 10 (ospeli/ospeli#327)
+  assert.equal(g[1].title, '2 of 3 walks so far');
   assert.ok(g.every((s) => s.basis && s.why), 'every guide line says what it rests on');
   assert.doesNotMatch(JSON.stringify(g), /%/);
 });
@@ -125,10 +125,8 @@ test('a visit that differs from the list: a step that did not happen, a step don
   const g = (await x.tap('ospeli_maps_suggest', { mapId })).suggestions;
   assert.equal(g[0].title, 'The longest wait was before “Seen by a doctor” on 2 of 3 walks');
   assert.match(g[0].text, /Before “Medicines collected” on walk 3/);
-  // Three walks are under the aim of 8 to 10 (ospeli/ospeli#327), so "walk again" is said, with the times of day still to walk.
-  assert.deepEqual(g.map((s) => s.id), ['walks-longest', 'walks-more', 'walks-compare']);
-  assert.equal(g[1].title, '3 of 8 to 10 walks so far');
-  assert.match(g[2].text, /4 steps were not the same on every walk/);
+  assert.deepEqual(g.map((s) => s.id), ['walks-longest', 'walks-compare'], 'three walks at different hours: no "walk again" line');
+  assert.match(g[1].text, /4 steps were not the same on every walk/);
 });
 
 test('a step not on the list is named like a first walk\'s step and stays on that walk alone', async () => {

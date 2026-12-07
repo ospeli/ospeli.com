@@ -54,7 +54,7 @@ const PLANNED_KPIS = [
 ];
 
 // ---- reading the record ----
-const TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'arrived', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended']
+const TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended']
   .map((t) => `stock.${t}`).concat(['stores.order-step', 'stores.order-reminded', 'stores.guide-set']);
 async function context(core, wards = null, events = null) {
   const [evs, ents] = await Promise.all([events ?? core.events({ type: TYPES }), core.listEntities()]);
@@ -227,8 +227,8 @@ const STEP_LINE = { type: 'object', additionalProperties: false, required: ['ite
 const WRITE_OUT = (props) => ({ type: 'object', required: ['status'], properties: { status: WRITE_STATUS, events: EVENT_SEQS, proposal: PROPOSAL_OUT, ...props } });
 const STEP_WRITERS = [...new Set(Object.values(STEP_ROLES).flat())];
 
-// The same words as the screens (#113): example data only; issued is on its way until a ward confirms it.
-const EXAMPLE_NOTE_OUT = { type: 'string', description: 'Example data only: an item the store issues is on its way, on no shelf, until the ward confirms it arrived; the example history counts its issues as arrived at once. Say so when you report ward stock.' };
+// The same words as the screens (#113): example data only, and issued counts as arrived for now.
+const EXAMPLE_NOTE_OUT = { type: 'string', description: 'Example data only: until a ward can confirm that a delivery arrived (not built yet), an item the store issues is counted as on the ward at once. Say so when you report ward stock.' };
 
 export const COMMANDS = [
   {
