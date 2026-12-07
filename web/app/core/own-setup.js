@@ -5,6 +5,7 @@ import { ROLES } from './model.js';
 import { SERVICES, OWN_SERVICES } from '../modules/clinics/commands.js';
 import { WAIT_LIMIT_PICKS, WAIT_LIMIT_MINUTES, SESSION_TYPE } from '../modules/clinics/logic.js';
 import { addDays, localDate, weekdayOf } from './slots.js';
+import { checkTypedText } from './kit.js';
 
 export { SESSION_TYPE };
 // The clinic queue's own default limit (P9): a setup that keeps it writes no entry for it.
@@ -70,6 +71,18 @@ function clinicTimesProblem(d, name) {
   if (!Array.isArray(t.sites) || !t.sites.some((i) => Number.isInteger(i) && i >= 0 && i < d.sites.length)) return `${c}: choose at least one site.`;
   return null;
 }
+// Site and clinic names go on every queue card, report and CSV, so they get the same typed-text check
+// as any other free text (kit.checkTypedText, #407): a titled name, a phone, record or ID number, an
+// email address or a date is refused in its own words; a name that may be a person's is refused too
+// (there is no "it is not a name" here: name the service or the place). `label` is the box's own
+// label ("Site 2", "Clinic 1"). null when the name passes.
+export const OWN_NAME_ADVICE = 'Name the service or the place; never who. Ospeli holds no personal details.';
+function nameProblem(label, name) {
+  try { checkTypedText({ [label]: clean(name) }, [label], { advice: OWN_NAME_ADVICE }); return null; } catch (err) {
+    return err.detail?.confirm === 'notAName' ? `${label} may hold a person's name ("${err.detail.looksLike}"). ${OWN_NAME_ADVICE}` : err.message;
+  }
+}
+const namesProblem = (what, names) => names.map((x, i) => nameProblem(`${what} ${i + 1}`, x)).find(Boolean) || null;
 // What is wrong with the answers up to this step, in plain words; null when nothing is.
 export function ownProblem(d, upTo = 'limit') {
   const n = OWN_STEPS.indexOf(upTo);
@@ -78,6 +91,8 @@ export function ownProblem(d, upTo = 'limit') {
     if (d.sites.some((x) => !clean(x))) return 'Give every site a name, or remove it.';
     if (d.sites.length > OWN_MAX_SITES) return `At most ${OWN_MAX_SITES} sites.`;
     if (new Set(d.sites.map((x) => clean(x).toLowerCase())).size !== d.sites.length) return 'Two sites have the same name. Give each its own.';
+    const named = namesProblem('Site', d.sites);
+    if (named) return named;
   }
   if (n >= 1) {
     if (!Array.isArray(d.days) || !d.days.some((x) => OWN_DAYS.some(([k]) => k === x))) return 'Choose at least one day you are open.';
@@ -90,6 +105,8 @@ export function ownProblem(d, upTo = 'limit') {
     if (d.clinics.some((x) => !clean(x))) return 'Give every clinic a name, or remove it.';
     if (d.clinics.length > OWN_MAX_CLINICS) return `At most ${OWN_MAX_CLINICS} clinics.`;
     if (new Set(d.clinics.map((x) => clean(x).toLowerCase())).size !== d.clinics.length) return 'Two clinics have the same name. Give each its own.';
+    const named = namesProblem('Clinic', d.clinics);
+    if (named) return named;
     for (const c of d.clinics) { const p = clinicTimesProblem(d, c); if (p) return p; }
   }
   if (n >= 3 && !(Number.isInteger(d.waitLimit) && d.waitLimit >= 5 && d.waitLimit <= 240)) return 'Choose when to check in with someone waiting.';
