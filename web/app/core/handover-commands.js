@@ -9,7 +9,7 @@
 import { CommandError, ALL_ROLES, TIME, SYNTHETIC, EVENT_SEQS, isSynthetic } from './kit.js';
 import { roleById } from './model.js';
 import { localDate } from './actions.js';
-import { HANDOVER_EVENT, HANDOVER_ID_PATTERN, MAX_KEYS, OPEN_KINDS, gatherOpen, openKeys, actionsDue, deriveHandovers, lastHandover, nextHandoverId, changesSince } from './handover.js';
+import { HANDOVER_EVENT, HANDOVER_ID_PATTERN, MAX_KEYS, OPEN_KINDS, gatherOpen, gatherSpot, openKeys, actionsDue, deriveHandovers, lastHandover, nextHandoverId, changesSince } from './handover.js';
 
 const DEPARTMENT = { type: 'string', pattern: '^[a-z][a-z-]{1,39}$', maxLength: 40, description: 'The department the handover is for, as Now names it (for example outpatients or wards). Leave out for the whole device.' };
 const SAME_TAP_MS = 60e3;
@@ -31,7 +31,9 @@ async function readAll(core, input, actor) {
     due = actionsDue(rows, checks.actions, today);
   } catch { due = []; }
   const since = last ? (await core.events({ since: last.at })).filter((e) => !(e.type === HANDOVER_EVENT && e.subject === last.id)).length : null;
-  return { now, today, asOf: asOf || now, groups, list, last, due, changed: changesSince(last, groups, since) };
+  // Sorted on the spot (#380): since the last handover, or with none, since the start of the site's day.
+  const spot = await gatherSpot(run, last ? last.at : new Date(Date.parse(`${today}T00:00:00Z`) - offset * 60e3).toISOString());
+  return { now, today, asOf: asOf || now, groups, list, last, due, spot, changed: changesSince(last, groups, since) };
 }
 
 const ITEM = { type: 'object', required: ['key', 'id', 'words'], properties: {
@@ -43,7 +45,7 @@ export function handoverCommands() {
   return [
     {
       name: 'ospeli_handover_now',
-      summary: `The shift handover as it stands: every open item on the site by kind (${OPEN_KINDS.map((k) => k.name.toLowerCase()).join(', ')}), each read through its own module's list so it is open here exactly when it is open there; the actions due today or before and the checks due; and, since the last handover for the department, the items opened and closed and the number of events logged. A kind this role may not see is said, not left out. People only. Read-only.`,
+      summary: `The shift handover as it stands: every open item on the site by kind (${OPEN_KINDS.map((k) => k.name.toLowerCase()).join(', ')}), each read through its own module's list so it is open here exactly when it is open there; the actions due today or before and the checks due; and, since the last handover for the department, the items opened and closed and the number of events logged; and the concerns sorted out on the spot since then. A kind this role may not see is said, not left out. People only. Read-only.`,
       kind: 'read', roles: ALL_ROLES, approval: false, agents: false, freeText: true,
       input: { type: 'object', additionalProperties: false, properties: { department: DEPARTMENT } },
       output: { type: 'object', required: ['asOf', 'synthetic', 'groups', 'actionsDue', 'last', 'changed'], properties: {
@@ -54,12 +56,14 @@ export function handoverCommands() {
         actionsDue: { type: 'array', items: { type: 'object', required: ['id', 'title', 'what'], properties: { id: { type: 'string' }, title: { type: 'string' }, what: { type: 'string' }, dueDate: { type: ['string', 'null'] }, overdue: { type: 'boolean' }, ownerRoleName: { type: ['string', 'null'] } } } },
         last: { type: ['object', 'null'], description: 'The last handover for this department, or null when none is recorded on this device.', properties: {
           id: { type: 'string' }, at: TIME, byRole: { type: 'string' }, byRoleName: { type: 'string' }, department: { type: ['string', 'null'] }, open: { type: 'integer' } } },
-        changed: { type: ['object', 'null'], description: 'Since the last handover: opened (keys open now that were not then), closed (keys open then that are not now), events (logged since). null when there is no handover yet.' } } },
+        changed: { type: ['object', 'null'], description: 'Since the last handover: opened (keys open now that were not then), closed (keys open then that are not now), events (logged since). null when there is no handover yet.' },
+        spot: { type: ['object', 'null'], description: 'Concerns sorted out on the spot since the last handover (or since the start of the site\'s day when none is recorded): closed as logged, so not among the open items. hidden with why when this role may not read complaints; null on a build with no Feedback.', properties: {
+          since: TIME, items: { type: 'array', items: ITEM }, hidden: { type: 'boolean' }, why: { type: 'string' } } } } },
       async run(core, input, { actor }) {
         const r = await readAll(core, input, actor);
         return { asOf: r.asOf, synthetic: await isSynthetic(core), groups: r.groups.map(({ page, ...g }) => g), actionsDue: r.due,
           last: r.last ? { id: r.last.id, at: r.last.at, byRole: r.last.byRole, byRoleName: roleById(r.last.byRole)?.name || r.last.byRole, department: r.last.department, open: r.last.open.length } : null,
-          changed: r.changed };
+          changed: r.changed, spot: r.spot };
       },
       example: { input: { department: 'outpatients' } },
     },

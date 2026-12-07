@@ -87,22 +87,25 @@ export async function flowCounts(run, dept) {
   const put = (stage, n, words, show = words) => { c[stage] = { n, words, show }; };
   // Waits from a list: each item's minutes (null: no start time). `weight`: how many items one entry
   // stands for. `at`: for a request, the tile that shows its age (requests never head the strip).
-  const timed = (between, list, minutes, forWords, unit, untimedWords, weight = () => 1, at = null) => {
+  // `where`: the place the wait is at, for a line that says it (the handover's clinic and site, #380).
+  const timed = (between, list, minutes, forWords, unit, untimedWords, weight = () => 1, at = null, where = null) => {
     let none = 0;
     for (const x of list) {
       const m = minutes(x);
-      if (m == null || !Number.isFinite(m)) none += weight(x); else waits.push({ between, minutes: Math.round(m), forWords, unit, ...(at ? { at } : {}) });
+      if (m == null || !Number.isFinite(m)) none += weight(x); else waits.push({ between, minutes: Math.round(m), forWords, unit, ...(at ? { at } : {}), ...(where ? { where } : {}) });
     }
     if (none) untimed.push({ n: none, unit, words: untimedWords });
   };
   const notStarted = (t) => !t.startedAt;
+  // A clinic and its site in words, short (#380): "General medicine clinic (Riverside)"; the clinic's full name at a one-site record.
+  const clinicWhere = (x) => { const site = x.siteName ? x.siteName.replace(/ site$/i, '') : null; const word = x.serviceWord || ''; return site && word ? `${word} (${site})` : x.name || null; };
   // Each patient waiting in today's clinics, from the later of arrival and booked time (waitPastBooked).
   const clinicWaits = async (between, today) => {
     for (const x of today.filter((k) => k.counts?.waiting > 0)) {
       const q = await read('ospeli_clinics_queue', { sessionId: x.sessionId, limit: 300 });
       const here = q ? q.patients.filter((p) => p.state === 'arrived') : null;
       if (!here) { untimed.push({ n: x.counts.waiting, unit: 'patient', words: 'waiting with no arrival time' }); continue; }
-      timed(between, here, (p) => waitPastBooked(p, q.asOf), 'to be seen since booked time or later arrival', 'patient', 'waiting with no arrival time');
+      timed(between, here, (p) => waitPastBooked(p, q.asOf), 'to be seen since booked time or later arrival', 'patient', 'waiting with no arrival time', undefined, null, clinicWhere(x));
     }
     mergeUntimed(untimed);
   };
