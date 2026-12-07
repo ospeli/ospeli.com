@@ -1553,6 +1553,11 @@ div.walk-rowbtn.is-own { cursor: default; }
 .mr-form label { font-weight: 800; }
 .mr-form input { font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; min-height: 44px; padding: 6px 10px; width: 100%; box-sizing: border-box; }
 .mr-form .btn, .mr-actions .btn { min-height: 44px; }
+.mr-form .mr-count { margin: 0; }
+.mr-form .mr-count.is-over { color: var(--ink); font-weight: 800; border-left: 5px solid var(--coral); padding-left: 8px; }
+.mr-dates { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.mr-dates label { display: grid; gap: 4px; min-width: 0; }
+.mr-dates input { min-width: 0; max-width: 100%; }
 .mr-actions { display: grid; gap: 6px; justify-items: start; }
 .mr-foot { margin: 0; }
 .mr-feelings { margin-top: 8px; }

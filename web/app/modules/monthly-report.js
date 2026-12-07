@@ -22,7 +22,7 @@
 // report reads and prints the same with AI helpers off. Measures flows, never people: steps,
 // sites and roles only. Synthetic data only in this build.
 import { h, setKids, redrawOnChange } from './ui.js';
-import { deriveActions } from '../core/actions.js';
+import { deriveActions, actionDates, localDate } from '../core/actions.js';
 import { minWords } from '../core/durations.js';
 import { roleById } from '../core/model.js';
 import { chartPoints, markAt } from './result-chart.js';
@@ -190,7 +190,8 @@ function actionOf(events, month) {
   const id = reportSourceId(month);
   const mine = deriveActions(events).all.filter((a) => a.status !== 'dropped' && a.sources.some((s) => s.kind === 'report' && s.id === id));
   const a = mine.sort((x, y) => (x.createdAt < y.createdAt ? -1 : 1)).at(-1);
-  return a ? { id: a.id, title: a.title, ownerRole: a.ownerRole, ownerName: roleById(a.ownerRole)?.name || a.ownerRole, status: a.status, createdAt: a.createdAt } : null;
+  return a ? { id: a.id, title: a.title, ownerRole: a.ownerRole, ownerName: roleById(a.ownerRole)?.name || a.ownerRole, status: a.status, createdAt: a.createdAt,
+    dueDate: a.dueDate, checkBy: a.checkBy } : null;
 }
 
 // The five parts as plain data, from the event log and the walk maps alone; no clock of its own.
@@ -239,7 +240,28 @@ export function periodWords(r, now, offset) {
 // "Changed on" (#410): the mark keeps only the walk number, so the date said is the first walk after it, named so.
 export const changedOnWords = (c, offset) => `change marked after walk ${c.afterWalk}; ${c.firstAfter ? `first walk after the change: ${dayWords(c.firstAfter, offset)}` : 'no walk after the change yet'}`;
 const sentence = (s) => String(s || '').replace(/^\s*([a-z])/, (_, c) => c.toUpperCase());
-let draft = { month: null, text: '' }; // what is typed, kept while the page redraws
+// (#423, with #421) The pilot whose window the report sentence's dates keep inside. #421 decides a
+// pilot by its map: PILOT_DAYS from the map's first walk. The sentence has no map of its own, so of
+// the maps walked in the report's month (from..to, ISO), the pilots still running on today (YYYY-MM-DD,
+// site calendar) are taken and the one that ends first wins. Returns that map's first walk day, or
+// null (no pilot running: the 14-day rule alone, due 7 days before it). Pure.
+export function pilotFirstWalk(maps, { from, to, today, offsetMinutes = 0 }) {
+  const lo = Date.parse(from); const hi = Date.parse(to);
+  let best = null;
+  for (const m of Array.isArray(maps) ? maps : []) {
+    const starts = (Array.isArray(m?.walks) ? m.walks : []).map((r) => msOf(r?.startedAt)).filter(Number.isFinite);
+    if (!starts.some((t) => t >= lo && t < hi)) continue;
+    const first = localDate(new Date(Math.min(...starts)).toISOString(), offsetMinutes);
+    const end = actionDates({ today, firstWalk: first }).pilotEnd;
+    if (end > today && (!best || end < best.end)) best = { first, end };
+  }
+  return best ? best.first : null;
+}
+// (#423) "3 characters too long", or null when the sentence fits. The box never cuts what is typed.
+export const tooLongWords = (text) => { const n = String(text || '').trim().length - SENTENCE_MAX; return n > 0 ? `${n} ${n === 1 ? 'character' : 'characters'} too long` : null; };
+const ymdWords = (ymd) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+const NO_DRAFT = { month: null, text: '', due: null, again: null };
+let draft = NO_DRAFT; // what is typed and picked, kept while the page redraws
 
 export async function render(el, ctx) {
   const root = h('div', { class: 'mod-month-report' });
@@ -248,6 +270,7 @@ export async function render(el, ctx) {
   let printNote = '';
   let busy = false;
   let editing = false;
+  let maps = []; // the walk maps, for the pilot window of the sentence's dates (#421)
 
   async function read() {
     const [events, entities, raw, gen, own] = await Promise.all([ctx.core.events(), ctx.core.listEntities(), ctx.core.getMeta('process-maps', null),
@@ -258,18 +281,31 @@ export async function render(el, ctx) {
     // What parts 3 and 4's all-sites figure is counted from on this device (#398).
     const linked = !!ctx.site || ctx.storage === 'site';
     const scope = clinicScope({ events, entities, linked, example: !!gen, from: r.from, to: r.to });
-    return { r, scope, place: gen?.hospital || own?.name || entities.find((e) => e.type === 'site')?.hospital || 'This site', now: ctx.core.now() };
+    return { r, scope, maps: raw?.maps || [], place: gen?.hospital || own?.name || entities.find((e) => e.type === 'site')?.hospital || 'This site', now: ctx.core.now() };
   }
 
-  async function save(r, text) {
+  // (#423) The sentence is an action like a walk's: saved with a due date and a walk-again date (the
+  // check date), so it reaches its owner role's Now on the due date (my-actions.js, #385) and the
+  // owner's CSV has both. Never saved cut: past SENTENCE_MAX characters it says how many too many.
+  async function save(r, text, due, again) {
     if (busy) return;
     const t = text.trim();
+    draft = { month: r.month, text, due, again };
     if (t.length < 3) { msg = 'Type one sentence: what is to be done next.'; return load(); }
+    const over = tooLongWords(t);
+    if (over) { msg = `Not saved: the sentence is ${over}. Make it shorter, then save.`; return load(); }
+    if (!due || !again) { msg = 'Pick a due date and a walk-again date.'; return load(); }
+    if (again < due) { msg = 'Not saved: the walk-again date is before the due date. Walk again after the work is due.'; return load(); }
     busy = true;
     try {
-      if (r.action) await ctx.run('ospeli_actions_update', { actionId: r.action.id, title: t });
-      else await ctx.run('ospeli_actions_create', { title: t, ownerRole: ctx.role, source: { kind: 'report', id: reportSourceId(r.month) } });
-      msg = ''; printNote = ''; editing = false; draft = { month: null, text: '' };
+      const a = r.action;
+      if (a) {
+        // The check date may not fall before the due date at any moment, so the order of the two writes follows the dates.
+        const update = () => ctx.run('ospeli_actions_update', { actionId: a.id, title: t, ...(again !== a.checkBy ? { checkBy: again } : {}) });
+        const setDue = () => (due !== a.dueDate ? ctx.run('ospeli_actions_due_set', { actionId: a.id, dueDate: due }) : null);
+        if (!a.dueDate || again >= a.dueDate) { await update(); await setDue(); } else { await setDue(); await update(); }
+      } else await ctx.run('ospeli_actions_create', { title: t, ownerRole: ctx.role, source: { kind: 'report', id: reportSourceId(r.month) }, dueDate: due, checkBy: again });
+      msg = ''; printNote = ''; editing = false; draft = NO_DRAFT;
       ctx.toast?.('Saved. It is also on the list of actions.');
     } catch (err) { msg = `Not saved. ${sentence(err.message)}`; } finally { busy = false; }
     return load();
@@ -279,6 +315,7 @@ export async function render(el, ctx) {
     let x;
     try { x = await read(); } catch (err) { setKids(root, h('p', { class: 'notice', role: 'alert' }, `Could not read the report. ${err.message}`)); return; }
     const { r, place, now, scope } = x;
+    maps = x.maps;
     const go = (m) => { location.hash = `#/month-report?month=${m}`; };
     const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Monthly report'), h('h1', {}, 'One page for the owner')));
     const nav = h('div', { class: 'mr-nav', role: 'group', 'aria-label': 'Month' },
@@ -350,18 +387,32 @@ export async function render(el, ctx) {
     const a = r.action;
     const kids = [];
     if (a && !editing) {
+      const dates = [a.dueDate ? `Due ${ymdWords(a.dueDate)}` : null, a.checkBy ? `walk again by ${ymdWords(a.checkBy)}` : null].filter(Boolean).join('; ');
       kids.push(h('p', { class: 'mr-big mr-sentence', 'data-test': 'mr-saved' }, a.title),
-        h('p', { class: 'meta' }, `Owner: ${a.ownerName}. Saved ${dayWords(a.createdAt, off)}; kept on the list of actions.`));
-      if (may) kids.push(h('p', { class: 'mr-form' }, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'mr-change', onclick: () => { editing = true; draft = { month: r.month, text: a.title }; load(); } }, 'Change the sentence')));
+        h('p', { class: 'meta', 'data-test': 'mr-saved-meta' }, `Owner: ${a.ownerName}. ${dates ? `${dates}. ` : ''}Saved ${dayWords(a.createdAt, off)}; kept on the list of actions.`));
+      if (may) kids.push(h('p', { class: 'mr-form' }, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'mr-change', onclick: () => { editing = true; draft = { month: r.month, text: a.title, due: a.dueDate, again: a.checkBy }; load(); } }, 'Change the sentence')));
     } else if (may) {
-      const text = draft.month === r.month ? draft.text : '';
-      const box = h('input', { type: 'text', id: 'mr-sentence', maxlength: String(SENTENCE_MAX), value: text, autocomplete: 'off', 'aria-describedby': 'mr-sentence-hint',
-        oninput: (e) => { draft = { month: r.month, text: e.target.value }; } });
+      const mine = draft.month === r.month ? draft : NO_DRAFT;
+      // The walk action form's dates (core/actions.js actionDates, #421), from the site's today and the
+      // pilot still running on a map walked this month (pilotFirstWalk).
+      const today = localDate(now, off);
+      const dflt = actionDates({ today, firstWalk: pilotFirstWalk(maps, { from: r.from, to: r.to, today, offsetMinutes: off }) });
+      const count = h('p', { class: 'meta mr-count', id: 'mr-sentence-count', 'data-test': 'mr-count', 'aria-live': 'polite' });
+      const tell = (v) => { const over = tooLongWords(v); count.textContent = over ? `${over}. Make it shorter to save it.` : `${SENTENCE_MAX - v.trim().length} characters left.`; count.classList.toggle('is-over', !!over); };
+      // No maxlength: the box never cuts what is typed; the count says how many too many (#423).
+      const box = h('input', { type: 'text', id: 'mr-sentence', value: mine.text, autocomplete: 'off', 'aria-describedby': 'mr-sentence-hint mr-sentence-count',
+        oninput: (e) => { draft = { ...draft, month: r.month, text: e.target.value }; tell(e.target.value); } });
+      const keep = (k) => (e) => { draft = { ...draft, month: r.month, text: box.value, [k]: e.target.value }; };
+      const due = h('input', { type: 'date', id: 'mr-due', 'data-test': 'mr-due', min: today, value: mine.due || dflt.due, onchange: keep('due') });
+      const again = h('input', { type: 'date', id: 'mr-again', 'data-test': 'mr-again', min: today, value: mine.again || dflt.again, onchange: keep('again') });
+      tell(mine.text);
       kids.push(h('div', { class: 'mr-form' },
         h('label', { for: 'mr-sentence' }, 'One sentence: what will be done next'),
         h('p', { class: 'meta', id: 'mr-sentence-hint' }, `At most ${SENTENCE_MAX} characters. What, never who: no names. For example "Open the second desk window at 08:15 on clinic mornings".`),
-        box,
-        h('p', {}, h('button', { type: 'button', class: 'btn', 'data-test': 'mr-save', onclick: () => save(r, box.value) }, 'Save the sentence')),
+        box, count,
+        h('div', { class: 'mr-dates' }, h('label', { for: 'mr-due' }, 'Due by', due), h('label', { for: 'mr-again' }, 'Walk again by', again)),
+        h('p', { class: 'meta' }, `Owner: ${roleById(a?.ownerRole || ctx.role)?.name || ctx.role}. On the due date it shows on that role's Now.`),
+        h('p', {}, h('button', { type: 'button', class: 'btn', 'data-test': 'mr-save', onclick: () => save(r, box.value, due.value, again.value) }, 'Save the sentence')),
         msg ? h('p', { class: 'notice', role: 'alert' }, msg) : null));
     } else {
       kids.push(h('p', {}, `Not typed yet. The sentence is typed by the ${REPORT_ROLES.map((x) => roleById(x)?.name || x).join(', the ')}.`));
