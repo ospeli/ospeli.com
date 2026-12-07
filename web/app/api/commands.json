@@ -35858,6 +35858,84 @@
       }
     },
     {
+      "name": "ospeli_clinics_add_here",
+      "summary": "Put a patient who is at the desk now on a clinic's list for today, marked Arrived at the tap: Ospeli opens a new patient code (ospeli_codes_open, hereNow) and books it (ospeli_slots_book, arrivedNow) in one go. With slotTime, the time the patient was booked for on the site's own list; without it, a walk-in, given no slot time. No name is kept. If the booking is refused after the code was made, the code stays on the waiting list and the answer says so. People only: a person at the desk records it.",
+      "kind": "write",
+      "roles": [
+        "booking-clerk",
+        "outpatient-manager",
+        "clinic-receptionist"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Today's clinic session the patient is here for. ospeli_clinics_queue lists today's clinics with their ids."
+          },
+          "slotTime": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "maxLength": 5,
+            "description": "The time the patient was booked for, from the site's own list for the day, for example \"09:00\". Leave out for a walk-in."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "code",
+          "label",
+          "appointmentId",
+          "sessionId"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "The code as the desk writes it, for example \"Patient P12\"."
+          },
+          "appointmentId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "slotTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "sessionId": "ses-00001"
+        },
+        "needs": "A clinic session on today's date, open for booking. ses-00001 is an example id: ospeli_clinics_queue lists today's clinics with their ids."
+      }
+    },
+    {
       "name": "ospeli_clinics_wait_limit_set",
       "summary": "Set this site's long-wait limit: a patient waiting this many minutes since arriving, or since the last check-in, shows \"Check in with them\" on the clinic queue. Or switch the prompt Off for the site with { off: true } (#394): then no patient shows it at any wait. Give minutes or off, not both. The example sites start at 30 minutes, an example setting, not a standard; a site set up as its own starts Off. People only.",
       "kind": "write",

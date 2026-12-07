@@ -2468,7 +2468,11 @@ async function runChecked(core, name, input, actor, opts = {}) {
     // forgets to repeat it still cannot save a personal detail (security sweep, 17 Nov).
     if (cmd.check) cmd.check(input);
     if (opts.dryRun) return { status: 'dry-run', command: name, would: cmd.kind === 'read' ? 'run as a read' : 'run now and change data' };
-    return cmd.run(core, input ?? {}, { actor: who, wards: null, ...(opts.proposedAt ? { proposedAt: opts.proposedAt } : {}), ...(doorKey && opts.door === doorKey ? { door: opts.door } : {}) });
+    const door = doorKey && opts.door === doorKey ? { door: opts.door } : {};
+    // A module's change made of shared commands (#419, clinics' add here now) runs each of them as the
+    // same person, through the same door and checks; a module file never imports this layer.
+    const run = (n, i) => runCommand(core, n, i, who, door);
+    return cmd.run(core, input ?? {}, { actor: who, wards: null, run, ...(opts.proposedAt ? { proposedAt: opts.proposedAt } : {}), ...door });
   }
 
   // Agents: off by default, per hospital and per ward; only agents on the site's list, in the
