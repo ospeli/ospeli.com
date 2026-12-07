@@ -35,7 +35,8 @@ BUILT = ["A3", "B1", "X1", "B3", "B4", "E4", "B2", "B5", "A1", "A5", "A6", "A7",
 # scripts/public_status.py (run by check.py) checks every public page, and MODULE-STATUS, against these.
 # E3 joined BUILT and IN_REVIEW on 5 Dec: its first version is merged with no verdict yet (ospeli/ospeli#270).
 # D4 joined BUILT and IN_REVIEW on 5 Dec: its first slice is merged with no verdict yet (ospeli/ospeli#262).
-IN_REVIEW = ["B3", "E4", "B2", "B5", "A7", "A8", "E2", "E3", "D4"]
+# B2 and E4 left IN_REVIEW on 6 Dec (Expert panel verdicts: built, first version; MODULE-STATUS, ospeli/ospeli 91f469b).
+IN_REVIEW = ["B3", "B5", "A7", "A8", "E2", "E3", "D4"]
 # Areas with something to click today.
 # Issue #45: an area page lists assistant commands only when the area is Built, and the list is
 # read from the app's own registry (web/app/api/commands.json), so the page and the app cannot
@@ -360,7 +361,7 @@ def index_page(areas):
     if "Planned" in words:
         legend += ' · <span class="st">Planned</span> designed, nothing to try yet'
     body = f"""<h1 style="margin-top:28px">Every area of the operation</h1>
-<p class="lead">In the app today: the bed board, engineering work orders, process maps, outpatient clinics, diagnostics, pharmacy operations and stores and supplies, and the KPI library, with first versions of cleaning and transport, patient feedback, the facilities utilities log, transfers and vehicles, maternity and children's flow, critical care capacity, community care and public health operations, and a first slice of performance reporting, in review, all on one core. Designed on the same core: {more} more areas, each with a preview. Each area page shows who uses it, what it records, how it is measured and what it deliberately does not do.</p>
+<p class="lead">In the app today: the bed board, engineering work orders, process maps, outpatient clinics, diagnostics, pharmacy operations, stores and supplies, patient feedback and the facilities utilities log, and the KPI library, with first versions of cleaning and transport, transfers and vehicles, maternity and children's flow, critical care capacity, community care and public health operations, and a first slice of performance reporting, in review, all on one core. Designed on the same core: {more} more areas, each with a preview. Each area page shows who uses it, what it records, how it is measured and what it deliberately does not do.</p>
 <p class="legend">{legend}</p>
 <div class="groups">{''.join(groups)}</div>"""
     return page("Every area · Ospeli", "What is in the app today and what is in preview across hospital operations, from beds and operating rooms to facilities, stores, staffing, quality and preparedness.", 1, body)

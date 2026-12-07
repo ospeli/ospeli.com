@@ -68,6 +68,7 @@ export function taskCatalogue(packs = [], roleIds = []) {
       }
       if (k.leadRoles != null && !(Array.isArray(k.leadRoles) && k.leadRoles.length && k.leadRoles.every((r) => roleIds.includes(r)))) bad('leadRoles must be a list of real roles');
       if (k.repeatable != null && typeof k.repeatable !== 'boolean') bad('repeatable is true or false');
+      if (k.urgentDetails != null && !(Array.isArray(k.urgentDetails) && k.urgentDetails.every((d) => k.details?.includes(d)))) bad('urgentDetails must be a list of its own details');
       if (k.details && !(Array.isArray(k.details) && k.details.every((d) => typeof d === 'string' && d.trim() && d.length <= 60))) bad('details must be a list of short strings');
       kinds.set(k.id, {
         startLabel: 'Start', startedName: 'In progress', doneLabel: 'Done', needsTo: false, details: null, ...k,

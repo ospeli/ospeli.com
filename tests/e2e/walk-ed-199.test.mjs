@@ -97,7 +97,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await tap(main);
     await page.waitForSelector('[data-test="walk-check"]');
     assert.match(await text(page, '[data-test="walk-check-row"][data-n="1"]'), /1\. Arrived · Patient\s*The clock started here/);
-    assert.match(await text(page, '[data-test="walk-check-row"][data-n="8"]'), /8\. Left department · Patient\s*waited 3 min · a moment/);
+    assert.match(await text(page, '[data-test="walk-check-row"][data-n="8"]'), /8\. Left department · Patient\s*waited 3 min 2\d s · a moment/); // #329: 200 s by the Result's rule (real taps add a second or two)
     await tap('[data-test="walk-check-ok"]');
     await page.waitForFunction(() => /^#\/process\/map-/.test(location.hash));
     assert.ok(taps <= 17, `${taps} taps`);

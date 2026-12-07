@@ -299,6 +299,67 @@ export class IDBAdapter {
   async close() { this._kept.clear(); this.db.close(); }
 }
 
+// ---- Practice mode (ospeli/ospeli#343) ----
+// The storage as it is, read but never written: every write of practice goes to a list in this
+// page's memory only, put over the stored data for reads. Throwing the list away (leaving practice,
+// closing or reloading the page) leaves the storage exactly as it was. The core swaps it in and out
+// (Core.startPractice); nothing else knows it is there.
+// The two logs are read as they stood when practice began, plus practice's own entries, so an entry
+// written meanwhile by another tab or a site sync never meets a practice entry of the same number.
+// Clear and replaceAll (import, reset) are refused: they would empty the real stores.
+const LOGS = ['events', 'audit'];
+export const PRACTICE_STORAGE = 'Practice is on: this is not saved. Leave practice first.';
+export class PracticeAdapter {
+  constructor(base) {
+    this.base = base;
+    this.kind = 'practice';
+    this.own = new MemoryAdapter();
+    this.upTo = {}; // the last number of each log when practice began
+    this.baseCount = {};
+  }
+  static async over(base) {
+    const a = new PracticeAdapter(base);
+    for (const s of LOGS) { a.upTo[s] = (await base.last(s))?.seq ?? 0; a.baseCount[s] = await base.count(s); }
+    return a;
+  }
+  _has(store, key) { return this.own._s(store).has(key); }
+  async get(store, key) {
+    if (this._has(store, key)) return this.own.get(store, key);
+    if (LOGS.includes(store) && !(key <= this.upTo[store])) return undefined;
+    return this.base.get(store, key);
+  }
+  async getAll(store) {
+    const k = KEYS[store];
+    const [base, own] = await Promise.all([this.base.getAll(store), this.own.getAll(store)]);
+    if (LOGS.includes(store)) return base.filter((r) => r[k] <= this.upTo[store]).concat(own);
+    return merged(base, own, k);
+  }
+  async last(store) {
+    const own = await this.own.last(store);
+    if (own) return own;
+    if (LOGS.includes(store)) return this.upTo[store] ? (await this.base.get(store, this.upTo[store])) ?? null : null;
+    return this.base.last(store);
+  }
+  async count(store) {
+    if (LOGS.includes(store)) return this.baseCount[store] + this.own._s(store).size;
+    return (await this.getAll(store)).length;
+  }
+  async put(store, record) { return this.own.put(store, record); }
+  async putMany(store, records) { return this.own.putMany(store, records); }
+  async add(store, record) { return this.addMany(store, [record]); }
+  // As the other adapters: a key already there (stored or practised) or a stale `after` is refused.
+  async addMany(store, records, opts = {}) {
+    if (opts.after !== undefined && !sameRecord(await this.last(store), opts.after)) throw staleError(store);
+    const k = KEYS[store];
+    for (const r of records) if ((await this.get(store, r[k])) !== undefined) throw constraintError(store, r[k]);
+    return this.own.addMany(store, records);
+  }
+  async clear() { throw new Error(PRACTICE_STORAGE); }
+  async replaceAll() { throw new Error(PRACTICE_STORAGE); }
+  dropKept(store) { this.base.dropKept?.(store); }
+  async close() { /* the real storage stays open: practice ends, the page goes on */ }
+}
+
 // Open the best available adapter. Falls back to memory so the app still runs.
 export async function openStorage(name = 'ospeli') {
   try {

@@ -11,6 +11,7 @@ import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAG
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
 import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
+import { coldOpenHash } from './modules/role-home.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -216,6 +217,53 @@ function buildShell(ctx) {
   setInterval(tick, 20000);
   // The walk ribbon (issue #179): a running walk shows on every page but the walk itself.
   ctx.ribbon = installRibbon(ctx, { toast });
+  showPractice(ctx);
+}
+
+// The menu column starts under the top bar, which is taller while a line shows in it (the site's
+// status, practice).
+function fitTop() {
+  if (document.querySelector('.topbar > .site-bar:not([hidden]), .topbar > .practice-bar:not([hidden])')) document.documentElement.style.setProperty('--top', `${$('.topbar').offsetHeight}px`);
+  else document.documentElement.style.removeProperty('--top');
+}
+
+// Practice mode (ospeli/ospeli#343), switched on and off under Me. In practice the core saves
+// nothing (core/core.js startPractice) and a connected device sends nothing (core/site.js run); a
+// mango line in the top bar says so on every page. Leaving practice, or closing the app, throws the
+// practice taps away; the role and department chosen before practice come back.
+function showPractice(ctx) {
+  const on = ctx.core.practice;
+  let bar = document.querySelector('[data-test="practice-bar"]');
+  if (!bar && on) {
+    bar = h('div', { class: 'practice-bar', 'data-test': 'practice-bar' },
+      h('span', { role: 'status' }, 'Practice: nothing is saved.'),
+      h('button', { type: 'button', class: 'btn btn-ghost practice-leave', 'data-test': 'practice-leave', onclick: () => setPractice(ctx, false) }, 'Leave', h('span', { class: 'practice-word' }, ' practice')));
+    $('.topbar').append(bar);
+  }
+  if (bar) bar.hidden = !on;
+  if (on) document.documentElement.dataset.practice = 'on'; else delete document.documentElement.dataset.practice;
+  fitTop();
+}
+async function setPractice(ctx, on) {
+  if (on) {
+    const from = { role: ctx.role, department: ctx.department };
+    await ctx.historyDone; // a first visit's own trail entries are real: written before practice begins
+    if (!(await ctx.core.startPractice())) return;
+    ctx.practiceFrom = from;
+  } else {
+    if (!(await ctx.core.endPractice())) return;
+    const from = ctx.practiceFrom;
+    ctx.practiceFrom = null;
+    if (from) {
+      ctx.role = from.role; ctx.department = from.department;
+      document.documentElement.dataset.role = ctx.role;
+      showDepartment(ctx);
+    }
+  }
+  showPractice(ctx);
+  // Starting needs no message: the line in the top bar says it. Ending does, as the line goes.
+  if (!on) toast('Practice ended. Nothing from practice was kept.');
+  route(ctx);
 }
 // Which dock item a page belongs to: its own, or Journey for a module page reached from there.
 function dockFor(id, rest) {
@@ -286,7 +334,7 @@ async function route(ctx) {
     if (notHere) renderNotHere(page, mod, gen.hospital, notHere);
     else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
-      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how) });
+      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setPractice: (on) => setPractice(ctx, on) });
     } else {
       renderSoon(page, mod);
     }
@@ -423,12 +471,12 @@ async function bootOnSite() {
   if (link.connected) await link.pull();
   const ctx = { core, role: who.device.role, storage: 'site', routed: false, site: link, device: who.device, roleChosen: true };
   screensDoor(); // changes go to the server; a page script cannot make one on this copy as a person (#64)
-  ctx.run = (name, input) => link.run(name, input, ctx.role);
+  ctx.run = (name, input) => link.run(name, input, ctx.role, screensDoor()); // the door: for a practice change, run here (#343)
   // The department is this device's own setting: kept on the device, never sent to the site.
   // It starts as the department the device's role works in, so nothing is asked here.
   const keptDept = (await mirror.get('meta', 'device-department'))?.value;
   ctx.department = departmentById(keptDept) ? keptDept : departmentForRole(ctx.role);
-  ctx.saveDepartment = (id) => mirror.put('meta', { id: 'device-department', value: id });
+  ctx.saveDepartment = (id) => core.setMeta('device-department', id); // through the core: one chosen in practice goes with it (#343)
   let siteStorage = '';
   ctx.storageText = () => siteStorage;
   // Agents do not come in through the page here: they use their own key over the site's API.
@@ -465,12 +513,10 @@ async function bootOnSite() {
     bar.hidden = connected && !waiting;
     bar.dataset.waiting = String(link.waiting);
     bar.textContent = connected ? waiting : `Not connected. You see the information from ${link.lastAt ? hhmm(link.lastAt) : 'the last time this device was connected'}. Changes are kept on this device and sent when the connection is back.${waiting ? ` ${waiting}` : ''}`;
-    // The menu column starts under the top bar, which is taller while the line shows.
-    if (bar.hidden) document.documentElement.style.removeProperty('--top');
-    else document.documentElement.style.setProperty('--top', `${$('.topbar').offsetHeight}px`);
+    fitTop();
     siteStorage = connected ? `Connected. Changes are saved · ${who.device.label}` : `Not connected · ${who.device.label}`;
     const line = $('#storage-status');
-    if (line) line.textContent = siteStorage;
+    if (line && !core.practice) line.textContent = siteStorage;
     // A change whose answer was lost was found saved at the server (#192 point 3): say so, so it is not made twice.
     if (reason === 'saved-after-all') toast('Saved after all.');
     // A change kept on this device was turned down when it reached the site (#325).
@@ -613,6 +659,10 @@ async function boot() {
   const [saved, savedDept] = await Promise.all([core.getMeta('role'), core.getMeta('department')]);
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
     roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null };
+  // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this
+  // example site (the clinic receptionist's queue) lands there; every other job on Now, as before.
+  const cold = opens ? null : coldOpenHash((await core.getMeta('generator', null))?.example, ctx.role, location.hash);
+  if (cold) history.replaceState(null, '', cold);
   // Now hands over a promise that settles once the counts it drew before the event log came in are
   // filled in from the whole log; "ready" waits for it (first open on a cheap phone, swarm 4 Dec).
   ctx.setCounted = (p) => { ctx.counted = p; };
