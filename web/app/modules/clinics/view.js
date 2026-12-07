@@ -22,7 +22,9 @@ const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById
 const UNDONE_STEP = { arrived: 'Arrived', called: 'Called in', 'no-show': 'Missed appointment' };
 const UNDO_WORDS = { arrived: (l) => `${l} back to not arrived yet`, called: (l) => `${l} back to waiting`, 'no-show': (l) => `${l} back to not arrived yet: tap Arrived when they are here` };
 const keepPx = (el, px) => { if (px) el.style.minHeight = `${px}px`; return el; };
-const LOCK_MS = 3e3; // after "Call in", the same place's "Finished" cannot be tapped this long
+// Who taps Call in on the queue (#393): the clinic nurse and the clinic receptionist. A role list, never a person.
+const CALL_IN_ROLES = ['clinic-nurse', 'clinic-receptionist'];
+const LOCK_MS = 3e3; // after "Call in" ("Arrived" for a role that also calls in), the row's next button cannot be tapped this long
 const LONG_WAIT_DAYS = 21; // a long wait on the list is marked (example setting, not a standard)
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -136,7 +138,10 @@ function queueScreen(ctx) {
   const act = runner(ctx, load);
   const mayStep = can(ctx.role, 'ospeli_slots_step');
   const nurse = ctx.role === 'clinic-nurse';
-  const desk = mayStep && !nurse; // the desk marks arrivals and missed appointments; the nurse calls in and finishes
+  const desk = mayStep && !nurse; // the desk marks arrivals and missed appointments; the nurse calls in and finishes (the desk may call in too, below)
+  // #393 (founder decision, 6 Dec 2026): the front desk calls in too, so the wait to be seen is
+  // measured when no nurse has a phone. Call in and its undo only: Finished stays with the nurse.
+  const mayCall = mayStep && CALL_IN_ROLES.includes(ctx.role);
   const mayCorrect = can(ctx.role, 'ospeli_slots_step_correct');
   const mayCheck = can(ctx.role, 'ospeli_clinics_check_in');
   // #339: the long-wait prompt. A patient waiting past the site's limit shows "Check in with them"
@@ -207,7 +212,9 @@ function queueScreen(ctx) {
         hold(e, p);
         e.currentTarget.disabled = true;
         act('ospeli_slots_step', { appointmentId: p.appointmentId, step, expectedState: p.state }, `${p.label}: ${label.toLowerCase()}`, {
-          onDone: () => { if (step === 'called') ui.lockUntil.set(p.appointmentId, Date.now() + LOCK_MS); },
+          // After Arrived (the desk now calls in too, #393) and after Call in, the row's next button waits a
+          // moment, so a second tap under the same finger cannot call in or finish at once.
+          onDone: () => { if (step === 'called' || (step === 'arrived' && mayCall)) ui.lockUntil.set(p.appointmentId, Date.now() + LOCK_MS); },
           onError: (err) => { if (err.code === 'conflict') { ctx.toast(`Already changed: ${err.message}`); return true; } return false; } });
       } }, extra.text || label);
     const wait = (label) => {
@@ -216,7 +223,7 @@ function queueScreen(ctx) {
       return left > 0 ? { locked: true, text: `${label} (wait ${Math.ceil(left / 1000)} s)` } : {};
     };
     if (desk && p.state === 'booked') return stepBtn('arrived', 'Arrived', 'cl-arrive', wait('Arrived'));
-    if (nurse && p.state === 'arrived') return stepBtn('called', 'Call in', 'cl-call', wait('Call in'));
+    if (mayCall && p.state === 'arrived') return stepBtn('called', 'Call in', 'cl-call', wait('Call in'));
     if (nurse && p.state === 'called') {
       const left = (ui.lockUntil.get(p.appointmentId) || 0) - Date.now();
       if (left > 0) { clearTimeout(timer); timer = setTimeout(draw, 500); }
@@ -270,7 +277,7 @@ function queueScreen(ctx) {
         h('p', { class: 'cl-hint' }, `${p.label} goes back to booked, so Arrived can be marked. Only today, before the clinic is finished. Pick why:`),
         h('div', { class: 'cl-reasons' }, data.picks.undoReasons.map((r) => undoBtn(p, 'no-show', r === data.picks.undoReasons[0] ? 'Undo: marked by mistake' : `Undo: ${r.toLowerCase()}`, r)))));
     }
-    if (nurse && p.state === 'called' && mayCorrect && p.mayUndo) {
+    if (mayCall && p.state === 'called' && mayCorrect && p.mayUndo) {
       extra.push(detailsBox('Called in by mistake?', 'wrong-called', `uncall:${p.appointmentId}`,
         h('p', { class: 'cl-hint' }, `${p.label} goes back to waiting, keeping the arrival time.`), undoBtn(p, 'called', 'Undo Call in')));
     }

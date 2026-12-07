@@ -28193,7 +28193,9 @@
       "roles": [
         "receptionist",
         "patient-liaison",
-        "ward-nurse"
+        "ward-nurse",
+        "clinic-receptionist",
+        "booking-clerk"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -28359,7 +28361,8 @@
         "ward-nurse",
         "quality-lead",
         "ops-manager",
-        "coo"
+        "coo",
+        "outpatient-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -28796,7 +28799,8 @@
         "ward-nurse",
         "quality-lead",
         "ops-manager",
-        "coo"
+        "coo",
+        "outpatient-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
@@ -29276,7 +29280,8 @@
         "patient-liaison",
         "quality-lead",
         "ward-nurse",
-        "ops-manager"
+        "ops-manager",
+        "outpatient-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -29427,7 +29432,8 @@
         "patient-liaison",
         "quality-lead",
         "ward-nurse",
-        "ops-manager"
+        "ops-manager",
+        "outpatient-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -29566,7 +29572,8 @@
         "patient-liaison",
         "quality-lead",
         "ward-nurse",
-        "ops-manager"
+        "ops-manager",
+        "outpatient-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -29652,7 +29659,8 @@
         "patient-liaison",
         "quality-lead",
         "ward-nurse",
-        "ops-manager"
+        "ops-manager",
+        "outpatient-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": false,
@@ -29739,7 +29747,10 @@
         "ward-nurse",
         "quality-lead",
         "ops-manager",
-        "coo"
+        "coo",
+        "clinic-receptionist",
+        "booking-clerk",
+        "outpatient-manager"
       ],
       "humanApproval": false,
       "agentsMayCall": true,
