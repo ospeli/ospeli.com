@@ -1429,6 +1429,27 @@ div.walk-rowbtn.is-own { cursor: default; }
 .welcome-go { min-height: 56px; font-size: 1.0625rem; }
 .welcome-link { display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 10px; font: inherit; font-size: .9375rem; border: 1.5px solid var(--line-strong); border-radius: 8px; }
 .welcome-foot { margin: 16px 0 0; }
+/* Pilot pack P23 (#360): a clinic's own setup, four steps on the Welcome page. */
+.own-offer { display: grid; gap: 8px; margin-top: 14px; }
+.own-offer p { margin: 0; font-weight: 700; }
+.own-sites { display: grid; gap: 12px; margin: 0 0 12px; }
+.own-site, .own-time { display: grid; gap: 4px; min-width: 0; }
+.own-site label, .own-time label { font-weight: 800; }
+.own-site-row { display: flex; gap: 8px; min-width: 0; }
+.own-site input, .own-time input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; font: inherit; font-size: 1.0625rem; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; }
+.own-remove { flex: none; min-height: 48px; }
+.own-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.own-list { display: grid; gap: 10px; margin: 0 0 12px; }
+.own-chip { min-height: 48px; min-width: 56px; padding: 8px 14px; font: inherit; font-weight: 800; font-size: 1rem; color: var(--navy); background: var(--surface); border: 2px solid var(--navy); border-radius: 14px; text-align: left; cursor: pointer; }
+.own-chip[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.own-list .own-chip[aria-pressed="true"]::before { content: "\2713  "; }
+.own-chip:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
+.own-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; }
+.own-h2 { margin: 18px 0 6px; font-size: 1.125rem; }
+.own-summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
+.own-summary dt { font-weight: 800; }
+.own-summary dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.own-try { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .welcome-back { min-width: 96px; }
 .dept-setup { display: flex; align-items: center; min-height: 48px; margin: 0 0 10px; padding: 6px 14px; font-weight: 800; color: var(--navy); background: var(--seafoam); border: 2px solid var(--navy); border-radius: 14px; text-decoration: none; }
 .welcome-warn { background: var(--mango-tint); border-color: var(--line-strong); border-left: 6px solid var(--mango); }

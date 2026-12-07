@@ -5,7 +5,7 @@ import { openStorage } from './core/db.js';
 import { roleById } from './core/model.js';
 import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
 import { renderSoon, renderNotHere } from './modules/soon.js';
-import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES } from './core/example-site.js';
+import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES, siteShape } from './core/example-site.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
@@ -145,7 +145,8 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
   if (ctx.site || s.step !== 'ready') return false;
   const { core } = ctx;
   const place = s.place.id; const department = s.department.id; const role = s.role.id;
-  const have = (await core.getMeta('generator'))?.example || 'hospital';
+  // A clinic's own setup (P23) is neither example: choosing either loads it in place of the own setup.
+  const have = (await core.getMeta('generator'))?.example || ((await core.getMeta('own-site', null)) ? 'own' : 'hospital');
   const note = { place, department, role, firstPage: s.ready.firstPage.id, ...(byLink ? { byLink: true } : {}) };
   if (have !== place) {
     main.innerHTML = `<p class="loading">Loading ${s.place.site} (example data)…</p>`;
@@ -170,6 +171,35 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
   await core.record(role, 'setup.finished', null, note);
   const to = `#/${s.ready.firstPage.id}`;
   if (location.hash === to) route(ctx); else location.hash = to;
+  return true;
+}
+// Pilot pack P23 (ospeli/ospeli#360): a clinic's own setup, from the Welcome page's four steps
+// (core/own-setup.js). A person's own tap on "Finish setup"; there is no command for it, so never an
+// agent's. Everything on this phone is replaced (the Welcome page asks first where a person entered
+// anything), the clinic's places are stored, and the rest goes through the same commands a clinic
+// manager uses: the weekly clinic pattern in opening hours, this week's clinics from it, and the
+// long-wait limit of the clinic queue (P9). The data is the site's own, so it is not marked synthetic.
+// Then the clinic queue opens.
+async function applyOwnSetup(ctx, answers) {
+  const own = await import('./core/own-setup.js');
+  const problem = own.ownProblem(answers);
+  if (problem) throw new Error(problem);
+  if (ctx.site || ctx.core.practice) return false;
+  const { core } = ctx;
+  const a = own.ownAnswers(answers);
+  const role = 'outpatient-manager'; // who sets a clinic up: the role that plans clinics and sets the limit
+  const name = own.ownName(a.sites);
+  main.replaceChildren(h('p', { class: 'loading', 'data-setup': '' }, `Setting up ${name}…`));
+  await core.reset(role);
+  const offsetMinutes = -new Date(core.now()).getTimezoneOffset();
+  ctx.role = role; ctx.roleChosen = true;
+  document.documentElement.dataset.role = role;
+  await core.setMeta('role', role);
+  await own.writeOwnSetup(core, a, { offsetMinutes, run: ctx.run });
+  await core.setMeta('department', 'outpatients');
+  await core.record(role, 'setup.finished', null, { own: true, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, waitLimit: a.waitLimit, firstPage: 'clinics' });
+  history.replaceState(null, '', '#/clinics/queue');
+  location.reload();
   return true;
 }
 const WALK_HASH = '#/process/walk';
@@ -329,12 +359,13 @@ async function route(ctx) {
   document.title = `${mod.name} · Ospeli`;
   let pageCleanup = null;
   try {
-    const gen = await Promise.resolve(ctx.core.getMeta?.('generator')).catch(() => null);
-    const notHere = gen?.example && NOT_AT_EXAMPLE[gen.example]?.[mod.id];
-    if (notHere) renderNotHere(page, mod, gen.hospital, notHere);
+    // An example site, or a clinic's own setup shaped like one (pilot pack P23, #360).
+    const shape = await siteShape(ctx.core);
+    const notHere = shape && NOT_AT_EXAMPLE[shape]?.[mod.id];
+    if (notHere) renderNotHere(page, mod, (await ctx.core.getMeta('generator', null))?.hospital || (await ctx.core.getMeta('own-site', null))?.name, notHere);
     else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
-      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setPractice: (on) => setPractice(ctx, on) });
+      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setUpOwn: (answers) => applyOwnSetup(ctx, answers), setPractice: (on) => setPractice(ctx, on) });
     } else {
       renderSoon(page, mod);
     }
@@ -661,7 +692,7 @@ async function boot() {
     roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null };
   // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this
   // example site (the clinic receptionist's queue) lands there; every other job on Now, as before.
-  const cold = opens ? null : coldOpenHash((await core.getMeta('generator', null))?.example, ctx.role, location.hash);
+  const cold = opens ? null : coldOpenHash(await siteShape(core), ctx.role, location.hash);
   if (cold) history.replaceState(null, '', cold);
   // Now hands over a promise that settles once the counts it drew before the event log came in are
   // filled in from the whole log; "ready" waits for it (first open on a cheap phone, swarm 4 Dec).
