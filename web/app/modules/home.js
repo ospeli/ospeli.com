@@ -545,10 +545,18 @@ export async function render(el, ctx) {
   // nothing waiting, or agents off, there is no card and the other cards keep their order.
   const needsBox = h('div', {});
   const stripBox = h('div', {});
+  // "Your actions" (#385): the actions this role owns, on its own Now, read once the log is in.
+  // Loaded here, not with the page (first open).
+  const myBox = h('div', {});
+  const drawMine = async () => {
+    const { myActionsSection } = await import('./my-actions.js');
+    setKids(myBox, await myActionsSection(ctx, drawMine).catch(() => null));
+  };
   let drawing = 0;
   const drawNeeds = async () => {
     const mineNow = ++drawing;
     if (!ctx.core.historyComplete) { setKids(needsBox, h('p', { class: 'meta', 'data-test': 'needs-counting', 'data-counting': 'needs', role: 'status' }, `${COUNTING}: what needs you shows when the event log is read.`)); return; }
+    await drawMine();
     // Loaded here, not with the page: it loads the commands (first open on a cheap phone, swarm 4 Dec).
     const { waitingDecisions, proposalWords } = await import('./proposals.js');
     const [waiting, list] = await Promise.all([waitingDecisions(ctx), dept ? needsYou(ctx.run, dept) : []]);
@@ -563,7 +571,7 @@ export async function render(el, ctx) {
           h('span', { class: 'needs-where', 'data-test': 'needs-where' }, `${stageWhere(it.stage)} · ${pageName(it.page)}`),
           h('span', { class: 'needs-chips' }, it.chips.map((t) => h('span', { class: 'chip-word' }, t))),
           h('span', { class: 'needs-asof', 'data-test': 'needs-asof', 'data-asof': it.asOf || '' }, asOfWords(it.asOf)))))))
-      : h('p', { class: 'meta', 'data-test': 'needs-none' }, 'Nothing needs you right now. Proposals, work orders, equipment and journeys for your department show here.'));
+      : h('p', { class: 'meta', 'data-test': 'needs-none' }, `Nothing ${myBox.childElementCount ? 'else ' : ''}needs you right now. Proposals, work orders, equipment and journeys for your department show here.`));
     showAge();
   };
   const drawStrip = async () => { if (dept) setKids(stripBox, ctx.core.historyComplete ? flowStrip(dept, await flowCounts(ctx.run, dept), notHere) : countingStrip(dept)); };
@@ -641,6 +649,7 @@ export async function render(el, ctx) {
         h('p', { class: 'eyebrow' }, 'Now'),
         h('h1', {}, dept ? dept.name : 'Choose your department'),
         h('p', { 'data-test': 'now-role' }, `${role.name}. Your role is under Me; every page is under Journey.`))),
+    myBox,
     first ? walks : null,
     dept ? stripBox : null,
     needs,
