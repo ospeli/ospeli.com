@@ -368,6 +368,18 @@ export async function render(el, ctx) {
   // only backup of a stand-alone device, so the page says how old it is.
   const lastExport = h('p', { class: 'last-export', 'data-test': 'last-export', 'data-old': 'false' }, '');
   const NUDGE_DAYS = 7;
+  // Whether the browser agreed to keep this device's data (#399). The app asks it on every open, the
+  // first included (app.js, #87); this says its answer in plain words. Without it the browser may
+  // clear the data when the phone runs short of space, so the export at close is the backup.
+  const storageKept = h('p', { class: 'last-export storage-kept', 'data-test': 'storage-kept', 'data-kept': 'asking' }, 'Asking the browser whether it keeps this data…');
+  Promise.resolve().then(() => navigator.storage?.persisted?.()).catch(() => null).then((kept) => {
+    storageKept.dataset.kept = kept === true ? 'true' : kept === false ? 'false' : 'unknown';
+    storageKept.textContent = kept === true
+      ? 'Kept on this device: the browser has agreed to keep Ospeli\'s data, so it will not clear it to free space. An export is still the only copy off this device.'
+      : kept === false
+        ? 'The browser has not agreed to keep Ospeli\'s data: it may clear it if the device runs short of space. Export a copy at the close of each clinic day.'
+        : 'This browser does not say whether it keeps Ospeli\'s data. Export a copy at the close of each clinic day.';
+  });
   // Practice mode (ospeli/ospeli#343): export, import and reset wait until practice ends.
   const practising = () => { if (!core.practice) return false; ctx.toast(PRACTICE_REFUSED); return true; };
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
@@ -516,7 +528,7 @@ export async function render(el, ctx) {
         h('p', {}, 'Download everything as one JSON file: the hospital model, the event log and the audit trail.'),
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
-        lastExport),
+        lastExport, storageKept),
       monthCard,
       h('div', { class: 'card' },
         h('h2', {}, 'Import'),

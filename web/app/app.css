@@ -241,6 +241,12 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .ho-open-page { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .ho-give .btn { width: 100%; max-width: 360px; }
 .card.ho-group .meta, .ho-give .meta { font-size: .9375rem; }
+/* Last backup of this phone (#399): on the handover and on Now for the managers. Flagged in mango,
+   a reminder and not an alarm (coral stays for what is wrong now). */
+.backup-age { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 1rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--seafoam); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.backup-age[data-flag="true"] { font-weight: 700; background: var(--mango-tint); border-left-color: var(--mango); }
+.backup-age .backup-go { min-height: 44px; font-weight: 700; }
+.section.ho-backup { margin-top: 0; }
 /* Today: an agent's proposal waiting for this role (issue #52) */
 .decisions { border-left: 6px solid var(--mango); margin-bottom: 16px; }
 .decisions h2 { margin: 0 0 4px; }
