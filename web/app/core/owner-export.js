@@ -29,6 +29,10 @@ import { visitTimes } from './visit-words.js';
 import { deriveActions, ACTION_STATES, CHECK_RESULTS, SOURCE_KINDS } from './actions.js';
 import { roleById, currentWords } from './model.js';
 import { monthBounds, defaultMonth } from './month-report-actions.js';
+// The dated walk chart's own split (P5): the mark sits at the start of the walk after it, and a walk
+// at it or later is after the change. One rule, read here as the chart and the report read it.
+import { runChart } from '../modules/result-run.js';
+import { markAt } from '../modules/result-chart.js';
 
 const MIN = 60e3;
 export const BOM = '﻿';
@@ -80,6 +84,20 @@ function recordItems(list, rec) {
   });
 }
 
+// Each walk of a map ('Before' | 'After' | '' when no change is marked), by record id, split as the
+// dated walk chart splits it (#413): walks 1 to N before the change a person marked, later walks after.
+function changeSides(map, records) {
+  const sides = new Map();
+  const n = map.changeAfterWalk;
+  if (!(Number.isInteger(n) && n > 0) || !records.length) return sides;
+  const model = { afterWalk: Math.min(n, records.length), walks: records.map((rec) => ({ rec })) };
+  const at = markAt(model);
+  if (at == null) return sides;
+  const c = runChart(records.map((rec, i) => ({ at: rec.startedAt, sec: 0, i })).filter((p) => p.at), at);
+  for (const p of c.points) sides.set(records[p.i].id, p.side === 'after' ? 'After' : 'Before');
+  return sides;
+}
+
 // Everything the file holds. events: the event log; maps: the 'process-maps' setting's maps;
 // entities: places and sites; now: the device clock; offsetMinutes: the site clock (default: the
 // first site's); month: 'YYYY-MM' (default: the report's month for now). Returns { text, fileName,
@@ -102,12 +120,39 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ...(sites.length > 1 ? [['both', sites.length === 2 ? 'Both sites' : 'All sites', m.both]] : []),
   ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, x.lateStarts, x.lateStartsMaybe, x.sessions]);
 
-  // Walks started in the month, map by map, oldest first.
+  // Walks started in the month, map by map, oldest first. Each with its side of the change marked on
+  // its map (a spreadsheet filter on that column splits before from after, #413) and, after the fixed
+  // columns, one column per step of its map's list: the wait before that step in whole minutes (a
+  // step walked twice adds both waits; a step not walked is empty). With walks on more than one map,
+  // each step column is named with its map, so every column holds one step of one map.
   const walkRows = [];
+  const stepCols = []; // { mapIdx, stepId, name, title }
+  const mapsIn = [];
   for (const map of maps || []) {
+    const recs = walkRecords(map);
+    if (recs.some((r) => inMonth(r.startedAt))) mapsIn.push(map);
+  }
+  mapsIn.forEach((map, mapIdx) => {
     const list = Array.isArray(map.today) ? map.today : map.today?.steps || [];
-    for (const rec of walkRecords(map)) {
+    for (const st of list) if (st?.id != null) stepCols.push({ mapIdx, stepId: st.id, name: currentWords(st.name || ''), title: currentWords(map.title || '') });
+  });
+  const stepHeads = [];
+  for (const c of stepCols) {
+    let head = mapsIn.length > 1 ? `${c.title}: wait before ${c.name} (min)` : `Wait before ${c.name} (min)`;
+    for (let k = 2; stepHeads.includes(head); k++) head = head.replace(/( \(step \d+\))? \(min\)$/, ` (step ${k}) (min)`);
+    stepHeads.push(head);
+  }
+  mapsIn.forEach((map, mapIdx) => {
+    const list = Array.isArray(map.today) ? map.today : map.today?.steps || [];
+    const records = walkRecords(map);
+    const sides = changeSides(map, records);
+    for (const rec of records) {
       if (!inMonth(rec.startedAt)) continue;
+      const stepWaits = stepCols.map((c) => {
+        if (c.mapIdx !== mapIdx) return null;
+        const mine = (rec.steps || []).filter((x) => x.stepId === c.stepId);
+        return mine.length ? wholeMin(mine.reduce((n, x) => n + (x.waitSec || 0), 0)) : null;
+      });
       const items = recordItems(list, rec);
       const inVisit = items.filter((s) => !s.afterVisit);
       const wait = inVisit.reduce((n, s) => n + s.waitSec, 0);
@@ -115,16 +160,21 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
       const vt = visitTimes(items);
       const t = Date.parse(rec.startedAt);
       walkRows.push([t, [currentWords(map.title || ''), String(rec.id).replace(/@.*$/, ''), localDay(t, off), localHm(t, off), yesNo(!rec.stoppedEarly), yesNo(rec.clockMoved),
-        wholeMin(wait + work), wholeMin(wait), wholeMin(work), vt ? wholeMin(vt.waitToBeSeenSec) : null, vt ? wholeMin(vt.doorToDoorSec) : null]]);
+        wholeMin(wait + work), wholeMin(wait), wholeMin(work), vt ? wholeMin(vt.waitToBeSeenSec) : null, vt ? wholeMin(vt.doorToDoorSec) : null,
+        sides.get(rec.id) || null, ...stepWaits]]);
     }
-  }
+  });
   walkRows.sort((a, b) => a[0] - b[0]);
 
-  // Actions open at some time in the month: raised before its end, not done or dropped before its start.
+  // Actions open at some time in the month: raised before its end, not done or dropped before its
+  // start. Also an action done before the month whose walk-again date falls in it (#413): the month
+  // its change is walked again and checked, so its row sits beside the walks that check it.
+  const firstDay = localDay(from, off); const lastDay = localDay(to - 1, off);
+  const againIn = (a) => a.status === 'done' && a.checkBy != null && a.checkBy >= firstDay && a.checkBy <= lastDay;
   const actionRows = deriveActions(events).all
-    .filter((a) => Date.parse(a.createdAt) < to && !(a.doneAt && Date.parse(a.doneAt) < from) && !(a.droppedAt && Date.parse(a.droppedAt) < from))
+    .filter((a) => Date.parse(a.createdAt) < to && ((!(a.doneAt && Date.parse(a.doneAt) < from) && !(a.droppedAt && Date.parse(a.droppedAt) < from)) || againIn(a)))
     .map((a) => [a.id, a.title, roleName(a.ownerRole), ACTION_STATES[a.status]?.name || a.status, localDay(Date.parse(a.createdAt), off), a.dueDate,
-      a.doneAt ? localDay(Date.parse(a.doneAt), off) : null, a.checkResult ? CHECK_RESULTS[a.checkResult] : null,
+      a.doneAt ? localDay(Date.parse(a.doneAt), off) : null, a.checkBy, a.checkResult ? CHECK_RESULTS[a.checkResult] : null,
       a.sources.map((s) => SOURCE_KINDS[s.kind]).join('; '), nameOf(places, a.placeId)]);
 
   const fromDay = localDay(from, off); const toDay = localDay(Math.min(to - 1, nowMs), off);
@@ -141,11 +191,11 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ...measureRows,
     [],
     ['Walks'],
-    ['Map', 'Walk', 'Date', 'Start time', 'Walked to the end', 'Clock changed', 'Start to finish (min)', 'Waiting (min)', 'Hands-on (min)', 'Wait to be seen (min)', 'Door to door (min)'],
+    ['Map', 'Walk', 'Date', 'Start time', 'Walked to the end', 'Clock changed', 'Start to finish (min)', 'Waiting (min)', 'Hands-on (min)', 'Wait to be seen (min)', 'Door to door (min)', 'Before or after the change', ...stepHeads],
     ...walkRows.map(([, r]) => r),
     [],
     ['Actions'],
-    ['Action', 'What', 'Owner (role)', 'Status', 'Raised', 'Due', 'Done', 'Did it work', 'Came from', 'Place'],
+    ['Action', 'What', 'Owner (role)', 'Status', 'Raised', 'Due', 'Done', 'Walk again by', 'Did it work', 'Came from', 'Place'],
     ...actionRows,
   ];
   return {
