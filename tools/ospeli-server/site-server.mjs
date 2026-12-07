@@ -26,7 +26,7 @@ import { Core, proposalWhy } from '../../web/app/core/core.js';
 import { canonical } from '../../web/app/core/audit.js';
 import { ROLES, roleById } from '../../web/app/core/model.js';
 import { loadSyntheticHospital, setupUnfinished, currentHour, EXAMPLES } from '../../web/app/core/generator.js';
-import { ownDefaults, ownProblem, ownAnswers, ownName, ownHoursWords, writeOwnSetup, OWN_CLINICS, OWN_DAYS, OWN_MAX_SITES, OWN_SITE_KEY } from '../../web/app/core/own-setup.js';
+import { ownDefaults, ownProblem, ownAnswers, ownName, ownHoursWords, writeOwnSetup, OWN_CLINICS, OWN_DAYS, OWN_LIMIT_OFF, OWN_MAX_SITES, OWN_SITE_KEY } from '../../web/app/core/own-setup.js';
 import {
   runCommand, commandByName, describeCommand, listCommands, agentAccess, agentList, auditRefusal, CommandError, DECLINE_REASONS, MAX_AGENT_DAYS,
 } from '../../web/app/core/commands.js';
@@ -1241,12 +1241,14 @@ export async function startServer({
   // changed until the person types yes; then the example data is replaced, as on the phone.
   const OWN_ROLE = 'outpatient-manager'; // as on the phone: the role that plans clinics and sets the limit
   const clinicWords = (ids) => ids.map((id) => OWN_CLINICS.find((c) => c.id === id)?.name || id).join(', ');
+  // #424: the long-wait prompt starts Off (#394), held as OWN_LIMIT_OFF (null); say Off, never null.
+  const limitWords = (m) => (m === OWN_LIMIT_OFF ? 'Off' : `${m} min`);
   function ownAsk(step, d, heldName = '') {
     if (step === 'own-sites') return `1 of 4. What are your sites called? Up to ${OWN_MAX_SITES}, with commas between them. Press Enter for: ${d.sites.join(', ')}. (Type cancel to stop.)`;
     if (step === 'own-hours') return `2 of 4. Which days and hours are you open? For example: Mon-Fri 08:00-16:00. Press Enter for: ${ownHoursWords(d)}.`;
     if (step === 'own-clinics') return `3 of 4. Which clinics do you run?\n${OWN_CLINICS.map((c, i) => `  ${i + 1}  ${c.name}`).join('\n')}\nType numbers like 1,3 or the clinics' names, with commas between them. Press Enter for: ${clinicWords(d.clinics)}.`;
-    if (step === 'own-limit') return `4 of 4. After how many minutes of waiting should staff check in with someone? Press Enter for ${d.waitLimit}.`;
-    return [`Ready to set up ${ownName(d.sites)}:`, `  Sites: ${d.sites.join(', ')}`, `  Open: ${ownHoursWords(d)}`, `  Clinics: ${clinicWords(d.clinics)}`, `  Check in with someone waiting after: ${d.waitLimit} min`,
+    if (step === 'own-limit') return `4 of 4. After how many minutes of waiting should staff check in with someone? Type a number from 5 to 240, or off for no reminder. Press Enter for ${limitWords(d.waitLimit)}.`;
+    return [`Ready to set up ${ownName(d.sites)}:`, `  Sites: ${d.sites.join(', ')}`, `  Open: ${ownHoursWords(d)}`, `  Clinics: ${clinicWords(d.clinics)}`, `  Check in with someone waiting after: ${limitWords(d.waitLimit)}`,
       `This replaces everything on this server now (${heldName}): its records, its audit trail and the bots' access start again. Connected phones and laptops stay connected. To keep a copy first, type cancel, then: backup FILE`,
       'Type yes to set up, or anything else to stop.'].join('\n');
   }
@@ -1275,8 +1277,8 @@ export async function startServer({
       d.clinics = clinics; return next();
     }
     if (w.step === 'own-limit') {
-      const waitLimit = text === '' ? d.waitLimit : Number(text.replace(/\s*(min|minutes?)$/i, ''));
-      if (ownProblem({ ...d, waitLimit })) return `Type a number of minutes from 5 to 240, for example 45. Or press Enter for ${d.waitLimit}.`;
+      const waitLimit = text === '' ? d.waitLimit : /^off$/i.test(text) ? OWN_LIMIT_OFF : Number(text.replace(/\s*(min|minutes?)$/i, ''));
+      if (ownProblem({ ...d, waitLimit })) return `Type a number of minutes from 5 to 240, for example 45, or off for no reminder. Or press Enter for ${limitWords(d.waitLimit)}.`;
       d.waitLimit = waitLimit; return next();
     }
     wizard = null;
