@@ -153,3 +153,19 @@
 .mod-clinics .cl-sm-col dd { margin: 0; font-weight: 800; font-size: .9375rem; text-align: right; }
 .mod-clinics .cl-sm-col dl div { flex-wrap: wrap; }
 .mod-clinics .cl-sm-col .cl-sm-sub { display: block; margin: 0; }
+/* #411: the four measures for each of the last 4 weeks, a small table per site; the change week marked. */
+.mod-clinics .cl-sw { margin: 0 0 12px; }
+.mod-clinics .cl-sw h2 { margin: 0 0 4px; }
+.mod-clinics .cl-sw-grid { display: grid; gap: 10px; margin: 8px 0; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.mod-clinics .cl-sw-table { width: 100%; border-collapse: collapse; background: var(--sand); border-radius: 8px; font-size: .9375rem; table-layout: fixed; }
+.mod-clinics .cl-sw-table caption { text-align: left; font-weight: 800; padding: 0 0 4px; }
+.mod-clinics .cl-sw-table th, .mod-clinics .cl-sw-table td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--line-strong); vertical-align: top; text-transform: none; letter-spacing: normal; background: transparent; color: var(--navy); overflow-wrap: normal; word-break: normal; }
+.mod-clinics .cl-sw-table thead th { font-size: .9375rem; font-weight: 700; hyphens: manual; border-top: 0; vertical-align: bottom; line-height: 1.2; }
+.mod-clinics .cl-sw-table th:first-child { text-align: left; width: 24%; padding-left: 8px; }
+.mod-clinics .cl-sw-table td:last-child, .mod-clinics .cl-sw-table th:last-child { padding-right: 8px; }
+.mod-clinics .cl-sw-table tbody th { font-weight: 800; }
+.mod-clinics .cl-sw-table td { font-weight: 800; }
+.mod-clinics .cl-sw-day { display: block; font-weight: 400; font-size: .9375rem; }
+.mod-clinics .cl-sw-changed th, .mod-clinics .cl-sw-changed td { background: var(--mango-tint); }
+.mod-clinics .cl-sw-changed th:first-child { box-shadow: inset 4px 0 0 var(--mango); }
+.mod-clinics .cl-sw-mark { display: block; font-size: .9375rem; font-weight: 800; color: var(--navy); }

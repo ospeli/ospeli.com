@@ -702,6 +702,7 @@ function summaryScreen(ctx) {
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       // P18 measures below the day's clinics: the manager's first screen starts with today's clinics (app-clinics).
       siteMeasuresCard(data.siteMeasures),
+      siteWeeksCard(data.siteWeeks),
       guideCard(ctx, data.guide, act),
       waitLimitCard(ctx, data.picks, act),
       kpiSection(data),
@@ -730,6 +731,36 @@ function siteMeasuresCard(m) {
         c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);
     })),
     h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time. Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own). Counts clinics, never a person.`));
+}
+
+// #411: the same four measures for each of the last 4 weeks, one small table per site and one for both,
+// the week a change was marked on a walk map said in words. Counts clinics and visits, never a person.
+function siteWeeksCard(sw) {
+  if (!sw?.sites?.length || !sw.weeks?.length) return null;
+  const cols = [...sw.sites, ...(sw.sites.length > 1 ? [{ id: 'both', name: sw.sites.length === 2 ? 'Both sites' : 'All sites' }] : [])];
+  const of = (w, id) => (id === 'both' ? w.both : w.bySite[id]);
+  const mins = (sec) => (sec == null ? '–' : String(Math.round(sec / 60)));
+  const anyGap = sw.weeks.some((w) => cols.some((c) => of(w, c.id)?.waitToBeSeenMedianSec == null));
+  const changes = sw.weeks.flatMap((w) => w.changes.map((c) => `${c.title}, ${shortDate(c.day)} (week ${w.n})`));
+  return h('section', { class: 'card cl-sw', 'data-test': 'site-weeks', 'aria-labelledby': 'cl-sw-h' },
+    h('h2', { id: 'cl-sw-h' }, 'Clinic measures, last 4 weeks'),
+    h('p', { class: 'cl-hint' }, `Each week is 7 days, back to now. Week 4 is the latest, from ${shortDate(sw.weeks.at(-1).fromDay)}.`),
+    h('div', { class: 'cl-sw-grid' }, cols.map((c) => h('table', { class: 'cl-sw-table', 'data-site': c.id },
+      h('caption', {}, c.name),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Week'), h('th', { scope: 'col' }, h('abbr', { title: `${WAIT_TO_BE_SEEN}, median, minutes` }, 'Wait'), h('span', { class: 'cl-sw-day' }, 'min')), h('th', { scope: 'col' }, 'Missed'), h('th', { scope: 'col' }, 'Left unseen'), h('th', { scope: 'col' }, 'Late starts'))),
+      h('tbody', {}, sw.weeks.map((w) => {
+        const m = of(w, c.id) || {};
+        const changed = w.changes.length > 0;
+        return h('tr', { 'data-week': String(w.n), 'data-change': String(changed), class: changed ? 'cl-sw-changed' : null },
+          h('th', { scope: 'row' }, h('span', {}, String(w.n)), h('span', { class: 'cl-sw-day' }, shortDate(w.fromDay).replace(/^\S+ /, '')), changed ? h('span', { class: 'cl-sw-mark' }, 'Change') : null),
+          h('td', { 'data-measure': 'wait' }, mins(m.waitToBeSeenMedianSec)),
+          h('td', { 'data-measure': 'missed' }, String(m.missed ?? 0)),
+          h('td', { 'data-measure': 'left' }, String(m.leftUnseen ?? 0)),
+          h('td', { 'data-measure': 'late' }, String(m.lateStarts ?? 0)));
+      }))))),
+    h('p', { class: 'cl-hint', 'data-test': 'sw-change' }, changes.length ? `Change marked on a walk map: ${changes.join('; ')}. Weeks before it are before the change.` : 'No change is marked on a walk map in these weeks.'),
+    anyGap ? h('p', { class: 'cl-hint' }, '– : not enough data yet (nobody called in that week).') : null,
+    h('p', { class: 'cl-hint' }, `Wait: ${WAIT_TO_BE_SEEN.toLowerCase()}, the median in minutes. Left unseen: left before being seen. Late starts: clinics, never a person. The same measures as above, counted the same way. The month's file on the Data page has these weeks too.`));
 }
 
 function guideCard(ctx, g, act) {
