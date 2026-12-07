@@ -106,7 +106,7 @@ const catalogue = () => (catalogueCache ||= slotCatalogue([{ id, SESSION_TYPES, 
 const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'clinics.guide-set', CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET])];
 const WAIT_LIMIT_NOTE = `"${CHECK_IN_WORDS}" shows on a patient waiting this long since arriving, or since the last check-in. ${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard: a site sets its own. A courtesy check-in, not triage.`;
 // #394: with the prompt Off, the note says so in words (never a 0 or a blank limit).
-const WAIT_OFF_NOTE = `Off: no patient shows "${CHECK_IN_WORDS}", at any wait. Choose a limit to switch it on (${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard).`;
+const WAIT_OFF_NOTE = `No patient shows "${CHECK_IN_WORDS}", at any wait. Choose a limit to switch it on (${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard).`;
 const waitNote = (limit) => (limit == null ? WAIT_OFF_NOTE : WAIT_LIMIT_NOTE);
 // #394: the limit before any entry in the log. An example site: the 30 minute example; a site set up
 // as its own (the P23 marker in the phone's meta): Off.
