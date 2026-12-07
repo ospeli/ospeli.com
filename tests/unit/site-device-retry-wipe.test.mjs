@@ -28,9 +28,10 @@ async function device() {
   const code = /^ {4}([A-Z0-9]{4}-[A-Z0-9]{4})$/m.exec(await site.consoleLine('2'))[1];
   const res = await fetch(`${site.url}/api/v1/devices/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: site.url }, body: JSON.stringify({ code }) });
   const cookie = res.headers.get('set-cookie').split(';')[0];
-  const line = { dropAnswerOfNextChange: false };
+  const line = { dropAnswerOfNextChange: false, replays: 0 };
   const fetchAs = async (url, init = {}) => {
     const answer = await fetch(new URL(url, `${site.url}/app/`), { ...init, headers: { ...(init.headers || {}), Cookie: cookie, ...(init.method === 'POST' ? { Origin: site.url } : {}) } });
+    if (answer.headers.get('idempotent-replay') === 'true') line.replays += 1; // answered from the first time, not made again
     if (init.method === 'POST' && line.dropAnswerOfNextChange) {
       // The request reached the server and was carried out; the answer never reached the device.
       line.dropAnswerOfNextChange = false;
@@ -59,11 +60,18 @@ test('a change whose answer is lost on the way back is not made twice when the p
   assert.equal(await steps(), 0);
   d.line.dropAnswerOfNextChange = true;
   const first = await d.link.run('ospeli_maps_step_add', step, d.role).then(() => null, (e) => e);
-  // What the person is told: "Not saved. Waiting to send ..." (the outbox keeps it, #325); they try again anyway.
+  // What the person is told: "Not saved. Waiting to send ..." (the outbox keeps it, #325).
   assert.equal(first?.code, 'offline');
   assert.match(first.message, /Waiting to send/);
+  assert.equal(await steps(), 1, 'it reached the site');
+  assert.equal(d.link.waiting, 1, 'and is kept on the device, with its key');
+  // The kept change is sent again with its key: answered from the first time, not made twice.
+  // ospeli/ospeli#416: the person was told it is kept, so the same tap again is a second change of
+  // its own (before #416 this test tapped again and expected 1: that dropped a deliberate second step).
   await d.link.run('ospeli_maps_step_add', step, d.role);
-  assert.equal(await steps(), 1, 'the step is on the site\'s map once');
+  assert.equal(d.line.replays, 1, 'the kept change was answered "made already", once');
+  assert.equal(d.link.waiting, 0, 'nothing left waiting');
+  assert.equal(await steps(), 2, 'the kept change once, and the new tap once: none made twice');
 });
 
 test('a device that is removed keeps nothing from its connection: not its name, role or own settings', async () => {

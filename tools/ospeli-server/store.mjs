@@ -25,6 +25,14 @@ export class SqliteAdapter {
     // names of the stores it changed (and, for put and add, the records written). The site server uses it to keep the record of the trail's
     // newest entry beside the data file (ospeli/ospeli#73).
     this.onWrite = null;
+    // alongside(stores): meta records to write in the same BEGIN ... COMMIT as a put or add to those
+    // stores, or nothing. The site server uses it to keep a device change's key tag with the change
+    // itself, so a restart cannot keep the one without the other (ospeli/ospeli#416).
+    this.alongside = null;
+  }
+  _alongside(store, metaStmt) {
+    const extra = (this.alongside?.([store]) || []).filter((r) => r && typeof r.id === 'string');
+    return { extra, write: () => { for (const r of extra) metaStmt().run(r.id, JSON.stringify(r)); }, keep: () => { for (const r of extra) this.data.meta.set(r.id, clone(r)); } };
   }
   _wrote(stores, added = null) { try { this.onWrite?.(stores, added); } catch { /* the write itself is done */ } }
 
@@ -66,9 +74,11 @@ export class SqliteAdapter {
   async putMany(store, records) {
     const s = this._s(store); const k = KEYS[store];
     const stmt = this.db.prepare(`INSERT INTO ${store} (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`);
-    this._tx(() => { for (const r of records) stmt.run(r[k], JSON.stringify(r)); });
+    const also = this._alongside(store, () => this.db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'));
+    this._tx(() => { for (const r of records) stmt.run(r[k], JSON.stringify(r)); also.write(); });
     for (const r of records) s.set(r[k], clone(r));
-    this._wrote([store], records);
+    also.keep();
+    this._wrote(also.extra.length && store !== 'meta' ? [store, 'meta'] : [store], records);
   }
   async add(store, record) { return this.addMany(store, [record]); }
   // All or nothing; a key that already exists is refused (log entries are added, never overwritten, through this door).
@@ -88,9 +98,11 @@ export class SqliteAdapter {
       seen.add(r[k]);
     }
     const stmt = this.db.prepare(`INSERT INTO ${store} (k, v) VALUES (?, ?)`);
-    this._tx(() => { for (const r of records) stmt.run(r[k], JSON.stringify(r)); });
+    const also = this._alongside(store, () => this.db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'));
+    this._tx(() => { for (const r of records) stmt.run(r[k], JSON.stringify(r)); also.write(); });
     for (const r of records) s.set(r[k], clone(r));
-    this._wrote([store], records);
+    also.keep();
+    this._wrote(also.extra.length && store !== 'meta' ? [store, 'meta'] : [store], records);
   }
   async last(store) {
     const k = KEYS[store]; let best;

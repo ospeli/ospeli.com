@@ -30,10 +30,11 @@ async function device() {
   const code = /^ {4}([A-Z0-9]{4}-[A-Z0-9]{4})$/m.exec(await site.consoleLine('2'))[1];
   const res = await fetch(`${site.url}/api/v1/devices/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: site.url }, body: JSON.stringify({ code }) });
   const cookie = res.headers.get('set-cookie').split(';')[0];
-  const line = { dropAnswerOfNextChange: false, holdNextSync: null };
+  const line = { dropAnswerOfNextChange: false, holdNextSync: null, replays: 0 };
   const fetchAs = async (url, init = {}) => {
     if (init.method !== 'POST' && line.holdNextSync && String(url).includes('/sync')) { const hold = line.holdNextSync; line.holdNextSync = null; await hold; }
     const answer = await fetch(new URL(url, `${site.url}/app/`), { ...init, headers: { ...(init.headers || {}), Cookie: cookie, ...(init.method === 'POST' ? { Origin: site.url } : {}) } });
+    if (answer.headers.get('idempotent-replay') === 'true') line.replays += 1; // answered from the first time, not made again
     if (init.method === 'POST' && line.dropAnswerOfNextChange) {
       line.dropAnswerOfNextChange = false;
       await answer.arrayBuffer();
@@ -77,6 +78,13 @@ test('a sync that began before the change was sent does not count: the retry sti
   assert.equal(first?.code, 'offline');
   release();
   await slowSync;
+  // The slow sync settles nothing; it sends what waits, with the key it was kept with: answered from the
+  // first time, so the kept change is on the site once (before #416 this test tapped again and expected
+  // 1; the person was told the change is kept, so a tap after that is a second change of its own).
+  assert.equal(d.line.replays, 1, 'the kept change was answered "made already", not made again');
+  assert.equal(d.link.waiting, 0);
+  assert.equal(await d.steps(), 1, 'the kept change is on the site once');
   await d.link.run('ospeli_maps_step_add', d.step, d.role);
-  assert.equal(await d.steps(), 1, 'the retry is answered from the first time');
+  assert.equal(d.line.replays, 1, 'the new tap is not taken for the kept change');
+  assert.equal(await d.steps(), 2, 'the new tap is made once');
 });

@@ -725,16 +725,32 @@ export async function startServer({
 
   // A device's change that was carried out, remembered for ten minutes so the same change sent
   // again with the same Idempotency-Key (its first answer was lost on the way) is answered, not
-  // made twice (issue #109). In memory only: a server restart forgets it, and nothing is stored.
+  // made twice (issue #109). In memory only: a server restart forgets the answer (the tag below stays).
   const DEVICE_REPLAY_MS = 10 * 60 * 1000;
   const DEVICE_REPLAY_MAX = 500;
   const deviceAnswers = new Map();
   // A phone's outbox can send a change again hours later (#325). For a day the server remembers
   // that the change was made: its tag (a hash) and the time, not the answer. Such a late repeat is
-  // answered "made already" with no result, and nothing is done again. In memory only, like above.
+  // answered "made already" with no result, and nothing is done again. Kept in the data file too
+  // (ospeli/ospeli#416), written in the same write as the change's first record that is not a trail
+  // entry, so a repeat after the site's computer restarts (a power cut) is not made again. A hash and
+  // a time each, nothing else; gone after a day.
   const DEVICE_KEYS_MS = 24 * 3600 * 1000;
   const DEVICE_KEYS_MAX = 5000;
+  const DEVICE_KEYS = 'device-change-keys';
   const deviceKeys = new Map(); // tag -> time the change was made
+  const keysHeld = await core.getMeta(DEVICE_KEYS, null);
+  if (keysHeld && typeof keysHeld === 'object') for (const [k, at] of Object.entries(keysHeld)) if (/^[0-9a-f]{64}$/.test(k) && Number.isFinite(at)) deviceKeys.set(k, at);
+  const keysRecord = () => ({ id: DEVICE_KEYS, value: Object.fromEntries(deviceKeys) });
+  const keyBeingMade = new AsyncLocalStorage(); // { tag, at, saved } while a device change is carried out
+  adapter.alongside = (stores) => {
+    const t = keyBeingMade.getStore();
+    // A refusal writes a trail entry only: no tag goes with it, so the same change sent again is checked again.
+    if (!t || t.saved || stores.every((st) => st === 'audit')) return null;
+    t.saved = true;
+    deviceKeys.set(t.tag, t.at);
+    return [keysRecord()];
+  };
   const deviceChange = (d, name, idem, input, carryOut) => {
     const tag = sha(`${d.id}|${name}|${idem}|${canonical(input)}`);
     return oneAtATime(`device|${tag}`, async () => {
@@ -744,11 +760,14 @@ export async function startServer({
       const earlier = deviceAnswers.get(tag);
       if (earlier) return { answer: earlier.answer, replayed: true };
       if (deviceKeys.has(tag)) return { answer: { ok: true, command: commandByName(name)?.name || name, result: null, replayed: true }, replayed: true };
-      const answer = await carryOut();
+      const making = { tag, at: now, saved: false };
+      const answer = await keyBeingMade.run(making, carryOut);
       deviceAnswers.set(tag, { at: now, answer, key: sha(`${d.id}|${idem}`) });
       while (deviceAnswers.size > DEVICE_REPLAY_MAX) deviceAnswers.delete(deviceAnswers.keys().next().value);
       deviceKeys.set(tag, now);
       while (deviceKeys.size > DEVICE_KEYS_MAX) deviceKeys.delete(deviceKeys.keys().next().value);
+      // A change that wrote nothing but trail entries: its tag is written on its own, after it.
+      if (!making.saved) await adapter.put('meta', keysRecord());
       return { answer, replayed: false };
     });
   };

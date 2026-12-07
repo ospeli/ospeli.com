@@ -36,6 +36,18 @@ export const isQueued = (err) => err?.code === 'offline' && err.message === QUEU
 // is a person's answer to what the site holds now, so with no connection it is refused in place.
 const LIVE_ONLY = new Set(['ospeli_proposals_accept', 'ospeli_proposals_decline']);
 
+// One lock for the outbox across every page of this app on this device (ospeli/ospeli#416): a Web
+// Lock where the browser has them (every tab of one site shares it); elsewhere one queue for this
+// copy of the module (Node, and the unit tests' "tabs", which share it).
+let boxQueue = Promise.resolve();
+const outboxLock = (fn) => {
+  const locks = globalThis.navigator?.locks;
+  if (typeof locks?.request === 'function') return locks.request('ospeli-site-outbox', fn);
+  const run = boxQueue.then(fn);
+  boxQueue = run.catch(() => {});
+  return run;
+};
+
 // The copy on this device. The core reads through it; the core cannot write the site's data
 // through it. Settings of this device alone (for example the ward it opens on) are kept here.
 export class MirrorAdapter {
@@ -137,12 +149,14 @@ export class SiteLink {
 
   // ---- the outbox (#325) ----
   // Every edit reads, changes and writes the stored list in turn, so two at once cannot lose one.
+  // The list is shared by every page (tab) of this app on the device, so the read-change-write is
+  // also held under one lock for all of them (ospeli/ospeli#416): two tabs keeping a change at once keep both.
   _editBox(change) {
-    const run = this.boxEdits.then(async () => {
+    const run = this.boxEdits.then(() => outboxLock(async () => {
       const list = change(await this.mirror.outbox());
       await this.mirror.setOutbox(list);
       if (list.length !== this.waiting) { this.waiting = list.length; this._set(this.connected, 'waiting'); }
-    });
+    }));
     this.boxEdits = run.catch(() => {});
     return run;
   }
@@ -264,6 +278,8 @@ export class SiteLink {
     // Each change carries a key (issue #109). A change that got no answer may or may not have
     // reached the server; when the person tries the same change again it goes with the same key,
     // and the server answers with what it did the first time instead of doing it twice.
+    // Only after "Not saved. Try again": a change kept in the outbox was told it is kept, so the
+    // same tap again is a second change with a key of its own (ospeli/ospeli#416).
     const body = JSON.stringify({ input: input ?? {} });
     const sig = `${name}|${body}`;
     const key = this.unsure?.sig === sig ? this.unsure.key : [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -273,6 +289,8 @@ export class SiteLink {
       const at = this.clock().toISOString();
       const syncedAt = this.lastAt || (await this.mirror.syncState())?.at || null; // kept on the device: a page reopened offline still knows
       await this._editBox((list) => (list.some((x) => x.key === key) ? list : [...list, { key, name: cmd?.name || name, input: input ?? {}, at, ...(syncedAt ? { syncedAt } : {}) }]));
+      // Kept: its key is not given to the next equal tap. It stays unsure (by key) for the next sync to settle (#192).
+      if (this.unsure?.key === key) this.unsure.sig = null;
       throw new CommandError('offline', QUEUED);
     };
     // Older changes still waiting go first; if they cannot go, this one waits behind them.
