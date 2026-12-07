@@ -664,11 +664,13 @@ export async function render(el, ctx) {
     myBox,
     first ? walks : null,
     dept ? stripBox : null,
+    // Both sites now (#374): straight after the role's first job (the strip and "Needs you"), so a
+    // manager of two sites sees both on the first screen or near it. Nothing at a one-site device.
     needs,
+    sitesBox,
     handover,
     first ? null : walks,
     ...(keysFirst ? [keyNumbers, ...shortcuts] : [...shortcuts, keyNumbers]),
-    sitesBox,
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },
