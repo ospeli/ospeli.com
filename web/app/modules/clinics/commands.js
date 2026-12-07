@@ -18,7 +18,7 @@ import {
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
-import { clinicMeasures, LATE_START_MARGIN_MINUTES } from '../../core/clinic-measures.js';
+import { clinicMeasures, clinicWeeks, LATE_START_MARGIN_MINUTES } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -400,7 +400,7 @@ async function daySummary(core, input) {
       longestReferralWaitDays: waiting.length ? waiting[0].waitingDays : null },
     kpis: kpisOut(st, { since, until: st.now }, short),
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions },
-    ...(short ? {} : { siteMeasures: siteMeasuresOut(st, date), templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
+    ...(short ? {} : { siteMeasures: siteMeasuresOut(st, date), siteWeeks: siteWeeksOut(st, (await core.getMeta('process-maps', null))?.maps), templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
       picks: { sessionChange: [...catalogue().reasons.sessionChange], cancelForSession: 'Session cancelled or reduced', bookedInError: 'Booked in error', openedInError: 'Opened in error',
         missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, moveNoticeHours: MOVE_NOTICE_HOURS, lateMinutes: LATE_MINUTES, onTimeMinutes: ON_TIME_MINUTES, minGroup: MIN_GROUP,
         waitLimitMinutes: st.waitLimit, waitLimitPicks: [...WAIT_LIMIT_PICKS], waitLimitNote: WAIT_LIMIT_NOTE, checkInWords: CHECK_IN_WORDS } }),
@@ -417,6 +417,19 @@ function siteMeasuresOut(st, date) {
   return { date, lateMarginMinutes: LATE_START_MARGIN_MINUTES,
     sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name), lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES, ...(m.bySite[s.id] || clinicMeasures([], {}).both) })),
     both: sites.length > 1 ? m.both : null };
+}
+
+// #411: the same four measures for each of the last 4 weeks of 7 days back to now, per site and for all
+// sites together, each week with the changes marked on walk maps in it (core/clinic-measures.js clinicWeeks).
+function siteWeeksOut(st, maps) {
+  const sites = st.ents.filter((e) => e.type === 'site');
+  const blank = clinicMeasures([], {}).both;
+  const day = (ms) => localDate(new Date(ms).toISOString(), st.offsetMinutes);
+  const weeks = clinicWeeks(st.events, { end: st.now, maps, entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue() });
+  return { asOf: st.now, sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name) })),
+    weeks: weeks.map((w) => ({ n: w.n, from: new Date(w.from).toISOString(), to: new Date(w.to).toISOString(), fromDay: day(w.from), toDay: day(w.to - 1),
+      bySite: Object.fromEntries(sites.map((s) => [s.id, w.bySite[s.id] || blank])), both: sites.length > 1 ? w.both : null,
+      changes: w.changes.map((c) => ({ title: c.title, at: new Date(c.at).toISOString(), day: day(c.at) })) })) };
 }
 
 const everyWard = everyWardOrOutside; // appointments are site-wide, as in the slot object
@@ -471,6 +484,7 @@ export const COMMANDS = [
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, period: { type: 'object' }, clinics: { type: 'array', items: CLINIC_OUT }, counts: { type: 'object' },
       kpis: { type: 'array', items: KPI_OUT }, guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: SUGGESTION } } },
       siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person).' },
+      siteWeeks: { type: 'object', description: 'Full format only (#411): the same four measures for each of the last 4 weeks of 7 days back to now (weeks, oldest first: n, from, to, fromDay, toDay, bySite, both, changes: the changes a person marked on a walk map in that week). Counts clinics, never a person.' },
       templates: { type: 'array' }, planned: { type: 'array' }, picks: { type: 'object' }, total: TOTAL, truncated: TRUNCATED, note: { type: 'string' } } },
     wardOf: everyWard,
     async run(core, input) { return daySummary(core, input); },

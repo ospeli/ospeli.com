@@ -21,7 +21,7 @@
 // Measures come from the one calculation (core/clinic-measures.js clinicMeasures), per site and for
 // both sites. Walks are listed by map and walk code; actions by their code, with the owner as a role.
 // No patient names (there are none in these records) and no person: flows by role and site only.
-import { clinicMeasures, NO_SITE } from './clinic-measures.js';
+import { clinicMeasures, clinicWeeks, NO_SITE } from './clinic-measures.js';
 import { slotCatalogue } from './slots.js';
 import { MODULE_PACKS } from './modules.js';
 import { walkRecords } from './walk.js';
@@ -102,6 +102,19 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ...(sites.length > 1 ? [['both', sites.length === 2 ? 'Both sites' : 'All sites', m.both]] : []),
   ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, x.lateStarts, x.lateStartsMaybe, x.sessions]);
 
+  // #411: the same measures week by week: the last 4 weeks of 7 days back to the file's To (now while
+  // the month is running, else the month's end), one row per week per site and one for both, each
+  // week saying whether a change was marked on a walk map in it. Its own section: the month rows above
+  // stay as they were.
+  const weekEnd = Math.min(to, nowMs);
+  const weeks = clinicWeeks(events, { end: weekEnd, maps, entities, offsetMinutes: off, catalogue: slotCatalogue(MODULE_PACKS, null) });
+  const weekRows = weeks.flatMap((w) => [
+    ...sites.map((s) => [currentWords(s.name), w.bySite[s.id] || blank]),
+    ...(w.bySite[NO_SITE] ? [['No site', w.bySite[NO_SITE]]] : []),
+    ...(sites.length > 1 ? [[sites.length === 2 ? 'Both sites' : 'All sites', w.both]] : []),
+  ].map(([name, x]) => [w.n, localDay(w.from, off), localDay(w.to - 1, off), name, yesNo(w.changes.length), seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen,
+    x.missed, x.leftUnseen, x.lateStarts]));
+
   // Walks started in the month, map by map, oldest first.
   const walkRows = [];
   for (const map of maps || []) {
@@ -135,10 +148,15 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ['Same as', `The one-page monthly report for ${p.label}.`],
     ['Times', 'Dates and times at the site. Durations in whole minutes.'],
     ['Kept', 'Made on this device. Nothing was sent anywhere.'],
+    ['Weeks', `The last ${weeks.length} weeks of 7 days back to ${weekEnd === nowMs ? `${localDay(nowMs, off)} ${localHm(nowMs, off)}` : `the end of ${localDay(to - 1, off)}`}; week 1 may start before the month. A change marked on a walk map is shown in its week.`],
     [],
     ['Clinic measures'],
     ['Site', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', 'Late clinic starts', 'Maybe late starts', 'Clinic sessions counted'],
     ...measureRows,
+    [],
+    ['Clinic measures by week'],
+    ['Week', 'From', 'To', 'Site', 'Change marked', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Missed appointments', 'Left before being seen', 'Late clinic starts'],
+    ...weekRows,
     [],
     ['Walks'],
     ['Map', 'Walk', 'Date', 'Start time', 'Walked to the end', 'Clock changed', 'Start to finish (min)', 'Waiting (min)', 'Hands-on (min)', 'Wait to be seen (min)', 'Door to door (min)'],
@@ -152,6 +170,6 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     text: BOM + lines.map(csvLine).join(EOL) + EOL,
     fileName: `ospeli-month-${fromDay}-to-${toDay}.csv`,
     period: { month: p.month, label: p.label, from, to, fromDay, toDay },
-    measures: m, sites: sites.length, walks: walkRows.length, actions: actionRows.length,
+    measures: m, weeks, sites: sites.length, walks: walkRows.length, actions: actionRows.length,
   };
 }
