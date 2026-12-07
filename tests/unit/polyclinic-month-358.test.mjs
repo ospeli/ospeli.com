@@ -63,6 +63,9 @@ test('the same seed and end time give the same month; Example General Hospital i
   assert.deepEqual(a, b);
   // The hospital's history before P21 (seed 20261106, end 2026-12-06T15:00:00Z).
   const h = generateHospital({ end: '2026-12-06T15:00:00Z' });
-  assert.equal(h.events.length, 41855);
-  assert.equal(createHash('sha1').update(JSON.stringify(h)).digest('hex'), '50a874d8572cd149f5e1cc02d96466cb6dc6c712');
+  // +2 since #350 (ospeli/ospeli#350, intended): two complaint follow-ups recorded as done in the
+  // example data (feedback.followed-up); nothing else moves (41855 and 50a874d8... before it).
+  assert.equal(h.events.length, 41857);
+  assert.equal(h.events.filter((e) => e.type === 'feedback.followed-up').length, 2);
+  assert.equal(createHash('sha1').update(JSON.stringify(h)).digest('hex'), '24ece3dd74e82e7d34038073f6a73e5162ad6edd');
 });
