@@ -5,8 +5,10 @@
 // walks), (2) before and after the change a person marked on a walk map (the dated walk chart's
 // mark, P5, read by the same run-chart rules), (3) patients seen and (4) left before being seen,
 // per site and for both (P18's shared calculation, core/clinic-measures.js, so the Clinic day
-// screen, this report and the owner's export say the same figures), and (5) one action sentence a
-// person types. Print waits for that sentence; the browser's own print makes the paper or the PDF.
+// screen, this report and the owner's export say the same figures), with how patients felt beside
+// (4) (ospeli/ospeli#408: one line per site of complaint, concern, compliment and feedback card
+// counts, core/month-feedback.js, the same reads as the Feedback page; counts only, never a person,
+// a role or a typed note), and (5) one action sentence a person types. Print waits for that sentence; the browser's own print makes the paper or the PDF.
 //
 // Where the sentence is kept: as an action on the shared action object (core/actions.js; source
 // "Monthly report", id month-YYYYMM, core/month-report-actions.js), not as a controlled document
@@ -34,6 +36,7 @@ import { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, MONTH_NAMES, monthB
 import { monthMeasures, seenOf } from '../core/owner-export.js';
 import { allSitesName } from '../core/clinic-measures.js';
 import { clinicScope } from '../core/clinic-pool.js';
+import { monthFeedback } from '../core/month-feedback.js';
 
 // The month itself (monthBounds, defaultMonth) is the core's, so the owner's CSV (core/owner-export.js) covers the same dates.
 export { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, monthBounds, defaultMonth, shiftMonth };
@@ -195,7 +198,8 @@ function actionOf(events, month) {
 // (the 'process-maps' setting's maps); now: the time it is read (only for "so far");
 // offsetMinutes: the site clock (default: the first site's).
 // Returns { month, label, from, to, partial, longestWait, beforeAfter: [], clinicWait, sites: [{ id, name, seen,
-//   leftUnseen }], both: { seen, leftUnseen }, action, ready } (ready: the sentence is there, so it prints).
+//   leftUnseen }], both: { seen, leftUnseen }, feedback: { sites: [...], all } (core/month-feedback.js),
+//   action, ready } (ready: the sentence is there, so it prints).
 // longestWait.before/.after: the two sides of a change mark (#410); beforeAfter[].steps: the steps
 // actions name, before and after; clinicWait: wait to be seen split at the change (#411).
 export function monthReportData(events, { month, entities = [], maps = [], now = null, offsetMinutes = null } = {}) {
@@ -216,6 +220,7 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
     beforeAfter,
     clinicWait: clinicWaitOf(events || [], entities, offset, lo, hi, beforeAfter, { both: ms.both, bySite: ms.bySite }),
     sites, both: count(ms.both),
+    feedback: monthFeedback(events || [], { month: b.month, entities, offsetMinutes: offset }),
     action, ready: !!action,
   };
 }
@@ -301,6 +306,18 @@ export async function render(el, ctx) {
       `. Patients called in, ${both.toLowerCase()}: ${b.seen} before, ${a.seen} after. Before: up to ${dayWords(lastBefore, off)}; after: from ${dayWords(fa, off)}.${gap}`);
   }
 
+  // How patients felt (#408): one plain line per site, counts only. Left out, and why, when nothing was recorded.
+  function feelings(r) {
+    const f = r.feedback;
+    const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+    const cards = (c) => (c.cards ? `${c.cardsGood} of ${n(c.cards, 'feedback card', 'feedback cards')} good or very good` : 'no feedback cards');
+    const body = f.all.records
+      ? h('ul', { class: 'mr-feel' }, f.sites.map((s) => h('li', { 'data-feedback-site': s.id }, h('b', {}, s.name), ': ',
+        s.records ? `${n(s.complaints, 'complaint', 'complaints')}, ${n(s.concerns, 'concern', 'concerns')}, ${n(s.compliments, 'compliment', 'compliments')}; ${cards(s)}.` : 'none recorded.')))
+      : h('p', {}, `No patient feedback recorded on this device for ${r.label}, so there is nothing to count.`);
+    return h('div', { class: 'mr-feelings', 'data-test': 'mr-feedback' }, h('p', { class: 'mr-feel-h' }, h('b', {}, 'How patients felt'), ' (feedback received this month, counts only)'), body);
+  }
+
   function sheet(r, place, now, scope = null) {
     const off = r.offsetMinutes;
     const may = REPORT_ROLES.includes(ctx.role);
@@ -326,6 +343,7 @@ export async function render(el, ctx) {
         .map(([sid, name, v]) => h('div', { 'data-site': sid }, h('dt', {}, name), h('dd', {}, String(v))))));
     const seen = table('seen', 3, 'Patients seen', 'seen');
     const left = table('left', 4, 'Left before being seen', 'leftUnseen');
+    left.append(feelings(r));
 
     // (5) The sentence: typed and saved by a person; on paper only the saved words.
     const a = r.action;
@@ -362,7 +380,7 @@ export async function render(el, ctx) {
         h('p', { class: 'meta' }, `Monthly report, ${period}. Counted on this device from what staff recorded; no AI is used.`),
         scope ? h('p', { class: 'meta', 'data-test': 'mr-scope', style: scope.label ? 'font-weight:700' : null }, scope.words) : null),
       h('div', { class: 'mr-grid' }, longest, ba, seen, left, action),
-      h('p', { class: 'meta mr-foot' }, 'How this is counted: walks are timed by step and role, never by person. Patients seen: called in by a clinician, or closed as seen with no times. Left before being seen: arrived, then left. Example settings, not standards.'),
+      h('p', { class: 'meta mr-foot' }, 'How this is counted: walks are timed by step and role, never by person. Patients seen: called in by a clinician, or closed as seen with no times. Left before being seen: arrived, then left. How patients felt: complaints, concerns, compliments and feedback cards by the day received, as on the Feedback page. Example settings, not standards.'),
       print);
   }
 
