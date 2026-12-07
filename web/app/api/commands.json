@@ -34898,7 +34898,7 @@
                 },
                 "counts": {
                   "type": "object",
-                  "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes (arrived to now) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
+                  "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
                 },
                 "noTimes": {
                   "type": "integer",
@@ -35017,12 +35017,19 @@
                     "null"
                   ]
                 },
+                "waitSec": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The wait to be seen in whole seconds, from the Arrived tap (never the booked time) to the first call, or to now while still waiting: the same definition as the clinic measures (core/clinic-measures.js). null before arrival."
+                },
                 "waitMinutes": {
                   "type": [
                     "integer",
                     "null"
                   ],
-                  "description": "Minutes from arrived to called, or to now while still waiting."
+                  "description": "waitSec in whole minutes (0 under a minute); minutes from arrived to called, or to now while still waiting."
                 },
                 "pastBookedMinutes": {
                   "type": [
@@ -35376,7 +35383,7 @@
                 },
                 "counts": {
                   "type": "object",
-                  "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes (arrived to now) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
+                  "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
                 },
                 "noTimes": {
                   "type": "integer",

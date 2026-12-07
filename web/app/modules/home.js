@@ -11,6 +11,7 @@ import { currentHour, siteShape } from '../core/example-site.js';
 import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
 import { stepsInSeconds } from '../core/walk.js';
+import { waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
 import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
 
 // The card's line is in the department's own words where it has them (#166).
@@ -51,8 +52,9 @@ export const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 // "6 h 10 min", "6 h", "47 min", "under 1 min" (whole minutes, as the decision record words it).
 export const fmtWait = (min) => (min < 1 ? 'under 1 min' : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`);
 // Wards: occupied beds split by whether a discharge date is set, so Stay + Expected to leave = every occupied bed.
-// Clinics (#183, night 5 item 3): a patient's wait to be seen runs from the later of their arrival
-// and their booked time, never from an early arrival. From one patient of ospeli_clinics_queue:
+// Minutes past the booked time while waiting: the later of arrival and the booked time to now (#183).
+// Not the clinic wait any more: since #365 Now times a clinic wait from the Arrived tap (waitSec, the
+// P18 definition in core/clinic-measures.js), as every other screen does. From one patient of ospeli_clinics_queue:
 // arrivedAt, and pastBookedMinutes (minutes past the booked time now, 0 before it). null: no arrival time.
 export function waitPastBooked(p, asOf) {
   if (!p || !p.arrivedAt || p.pastBookedMinutes == null || !Number.isFinite(Date.parse(p.arrivedAt))) return null;
@@ -71,22 +73,23 @@ export async function flowCounts(run, dept) {
   const put = (stage, n, words, show = words) => { c[stage] = { n, words, show }; };
   // Waits from a list: each item's minutes (null: no start time). `weight`: how many items one entry
   // stands for. `at`: for a request, the tile that shows its age (requests never head the strip).
-  const timed = (between, list, minutes, forWords, unit, untimedWords, weight = () => 1, at = null) => {
+  const timed = (between, list, minutes, forWords, unit, untimedWords, weight = () => 1, at = null, who = null) => {
     let none = 0;
     for (const x of list) {
       const m = minutes(x);
-      if (m == null || !Number.isFinite(m)) none += weight(x); else waits.push({ between, minutes: Math.round(m), forWords, unit, ...(at ? { at } : {}) });
+      if (m == null || !Number.isFinite(m)) none += weight(x); else waits.push({ between, minutes: Math.round(m), forWords, unit, ...(at ? { at } : {}), ...(who && who(x) ? { who: who(x) } : {}) });
     }
     if (none) untimed.push({ n: none, unit, words: untimedWords });
   };
   const notStarted = (t) => !t.startedAt;
-  // Each patient waiting in today's clinics, from the later of arrival and booked time (waitPastBooked).
+  // Each patient waiting in today's clinics, from the Arrived tap (#365: waitSec, from the shared
+  // waitingNowIn in core/clinic-measures.js), in whole minutes as minWords says them.
   const clinicWaits = async (between, today) => {
     for (const x of today.filter((k) => k.counts?.waiting > 0)) {
       const q = await read('ospeli_clinics_queue', { sessionId: x.sessionId, limit: 300 });
       const here = q ? q.patients.filter((p) => p.state === 'arrived') : null;
       if (!here) { untimed.push({ n: x.counts.waiting, unit: 'patient', words: 'waiting with no arrival time' }); continue; }
-      timed(between, here, (p) => waitPastBooked(p, q.asOf), 'to be seen since booked time or later arrival', 'patient', 'waiting with no arrival time');
+      timed(between, here, (p) => waitMinutesOf(p.waitSec), `to be seen ${SINCE_ARRIVING}`, 'patient', 'waiting with no arrival time', undefined, null, (p) => (p.label ? `${p.label}${q.clinic?.name ? `, ${q.clinic.name}` : ''}` : null));
     }
     mergeUntimed(untimed);
   };

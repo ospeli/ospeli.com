@@ -20,7 +20,7 @@ const beds = (...decisionMinutes) => ({ asOf: AS_OF, wards: [ward('ward-a1', 20,
 const lab = (...reqs) => ({ asOf: AS_OF, requests: reqs.map(([state, minutesInStep]) => ({ state, minutesInStep })) });
 const clinic = (patients) => ({
   ospeli_clinics_day_summary: { asOf: AS_OF, date: '2026-11-17', clinics: [{ sessionId: 'ses-1', date: '2026-11-17', counts: { toCome: 3, waiting: patients.length, withClinician: 1 } }] },
-  ospeli_clinics_queue: (input) => ({ asOf: AS_OF, sessionId: input.sessionId, patients: patients.map(([since, past], i) => ({ appointmentId: `apt-${i}`, state: 'arrived', arrivedAt: ago(since), pastBookedMinutes: past })) }),
+  ospeli_clinics_queue: (input) => ({ asOf: AS_OF, sessionId: input.sessionId, patients: patients.map(([since, past], i) => ({ appointmentId: `apt-${i}`, state: 'arrived', arrivedAt: ago(since), pastBookedMinutes: past, waitSec: since * 60 })) }),
 });
 const vans = (...m) => ({ asOf: AS_OF, waiting: m.map((w, i) => ({ id: `trf-${i}`, pickup: { id: 'ward-a1' }, waitMinutes: w })) });
 const whole = () => ({ ...clinic([[30, 12]]), ospeli_diagnostics_requests_list: lab(['received', 1440]), ospeli_beds_board: beds(349, 20, 10, 5), ospeli_transfers_board: vans(47) });

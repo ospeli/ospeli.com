@@ -15,11 +15,15 @@ import { SERVICES } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { measureWords } from '../../core/clinic-measures.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
+import { minWords } from '../../core/durations.js';
+import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
 const UNDONE_STEP = { arrived: 'Arrived', called: 'Called in', 'no-show': 'Missed appointment' };
+// #365: the wait to be seen by the one rounding rule (core/durations.js), from the Arrived tap.
+const waitWords = (p) => (p.waitSec != null ? minWords(p.waitSec) : fmtWait(p.waitMinutes ?? 0));
 const UNDO_WORDS = { arrived: (l) => `${l} back to not arrived yet`, called: (l) => `${l} back to waiting`, 'no-show': (l) => `${l} back to not arrived yet: tap Arrived when they are here` };
 const keepPx = (el, px) => { if (px) el.style.minHeight = `${px}px`; return el; };
 // Who taps Call in on the queue (#393): the clinic nurse and the clinic receptionist. A role list, never a person.
@@ -158,9 +162,9 @@ function queueScreen(ctx) {
     if (c.due) {
       return h('div', { class: 'cl-checkin', 'data-test': 'check-in-box' },
         h('button', { class: 'btn cl-checkin-btn', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in', disabled: offline(),
-          'aria-label': `${data.checkInWords}: ${p.label}, waiting ${fmtWait(p.waitMinutes ?? 0)}`, onclick: (e) => send(e, false) }, data.checkInWords),
+          'aria-label': `${data.checkInWords}: ${p.label}, waiting ${waitWords(p)}`, onclick: (e) => send(e, false) }, data.checkInWords),
         h('p', { class: 'cl-hint', 'data-test': 'check-in-why' }, c.lastCheckedMinutes == null
-          ? `Waiting ${fmtWait(p.waitMinutes ?? 0)}: past the ${fmtWait(data.waitLimitMinutes)} limit set here. Tap once you have spoken with them.`
+          ? `Waiting ${waitWords(p)}: past the ${fmtWait(data.waitLimitMinutes)} limit set here. Tap once you have spoken with them.`
           : `Last checked ${fmtWait(c.lastCheckedMinutes)} ago. Tap once you have spoken with them again.`));
     }
     if (c.lastCheckedMinutes == null) return null;
@@ -237,11 +241,11 @@ function queueScreen(ctx) {
     // slot (#193), so neither an early arrival's long wait nor a late arrival reads as the clinic running late.
     // A late arrival is said in words, as the patient's arrival, not the clinic's lateness.
     if (p.state === 'arrived') {
-      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${fmtWait(p.waitMinutes ?? 0)} · booked ${p.slotTime}, arrived ${p.clocks.arrived}`,
+      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${waitWords(p)} ${SINCE_ARRIVING} · booked ${p.slotTime}, arrived ${p.clocks.arrived}`,
         p.arrivedAfterBookedMinutes ? h('span', { class: 'cl-arr-late', 'data-test': 'arrived-after' }, ` · arrived ${fmtWait(p.arrivedAfterBookedMinutes)} after the booked time`) : null,
         p.pastBookedMinutes ? h('span', { class: 'cl-past', 'data-test': 'past-booked' }, ` · past booked time: ${fmtWait(p.pastBookedMinutes)}`) : null);
     }
-    if (p.state === 'called') return h('span', { class: 'cl-st st-in' }, `With the clinician since ${p.clocks.called} (waited ${fmtWait(p.waitMinutes ?? 0)})`);
+    if (p.state === 'called') return h('span', { class: 'cl-st st-in' }, `With the clinician since ${p.clocks.called} (waited ${waitWords(p)})`);
     if (p.state === 'finished' && p.noTimes) return h('span', { class: 'cl-st st-done', 'data-test': 'no-times' }, `${data.picks.noTimesName} (seen, call and finish not tapped)`);
     if (p.state === 'finished') return h('span', { class: 'cl-st st-done' }, `Finished ${p.clocks.finished}`);
     if (p.state === 'no-show') return h('span', { class: 'cl-st st-missed' }, 'Missed appointment');
@@ -359,7 +363,7 @@ function queueScreen(ctx) {
         h('div', { class: 'cl-counts', 'data-test': 'counts' },
           h('div', { class: 'stat', 'data-count': 'to-come' }, h('span', {}, 'To come'), h('b', {}, String(n.toCome))),
           h('div', { class: `stat${n.longestPastBookedMinutes >= LATE_MINUTES ? ' is-alert' : ''}`, 'data-count': 'waiting' }, h('span', {}, 'Waiting'), h('b', {}, String(n.waiting)),
-            h('span', { 'data-test': 'waiting-sub' }, !n.waiting ? 'nobody yet' : n.longestPastBookedMinutes ? `${fmtWait(n.longestPastBookedMinutes)} past booked time` : 'none past booked time')),
+            h('span', { 'data-test': 'waiting-sub' }, !n.waiting ? 'nobody yet' : `longest ${n.longestWaitSec != null ? minWords(n.longestWaitSec) : fmtWait(n.longestWaitMinutes ?? 0)} ${SINCE_ARRIVING}`)),
           h('div', { class: 'stat', 'data-count': 'done' }, h('span', {}, 'Finished'), h('b', {}, String(n.finished)), h('span', {}, `${n.withClinician} in now, ${n.missed} missed`)))),
       desk ? findBox() : null,
       desk && !ui.find ? h('h3', { class: 'cl-sec' }, `Still to come (${list.length})`) : null,
@@ -677,7 +681,7 @@ function summaryScreen(ctx) {
         h('p', { class: 'cl-sum', 'data-test': 'day-sum' }, `Used ${c.used}${usedOf.length ? ` (of which ${usedOf.join(', ')})` : ''} + empty ${c.empty} = ${c.capacity} offered${c.templateSlots !== c.capacity ? ` (${c.templateSlots} in the template, reduced)` : ' (as in the template)'}.`),
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
-        h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${fmtWait(c.counts.longestWaitMinutes)}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
+        h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${c.counts.longestWaitSec != null ? minWords(c.counts.longestWaitSec) : fmtWait(c.counts.longestWaitMinutes)} ${SINCE_ARRIVING}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
         h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? ` ${endWords}` : ''),
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
         closeOut(c),
