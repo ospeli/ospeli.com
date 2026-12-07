@@ -94,6 +94,9 @@ test('item 3 (#365): Outpatients is headed by the longest wait since arriving, t
   const line = flowHeadline(dept, flow);
   assert.equal(flow.wait.minutes, 70, 'the early arrival\'s 70 min since arriving');
   assert.equal(line.text, 'Longest timed wait: 1 h 10 min to be seen since arriving (1 patient)');
+  // The same wait the queue shows: the longest waitMinutes on the queue, and nothing measured from the booked time.
+  assert.equal(flow.wait.minutes, Math.max(...clinic([[70, 5], [18, 50], [15, 14]]).ospeli_clinics_queue({ sessionId: 'ses-1' }).patients.map((p) => p.waitMinutes)));
+  assert.doesNotMatch(line.text, /booked time|18 min/, 'the late arrival\'s booked time does not head the line');
   // An arrived patient with no arrival time is said, not guessed.
   const gap = await flowCounts(runner(clinic([[18, 50], [null, 3]])), dept);
   assert.equal(flowHeadline(dept, gap).leftOut, 'Leave is not counted yet. Not timed: 1 patient waiting with no arrival time.');
