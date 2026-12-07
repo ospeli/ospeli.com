@@ -1377,9 +1377,10 @@ div.walk-rowbtn.is-own { cursor: default; }
   body:has([data-print-alone]) .layout { min-height: 0; display: block; }
 }
 .print-only { display: none; }
-/* One A4 page, portrait: no dock, tabs, buttons or ribbon; hatching and the outline survive black and white. */
+/* One A4 page, portrait: no dock, tabs, buttons or ribbon; hatching and the outline survive black and white.
+   7 mm top and bottom (#391's rounding words in "How to read this" took the last line of a full page). */
 @media print {
-  @page { size: A4 portrait; margin: 10mm; }
+  @page { size: A4 portrait; margin: 7mm 10mm; }
   body:has(.result) { background: #fff; font-size: 10pt; line-height: 1.3; }
   body:has(.result) .topbar, body:has(.result) .dock, body:has(.result) .walk-ribbon, body:has(.result) .skip, body:has(.result) .page-head,
   body:has(.result) .proposals, body:has(.result) .toast, .result-head .back, .result-head .map-tabs, .result-actions, .note-phone { display: none !important; }
