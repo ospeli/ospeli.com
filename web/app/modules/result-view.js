@@ -238,7 +238,17 @@ export function barsCard(model, change = null, read = null) {
     for (const row of card.querySelectorAll('.rnums')) thinNums(row);
     for (const row of card.querySelectorAll('.rscale')) thinScale(row);
   };
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => thin()).observe(card);
+  // Placed again when the card changes size, when a row of numbers changes width on its own (a row
+  // measured at its 3 px minimum), and when a number or scale label changes width on its own, as when
+  // the page's font arrives after the first paint (#354: main runs 47665119752, 47713921729 and
+  // 47783469852 left numbers out that no longer touched). Hidden ones stay 0 wide, so placing them
+  // again does not set this off again.
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => thin());
+    ro.observe(card);
+    for (const el of card.querySelectorAll('.rnums, .rscale, .rnum, .rtick-t')) ro.observe(el);
+  }
+  if (document.fonts?.ready) document.fonts.ready.then(() => { if (card.isConnected) thin(); }, () => {});
   const onPrint = () => { if (!card.isConnected) { window.removeEventListener('beforeprint', onPrint); return; } thin(); };
   window.addEventListener('beforeprint', onPrint);
   return card;
