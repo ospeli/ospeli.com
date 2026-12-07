@@ -17,7 +17,11 @@ const asHuman = (page, name, input, role) => page.evaluate(async ([n, i, r]) => 
   const { runCommand } = await import('./core/commands.js');
   return runCommand(window.ospeli.core, n, i, { type: 'human', role: r });
 }, [name, input, role]);
-const hhmmIn = (page, iso) => page.evaluate((x) => new Date(x).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), iso);
+// The site's own clock (one clock on screen, #370): the site's stored offset, not the phone's zone.
+const hhmmIn = (page, iso) => page.evaluate(async (x) => {
+  const off = (await window.ospeli.core.listEntities('site')).find((s) => s.utcOffsetMinutes != null).utcOffsetMinutes;
+  return new Date(Date.parse(x) + off * 60e3).toISOString().slice(11, 16);
+}, iso);
 
 test('(a) Wards: the headline is the longest of every timed wait, a bed wait before a shorter vehicle wait, named with its unit', async () => {
   const { page, context, errors } = await openPage(env, { width: 390, height: 844, touch: true, department: 'wards', clock: CLOCK });

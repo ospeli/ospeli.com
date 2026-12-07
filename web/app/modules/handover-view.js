@@ -9,9 +9,11 @@ import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
 import { flowCounts, fmtWait, plural, backupLine } from './home.js';
 import { LONG_WAIT_MINUTES, kindByName } from '../core/handover.js';
 import { siteShape } from '../core/example-site.js';
+import { siteHHMM, siteDate } from '../core/site-clock.js';
 
-const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+// The site's clock and calendar, not the phone's zone (#370).
+const hhmm = (iso) => siteHHMM(iso);
+const day = (iso) => siteDate(iso, { weekday: 'short', day: 'numeric', month: 'short' });
 
 // Waits of people and vehicles from the strip's reads, LONG_WAIT_MINUTES or more, longest first.
 // Requests are never ranked with people's waits (Now's rule), so they are not listed here.

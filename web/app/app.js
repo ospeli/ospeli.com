@@ -13,6 +13,7 @@ import { suggestSetup } from './core/setup.js';
 import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
+import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -246,13 +247,14 @@ function buildShell(ctx) {
   $('#dept-sheet [data-test="dept-close"]').addEventListener('click', () => $('#dept-sheet').close());
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
-    const now = new Date();
-    const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    $('#top-time').replaceChildren(h('span', { class: 'top-day' }, `${now.toLocaleDateString(undefined, { weekday: 'short' })} `),
-      h('span', { class: 'top-date' }, now.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })), ' · ', h('span', { class: 'top-clock' }, time));
+    // The site's own clock, not the phone's time zone (#370; core/site-clock.js).
+    const now = Date.now();
+    $('#top-time').replaceChildren(h('span', { class: 'top-day' }, `${siteDate(now, { weekday: 'short' })} `),
+      h('span', { class: 'top-date' }, siteDate(now, { day: 'numeric', month: 'short' })), ' · ', h('span', { class: 'top-clock' }, siteHHMM(now)));
   };
   tick();
   setInterval(tick, 20000);
+  redrawClock = tick;
   // The walk ribbon (issue #179): a running walk shows on every page but the walk itself.
   ctx.ribbon = installRibbon(ctx, { toast });
   showPractice(ctx);
@@ -472,10 +474,15 @@ function trackRuns(run) {
 }
 
 // The badge says only what the stored data shows, never more (issue #5).
+let redrawClock = null; // the top bar's clock, once the shell is built
 async function showSynthetic(core) {
   const badge = $('#synthetic-badge');
   const synthetic = (await core.getMeta('synthetic', null)) === true;
   const sites = await core.listEntities('site');
+  // One clock on screen, the site's (#370): read here, where the sites are read at start and again
+  // whenever the places change (an example loaded, a clinic's own setup); the top bar follows at once.
+  setSiteClock(siteOffsetMinutes(sites));
+  redrawClock?.();
   const empty = sites.length === 0;
   badge.classList.toggle('badge-synthetic', synthetic);
   badge.classList.toggle('badge-warn', !synthetic && !empty);
@@ -587,7 +594,7 @@ async function bootOnSite() {
   bar.setAttribute('role', 'status');
   bar.dataset.test = 'site-status';
   $('.topbar').append(bar); // in the top bar, which stays on screen while the page scrolls
-  const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const hhmm = siteHHMM;
   const showLink = ({ connected, reason, message } = { connected: link.connected }) => {
     if (reason === 'needs-code') { location.reload(); return; }
     document.documentElement.dataset.site = connected ? 'connected' : 'offline';

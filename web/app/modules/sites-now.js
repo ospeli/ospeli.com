@@ -11,6 +11,7 @@ import { fmtWait } from './home.js';
 import { waitingNow, waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
 import { SITE_DEVICES } from '../core/site.js';
 import { clinicScope } from '../core/clinic-pool.js';
+import { siteHHMM } from '../core/site-clock.js';
 
 export const QUIET_MINUTES = 30; // example setting, not a standard
 const DAY_MINUTES = 24 * 60;
@@ -19,7 +20,7 @@ const DAY_MINUTES = 24 * 60;
 const PLACE_KEYS = ['placeId', 'serviceId', 'locationId', 'toLocationId', 'wardId', 'asset', 'fromPlaceId'];
 
 const minutesOld = (iso, nowIso) => Math.max(0, Math.floor((Date.parse(nowIso) - Date.parse(iso)) / 60000));
-const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const hhmm = (iso) => siteHHMM(iso); // the site's clock, not the phone's zone (#370)
 
 // The site a place belongs to (walking up parentId), or null.
 export function siteFinder(entities) {
