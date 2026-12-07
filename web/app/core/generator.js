@@ -218,10 +218,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
   // when it declares a kind of episode.
   for (const p of modules ? MODULE_PACKS : []) {
     if (typeof p.seed !== 'function') continue;
-    // fork(key): a further stream of the module's own, so a part made again (the clinics' live day,
-    // #378) never moves the numbers the rest of its history draws.
-    const fork = (key) => rng((seed ^ hashOf(p.id) ^ hashOf(key)) >>> 0);
-    const mine = p.seed({ r: rng((seed ^ hashOf(p.id)) >>> 0), fork, startMs, endMs, days, entities, events: raw.map((e) => ({ ...e })) }) || [];
+    const mine = p.seed({ r: rng((seed ^ hashOf(p.id)) >>> 0), startMs, endMs, days, entities, events: raw.map((e) => ({ ...e })) }) || [];
     for (const e of mine) {
       const stock = Array.isArray(p.STOCK_ITEMS) && p.STOCK_ITEMS.length > 0;
       const sessions = Array.isArray(p.SESSION_TYPES) && p.SESSION_TYPES.length > 0;

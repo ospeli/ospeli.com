@@ -724,11 +724,6 @@ const WEEKEND_TEMPLATES = [
 const REFERRALS_PER_WEEK = { 'general-medicine': 48, diabetes: 20, eye: 20, antenatal: 13 };
 const MISSED_SHARE = { 'general-medicine': 0.07, diabetes: 0.2, eye: 0.06, antenatal: 0.04 };
 const BUNCHED = { 'general-medicine': 0.75, diabetes: 0.25, eye: 0.2, antenatal: 0.15 };
-// Today's clinics (#378): minutes before the booked time a patient comes ([from, to], weight; below
-// 0 is late), and how many minutes behind its bookings each of today's clinics runs (it starts that
-// late and does not catch up). Example settings, not a standard.
-const LIVE_NEAR = [[[-12, -1], 13], [[0, 15], 68], [[16, 30], 16], [[31, 45], 3]];
-const LIVE_BEHIND = [15, 30];
 const PLACE = 'dept-outpatients';
 // A site whose places list the services they hold (clinicServices, the Example Polyclinic's
 // consulting rooms at each of its sites) gets the same history at each such place, with its own
@@ -745,7 +740,7 @@ export function seed(ctx) {
 // one patient who waited leaves before being seen (besides the odd one who leaves after a long wait)
 // and one appointment is missed (besides the usual share).
 // The example hospital (no month) keeps exactly the history it had.
-function seedPlace({ r, fork = null, startMs, endMs, entities }, { place = PLACE, services = null, weekend = [], base = 0, guide = true, month = false } = {}) {
+function seedPlace({ r, startMs, endMs, entities }, { place = PLACE, services = null, weekend = [], base = 0, guide = true, month = false } = {}) {
   const PLACE = place; // this place, in place of the outpatients department
   const SERVICE_IDS = Object.keys(SERVICES).filter((x) => !services || services.includes(x));
   const site = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null);
@@ -899,77 +894,51 @@ function seedPlace({ r, fork = null, startMs, endMs, entities }, { place = PLACE
       misses.add(r.pick(these).id);
     }
   }
-  // #378: today's clinics, the live day a new phone opens on. Each clinic is made as before with this
-  // module's own stream (so every earlier day, and the other site after this one, stay exactly as
-  // they were), but for today that pass only uses up its numbers; today's clinics are then made from
-  // a stream of their own: patients come near their own booked time (most within 15 minutes before
-  // it, a few late, a few very early) and the clinic runs a little behind, so in mid-morning a few
-  // have waited past the long-wait limit and most have not.
-  const today = month && fork ? dateOf(endMs) : null;
-  const liveR = today ? fork(`clinics-today|${PLACE}|${today}`) : null;
   for (const s of held) {
-    if (today && s.date === today) { clinicDay(s, r, { shadow: true }); clinicDay(s, liveR, { live: true }); }
-    else clinicDay(s, r);
-  }
-  function clinicDay(s, r, { shadow = false, live = false } = {}) {
-    const put = shadow ? () => {} : push;
-    const rebook = shadow ? () => null : book;
-    const kept = new Map(); // a shadow pass keeps what happened to each patient here, not on the patient
-    const of = (a) => (shadow ? kept.get(a) || kept.set(a, {}).get(a) : a);
     const appts = [...s.taken.values()].filter((a) => !a.cancelledAt && !a.dropped).sort((a, b) => (a.slot < b.slot ? -1 : 1));
-    const behind = live ? r.int(LIVE_BEHIND[0], LIVE_BEHIND[1]) : 0;
-    let veryEarly = 0;
-    let freeAt = s.startMs + (live ? behind : Math.min(45, Math.max(0, r.lognormal(8, 0.9) - 4))) * MIN; // the clinic starts a little late, some days more
+    let freeAt = s.startMs + Math.min(45, Math.max(0, r.lognormal(8, 0.9) - 4)) * MIN; // the clinic starts a little late, some days more
     if (lateStart.has(s.id)) freeAt = Math.max(freeAt, s.startMs + r.int(20, 40) * MIN);
     const after = month && s.startMs >= changeMs;
     let leaver = leaves.has(s.id) ? Math.floor(appts.length * 0.6) : -1;
     const misser = misses.has(s.id) ? Math.floor(appts.length * 0.3) : -1;
-    // A clinic on at the end time has someone in the queue now: the next patient due has just arrived
-    // (today: the next one due at or after the end time, a little ahead of it).
-    const on = month && s.startMs <= endMs && endMs < s.endMs;
-    const now = !on ? null : appts.find((a) => at(s.date, a.slot) >= (live ? endMs : endMs - 15 * MIN));
+    // A clinic on at the end time has someone in the queue now: the next patient due has just arrived.
+    const now = month && s.startMs <= endMs && endMs < s.endMs ? appts.find((a) => at(s.date, a.slot) >= endMs - 15 * MIN) : null;
     for (const [i, a] of appts.entries()) {
       const due = at(s.date, a.slot);
       if (a !== now && (i === misser || r.chance(MISSED_SHARE[s.service]))) {
-        of(a).missed = true;
+        a.missed = true;
         if (i === leaver) leaver += 1;
-        put(due + (NO_SHOW_GRACE_MINUTES + r.int(5, 50)) * MIN, 'appointment.no-show', a.id, 'clinic-receptionist', { reason: 'Did not arrive' });
+        push(due + (NO_SHOW_GRACE_MINUTES + r.int(5, 50)) * MIN, 'appointment.no-show', a.id, 'clinic-receptionist', { reason: 'Did not arrive' });
         continue;
       }
       // After the change: near the patient's own time; a few late, few more than 30 minutes early.
-      // Today, one very early patient at most in each clinic (another comes 16 to 30 minutes early).
-      const near = () => {
-        let [lo, hi] = r.weighted(live ? LIVE_NEAR : [[[-15, -1], 12], [[0, 15], 55], [[16, 30], 25], [[31, 45], 8]]);
-        if (live && lo > 30 && veryEarly++) [lo, hi] = [16, 30];
-        return due - r.int(lo, hi) * MIN;
-      };
+      const near = () => { const [lo, hi] = r.weighted([[[-15, -1], 12], [[0, 15], 55], [[16, 30], 25], [[31, 45], 8]]); return due - r.int(lo, hi) * MIN; };
       const arrived = a === now ? endMs - MIN : Math.max(after ? near() : r.chance(BUNCHED[s.service]) ? s.startMs + r.int(-15, 10) * MIN : due - r.int(-5, 20) * MIN, a.bookedAt + MIN);
-      const called = Math.max(freeAt, arrived + 2 * MIN, live ? due + (behind + r.int(-5, 5)) * MIN : 0);
+      const called = Math.max(freeAt, arrived + 2 * MIN);
       // A patient who waited and left before being seen: the desk records it; the clinician is not held up.
       if (month && a !== now && (i === leaver || (called - arrived > 60 * MIN && r.chance(0.06)))) {
-        of(a).left = true;
-        put(arrived, 'appointment.arrived', a.id, 'clinic-receptionist');
-        put(arrived + Math.max(MIN, Math.min(called - arrived - MIN, r.int(20, 50) * MIN)), 'appointment.cancelled', a.id, 'clinic-receptionist', { by: 'patient', reason: LEFT_REASON });
+        a.left = true;
+        push(arrived, 'appointment.arrived', a.id, 'clinic-receptionist');
+        push(arrived + Math.max(MIN, Math.min(called - arrived - MIN, r.int(20, 50) * MIN)), 'appointment.cancelled', a.id, 'clinic-receptionist', { by: 'patient', reason: LEFT_REASON });
         continue;
       }
       const finished = called + Math.max(6, Math.round(r.lognormal(a.slotType === 'new' ? 17 : 12, 0.35))) * MIN;
       freeAt = finished + MIN;
-      put(arrived, 'appointment.arrived', a.id, 'clinic-receptionist');
-      put(called, 'appointment.called', a.id, 'clinic-nurse');
-      put(finished, 'appointment.finished', a.id, 'clinic-nurse');
-      of(a).finishedAt = finished;
+      push(arrived, 'appointment.arrived', a.id, 'clinic-receptionist');
+      push(called, 'appointment.called', a.id, 'clinic-nurse');
+      push(finished, 'appointment.finished', a.id, 'clinic-nurse');
+      a.finishedAt = finished;
     }
     const heldAt = Math.max(s.endMs + 70 * MIN, freeAt + 30 * MIN);
-    if (heldAt < endMs) put(heldAt, 'session.held', s.id, 'outpatient-manager');
+    if (heldAt < endMs) push(heldAt, 'session.held', s.id, 'outpatient-manager');
     for (const a of appts) {
       const c = a.code;
       if (c.appts.at(-1) !== a) continue;
-      const x = of(a);
-      const t = (x.finishedAt || at(a.s.date, a.slot) + 2 * HOUR) + r.int(5, 60) * MIN;
+      const t = (a.finishedAt || at(a.s.date, a.slot) + 2 * HOUR) + r.int(5, 60) * MIN;
       if (t >= endMs) continue;
-      if (x.missed || x.left) { if (r.chance(0.5)) rebook(c, t + DAY, addDays(dateOf(t), 2), { bookedFrom: 'rebook', rebookOf: a.id }); continue; }
-      if (a.slotType === 'new' && r.chance(0.3)) { rebook(c, t, addDays(dateOf(t), 14), { slotType: 'follow-up', bookedFrom: 'recall' }); continue; }
-      if (r.chance(0.85)) put(t, 'code.closed', c.code, 'booking-clerk', { reason: 'Episode finished' });
+      if (a.missed || a.left) { if (r.chance(0.5)) book(c, t + DAY, addDays(dateOf(t), 2), { bookedFrom: 'rebook', rebookOf: a.id }); continue; }
+      if (a.slotType === 'new' && r.chance(0.3)) { book(c, t, addDays(dateOf(t), 14), { slotType: 'follow-up', bookedFrom: 'recall' }); continue; }
+      if (r.chance(0.85)) push(t, 'code.closed', c.code, 'booking-clerk', { reason: 'Episode finished' });
     }
   }
   return out.filter((e) => e.t >= startMs && e.t <= endMs).sort((x, y) => x.t - y.t);
