@@ -123,7 +123,7 @@ test('the clinic receptionist\'s first five minutes on a 390 px touch screen: op
   assert.equal(after.clinic.counts.waiting, before.clinic.counts.waiting + 1, 'the waiting count changes');
   const moved = await page.locator(`[data-appointment="${id}"]`).boundingBox();
   assert.ok(Math.abs(moved.y - rowBox.y) < 2, 'the row did not move under the finger');
-  assert.match(await page.locator(`[data-appointment="${id}"] [data-test="wait"]`).textContent(), /^Waiting 0 min · booked \d\d:\d\d, arrived \d\d:\d\d/);
+  assert.match(await page.locator(`[data-appointment="${id}"] [data-test="wait"]`).textContent(), /^Waiting under 1 min since arriving · booked \d\d:\d\d, arrived \d\d:\d\d/);
   // Patients already here are not folded away: "Left, or marked by mistake?" is one tap from their row.
   assert.match(await page.locator('.cl-sec').first().textContent(), /^Still to come \(\d+\)$/);
   const here = page.locator('[data-test="here-now"] > li[data-state="arrived"]').first();
@@ -702,7 +702,7 @@ test('#193: a late arrival is said as "arrived N min after the booked time" and 
     assert.ok(me.arrivedAfterBookedMinutes >= late.pastBookedMinutes, 'it arrived that long after the booked time');
     assert.equal(after.clinic.counts.longestPastBookedMinutes, before.clinic.counts.longestPastBookedMinutes, 'the clinic figure does not change because of a late arrival');
     const line = (await page.locator(`[data-appointment="${late.appointmentId}"] [data-test="wait"]`).textContent()).replace(/\s+/g, ' ');
-    assert.match(line, /^Waiting 0 min · booked \d\d:\d\d, arrived \d\d:\d\d · arrived \d+ (min|h)[^·]* after the booked time$/);
+    assert.match(line, /^Waiting under 1 min since arriving · booked \d\d:\d\d, arrived \d\d:\d\d · arrived \d+ (min|h)[^·]* after the booked time$/);
     assert.doesNotMatch(line, /past booked time/);
     assert.ok(!(await page.locator(`[data-appointment="${late.appointmentId}"] [data-test="wait"]`).evaluate((el) => el.classList.contains('st-late'))), 'not in the alert colour');
     assert.equal(await page.locator('[data-count="waiting"] [data-test="waiting-sub"]').textContent(), tileBefore, `the Waiting tile's line does not change (${await tile()})`);
