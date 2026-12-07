@@ -12,6 +12,8 @@ import { ROLES, roleById } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
 import { CHECK_RESULTS, OPEN_STATES as OPEN } from '../core/actions.js';
+import { siteShape } from '../core/example-site.js';
+import { siteRoleIds } from './departments.js';
 
 export const DUE_DAYS = 14;
 export const AGAIN_DAYS = 28;
@@ -151,6 +153,8 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     items.length ? h('h3', {}, 'Actions from these walks') : null);
   if (items.length) card.append(h('ul', { class: 'ra-list' }, items));
   if (!showOffer) return items.length ? card : null;
+  // The roles an owner may be (#375): a clinic's own jobs at a clinic, every role elsewhere, as Me offers.
+  const ownerIds = siteRoleIds(ctx.site ? null : await Promise.resolve(siteShape(ctx.core)).catch(() => null), roleById(ctx.role) ? ctx.role : null) || ROLES.map((r) => r.id);
 
   const line = `Longest wait on walk ${offer.walk}: ${offer.wait.words} before “${offer.name}”.`;
   const lines = bars ? bars.querySelectorAll('[data-test="bar-longest"]') : [];
@@ -169,7 +173,9 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   function openForm() {
     const title = h('input', { type: 'text', id: 'ra-title', 'data-test': 'ra-title', maxlength: String(TITLE_MAX), required: true });
     title.value = titleFor(offer.name);
-    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, ROLES.map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
+    // The owner: a role offered at this site (#375: a clinic's own jobs only), the creator's role first chosen.
+    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, ownerIds.map((id) => h('option', { value: id }, roleById(id).name)));
+    owner.value = roleById(ctx.role) ? ctx.role : ownerIds[0];
     const today = dateIn(0);
     const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: dateIn(DUE_DAYS) });
     const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: dateIn(AGAIN_DAYS) });

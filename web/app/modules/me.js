@@ -5,7 +5,7 @@
 import { h } from './ui.js';
 import { MODULES, moduleById } from './registry.js';
 import { ROLES, roleById } from '../core/model.js';
-import { departmentById, roleGroups, CHIP_NAMES } from './departments.js';
+import { departmentById, roleGroups, siteRoleGroups, CHIP_NAMES } from './departments.js';
 import { readRoleHome, SHOW_ALL_KEY } from './role-home.js';
 
 const row = (href, title, text, test) => h('a', { class: 'card me-row', href, 'data-test': test }, h('h2', {}, title), h('p', { class: 'meta' }, text));
@@ -20,13 +20,16 @@ export async function render(el, ctx) {
   // null: the setting could not be read for this role, so the row does not claim one.
   let aiOn = null;
   try { aiOn = (await ctx.run('ospeli_agents_list', {})).dial === 'advise'; } catch { aiOn = null; }
+  // Pilot pack P15: the site's shape (Example Polyclinic or a clinic's own setup) sets the role home
+  // and, since #375, which roles the picker offers.
+  const rh = await readRoleHome(ctx);
   let roleBox;
   if (ctx.site) {
     // On a site's own server the role was chosen for this device there; nothing to pick here.
     roleBox = h('p', { class: 'me-role-fixed' }, role.name, h('span', { class: 'meta' }, ' · set for this device at your site\'s server'));
   } else {
     // Grouped by department, the chosen one first, each group with its heading (#166 item 3).
-    const sel = h('select', { id: 'role-select', 'aria-label': 'Your role' }, roleGroups(ROLES.map((r) => r.id), ctx.department)
+    const sel = h('select', { id: 'role-select', 'aria-label': 'Your role' }, (siteRoleGroups(rh.example, ctx.role) || roleGroups(ROLES.map((r) => r.id), ctx.department))
       .map((g) => h('optgroup', { label: g.label }, g.ids.map((id) => h('option', { value: id }, roleById(id).name)))));
     sel.value = ctx.role;
     sel.addEventListener('change', () => ctx.setRole(sel.value));
@@ -34,7 +37,6 @@ export async function render(el, ctx) {
   }
   // Pilot pack P15: a job with its own first screen and short menu at this example site says so in
   // words under the role, with a switch for this phone to show every page instead (role-home.js).
-  const rh = await readRoleHome(ctx);
   let roleHomeBox = null;
   if (rh.role) {
     const names = rh.role.menu.map((id) => CHIP_NAMES[id] || moduleById(id).name);
