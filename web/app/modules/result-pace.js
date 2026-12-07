@@ -1,7 +1,9 @@
 // Demand beside the map (ospeli/ospeli#330, pilot pack P7). Under the bars of a walked map: how many
 // patients arrived an hour (the Clinics "Arrived" taps in the clinic sessions that ran during the
-// walks), the staff time available per patient (people in a role, as a person enters them, times
-// the open minutes, over the arrivals), and the walked steps slower than that pace, in plain words.
+// walks; a session with no "Arrived" taps is left out and the card says how many, #388), the busiest
+// hour's arrivals beside the average, the staff time available per patient (people in a role, as a person enters them, times
+// the open minutes, over the arrivals), and the walked steps slower than that pace or than the
+// busiest hour's, in plain words.
 // A suggestion to look at, never a finding: people decide. Measured by step and role; no person is
 // named, timed or ranked. With too few arrivals no pace is given, never a made-up number.
 // The pure functions come first (tests/unit/result-pace-330.test.mjs); the card is at the foot.
@@ -41,15 +43,35 @@ export function clinicsDuring(sessions, records) {
     const common = spans.reduce((n, [x, y]) => n + Math.max(0, Math.min(b, Math.max(y, x + 1)) - Math.max(a, x)), 0);
     if (!(common > 0)) continue;
     const key = `${s.service ?? ''}|${s.placeId ?? ''}`;
-    const g = groups.get(key) || groups.set(key, { key, name: [s.serviceWord || 'Clinic', s.placeName].filter(Boolean).join(', '), sessionIds: [], openMinutes: 0, common: 0 }).get(key);
-    g.sessionIds.push(s.id); g.openMinutes += s.minutes || 0; g.common += common;
+    const g = groups.get(key) || groups.set(key, { key, name: [s.serviceWord || 'Clinic', s.placeName].filter(Boolean).join(', '), sessionIds: [], sessions: [], openMinutes: 0, common: 0 }).get(key);
+    g.sessionIds.push(s.id); g.sessions.push({ id: s.id, minutes: s.minutes || 0, startsAt: s.startsAt }); g.openMinutes += s.minutes || 0; g.common += common;
   }
   return [...groups.values()].sort((x, y) => y.common - x.common).map(({ common, ...g }) => g);
 }
 
-// The pace. arrivals: the "Arrived" times (ISO); openMinutes: the clinic's open minutes over the same
-// sessions; staff: { role: people } as a person entered them; steps: paceSteps().
-export function paceOf({ arrivals = [], openMinutes = 0, staff = {}, steps = [] }) {
+// The most "Arrived" taps in any one hour (from each arrival, the hour after it), and that hour's pace.
+export function busiestHour(arrivals = []) {
+  const ts = arrivals.map((t) => Date.parse(t)).filter(Number.isFinite).sort((a, b) => a - b);
+  let most = 0;
+  for (let i = 0, j = 0; i < ts.length; i++) { while (j < ts.length && ts[j] < ts[i] + 3600000) j++; most = Math.max(most, j - i); }
+  return { arrivals: most, everySec: most ? Math.round(3600 / most) : null };
+}
+
+// The pace. Either sessions: [{ minutes, arrivals }] (the clinic sessions that ran during the walks,
+// each with its "Arrived" times), or arrivals (ISO) with openMinutes over the same sessions.
+// A session with no "Arrived" taps is left out (ospeli/ospeli#388): its open minutes would make the
+// demand look lighter than it was, and the page says how many were left out.
+// staff: { role: people } as a person entered them; steps: paceSteps().
+export function paceOf({ sessions = null, arrivals = [], openMinutes = 0, staff = {}, steps = [] }) {
+  let openAll = openMinutes; let leftOut = 0;
+  if (Array.isArray(sessions)) {
+    const tapped = sessions.filter((s) => (s.arrivals || []).some((t) => Number.isFinite(Date.parse(t))));
+    leftOut = sessions.length - tapped.length;
+    openAll = sessions.reduce((t, s) => t + (s.minutes || 0), 0);
+    openMinutes = tapped.reduce((t, s) => t + (s.minutes || 0), 0);
+    arrivals = tapped.flatMap((s) => s.arrivals);
+  }
+  const leftOutLine = leftOut ? `${leftOut} ${leftOut === 1 ? 'session' : 'sessions'} had no “Arrived” taps, left out.` : null;
   const n = arrivals.filter((t) => Number.isFinite(Date.parse(t))).length;
   const judged = steps.filter((s) => !notStaff(s.role) && s.workSec > 0);
   const roleNames = [...new Set(judged.map((s) => s.role))];
@@ -59,20 +81,27 @@ export function paceOf({ arrivals = [], openMinutes = 0, staff = {}, steps = [] 
     ? 'Say how many people work in each role while the clinic is open, to compare each step with the pace.'
     : `Say how many people work as ${notSet.join(', ')} while the clinic is open, to compare ${notSet.length === 1 ? 'its' : 'their'} steps with the pace.`;
   if (n < PACE_MIN_ARRIVALS || !(openMinutes > 0)) {
-    const why = !(openMinutes > 0) ? 'no clinic in Clinics was open during these walks.' : `${n === 0 ? 'no' : n} “Arrived” ${n === 1 ? 'tap' : 'taps'} in Clinics during these walks' clinic sessions (at least ${PACE_MIN_ARRIVALS} are needed).`;
-    return { enough: false, arrivals: n, openMinutes, perHour: null, everySec: null, line: `${NOT_ENOUGH}: ${why}`, steps: [], slower: [], roles: [], rolesSlower: [], notSet, prompt };
+    const why = !(openAll > 0) ? 'no clinic in Clinics was open during these walks.' : `${n === 0 ? 'no' : n} “Arrived” ${n === 1 ? 'tap' : 'taps'} in Clinics during these walks' clinic sessions (at least ${PACE_MIN_ARRIVALS} are needed).`;
+    return { enough: false, arrivals: n, openMinutes, perHour: null, everySec: null, line: `${NOT_ENOUGH}: ${why}`, leftOut, leftOutLine, busyArrivals: null, busyEverySec: null, busyLine: null, steps: [], slower: [], roles: [], rolesSlower: [], notSet, prompt };
   }
   const perHour = Math.round((n * 600) / openMinutes) / 10;
   const everySec = Math.round((openMinutes * 60) / n);
   const every = waitWords(everySec);
   const line = `${n} patients arrived over ${minWords(openMinutes * 60)} of clinic: about ${perHour} an hour, one every ${every}.`;
+  // The busiest hour beside the average: lean plans for the peak, not the day's mean.
+  const busy = busiestHour(arrivals);
+  const busyLine = `Busiest hour: ${busy.arrivals} ${busy.arrivals === 1 ? 'patient' : 'patients'} arrived, one every ${waitWords(busy.everySec)}.`;
+  const peak = busy.everySec < everySec; // the busiest hour is faster than the average
   const out = judged.filter((s) => people(s.role) != null).map((s) => {
     const k = people(s.role);
     const perPatientSec = Math.round(s.workSec / k);
     const slower = perPatientSec > everySec;
+    const busySlower = !slower && peak && perPatientSec > busy.everySec;
     const takes = `this step takes ${waitWords(s.workSec)}${k > 1 ? `, and with ${k} people one is free every ${waitWords(perPatientSec)}` : ''}`;
-    return { ...s, people: k, perPatientSec, slower, over: perPatientSec / everySec,
-      words: `${slower ? 'Slower than the pace' : 'Keeps up'}: patients arrive every ${every}; ${takes}.` };
+    const words = slower ? `Slower than the pace: patients arrive every ${every}; ${takes}.`
+      : busySlower ? `Slower than the busiest hour: in the busiest hour patients arrived every ${waitWords(busy.everySec)}; ${takes}.`
+        : `Keeps up: patients arrive every ${every}${peak ? ` (every ${waitWords(busy.everySec)} in the busiest hour)` : ''}; ${takes}.`;
+    return { ...s, people: k, perPatientSec, slower: slower || busySlower, busySlower, over: perPatientSec / (busySlower ? busy.everySec : everySec), words };
   });
   // Time available per patient, by role: people × open minutes ÷ arrivals. Several steps of one role
   // share those people, so their times are added up too.
@@ -83,8 +112,9 @@ export function paceOf({ arrivals = [], openMinutes = 0, staff = {}, steps = [] 
     return { role, people: k, availableSec: k * everySec, totalSec, slower,
       words: `Together the ${role} steps take ${waitWords(totalSec)} a patient${k > 1 ? ` (${k} people)` : ''}: slower than the pace of one every ${every}.` };
   });
-  return { enough: true, arrivals: n, openMinutes, perHour, everySec, line, steps: out,
-    slower: out.filter((s) => s.slower).sort((a, b) => b.over - a.over || a.order - b.order),
+  return { enough: true, arrivals: n, openMinutes, perHour, everySec, line, leftOut, leftOutLine,
+    busyArrivals: busy.arrivals, busyEverySec: busy.everySec, busyLine, steps: out,
+    slower: out.filter((s) => s.slower).sort((a, b) => a.busySlower - b.busySlower || b.over - a.over || a.order - b.order),
     roles, rolesSlower: roles.filter((r) => r.slower), notSet, prompt };
 }
 
@@ -112,8 +142,10 @@ async function demandOf(ctx, records) {
   const groups = clinicsDuring(sessions, records);
   for (const g of groups) {
     g.arrivals = [];
-    for (const id of g.sessionIds) {
-      try { const a = await ctx.run('ospeli_slots_appointments', { sessionId: id, limit: 500 }); g.arrivals.push(...(a?.appointments || []).map((x) => x.arrivedAt).filter(Boolean)); } catch { /* left out */ }
+    for (const se of g.sessions) {
+      se.arrivals = [];
+      try { const a = await ctx.run('ospeli_slots_appointments', { sessionId: se.id, limit: 500 }); se.arrivals = (a?.appointments || []).map((x) => x.arrivedAt).filter(Boolean); } catch { /* left out */ }
+      g.arrivals.push(...se.arrivals);
     }
   }
   return groups;
@@ -152,7 +184,7 @@ async function fill({ ctx, core, m, records, list, card }) {
     const g = groups.find((x) => x.key === ui.pick) || null;
     const staff = {};
     for (const [k, v] of Object.entries(st.mine)) if (!k.startsWith('@') && Number.isInteger(v)) staff[k] = v;
-    const p = paceOf({ arrivals: g?.arrivals || [], openMinutes: g?.openMinutes || 0, staff, steps });
+    const p = paceOf({ sessions: g?.sessions || [], staff, steps });
     const roles = [...new Set(steps.map((s) => s.role))];
     const pick = groups.length > 1 ? h('div', { class: 'pace-pick', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;font-weight:700' },
       h('label', { for: 'pace-clinic' }, 'Clinic walked'),
@@ -173,6 +205,8 @@ async function fill({ ctx, core, m, records, list, card }) {
       g ? h('p', { class: 'meta', 'data-test': 'pace-clinic-name', style: META }, `From the “Arrived” taps in Clinics: ${g.name}.`) : null,
       pick,
       h('p', { class: 'pace-line', 'data-test': 'pace-line', style: 'font-size:1.0625rem;font-weight:700;margin:8px 0' }, p.line),
+      p.enough ? h('p', { class: 'pace-busy', 'data-test': 'pace-busy', style: 'font-size:1.0625rem;font-weight:700;margin:8px 0' }, p.busyLine) : null,
+      p.leftOutLine ? h('p', { class: 'meta', 'data-test': 'pace-left-out', style: META }, p.leftOutLine) : null,
       p.enough && (flagged.length || together.length) ? h('ul', { class: 'pace-flags', 'data-test': 'pace-flags', style: 'margin:8px 0;padding-left:20px;display:grid;gap:6px;border-left:4px solid var(--mango);padding:4px 0 4px 24px' }, flagged, together) : null,
       p.enough && keeps.length ? h('p', { class: 'meta', 'data-test': 'pace-keeps', style: META }, `Keeps up with the pace: ${keeps.map((s) => `${s.order}. ${s.name}`).join(', ')}.`) : null,
       p.enough && p.prompt ? h('p', { class: 'pace-prompt', 'data-test': 'pace-prompt', style: 'font-weight:700' }, p.prompt) : null,
