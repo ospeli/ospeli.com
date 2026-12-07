@@ -22,6 +22,9 @@ const roleNames = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById
 const UNDONE_STEP = { arrived: 'Arrived', called: 'Called in', 'no-show': 'Missed appointment' };
 const UNDO_WORDS = { arrived: (l) => `${l} back to not arrived yet`, called: (l) => `${l} back to waiting`, 'no-show': (l) => `${l} back to not arrived yet: tap Arrived when they are here` };
 const keepPx = (el, px) => { if (px) el.style.minHeight = `${px}px`; return el; };
+// #400: a walk-in has no booked time; the list says so in plain words instead of making one up.
+const WALK_IN = 'Walk-in';
+const bookedWords = (p) => (p.walkIn ? 'walk-in, no booking' : `booked ${p.slotTime}`);
 const LOCK_MS = 3e3; // after "Call in", the same place's "Finished" cannot be tapped this long
 const LONG_WAIT_DAYS = 21; // a long wait on the list is marked (example setting, not a standard)
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -115,7 +118,7 @@ function proposals(ctx, screen) {
 // ---------------------------------------------------------------- Clinic queue (phone)
 function queueScreen(ctx) {
   const box = h('div', { class: 'cl-queue' });
-  const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set() }; // active: rows shown open during this visit stay in place
+  const ui = { sessionId: null, walkIn: false, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set() }; // active: rows shown open during this visit stay in place
   // A row a person acted on keeps its place and its height for this visit, so a second tap never lands
   // on another patient's button that slid up under the finger.
   const hold = (e, p) => { ui.stay.add(p.appointmentId); ui.keepHeight.set(p.appointmentId, Math.round(e.currentTarget.closest('li')?.getBoundingClientRect().height || 0)); };
@@ -139,6 +142,8 @@ function queueScreen(ctx) {
   const desk = mayStep && !nurse; // the desk marks arrivals and missed appointments; the nurse calls in and finishes
   const mayCorrect = can(ctx.role, 'ospeli_slots_step_correct');
   const mayCheck = can(ctx.role, 'ospeli_clinics_check_in');
+  // #400: the desk puts a patient who has just arrived with no booking on today's queue, as a walk-in.
+  const mayWalkIn = desk && can(ctx.role, 'ospeli_slots_walk_in');
   // #339: the long-wait prompt. A patient waiting past the site's limit shows "Check in with them"
   // (mango, not an alarm); the tap records the role and the wait, never a name. Undo keeps both in the log.
   function checkIn(p) {
@@ -202,7 +207,7 @@ function queueScreen(ctx) {
   function mainButton(p) {
     const off = offline();
     const stepBtn = (step, label, cls, extra = {}) => h('button', { class: `btn cl-main ${cls}`, type: 'button', 'data-cmd': 'ospeli_slots_step', 'data-step': step, 'data-test': 'main-action',
-      disabled: off || extra.locked, 'aria-label': `${label}: ${p.label}, booked ${p.slotTime}`,
+      disabled: off || extra.locked, 'aria-label': `${label}: ${p.label}, ${bookedWords(p)}`,
       onclick: (e) => {
         hold(e, p);
         e.currentTarget.disabled = true;
@@ -230,7 +235,7 @@ function queueScreen(ctx) {
     // slot (#193), so neither an early arrival's long wait nor a late arrival reads as the clinic running late.
     // A late arrival is said in words, as the patient's arrival, not the clinic's lateness.
     if (p.state === 'arrived') {
-      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${fmtWait(p.waitMinutes ?? 0)} · booked ${p.slotTime}, arrived ${p.clocks.arrived}`,
+      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${fmtWait(p.waitMinutes ?? 0)} · ${bookedWords(p)}, arrived ${p.clocks.arrived}`,
         p.arrivedAfterBookedMinutes ? h('span', { class: 'cl-arr-late', 'data-test': 'arrived-after' }, ` · arrived ${fmtWait(p.arrivedAfterBookedMinutes)} after the booked time`) : null,
         p.pastBookedMinutes ? h('span', { class: 'cl-past', 'data-test': 'past-booked' }, ` · past booked time: ${fmtWait(p.pastBookedMinutes)}`) : null);
     }
@@ -275,9 +280,9 @@ function queueScreen(ctx) {
         h('p', { class: 'cl-hint' }, `${p.label} goes back to waiting, keeping the arrival time.`), undoBtn(p, 'called', 'Undo Call in')));
     }
     const done = ['finished', 'no-show', 'cancelled'].includes(p.state);
-    const li = h('li', { class: `cl-row st-${p.state}${done ? ' is-done' : ''}`, 'data-appointment': p.appointmentId, 'data-state': p.state, 'data-code': p.code },
+    const li = h('li', { class: `cl-row st-${p.state}${done ? ' is-done' : ''}`, 'data-appointment': p.appointmentId, 'data-state': p.state, 'data-code': p.code, ...(p.walkIn ? { 'data-walk-in': 'true' } : {}) },
       h('div', { class: 'cl-row-text' },
-        h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTypeWord), p.rebook ? h('span', { class: 'chip' }, 'Rebooked') : null),
+        h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.walkIn ? WALK_IN : p.slotTime), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTypeWord), p.rebook ? h('span', { class: 'chip' }, 'Rebooked') : null),
         h('p', { class: 'cl-state' }, stateLine(p)), undoneLine(p)),
       h('div', { class: 'cl-row-act' }, mainButton(p), extra));
     const px = ui.keepHeight.get(p.appointmentId);
@@ -292,7 +297,7 @@ function queueScreen(ctx) {
   function drawLook(c) {
     const lookRow = (p) => h('li', { class: `cl-row st-${p.state}`, 'data-appointment': p.appointmentId, 'data-state': p.state },
       h('div', { class: 'cl-row-text' },
-        h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTypeWord)),
+        h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.walkIn ? WALK_IN : p.slotTime), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTypeWord)),
         h('p', { class: 'cl-state' }, stateLine(p)), undoneLine(p)));
     const ahead = c.date > data.date;
     setKids(box,
@@ -307,6 +312,34 @@ function queueScreen(ctx) {
       data.patients.length ? h('ol', { class: 'cl-rows', 'data-test': 'look-rows' }, data.patients.map(lookRow))
         : h('p', { class: 'cl-empty', 'data-test': 'queue-empty' }, 'Nobody is booked in this clinic.'),
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
+  }
+  // #400: "Add arriving patient". One tap opens it; one tap on a clinic running today adds a new patient
+  // code there, marked arrived now, as a walk-in with no booked time. No name, no reason, no triage.
+  function walkInBox(c) {
+    if (!mayWalkIn || ui.find) return null;
+    const open = (x) => x.date === data.date && (x.state === 'planned' || x.state === 'reduced');
+    const here = [c, ...data.clinics.filter((x) => x.sessionId !== c.sessionId)].filter(open);
+    if (!here.length) return null;
+    const off = offline();
+    const toggle = h('button', { class: 'btn cl-walkin-open', type: 'button', 'data-test': 'walk-in-open', 'aria-expanded': String(ui.walkIn), 'aria-controls': 'cl-walkin',
+      onclick: () => { ui.walkIn = !ui.walkIn; draw(); } }, ui.walkIn ? 'Close: add arriving patient' : 'Add arriving patient');
+    if (!ui.walkIn) return h('div', { class: 'cl-walkin' }, toggle);
+    const name = (x) => `${x.serviceWord}${x.siteName ? `, ${x.siteName}` : ''}, ${x.start} to ${x.end}`;
+    const add = (e, x) => {
+      for (const b of e.currentTarget.closest('[data-test="walk-in-panel"]').querySelectorAll('button')) b.disabled = true;
+      act('ospeli_slots_walk_in', { sessionId: x.sessionId }, null, {
+        onDone: (out) => {
+          ui.walkIn = false; ui.sessionId = x.sessionId; ui.stay.add(out.appointmentId);
+          ctx.toast(`${out.label} added as a walk-in, arrived now. Waiting from this moment.`);
+        } });
+    };
+    return h('div', { class: 'cl-walkin' }, toggle,
+      h('div', { class: 'card cl-walkin-panel', id: 'cl-walkin', 'data-test': 'walk-in-panel', role: 'group', 'aria-label': 'Add arriving patient' },
+        h('p', {}, 'For a patient here now with no booking. Ospeli gives them a new number (no name) and marks them arrived now, as a walk-in. No booked time is made up.'),
+        off ? h('p', { class: 'cl-hint' }, data.offlineNote) : null,
+        h('p', { class: 'cl-hint' }, here.length > 1 ? 'Which clinic are they here for?' : 'Add them to:'),
+        h('div', { class: 'cl-walkin-btns' }, here.map((x) => h('button', { class: 'btn cl-walkin-add', type: 'button', 'data-test': 'walk-in-add', 'data-cmd': 'ospeli_slots_walk_in', 'data-session': x.sessionId, disabled: off,
+          onclick: (e) => add(e, x) }, `Add to ${name(x)}`)))));
   }
   function draw() {
     if (!data) return;
@@ -354,6 +387,7 @@ function queueScreen(ctx) {
           h('div', { class: `stat${n.longestPastBookedMinutes >= LATE_MINUTES ? ' is-alert' : ''}`, 'data-count': 'waiting' }, h('span', {}, 'Waiting'), h('b', {}, String(n.waiting)),
             h('span', { 'data-test': 'waiting-sub' }, !n.waiting ? 'nobody yet' : n.longestPastBookedMinutes ? `${fmtWait(n.longestPastBookedMinutes)} past booked time` : 'none past booked time')),
           h('div', { class: 'stat', 'data-count': 'done' }, h('span', {}, 'Finished'), h('b', {}, String(n.finished)), h('span', {}, `${n.withClinician} in now, ${n.missed} missed`)))),
+      walkInBox(c),
       desk ? findBox() : null,
       desk && !ui.find ? h('h3', { class: 'cl-sec' }, `Still to come (${list.length})`) : null,
       list.length ? h('ol', { class: 'cl-rows', 'data-test': 'queue' }, list.map(row))
@@ -588,7 +622,7 @@ function summaryScreen(ctx) {
         h('ul', { class: 'cl-moves', 'data-test': 'move-list' }, moves.map((a) => {
           const to = a.moveTo;
           return h('li', { 'data-appointment': a.appointmentId, 'data-move': to ? `${to.sessionId} ${to.slotTime}` : 'none' },
-            h('p', {}, h('b', {}, `${a.slotTime} ${a.label}`)),
+            h('p', {}, h('b', {}, `${a.slotTime ?? WALK_IN} ${a.label}`)),
             h('div', { class: 'cl-reasons' },
               to ? h('button', { class: 'btn btn-small', type: 'button', 'data-cmd': 'ospeli_slots_move', 'data-test': 'move',
                 onclick: (e) => { e.currentTarget.disabled = true; act('ospeli_slots_move', { appointmentId: a.appointmentId, sessionId: to.sessionId, slotTime: to.slotTime, expectedState: 'booked' }, `${a.label} moved to ${slotWords(to.date, to.slotTime)}`); } },
@@ -632,8 +666,8 @@ function summaryScreen(ctx) {
       rows.some((a) => a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'late-finish' }, 'A Finished tapped now is recorded at this time, after the clinic\'s end, so the overrun figure will include it.') : null,
       rows.some((a) => a.state === 'arrived' || a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Seen but not tapped through? "${data.picks.noTimesName}" closes the visit as attended with no call or finish time. The start, wait and overrun figures leave it out and say how many.`) : null,
       h('ul', { class: 'cl-moves' }, rows.map((a) => (!openIds.has(a.appointmentId) ? keepPx(h('li', { class: 'is-done', 'data-appointment': a.appointmentId, 'data-state': 'closed', 'data-test': 'closed-here' },
-        h('p', {}, h('b', {}, `${a.slotTime} ${a.label}`), ` · Closed: ${a.closedWords}`)), a.px) : h('li', { 'data-appointment': a.appointmentId, 'data-state': a.state },
-        h('p', {}, h('b', {}, `${a.slotTime} ${a.label}`), ` · ${a.stateName}`),
+        h('p', {}, h('b', {}, `${a.slotTime ?? WALK_IN} ${a.label}`), ` · Closed: ${a.closedWords}`)), a.px) : h('li', { 'data-appointment': a.appointmentId, 'data-state': a.state },
+        h('p', {}, h('b', {}, `${a.slotTime ?? WALK_IN} ${a.label}`), ` · ${a.stateName}`),
         mayStep ? h('div', { class: 'cl-reasons' },
           a.state === 'called' ? step(a, 'finished', 'Finished (recorded now, late)') : null,
           a.state === 'arrived' || a.state === 'called' ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null,

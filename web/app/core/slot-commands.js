@@ -21,6 +21,7 @@ import {
   slotCatalogue, deriveSlots, validDate, weekdayOf, localDate, addDays, slotGrid, slotTimes, capacityOf, holdsPlace, isOpenAppointment, templateOn,
   nextTemplateId, nextSessionId, nextAppointmentId, codeState, appointmentsOf, placeTaken, sessionFill, dueMs, noShowFromMs, waitMinutes,
 } from './slots.js';
+import { codeCatalogue, nextCodeId, codeLabel } from './codes.js';
 
 const REPEAT = 2 * MIN; // the same reminder reply again within this time is a double tap
 const MAX_RANGE_DAYS = 92;
@@ -40,6 +41,18 @@ export function slotCommands(packs = []) {
   const union = (...lists) => ALL_ROLES.filter((r) => types.some((t) => lists.some((l) => t[l].includes(r))));
   const firstTimed = types.find((t) => t.timed) || null;
   const first = firstTimed || types[0];
+  // Walk-ins (#400): a type that lists walkInRoles names the kind of patient code opened for one. The
+  // kind must exist, begin from "walk-in" and cover every service of the type: refused at load.
+  const walkInTypes = types.filter((t) => t.walkInRoles.length);
+  if (walkInTypes.length) {
+    const { kinds } = codeCatalogue(packs, ALL_ROLES);
+    for (const t of walkInTypes) {
+      const k = kinds.get(t.walkInCodeKind);
+      if (!k) throw new Error(`session type ${t.id}: walkInCodeKind ${t.walkInCodeKind} is not a kind of patient code (CODE_KINDS)`);
+      if (!k.sources.includes('walk-in')) throw new Error(`session type ${t.id}: patient code kind ${k.id} does not begin from "walk-in"`);
+      if (t.services && Object.keys(t.services).some((sv) => !k.services[sv])) throw new Error(`session type ${t.id}: patient code kind ${k.id} does not cover all its services`);
+    }
+  }
 
   const TEMPLATE_ID = { type: 'string', pattern: TEMPLATE_ID_PATTERN, maxLength: 20, description: 'A template id, for example tpl-00001. ospeli_slots_template_set answers with it.' };
   const SESSION_ID = { type: 'string', pattern: SESSION_ID_PATTERN, maxLength: 20, description: 'A session id from ospeli_slots_sessions, for example ses-00001.' };
@@ -332,6 +345,31 @@ export function slotCommands(packs = []) {
         audit: ['appointment.booked', id, { sessionId: s.id, sessionType: s.sessionType, slotType: input.slotType, bookedFrom: input.bookedFrom }] };
     },
 
+    // #400: a patient who has just arrived with no booking, put on today's list by the desk in one
+    // step: Ospeli opens a new patient code (a walk-in), places it in the session with no booked time
+    // (none is made up) and marks it arrived at this moment. It takes no slot, so no booking moves.
+    // The same tap twice is stopped on the screen; two calls are two patients.
+    walk_in(c, input, role) {
+      const s = sessionOr404(c, input.sessionId);
+      const type = typeOf(s.sessionType);
+      if (!type.walkInRoles.length) throw conflict(`A ${type.word.toLowerCase()} takes no walk-ins here. Book the patient into a free slot instead.`);
+      may(type, ['walkInRoles'], role, 'add a walk-in to');
+      if (s.state !== 'planned' && s.state !== 'reduced') throw conflict(`This ${type.word.toLowerCase()} is ${SESSION_STATES[s.state].name.toLowerCase()}: nobody more can be added to it.`, { state: s.state });
+      const today = localDate(c.now, c.offsetMinutes);
+      if (s.date !== today) throw conflict(`This ${type.word.toLowerCase()} is on ${s.date} and today is ${today}. A walk-in is added on the day they arrive.`, { date: s.date, today });
+      const offered = s.slotTypes.length ? s.slotTypes : slotTypeIds;
+      const code = nextCodeId(c.events);
+      const id = nextAppointmentId(c.events);
+      const placeId = s.placeId ?? null;
+      return { out: { appointmentId: id, sessionId: s.id, state: 'arrived', code, label: codeLabel(code) },
+        events: [
+          ev('code.opened', code, role, c.now, { kind: type.walkInCodeKind, ...(s.service ? { service: s.service } : {}), source: 'walk-in', ...(placeId ? { placeId } : {}) }),
+          ev('appointment.booked', id, role, c.now, { sessionId: s.id, sessionType: s.sessionType, code, slotType: offered[0], bookedFrom: 'walk-in' }),
+          ev('appointment.arrived', id, role, c.now, null),
+        ],
+        audit: ['appointment.walk-in-arrived', id, { sessionId: s.id, sessionType: s.sessionType, code }] };
+    },
+
     move(c, input, role) {
       const a = appointmentOr404(c, input.appointmentId);
       const type = typeOf(a.sessionType);
@@ -479,6 +517,7 @@ export function slotCommands(packs = []) {
 
   const WRITE_OUT = { type: 'object', required: ['status'], properties: {
     status: WRITE_STATUS, templateId: TEMPLATE_ID, sessionId: SESSION_ID, appointmentId: APPOINTMENT_ID,
+    code: { ...CODE, description: 'Walk-in only: the new patient code Ospeli opened.' }, label: { type: 'string', description: 'Walk-in only: what to call the patient on screen, for example "Patient P12". Never a name.' },
     state: { type: 'string', enum: [...new Set([...Object.keys(SESSION_STATES), ...Object.keys(APPOINTMENT_STATES)])], description: 'The state the session or appointment is left in.' },
     events: { ...EVENT_SEQS, description: 'Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice.' }, proposal: PROPOSAL_OUT } };
   // Sessions are site-wide: an agent may propose only if it is allowed on every ward of the site.
@@ -581,6 +620,7 @@ export function slotCommands(packs = []) {
           placeTypes: { type: 'array', items: { type: 'string' } }, areas: { type: ['array', 'null'], items: { type: 'string' }, description: 'Zone codes to pick from for a visit. Never an address.' },
           services: { type: ['array', 'null'], items: { type: 'object', required: ['id', 'word'], properties: { id: { type: 'string' }, word: { type: 'string' } } }, description: 'The services a session of this type is held for. null: the type has none, and a session names no service.' },
           runByRoles: { type: 'array', items: { type: 'string' } }, planRoles: { type: 'array', items: { type: 'string' } }, bookRoles: { type: 'array', items: { type: 'string' } }, stepRoles: { type: 'array', items: { type: 'string' } },
+          walkInRoles: { type: 'array', items: { type: 'string' }, description: 'The roles that may put a patient who has just arrived with no booking on today\'s list (ospeli_slots_walk_in). Empty: this type takes no walk-ins.' },
           graceMinutes: { type: 'integer', description: 'Minutes after the booked time before no-show may be recorded. Example setting, not a standard.' } } } },
         slotTypes: { type: 'array', items: { type: 'object', required: ['id', 'word'], properties: { id: { type: 'string' }, word: { type: 'string' } } } },
         reasons: { type: 'object', required: ['sessionChange', 'appointmentCancel', 'noShow'], properties: {
@@ -590,7 +630,7 @@ export function slotCommands(packs = []) {
       async run() {
         return {
           sessionTypes: types.map((t) => ({ id: t.id, word: t.word, timed: t.timed, placeTypes: [...t.placeTypes], areas: t.areas ? [...t.areas] : null, services: t.services ? Object.entries(t.services).map(([id, word]) => ({ id, word })) : null,
-            runByRoles: [...t.runByRoles], planRoles: [...t.planRoles], bookRoles: [...t.bookRoles], stepRoles: [...t.stepRoles], graceMinutes: t.graceMinutes })),
+            runByRoles: [...t.runByRoles], planRoles: [...t.planRoles], bookRoles: [...t.bookRoles], stepRoles: [...t.stepRoles], walkInRoles: [...t.walkInRoles], graceMinutes: t.graceMinutes })),
           slotTypes: slotTypeIds.map((id) => ({ id, word: slotTypes[id] })),
           reasons: { sessionChange: [...reasons.sessionChange], appointmentCancel: [...reasons.appointmentCancel], noShow: [...reasons.noShow] },
           leftReason: LEFT_REASON, bookedFrom: [...BOOKED_FROM], reminderReplies: [...REMINDER_REPLIES],
@@ -741,6 +781,15 @@ export function slotCommands(packs = []) {
       example: { input: { appointmentId: 'apt-00001', reply: 'confirmed' }, needs: NEED_APPOINTMENT },
     }),
   ];
+  if (walkInTypes.length) {
+    list.push(write({
+      verb: 'walk_in', roles: ALL_ROLES.filter((r) => walkInTypes.some((t) => t.walkInRoles.includes(r))), people: true, target: (input) => ({ id: input.sessionId, word: 'session' }),
+      summary: 'Put a patient who has just arrived with no booking on today\'s list of a session (a clinic) as a walk-in, in one step: Ospeli opens a new patient code (source walk-in), adds it to the session with no booked time (none is made up; it takes no slot) and marks it arrived now. The wait runs from this moment. Only on the session\'s own day, while it is planned or reduced, for a type of session set up for walk-ins (ospeli_slots_types). Two calls are two patients. People only: it records an arrival a person saw.',
+      required: ['sessionId'],
+      properties: { sessionId: { ...SESSION_ID, description: 'The session on today\'s date the patient has come to. ospeli_slots_sessions lists today\'s sessions.' } },
+      example: { input: { sessionId: 'ses-00001' }, needs: 'A session of a type set up for walk-ins, on today\'s date (the site\'s own day), planned and not yet held. ses-00001 is an example id: ospeli_slots_sessions lists the sessions, and ospeli_slots_session_plan plans one.' },
+    }));
+  }
   if (firstTimed) {
     list.push(write({
       verb: 'template_set', roles: ALL_ROLES.filter((r) => types.some((t) => t.timed && t.planRoles.includes(r))), people: true, target: null,

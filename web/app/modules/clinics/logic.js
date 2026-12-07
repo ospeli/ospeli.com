@@ -9,7 +9,7 @@
 // or ranks a clinician. A patient is a code ("Patient P12"); two codes are never matched.
 
 import {
-  utilisation, noShowRate, waitInClinic, waitPastBooked, firstCalledVsStart, overrun, sessionFill, appointmentsOf, holdsPlace, slotTimes, placeTaken, dueMs, localInstant, localDate, addDays, weekdayOf,
+  utilisation, noShowRate, waitInClinic, waitPastBooked, firstCalledVsStart, overrun, sessionFill, appointmentsOf, holdsPlace, slotTimes, placeTaken, dueMs, localInstant, localDate, addDays, weekdayOf, isWalkIn,
 } from '../../core/slots.js';
 import { stageToFirstAttended, codeLabel, waitingDays, attendanceOf } from '../../core/codes.js';
 
@@ -169,13 +169,21 @@ export function startPunctuality(d, { since, until, service = null, windowMinute
 // ---- the queue for one clinic session ----
 // The open patient keeps its place: the list is in booked-time order and never re-sorts by state,
 // so a second tap lands where the first did.
+// The time a row sits at in the list: its booked time, or for a walk-in (#400, no booked time) the
+// site clock when it was put on the list, so a walk-in at 10:20 sits between the 10:15 and 10:30 bookings.
+export function listTime(d, a) {
+  if (a.slotTime || !isWalkIn(a)) return a.slotTime ?? '';
+  const due = dueMs(d, a);
+  return due == null ? '' : new Date(due + (d.offsetMinutes || 0) * MIN).toISOString().slice(11, 16);
+}
 export function queueOf(d, sessionId, now) {
   const s = d.sessions.get(sessionId);
   if (!s) return [];
   return (s.appointments || []).map((id) => d.appointments.get(id)).filter(Boolean)
     .filter((a) => a.state !== 'cancelled' || a.arrivedAt) // cancelled before arriving: not coming, counted only
-    .sort((a, b) => (a.slotTime < b.slotTime ? -1 : a.slotTime > b.slotTime ? 1 : a.id < b.id ? -1 : 1))
-    .map((a) => ({ a, dueMs: dueMs(d, a) }));
+    .map((a) => ({ a, at: listTime(d, a) }))
+    .sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : x.a.id < y.a.id ? -1 : 1))
+    .map(({ a }) => ({ a, dueMs: dueMs(d, a) }));
 }
 export const minutesBetween = (fromIso, toIso) => Math.max(0, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / MIN));
 

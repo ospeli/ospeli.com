@@ -21139,6 +21139,13 @@
                     "type": "string"
                   }
                 },
+                "walkInRoles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The roles that may put a patient who has just arrived with no booking on today's list (ospeli_slots_walk_in). Empty: this type takes no walk-ins."
+                },
                 "graceMinutes": {
                   "type": "integer",
                   "description": "Minutes after the booked time before no-show may be recorded. Example setting, not a standard."
@@ -22021,6 +22028,16 @@
             "maxLength": 20,
             "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
           },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -22175,6 +22192,16 @@
             "pattern": "^apt-[0-9]{5,}$",
             "maxLength": 20,
             "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
           },
           "state": {
             "type": "string",
@@ -22352,6 +22379,16 @@
             "maxLength": 20,
             "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
           },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -22481,6 +22518,16 @@
             "pattern": "^apt-[0-9]{5,}$",
             "maxLength": 20,
             "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
           },
           "state": {
             "type": "string",
@@ -22616,6 +22663,16 @@
             "maxLength": 20,
             "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
           },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -22748,6 +22805,16 @@
             "maxLength": 20,
             "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
           },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -22877,6 +22944,16 @@
             "maxLength": 20,
             "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
           },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -22983,6 +23060,16 @@
             "maxLength": 20,
             "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
           },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -23017,6 +23104,108 @@
           "reply": "confirmed"
         },
         "needs": "A booked appointment. apt-00001 is an example id: ospeli_slots_appointments with a sessionId lists a session's appointments, and ospeli_slots_book makes one."
+      }
+    },
+    {
+      "name": "ospeli_slots_walk_in",
+      "summary": "Put a patient who has just arrived with no booking on today's list of a session (a clinic) as a walk-in, in one step: Ospeli opens a new patient code (source walk-in), adds it to the session with no booked time (none is made up; it takes no slot) and marks it arrived now. The wait runs from this moment. Only on the session's own day, while it is planned or reduced, for a type of session set up for walk-ins (ospeli_slots_types). Two calls are two patients. People only: it records an arrival a person saw.",
+      "kind": "write",
+      "roles": [
+        "clinic-receptionist",
+        "outpatient-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "The session on today's date the patient has come to. ospeli_slots_sessions lists today's sessions."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "templateId": {
+            "type": "string",
+            "pattern": "^tpl-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A template id, for example tpl-00001. ospeli_slots_template_set answers with it."
+          },
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A session id from ospeli_slots_sessions, for example ses-00001."
+          },
+          "appointmentId": {
+            "type": "string",
+            "pattern": "^apt-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "reduced",
+              "held",
+              "cancelled",
+              "booked",
+              "arrived",
+              "called",
+              "finished",
+              "no-show"
+            ],
+            "description": "The state the session or appointment is left in."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "sessionId": "ses-00001"
+        },
+        "needs": "A session of a type set up for walk-ins, on today's date (the site's own day), planned and not yet held. ses-00001 is an example id: ospeli_slots_sessions lists the sessions, and ospeli_slots_session_plan plans one."
       }
     },
     {
@@ -23168,6 +23357,16 @@
             "pattern": "^apt-[0-9]{5,}$",
             "maxLength": 20,
             "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^pc-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "Walk-in only: the new patient code Ospeli opened."
+          },
+          "label": {
+            "type": "string",
+            "description": "Walk-in only: what to call the patient on screen, for example \"Patient P12\". Never a name."
           },
           "state": {
             "type": "string",
@@ -35014,7 +35213,15 @@
                   "description": "What to call the patient on screen, for example \"Patient P12\". Never a name."
                 },
                 "slotTime": {
-                  "type": "string"
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The booked time (HH:MM). null for a walk-in: no booked time is made up."
+                },
+                "walkIn": {
+                  "type": "boolean",
+                  "description": "true: put on the list as they arrived, with no booking (ospeli_slots_walk_in). No booked time; the wait runs from arrival."
                 },
                 "slotType": {
                   "type": "string"

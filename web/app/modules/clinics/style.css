@@ -153,3 +153,11 @@
 .mod-clinics .cl-sm-col dd { margin: 0; font-weight: 800; font-size: .9375rem; text-align: right; }
 .mod-clinics .cl-sm-col dl div { flex-wrap: wrap; }
 .mod-clinics .cl-sm-col .cl-sm-sub { display: block; margin: 0; }
+/* #400: "Add arriving patient" on the queue (the desk): a walk-in, arrived now, no booked time. */
+.mod-clinics .cl-walkin { display: grid; gap: 8px; margin: 10px 0; max-width: 640px; }
+.mod-clinics .btn.cl-walkin-open { min-height: 48px; width: 100%; font-size: 1.0625rem; background: var(--surface); border: 2px solid var(--navy); color: var(--navy); }
+.mod-clinics .cl-walkin-panel { display: grid; gap: 8px; margin: 0; }
+.mod-clinics .cl-walkin-panel p { margin: 0; font-size: 1rem; }
+.mod-clinics .cl-walkin-btns { display: grid; gap: 8px; }
+.mod-clinics .btn.cl-walkin-add { min-height: 52px; width: 100%; font-size: 1.0625rem; white-space: normal; text-align: left; justify-content: flex-start; background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-clinics .btn.cl-walkin-add:disabled { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; }

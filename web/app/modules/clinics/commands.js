@@ -21,13 +21,13 @@ import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { clinicMeasures, LATE_START_MARGIN_MINUTES } from '../../core/clinic-measures.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
-  slotGrid, localInstant, weekdayOf, waitMinutes, noShowFromMs, templateOn, dueMs,
+  slotGrid, localInstant, weekdayOf, waitMinutes, noShowFromMs, templateOn, dueMs, isWalkIn,
 } from '../../core/slots.js';
 import { CODE_EVENT_TYPES, deriveCodes, appointmentsByCode, codeLabel } from '../../core/codes.js';
 import { changeAt as monthChangeAt, WEEK, MONTH_WEEKS } from '../../core/example-month.js';
 import {
   SESSION_TYPE, CODE_KIND, GUIDE_SUBJECT, ON_TIME_MINUTES, MIN_GROUP, GUIDE_RULES, guideOn, clinicView, missedRate, slotUtilisation, usedSlots, referralToFirst, clinicWait, clinicWaitPastBooked,
-  startPunctuality, queueOf, dayOf, moveTargets, sessionsFromDerived, waitingReferrals, MOVE_NOTICE_HOURS, LATE_MINUTES, pastBookedMinutes, arrivedAfterBookedMinutes, ruleMissedHigh, ruleEmptySoon, ruleArrivalsBunched,
+  startPunctuality, queueOf, listTime, dayOf, moveTargets, sessionsFromDerived, waitingReferrals, MOVE_NOTICE_HOURS, LATE_MINUTES, pastBookedMinutes, arrivedAfterBookedMinutes, ruleMissedHigh, ruleEmptySoon, ruleArrivalsBunched,
   WAIT_LIMIT_MINUTES, WAIT_LIMIT_PICKS, CHECK_IN_WORDS, CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, waitLimitOf, checksByAppointment, checkInPrompt,
 } from './logic.js';
 
@@ -50,7 +50,9 @@ const ALL_SERVICES = { ...SERVICES, ...OWN_SERVICES };
 
 export const SESSION_TYPES = [
   { id: SESSION_TYPE, word: 'Clinic', timed: true, placeTypes: ['department'], services: ALL_SERVICES,
-    runByRoles: ['clinic-nurse'], planRoles: ['outpatient-manager'], bookRoles: ['booking-clerk', 'outpatient-manager'], stepRoles: ['clinic-receptionist', 'clinic-nurse', 'outpatient-manager'] }, // the manager closes out a day's last open steps
+    runByRoles: ['clinic-nurse'], planRoles: ['outpatient-manager'], bookRoles: ['booking-clerk', 'outpatient-manager'], stepRoles: ['clinic-receptionist', 'clinic-nurse', 'outpatient-manager'], // the manager closes out a day's last open steps
+    // #400: the desk puts a patient who has just arrived with no booking on today's queue as a walk-in (no booked time is made up).
+    walkInRoles: ['clinic-receptionist', 'outpatient-manager'], walkInCodeKind: CODE_KIND },
 ];
 export const SLOT_TYPES = { new: 'New', 'follow-up': 'Follow-up' };
 // Minutes after the booked time before a missed appointment may be recorded. Example setting, not a standard.
@@ -168,7 +170,9 @@ const SUGGESTION = { type: 'object', required: ['rule', 'id', 'text', 'why', 'ba
   action: { type: ['object', 'null'], description: 'The first command a person may tap to follow it (a prefilled booking); null: advice only. The guide never runs it.' }, actions: { type: 'array' } } };
 const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label', 'slotTime', 'state'], properties: {
   appointmentId: { type: 'string' }, code: { type: 'string' }, label: { type: 'string', description: 'What to call the patient on screen, for example "Patient P12". Never a name.' },
-  slotTime: { type: 'string' }, slotType: { type: 'string' }, slotTypeWord: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' },
+  slotTime: { type: ['string', 'null'], description: 'The booked time (HH:MM). null for a walk-in: no booked time is made up.' },
+  walkIn: { type: 'boolean', description: 'true: put on the list as they arrived, with no booking (ospeli_slots_walk_in). No booked time; the wait runs from arrival.' },
+  slotType: { type: 'string' }, slotTypeWord: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' },
   arrivedAt: NULLABLE('string'), calledAt: NULLABLE('string'), finishedAt: NULLABLE('string'),
   waitMinutes: { type: ['integer', 'null'], description: 'Minutes from arrived to called, or to now while still waiting.' },
   pastBookedMinutes: { type: ['integer', 'null'], description: 'Minutes past the booked time now (0 before it); null once called. Not arrived (booked): from the booked time to now. Arrived: from the later of arrival and the booked time to now, as in the waiting time measure, so a patient who arrives late has waited 0 minutes past the booked time on arrival.' },
@@ -212,7 +216,7 @@ function patientOut(st, { a }) {
   const from = noShowFromMs(st.d, a);
   const ci = checkInPrompt({ state: a.state, arrivedMs: arrivedMs(a), nowMs: Date.parse(st.now), limit: st.waitLimit, checks: st.checks.get(a.id) || [] });
   const past = ['booked', 'arrived'].includes(a.state) ? pastBooked(st, a) : null;
-  return { appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, slotType: a.slotType, slotTypeWord: SLOT_TYPES[a.slotType] || a.slotType,
+  return { appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, walkIn: isWalkIn(a), slotType: a.slotType, slotTypeWord: SLOT_TYPES[a.slotType] || a.slotType,
     state: a.state, stateName: a.state === 'cancelled' ? LEFT_REASON : a.noTimes ? NO_TIMES_NAME : APPOINTMENT_STATES[a.state].name, noTimes: Boolean(a.noTimes),
     mayUndo: a.state === 'arrived' || a.state === 'called' || (a.state === 'no-show' && !a.rebookedBy), arrivedAt: a.arrivedAt, calledAt: a.calledAt, finishedAt: a.finishedAt,
     clocks: { arrived: siteClock(st, a.arrivedAt), called: siteClock(st, a.calledAt), finished: siteClock(st, a.finishedAt) },
@@ -316,8 +320,8 @@ async function daySummary(core, input) {
       // Held only once nobody is still booked, waiting or in: each open one is closed first.
       mayMarkHeld: (s.state === 'planned' || s.state === 'reduced') && st.today >= s.date && nowMs >= s.startMs && !day.open.length };
     if (short) return base;
-    const open = day.open.map((a) => ({ appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, state: a.state, stateName: APPOINTMENT_STATES[a.state].name,
-      mayMarkMissed: a.state === 'booked' && nowMs >= noShowFromMs(st.d, a) })).sort((x, y) => (x.slotTime < y.slotTime ? -1 : x.slotTime > y.slotTime ? 1 : 0));
+    const open = day.open.map((a) => ({ appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, walkIn: isWalkIn(a), at: listTime(st.d, a), state: a.state, stateName: APPOINTMENT_STATES[a.state].name,
+      mayMarkMissed: a.state === 'booked' && nowMs >= noShowFromMs(st.d, a) })).sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0)).map(({ at: _at, ...x }) => x);
     // The Move-or-Cancel list: each open booking, in booked-time order, with its own free slot of the
     // same service, never sooner than the notice and on or after the booking's own date.
     const moves = moveTargets(all, { service: s.service, exceptSessionId: s.id, bookings: open.filter((a) => a.state === 'booked'), nowMs, fromDate: s.date })

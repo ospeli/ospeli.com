@@ -132,13 +132,22 @@ export function slotCatalogue(packs = [], roleIds = []) {
         const sv = st.services && typeof st.services === 'object' ? Object.entries(st.services) : [];
         if (!sv.length || !sv.every(([id, w]) => TYPE_ID.test(id) && shortWord(w))) bad('services, when given, is a pick list { id: word } with at least one service');
       }
+      // Optional (#400): the roles at the desk that may put a patient who has just arrived, with no
+      // booking, straight on today's list as a walk-in (no booked time is made up), and the kind of
+      // patient code (CODE_KINDS) Ospeli opens for them. Timed sessions only: a round has no desk.
+      if (st.walkInRoles != null || st.walkInCodeKind != null) {
+        if (!st.timed) bad('walk-ins are for a session with timed slots');
+        if (!Array.isArray(st.walkInRoles) || !st.walkInRoles.length) bad('walkInRoles, when given, lists at least one role');
+        for (const r of st.walkInRoles) if (roleIds && !roleIds.includes(r)) bad(`unknown role ${r} in walkInRoles`);
+        if (typeof st.walkInCodeKind !== 'string' || !TYPE_ID.test(st.walkInCodeKind)) bad('walkInCodeKind is the id of the kind of patient code opened for a walk-in');
+      }
       if (st.undoFinished != null && typeof st.undoFinished !== 'boolean') bad('undoFinished must be true or false');
       if (st.undoCancelled != null && typeof st.undoCancelled !== 'boolean') bad('undoCancelled must be true or false');
       if (st.areas != null) {
         if (st.timed) bad('areas are for a session with a visit order, not for timed slots');
         if (!Array.isArray(st.areas) || !st.areas.length || !st.areas.every((a) => typeof a === 'string' && a.length <= 20 && AREA.test(a))) bad('areas must be short zone codes such as "North 2": letters, then an optional number, never an address');
       }
-      sessionTypes.set(st.id, { ...st, areas: st.areas ? [...st.areas] : null, services: st.services ? { ...st.services } : null, graceMinutes: grace, module: p.id });
+      sessionTypes.set(st.id, { ...st, areas: st.areas ? [...st.areas] : null, services: st.services ? { ...st.services } : null, walkInRoles: st.walkInRoles ? [...st.walkInRoles] : [], walkInCodeKind: st.walkInCodeKind ?? null, graceMinutes: grace, module: p.id });
     }
   }
   return { sessionTypes, slotTypes, reasons };
@@ -331,10 +340,16 @@ export function sessionFill(d, sessionId) {
   return { capacity, booked, free: Math.max(0, capacity - booked) };
 }
 
-// When an appointment is due: its slot time, or the session's start for a visit order.
+// A walk-in put on the list as they arrived (#400): no booked time, so none is made up.
+export const isWalkIn = (a) => a.bookedFrom === 'walk-in' && a.slotTime == null && a.visitOrder == null;
+// When an appointment is due: its slot time, or the session's start for a visit order. A walk-in has
+// no booked time: it is due from the moment it was put on the list (its arrival), so its wait past the
+// booked time is its wait, and it is never early or late against a time it was not given.
 export function dueMs(d, a) {
   const s = d.sessions.get(a.sessionId);
-  return s ? (a.slotTime ? localInstant(s.date, a.slotTime, d.offsetMinutes) : s.startMs) : null;
+  if (!s) return null;
+  if (s.timed && isWalkIn(a)) return Date.parse(a.placedAt ?? a.bookedAt);
+  return a.slotTime ? localInstant(s.date, a.slotTime, d.offsetMinutes) : s.startMs;
 }
 // The earliest moment a no-show may be recorded: the type's grace after the time the patient was
 // given. For a booking made or moved into a place whose time had already passed, the grace

@@ -197,10 +197,10 @@ async function prepare(core, c) {
     const plan = cmd('ospeli_slots_session_plan');
     // Issue #192: Arrived is marked on the session's own day only, as the step examples' needs lines
     // say, so for those the session is planned on the site's today.
-    const onToday = name === 'ospeli_slots_step' || name === 'ospeli_slots_step_correct';
+    const onToday = name === 'ospeli_slots_step' || name === 'ospeli_slots_step_correct' || name === 'ospeli_slots_walk_in'; // #400: a walk-in is added on the day they arrive
     const today = onToday ? (await as('ospeli_slots_sessions', { format: 'short', limit: 1 })).from : null;
     const sessionId = (await as(plan.name, { ...structuredClone(plan.example.input), ...(onToday ? { date: today } : {}) })).sessionId;
-    if (name === 'ospeli_slots_appointments' || name === 'ospeli_slots_session_change') return { sessionId };
+    if (name === 'ospeli_slots_appointments' || name === 'ospeli_slots_session_change' || name === 'ospeli_slots_walk_in') return { sessionId };
     const book = cmd('ospeli_slots_book');
     const code = await openCode();
     if (name === 'ospeli_slots_book') return { sessionId, code };
