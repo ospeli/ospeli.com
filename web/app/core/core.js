@@ -1,7 +1,7 @@
 // The Ospeli core: hospital model, event log (no update or delete command), audit log with chained check codes,
 // JSON export and import. Modules are thin views over this object.
 
-import { MemoryAdapter, PracticeAdapter, deepFreeze } from './db.js';
+import { MemoryAdapter, deepFreeze } from './db.js';
 import { ENTITY_TYPES, validateEntity, validateEvent, roleById } from './model.js';
 import { makeEntry, verifyChain, canonical, sha256 } from './audit.js';
 import { isIsoTime } from './schema.js';
@@ -10,8 +10,6 @@ import { personalDetailIn, personNameIn, thingNameReadsAsPerson } from './proces
 import { CommandError, checkTypedText } from './kit.js';
 
 export const EXPORT_FORMAT = 'ospeli-export';
-// Said when export, import or reset is asked for in practice mode (ospeli/ospeli#343).
-export const PRACTICE_REFUSED = 'Practice is on: export, import and reset wait until you leave practice.';
 
 // Rule 1: this build holds synthetic data only. Keys that look like they carry a person's
 // identity are refused on import, wherever they appear (issue #5). An entity's own `name`
@@ -177,41 +175,7 @@ export class Core {
     this.lastEvent = null;
     this.lastAudit = null;
     this._history = null; // the event log while it comes in after the first screen (beginHistory)
-    this._real = null; // the real storage while practice mode is on (startPractice)
   }
-
-  // ---- practice mode (ospeli/ospeli#343) ----
-  // Every write of the core goes through this.db. In practice it is a PracticeAdapter over the real
-  // storage: reads see the stored data plus practice's own changes, and nothing is written to the
-  // storage. Leaving practice puts the real storage back and practice's changes are gone. Other
-  // tabs are not told of practice writes. With practice off, nothing here runs.
-  get practice() { return this._real !== null; }
-  // Resolves true when practice began, false when it was on already.
-  async startPractice() {
-    await this._afterStored();
-    return this._serial(async () => {
-      if (this._real) return false;
-      const over = await PracticeAdapter.over(this.db);
-      this._real = this.db;
-      this.db = over;
-      await this._loadTails();
-      this._emitLocal('practice', { on: true });
-      return true;
-    });
-  }
-  // Resolves true when practice ended (its changes thrown away), false when it was not on.
-  endPractice() {
-    return this._serial(async () => {
-      if (!this._real) return false;
-      this.db = this._real;
-      this._real = null;
-      await this._loadTails();
-      this._emitLocal('practice', { on: false });
-      this._emitLocal('reset', { practice: false }); // every view draws again from the real data
-      return true;
-    });
-  }
-  _notInPractice() { if (this._real) throw new Error(PRACTICE_REFUSED); }
 
   // ---- the event log in two parts (first open on a cheap phone, swarm 4 Dec) ----
   // Now is drawn before the event log is read (an opened device) or before the example hospital's
@@ -333,7 +297,7 @@ export class Core {
     this._release = () => { clearTimeout(timer); this._release = null; done(); };
     this._serial(() => held);
   }
-  _post(kind) { if (this._real) return; try { this.channel?.postMessage({ kind }); } catch { /* another tab will catch up on reload */ } }
+  _post(kind) { try { this.channel?.postMessage({ kind }); } catch { /* another tab will catch up on reload */ } }
   // Replace the three stores and put the meta records in one storage write, telling other tabs
   // before it starts and after it ends (whether it worked or not). Then read the tails again.
   async _replace(sets, meta) {
@@ -647,7 +611,6 @@ export class Core {
 
   // ---- export and import ----
   async exportData() {
-    this._notInPractice();
     await this.historyReady();
     await this._afterStored();
     return {
@@ -734,10 +697,8 @@ export class Core {
   }
 
   async importData(data, actorRole) {
-    this._notInPractice();
     await this._afterStored();
     return this._serial(async () => {
-      this._notInPractice();
       checkActor(actorRole);
       const errs = await this.validateImport(data);
       if (errs.length) throw new Error(`import refused: ${errs.join('; ')}`);
@@ -790,10 +751,8 @@ export class Core {
 
   // Wipe everything on this device (used by "Reset device data" and "Load a fresh copy").
   async reset(actorRole = 'system') {
-    this._notInPractice();
     await this._afterStored();
     return this._serial(async () => {
-      this._notInPractice();
       checkActor(actorRole);
       const was = await this._agentAccessInUse();
       const hadHistory = (await this.db.getAll('audit')).length > 0;

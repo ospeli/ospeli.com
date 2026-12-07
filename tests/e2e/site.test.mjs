@@ -295,9 +295,8 @@ for (const width of [360, 390]) {
     // #315 (4 Dec): fourteen in the app; seven of them, with no verdict yet, tagged In review.
     // Fifteen with public health operations (ospeli/ospeli#270, 5 Dec), the eighth in review.
     // Sixteen with performance reporting (ospeli/ospeli#262, 5 Dec), the ninth in review.
-    // Patient feedback and facilities and utilities: built verdicts on 6 Dec (ospeli/ospeli#315), so nine Built and seven in review.
-    assert.equal(before.labels.filter((l) => l === 'Built').length, 9);
-    assert.equal(before.labels.filter((l) => l === 'In review').length, 7);
+    assert.equal(before.labels.filter((l) => l === 'Built').length, 7);
+    assert.equal(before.labels.filter((l) => l === 'In review').length, 9);
     assert.equal(before.labels.filter((l) => l === 'Preview').length, 4);
     assert.deepEqual(before.built.map((b) => b.name), ['Bed board', 'Medical equipment and maintenance', 'Process mapping']);
     assert.deepEqual(before.builtInList, ['app/#/support', 'app/#/stores', 'app/#/transfers', 'app/#/clinics', 'app/#/diagnostics', 'app/#/pharmacy', 'app/#/maternity', 'app/#/critical-care', 'app/#/community', 'app/#/public-health', 'app/#/reporting', 'app/#/feedback', 'app/#/facilities']);
@@ -557,10 +556,10 @@ test('section labels: 15 px and one line on phones (320, 360, 390 px); desktop s
 // #315 (4 Dec): fourteen in the app; seven of them in review (no verdict yet), as build_areas.py IN_REVIEW says.
 // Fifteen and eight with public health operations (ospeli/ospeli#270, 5 Dec).
 // Sixteen and nine with performance reporting (ospeli/ospeli#262, 5 Dec).
-test('roadmap: "In the app: sixteen modules, seven of them in review"; repeat walks are not "in development" (issues #195, #315)', async () => {
+test('roadmap: "In the app: sixteen modules, nine of them in review"; repeat walks are not "in development" (issues #195, #315)', async () => {
   const { context, page } = await open(1280);
   const road = await page.evaluate(() => [...document.querySelectorAll('#roadmap .timeline.road li')].map((li) => ({ wk: li.querySelector('.wk').textContent, short: li.querySelector('.short').textContent, text: li.textContent })));
-  assert.equal(road.find((r) => /now/i.test(r.wk)).short, 'In the app: sixteen modules, seven of them in review');
+  assert.equal(road.find((r) => /now/i.test(r.wk)).short, 'In the app: sixteen modules, nine of them in review');
   const dec = road.find((r) => /December 2026/.test(r.wk)).text;
   assert.doesNotMatch(dec, /in development:? repeat walks/i);
   assert.match(dec, /repeat walks/i);

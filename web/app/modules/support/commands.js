@@ -19,7 +19,7 @@ import {
   BED_TURNAROUND_TARGET, TRANSPORT_LIMIT_MINUTES, SHARE_FROM, GUIDE_RULES, deriveAudits, nextAuditId, guideOn, queueMarks, bedTurnaround, porterRequestToDone, auditScore,
   ruleCleansFirst, ruleTeamBusy, ruleAuditFailedTwice,
   STOCK_CATEGORIES, STOCK_ITEMS, LINEN, deriveLinen, linenStockOuts, SHIFT_NOTE, localDate, addDays, MEALS, MEAL_NAME, MEAL_MAX, MEAL_BACK_DAYS, MEALS_NOTE,
-  mealProblem, deriveMeals, mealWaste, ruleLinenTwoCounts, ruleMealsReturned, MEAL_USUAL_PCT, MEAL_DAYS, defaultPriority,
+  mealProblem, deriveMeals, mealWaste, ruleLinenTwoCounts, ruleMealsReturned, MEAL_USUAL_PCT, MEAL_DAYS,
 } from './logic.js';
 import { validDate, DATE_PATTERN, lastSeededId } from '../../core/stock.js';
 
@@ -649,8 +649,7 @@ function seedTasks(r, startMs, endMs, entities, localHour) {
       for (let k = 0; k < n; k++) {
         const job = make();
         const at = h + r.int(0, 59) * MIN;
-        // A spill starts as urgent (P17, the module's rule); the draw is kept so the random stream, and every other job, stay as they were.
-        const urgent = r.chance(job.detail === 'Specimen' ? 0.15 : 0.07) || defaultPriority(job.kind, job.detail) === 'urgent';
+        const urgent = r.chance(job.detail === 'Specimen' ? 0.15 : 0.07);
         const slow = SHIFT_CHANGE.includes(localHour(at)) ? 2 : 1;
         const wait = urgent ? minutes(5, 0.5, 30) : minutes((team === 'transport' ? 12 : 25) * slow, 0.6, 90);
         const work = minutes(team === 'transport' ? { 'patient-move': 20, 'item-run': 15, 'equipment-move': 18 }[job.kind] : 20, 0.4, 25);
@@ -669,7 +668,7 @@ function seedTasks(r, startMs, endMs, entities, localHour) {
   open({ kind: 'patient-move', from: ED, to: w1, detail: 'Stretcher', role: 'ae-nic' }, 16, 'requested');
   open({ kind: 'equipment-move', from: w4, to: w2, detail: 'Wheelchair or stretcher', role: 'ward-nurse' }, 6, 'requested');
   open({ kind: 'patient-move', from: bedsOf(w1)[2] || w1, to: THEATRES || IMAGING, detail: 'Wheelchair', role: 'ward-nurse' }, 20, 'started');
-  open({ kind: 'room-clean', from: w2, to: null, detail: 'Spill', role: 'ward-nurse' }, 18, 'requested', true);
+  open({ kind: 'room-clean', from: w2, to: null, detail: 'Spill', role: 'ward-nurse' }, 18, 'requested');
   open({ kind: 'room-clean', from: IMAGING, to: null, detail: 'Routine clean', role: 'ward-nurse' }, 30, 'started');
 
   jobs.sort((a, b) => a.at - b.at || (a.kind < b.kind ? -1 : 1));

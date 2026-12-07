@@ -31,10 +31,10 @@ const daysText = (d) => { if (d == null) return ''; if (d >= 1) return `${Math.r
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 const when = (iso) => { const d = new Date(iso); return `${day(iso)}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-const ISSUED_RECENT_HOURS = 4; // an issue in the example history this recent may still be on its way (example setting, not a standard)
+const ISSUED_RECENT_HOURS = 4; // an issue this recent may still be on its way to the ward (example setting, not a standard)
 const levelWord = (isStore) => (isStore ? 'reorder level' : 'fill-to level');
-// Issued is not arrived: the ward sees that the store issued it, and "arrived" only once the ward confirmed it (#113).
-const stateWords = (q) => ({ open: 'Waiting', part: 'Part issued from the store', issued: 'Issued from the store', arrived: 'Arrived on the ward', cancelled: 'Cancelled' })[q.state] || q.stateName;
+// Issued is not arrived: the ward sees that the store issued it, never that it arrived.
+const stateWords = (q) => ({ open: 'Waiting', part: 'Part issued from the store', issued: 'Issued from the store', cancelled: 'Cancelled' })[q.state] || q.stateName;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // A double tap: the core refuses the same movement again and says so. That is not an error to retry.
 const already = (err) => err?.code === 'conflict' && (err.detail?.confirm === 'again' || err.detail?.already === true || err.detail?.state === 'issued');
@@ -269,15 +269,11 @@ function countScreen(ctx, shared) {
     const status = waiting.length
       ? h('p', { class: 'sto-status', 'data-test': 'ward-status' }, h('b', {}, `${plural(waiting.length, 'request')} waiting`), ` for this ward: ${waiting.map((q) => `${reqName(q.id)}, ${stateWords(q).toLowerCase()} ${hoursText(q.waitHours)}`).join('; ')}. `, h('a', { class: 'sto-link', href: '#sto-ward-reqs' }, 'See it'))
       : null;
-    // Issued is not arrived (#113): what is on its way until the ward confirms it, from the levels.
+    // Issued is not arrived: an issue in the last few hours may still be on its way to the ward.
     const now = Date.parse(data.levels.asOf);
-    const coming = new Map(data.rows.filter((r) => r.inTransit > 0).map((r) => [r.itemId, r.inTransit]));
     const onWay = new Map();
-    for (const r of data.rows) if (r.inTransit > 0 && r.inTransitSince) onWay.set(r.itemId, Math.max(0, (now - Date.parse(r.inTransitSince)) / 36e5));
-    // The example history was saved before arrival was confirmed: an issue there in the last few
-    // hours may still be on its way, so it is marked the same way.
     for (const q of all) {
-      if (q.state !== 'issued' || !q.issuedAt || q.issues?.some((x) => x.awaitArrival)) continue;
+      if (q.state !== 'issued' || !q.issuedAt) continue;
       const hrs = (now - Date.parse(q.issuedAt)) / 36e5;
       if (hrs >= 0 && hrs < ISSUED_RECENT_HOURS) for (const l of q.lines) if (l.issued > 0 && !onWay.has(l.itemId)) onWay.set(l.itemId, hrs);
     }
@@ -290,10 +286,7 @@ function countScreen(ctx, shared) {
         const under = v != null && v < r.level;
         li.classList.toggle('is-under', under);
         li.classList.toggle('is-counted', v != null);
-        const way = coming.get(r.itemId) || 0;
-        marker.textContent = v == null ? (ui.moved.has(r.itemId) ? 'Count again' : '') : under ? (r.openRequestId ? `Under level: already asked for (${reqName(r.openRequestId)})`
-          : way ? (r.level - v - way > 0 ? `Under level: ${r.level - v - way} will be asked for (${way} already on its way)` : `Under level: ${way} on its way from the store, so nothing more is asked for`)
-          : onWay.has(r.itemId) ? `Under level: saving asks the store again for ${r.level - v}, though stock was issued ${agoWords(onWay.get(r.itemId))}. Is it on the shelf yet?` : `Under level: ${r.level - v} will be asked for`) : 'At or over level';
+        marker.textContent = v == null ? (ui.moved.has(r.itemId) ? 'Count again' : '') : under ? (r.openRequestId ? `Under level: already asked for (${reqName(r.openRequestId)})` : onWay.has(r.itemId) ? `Under level: saving asks the store again for ${r.level - v}, though stock was issued ${agoWords(onWay.get(r.itemId))}. Is it on the shelf yet?` : `Under level: ${r.level - v} will be asked for`) : 'At or over level';
         label();
       };
       li.append(...[
@@ -316,7 +309,7 @@ function countScreen(ctx, shared) {
     label();
     setKids(box,
       offline() ? h('p', { class: 'card notice', 'data-test': 'offline' }, 'Not connected to the site: the count cannot be saved until the connection is back. Keep this screen open; your count is kept.') : null,
-      top, status, result, arrivals(),
+      top, status, result,
       rows.length ? [
         h('p', { class: 'sto-hint' }, mayCount ? 'Count what is on the shelf. Leave an item blank if you did not count it. "At level" fills in the fill-to level; if there is more than that, use +. Anything under its fill-to level is asked for when you save.' : `${roleName(ctx.role)} can see this list. Counts are saved by ${roleNames(commandByName('ospeli_stock_count').roles)}.`),
         list,
@@ -324,39 +317,13 @@ function countScreen(ctx, shared) {
       ] : h('p', { class: 'card sto-empty', 'data-test': 'count-empty' }, 'No fill-to levels are set for this ward yet. The supply chain manager sets them.'),
       wardRequests());
   }
-  // What the store issued and is on its way here: a person on the ward confirms it is on the shelf (#113).
-  function arrivals() {
-    const list = (data.reqs?.requests || []).filter((q) => q.onItsWay);
-    if (!list.length) return null;
-    const mayArrive = can(ctx.role, 'ospeli_stock_arrived');
-    const now = Date.parse(data.levels.asOf);
-    return h('section', { class: 'card sto-arrivals', 'aria-labelledby': 'sto-arr-h', 'data-test': 'arrivals' },
-      h('h2', { id: 'sto-arr-h' }, 'On its way from the store'),
-      h('ul', { class: 'sto-plain' }, list.map((q) => {
-        const way = q.issues.filter((x) => x.onItsWay);
-        const lines = new Map();
-        for (const x of way) for (const l of x.lines) lines.set(l.itemId, (lines.get(l.itemId) || 0) + l.qty);
-        const since = Math.max(0, (now - Math.min(...way.map((x) => Date.parse(x.at)))) / 36e5);
-        const words = [...lines].map(([id, n]) => `${shared.item.get(id)?.name || id} ${n}`);
-        // A long delivery keeps its button on the first screen: the items fold away (#113).
-        // P11 (#341): still on its way after the site's set time: flagged as not received.
-        return h('li', { 'data-request': q.id, class: q.notReceived ? 'is-not-received' : null },
-          q.notReceived ? h('p', {}, h('span', { class: 'chip sto-not-received', 'data-test': 'not-received' }, `Not received after ${q.receiveWithinMinutes % 60 ? `${q.receiveWithinMinutes} min` : `${q.receiveWithinMinutes / 60} h`}`)) : null,
-          h('p', {}, h('b', {}, reqName(q.id)), `, issued ${agoWords(since)}: `, words.length > 3 ? `${plural(words.length, 'item')}.` : `${words.join(', ')}.`),
-          words.length > 3 ? keepOpen(ui.open, `way-${q.id}`, 'What is on its way', h('ul', { class: 'sto-mini' }, words.map((w) => h('li', {}, w)))) : null,
-          mayArrive ? h('button', { class: 'btn sto-arrive', type: 'button', disabled: offline() || null, 'data-cmd': 'ospeli_stock_arrived', 'data-test': 'arrived',
-            onclick: () => act('ospeli_stock_arrived', { requestId: q.id }, `Received: ${reqName(q.id)}`) }, 'Received') : null);
-      })),
-      h('p', { class: 'meta' }, mayArrive ? 'Tap Received once it is on the shelf. Until then it counts nowhere, and a count does not ask for it again.'
-        : `Received on the shelf by ${roleNames(commandByName('ospeli_stock_arrived')?.roles || [])}. Until then it counts nowhere.`));
-  }
   function wardRequests() {
     const list = data.reqs?.requests || [];
     return h('section', { class: 'section', id: 'sto-ward-reqs', 'aria-labelledby': 'sto-wr-h', 'data-test': 'ward-requests' },
       h('h2', { id: 'sto-wr-h' }, 'This ward\'s requests'),
       list.length ? h('ul', { class: 'sto-plain' }, list.map((q) => h('li', { 'data-request': q.id, 'data-state': q.state },
         h('p', {}, h('b', {}, reqName(q.id)), ' ', h('span', { class: `chip sto-state is-${q.state}`, 'data-test': 'state' }, stateWords(q)),
-          ` ${q.state === 'issued' || q.state === 'arrived' ? `in ${hoursText(q.waitHours)}, ${when(q.issuedAt)}${q.arrivedAt ? `; on the shelf ${when(q.arrivedAt)}` : q.onItsWay ? '; on its way' : ''}` : q.state === 'cancelled' ? `(${q.cancelReason})` : `for ${hoursText(q.waitHours)}`}`),
+          ` ${q.state === 'issued' ? `in ${hoursText(q.waitHours)}, ${when(q.issuedAt)}` : q.state === 'cancelled' ? `(${q.cancelReason})` : `for ${hoursText(q.waitHours)}`}`),
         keepOpen(ui.open, q.id, `${plural(q.lines.length, 'item')} asked for`, h('ul', { class: 'sto-mini' }, q.lines.map((l) => h('li', {}, `${l.itemName}: ${l.issued} of ${l.qty} issued from the store`))))))) : h('p', { class: 'meta' }, 'No request from this ward yet.'));
   }
   return { el: h('div', {}, props.el, box), load };
