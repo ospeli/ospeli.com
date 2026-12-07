@@ -384,6 +384,25 @@ function countScreen(ctx, shared) {
   return { el: h('div', {}, props.el, box), load };
 }
 
+// ---------------------------------------------------------------- Issued, not received (#369)
+// An issue still on its way after the site's set time, on the issuing side and for the manager too,
+// not only on the receiving place's count page. Received is tapped there, by the place that asked.
+const withinWords = (m) => (m % 60 ? `${m} min` : `${m / 60} h`);
+const lateChip = (q) => h('span', { class: 'chip sto-not-received', 'data-test': 'not-received' }, `Not received after ${withinWords(q.receiveWithinMinutes)}`);
+const firstAway = (q) => q.issues.filter((x) => x.onItsWay).reduce((m, x) => (!m || x.at < m ? x.at : m), null);
+function notReceivedItems(list) {
+  return list.map((q) => h('li', { 'data-request': q.id, class: 'is-not-received' },
+    h('p', {}, h('b', {}, q.placeName), ' ', lateChip(q)),
+    h('p', { class: 'meta' }, `${reqName(q.id)} · issued ${when(firstAway(q))} · ${q.lines.filter((l) => l.issued > 0).map((l) => `${l.itemName} ${l.issued}`).join(', ')}`)));
+}
+function notReceivedSection(list) {
+  if (!list.length) return null;
+  return h('section', { class: 'section', 'aria-labelledby': 'sto-nr-h', 'data-test': 'not-received-section' },
+    h('h2', { id: 'sto-nr-h' }, `Issued, not received (${list.length})`),
+    h('p', { class: 'meta' }, `Sent from the store, with no Received from the place that asked after the set time (an example setting, not a standard). The place that asked taps Received on its count page once it is on the shelf.`),
+    h('ul', { class: 'sto-plain', 'data-test': 'not-received-list' }, notReceivedItems(list)));
+}
+
 // ---------------------------------------------------------------- Requests and issues (storekeeper, phone)
 function requestsScreen(ctx, shared) {
   const box = h('div', { class: 'sto-reqs' });
@@ -392,9 +411,11 @@ function requestsScreen(ctx, shared) {
   const props = stockProposals(ctx, shared, { match: matchMine });
   let data = null;
   const load = async () => {
-    const [reqs, ov] = await Promise.all([ctx.run('ospeli_stock_requests', { state: 'waiting', limit: 200 }), ctx.run('ospeli_stores_overview', { days: 30, format: 'short' })]);
+    const [reqs, ov, away] = await Promise.all([ctx.run('ospeli_stock_requests', { state: 'waiting', limit: 200 }), ctx.run('ospeli_stores_overview', { days: 30, format: 'short' }),
+      ctx.run('ospeli_stock_requests', { state: 'on-its-way', limit: 200 })]);
     for (const q of reqs.requests) { shared.names.set(q.placeId, q.placeName); shared.names.set(q.fromPlaceId, q.fromPlaceName); }
-    data = { reqs: reqs.requests.filter((q) => q.lines.some((l) => shared.item.has(l.itemId))), ov, keptIssue: await queuedFor(ctx, 'ospeli_stock_issue') };
+    const ours = (q) => q.lines.some((l) => shared.item.has(l.itemId));
+    data = { reqs: reqs.requests.filter(ours), late: away.requests.filter((q) => q.notReceived && ours(q)), ov, keptIssue: await queuedFor(ctx, 'ospeli_stock_issue') };
     draw();
     await props.load();
   };
@@ -471,12 +492,13 @@ function requestsScreen(ctx, shared) {
     setKids(box,
       offlineNote('an issue'),
       props.el,
-      h('p', { class: 'sto-counts', 'data-test': 'req-counts' }, h('b', {}, list.length), ` waiting${oldest ? ` · oldest ${hoursText(oldest.waitHours)}` : ''}${stuck.length ? ` · ${stuck.length} need a delivery first` : ''}`),
+      h('p', { class: 'sto-counts', 'data-test': 'req-counts' }, h('b', {}, list.length), ` waiting${oldest ? ` · oldest ${hoursText(oldest.waitHours)}` : ''}${stuck.length ? ` · ${stuck.length} need a delivery first` : ''}${data.late.length ? ` · ${data.late.length} issued, not received` : ''}`),
       ui.done ? h('div', { class: 'card sto-result is-ok sto-done', role: 'status', 'data-test': 'issue-result', 'data-request': ui.done.id },
         h('p', {}, `${ui.done.state === 'issued' ? 'Issued in full' : 'Part issued'}: ${reqName(ui.done.id)} to ${ui.done.place}.${ui.done.left ? ` ${plural(ui.done.left, 'item')} still to come.` : ''}`),
         mayUndo && Date.now() < ui.done.until ? h('button', { class: 'btn btn-ghost sto-undo', type: 'button', disabled: locked(), 'data-cmd': 'ospeli_stock_issue_undo', 'data-test': 'issue-undo',
           'aria-label': `Undo the issue of ${reqName(ui.done.id)} to ${ui.done.place}`, onclick: (e) => { e.currentTarget.disabled = true; undo(ui.done); } }, 'Undo') : null)
         : ui.undone ? h('p', { class: 'card sto-result is-ok', role: 'status', 'data-test': 'issue-result', 'data-request': ui.undone.id }, `Undone: ${reqName(ui.undone.id)} is back in the list, and the stock is back in the store.`) : null,
+      notReceivedSection(data.late),
       mayIssue ? null : h('p', { class: 'meta', 'data-test': 'read-only' }, `${roleName(ctx.role)} can see the requests. They are issued by ${roleNames(commandByName('ospeli_stock_issue').roles)}.`),
       list.length ? [
         ready.length ? h('ul', { class: 'sto-req-list', 'data-test': 'requests' }, ready.map((q, i) => card(q, i === 0))) : h('p', { class: 'meta' }, 'Nothing can be issued now: the store has none of what is owed.'),
@@ -711,9 +733,10 @@ function manageScreen(ctx, shared) {
       ctx.run('ospeli_stores_overview', { days: 30 }), ctx.run('ospeli_stock_levels', { category: 'supplies', format: 'short', limit: 500 }),
       ctx.run('ospeli_stores_orders', { state: 'open', limit: 200 }), ctx.run('ospeli_stock_requests', { state: 'waiting', limit: 200 }), ctx.run('ospeli_stock_items', { category: 'supplies', limit: 500 }),
       ctx.run('ospeli_stock_outs', { category: 'supplies', state: 'open', limit: 200 })]);
+    const away = await ctx.run('ospeli_stock_requests', { state: 'on-its-way', limit: 200 });
     for (const r of levels.levels) shared.names.set(r.placeId, r.placeName);
     shared.items = items; shared.item = new Map(items.items.map((it) => [it.id, it]));
-    data = { ov, levels: levels.levels, orders: orders.orders, reqs: reqs.requests, outs: outs.stockOuts };
+    data = { ov, levels: levels.levels, orders: orders.orders, reqs: reqs.requests, outs: outs.stockOuts, late: away.requests.filter((q) => q.notReceived && q.lines.some((l) => shared.item.has(l.itemId))) };
     draw();
     await props.load();
   };
@@ -798,10 +821,11 @@ function manageScreen(ctx, shared) {
     const reqs = data.reqs.slice(0, 3);
     return h('section', { class: 'section', 'aria-labelledby': 'sto-stuck-h', 'data-test': 'stuck' },
       h('h2', { id: 'sto-stuck-h' }, 'What is stuck'),
-      h('p', { class: 'meta' }, 'Open orders (any received before approval first, then the longest at one step), and the requests that have waited longest.'),
+      h('p', { class: 'meta' }, 'Open orders (any received before approval first, then the longest at one step), the requests that have waited longest, and issues not received after the set time.'),
       orders.length ? h('ul', { class: 'sto-order-list' }, orders.map((o) => orderCard(ctx, shared, o, { ui, act, remind: data.ov.guide.suggestions.find((s) => s.rule === 'order-waiting' && s.action?.inputs[0].orderId === o.id), guideOn: data.ov.guide.on, compact: true })))
         : h('p', { class: 'empty-state', 'data-test': 'stuck-orders-none' }, 'All clear: no order is open. An order shows here from its request until it is received.'),
       reqs.length ? h('ul', { class: 'sto-plain' }, reqs.map((q) => h('li', { 'data-request': q.id }, h('b', {}, q.placeName), ` · ${reqName(q.id)} · waiting ${hoursText(q.waitHours)} · ${plural(q.lines.filter((l) => l.left > 0).length, 'item')}${q.canIssueInFull ? '' : ' · the store is short'}`))) : null,
+      data.late.length ? h('ul', { class: 'sto-plain', 'data-test': 'stuck-not-received' }, notReceivedItems(data.late.slice(0, 5))) : null,
       h('div', { class: 'sto-acts' }, h('a', { class: 'btn btn-ghost btn-small', href: '#/stores/orders' }, 'All orders'), h('a', { class: 'btn btn-ghost btn-small', href: '#/stores/requests' }, 'All requests')));
   }
   const fmtKpi = (k) => (k.value == null ? 'None yet' : k.unit === '%' ? percentText(k.value, k.numerator, k.denominator) : k.unit === 'hours' ? hoursText(k.value) : daysText(k.value));

@@ -19119,9 +19119,10 @@
               "issued",
               "arrived",
               "cancelled",
+              "on-its-way",
               "all"
             ],
-            "description": "waiting (default) means not yet issued in full: open or part issued. issued: issued in full, arrived or not. arrived: issued in full and confirmed on the shelf by the place that asked."
+            "description": "waiting (default) means not yet issued in full: open or part issued. issued: issued in full, arrived or not. arrived: issued in full and confirmed on the shelf by the place that asked. on-its-way: any request with an issue still on its way (no Received yet), whatever its state, the oldest issue first; notReceived marks those past the set time."
           },
           "limit": {
             "type": "integer",
@@ -27918,7 +27919,7 @@
     },
     {
       "name": "ospeli_handover_now",
-      "summary": "The shift handover as it stands: every open item on the site by kind (actions, work orders, cleaning and transport jobs, stock-outs, supply requests not issued, purchase orders, complaints and concerns), each read through its own module's list so it is open here exactly when it is open there; the actions due today or before and the checks due; and, since the last handover for the department, the items opened and closed and the number of events logged. A kind this role may not see is said, not left out. People only. Read-only.",
+      "summary": "The shift handover as it stands: every open item on the site by kind (actions, work orders, cleaning and transport jobs, stock-outs, supply requests not issued, supplies issued, not received yet, purchase orders, complaints and concerns), each read through its own module's list so it is open here exactly when it is open there; the actions due today or before and the checks due; and, since the last handover for the department, the items opened and closed and the number of events logged. A kind this role may not see is said, not left out. People only. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",

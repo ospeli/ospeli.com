@@ -316,7 +316,7 @@ export function stockCommands(packs = []) {
       kind: 'read', roles: ALL_ROLES, approval: false, freeText: true,
       input: { type: 'object', additionalProperties: false, properties: {
         placeId: PLACE('Only requests this place asked for.'), fromPlaceId: PLACE('Only requests this place supplies.'),
-        state: { type: 'string', enum: ['waiting', 'issued', 'arrived', 'cancelled', 'all'], description: 'waiting (default) means not yet issued in full: open or part issued. issued: issued in full, arrived or not. arrived: issued in full and confirmed on the shelf by the place that asked.' },
+        state: { type: 'string', enum: ['waiting', 'issued', 'arrived', 'cancelled', 'on-its-way', 'all'], description: 'waiting (default) means not yet issued in full: open or part issued. issued: issued in full, arrived or not. arrived: issued in full and confirmed on the shelf by the place that asked. on-its-way: any request with an issue still on its way (no Received yet), whatever its state, the oldest issue first; notReceived marks those past the set time.' },
         limit: LIMIT(50, 200, 'requests') } },
       output: { type: 'object', required: ['asOf', 'synthetic', 'requests', 'total', 'truncated'], properties: {
         asOf: TIME, synthetic: SYNTHETIC, total: TOTAL, truncated: TRUNCATED,
@@ -329,9 +329,13 @@ export function stockCommands(packs = []) {
         for (const k of ['placeId', 'fromPlaceId']) if (input[k]) place(c, input[k], k);
         const see = visible(c, wards); const state = input.state || 'waiting';
         const rows = [...c.stock.requests.values()].filter((q) => see(q.placeId) && (!input.placeId || q.placeId === input.placeId) && (!input.fromPlaceId || q.fromPlaceId === input.fromPlaceId)
-          && (state === 'all' || (state === 'waiting' ? q.state === 'open' || q.state === 'part' : state === 'issued' ? q.state === 'issued' || q.state === 'arrived' : q.state === state)));
-        rows.sort((a, b) => (a.at < b.at ? -1 : 1));
-        if (state !== 'waiting') rows.reverse();
+          && (state === 'all' || (state === 'waiting' ? q.state === 'open' || q.state === 'part' : state === 'issued' ? q.state === 'issued' || q.state === 'arrived'
+            : state === 'on-its-way' ? onTheWay(q).length > 0 : q.state === state)));
+        // On its way (#369): the issue that has waited longest for Received first.
+        const since = (q) => onTheWay(q).reduce((m, x) => (x.at < m ? x.at : m), '9999');
+        if (state === 'on-its-way') rows.sort((a, b) => (since(a) < since(b) ? -1 : since(a) > since(b) ? 1 : 0));
+        else rows.sort((a, b) => (a.at < b.at ? -1 : 1));
+        if (state !== 'waiting' && state !== 'on-its-way') rows.reverse();
         const cut = page(rows, input.limit, 50);
         return { asOf: c.now, synthetic: (await core.getMeta('synthetic', false)) === true, total: cut.total, truncated: cut.truncated, requests: cut.items.map((q) => requestRow(c, q, see)) };
       },
