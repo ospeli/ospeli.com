@@ -18,6 +18,9 @@
 // durations are plain numbers of minutes (whole minutes, the one rounding rule, core/durations.js),
 // with the exact seconds beside the median wait.
 //
+// Feedback (#408): counts of complaints, concerns, compliments and feedback cards received in the
+// month, per site and for all sites (core/month-feedback.js, the report's own figures). Never a person,
+// a role, a record id or a typed note.
 // Measures come from the one calculation (core/clinic-measures.js clinicMeasures), per site and for
 // both sites. Walks are listed by map and walk code; actions by their code, with the owner as a role.
 // No patient names (there are none in these records) and no person: flows by role and site only.
@@ -29,6 +32,7 @@ import { visitTimes } from './visit-words.js';
 import { deriveActions, ACTION_STATES, CHECK_RESULTS, SOURCE_KINDS } from './actions.js';
 import { roleById, currentWords } from './model.js';
 import { monthBounds, defaultMonth } from './month-report-actions.js';
+import { monthFeedback, FEEDBACK_NO_SITE } from './month-feedback.js';
 
 const MIN = 60e3;
 export const BOM = '﻿';
@@ -102,6 +106,16 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ...(sites.length > 1 ? [['both', sites.length === 2 ? 'Both sites' : 'All sites', m.both]] : []),
   ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, x.lateStarts, x.lateStartsMaybe, x.sessions]);
 
+  // How patients felt (ospeli/ospeli#408): the report's counts per site and for all sites, counts only.
+  const fb = monthFeedback(events, { month: p.month, entities, offsetMinutes: off });
+  const feedbackLines = [
+    ['Feedback'],
+    ['Site', 'Complaints', 'Concerns', 'Compliments', 'Feedback cards', 'Cards good or very good'],
+    ...[...fb.sites.map((x) => [x.id === FEEDBACK_NO_SITE ? 'No site' : currentWords(x.name), x]), ...(sites.length > 1 ? [[sites.length === 2 ? 'Both sites' : 'All sites', fb.all]] : [])]
+      .map(([name, x]) => [name, x.complaints, x.concerns, x.compliments, x.cards, x.cardsGood]),
+    [],
+  ];
+
   // Walks started in the month, map by map, oldest first.
   const walkRows = [];
   for (const map of maps || []) {
@@ -140,6 +154,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ['Site', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', 'Late clinic starts', 'Maybe late starts', 'Clinic sessions counted'],
     ...measureRows,
     [],
+    ...feedbackLines,
     ['Walks'],
     ['Map', 'Walk', 'Date', 'Start time', 'Walked to the end', 'Clock changed', 'Start to finish (min)', 'Waiting (min)', 'Hands-on (min)', 'Wait to be seen (min)', 'Door to door (min)'],
     ...walkRows.map(([, r]) => r),
