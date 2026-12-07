@@ -208,15 +208,17 @@ export function parseHours(text) {
   }
   return { days: [...days].sort((x, y) => x - y), opens: times[0], closes: times[1] };
 }
-// The clinic list: numbers on the list shown, or clinic names. A name not on the list is passed on
-// as typed, for core/own-setup.js to accept or refuse in its own words.
+// The clinic list: numbers on the list shown, or clinic names. Returns clinic NAMES, as the app's own
+// set-up keeps them (core/own-setup.js ownServices gives an example clinic's name its example id and any
+// other name the site's own clinic id). A name not on the list is passed on as typed, for
+// core/own-setup.js to accept or refuse in its own words.
 export function parseClinics(text) {
   const plain = (x) => x.toLowerCase().replace(/\s+clinic$/, '').trim();
   const out = [];
   for (const part of String(text).split(/[,;]+/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
-    if (/^\d+$/.test(part)) { const c = OWN_CLINICS[Number(part) - 1]; if (!c) return null; out.push(c.id); continue; }
+    if (/^\d+$/.test(part)) { const c = OWN_CLINICS[Number(part) - 1]; if (!c) return null; out.push(c.name); continue; }
     const c = OWN_CLINICS.find((x) => x.id === part.toLowerCase() || plain(x.name) === plain(part));
-    out.push(c ? c.id : part);
+    out.push(c ? c.name : part);
   }
   return [...new Set(out)];
 }
