@@ -433,7 +433,7 @@ export async function render(el, ctx) {
   } }, 'Reset device data');
 
   const gen = await core.getMeta('generator');
-  const genLine = gen ? h('p', { class: 'meta', 'data-test': 'generator-meta' }, `Seed ${gen.seed}, data up to ${fmtTime(gen.end)}.`) : null;
+  const genLine = gen ? h('p', { class: 'meta', 'data-test': 'generator-meta' }, gen.example === 'own' ? `Your own setup: ${gen.hospital}, set up ${fmtTime(gen.at)}. No example data.` : `Seed ${gen.seed}, data up to ${fmtTime(gen.end)}.`) : null;
   // Load an example site in place of everything on this device: the polyclinic (a new phone's, #324) or the hospital.
   const loader = (example, label, test) => {
     const name = EXAMPLES[example].name;

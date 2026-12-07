@@ -1434,3 +1434,12 @@ div.walk-rowbtn.is-own { cursor: default; }
 .welcome-warn { background: var(--mango-tint); border-color: var(--line-strong); border-left: 6px solid var(--mango); }
 .welcome-warn p { margin: 0 0 8px; }
 .dept-setup[hidden] { display: none; }
+/* Pilot pack P23 (#360): "Set up your own clinic". */
+.own-names { display: grid; gap: 10px; margin: 0 0 10px; }
+.own-field { display: grid; gap: 4px; font-weight: 800; }
+.own-field input, .own-field select { font: inherit; font-weight: 400; font-size: 1rem; min-height: 48px; padding: 8px 12px; border: 1.5px solid var(--line-strong); border-radius: 10px; width: 100%; min-width: 0; background: var(--surface); color: var(--navy); }
+.own-field input:focus-visible, .own-field select:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
+.own-hours { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 8px; }
+.own-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.own-pick { min-height: 44px; min-width: 76px; font-size: 1rem; }
+.welcome-own-offer { margin: 8px 0 0; }

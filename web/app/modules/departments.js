@@ -181,3 +181,5 @@ export const ROLE_HOME = {
     'ops-manager': POLYCLINIC_MANAGER,
   },
 };
+// A site's own clinics, set up on this phone (pilot pack P23, #360): the same jobs' homes as the polyclinic.
+ROLE_HOME.own = ROLE_HOME.polyclinic;

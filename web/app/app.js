@@ -172,6 +172,31 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
   if (location.hash === to) route(ctx); else location.hash = to;
   return true;
 }
+// Pilot pack P23 (#360): "Set up your own clinic". The four answers (site names, opening hours, the
+// clinic list, the long-wait limit) replace what is on this phone with the site's own places and
+// clinics, no example patients, then the clinic queue opens at the front desk. A person's own tap;
+// there is no command for it. Not in practice, which saves nothing.
+async function applyOwnSetup(ctx, answers) {
+  if (ctx.site || ctx.core.practice) return false;
+  const { checkOwnSetup, buildOwnModel, ownClinicEvents, OWN } = await import('./core/own-site.js');
+  const a = checkOwnSetup(answers);
+  const { core } = ctx;
+  const role = 'clinic-receptionist'; const department = 'outpatients';
+  main.replaceChildren(h('p', { class: 'loading' }, `Setting up ${a.sites[0]}…`));
+  const offsetMinutes = -new Date(core.now()).getTimezoneOffset(); // the phone's own clock
+  await core.reset(role);
+  await core.setMeta('setup', 'started');
+  await core.putEntities(buildOwnModel(a, offsetMinutes), role, 'own clinic setup');
+  await core.appendEvents(ownClinicEvents(a, { now: core.now(), offsetMinutes }), role, 'own clinic setup: clinic plan and long-wait limit');
+  await core.setMeta('generator', { example: OWN, hospital: a.sites[0], at: core.now() });
+  await core.setMeta('setup', 'done');
+  await core.setMeta('role', role);
+  await core.setMeta('department', department);
+  await core.record(role, 'setup.own-finished', null, a);
+  history.replaceState(null, '', '#/clinics');
+  location.reload();
+  return true;
+}
 const WALK_HASH = '#/process/walk';
 // On a first open (no department yet) each department has a second way out beside it, "Walk a visit
 // now" (#187 item 1). Not when the page is already the walk (the homepage's "Try a walk"), where the
@@ -334,7 +359,7 @@ async function route(ctx) {
     if (notHere) renderNotHere(page, mod, gen.hospital, notHere);
     else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
-      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setPractice: (on) => setPractice(ctx, on) });
+      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setUpOwn: (answers) => applyOwnSetup(ctx, answers), setPractice: (on) => setPractice(ctx, on) });
     } else {
       renderSoon(page, mod);
     }
@@ -394,9 +419,11 @@ async function showSynthetic(core) {
   const synthetic = (await core.getMeta('synthetic', null)) === true;
   const sites = await core.listEntities('site');
   const empty = sites.length === 0;
+  // A site's own setup (P23, #360) holds its own place names and no example data: said as such.
+  const own = !synthetic && (await core.getMeta('generator', null))?.example === 'own';
   badge.classList.toggle('badge-synthetic', synthetic);
-  badge.classList.toggle('badge-warn', !synthetic && !empty);
-  badge.textContent = synthetic ? 'Synthetic data' : empty ? 'No data loaded' : 'Not marked synthetic';
+  badge.classList.toggle('badge-warn', !synthetic && !empty && !own);
+  badge.textContent = synthetic ? 'Synthetic data' : empty ? 'No data loaded' : own ? 'Your own setup' : 'Not marked synthetic';
   // Never a hospital's name beside "No data loaded" (issue #62).
   const name = $('.hospital-name');
   if (name) name.hidden = empty;
@@ -408,7 +435,7 @@ async function showSynthetic(core) {
   if (name && site) name.textContent = site;
   const poly = gen ? gen.example === 'polyclinic' : site === EXAMPLES.polyclinic.name;
   badge.title = synthetic ? `This is a fictional ${poly ? 'polyclinic' : 'hospital'}. Every name and number is generated.`
-    : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
+    : empty ? 'Nothing is loaded on this device.' : own ? 'Set up on this phone: your own site and clinic names. No example data.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
 
 // Test hook (issue #16): only when a test runner set the flag before any page script ran, and

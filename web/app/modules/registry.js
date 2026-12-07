@@ -52,6 +52,15 @@ export const NOT_AT_EXAMPLE = {
     'public-health': 'It has no immunisation clinic or vaccine fridge set up in this example. Its clinic sessions are on Outpatient clinics.',
   },
 };
+// A site's own clinics, set up on this phone (pilot pack P23, #360): outpatients only, as the polyclinic.
+NOT_AT_EXAMPLE.own = {
+  ...NOT_AT_EXAMPLE.polyclinic,
+  pharmacy: 'It takes no dispensing requests from wards.',
+  diagnostics: 'It has no laboratory or scanning room set up.',
+  maternity: 'It has no maternity unit or birthing rooms set up.',
+  community: 'It has no home-visit rounds or outreach days set up. Its clinic sessions are on Outpatient clinics.',
+  'public-health': 'It has no immunisation clinic or vaccine fridge set up. Its clinic sessions are on Outpatient clinics.',
+};
 
 // Which modules each role uses most, in order. Shown first on the Today page.
 export const ROLE_MODULES = {

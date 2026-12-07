@@ -4,7 +4,8 @@
 // core/setup.js): rule-based example settings, no AI. Each answer is a link, so the browser's Back
 // goes back one question, and a link with all three answers (sent by a colleague) opens on Ready.
 // Only a person's tap on "Open my first page" sets anything (the shell's setUp).
-import { h } from './ui.js';
+import { h, setKids } from './ui.js';
+import { OWN_DEFAULTS, OWN_STEPS, HOURS, WAIT_LIMIT_PICKS, MAX_SITES, MAX_CLINICS, MAX_NAME, stepProblem } from '../core/own-site.js';
 
 // The DOM's own append() writes a null as the word "null" (issue #28): leave nulls out.
 const put = (box, ...kids) => box.append(...kids.filter((k) => k != null && k !== false));
@@ -14,6 +15,18 @@ const put = (box, ...kids) => box.append(...kids.filter((k) => k != null && k !=
 let asked = false;
 
 const STEPS = ['place', 'department', 'role'];
+
+// What a person entered on this phone, which loading another site would remove (Adoption lead,
+// 5 Dec 2026: never with one tap). Walks and maps by count; anything else a person recorded, as
+// "other entries". null when there is nothing.
+const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
+async function heldOnPhone(ctx) {
+  const walks = ((await ctx.core.getMeta('process-walks', null))?.walks || []).length;
+  const maps = ((await ctx.core.getMeta('process-maps', null))?.maps || []).length;
+  const other = (await ctx.core.auditLog()).some((a) => a.actorType === 'human' && !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
+  const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null, other ? 'other entries' : null].filter(Boolean);
+  return parts.length ? parts.join(', ') : null;
+}
 const QUESTION = { place: 'What kind of place is this?', department: 'Where do you work?', role: 'What is your job?' };
 const path = (...parts) => `#/welcome${parts.map((p) => `/${p}`).join('')}`;
 
@@ -26,6 +39,7 @@ export async function render(el, ctx) {
       h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/home' }, 'Go to Now'))));
     return;
   }
+  if (ctx.rest[0] === 'own') { await renderOwn(box, ctx); return; }
   const [place, department, role] = ctx.rest;
   const s = await ctx.run('ospeli_setup_suggest', { ...(place ? { place } : {}), ...(department ? { department } : {}), ...(role ? { role } : {}) })
     // An address with words the rules do not know: the first question, and the page says so.
@@ -47,6 +61,7 @@ export async function render(el, ctx) {
       h('div', { class: 'welcome-list' }, options.map((o) => h('a', { class: 'welcome-opt', href: o.href, 'data-test': 'welcome-opt', 'data-id': o.id },
         h('span', { class: 'welcome-opt-name' }, o.name), o.hint ? h('span', { class: 'welcome-opt-hint' }, o.hint) : null))),
       s.step === 'place' ? h('p', { class: 'meta' }, 'Example data only. You can change this later.') : null,
+      s.step === 'place' ? h('p', { class: 'welcome-own-offer' }, h('a', { class: 'btn btn-ghost', href: '#/welcome/own', 'data-test': 'welcome-own' }, 'Set up your own clinic')) : null,
       s.step === 'department' && s.later ? h('p', { class: 'meta', 'data-test': 'welcome-later' }, s.later) : null,
       h('p', { class: 'welcome-foot' }, back));
     return;
@@ -57,17 +72,7 @@ export async function render(el, ctx) {
   const gen = await Promise.resolve(ctx.core.getMeta('generator')).catch(() => null);
   const have = gen?.example || 'hospital';
   const swap = have !== s.place.id;
-  // What a person entered on this phone, which loading the other example site would remove (Adoption
-  // lead, 5 Dec 2026: never with one tap). Walks and maps by count; anything else a person recorded, as "other entries".
-  const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
-  let held = null;
-  if (swap) {
-    const walks = ((await ctx.core.getMeta('process-walks', null))?.walks || []).length;
-    const maps = ((await ctx.core.getMeta('process-maps', null))?.maps || []).length;
-    const other = (await ctx.core.auditLog()).some((a) => a.actorType === 'human' && !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
-    const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null, other ? 'other entries' : null].filter(Boolean);
-    if (parts.length) held = parts.join(', ');
-  }
+  const held = swap ? await heldOnPhone(ctx) : null;
   const also = s.ready.alsoPages.map((p) => p.name);
   const full = `${location.origin}${location.pathname}${s.ready.link}`;
   const said = h('p', { class: 'welcome-note', role: 'status', 'data-test': 'welcome-sent', hidden: true });
@@ -115,4 +120,86 @@ export async function render(el, ctx) {
     h('p', { class: 'meta', 'data-test': 'welcome-install' }, 'To keep Ospeli on this phone: open the browser menu, then "Add to Home screen".'),
     h('p', { class: 'meta' }, `Change your job at any time under Me. ${s.basis}`),
     byLink ? null : h('p', { class: 'welcome-foot' }, h('a', { class: 'btn btn-ghost welcome-back', href: path(s.place.id, s.department.id), 'data-test': 'welcome-back' }, 'Back')));
+}
+
+// Pilot pack P23 (ospeli/ospeli#360): "Set up your own clinic", in four short steps. Only the site
+// names, the opening hours, the clinic list and the long-wait limit; the times and the limit come
+// filled in, so a person types the names and taps Next. What is typed stays in this page (Back keeps
+// it) and goes nowhere until Finish, a person's own tap (the shell's setUpOwn). No AI.
+let own = null;
+const fresh = () => ({ ...OWN_DEFAULTS, sites: [...OWN_DEFAULTS.sites], clinics: [...OWN_DEFAULTS.clinics] });
+const TITLE = { sites: 'Your sites', hours: 'Opening hours', clinics: 'Your clinics', limit: 'Long-wait limit' };
+
+async function renderOwn(box, ctx) {
+  own ||= { answers: fresh(), step: 0 };
+  own.step = 0;
+  const gen = await Promise.resolve(ctx.core.getMeta('generator')).catch(() => null);
+  const now = gen?.hospital || 'the example site';
+  const a = own.answers;
+  const names = (key, max, word, test) => {
+    const list = h('div', { class: 'own-names' });
+    const fill = () => setKids(list, a[key].map((v, i) => h('label', { class: 'own-field' },
+      h('span', {}, `${word} ${i + 1}`),
+      h('input', { type: 'text', value: v, maxlength: String(MAX_NAME), autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'next',
+        'data-test': test, 'data-n': String(i + 1), oninput: (e) => { a[key][i] = e.currentTarget.value; } }))));
+    fill();
+    const more = a[key].length < max ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': `${test}-more`, onclick: () => {
+      a[key].push(''); fill(); if (a[key].length >= max) more.remove();
+      [...list.querySelectorAll('input')].at(-1)?.focus();
+    } }, `Add another ${word.toLowerCase()}`) : null;
+    return [list, more];
+  };
+  const clock = (key, label, test) => h('label', { class: 'own-field' }, h('span', {}, label),
+    h('select', { 'data-test': test, onchange: (e) => { a[key] = e.currentTarget.value; } }, HOURS.map((t) => h('option', { value: t, selected: t === a[key] }, t))));
+  const body = {
+    sites: () => [h('p', {}, 'The name of each place where you run clinics. Leave a box empty if you have fewer.'), ...names('sites', MAX_SITES, 'Site', 'own-site')],
+    hours: () => [h('p', {}, 'When your clinics run. Each clinic runs at every site, every day, within these hours.'),
+      h('div', { class: 'own-hours' }, clock('open', 'Opens', 'own-open'), clock('close', 'Closes', 'own-close')),
+      h('p', { class: 'meta' }, 'A day\'s clinic can be cancelled on Clinic day.')],
+    clinics: () => [h('p', {}, 'The clinics you run, by the name your patients know. Leave a box empty if you have fewer.'), ...names('clinics', MAX_CLINICS, 'Clinic', 'own-clinic')],
+    limit: () => {
+      const picks = h('div', { class: 'own-picks', role: 'group', 'aria-label': 'Long-wait limit' }, WAIT_LIMIT_PICKS.map((m) => h('button', {
+        type: 'button', class: 'chip-btn own-pick', 'data-test': 'own-limit', 'data-minutes': String(m), 'aria-pressed': String(m === a.waitLimitMinutes),
+        onclick: (e) => { a.waitLimitMinutes = m; for (const b of picks.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, `${m} min`)));
+      const list = (xs) => xs.map((x) => x.trim()).filter(Boolean).join(', ');
+      return [h('p', {}, 'The front desk sees "Check in with them" on a patient who has waited this long. A courtesy check-in, not triage.'), picks,
+        h('p', { class: 'meta' }, '30 minutes is an example setting, not a standard. Change it later on Clinic day.'),
+        h('p', { class: 'welcome-note', 'data-test': 'own-summary' }, `Sites: ${list(a.sites)}. Open ${a.open} to ${a.close}, every day. Clinics: ${list(a.clinics)}, at every site.`)];
+    },
+  };
+  const draw = async () => {
+    const id = OWN_STEPS[own.step];
+    const last = own.step === OWN_STEPS.length - 1;
+    const said = h('p', { class: 'welcome-note welcome-warn', role: 'alert', 'data-test': 'own-error', hidden: true });
+    const next = async (btn) => {
+      const p = stepProblem(id, a);
+      if (p) { said.hidden = false; said.textContent = p; return; }
+      if (!last) { own.step += 1; await draw(); box.querySelector('h1')?.focus(); return; }
+      btn.disabled = true; btn.textContent = 'Setting up…';
+      try { if (await ctx.setUpOwn(a)) own = null; else { btn.disabled = false; btn.textContent = 'Finish'; said.hidden = false; said.textContent = 'Leave practice first: practice saves nothing.'; } } catch (err) { btn.disabled = false; btn.textContent = 'Finish'; throw err; }
+    };
+    const held = last ? await heldOnPhone(ctx) : null;
+    const ask = held ? h('div', { class: 'welcome-note welcome-warn', role: 'alert', 'data-test': 'own-confirm', hidden: true },
+      h('p', {}, `This removes ${held} from this phone. To keep them, export first under Me, Data and audit.`),
+      h('p', { class: 'welcome-actions' },
+        h('button', { type: 'button', class: 'btn', 'data-test': 'own-replace', onclick: (e) => next(e.currentTarget) }, 'Replace and finish'),
+        h('a', { class: 'btn btn-ghost', href: '#/me', 'data-test': 'own-keep' }, 'Keep this phone as it is'))) : null;
+    const go = h('button', { type: 'button', class: 'btn welcome-go', 'data-test': last ? 'own-finish' : 'own-next', onclick: (e) => {
+      if (last && ask) { if (stepProblem(id, a)) return next(e.currentTarget); ask.hidden = false; go.hidden = true; ask.querySelector('button').focus(); return; }
+      return next(e.currentTarget);
+    } }, last ? 'Finish' : 'Next');
+    const back = own.step === 0 ? h('a', { class: 'btn btn-ghost welcome-back', href: '#/me', 'data-test': 'own-not-now' }, 'Not now')
+      : h('button', { type: 'button', class: 'btn btn-ghost welcome-back', 'data-test': 'own-back', onclick: async () => { own.step -= 1; await draw(); box.querySelector('h1')?.focus(); } }, 'Back');
+    setKids(box,
+      h('p', { class: 'welcome-count', 'data-test': 'own-count' }, `${own.step + 1} of ${OWN_STEPS.length}`),
+      h('h1', { tabindex: '-1' }, TITLE[id]),
+      ctx.core.practice ? h('p', { class: 'welcome-note welcome-warn', 'data-test': 'own-practice' }, 'You are in practice, which saves nothing. Leave practice to set up your own clinic.') : null,
+      body[id](),
+      said,
+      last ? h('p', { class: 'welcome-note', 'data-test': 'own-swap' }, `Finish replaces ${now} on this phone with your own sites and clinics, and opens the clinic queue. Everything stays on this phone.`) : null,
+      h('p', { class: 'welcome-actions' }, go),
+      ask,
+      h('p', { class: 'welcome-foot' }, back));
+  };
+  await draw();
 }
