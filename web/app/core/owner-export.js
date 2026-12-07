@@ -2,8 +2,11 @@
 // actions as one CSV file a spreadsheet opens, made on the device and kept there (a download; nothing
 // is sent anywhere). Pure: no clock, no storage, no screen. The Data page passes in what it read.
 //
-// The month: the last four weeks up to now, from local midnight 28 days before today to now (the
-// span the example month covers, core/example-month.js). The file says its own From and To.
+// The month: the same calendar month as the one-page monthly report (P19, modules/monthly-report.js),
+// one definition in core/month-report-actions.js (monthBounds, defaultMonth): the site's own month, and
+// in its first 7 days the month just ended. Its measures are counted by monthMeasures below, which the
+// report reads too, so the CSV and the report give the same seen and left-unseen figures. The file says
+// its own From and To (the last day counted: the month's end, or today while the month is running).
 //
 // One file with sections, not one file per table: a phone saves one download per tap without asking
 // again, and Excel and LibreOffice open a single .csv straight into one sheet, where each section is
@@ -25,10 +28,9 @@ import { walkRecords } from './walk.js';
 import { visitTimes } from './visit-words.js';
 import { deriveActions, ACTION_STATES, CHECK_RESULTS, SOURCE_KINDS } from './actions.js';
 import { roleById, currentWords } from './model.js';
+import { monthBounds, defaultMonth } from './month-report-actions.js';
 
 const MIN = 60e3;
-const DAY = 24 * 60 * MIN;
-export const MONTH_DAYS = 28;
 export const BOM = '﻿';
 export const EOL = '\r\n';
 
@@ -36,13 +38,23 @@ const localDay = (ms, off) => new Date(ms + off * MIN).toISOString().slice(0, 10
 const localHm = (ms, off) => new Date(ms + off * MIN).toISOString().slice(11, 16);
 const wholeMin = (sec) => (sec == null ? null : Math.round(sec / 60));
 
-// The month for a device clock `now` (ISO or ms) at a site `offsetMinutes` from UTC: { from, to } in ms.
-export function monthPeriod(now, offsetMinutes = 0) {
-  const t = typeof now === 'number' ? now : Date.parse(now);
-  const local = t + offsetMinutes * MIN;
-  const from = local - (local % DAY) - MONTH_DAYS * DAY - offsetMinutes * MIN;
-  return { from, to: t };
+// The month for a device clock `now` (ISO or ms) at a site `offsetMinutes` from UTC, or a given month
+// ('YYYY-MM'): { month, label, from, to } with from and to in ms (to not included), the report's dates.
+export function monthPeriod(now, offsetMinutes = 0, month = null) {
+  const b = monthBounds(month ?? defaultMonth(typeof now === 'number' ? new Date(now).toISOString() : now, offsetMinutes), offsetMinutes);
+  if (!b) throw new Error('month is YYYY-MM, for example 2026-11');
+  return { month: b.month, label: b.label, from: Date.parse(b.from), to: Date.parse(b.to) };
 }
+
+// The clinic measures of a month: the one calculation (clinicMeasures, with the slot catalogue as the
+// Clinic day screen counts it), read by both this export and the monthly report.
+export function monthMeasures(events, { month, entities = [], offsetMinutes = 0 } = {}) {
+  const b = monthBounds(month, offsetMinutes);
+  if (!b) throw new Error('month is YYYY-MM, for example 2026-11');
+  return clinicMeasures(events || [], { from: b.from, to: b.to, entities, offsetMinutes, catalogue: slotCatalogue(MODULE_PACKS, null) });
+}
+// Patients seen, as the report counts them: seen with times plus seen with no times.
+export const seenOf = (x) => (x?.seen || 0) + (x?.noTimes || 0);
 
 // One cell. Numbers as they are; text made safe for a spreadsheet (formula injection) and quoted when needed.
 export function csvCell(v) {
@@ -70,22 +82,25 @@ function recordItems(list, rec) {
 
 // Everything the file holds. events: the event log; maps: the 'process-maps' setting's maps;
 // entities: places and sites; now: the device clock; offsetMinutes: the site clock (default: the
-// first site's). Returns { text, fileName, period, measures, sites, walks, actions } (rows as arrays).
-export function ownerExport({ events = [], maps = [], entities = [], now, offsetMinutes = null } = {}) {
+// first site's); month: 'YYYY-MM' (default: the report's month for now). Returns { text, fileName,
+// period, measures, sites, walks, actions } (rows as arrays).
+export function ownerExport({ events = [], maps = [], entities = [], now, offsetMinutes = null, month = null } = {}) {
   const off = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
-  const { from, to } = monthPeriod(now, off);
+  const p = monthPeriod(now, off, month);
+  const { from, to } = p;
+  const nowMs = typeof now === 'number' ? now : Date.parse(now);
   const places = new Map(entities.map((e) => [e.id, e]));
   const inMonth = (iso) => { const t = Date.parse(iso); return t >= from && t < to; };
 
   // Clinic measures: per site in the record's own order, a place with no site, then both sites.
-  const m = clinicMeasures(events, { from, to, entities, offsetMinutes: off, catalogue: slotCatalogue(MODULE_PACKS, null) });
+  const m = monthMeasures(events, { month: p.month, entities, offsetMinutes: off });
   const sites = entities.filter((e) => e.type === 'site');
   const blank = clinicMeasures([], {}).both;
   const measureRows = [
     ...sites.map((s) => [s.id, currentWords(s.name), m.bySite[s.id] || blank]),
     ...(m.bySite[NO_SITE] ? [[NO_SITE, 'No site', m.bySite[NO_SITE]]] : []),
     ...(sites.length > 1 ? [['both', sites.length === 2 ? 'Both sites' : 'All sites', m.both]] : []),
-  ].map(([, name, x]) => [name, wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, x.lateStarts, x.lateStartsMaybe, x.sessions]);
+  ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, x.lateStarts, x.lateStartsMaybe, x.sessions]);
 
   // Walks started in the month, map by map, oldest first.
   const walkRows = [];
@@ -112,16 +127,17 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
       a.doneAt ? localDay(Date.parse(a.doneAt), off) : null, a.checkResult ? CHECK_RESULTS[a.checkResult] : null,
       a.sources.map((s) => SOURCE_KINDS[s.kind]).join('; '), nameOf(places, a.placeId)]);
 
-  const fromDay = localDay(from, off); const toDay = localDay(to, off);
+  const fromDay = localDay(from, off); const toDay = localDay(Math.min(to - 1, nowMs), off);
   const lines = [
     ['Ospeli: the month for the owner'],
     ['What', 'Value'],
-    ['From', fromDay], ['To', toDay], ['Made at', `${toDay} ${localHm(to, off)}`],
+    ['Month', p.label], ['From', fromDay], ['To', toDay], ['Made at', `${localDay(nowMs, off)} ${localHm(nowMs, off)}`],
+    ['Same as', `The one-page monthly report for ${p.label}.`],
     ['Times', 'Dates and times at the site. Durations in whole minutes.'],
     ['Kept', 'Made on this device. Nothing was sent anywhere.'],
     [],
     ['Clinic measures'],
-    ['Site', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', 'Late clinic starts', 'Maybe late starts', 'Clinic sessions counted'],
+    ['Site', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', 'Late clinic starts', 'Maybe late starts', 'Clinic sessions counted'],
     ...measureRows,
     [],
     ['Walks'],
@@ -135,7 +151,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
   return {
     text: BOM + lines.map(csvLine).join(EOL) + EOL,
     fileName: `ospeli-month-${fromDay}-to-${toDay}.csv`,
-    period: { from, to, fromDay, toDay },
+    period: { month: p.month, label: p.label, from, to, fromDay, toDay },
     measures: m, sites: sites.length, walks: walkRows.length, actions: actionRows.length,
   };
 }
