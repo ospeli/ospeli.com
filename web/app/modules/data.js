@@ -8,6 +8,8 @@ import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js'
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
 import { walksCard } from './walk-pool-card.js';
+import { clinicTapsCard } from './clinic-pool-card.js';
+import { clinicScope } from '../core/clinic-pool.js';
 import { moduleById } from './registry.js';
 import { ownerExport, monthPeriod } from '../core/owner-export.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
@@ -107,6 +109,9 @@ export function actionLabel(e, places = new Map()) {
   if (plain) return plain;
   // A walks file added (#327): counts only, read as numbers so nothing typed in a file is shown.
   if (e.action === 'walks.imported') { const d = e.detail || {}; return `Walks file added: ${Number(d.added) || 0} new, ${Number(d.already) || 0} already here`; }
+  // A clinic taps file saved or added (#398): counts only, read as numbers.
+  if (e.action === 'clinic.taps-saved') return `Clinic taps file saved: ${Number(e.detail?.taps) || 0} taps`;
+  if (e.action === 'clinic.taps-added') { const d = e.detail || {}; return `Clinic taps file added: ${Number(d.added) || 0} new, ${Number(d.already) || 0} already here`; }
   const d = e.detail || {};
   if (e.action === 'agent.read' && d.command) {
     const where = whereWords(d.command, d.input, places);
@@ -436,8 +441,12 @@ export async function render(el, ctx) {
     if (practising()) return;
     monthBtn.disabled = true;
     try {
-      const [events, entities, maps] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps', null)]);
-      const res = ownerExport({ events, entities, maps: maps?.maps || [], now: core.now() });
+      const [events, entities, maps, gen] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps', null), core.getMeta('generator', null)]);
+      // What "Both sites" is counted from on this phone (#398): a phone on its own says so in the file.
+      const off = entities.find((x) => x.type === 'site' && x.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+      const mp = monthPeriod(core.now(), off);
+      const scope = clinicScope({ events, entities, example: !!gen, from: mp.from, to: mp.to });
+      const res = ownerExport({ events, entities, maps: maps?.maps || [], now: core.now(), scope });
       download(res.fileName, res.text, 'text/csv;charset=utf-8');
       await core.record(ctx.role, 'month.exported', null, { from: res.period.fromDay, to: res.period.toDay, walks: res.walks, actions: res.actions });
       monthStatus.textContent = `Saved on this device: ${res.period.label}, ${res.period.fromDay} to ${res.period.toDay}, ${res.walks} ${res.walks === 1 ? 'walk' : 'walks'}, ${res.actions} ${res.actions === 1 ? 'action' : 'actions'}. Nothing was sent anywhere.`;
@@ -524,6 +533,7 @@ export async function render(el, ctx) {
         h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-choose', onclick: () => file.click() }, 'Choose file…'), file),
         openForm, status),
       walksCard(ctx, () => refresh()),
+      clinicTapsCard(ctx, () => refresh()),
       h('div', { class: 'card' },
         h('h2', {}, HOSPITAL_NAME),
         h('p', {}, 'A fictional hospital with 6 wards, 120 beds and 30 days of generated activity. Every name and number is synthetic.'),

@@ -13,7 +13,8 @@ import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
-import { measureWords } from '../../core/clinic-measures.js';
+import { measureWords, allSitesName } from '../../core/clinic-measures.js';
+import { scopeFor } from '../../core/clinic-pool.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
@@ -561,6 +562,8 @@ function summaryScreen(ctx) {
   const load = async () => {
     if (!ui.today) ui.today = (await ctx.run('ospeli_clinics_day_summary', { format: 'short', limit: 1 })).date;
     data = await ctx.run('ospeli_clinics_day_summary', { date: addDays(ui.today, ui.offset), days: 28, limit: 200 });
+    // What the all-sites column is counted from on this device (#398): a phone on its own says so.
+    data.scope = data.siteMeasures?.both ? await scopeFor(ctx, { day: data.siteMeasures.date }).catch(() => null) : null;
     draw();
     await props.load();
   };
@@ -692,7 +695,7 @@ function summaryScreen(ctx) {
         h('div', { class: 'stat', 'data-count': 'empty' }, h('span', {}, 'Empty slots'), h('b', {}, String(n.emptySlots)), h('span', {}, `${n.referralsWaiting} referrals waiting`))),
       h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Which day' }, days.map(([o, word]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(ui.offset === o), 'data-day': String(o),
         onclick: () => { ui.offset = o; load(); } }, word))),
-      siteMeasuresCard(data.siteMeasures),
+      siteMeasuresCard(data.siteMeasures, data.scope),
       h('section', { class: 'section', 'aria-labelledby': 'cl-days-h' }, h('h2', { id: 'cl-days-h' }, `Clinics on ${shortDate(data.date)}`),
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       guideCard(ctx, data.guide, act),
@@ -707,12 +710,13 @@ function summaryScreen(ctx) {
 
 // P18 (#355): the day's four clinic measures per site and for both sites (core/clinic-measures.js). For the
 // manager; counts clinics and visits, never a person.
-function siteMeasuresCard(m) {
+function siteMeasuresCard(m, scope = null) {
   if (!m?.sites?.length) return null;
-  const cols = [...m.sites, ...(m.both ? [{ id: 'both', name: m.sites.length === 2 ? 'Both sites' : 'All sites', ...m.both }] : [])];
+  const cols = [...m.sites, ...(m.both ? [{ id: 'both', name: allSitesName(m.sites.length, scope), ...m.both }] : [])];
   const margins = [...new Set(m.sites.map((s) => s.lateMarginMinutes))];
   return h('section', { class: 'card cl-sm', 'data-test': 'site-measures', 'aria-labelledby': 'cl-sm-h' },
     h('h2', { id: 'cl-sm-h' }, `Clinic measures, ${shortDate(m.date)}`),
+    scope ? h('p', { class: scope.label ? 'cl-sm-scope' : 'cl-hint', 'data-test': 'sm-scope' }, scope.words) : null,
     h('div', { class: 'cl-sm-grid' }, cols.map((c) => {
       const w = measureWords(c);
       return h('div', { class: 'cl-sm-col', 'data-site': c.id },

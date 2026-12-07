@@ -21,7 +21,7 @@
 // Measures come from the one calculation (core/clinic-measures.js clinicMeasures), per site and for
 // both sites. Walks are listed by map and walk code; actions by their code, with the owner as a role.
 // No patient names (there are none in these records) and no person: flows by role and site only.
-import { clinicMeasures, NO_SITE } from './clinic-measures.js';
+import { clinicMeasures, NO_SITE, allSitesName } from './clinic-measures.js';
 import { slotCatalogue } from './slots.js';
 import { MODULE_PACKS } from './modules.js';
 import { walkRecords } from './walk.js';
@@ -84,7 +84,9 @@ function recordItems(list, rec) {
 // entities: places and sites; now: the device clock; offsetMinutes: the site clock (default: the
 // first site's); month: 'YYYY-MM' (default: the report's month for now). Returns { text, fileName,
 // period, measures, sites, walks, actions } (rows as arrays).
-export function ownerExport({ events = [], maps = [], entities = [], now, offsetMinutes = null, month = null } = {}) {
+// scope: what "Both sites" is counted from on this device (core/clinic-pool.js clinicScope; #398): its
+// label goes in the row's name ("Both sites (this phone only)") and its words in the file's head.
+export function ownerExport({ events = [], maps = [], entities = [], now, offsetMinutes = null, month = null, scope = null } = {}) {
   const off = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
   const p = monthPeriod(now, off, month);
   const { from, to } = p;
@@ -99,7 +101,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
   const measureRows = [
     ...sites.map((s) => [s.id, currentWords(s.name), m.bySite[s.id] || blank]),
     ...(m.bySite[NO_SITE] ? [[NO_SITE, 'No site', m.bySite[NO_SITE]]] : []),
-    ...(sites.length > 1 ? [['both', sites.length === 2 ? 'Both sites' : 'All sites', m.both]] : []),
+    ...(sites.length > 1 ? [['both', allSitesName(sites.length, scope), m.both]] : []),
   ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, x.lateStarts, x.lateStartsMaybe, x.sessions]);
 
   // Walks started in the month, map by map, oldest first.
@@ -135,6 +137,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ['Same as', `The one-page monthly report for ${p.label}.`],
     ['Times', 'Dates and times at the site. Durations in whole minutes.'],
     ['Kept', 'Made on this device. Nothing was sent anywhere.'],
+    ...(scope?.words && sites.length > 1 ? [[sites.length === 2 ? 'Both sites' : 'All sites', scope.words]] : []),
     [],
     ['Clinic measures'],
     ['Site', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', 'Late clinic starts', 'Maybe late starts', 'Clinic sessions counted'],

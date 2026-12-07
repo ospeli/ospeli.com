@@ -9,6 +9,7 @@
 import { h, setKids } from './ui.js';
 import { fmtWait, waitPastBooked } from './home.js';
 import { SITE_DEVICES } from '../core/site.js';
+import { clinicScope } from '../core/clinic-pool.js';
 
 export const QUIET_MINUTES = 30; // example setting, not a standard
 const DAY_MINUTES = 24 * 60;
@@ -74,12 +75,15 @@ export function quietDevices(list, nowIso) {
 
 // The card's words. clinics: ospeli_clinics_day_summary's answer (null: not read); waits: the longest
 // wait to be seen per site, in whole minutes, worked out as Now's flow strip does (waitPastBooked).
-export function sitesNowModel({ sites, entities, events, clinics, waits = {}, nowIso }) {
+// scope: what this device holds (core/clinic-pool.js clinicScope, #398); on a phone on its own the
+// title says "this phone only" and the card names whose taps it holds.
+export function sitesNowModel({ sites, entities, events, clinics, waits = {}, nowIso, scope = null }) {
   const siteOf = siteFinder(entities);
   const last = lastHeardBySite(entities, events);
   const today = clinics ? (clinics.clinics || []).filter((c) => c.date === clinics.date) : null;
   return {
-    title: sites.length === 2 ? 'Both sites now' : `All ${sites.length} sites now`,
+    title: `${sites.length === 2 ? 'Both sites now' : `All ${sites.length} sites now`}${scope?.label ? `: ${scope.label}` : ''}`,
+    scope: scope?.words || '', scopeStrong: !!scope?.label,
     sites: sites.map((s) => {
       const at = last.get(s.id) || null;
       const quiet = quietAfter(at, nowIso);
@@ -118,6 +122,7 @@ function card(model, { nowIso, linked, devices, offline, lastAt }) {
   const quietPhones = linked ? quietDevices(devices?.list, nowIso) : [];
   return h('section', { class: 'section', 'aria-labelledby': 'sites-now-h', 'data-test': 'sites-now' },
     h('h2', { id: 'sites-now-h' }, model.title),
+    model.scope ? h('p', { 'data-test': 'sites-scope', style: `${TEXT};${model.scopeStrong ? 'font-weight:700' : 'color:var(--ink-soft)'}` }, model.scope) : null,
     h('ul', { style: 'list-style:none;margin:0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))' },
       model.sites.map((s) => h('li', { class: 'card', 'data-site': s.id, 'data-quiet': String(s.quiet), style: s.quiet ? 'border-left:6px solid var(--coral)' : null },
         h('h3', { style: 'margin:0 0 6px' }, s.name),
@@ -152,7 +157,13 @@ export function mountSitesNow(box, ctx) {
       const devices = ctx.site ? await ctx.core.getMeta(SITE_DEVICES, null) : null;
       if (stopped || mine !== drawing) return;
       const at = nowIso();
-      setKids(box, card(sitesNowModel({ sites, ...data, nowIso: at }), { nowIso: at, linked: !!ctx.site, devices, offline: document.documentElement.dataset.site === 'offline', lastAt: ctx.site?.lastAt }));
+      // On a phone on its own (not linked to the site server): what it holds today (#398).
+      const ex = ctx.site ? null : await ctx.core.getMeta('generator', null);
+      const day = new Date(Date.parse(at) + (sites[0]?.utcOffsetMinutes || 0) * 60000).toISOString().slice(0, 10);
+      const off = (sites[0]?.utcOffsetMinutes || 0) * 60000;
+      const scope = clinicScope({ events: data.events, entities: data.entities, linked: !!ctx.site, example: !!ex, from: Date.parse(`${day}T00:00:00.000Z`) - off, to: Date.parse(`${day}T00:00:00.000Z`) - off + 864e5 });
+      if (stopped || mine !== drawing) return;
+      setKids(box, card(sitesNowModel({ sites, ...data, nowIso: at, scope }), { nowIso: at, linked: !!ctx.site, devices, offline: document.documentElement.dataset.site === 'offline', lastAt: ctx.site?.lastAt }));
     } finally { if (mine === drawing) settle(); }
   };
   // Many changes at once (a sync, an import) draw it once, half a second after the last.

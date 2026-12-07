@@ -28,6 +28,8 @@ import { runChart, runWords, median } from './result-run.js';
 import { walksLongest, walkItems } from './result-data.js';
 import { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, MONTH_NAMES, monthBounds, defaultMonth, shiftMonth } from '../core/month-report-actions.js';
 import { monthMeasures, seenOf } from '../core/owner-export.js';
+import { allSitesName } from '../core/clinic-measures.js';
+import { clinicScope } from '../core/clinic-pool.js';
 
 // The month itself (monthBounds, defaultMonth) is the core's, so the owner's CSV (core/owner-export.js) covers the same dates.
 export { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, monthBounds, defaultMonth, shiftMonth };
@@ -157,7 +159,11 @@ export async function render(el, ctx) {
       ctx.core.getMeta('generator', null), ctx.core.getMeta('own-site', null)]);
     const offset = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
     const month = monthOfHash() || defaultMonth(ctx.core.now(), offset);
-    return { r: monthReportData(events, { month, entities, maps: raw?.maps || [], now: ctx.core.now(), offsetMinutes: offset }), place: gen?.hospital || own?.name || entities.find((e) => e.type === 'site')?.hospital || 'This site', now: ctx.core.now() };
+    const r = monthReportData(events, { month, entities, maps: raw?.maps || [], now: ctx.core.now(), offsetMinutes: offset });
+    // What parts 3 and 4's all-sites figure is counted from on this device (#398).
+    const linked = !!ctx.site || ctx.storage === 'site';
+    const scope = clinicScope({ events, entities, linked, example: !!gen, from: r.from, to: r.to });
+    return { r, scope, place: gen?.hospital || own?.name || entities.find((e) => e.type === 'site')?.hospital || 'This site', now: ctx.core.now() };
   }
 
   async function save(r, text) {
@@ -177,16 +183,16 @@ export async function render(el, ctx) {
   async function load() {
     let x;
     try { x = await read(); } catch (err) { setKids(root, h('p', { class: 'notice', role: 'alert' }, `Could not read the report. ${err.message}`)); return; }
-    const { r, place, now } = x;
+    const { r, place, now, scope } = x;
     const go = (m) => { location.hash = `#/month-report?month=${m}`; };
     const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Monthly report'), h('h1', {}, 'One page for the owner')));
     const nav = h('div', { class: 'mr-nav', role: 'group', 'aria-label': 'Month' },
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'mr-prev', onclick: () => go(shiftMonth(r.month, -1)) }, '‹ Month before'),
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'mr-next', disabled: !r.partial ? null : true, onclick: () => go(shiftMonth(r.month, 1)) }, 'Month after ›'));
-    setKids(root, head, nav, sheet(r, place, now));
+    setKids(root, head, nav, sheet(r, place, now, scope));
   }
 
-  function sheet(r, place, now) {
+  function sheet(r, place, now, scope = null) {
     const off = r.offsetMinutes;
     const may = REPORT_ROLES.includes(ctx.role);
     const part = (id, n, title, ...body) => h('section', { class: 'mr-part', 'data-part': id, 'aria-labelledby': `mr-h-${id}` }, h('h3', { id: `mr-h-${id}` }, h('span', { class: 'mr-n' }, `${n}`), ' ', title), ...body);
@@ -202,7 +208,7 @@ export async function render(el, ctx) {
         h('span', { class: 'mr-verdict' }, c.verdictWords))))
         : h('p', {}, 'No change marked on a walk map yet. Mark one on a walk\'s Result when you change the way the clinic works.'));
     const table = (id, n, title, key) => part(id, n, title,
-      h('dl', { class: 'mr-sites' }, [...r.sites.map((s) => [s.id, s.name, s[key]]), ['both', r.sites.length === 2 ? 'Both sites' : 'All sites', r.both[key]]]
+      h('dl', { class: 'mr-sites' }, [...r.sites.map((s) => [s.id, s.name, s[key]]), ['both', allSitesName(r.sites.length, scope), r.both[key]]]
         .map(([sid, name, v]) => h('div', { 'data-site': sid }, h('dt', {}, name), h('dd', {}, String(v))))));
     const seen = table('seen', 3, 'Patients seen', 'seen');
     const left = table('left', 4, 'Left before being seen', 'leftUnseen');
@@ -239,7 +245,8 @@ export async function render(el, ctx) {
     return h('article', { class: 'mr-sheet', 'data-test': 'month-report', 'data-print-alone': '', 'aria-labelledby': 'mr-title' },
       h('header', { class: 'mr-head' },
         h('h2', { id: 'mr-title' }, `${place}: ${r.label}`),
-        h('p', { class: 'meta' }, `Monthly report, ${period}. Counted on this device from what staff recorded; no AI is used.`)),
+        h('p', { class: 'meta' }, `Monthly report, ${period}. Counted on this device from what staff recorded; no AI is used.`),
+        scope ? h('p', { class: 'meta', 'data-test': 'mr-scope', style: scope.label ? 'font-weight:700' : null }, scope.words) : null),
       h('div', { class: 'mr-grid' }, longest, ba, seen, left, action),
       h('p', { class: 'meta mr-foot' }, 'How this is counted: walks are timed by step and role, never by person. Patients seen: called in by a clinician, or closed as seen with no times. Left before being seen: arrived, then left. Example settings, not standards.'),
       print);
