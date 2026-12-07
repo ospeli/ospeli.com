@@ -9,9 +9,14 @@
 // guide suggestions wait for a person and the guide switches off; an agent's booking waits for a
 // person; typed text never reaches the screen as HTML; a role with no rights sees no buttons; the
 // queue opens offline. Synthetic data only.
-import { test, before, after } from 'node:test';
+import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, setRole, chooseDepartment, queueOld } from './helpers.mjs';
+
+// #414: each test has its own time limit, so a test that stops fails with its name. Not
+// `--test-timeout` on the command line: with one file that is the limit for the whole file
+// (about 140 s on a quiet machine, 300-450 s when busy), and it cancels whichever test is running.
+const test = (name, fn) => nodeTest(name, { timeout: 180e3 }, fn);
 
 let env;
 before(async () => { env = await startApp(); });
@@ -649,7 +654,10 @@ test('a past day\'s close-out has no link to today\'s queue and says Arrived is 
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '' });
   await page.clock.fastForward('24:00:00'); // Wednesday 10:00 at the site: Tuesday's clinics were left open
   await openAs(page, 'outpatient-manager');
-  await page.evaluate(() => { location.hash = '#/clinics/summary'; });
+  // #414: the manager's first card already drew Clinic day, so its list is on the page before the
+  // summary route draws it again. Wait for the new drawing (asRole marks the old one stale), or the
+  // tap below can land on the old page and the new one shows today.
+  await asRole(page, 'outpatient-manager', 'summary');
   await page.waitForSelector('[data-test="clinics"]');
   await page.locator('[data-day="-1"]').tap();
   await page.waitForFunction(() => document.querySelector('[data-day="-1"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[data-test="close-out"]'));
