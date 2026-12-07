@@ -32,6 +32,8 @@ import { deviceLabelNamesPerson, personalDetailIn } from '../../web/app/core/pro
 import { SITE_META } from '../../web/app/core/site.js';
 import { SqliteAdapter, StoreInUseError } from './store.mjs';
 import { buildOpenApi } from './openapi.mjs';
+import { siteCertExists } from './site-cert.mjs';
+import { startTrustPage } from './trust-page.mjs';
 import { saveLocked, open as openLocked, openExport as openLockedExport, passphraseProblem, recoverySheetText, NotLockedCopyError, AppExportError, ServerCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 
 // What the console may say about the trail (issue #79): a self-check on a plain chain of check
@@ -167,12 +169,21 @@ export async function startServer({
   // consoleMode: 'terminal' (a person types here), 'piped' (words arrive on the input, one per
   // line, from a service manager or a script) or 'none' (--no-console). Issue #74.
   consoleMode = 'terminal',
+  // trustPort: where the "set up this device" page answers (plain http, the site certificate and
+  // its steps only) when Ospeli made the site's own certificate. Default: the port after `port`.
+  trustPort = null,
 } = {}) {
   if (!file) throw new StartError('The server needs a data file.');
   // tls: { cert, key } (PEM text the site supplies). With it the server answers over https only.
   if (tls && !(tls.cert && tls.key)) throw new StartError('To use https give both files: --tls-cert FILE --tls-key FILE');
   const secure = !!tls;
   const scheme = secure ? 'https' : 'http';
+  // tls.ca: Ospeli made this site's own certificate (site-cert.mjs); each device trusts it once.
+  const ownCert = secure && !!tls.ca;
+  const onNetwork = host !== '127.0.0.1' && host !== 'localhost' && host !== '::1';
+  // Founder decision of 15 Nov (#92), point 3: once this site has its certificate, the network
+  // link is never plain http again, whatever option is given.
+  if (!secure && onNetwork && siteCertExists(file)) throw new StartError('This site has its own certificate, so Ospeli does not answer other computers over an unencrypted link. Start it without --plain-http.');
   // A folder Ospeli makes for its data is for the account that runs Ospeli only.
   mkdirSync(dirname(resolve(file)), { recursive: true, mode: 0o700 });
   let adapter;
@@ -227,6 +238,11 @@ export async function startServer({
   const pairLimiter = new Limiter(10, clock);
   const anonLimiter = new Limiter(30, clock);
   const synthetic = async () => (await core.getMeta('synthetic', false)) === true; // as kit.js isSynthetic (issue #178)
+  // Data that is not marked made-up never travels over an unencrypted network link (#92).
+  if (!secure && onNetwork && !(await synthetic())) {
+    await adapter.close();
+    throw new StartError('The data in this file is not marked as made-up, so Ospeli does not answer other computers over an unencrypted link. Start it without --plain-http, so it uses this site\'s certificate.');
+  }
   const person = (role) => ({ type: 'human', role, via: 'console' });
   const asPerson = (name, input, role = CONSOLE_ADMIN) => runCommand(core, name, input, person(role));
 
@@ -837,9 +853,45 @@ export async function startServer({
     throw err;
   }
   const actualPort = server.address().port;
-  const lan = Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
+  // With the site's own certificate, the address handed out is one the certificate covers.
+  // The usual Wi-Fi ranges first: a virtual adapter (172.x) or a dead one (169.254.x) is not the
+  // address phones use.
+  const rank = (ip) => (ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : ip.startsWith('172.') ? 2 : 3);
+  const lan = (ownCert && [...(tls.ips || [])].filter((ip) => ip !== '127.0.0.1').sort((a, b) => rank(a) - rank(b))[0]) || Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
   const url = `${scheme}://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host}:${actualPort}`;
   const shareUrl = host === '127.0.0.1' || host === 'localhost' ? null : `${scheme}://${host === '0.0.0.0' || host === '::' ? (lan || '<this computer>') : host}:${actualPort}`;
+  // The site's own certificate: a second, plain-http door that hands out the certificate and the
+  // steps to trust it, and nothing else (trust-page.mjs). Only when other computers can reach Ospeli.
+  let trust = null;
+  if (ownCert && shareUrl) {
+    try {
+      trust = await startTrustPage({
+        host, port: trustPort ?? actualPort + 1, ca: tls.ca, name: tls.name,
+        appUrl: `${shareUrl}/app/`, httpsUrl: shareUrl, hostAllowed,
+      });
+    } catch (err) {
+      await new Promise((r) => { server.close(r); server.closeAllConnections?.(); });
+      await adapter.close();
+      if (err.code === 'EADDRINUSE' || err.code === 'EACCES') throw new StartError(`Ospeli also needs port ${trustPort ?? actualPort + 1} (the one after --port) for the page that sets up a new device, and something else is using it. Start Ospeli on another port, for example: --port ${actualPort + 2}`);
+      throw err;
+    }
+  }
+  const trustUrl = trust ? shareUrl.replace(/^https:/, 'http:').replace(/:\d+$/, `:${trust.port}`) : null;
+  const fingerprintLines = (fp) => fp.split(':').reduce((rows, pair, i) => { (rows[Math.floor(i / 8)] ||= []).push(pair); return rows; }, []).map((r) => `    ${r.join(' ')}`);
+  const certificateText = () => (ownCert ? [
+    `This site's certificate: ${tls.name}`,
+    ...(trustUrl ? ['To set up a phone or laptop (once per device, about 2 minutes), on that device open:', `    ${trustUrl}`, '  Type it exactly, with http:// at the front.'] : ['Other computers cannot reach Ospeli (it was started for this computer only), so no device needs it now.']),
+    'Its fingerprint. Before a device is told to trust the certificate, the fingerprint that device shows must match this one (the first and last rows are enough to compare):',
+    '  SHA-256 (iPhone, Android, Mac):',
+    ...fingerprintLines(tls.fingerprint),
+    '  SHA-1 (Windows calls it Thumbprint):',
+    ...fingerprintLines(tls.thumbprint || ''),
+    'If a device shows a different one, do not install it on that device: someone on the network may be handing out another certificate.',
+    'Devices already set up need nothing more when Ospeli is started again.',
+    `The certificate's files are in ${tls.folder}. Keep that folder on this computer only: with its key files, someone on this network could pretend to be this computer.`,
+    'They are not in any backup. On a new computer Ospeli makes a new certificate, and each device is set up again.',
+  ].join('\n') : secure ? 'Ospeli is using the certificate your IT person gave (--tls-cert). Each phone or computer must already trust it.'
+    : 'Ospeli has not made a certificate: it is running for this computer only, or over an unencrypted link. To let phones in over an encrypted link, start it with: --host 0.0.0.0');
 
   // ---- the console: where people act (recorded as a person, via "console") ----
   const wardsList = async () => (await core.listEntities('ward')).sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -864,7 +916,7 @@ export async function startServer({
       `  ${key}`,
       `Lost it? Type: new key ${out.agent.name}`,
       'Try it from this computer:',
-      `  curl -H "Authorization: Bearer ${key}" ${url}/api/v1/whoami`,
+      `  curl ${ownCert ? `--cacert "${resolve(tls.folder, 'site-certificate.crt')}" ` : ''}-H "Authorization: Bearer ${key}" ${url}/api/v1/whoami`,
       'Anything the bot suggests waits here. Type: proposals',
     ].join('\n') };
   }
@@ -891,6 +943,7 @@ export async function startServer({
     '  open backup FILE NEW open a locked copy into a new data file NEW (asks for the passphrase)',
     '  open export FILE NEW open a locked export from the app\'s Data page into a new file NEW, to Import',
     '  status               the address and whether bots are on',
+    '  certificate          this site\'s certificate: where a new device is set up, and its fingerprint',
     'To turn Ospeli off: press Ctrl and C together.',
   ].join('\n');
 
@@ -933,8 +986,16 @@ export async function startServer({
     return [
       'Ospeli is running on this computer. Leave this window open.',
       `Data: DEMO (${HOSPITAL_NAME}, made up; no real patients). Do not load real records.`,
-      shareUrl ? `Address for other computers here: ${shareUrl}` : `Address: ${url} (this computer only)`,
-      ...(shareUrl ? [secure ? 'The link uses https with the certificate you gave. Each phone or computer must already trust that certificate.' : 'Warning: keys and device links travel unencrypted on your network. Use this only on a network you trust.'] : []),
+      ...(shareUrl && ownCert ? [
+        'New phone or laptop? First open this on it (once, about 2 minutes):',
+        `    ${trustUrl}`,
+        '  Type it exactly, with http:// at the front.',
+        `After that, Ospeli is at: ${shareUrl}`,
+        `The link is encrypted with this site's own certificate${tls.made === 'new' ? ', made just now' : ''}.`,
+        ...(tls.made === 'new' ? ['Devices set up before today, if any, must be set up again.'] : []),
+        'To check a device got the right certificate, type: certificate',
+      ] : [shareUrl ? `Address for other computers here: ${shareUrl}` : `Address: ${url} (this computer only)`]),
+      ...(shareUrl && !ownCert ? ([secure ? 'The link uses https with the certificate you gave. Each phone or computer must already trust that certificate.' : 'Warning: keys and device links travel unencrypted on your network. Use this only on a network you trust, with made-up data.']) : []),
       ...(startCheck.ok ? [] : [`Warning: the audit trail did not pass its self-check when Ospeli started (entry ${startCheck.at}). Type: audit`]),
       ...(!trailHead ? [] : trailHead.kind === 'shorter' || trailHead.kind === 'changed'
         ? [`Warning: the audit trail is not the one Ospeli left when it last ran (${trailHead.kind === 'shorter' ? `${trailHead.had - trailHead.now} newest ${trailHead.had - trailHead.now === 1 ? 'entry' : 'entries'} removed` : `changed at or before entry ${trailHead.at}`}). Tell the person who looks after this server.`]
@@ -959,9 +1020,10 @@ export async function startServer({
     '',
     `    ${out.code}`,
     '',
-    ...(shareUrl ? ['On the phone or laptop:', '  1. Join the same Wi-Fi or network as this computer.', `  2. Open a browser and go to: ${appUrl}`, '  3. Type the code.']
+    ...(shareUrl && ownCert ? ['On the phone or laptop:', '  1. Join the same Wi-Fi or network as this computer.', `  2. The first time on this device only: open a browser, go to ${trustUrl} and follow it to the end.`, `  3. Go to: ${appUrl}`, '  4. Type the code.', 'Give the code once the device has been set up.']
+      : shareUrl ? ['On the phone or laptop:', '  1. Join the same Wi-Fi or network as this computer.', `  2. Open a browser and go to: ${appUrl}`, '  3. Type the code.']
       : ['Phones and other computers cannot reach Ospeli yet: it was started for this computer only.', `  To try it here: open a browser on this computer, go to ${appUrl} and type the code.`,
-        '  To let phones in: press Ctrl and C, then start again with:  node tools/ospeli-server/server.mjs --host 0.0.0.0', '  (then type add device again; that link is not encrypted, so use a network you trust)']),
+        '  To let phones in: press Ctrl and C, then start again with:  node tools/ospeli-server/server.mjs --host 0.0.0.0', '  (then type add device again; Ospeli makes this site\'s certificate so the link is encrypted)']),
     `The code works once, for ${CODE_MINUTES} minutes. What is done on that device is recorded as a person in that role, from "${out.label}".`,
     ...(shareUrl && !secure ? ['Warning: this network link is not encrypted. Use it only on a network you trust.'] : []),
   ].join('\n');
@@ -1137,6 +1199,7 @@ export async function startServer({
       if (!text) return '';
       if (low === 'help' || low === '?') return HELP;
       if (low === 'status') return banner();
+      if (low === 'certificate' || low === 'cert') return certificateText();
       if (low === 'setup agent' || low === 'setup') { wizard = { step: 'name' }; return '1 of 4. What is the bot called? A short name that says what it does, for example night-helper. (Type cancel to stop.)'; }
       if (low === 'stop agents' || low === 'stop') {
         await asPerson('ospeli_agents_stop_all', {});
@@ -1266,9 +1329,11 @@ export async function startServer({
   return {
     core, url, shareUrl, port: actualPort, file,
     banner, consoleLine, secretNext, addAgent, issueKey, openapi, deviceCode, appUrl,
+    trustUrl, certificate: ownCert ? { name: tls.name, fingerprint: tls.fingerprint, validTo: tls.validTo, made: tls.made } : null,
     flushReads,
     async close() {
       clearInterval(rollTimer);
+      if (trust) await trust.close();
       await new Promise((r) => { server.close(r); server.closeAllConnections?.(); });
       // Reads still counted in an open interval are written before the file is closed.
       await flushReads({ all: true });
