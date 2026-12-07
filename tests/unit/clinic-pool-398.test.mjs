@@ -176,6 +176,12 @@ test('the file: only clinic taps and the clinic set-up, each with a pooled id; r
   assert.equal(readClinicFile(JSON.stringify({ ...f, version: 9 })).error, 'This clinic taps file is from a newer Ospeli. Update this phone, then try again.');
   const bad = JSON.parse(JSON.stringify(f)); bad.events[3].data = { note: 'Call 0123 456 7890' };
   assert.match(readClinicFile(JSON.stringify(bad)).error, /looks like personal details/);
+  // The own setup's clinic names (serviceNames, P23 #360) travel with the set-up and are read like any value (stack-p3).
+  assert.equal(readClinicFile(JSON.stringify(f)).error, undefined, 'the own setup\'s serviceNames field is the set-up\'s own');
+  const named = JSON.parse(JSON.stringify(f)); const clinicPlace = named.setup.find((e) => e.serviceNames);
+  assert.ok(clinicPlace, 'the own setup keeps its clinic names on its clinic places');
+  clinicPlace.serviceNames[Object.keys(clinicPlace.serviceNames)[0]] = 'Call 0123 456 7890';
+  assert.match(readClinicFile(JSON.stringify(named)).error, /looks like personal details/, 'a clinic name is still read as a value');
   const dup = JSON.parse(JSON.stringify(f)); dup.events[4].pool = dup.events[3].pool;
   assert.match(readClinicFile(JSON.stringify(dup)).error, /damaged/);
   const odd = JSON.parse(JSON.stringify(f)); odd.events[2].type = 'bed.vacated';

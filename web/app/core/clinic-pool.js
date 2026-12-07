@@ -123,7 +123,10 @@ export function readClinicFile(text) {
     if (e.data != null && !isObj(e.data)) return damaged(at);
   }
   // Every value and field name is read, as an import reads them: codes, picks and times only.
-  const probe = { entities: f.setup, events: f.events.map(({ pool: _p, ...e }) => e) };
+  // A clinic place's serviceNames (P23, #360: the clinic names the site typed at its own setup) is the
+  // set-up's own key, not a person's name: its field name is set aside here, its values are still read.
+  const probe = { entities: f.setup.map(({ serviceNames, ...e }) => (serviceNames === undefined ? e : { ...e, clinicWords: serviceNames })),
+    events: f.events.map(({ pool: _p, ...e }) => e) };
   if (findIdentifierFields(probe).length || findIdentifierValues(probe).length) return { error: 'This clinic taps file has text that looks like personal details (a name with a title, a phone, record or ID number, an email address or a date). Clinic taps carry patient codes, picks and times only.' };
   return { file: f };
 }
