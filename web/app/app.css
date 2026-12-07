@@ -1497,6 +1497,7 @@ div.walk-rowbtn.is-own { cursor: default; }
 .mr-big { font-size: 1.15rem; font-weight: 800; }
 .mr-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .mr-verdict { display: block; color: var(--ink-soft); }
+.mr-step { display: block; }
 .mr-sites { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 8px; }
 .mr-sites div { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; }
 .mr-sites dt { font-size: .9375rem; }
