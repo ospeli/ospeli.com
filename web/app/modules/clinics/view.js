@@ -11,6 +11,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
+import { monthScreen } from './month-view.js';
 import { SERVICES } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { measureWords } from '../../core/clinic-measures.js';
@@ -42,7 +43,7 @@ export async function render(el, ctx) {
   const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Outpatient clinics'), h('h1', {}, TITLES[screen])));
   const tabs = h('nav', { class: 'cl-tabs', 'aria-label': 'Outpatient clinics' },
     screens.map((s) => h('a', { href: `#/clinics/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, TITLES[s])));
-  const view = { queue: queueScreen, referrals: referralsScreen, summary: summaryScreen, templates: templatesScreen }[screen](ctx);
+  const view = { queue: queueScreen, referrals: referralsScreen, summary: summaryScreen, templates: templatesScreen, month: monthScreen }[screen](ctx);
   // The shell moves the page's children into <main>, so the module's class goes on its own wrapper.
   const root = h('div', { class: 'mod-clinics cl', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el);
   el.append(root);

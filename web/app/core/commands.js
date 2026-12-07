@@ -27,6 +27,7 @@ import { documentCommands } from './document-commands.js';
 import { rosterCommands } from './roster-commands.js';
 import { budgetCommands } from './budget-commands.js';
 import { handoverCommands } from './handover-commands.js';
+import { monthReportCommands } from './month-report-commands.js';
 import { ROLES, roleById, currentWords } from './model.js';
 import { suggestSetup, PLACES } from './setup.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
@@ -2097,7 +2098,7 @@ COMMAND_LIST.push({
   async run(core, input) { return suggestSetup(input); },
 });
 
-COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...actionCommands([...MODULE_PACKS, WALK_ACTIONS]), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...budgetCommands(MODULE_PACKS), ...handoverCommands(), ...MODULE_COMMANDS);
+COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...actionCommands([...MODULE_PACKS, WALK_ACTIONS]), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...budgetCommands(MODULE_PACKS), ...handoverCommands(), ...monthReportCommands(), ...MODULE_COMMANDS);
 {
   const seen = new Set();
   for (const c of COMMAND_LIST) {

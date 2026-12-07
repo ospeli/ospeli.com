@@ -153,3 +153,41 @@
 .mod-clinics .cl-sm-col dd { margin: 0; font-weight: 800; font-size: .9375rem; text-align: right; }
 .mod-clinics .cl-sm-col dl div { flex-wrap: wrap; }
 .mod-clinics .cl-sm-col .cl-sm-sub { flex-basis: 100%; margin: 0; }
+
+/* The one-page monthly report (pilot pack P19, #356): five parts in order, one phone screen and a bit;
+   on paper exactly one A4 page with the brand header, no tabs, pickers or buttons. */
+.mod-clinics .cl-month { display: grid; gap: 10px; max-width: 760px; }
+.mod-clinics .mr-controls { display: grid; gap: 8px; }
+.mod-clinics .mr-pick { display: flex; align-items: center; gap: 10px; font-weight: 800; }
+.mod-clinics .mr-pick select { font: inherit; font-weight: 700; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); min-width: 0; flex: 1 1 auto; max-width: 260px; }
+.mod-clinics .mr-sites { margin: 0; }
+.mod-clinics .mr-sites .chip-btn[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.mod-clinics .mr-title { margin: 0; font-size: 1.25rem; }
+.mod-clinics .mr-how { margin: 0; }
+.mod-clinics .mr-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mod-clinics .mr-part { margin: 0; padding: 10px 12px; display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.mod-clinics .mr-part h3 { margin: 0; font-size: 1.0625rem; display: flex; align-items: center; gap: 8px; }
+.mod-clinics .mr-n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sea); color: var(--surface); font-size: .9375rem; flex: none; }
+.mod-clinics .mr-part p { margin: 0; }
+.mod-clinics .mr-none { color: var(--ink-soft); font-style: italic; }
+.mod-clinics .mr-note { font-weight: 700; white-space: pre-wrap; }
+.mod-clinics .mr-note-form { display: grid; gap: 6px; margin-top: 4px; }
+.mod-clinics .mr-note-form label { font-weight: 700; font-size: .9375rem; }
+.mod-clinics .mr-note-form input { font: inherit; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; box-sizing: border-box; min-width: 0; }
+.mod-clinics .mr-note-form .btn, .mod-clinics .mr-actions .btn { min-height: 44px; justify-self: start; }
+.mod-clinics .mr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mod-clinics .mr-actions .meta { flex: 1 1 100%; margin: 0; }
+.mod-clinics .mr-foot { margin: 0; }
+.mod-clinics .mr-brand { display: none; }
+@media print {
+  body:has(.cl-month) .mod-clinics .cl-tabs, .mod-clinics .cl-month .no-print { display: none !important; }
+  .mod-clinics .cl-month { max-width: none; gap: 6pt; font-size: 10.5pt; color: #000; }
+  .mod-clinics .mr-brand { display: flex !important; align-items: center; justify-content: space-between; border-bottom: 2pt solid var(--sea); padding-bottom: 4pt; font-weight: 800; font-size: 12pt; color: var(--navy); }
+  .mod-clinics .mr-brand img { height: 30pt; width: auto; }
+  .mod-clinics .mr-title { font-size: 15pt; }
+  .mod-clinics .mr-how { font-size: 8.5pt; }
+  .mod-clinics .mr-part { box-shadow: none; border: 1px solid #888; background: #fff; padding: 5pt 7pt; break-inside: avoid; }
+  .mod-clinics .mr-part h3 { font-size: 11pt; }
+  .mod-clinics .mr-n { -webkit-print-color-adjust: exact; print-color-adjust: exact; width: 16pt; height: 16pt; font-size: 9pt; }
+  .mod-clinics .mr-foot { font-size: 8.5pt; color: #333; }
+}
