@@ -439,6 +439,9 @@ async function route(ctx) {
   }
   cleanup = pageCleanup;
   main.replaceChildren(...page.childNodes);
+  // The page is drawn off screen, so anything it lays out by measuring (the Result's step numbers)
+  // is placed now, in this task, on the page as it is on screen, before any frame shows it (#354).
+  window.dispatchEvent(new Event('ospeli:shown'));
   // Which page is on screen now, and how many have been drawn: for the shell's styles and for tests
   // that must wait for a page to be drawn before they act.
   document.documentElement.dataset.route = `#/${[id, ...rest].join('/')}`;

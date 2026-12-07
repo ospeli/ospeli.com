@@ -243,7 +243,12 @@ export function barsCard(model, change = null, read = null) {
     }
     labels.forEach((l, i) => { l.hidden = i % every !== 0; });
   };
+  // Never on a card that is not in the page: it has no layout yet, and Chrome reports a 0 by 0 size
+  // for it, so every number would sit in one spot and all but the longest wait's would be left out
+  // (#354, main run 47859000654: the card is built, the action card is read, then the card goes in;
+  // a frame in between thinned it like that, and a busy runner read the page before the next frame).
   const thin = () => {
+    if (!card.isConnected) return;
     for (const row of card.querySelectorAll('.rnums')) thinNums(row);
     for (const row of card.querySelectorAll('.rscale')) thinScale(row);
   };
@@ -261,8 +266,22 @@ export function barsCard(model, change = null, read = null) {
   if (document.fonts?.ready) document.fonts.ready.then(() => { if (card.isConnected) thin(); }, () => {});
   const onPrint = () => { if (!card.isConnected) { window.removeEventListener('beforeprint', onPrint); return; } thin(); };
   window.addEventListener('beforeprint', onPrint);
+  placers.set(card, thin);
   return card;
 }
+
+// Place the numbers of every bars card under root, on the page's finished layout. Called in the same
+// task that puts the Result on screen, so no frame shows them unplaced (#354): by the map page when
+// it draws the Result again in place, and on the shell's "ospeli:shown" when a page drawn off screen
+// is swapped in. Once more on the next frame, after anything drawn later; the observers above keep
+// them placed after that.
+const placers = new WeakMap();
+export function placeBars(root) {
+  const place = () => { for (const c of root.querySelectorAll('.result-bars')) placers.get(c)?.(); };
+  place();
+  requestAnimationFrame(place);
+}
+if (typeof window !== 'undefined') window.addEventListener('ospeli:shown', () => placeBars(document));
 
 // The per-step table: a row per list step, a column per walk. A phone shows the newest three walks,
 // a print or a wide screen the newest six; the CSV holds every walk.
