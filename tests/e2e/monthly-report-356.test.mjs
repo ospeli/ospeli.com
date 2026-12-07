@@ -8,6 +8,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startApp, openPage, setRole } from './helpers.mjs';
 
 let env;
@@ -15,7 +17,7 @@ before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
 const CLOCK = '2026-12-08T14:20:00Z'; // Tuesday 10:20 at the example site (UTC-4)
-const SHOTS = '/home/claude/shots';
+const SHOTS = join(process.env.OSPELI_SHOTS || tmpdir(), 'monthly-report-356'); // a writable folder on any machine (#428)
 const PARTS = ['longest', 'before-after', 'seen', 'left', 'action'];
 const SENTENCE = 'Open the second desk window at 08:15 on clinic mornings';
 const pdfPages = (buf) => (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;

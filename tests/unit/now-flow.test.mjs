@@ -65,8 +65,9 @@ test('(a) stages that are not counted or planned are named, and the headline nev
   const op = departmentById('outpatients');
   // Each waiting patient is read from the clinic's queue, timed from the Arrived tap (#365, the P18 definition: waitSec).
   const day = { asOf: AS_OF, date: '2026-11-17', clinics: [{ sessionId: 'ses-1', date: '2026-11-17', counts: { toCome: 4, waiting: 2, withClinician: 1, longestWaitMinutes: 33 } }] };
+  // The queue's answer also lists the day's clinics with their counts, as the real command's does (Now reads them there, #427).
   const queue = { asOf: AS_OF, patients: [{ state: 'arrived', arrivedAt: ago(33), pastBookedMinutes: 40, waitSec: 33 * 60 }, { state: 'arrived', arrivedAt: ago(10), pastBookedMinutes: 2, waitSec: 10 * 60 }] };
-  const opLine = flowHeadline(op, await flowCounts(runner({ ospeli_clinics_day_summary: day, ospeli_clinics_queue: queue }), op));
+  const opLine = flowHeadline(op, await flowCounts(runner({ ospeli_clinics_day_summary: day, ospeli_clinics_queue: { ...day, ...queue } }), op));
   assert.equal(opLine.text, 'Longest timed wait: 33 min to be seen since arriving (1 patient)');
   assert.equal(opLine.leftOut, 'Leave is not counted yet.');
 });

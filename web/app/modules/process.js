@@ -18,7 +18,7 @@ import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
 import { ROUNDING_WORDS } from '../core/durations.js';
 import { visitWordsBlock, visitTimes, WAIT_TO_BE_SEEN, DOOR_TO_DOOR } from '../core/visit-words.js';
-import { recordsOf, resultModel, barsCard, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
+import { recordsOf, resultModel, barsCard, placeBars, tableCard, extrasCard, actionsRow, summaryOf, compareCard, changeBox } from './result-view.js';
 import { paceCard } from './result-pace.js';
 import { resultActionCard } from './result-action.js';
 import { ourWayCard } from './our-way.js';
@@ -545,6 +545,8 @@ export async function render(el, ctx) {
           : model.compare?.both ? compareCard(model, extrasCard(model)) : tableCard(model, extrasCard(model)),
         h('p', { class: 'print-only print-foot', 'data-test': 'print-foot' }, `${synthetic ? 'Synthetic demo data · no real patients or sites · ' : ''}Printed `, h('span', { class: 'print-date' }, new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })))].filter(Boolean));
       body.replaceChildren(head, panel);
+      // The bars' step numbers are placed now, on the finished layout, before any frame (#354).
+      placeBars(panel);
       return;
     }
     // Our way now (#389): agree the version in view as the way the team works now.

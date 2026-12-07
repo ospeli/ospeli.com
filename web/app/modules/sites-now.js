@@ -7,7 +7,7 @@
 // nothing here writes. Its own file, loaded while Now draws its strip; Now waits for its first draw
 // (on first open, for the whole log), so it reads nothing more once Now is on screen.
 import { h, setKids } from './ui.js';
-import { fmtWait } from './home.js';
+import { fmtWait, CLINICS_TODAY } from './home.js';
 import { waitingNow, waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
 import { SITE_DEVICES } from '../core/site.js';
 import { clinicScope } from '../core/clinic-pool.js';
@@ -75,7 +75,7 @@ export function quietDevices(list, nowIso) {
     .map((d) => ({ label: d.label, heardAt: d.heardAt || null, heard: d.heardAt ? heardWords(d.heardAt, nowIso) : 'nothing heard yet' }));
 }
 
-// The card's words. clinics: ospeli_clinics_day_summary's answer (null: not read); waits: the longest
+// The card's words. clinics: ospeli_clinics_queue's answer, today's clinics (null: not read); waits: the longest
 // wait to be seen per site, in whole minutes, from the Arrived tap (#365: core/clinic-measures.js waitingNow).
 // scope: what this device holds (core/clinic-pool.js clinicScope, #398); on a phone on its own the
 // title says "this phone only" and the card names whose taps it holds.
@@ -105,7 +105,7 @@ export function sitesNowModel({ sites, entities, events, clinics, waits = {}, no
 // Reads what the card needs from this device's copy.
 async function readSitesNow(ctx, sites) {
   const read = async (name, input) => { try { return await ctx.run(name, input); } catch { return null; } };
-  const [entities, events, clinics] = await Promise.all([ctx.core.listEntities(), ctx.core.events(), read('ospeli_clinics_day_summary', { limit: 200 })]);
+  const [entities, events, clinics] = await Promise.all([ctx.core.listEntities(), ctx.core.events(), read('ospeli_clinics_queue', CLINICS_TODAY)]);
   const waits = {};
   if (clinics) {
     const now = typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString();
@@ -173,5 +173,7 @@ export function mountSitesNow(box, ctx) {
   draw();
   const stop = () => { stopped = true; clearInterval(tick); clearTimeout(later); if (typeof off === 'function') off(); settle(); };
   stop.drawn = drawn;
+  // Draw again now (a first visit's example setup finished after the card was first drawn).
+  stop.redraw = () => draw();
   return stop;
 }
