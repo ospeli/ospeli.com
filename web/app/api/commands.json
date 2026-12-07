@@ -28344,6 +28344,10 @@
             "type": "boolean",
             "description": "Send true only after the command asked whether the text holds a person's name and it does not. Never use it to keep a real name."
           },
+          "onePerson": {
+            "type": "boolean",
+            "description": "Send true only after the command asked \"This may point to one person. Save anyway?\" about a Staff attitude note and the person chose to save it as it is (#371)."
+          },
           "clinical": {
             "type": "boolean",
             "description": "true when it is about clinical care. It is marked as passed to clinical review; Ospeli records only that mark and tells no one: the site passes it to clinical review its own way."
@@ -35933,6 +35937,61 @@
           "sessionId": "ses-00001"
         },
         "needs": "A clinic session on today's date, open for booking. ses-00001 is an example id: ospeli_clinics_queue lists today's clinics with their ids."
+      }
+    },
+    {
+      "name": "ospeli_clinics_late_starts_set",
+      "summary": "Switch late clinic starts on or off for this site (#371). On: Clinic day shows the first patient called against the planned start, the late clinic starts in the clinic measures and the start punctuality measure, and the month's CSV has them. Off: none of these is counted or shown; the screens say \"Late starts: off at this site\". At a small clinic one session or room is often one doctor, so a late start can point to one person. Off by default at Example Polyclinic and at a site set up as its own; on at the example hospital. People only.",
+      "kind": "write",
+      "roles": [
+        "outpatient-manager"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "true: count and show late starts at this site. false: switch them off."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status",
+          "on"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "on": false
+        }
       }
     },
     {

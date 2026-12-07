@@ -181,7 +181,7 @@ function clinicWaitOf(events, entities, offset, lo, hi, ba, month) {
   const fa = dayStart(Math.min(...marked.map((c) => msOf(c.firstAfter))), offset);
   const lb = Math.min(fa, dayStart(Math.max(...marked.map((c) => msOf(c.lastBefore))), offset) + DAY);
   const catalogue = slotCatalogue(MODULE_PACKS, null);
-  const of = (from, to) => { const x = clinicMeasures(events, { from: Math.max(lo, from), to: Math.min(hi, to), entities, offsetMinutes: offset, catalogue }); return { both: x.both, bySite: x.bySite }; };
+  const of = (from, to) => { const x = clinicMeasures(events, { from: Math.max(lo, from), to: Math.min(hi, to), entities, offsetMinutes: offset, catalogue, lateStarts: false }); return { both: x.both, bySite: x.bySite }; };
   return { split: true, beforeTo: new Date(lb).toISOString(), afterFrom: new Date(fa).toISOString(), before: of(lo, lb), after: of(fa, hi) };
 }
 
@@ -207,7 +207,8 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
   const b = monthBounds(month, offset);
   if (!b) throw new Error('month is YYYY-MM, for example 2026-11');
   const lo = Date.parse(b.from); const hi = Date.parse(b.to);
-  const ms = monthMeasures(events || [], { month: b.month, entities, offsetMinutes: offset });
+  // #371: the report shows no late-start figure, so none is counted for it.
+  const ms = monthMeasures(events || [], { month: b.month, entities, offsetMinutes: offset, lateStarts: false });
   const count = (m) => ({ seen: seenOf(m), leftUnseen: m?.leftUnseen || 0 });
   const sites = entities.filter((e) => e.type === 'site').map((s) => ({ id: s.id, name: s.name, ...count(ms.bySite[s.id]) }));
   const action = actionOf(events || [], b.month);

@@ -94,8 +94,13 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
 test('a fresh install: P18 clinic measures per site and both, and the P19 monthly report on one A4 page', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
   await setRole(page, 'outpatient-manager');
+  // #371: late starts are off by default at Example Polyclinic; this test checks all four measures, so the manager switches them on first.
   await page.evaluate(() => { location.hash = '#/clinics/summary'; });
   await page.waitForSelector('[data-test="site-measures"]');
+  await page.evaluate(async () => { const { runCommand } = await import('/app/core/commands.js'); await runCommand(window.ospeli.core, 'ospeli_clinics_late_starts_set', { on: true }, { type: 'human', role: 'outpatient-manager' }); });
+  await page.evaluate(() => { location.hash = '#/clinics'; });
+  await page.evaluate(() => { location.hash = '#/clinics/summary'; });
+  await page.waitForSelector('[data-test="site-measures"] [data-measure="late"]');
   for (const site of ['site-central', 'site-riverside', 'both']) {
     const vals = await page.locator(`[data-test="site-measures"] [data-site="${site}"] dd`).allInnerTexts();
     assert.equal(vals.length, 4, `${site}: four measures`);

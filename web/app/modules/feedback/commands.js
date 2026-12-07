@@ -18,7 +18,7 @@ import {
   ACTION_KINDS, OWNER_ROLES, DUE_IN_DAYS, SETTINGS, settingsText, deriveRecords, nextRecordId, isTimed, isOpen, timing, sortQueue,
   KPIS as KPI_LIST, KPI_FUNCTIONS, roleLabel, ownerText, leftOutText, withoutClinicalText, themesBoard, monthBounds, monthOf, GUIDE_RULES, GUIDE_LEFT_OUT, guideReplyDue, replyTemplate,
   agreedReplyOf, lastUpdateOf, updatesGivenOf, undoableEntry, guideUpdateDue, newDateText, localDate, dayEnd, isDate, UNDO_MINUTES, UPDATE_EVERY_DAYS, NEW_DATE_MAX_DAYS,
-  needsFollowUp, FOLLOW_UP_REFUSAL, WHAT_WAS_DONE_REFUSAL,
+  needsFollowUp, FOLLOW_UP_REFUSAL, WHAT_WAS_DONE_REFUSAL, onePersonIn, ONE_PERSON_ASK,
 } from './logic.js';
 
 export const id = 'feedback';
@@ -78,6 +78,13 @@ function checkNote(input, field = 'note') {
     if (word) throw new CommandError('invalid-input', `Take out ${word}. Write what happened, not who.`, { field, personal: what || 'a name' });
     throw err;
   }
+}
+// #371: a "Staff attitude" note naming a room, a session or a job title may point to one person: it
+// is asked about once (after the name checks); the person decides, sending onePerson: true to save anyway.
+function checkOnePerson(input) {
+  if (input.theme !== 'attitude' || input.onePerson === true || typeof input.note !== 'string') return;
+  const found = onePersonIn(input.note);
+  if (found) throw new CommandError('invalid-input', `${ONE_PERSON_ASK} The note names "${found}": at a small clinic that can be one member of staff. Write about the service, not who. To save it as it is, send the same input again with "onePerson": true.`, { confirm: 'onePerson', field: 'note', pointsTo: found });
 }
 // "Sorted out on the spot" asks what was done (#340): needed with resolvedNow, and only with it.
 function checkWhatWasDone(input) {
@@ -210,6 +217,7 @@ async function verifyLog(core, input, actor, events) {
   const s = svc.get(input.serviceId);
   if (!s) throw new CommandError('not-found', `No service with that id. Use a department or ward id, for example ${[...svc.keys()].slice(0, 4).join(', ') || 'dept-outpatients'}.`, { services: [...svc.keys()].slice(0, 40) });
   checkNote(input);
+  checkOnePerson(input);
   if (events) {
     // A double tap, or the same form sent from two tabs, is one record.
     const now = Date.parse(core.now());
@@ -424,6 +432,7 @@ export const COMMANDS = [
         theme: enumOf(THEMES, 'What it was about: a service or a process, never a person. Optional on a card only.'),
         rating: { type: 'integer', minimum: 1, maximum: 5, description: 'Cards only: 1 very poor, 2 poor, 3 OK, 4 good, 5 very good.' },
         note: NOTE, notAName: NOT_A_NAME,
+        onePerson: { type: 'boolean', description: 'Send true only after the command asked "This may point to one person. Save anyway?" about a Staff attitude note and the person chose to save it as it is (#371).' },
         clinical: { type: 'boolean', description: 'true when it is about clinical care. It is marked as passed to clinical review; Ospeli records only that mark and tells no one: the site passes it to clinical review its own way.' },
         resolvedNow: { type: 'boolean', description: 'Concerns only: sorted out on the spot. The record is closed as resolved at once. Needs whatWasDone.' },
         whatWasDone: { type: 'string', maxLength: NOTE_MAX, description: `With resolvedNow only, and needed with it: what was done to sort it out, ${NOTE_MAX} characters at most. Checked like the note: never a name, phone number, email address, record number or date of birth.` },
@@ -431,11 +440,12 @@ export const COMMANDS = [
       },
     },
     output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, recordId: RECORD_ID, stage: STAGE, ackDueAt: { type: ['string', 'null'] }, replyDueAt: { type: ['string', 'null'] }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
-    check: (input) => { checkNote(input); if (input.whatWasDone != null) checkNote(input, 'whatWasDone'); },
+    check: (input) => { checkNote(input); if (input.whatWasDone != null) checkNote(input, 'whatWasDone'); checkOnePerson(input); },
     wardOf: (core, input) => wardOfPlace(core, input.serviceId),
     async precheck(core, input, { actor } = {}) { await verifyLog(core, input, actor); },
     async run(core, input, { actor }) {
       checkNote(input);
+      checkOnePerson(input);
       let rid = null; let stage = null;
       const offsetMinutes = await siteOffset(core);
       const recs = await core.appendChecked(async (evs) => {
