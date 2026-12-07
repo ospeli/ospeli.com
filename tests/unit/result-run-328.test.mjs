@@ -18,20 +18,20 @@ test('the rule sizes are the standard ones', () => {
   assert.equal(TREND_RUN, 5);
 });
 
-test('10 walks, a step change after the mark (4 before at about 30 min, 6 after at about 21 min): flagged as a shift', () => {
-  const c = runChart(walks([30, 31, 29, 32, 22, 21, 23, 20, 22, 21]), markBefore(4));
-  assert.equal(c.before, 4);
+test('12 walks, a step change after the mark (6 before at about 30 min, 6 after at about 21 min): flagged as a shift', () => {
+  const c = runChart(walks([30, 31, 30, 31, 29, 32, 22, 21, 23, 20, 22, 21]), markBefore(6));
+  assert.equal(c.before, 6);
   assert.equal(c.after, 6);
   assert.equal(c.median, 30.5 * 60);
   assert.equal(c.verdict, 'shift');
   assert.equal(c.dir, 'down');
-  assert.deepEqual(c.run, [4, 5, 6, 7, 8, 9]);
-  assert.deepEqual(c.points.map((p) => p.side), ['before', 'before', 'before', 'before', 'after', 'after', 'after', 'after', 'after', 'after']);
+  assert.deepEqual(c.run, [6, 7, 8, 9, 10, 11]);
+  assert.deepEqual(c.points.map((p) => p.side), ['before', 'before', 'before', 'before', 'before', 'before', 'after', 'after', 'after', 'after', 'after', 'after']);
   assert.match(runWords(c), /^A real change: the 6 walks after the mark all took less time than the middle line/);
 });
 
-test('10 walks of noise around a flat level: not flagged', () => {
-  const c = runChart(walks([30, 32, 28, 31, 29, 33, 30, 27, 34, 31]), markBefore(4));
+test('12 walks of noise around a flat level: not flagged', () => {
+  const c = runChart(walks([29, 31, 30, 32, 28, 31, 29, 33, 30, 27, 34, 31]), markBefore(6));
   assert.equal(c.after, 6);
   assert.equal(c.verdict, 'none');
   assert.equal(c.dir, null);
@@ -48,26 +48,26 @@ test('3 walks after the mark read "not a real change yet", even all on one side'
 });
 
 test('5 walks after the mark all going up: a trend', () => {
-  const c = runChart(walks([30, 30, 30, 30, 31, 33, 35, 37, 39]), markBefore(4));
+  const c = runChart(walks([30, 30, 30, 30, 30, 30, 31, 33, 35, 37, 39]), markBefore(6));
   assert.equal(c.verdict, 'trend');
   assert.equal(c.dir, 'up');
-  assert.deepEqual(c.run, [4, 5, 6, 7, 8]);
+  assert.deepEqual(c.run, [6, 7, 8, 9, 10]);
   assert.match(runWords(c), /^A real change: the 5 walks after the mark took longer each time/);
 });
 
 test('a walk on the middle line neither breaks nor counts towards a shift', () => {
-  const on = runChart(walks([30, 30, 30, 25, 25, 30, 25, 25, 25, 25]), markBefore(3));
+  const on = runChart(walks([30, 30, 30, 30, 30, 30, 25, 25, 30, 25, 25, 25, 25]), markBefore(6));
   assert.equal(on.median, 30 * 60);
   assert.equal(on.verdict, 'shift');
-  assert.deepEqual(on.run, [3, 4, 6, 7, 8, 9]);
-  const short = runChart(walks([30, 30, 30, 25, 25, 30, 25, 25, 25]), markBefore(3));
+  assert.deepEqual(on.run, [6, 7, 9, 10, 11, 12]);
+  const short = runChart(walks([30, 30, 30, 30, 30, 30, 25, 25, 30, 25, 25, 25]), markBefore(6));
   assert.equal(short.verdict, 'not-yet', 'five below and one on the line is not six');
 });
 
 test('walks are put in date order; a walk at the mark itself counts as after', () => {
-  const pts = walks([30, 31, 29, 32, 22, 21, 23, 20, 22, 21]).reverse();
-  const c = runChart(pts, walks([0, 0, 0, 0, 0])[4].at);
-  assert.deepEqual(c.points.map((p) => p.sec / 60), [30, 31, 29, 32, 22, 21, 23, 20, 22, 21]);
+  const pts = walks([30, 31, 30, 31, 29, 32, 22, 21, 23, 20, 22, 21]).reverse();
+  const c = runChart(pts, walks([0, 0, 0, 0, 0, 0, 0])[6].at);
+  assert.deepEqual(c.points.map((p) => p.sec / 60), [30, 31, 30, 31, 29, 32, 22, 21, 23, 20, 22, 21]);
   assert.equal(c.verdict, 'shift');
 });
 
