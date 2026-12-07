@@ -26,6 +26,8 @@ export async function render(el, ctx) {
       h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/home' }, 'Go to Now'))));
     return;
   }
+  // Pilot pack P23 (#360): a clinic's own setup, in four steps beside the example's three questions.
+  if (ctx.rest[0] === 'own') return renderOwn(box, ctx, ctx.rest[1]);
   const [place, department, role] = ctx.rest;
   const s = await ctx.run('ospeli_setup_suggest', { ...(place ? { place } : {}), ...(department ? { department } : {}), ...(role ? { role } : {}) })
     // An address with words the rules do not know: the first question, and the page says so.
@@ -47,6 +49,8 @@ export async function render(el, ctx) {
       h('div', { class: 'welcome-list' }, options.map((o) => h('a', { class: 'welcome-opt', href: o.href, 'data-test': 'welcome-opt', 'data-id': o.id },
         h('span', { class: 'welcome-opt-name' }, o.name), o.hint ? h('span', { class: 'welcome-opt-hint' }, o.hint) : null))),
       s.step === 'place' ? h('p', { class: 'meta' }, 'Example data only. You can change this later.') : null,
+      s.step === 'place' ? h('div', { class: 'welcome-note own-offer' }, h('p', {}, 'Setting up Ospeli for your own clinic?'),
+        h('a', { class: 'btn', href: '#/welcome/own', 'data-test': 'welcome-own' }, 'Set up your own clinic')) : null,
       s.step === 'department' && s.later ? h('p', { class: 'meta', 'data-test': 'welcome-later' }, s.later) : null,
       h('p', { class: 'welcome-foot' }, back));
     return;
@@ -56,18 +60,12 @@ export async function render(el, ctx) {
   const byLink = !asked;
   const gen = await Promise.resolve(ctx.core.getMeta('generator')).catch(() => null);
   const have = gen?.example || 'hospital';
-  const swap = have !== s.place.id;
   // What a person entered on this phone, which loading the other example site would remove (Adoption
   // lead, 5 Dec 2026: never with one tap). Walks and maps by count; anything else a person recorded, as "other entries".
-  const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
-  let held = null;
-  if (swap) {
-    const walks = ((await ctx.core.getMeta('process-walks', null))?.walks || []).length;
-    const maps = ((await ctx.core.getMeta('process-maps', null))?.maps || []).length;
-    const other = (await ctx.core.auditLog()).some((a) => a.actorType === 'human' && !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
-    const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null, other ? 'other entries' : null].filter(Boolean);
-    if (parts.length) held = parts.join(', ');
-  }
+  const ownSite = await Promise.resolve(ctx.core.getMeta('own-site', null)).catch(() => null);
+  const swap = ownSite ? true : have !== s.place.id;
+  const held = swap ? await heldOnPhone(ctx) : null;
+  const was = ownSite?.name || gen?.hospital || 'the example site';
   const also = s.ready.alsoPages.map((p) => p.name);
   const full = `${location.origin}${location.pathname}${s.ready.link}`;
   const said = h('p', { class: 'welcome-note', role: 'status', 'data-test': 'welcome-sent', hidden: true });
@@ -106,8 +104,8 @@ export async function render(el, ctx) {
     h('p', { class: 'welcome-where', 'data-test': 'welcome-where' }, `${s.department.name} · ${s.place.site}`),
     h('p', { 'data-test': 'welcome-pages' }, `You start on: ${s.ready.firstPage.name}.${also.length ? ` Also: ${also.join(', ')}.` : ''}`),
     swap ? h('p', { class: `welcome-note${held ? ' welcome-warn' : ''}`, 'data-test': 'welcome-swap' }, held
-      ? `Anything entered on this phone before will be replaced (${held}). This loads ${s.place.site} in place of ${gen?.hospital || 'the example site'}. Example data only.`
-      : `Loads ${s.place.site} in place of ${gen?.hospital || 'the example site'}. Example data only.`) : null,
+      ? `Anything entered on this phone before will be replaced (${held}). This loads ${s.place.site} in place of ${was}. Example data only.`
+      : `Loads ${s.place.site} in place of ${was}. Example data only.`) : null,
     h('p', { class: 'welcome-actions' }, go, send),
     ask,
     said,
@@ -115,4 +113,126 @@ export async function render(el, ctx) {
     h('p', { class: 'meta', 'data-test': 'welcome-install' }, 'To keep Ospeli on this phone: open the browser menu, then "Add to Home screen".'),
     h('p', { class: 'meta' }, `Change your job at any time under Me. ${s.basis}`),
     byLink ? null : h('p', { class: 'welcome-foot' }, h('a', { class: 'btn btn-ghost welcome-back', href: path(s.place.id, s.department.id), 'data-test': 'welcome-back' }, 'Back')));
+}
+
+// What a person entered on this phone, which loading another site would remove (Adoption lead,
+// 5 Dec 2026: never with one tap). Walks and maps by count; anything else a person recorded (a
+// clinic's own setup included), as "other entries". null when there is nothing.
+const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
+async function heldOnPhone(ctx) {
+  const walks = ((await ctx.core.getMeta('process-walks', null))?.walks || []).length;
+  const maps = ((await ctx.core.getMeta('process-maps', null))?.maps || []).length;
+  const other = (await ctx.core.auditLog()).some((a) => a.actorType === 'human' && !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
+  const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null, other ? 'other entries' : null].filter(Boolean);
+  return parts.length ? parts.join(', ') : null;
+}
+
+// ---- Pilot pack P23 (ospeli/ospeli#360): a clinic's own setup ----
+// Four steps, one question each: the site names, the opening hours, the clinics, the long-wait
+// limit. Each answer starts at a sensible default (core/own-setup.js), so accepting them is Next,
+// Next, Next, Finish. Each step is its own address, so the browser's Back goes back one step; the
+// answers are kept on this page while the app is open. Nothing is written until "Finish setup".
+let own = null;
+const OWN_TITLE = {
+  sites: 'What are your sites called?',
+  hours: 'When are you open?',
+  clinics: 'Which clinics do you run?',
+  limit: 'When should the front desk check in with someone waiting?',
+};
+// `page`: the Welcome page's own box, which a step drawn again (a site added or removed) replaces.
+async function renderOwn(box, ctx, stepId, page = box) {
+  const o = await import('../core/own-setup.js');
+  if (!own) own = o.ownDefaults();
+  const step = o.OWN_STEPS.includes(stepId) ? stepId : 'sites';
+  const n = o.OWN_STEPS.indexOf(step);
+  const go = (to) => { location.hash = `#/welcome/own/${to}`; };
+  const err = h('p', { class: 'welcome-note welcome-warn', role: 'alert', 'data-test': 'own-error', hidden: true });
+  const refuse = (words) => { err.hidden = false; err.textContent = words; };
+  // Drawn afresh off the page, then swapped in, so the page never shows empty between the two.
+  const redraw = async () => { const fresh = h('div'); await renderOwn(fresh, ctx, step, page); page.replaceChildren(...fresh.childNodes); };
+  // An earlier step's answer that no longer fits (the address typed by hand): back to that step.
+  const earlier = o.OWN_STEPS.slice(0, n).find((x) => o.ownProblem(own, x));
+  if (earlier) { go(earlier); return; }
+  const next = h('button', { type: 'button', class: 'btn welcome-go', 'data-test': step === 'limit' ? 'own-finish' : 'own-next', onclick: async (e) => {
+    const problem = o.ownProblem(own, step);
+    if (problem) { refuse(problem); return; }
+    if (step !== 'limit') { go(o.OWN_STEPS[n + 1]); return; }
+    if (ask && ask.hidden) { ask.hidden = false; e.currentTarget.hidden = true; ask.querySelector('button').focus(); return; }
+    finish(e.currentTarget);
+  } }, step === 'limit' ? 'Finish setup' : 'Next');
+  const finish = async (btn) => {
+    btn.disabled = true; btn.textContent = 'Setting up…';
+    let done = false;
+    try { done = await ctx.setUpOwn(own); } catch (err2) { btn.disabled = false; btn.textContent = 'Finish setup'; refuse(err2.message); return; }
+    if (!done) { btn.disabled = false; btn.textContent = 'Finish setup'; refuse('Practice is on, so nothing can be set up. Leave practice under Me first.'); }
+  };
+  const back = n === 0 ? h('a', { class: 'btn btn-ghost welcome-back', href: '#/home', 'data-test': 'own-not-now' }, 'Not now')
+    : h('a', { class: 'btn btn-ghost welcome-back', href: `#/welcome/own/${o.OWN_STEPS[n - 1]}`, 'data-test': 'own-back' }, 'Back');
+  const toggle = (attrs, label, pressed, onTap) => h('button', { type: 'button', class: 'own-chip', 'aria-pressed': String(pressed), ...attrs,
+    onclick: (e) => { onTap(); const now = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(now)); err.hidden = true; } }, label);
+  let body; let ask = null;
+  if (step === 'sites') {
+    body = [
+      h('p', {}, 'One line for each place where patients come. Change the names to the ones people use.'),
+      h('div', { class: 'own-sites' }, own.sites.map((name, i) => h('div', { class: 'own-site' },
+        h('label', { for: `own-site-${i}` }, `Site ${i + 1}`),
+        h('div', { class: 'own-site-row' },
+          h('input', { id: `own-site-${i}`, type: 'text', value: name, maxlength: '60', autocomplete: 'off', 'data-test': 'own-site-name',
+            oninput: (e) => { own.sites[i] = e.currentTarget.value; err.hidden = true; } }),
+          own.sites.length > 1 ? h('button', { type: 'button', class: 'btn btn-ghost own-remove', 'data-test': 'own-site-remove', 'aria-label': `Remove site ${i + 1}`,
+            onclick: () => { own.sites.splice(i, 1); redraw(); } }, 'Remove') : null)))),
+      own.sites.length < o.OWN_MAX_SITES ? h('p', {}, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'own-add-site',
+        onclick: async () => { own.sites.push(''); await redraw(); page.querySelector(`#own-site-${own.sites.length - 1}`)?.focus(); } }, 'Add a site')) : null,
+    ];
+  } else if (step === 'hours') {
+    const time = (id, label, key) => h('div', { class: 'own-time' }, h('label', { for: id }, label),
+      h('input', { id, type: 'time', value: own[key], 'data-test': id, oninput: (e) => { own[key] = e.currentTarget.value; err.hidden = true; } }));
+    body = [
+      h('p', {}, 'The same hours at every site. Each clinic runs in these hours.'),
+      h('div', { class: 'own-chips', role: 'group', 'aria-label': 'Days open' }, o.OWN_DAYS.map(([k, w]) => toggle({ 'data-test': 'own-day', 'data-day': String(k) }, w, own.days.includes(k),
+        () => { own.days = own.days.includes(k) ? own.days.filter((x) => x !== k) : [...own.days, k].sort(); }))),
+      h('div', { class: 'own-times' }, time('own-opens', 'Opens', 'opens'), time('own-closes', 'Closes', 'closes')),
+    ];
+  } else if (step === 'clinics') {
+    body = [
+      h('p', {}, 'Tap to add or take off a clinic. Every site runs the clinics you choose, in opening hours.'),
+      h('div', { class: 'own-list', role: 'group', 'aria-label': 'Clinics' }, o.OWN_CLINICS.map((c) => toggle({ 'data-test': 'own-clinic', 'data-clinic': c.id }, c.name, own.clinics.includes(c.id),
+        () => { own.clinics = own.clinics.includes(c.id) ? own.clinics.filter((x) => x !== c.id) : [...own.clinics, c.id]; }))),
+    ];
+  } else {
+    const a = o.ownAnswers(own);
+    const limitWords = (m) => `${m} min`;
+    const summary = h('dl', { class: 'own-summary', 'data-test': 'own-summary' },
+      h('dt', {}, 'Sites'), h('dd', {}, a.sites.join(', ')),
+      h('dt', {}, 'Open'), h('dd', {}, o.ownHoursWords(a)),
+      h('dt', {}, 'Clinics'), h('dd', {}, o.OWN_CLINICS.filter((c) => a.clinics.includes(c.id)).map((c) => c.name).join(', ')),
+      h('dt', {}, 'Check in after'), h('dd', { 'data-test': 'own-summary-limit' }, limitWords(a.waitLimit)));
+    const held = await heldOnPhone(ctx);
+    ask = held ? h('div', { class: 'welcome-note welcome-warn', role: 'alert', 'data-test': 'own-confirm', hidden: true },
+      h('p', {}, `This removes ${held} from this phone. To keep them, export first under Me, Data and audit.`),
+      h('p', { class: 'welcome-actions' },
+        h('button', { type: 'button', class: 'btn', 'data-test': 'own-replace', onclick: (e) => finish(e.currentTarget) }, 'Replace and finish setup'),
+        h('a', { class: 'btn btn-ghost', href: '#/home', 'data-test': 'own-keep' }, 'Keep this phone as it is'))) : null;
+    body = [
+      h('p', {}, '"Check in with them" shows on the clinic queue beside a patient waiting this long. An example setting, not a standard: the clinic manager can change it on Clinic day.'),
+      h('div', { class: 'own-chips', role: 'group', 'aria-label': 'Check in after' }, o.OWN_LIMIT_PICKS.map((m) => h('button', { type: 'button', class: 'own-chip', 'data-test': 'own-limit', 'data-minutes': String(m),
+        'aria-pressed': String(m === own.waitLimit), onclick: (e) => {
+          own.waitLimit = m;
+          for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+          summary.querySelector('[data-test="own-summary-limit"]').textContent = limitWords(m);
+        } }, limitWords(m)))),
+      h('h2', { class: 'own-h2' }, 'Your setup'),
+      summary,
+      h('p', { class: 'welcome-note', 'data-test': 'own-replaces' }, held ? `This replaces everything on this phone (${held}).` : 'This replaces the example data on this phone.'),
+    ];
+  }
+  put(box,
+    h('p', { class: 'welcome-count', 'data-test': 'own-count' }, `Step ${n + 1} of ${o.OWN_STEPS.length}`),
+    h('h1', { 'data-test': 'own-step', 'data-step': step }, OWN_TITLE[step]),
+    ...body,
+    err,
+    h('p', { class: 'welcome-actions' }, next),
+    ask,
+    n === 0 ? h('p', { class: 'own-try' }, h('span', { class: 'meta' }, 'Just looking? '), h('a', { class: 'btn btn-ghost', href: '#/welcome', 'data-test': 'own-try-example' }, 'Try the example instead')) : null,
+    h('p', { class: 'welcome-foot' }, back));
 }

@@ -67,6 +67,8 @@ export async function render(el, ctx) {
       roleHomeBox,
       first?.load ? h('p', { class: 'me-home' }, h('a', { href: `#/${first.id}`, 'data-test': 'me-role-home' }, `Open ${first.name}`)) : null,
       // Welcome setup: the three questions again (place, where you work, job), with nothing typed.
+      // Pilot pack P23 (#360): a clinic's own setup (its sites, hours, clinics and long-wait limit), in place of the example.
+      ctx.site ? null : h('p', { class: 'me-home' }, h('a', { href: '#/welcome/own', 'data-test': 'me-own-setup' }, 'Set up your own clinic (4 steps)')),
       ctx.site ? null : h('p', { class: 'me-home' }, h('a', { href: '#/welcome', 'data-test': 'me-setup' }, 'Set up this phone again (3 questions)'))),
     // Practice mode (ospeli/ospeli#343): try the app without changing anything.
     h('section', { class: 'card me-practice', 'aria-labelledby': 'me-practice-h', 'data-test': 'me-practice' },

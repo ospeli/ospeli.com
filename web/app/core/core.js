@@ -755,6 +755,7 @@ export class Core {
         { id: 'synthetic', value: true },
         // The replaced data's seed and end time do not describe the new data (issue #178).
         { id: 'generator', value: null },
+        { id: 'own-site', value: null }, // nor does a clinic's own setup (P23, #360)
         { id: 'history-replaced', value: { at: this.now(), by: 'import', events: data.events.length, eventsChecked } },
       ]);
       await this._clearAgentAccess(actorRole, 'import', was);
@@ -799,7 +800,8 @@ export class Core {
       const hadHistory = (await this.db.getAll('audit')).length > 0;
       // Nothing is loaded now, so nothing is claimed about it (issue #5 badge, issue #7). Walks go too:
       // their timings must not stay on the phone after a reset, pointing at maps that are gone.
-      const meta = ['synthetic', 'generator', 'process-maps', 'process-walks'].map((id) => ({ id, value: null }));
+      // 'own-site': a clinic's own setup (pilot pack P23, #360) goes with the places it described.
+      const meta = ['synthetic', 'generator', 'own-site', 'process-maps', 'process-walks'].map((id) => ({ id, value: null }));
       // An earlier trail was wiped: say so from now on (issue #79). A first setup that never
       // wrote an entry has no history to replace.
       if (hadHistory) meta.push({ id: 'history-replaced', value: { at: this.now(), by: 'reset' } });

@@ -8,6 +8,7 @@ import { departmentById } from './departments.js';
 import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
 import { flowCounts, fmtWait, plural } from './home.js';
 import { LONG_WAIT_MINUTES, kindByName } from '../core/handover.js';
+import { siteShape } from '../core/example-site.js';
 
 const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -27,8 +28,8 @@ function itemRow(it) {
 
 export async function renderHandover(el, ctx) {
   const dept = departmentById(ctx.department);
-  const gen = await Promise.resolve(ctx.core.getMeta?.('generator', null)).catch(() => null);
-  const notHere = (gen?.example && NOT_AT_EXAMPLE[gen.example]) || {};
+  const shape = await siteShape(ctx.core); // an example, or a clinic's own setup shaped like one (P23)
+  const notHere = (shape && NOT_AT_EXAMPLE[shape]) || {};
   const body = h('div', { 'data-test': 'handover' }, h('p', { class: 'meta', role: 'status' }, 'Reading what is open…'));
   el.append(
     h('div', { class: 'page-head' }, h('div', {},

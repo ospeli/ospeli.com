@@ -7,7 +7,7 @@ import { shortcutsFor, moduleById, ROLE_MODULES, NOT_AT_EXAMPLE } from './regist
 import { readRoleHome } from './role-home.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
-import { currentHour } from '../core/example-site.js';
+import { currentHour, siteShape } from '../core/example-site.js';
 import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
 import { stepsInSeconds } from '../core/walk.js';
@@ -483,8 +483,8 @@ export async function render(el, ctx) {
   const builtPages = (ids) => ids.map(moduleById).filter((m) => m && m.load);
   // An example of another kind (Example Polyclinic): pages it does not use, and device counts of what
   // it does not have, are left out (Critic review of #271, problem 3).
-  const gen = await Promise.resolve(ctx.core.getMeta?.('generator', null)).catch(() => null);
-  const notHere = (gen?.example && NOT_AT_EXAMPLE[gen.example]) || {};
+  const shape = await siteShape(ctx.core); // an example, or a clinic's own setup shaped like one (P23)
+  const notHere = (shape && NOT_AT_EXAMPLE[shape]) || {};
   // Pilot pack P15: a job with a short menu at this example site sees that menu here (role-home.js).
   const roleHome = (await readRoleHome(ctx)).home;
   const mine = roleHome ? builtPages(roleHome.menu) : (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);

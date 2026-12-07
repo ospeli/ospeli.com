@@ -52,6 +52,7 @@ const PRECACHE = [
   'core/walk-hands-on.js',
   'core/walk-actions.js',
   'core/setup.js',
+  'core/own-setup.js',
   'core/site.js',
   'modules/registry.js',
   'modules/ui.js',

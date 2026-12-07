@@ -4,6 +4,7 @@
 // People decide: "Show all pages" under Me puts the full Journey and Now's pages back on this phone.
 import { ROLE_HOME } from './departments.js';
 import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
+import { siteShape } from '../core/example-site.js';
 
 // At most this many pages for the front desk and the nurse (done_when of P15).
 export const SHORT_MENU_MAX = 4;
@@ -33,10 +34,11 @@ export function coldOpenHash(example, roleId, hash) {
 // shows all pages. `home` is null when the full lists apply (no role home, or Show all pages on).
 export async function readRoleHome(ctx) {
   if (ctx.site) return { example: null, role: null, home: null, showAll: false };
-  const [gen, showAll] = await Promise.all([
-    Promise.resolve(ctx.core.getMeta?.('generator', null)).catch(() => null),
+  // The example site, or a clinic's own setup shaped like one (pilot pack P23, #360).
+  const [shape, showAll] = await Promise.all([
+    siteShape(ctx.core),
     Promise.resolve(ctx.core.getMeta?.(SHOW_ALL_KEY, false)).catch(() => false),
   ]);
-  const role = roleHome(gen?.example, ctx.role);
-  return { example: gen?.example || null, role, home: role && showAll !== true ? role : null, showAll: showAll === true };
+  const role = roleHome(shape, ctx.role);
+  return { example: shape, role, home: role && showAll !== true ? role : null, showAll: showAll === true };
 }
