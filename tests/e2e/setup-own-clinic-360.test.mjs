@@ -127,13 +127,80 @@ test('done_when (#360) at 360x640 touch: a new phone, "Set up your own clinic", 
   await context.close();
 });
 
+// The founder's added clause (6 Dec 2026, docs/decisions/2026-12-06-pilot-answers.md, ospeli/ospeli):
+// after setup the queue shows ONLY the site's own clinics and no Example Polyclinic bookings, on a phone
+// used on its own. From a fresh phone that holds Example Polyclinic and its bookings, still in 10 taps.
+test('founder clause (#360): on a fresh Example Polyclinic phone, after setup the queue and the clinics list hold only the typed clinics at the typed sites, no example bookings or patients, this week and weeks ahead', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: TUESDAY, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics' && document.documentElement.dataset.ready === 'true');
+  // What the example put on this phone: its sites, its clinics' names and its bookings.
+  const before = await page.evaluate(async () => {
+    const core = window.ospeli.core;
+    const { SERVICES } = await import(new URL('modules/clinics/commands.js', location.href).href);
+    return { hospital: (await core.getMeta('generator'))?.hospital, sites: (await core.listEntities('site')).map((s) => s.name), services: Object.values(SERVICES),
+      booked: (await core.events({ type: 'appointment.booked' })).length };
+  });
+  assert.equal(before.hospital, 'Example Polyclinic');
+  assert.ok(before.booked > 0, 'the example phone holds bookings before setup');
+  await page.evaluate(() => { location.hash = '#/welcome/own'; });
+  const count = await walkWizard(page, {});
+  await landedOnQueue(page);
+  assert.ok(count() <= 10, `${count()} taps`);
+  const SITES = ['North Clinic', 'South Clinic'];
+  const CLINICS = ['Skin clinic', 'Child health clinic'];
+  // The queue's clinic picks: each typed clinic at each typed site, nothing else.
+  const chips = (await page.locator('.cl-pick button').allTextContents()).sort();
+  assert.deepEqual(chips, ['Child health 08:00, North Clinic', 'Child health 08:00, South Clinic', 'Skin 08:00, North Clinic', 'Skin 08:00, South Clinic']);
+  const after = await page.evaluate(async () => {
+    const core = window.ospeli.core;
+    const { runCommand } = await import(new URL('core/commands.js', location.href).href);
+    const me = { type: 'human', role: 'clinic-receptionist' };
+    const day = (n) => new Date(Date.parse('2026-11-10T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+    const lists = {};
+    for (const n of [0, 1, 7, 14, 28]) {
+      const q = await runCommand(core, 'ospeli_clinics_queue', { date: day(n) }, me);
+      const s = await runCommand(core, 'ospeli_clinics_day_summary', { date: day(n), format: 'short' }, me);
+      lists[day(n)] = { queue: q.clinics.map((c) => ({ name: c.name, serviceWord: c.serviceWord, siteName: c.siteName })),
+        summary: s.clinics.map((c) => ({ name: c.name, serviceWord: c.serviceWord, siteName: c.siteName })), patients: q.total, waiting: s.counts.waitingNow };
+    }
+    const types = [...new Set((await core.events()).map((e) => e.type))].sort();
+    return { lists, types, sites: (await core.listEntities('site')).map((s) => s.name).sort(),
+      booked: (await core.events({ type: 'appointment.booked' })).length, generator: await core.getMeta('generator') };
+  });
+  assert.deepEqual(after.sites, SITES, 'only the sites the user typed');
+  assert.equal(after.booked, 0, 'zero example bookings');
+  assert.deepEqual(after.types, ['clinics.wait-limit-set', 'session.planned', 'slot.template-set'], 'no patient, referral or booking of any kind');
+  for (const [date, l] of Object.entries(after.lists)) {
+    for (const which of ['queue', 'summary']) {
+      assert.equal(l[which].length, 4, `${which} on ${date}: each typed clinic at each typed site`);
+      for (const c of l[which]) {
+        assert.ok(CLINICS.includes(c.serviceWord) && SITES.includes(c.siteName), `${which} on ${date}: ${JSON.stringify(c)} is the user's own`);
+        assert.equal(c.name, `${c.serviceWord}, ${c.siteName}`, `${which} on ${date}: named by the user's own words`);
+      }
+    }
+    assert.equal(l.patients, 0, `no patients on the queue on ${date}`);
+  }
+  // On the screen too: the queue and the clinics list (Clinic day) name nothing of the example.
+  for (const hash of ['#/clinics/queue', '#/clinics/summary']) {
+    await page.evaluate((x) => { location.hash = x; }, hash);
+    await page.waitForFunction((x) => document.documentElement.dataset.route === x && document.documentElement.dataset.ready === 'true' && document.querySelector('.cl [data-test]'), hash);
+    await page.waitForFunction(() => !document.querySelector('#main .loading'));
+    const words = await page.textContent('#main');
+    for (const w of [...before.services, ...before.sites, before.hospital]) assert.ok(!words.includes(w), `${hash} shows "${w}" from the example`);
+    assert.ok(words.includes('Skin clinic') || words.includes('Skin'), `${hash} names the user's own clinic`);
+  }
+  assert.ok(!(await page.textContent('header')).includes('Example Polyclinic'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('the steps at 390 and 1280 px: nothing cut off, every target 44 px, words 15 px', async () => {
   for (const [width, height] of [[390, 844], [1280, 860]]) {
     const { context, page, errors } = await openPage(env, { width, height, touch: width < 1000, clock: TUESDAY, example: null, department: null, timezoneId: 'UTC', path: '#/welcome/own' });
     const count = await walkWizard(page, { width, touch: width < 1000, check: async (where) => assert.deepEqual(await screenFaults(page), [], `${where} at ${width}`) });
     await landedOnQueue(page);
     assert.ok(count() <= 10);
-    if (width === 1280) await shot(page, 'queue-1280');
+    await shot(page, `queue-${width}`);
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -198,5 +265,26 @@ test('with no connection, once the app is saved on the phone: the whole setup wo
   assert.ok(count() <= 10);
   assert.equal((await page.textContent('.hospital-name')).trim(), 'North Clinic');
   assert.deepEqual(errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(e)), []);
+  await context.close();
+});
+
+test('in practice, which saves nothing: the wizard says so, Finish sets nothing up and the example stays', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true, clock: TUESDAY, example: null, department: null, timezoneId: 'UTC' });
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics' && document.documentElement.dataset.ready === 'true');
+  await page.evaluate(() => { location.hash = '#/me'; });
+  await page.waitForSelector('[data-test="me-practice-start"]');
+  await read(page); await page.locator('[data-test="me-practice-start"]').tap();
+  await page.waitForSelector('[data-test="me-practice-leave"]');
+  const stored = () => page.evaluate(async () => ({ sites: (await window.ospeli.core.listEntities('site')).map((s) => s.name).sort(), hospital: (await window.ospeli.core.getMeta('generator'))?.hospital }));
+  const was = await stored();
+  await page.evaluate(() => { location.hash = '#/welcome/own'; });
+  await step(page, 1);
+  assert.match(await page.textContent('[data-test="own-practice"]'), /practice, which saves nothing/);
+  await walkWizard(page, {});
+  await page.waitForFunction(() => document.querySelector('[data-test="own-error"]:not([hidden])'));
+  assert.equal(await page.textContent('[data-test="own-error"]'), 'Leave practice first: practice saves nothing.');
+  assert.deepEqual(await stored(), was, 'nothing set up');
+  assert.equal(was.hospital, 'Example Polyclinic');
+  assert.deepEqual(errors, []);
   await context.close();
 });

@@ -162,7 +162,7 @@ async function renderOwn(box, ctx) {
         type: 'button', class: 'chip-btn own-pick', 'data-test': 'own-limit', 'data-minutes': String(m), 'aria-pressed': String(m === a.waitLimitMinutes),
         onclick: (e) => { a.waitLimitMinutes = m; for (const b of picks.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, `${m} min`)));
       const list = (xs) => xs.map((x) => x.trim()).filter(Boolean).join(', ');
-      return [h('p', {}, 'The front desk sees "Check in with them" on a patient who has waited this long. A courtesy check-in, not triage.'), picks,
+      return [h('p', {}, 'How long a wait counts as a long wait at your clinics. Setup only records it; it switches nothing on. A courtesy measure, not triage.'), picks,
         h('p', { class: 'meta' }, '30 minutes is an example setting, not a standard. Change it later on Clinic day.'),
         h('p', { class: 'welcome-note', 'data-test': 'own-summary' }, `Sites: ${list(a.sites)}. Open ${a.open} to ${a.close}, every day. Clinics: ${list(a.clinics)}, at every site.`)];
     },
