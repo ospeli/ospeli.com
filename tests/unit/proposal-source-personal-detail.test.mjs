@@ -39,5 +39,5 @@ test('an agent cannot put a phone number into the audit trail through source', a
 test('source: a titled name or a record number is refused; ordinary rule, model and dated version names still pass', () => {
   const src = (agentName) => checkProposalWhy({ reason: 'Bed has been free longest', source: { kind: 'script', agentName } });
   for (const bad of ['dr.j.smith', 'mr-john-smith', 'mrn-1234567', '0770-090-0123']) assert.throws(() => src(bad), (e) => e.code === 'invalid-input' && !e.message.includes(bad), `${bad} was accepted, or repeated in the answer`);
-  for (const good of ['1.2', '2026-12-07', 'model-20261201', 'bed-ranker', 'longest-free-bed', 'v2:rule+a']) assert.equal(src(good).source.agentName, good);
+  for (const good of ['1.2', '2026-12-07', '2026.11.3', 'model-20261201', 'bed-ranker', 'longest-free-bed', 'v2:rule+a']) assert.equal(src(good).source.agentName, good);
 });
