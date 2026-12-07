@@ -98,7 +98,8 @@ const PLANNED = [
   { id: 'reminders', name: 'Recording reminder replies', status: 'planned', note: 'Planned, not built yet.' },
 ];
 const NOT_FOR = 'Not for clinical decisions: Ospeli does not judge how urgent a referral is or who needs follow-up; the waiting list is in order of wait only. Holds no names, dates of birth, contact details or reasons for the visit: a patient is a code, and Ospeli cannot know whether two codes are the same person. Measures clinics and waits, never an individual clinician.';
-const OFFLINE = 'No connection: note the arrival time on paper and enter it when back in signal.';
+// A phone linked to its site keeps each tap with its time and sends it when the signal is back (#362, #349).
+const OFFLINE = 'No connection: your taps are kept on this phone, with the time you tapped, and sent when the signal is back.';
 
 // ---- the record, read once per call ----
 let catalogueCache = null;

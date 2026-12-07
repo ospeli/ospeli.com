@@ -14,6 +14,7 @@
 // - Nothing leaves the site: the server listens on this computer only unless told otherwise,
 //   and it calls nobody.
 import { createServer } from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer as createTlsServer } from 'node:https';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
@@ -107,6 +108,27 @@ export const DEFAULT_PORT = 8787;
 const MAX_BODY = 64 * 1024;
 const IDEMPOTENCY_MS = 24 * 3600 * 1000;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{8,128}$/;
+// A change a linked phone kept while it had no connection comes with the time it was tapped (#349).
+// The phone's clock is corrected by the difference between its time at sending and the server's when
+// that is more than OFFLINE_SKEW_MS. A tap time later than now (past that allowance), before the phone
+// last heard from the server, or more than OFFLINE_MAX_MS ago, is not trusted: the change is timed
+// when it arrives and marked "time unsure".
+const PHONE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const OFFLINE_SKEW_MS = 2 * 60 * 1000;
+const OFFLINE_MAX_MS = 24 * 3600 * 1000;
+export function offlineTiming(headers, nowMs) {
+  const read = (name) => { const v = headers[name]; return typeof v === 'string' && PHONE_TIME.test(v) ? Date.parse(v) : NaN; };
+  if (headers['ospeli-tapped-at'] === undefined) return null; // sent at once: timed by the server as ever
+  const tapped = read('ospeli-tapped-at');
+  const sent = read('ospeli-sent-at');
+  const unsure = { at: nowMs, mark: 'time-unsure' };
+  if (!Number.isFinite(tapped) || !Number.isFinite(sent)) return unsure;
+  const shift = Math.abs(nowMs - sent) > OFFLINE_SKEW_MS ? nowMs - sent : 0;
+  const at = tapped + shift;
+  const synced = read('ospeli-synced-at');
+  if (at > nowMs + OFFLINE_SKEW_MS || (Number.isFinite(synced) && at < synced + shift) || nowMs - at > OFFLINE_MAX_MS) return unsure;
+  return { at: Math.min(at, nowMs), mark: 'tapped' };
+}
 const KEY_SHAPE = /^osk_([0-9a-f]{8})_([A-Za-z0-9_-]{32})$/;
 // Devices: a phone or laptop a person connected at the console with a one-time code.
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web');
@@ -207,7 +229,12 @@ export async function startServer({
   const ownerOnly = (path) => { try { chmodSync(path, 0o600); } catch { /* reported by openToOthers */ } };
   const openToOthers = (path) => { try { return process.platform !== 'win32' && (statSync(path).mode & 0o077) !== 0; } catch { return false; } };
   ownerOnly(file);
-  const core = await Core.open({ adapter, clock });
+  // While a change kept offline on a phone is carried out, the core's clock gives the time of its tap
+  // and its events carry the mark; the record of when it was written keeps the server's own time (#349).
+  const tapTime = new AsyncLocalStorage();
+  const core = await Core.open({ adapter, clock: () => { const t = tapTime.getStore(); return t ? new Date(t.at) : clock(); } });
+  core.recordClock = clock;
+  core.eventMark = () => tapTime.getStore()?.mark ?? null;
   // Reads counted but not yet written when Ospeli last stopped without closing (a crash, a power
   // failure) are written now, once: a roll-up already in the trail with the very same detail (it was
   // written, then the stop came before the counts were cleared) is not written again (#81 point 2).
@@ -738,7 +765,8 @@ export async function startServer({
         return send(res, 200, await carryOut());
       }
       if (!IDEMPOTENCY_KEY.test(idem)) throw badBody('Idempotency-Key must be 8 to 128 letters, digits, dots, dashes, underscores or colons.');
-      const { answer, replayed } = await deviceChange(d, m[1], idem, input, carryOut);
+      const timing = offlineTiming(req.headers, Date.parse(clock().toISOString()));
+      const { answer, replayed } = await deviceChange(d, m[1], idem, input, timing ? () => tapTime.run(timing, carryOut) : carryOut);
       return send(res, 200, answer, replayed ? { 'Idempotent-Replay': 'true' } : {});
     } catch (err) {
       if (!(err instanceof CommandError)) throw err;

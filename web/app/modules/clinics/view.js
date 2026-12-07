@@ -14,6 +14,7 @@ import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES } from './commands.js';
 import { visitWordsBlock } from '../../core/visit-words.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
+import { isQueued } from '../../core/site.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -25,7 +26,9 @@ const LOCK_MS = 3e3; // after "Call in", the same place's "Finished" cannot be t
 const LONG_WAIT_DAYS = 21; // a long wait on the list is marked (example setting, not a standard)
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-// In practice mode a tap runs on this device only and is never sent (ospeli/ospeli#343), so no connection is needed.
+// With no connection a linked phone keeps each tap in its outbox and sends it later (#362), so the
+// buttons stay; this only decides whether the note says so. In practice mode a tap runs on this
+// device only and is never sent (ospeli/ospeli#343), so there is nothing to say.
 const offline = () => document.documentElement.dataset.site === 'offline' && document.documentElement.dataset.practice !== 'on';
 const fmtKpi = (k) => (k.value == null ? (k.tooFew ? 'Too few to show' : 'None yet') : k.unit === '%' ? `${Math.round(k.value * 100)}%` : k.unit === 'days' ? `${Math.round(k.value)} days` : `${Math.round(k.value)} min`);
 
@@ -66,6 +69,8 @@ function runner(ctx, reload) {
       if (onDone) onDone(out);
       return out;
     } catch (err) {
+      // Kept on this phone to send when the signal is back (#362): said as kept, not as a failure.
+      if (isQueued(err)) { ctx.toast(`${words ? `${words}. ` : ''}Kept on this phone, waiting to send.`); return null; }
       if (onError && onError(err)) return null;
       ctx.toast(`Not saved. ${err.message}`);
       return null;
@@ -74,6 +79,21 @@ function runner(ctx, reload) {
       await reload();
     }
   };
+}
+// What a change waiting in the outbox is called on its row (#362).
+const QUEUED_WORDS = {
+  ospeli_slots_step: (i) => ({ arrived: 'Arrived', called: 'Called in', finished: 'Finished', 'no-show': 'Missed appointment', 'seen-no-times': 'Seen' })[i.step] || 'Step',
+  ospeli_slots_cancel: () => 'Left before being seen',
+  ospeli_slots_step_correct: (i) => `Undo ${({ arrived: 'Arrived', called: 'Call in', 'no-show': 'missed appointment' })[i.undo] || i.undo}`,
+  ospeli_clinics_check_in: (i) => (i.undo ? 'Check-in undone' : 'Checked in'),
+};
+const tapClock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// The changes waiting to send, by appointment: the newest one for each.
+async function queuedByAppointment(ctx) {
+  const out = new Map();
+  if (!ctx.site?.queued) return out;
+  for (const c of await ctx.site.queued().catch(() => [])) if (QUEUED_WORDS[c.name] && c.input?.appointmentId) out.set(c.input.appointmentId, c);
+  return out;
 }
 const offlineNote = (text) => (offline() ? h('p', { class: 'card notice cl-offline', role: 'status', 'data-test': 'offline' }, text) : null);
 // Issue #194: a step proposal names the patient as the desk sees them (label, booked time, clinic),
@@ -114,7 +134,7 @@ function proposals(ctx, screen) {
 // ---------------------------------------------------------------- Clinic queue (phone)
 function queueScreen(ctx) {
   const box = h('div', { class: 'cl-queue' });
-  const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set() }; // active: rows shown open during this visit stay in place
+  const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set(), queued: new Map() }; // active: rows shown open during this visit stay in place
   // A row a person acted on keeps its place and its height for this visit, so a second tap never lands
   // on another patient's button that slid up under the finger.
   const hold = (e, p) => { ui.stay.add(p.appointmentId); ui.keepHeight.set(p.appointmentId, Math.round(e.currentTarget.closest('li')?.getBoundingClientRect().height || 0)); };
@@ -124,6 +144,7 @@ function queueScreen(ctx) {
   const load = async () => {
     try {
       data = await ctx.run('ospeli_clinics_queue', { ...(ui.sessionId ? { sessionId: ui.sessionId } : {}), ...(ui.find ? { find: ui.find } : {}), limit: 300 });
+      ui.queued = await queuedByAppointment(ctx);
     } catch (err) {
       // A clinic picked earlier that is no longer listed (another day, a reset): back to the one running now.
       if (ui.sessionId && err.code === 'not-found') { ui.sessionId = null; return load(); }
@@ -151,7 +172,7 @@ function queueScreen(ctx) {
     };
     if (c.due) {
       return h('div', { class: 'cl-checkin', 'data-test': 'check-in-box' },
-        h('button', { class: 'btn cl-checkin-btn', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in', disabled: offline(),
+        h('button', { class: 'btn cl-checkin-btn', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in',
           'aria-label': `${data.checkInWords}: ${p.label}, waiting ${fmtWait(p.waitMinutes ?? 0)}`, onclick: (e) => send(e, false) }, data.checkInWords),
         h('p', { class: 'cl-hint', 'data-test': 'check-in-why' }, c.lastCheckedMinutes == null
           ? `Waiting ${fmtWait(p.waitMinutes ?? 0)}: past the ${fmtWait(data.waitLimitMinutes)} limit set here. Tap once you have spoken with them.`
@@ -160,13 +181,13 @@ function queueScreen(ctx) {
     if (c.lastCheckedMinutes == null) return null;
     return h('div', { class: 'cl-checkin is-done' },
       h('p', { class: 'cl-checked', 'data-test': 'checked' }, `Checked ${fmtWait(c.lastCheckedMinutes)} ago`),
-      c.mayUndo ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in-undo', disabled: offline(),
+      c.mayUndo ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_clinics_check_in', 'data-test': 'check-in-undo',
         onclick: (e) => send(e, true) }, 'Undo check-in') : null);
   }
   // Undo a step marked by mistake (shared ospeli_slots_step_correct). Nothing is erased: the wrong step
   // and the undo both stay in the log, and the figures are worked out again.
   const undoBtn = (p, undo, label, reason = null) => h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step_correct', 'data-undo': undo, 'data-test': `undo-${undo}`,
-    ...(reason ? { 'data-reason': reason } : {}), disabled: offline(),
+    ...(reason ? { 'data-reason': reason } : {}),
     onclick: (e) => {
       hold(e, p);
       e.currentTarget.disabled = true;
@@ -199,9 +220,8 @@ function queueScreen(ctx) {
   }
 
   function mainButton(p) {
-    const off = offline();
     const stepBtn = (step, label, cls, extra = {}) => h('button', { class: `btn cl-main ${cls}`, type: 'button', 'data-cmd': 'ospeli_slots_step', 'data-step': step, 'data-test': 'main-action',
-      disabled: off || extra.locked, 'aria-label': `${label}: ${p.label}, booked ${p.slotTime}`,
+      disabled: extra.locked, 'aria-label': `${label}: ${p.label}, booked ${p.slotTime}`,
       onclick: (e) => {
         hold(e, p);
         e.currentTarget.disabled = true;
@@ -247,19 +267,30 @@ function queueScreen(ctx) {
     return h('p', { class: 'cl-hint', 'data-test': 'undone-steps' }, `${words.join('; ')}.`);
   }
   function row(p) {
-    const off = offline();
+    // A change for this patient waits on the phone (#362): the row says so and offers nothing more
+    // until it is sent, so the same tap is not made twice.
+    const kept = ui.queued.get(p.appointmentId);
+    if (kept) {
+      const li = h('li', { class: `cl-row st-${p.state} is-queued`, 'data-appointment': p.appointmentId, 'data-state': p.state, 'data-code': p.code },
+        h('div', { class: 'cl-row-text' },
+          h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTypeWord)),
+          h('p', { class: 'cl-state' }, h('span', { class: 'cl-st st-queued', 'data-test': 'queued' }, `${QUEUED_WORDS[kept.name](kept.input)} ${tapClock(kept.at)}, waiting to send`))));
+      const px = ui.keepHeight.get(p.appointmentId);
+      if (px) li.style.minHeight = `${px}px`;
+      return li;
+    }
     const extra = [checkIn(p)];
     if (desk && p.state === 'booked' && ui.undone.has(p.appointmentId)) extra.push(h('p', { class: 'cl-hint', 'data-test': 'undone' }, 'Back to not arrived yet. Tap Arrived when the patient is here.'));
     else if (desk && p.state === 'booked' && p.mayMarkMissed) {
       extra.push(detailsBox('Did not come?', 'missed', `missed:${p.appointmentId}`,
         h('p', { class: 'cl-hint' }, `Record a missed appointment only if ${p.label} has not arrived. Pick why:`),
-        h('div', { class: 'cl-reasons' }, data.picks.missedReasons.map((reason) => h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step', 'data-step': 'no-show', 'data-reason': reason, disabled: off,
+        h('div', { class: 'cl-reasons' }, data.picks.missedReasons.map((reason) => h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step', 'data-step': 'no-show', 'data-reason': reason,
           onclick: (e) => { hold(e, p); e.currentTarget.disabled = true; act('ospeli_slots_step', { appointmentId: p.appointmentId, step: 'no-show', reason, expectedState: 'booked' }, `${p.label}: missed appointment`); } }, reason)))));
     }
     if (desk && p.state === 'arrived') {
       extra.push(detailsBox('Left, or marked by mistake?', 'left', `left:${p.appointmentId}`,
         h('p', { class: 'cl-hint' }, `If ${p.label} has gone home without being called (the slot stays counted as used):`),
-        h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_cancel', disabled: off,
+        h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_cancel',
           onclick: (e) => { hold(e, p); e.currentTarget.disabled = true; act('ospeli_slots_cancel', { appointmentId: p.appointmentId, by: 'patient', reason: data.picks.leftReason, expectedState: 'arrived' }, `${p.label}: left before being seen`); } }, 'Yes, left before being seen'),
         mayCorrect && p.mayUndo ? [h('p', { class: 'cl-hint', 'data-test': 'wrong-arrived' }, `Marked arrived by mistake? Undo it: ${p.label} goes back to not arrived yet. The mistake and the undo both stay in the record.`),
           undoBtn(p, 'arrived', 'Undo Arrived')] : null));
