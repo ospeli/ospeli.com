@@ -102,6 +102,14 @@ Press Ctrl and C together. Your data is saved in one file (`tools/ospeli-server/
 - To open a locked export from the app (Data page, "Export with a passphrase") on this computer, for example when the phones reach Ospeli over plain http and cannot open it themselves: `open export FILE NEWFILE` asks for the passphrase and writes the export to NEWFILE, which is not locked. Then use Import on the Data page and choose NEWFILE, and delete NEWFILE afterwards. The data Ospeli is running on is not touched. A wrong passphrase and a damaged file are told apart, and neither writes anything.
 - What this does not cover: the data file Ospeli runs on, and plain `backup` copies, are still not encrypted; the passphrase is only as strong as you make it; while a locked copy is being made a plain working copy sits beside it for a moment and is then deleted (deleted, not wiped); the app's plain export file (Data page, "Export JSON") is not locked; the app has its own "Export with a passphrase". File names here cannot hold spaces for `open backup` or `open export`.
 
+## A copy every day, with nobody typing (automatic backup)
+Type `auto backup FOLDER` once (ospeli/ospeli#372). Ospeli asks for a passphrase twice, then from that moment on it writes a locked copy of all data into FOLDER at least once a day, with nobody typing, and keeps the newest 7 (it deletes older automatic copies only: files named `ospeli-auto-DATE.locked`; anything else in FOLDER is left alone). It looks every hour, so a copy that fell due while the computer was off is made within the hour of the next start, and it carries on after every restart. The first copy is made straight away.
+- `status` (and the start screen) says `Automatic backup: ON` or `OFF`, and `Last automatic backup: ... Next: about ...`. If a copy cannot be made (the USB stick is out), the window says `Automatic backup failed: ...` once, the start screen and `status` show a warning, and Ospeli tries again every hour. `auto backup off` stops it; the copies already made stay.
+- Pick a FOLDER on a USB stick or another disk that stays plugged in: a copy on the same disk as the data is lost with that disk.
+- How it locks with nobody there to type: `auto backup` makes a key pair (X25519). The half that locks is kept beside the data file in `FILE.auto-backup`; the half that opens is sealed at once with the passphrase (scrypt and AES-256-GCM, as `locked backup`) and the plain half is never written. Each copy gets its own key from X25519 and HKDF-SHA-256 and is sealed with AES-256-GCM; Node's own library, nothing home-made. Every copy carries the passphrase-sealed half, so it opens on a new laptop with the passphrase alone, with `open backup` or `restore.mjs`, exactly like a `locked backup`. Someone who takes the computer gets only the half that locks, which opens nothing. Straight after writing a copy, Ospeli reads it back and checks it against the data.
+- **If the passphrase is lost, no automatic copy can be opened, by anyone.** Write it on paper and keep the paper locked away, apart from the copies. To change it, type `auto backup FOLDER` again: copies made after that use the new passphrase, older ones the old one.
+- Each copy's trail mark is printed in the window when it is made; it is not written on a label, so for a copy you keep for a long time, prefer `locked backup` and its recovery sheet.
+
 ## Put a copy back (restore)
 With Ospeli turned off, in a new window:
 
@@ -174,3 +182,5 @@ Local defaults; a site may change them. None is a setting yet: a site that needs
 | A device's retried change, answered again | memory | 10 minutes; a restart forgets it. |
 | A device's one-time code | memory | 30 minutes, used once. |
 | Copies made with `backup` or `locked backup` | where the person saved them | Until the person deletes them. |
+| Automatic copies (`auto backup`) | the folder the person chose | The newest 7; Ospeli deletes older automatic copies. |
+| The automatic backup's setting and locking key | `FILE.auto-backup` beside the data file | Until `auto backup off`. |
