@@ -28,10 +28,14 @@ export const KPIS = KPI_LIST;
 
 // Who does what. The owner of a complaint is a role; a ward or department lead is "ward-nurse" in this build.
 // The clinic receptionist logs a concern at the clinic desk too (#381: the front desk's practice list has one).
-const LOG_ROLES = ['receptionist', 'patient-liaison', 'ward-nurse', 'clinic-receptionist'];
-const QUEUE_ROLES = ['patient-liaison', 'ward-nurse', 'quality-lead', 'ops-manager', 'coo'];
-const THEMES_ROLES = ['patient-liaison', 'receptionist', 'ward-nurse', 'quality-lead', 'ops-manager', 'coo', 'clinic-receptionist'];
-const UPDATE_ROLES = ['patient-liaison', 'quality-lead', 'ward-nurse', 'ops-manager'];
+// #364: the polyclinic roles with Feedback on their short menu (modules/departments.js ROLE_HOME)
+// join the existing tiers, no new tier: the clinic receptionist and the appointments scheduler are
+// front desk, as the Receptionist; the outpatient manager is a manager, as the Operations manager.
+const DESK = ['clinic-receptionist', 'booking-clerk'];
+const LOG_ROLES = ['receptionist', 'patient-liaison', 'ward-nurse', ...DESK];
+const QUEUE_ROLES = ['patient-liaison', 'ward-nurse', 'quality-lead', 'ops-manager', 'coo', 'outpatient-manager'];
+const THEMES_ROLES = ['patient-liaison', 'receptionist', 'ward-nurse', 'quality-lead', 'ops-manager', 'coo', ...DESK, 'outpatient-manager'];
+const UPDATE_ROLES = ['patient-liaison', 'quality-lead', 'ward-nurse', 'ops-manager', 'outpatient-manager'];
 const LEADS = ['patient-liaison', 'quality-lead'];
 const GUIDE_ROLES = ['patient-liaison', 'quality-lead'];
 // Steps the owner role may take on its own records; the rest are for the patient relations lead and the quality lead.

@@ -39,7 +39,17 @@ const median = (xs) => {
   return Math.round(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2);
 };
 // Whole seconds between two taps, as a stopwatch shows them (core/walk.js counts a walk the same way).
-const tapSec = (a, b) => Math.max(0, Math.floor(Date.parse(b) / 1000) - Math.floor(Date.parse(a) / 1000));
+const ms = (t) => (typeof t === 'number' ? t : Date.parse(t));
+const tapSec = (a, b) => Math.max(0, Math.floor(ms(b) / 1000) - Math.floor(ms(a) / 1000));
+// One patient's wait to be seen, by the one definition (#355, #365): from the Arrived tap, never the
+// booked time. Finished visit: Arrived tap to first call. Still waiting (arrived, not called): Arrived
+// tap to now. Anything else (not arrived, with the clinician, done, an undone step): null.
+export const visitWaitSec = (a) => (a?.arrivedAt && a?.calledAt ? tapSec(a.arrivedAt, a.calledAt) : null);
+export const liveWaitSec = (a, now) => (a?.state === 'arrived' && a.arrivedAt && Number.isFinite(ms(now)) ? tapSec(a.arrivedAt, now) : null);
+// Whole minutes as minWords says them ("under 1 min" is 0), for screens that keep a minutes field.
+export const waitMinutesOf = (sec) => (sec == null ? null : sec < 60 ? 0 : Math.round(sec / 60));
+// The words every screen puts after a clinic wait, so no two different waits share one name (#365).
+export const SINCE_ARRIVING = 'since arriving';
 
 function siteFinder(entities) {
   const byId = new Map((entities || []).map((e) => [e.id, e]));
@@ -70,7 +80,7 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
     for (const id of s.appointments) {
       const a = d.appointments.get(id);
       if (!a) continue;
-      if (a.arrivedAt && a.calledAt) { const w = tapSec(a.arrivedAt, a.calledAt); m.waits.push(w); both.waits.push(w); add('seen'); }
+      if (a.arrivedAt && a.calledAt) { const w = visitWaitSec(a); m.waits.push(w); both.waits.push(w); add('seen'); }
       else if (a.noTimes) add('noTimes');
       if (a.state === 'no-show') add('missed');
       if (a.state === 'cancelled' && a.arrivedAt) add('leftUnseen');
@@ -83,6 +93,37 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
   }
   const done = (m) => { const { waits, ...rest } = m; return { ...rest, waitToBeSeenMedianSec: median(waits) }; };
   return { bySite: Object.fromEntries(Object.entries(bySite).map(([k, m]) => [k, done(m)])), both: done(both) };
+}
+
+// Patients waiting to be seen now (#365): the ONE source for the live clinic wait on the queue card,
+// Now's flow strip, Both sites now and the shift handover. For each clinic session not cancelled
+// (only those on `date`, the site's calendar, when given): each appointment arrived and not yet
+// called, with waitSec = liveWaitSec (Arrived tap to now, whole seconds), longest first (a tie: by
+// appointment id). Per site (NO_SITE when a place has no site) and for all together: the list, the
+// longest wait and every appointment tied at it. Pure: the caller passes the time.
+//   { asOf, bySite: { <siteId>: { waiting: [{ appointmentId, code, sessionId, placeId, siteId, arrivedAt, waitSec }], longestSec, longest: [ids] } }, all: {...} }
+export function waitingNowIn(d, { now, entities = [], date = null } = {}) {
+  const siteOf = siteFinder(entities);
+  const rows = [];
+  for (const s of d.sessions.values()) {
+    if (s.sessionType !== SESSION_TYPE || s.state === 'cancelled' || (date && s.date !== date)) continue;
+    const siteId = siteOf(s.placeId)?.id || NO_SITE;
+    for (const id of s.appointments || []) {
+      const a = d.appointments.get(id);
+      const waitSec = liveWaitSec(a, now);
+      if (waitSec != null) rows.push({ appointmentId: a.id, code: a.code, sessionId: s.id, placeId: s.placeId, siteId, arrivedAt: a.arrivedAt, waitSec });
+    }
+  }
+  rows.sort((x, y) => y.waitSec - x.waitSec || (x.appointmentId < y.appointmentId ? -1 : 1));
+  const group = (list) => ({ waiting: list, longestSec: list.length ? list[0].waitSec : null, longest: list.filter((r) => r.waitSec === list[0].waitSec).map((r) => r.appointmentId) });
+  const bySite = {};
+  for (const r of rows) (bySite[r.siteId] ||= []).push(r);
+  return { asOf: typeof now === 'number' ? new Date(now).toISOString() : now, bySite: Object.fromEntries(Object.entries(bySite).map(([k, v]) => [k, group(v)])), all: group(rows) };
+}
+// The same from the event log, as clinicMeasures reads it.
+export function waitingNow(events, { now, entities = [], date = null, offsetMinutes = null, catalogue = null } = {}) {
+  const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+  return waitingNowIn(deriveSlots(events || [], { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) }), { now, entities, date });
 }
 
 // The four figures in words, by the one rounding rule (core/durations.js: times across visits in whole minutes).

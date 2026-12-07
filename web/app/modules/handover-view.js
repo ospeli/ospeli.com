@@ -64,7 +64,7 @@ export async function renderHandover(el, ctx) {
     const waitBox = h('section', { class: 'section', 'aria-labelledby': 'ho-waits-h', 'data-test': 'handover-waits' },
       h('h2', { id: 'ho-waits-h' }, 'Long waits now'),
       !dept ? h('p', { class: 'meta' }, 'Choose a department at the top to see its waits.')
-        : waits.length ? h('ul', { class: 'ho-list card' }, waits.map((w) => h('li', {}, h('b', {}, fmtWait(w.minutes)), ` ${w.forWords} (1 ${w.unit})`)))
+        : waits.length ? h('ul', { class: 'ho-list card' }, waits.map((w) => h('li', { 'data-test': 'handover-wait' }, h('b', {}, fmtWait(w.minutes)), ` ${w.forWords}${w.who ? `: ${w.who}` : ` (1 ${w.unit})`}`)))
           : h('p', { class: 'card' }, `No wait of ${LONG_WAIT_MINUTES} min or more now.`),
       dept ? h('p', { class: 'meta' }, `Waits of ${LONG_WAIT_MINUTES} min or more, from the same reads as the flow strip on Now. ${LONG_WAIT_MINUTES} min is an example setting, not a standard.`) : null);
 
