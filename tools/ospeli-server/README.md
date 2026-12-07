@@ -25,6 +25,24 @@ The window then tells you what to type. You do not need the rest of this page to
 
 Started with no terminal (a service manager, a container, `nohup`), Ospeli reads words from its input, one per line, for example `echo proposals | node tools/ospeli-server/server.mjs`, and keeps running when the input ends. To let bots in or accept changes by typing, start it in a terminal window. With `--no-console` it reads no words at all and says so.
 
+## Run it as the Example Polyclinic
+A new data file gets the made-up hospital (Example General Hospital). For the made-up polyclinic (two sites, outpatient clinics only), start with:
+
+    node tools/ospeli-server/server.mjs --example polyclinic
+
+This works on a new data file. On a file that already holds another site Ospeli refuses to start and says so, and changes nothing: give a new file with `--data FILE`, or start without `--example`.
+
+## Set up your own sites and clinics
+In the server window type `setup site` and answer four questions, the same four as "Set up your own clinic" on a phone on its own:
+1. your sites' names, with commas between them (up to 4), for example `Hilltop, Lakeside`;
+2. the days and hours you are open, for example `Mon-Fri 08:00-16:00`;
+3. the clinics you run: numbers from the list shown, or the clinics' names;
+4. after how many minutes of waiting staff check in with someone (5 to 240).
+
+Press Enter at any question to keep the answer shown. Ospeli then shows what it will set up and asks for `yes`; anything else changes nothing. The answers are checked and written by the same code as on a phone (`web/app/core/own-setup.js`), through the same commands a clinic manager uses, recorded as a person at this window.
+What `yes` does: everything on this server is replaced, as on a phone: the example data, the audit trail (the start screen says the history was replaced) and the bots' access. Connected phones and laptops stay connected and show the new setup within a few seconds; one connected for a clinic role opens on the clinic queue with your sites' names, no example bookings. To keep a copy first, type `backup FILE` before `setup site`.
+Not built yet: sending a phone's own setup to the server; changing one answer later without setting up again.
+
 ## Let one bot in
 In the server window type `setup agent` and answer four questions (its name, the role it works for, the units it may see, for how many days). Ospeli shows the bot's key once, and a line you can paste to try it.
 
@@ -90,7 +108,7 @@ COPY is a file made with `backup` or `locked backup`; a locked one asks for its 
 - Limits on the network side: at most 200 connections open at once and 40 from one address; callers without a key or a connected device share a small number of calls a minute per address, and a flood from many addresses cannot reset anyone's count. These slow a flood down; they do not make the server safe on a network you do not trust.
 - It listens on this computer only. `--host 0.0.0.0` lets other computers on your network reach it; keys then travel unencrypted, so use it only on a network you trust.
 - The data file, and every copy `backup` saves, can be read only by the computer account that runs Ospeli (on Windows, by whoever that folder already allows). The data file and plain copies are not encrypted: anyone who can sign in as that account, or who takes the disk, can read them. Only a copy made with `locked backup` needs a passphrase (see above).
-- One server per data file. Other options: `--port 8787`, `--data FILE`, `--tls-cert FILE --tls-key FILE`.
+- One server per data file. Other options: `--port 8787`, `--data FILE`, `--tls-cert FILE --tls-key FILE`, `--example polyclinic`.
 
 ### What the audit self-check proves
 The `audit` word at the console runs a self-check on the audit trail. Each entry carries a check code worked out from the entry before it. There is no secret key, no signature and no copy kept off this computer yet, so the check catches accidental damage and nothing more. It does not cover the event log. It runs when the server starts (a trail that fails is named in a warning on the start screen) and when someone types `audit`.

@@ -3,6 +3,7 @@
 // Options: --port 8787   --host 0.0.0.0 (let other computers on your network reach it)
 //          --data FILE   (where the data is kept)   --no-console
 //          --tls-cert FILE --tls-key FILE   (answer over https with the site's own certificate)
+//          --example polyclinic   (a new data file gets Example Polyclinic instead of Example General Hospital)
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 13)) {
   console.error(`Ospeli needs Node.js 22.13 or newer. This computer has ${process.versions.node}.\nInstall the current "LTS" version from nodejs.org, then start Ospeli again.`);
@@ -18,10 +19,10 @@ const { createInterface } = await import('node:readline');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : fallback; };
-const known = new Set(['--port', '--host', '--data', '--no-console', '--allow-host', '--tls-cert', '--tls-key', '--help']);
+const known = new Set(['--port', '--host', '--data', '--no-console', '--allow-host', '--tls-cert', '--tls-key', '--example', '--help']);
 const unknown = args.find((a) => a.startsWith('--') && !known.has(a));
 if (unknown || args.includes('--help')) {
-  console.log(`${unknown ? `Ospeli does not know the option ${unknown}.\n` : ''}Start Ospeli:  node tools/ospeli-server/server.mjs\nOptions:  --port ${DEFAULT_PORT}   --host 0.0.0.0 (other computers on your network can reach it)   --data FILE   --no-console   --tls-cert FILE --tls-key FILE (https with your own certificate)`);
+  console.log(`${unknown ? `Ospeli does not know the option ${unknown}.\n` : ''}Start Ospeli:  node tools/ospeli-server/server.mjs\nOptions:  --port ${DEFAULT_PORT}   --host 0.0.0.0 (other computers on your network can reach it)   --data FILE   --no-console   --tls-cert FILE --tls-key FILE (https with your own certificate)   --example polyclinic (a new data file gets Example Polyclinic; the default is Example General Hospital)\nTo set up your own sites, opening hours and clinics instead, type setup site in the window once Ospeli is running.`);
   process.exit(unknown ? 1 : 0);
 }
 const port = Number(opt('port', DEFAULT_PORT));
@@ -49,6 +50,7 @@ try {
     // Something on the network a person here should know about (a cancelled device code).
     notify: (text) => console.log(`\n${text}`),
     consoleMode,
+    example: args.includes('--example') ? opt('example', '') : null,
   });
 } catch (err) {
   if (err instanceof StartError) { console.error(err.message); process.exit(1); }

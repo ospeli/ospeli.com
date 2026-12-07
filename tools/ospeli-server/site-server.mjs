@@ -24,7 +24,8 @@ import { fileURLToPath } from 'node:url';
 import { Core, proposalWhy } from '../../web/app/core/core.js';
 import { canonical } from '../../web/app/core/audit.js';
 import { ROLES, roleById } from '../../web/app/core/model.js';
-import { loadSyntheticHospital, setupUnfinished, currentHour, HOSPITAL_NAME } from '../../web/app/core/generator.js';
+import { loadSyntheticHospital, setupUnfinished, currentHour, EXAMPLES } from '../../web/app/core/generator.js';
+import { ownDefaults, ownProblem, ownAnswers, ownName, ownHoursWords, writeOwnSetup, OWN_CLINICS, OWN_DAYS, OWN_MAX_SITES, OWN_SITE_KEY } from '../../web/app/core/own-setup.js';
 import {
   runCommand, commandByName, describeCommand, listCommands, agentAccess, agentList, auditRefusal, CommandError, DECLINE_REASONS, MAX_AGENT_DAYS,
 } from '../../web/app/core/commands.js';
@@ -158,6 +159,46 @@ export class Limiter {
 
 export class StartError extends Error {}
 
+// What the data file holds: an example site, or a site's own setup (P23 shape, #397).
+async function siteHeld(core) {
+  const gen = await core.getMeta('generator', null);
+  if (gen) { const ex = gen.example || 'hospital'; return { example: ex, name: gen.hospital || EXAMPLES[ex]?.name || EXAMPLES.hospital.name, demo: true }; }
+  const own = await core.getMeta(OWN_SITE_KEY, null);
+  if (own) return { example: 'own', name: own.name, demo: false };
+  return { example: null, name: 'no site', demo: false };
+}
+
+// `setup site` (#397): the opening hours in one line, "Mon-Fri 08:00-16:00", "Mon Wed Sat 9:00 to 13:00",
+// "every day 08:00-16:00". Returns { days, opens, closes } or null when it cannot be read.
+export function parseHours(text) {
+  const t = String(text).toLowerCase();
+  const times = [...t.matchAll(/\b(\d{1,2})[:.](\d{2})\b/g)].map((m) => `${m[1].padStart(2, '0')}:${m[2]}`);
+  if (times.length !== 2) return null;
+  const words = t.replace(/\b\d{1,2}[:.]\d{2}\b/g, ' ');
+  const day = (w) => OWN_DAYS.find(([, name]) => w.startsWith(name.toLowerCase()))?.[0];
+  const days = new Set();
+  if (/\b(every ?day|daily|all)\b/.test(words)) OWN_DAYS.forEach(([k]) => days.add(k));
+  for (const m of words.matchAll(/([a-z]{3,})(?:\s*(?:-|–|\bto\b)\s*([a-z]{3,}))?/g)) {
+    const a = day(m[1]); const b = m[2] ? day(m[2]) : null;
+    if (!a) continue;
+    if (!b) { days.add(a); continue; }
+    for (let k = a, i = 0; i < 7; k = (k % 7) + 1, i += 1) { days.add(k); if (k === b) break; }
+  }
+  return { days: [...days].sort((x, y) => x - y), opens: times[0], closes: times[1] };
+}
+// The clinic list: numbers on the list shown, or clinic names. A name not on the list is passed on
+// as typed, for core/own-setup.js to accept or refuse in its own words.
+export function parseClinics(text) {
+  const plain = (x) => x.toLowerCase().replace(/\s+clinic$/, '').trim();
+  const out = [];
+  for (const part of String(text).split(/[,;]+/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
+    if (/^\d+$/.test(part)) { const c = OWN_CLINICS[Number(part) - 1]; if (!c) return null; out.push(c.id); continue; }
+    const c = OWN_CLINICS.find((x) => x.id === part.toLowerCase() || plain(x.name) === plain(part));
+    out.push(c ? c.id : part);
+  }
+  return [...new Set(out)];
+}
+
 export async function startServer({
   file, host = '127.0.0.1', port = DEFAULT_PORT, clock = () => new Date(), callsPerMinute = 120, allowHosts = [], end = null, tls = null,
   // At most this many connections open at once, and this many from one address, so slow or idle
@@ -167,8 +208,13 @@ export async function startServer({
   // consoleMode: 'terminal' (a person types here), 'piped' (words arrive on the input, one per
   // line, from a service manager or a script) or 'none' (--no-console). Issue #74.
   consoleMode = 'terminal',
+  // example: which made-up site an empty data file gets, 'hospital' (the default) or 'polyclinic'
+  // (--example polyclinic, ospeli/ospeli#363). Given for a data file that holds another site, the
+  // start is refused: nothing is replaced without a person's word (`setup site` replaces on a yes).
+  example = null,
 } = {}) {
   if (!file) throw new StartError('The server needs a data file.');
+  if (example !== null && !Object.hasOwn(EXAMPLES, example)) throw new StartError(`Ospeli knows two example sites: --example hospital (${EXAMPLES.hospital.name}) or --example polyclinic (${EXAMPLES.polyclinic.name}).`);
   // tls: { cert, key } (PEM text the site supplies). With it the server answers over https only.
   if (tls && !(tls.cert && tls.key)) throw new StartError('To use https give both files: --tls-cert FILE --tls-key FILE');
   const secure = !!tls;
@@ -217,10 +263,17 @@ export async function startServer({
     if (!done) await core.recordAs(w.who, 'agent.reads', null, w.detail);
   }
   if (leftOver.length) await adapter.put('meta', { id: PENDING_READS, value: [] });
-  // Synthetic data only in this version: an empty (or half-loaded) store gets the made-up hospital.
+  // Synthetic data only in this version: an empty (or half-loaded) store gets a made-up site, the
+  // hospital unless the start word names the polyclinic (#363).
   if ((await core.listEntities()).length === 0 || await setupUnfinished(core)) {
     if ((await core.listEntities()).length) await core.reset('system');
-    await loadSyntheticHospital(core, { end: end || currentHour(clock().getTime()) });
+    await loadSyntheticHospital(core, { end: end || currentHour(clock().getTime()), example: example || 'hospital' });
+  } else if (example !== null) {
+    const held = await siteHeld(core);
+    if (held.example !== example) {
+      await adapter.close();
+      throw new StartError(`This data file (${file}) holds ${held.name}, not ${EXAMPLES[example].name}. Nothing was changed. To run ${EXAMPLES[example].name}, start with a new data file: --data FILE. To open this one, start without --example.`);
+    }
   }
   const keyLimiter = new Limiter(callsPerMinute, clock);
   const deviceLimiter = new Limiter(600, clock);
@@ -704,7 +757,7 @@ export async function startServer({
         if (req.method !== 'GET') return fail(res, 'invalid-input', 'session takes GET.', 'Send a GET request.');
         // Opening the app renews the cookie, so a device in daily use is not asked for a code
         // again; one left unused for 30 days is.
-        return send(res, 200, { ok: true, device: { label: d.label, role: d.role, roleName: roleById(d.role).name }, site: HOSPITAL_NAME }, { 'Set-Cookie': deviceCookie(cookieOf(req), DEVICE_IDLE_DAYS * 86400) });
+        return send(res, 200, { ok: true, device: { label: d.label, role: d.role, roleName: roleById(d.role).name }, site: (await siteHeld(core)).name }, { 'Set-Cookie': deviceCookie(cookieOf(req), DEVICE_IDLE_DAYS * 86400) });
       }
       if (path === '/api/v1/sync') {
         if (req.method !== 'GET') return fail(res, 'invalid-input', 'sync takes GET.', 'Send a GET request.');
@@ -886,6 +939,7 @@ export async function startServer({
 
   const HELP = [
     'Type a word and press Enter:',
+    '  setup site           set up your own sites, opening hours and clinics (4 questions, then yes)',
     '  setup agent          let one bot in (4 questions)',
     '  proposals            see changes waiting for a person',
     '  accept 3             say yes to proposal 3',
@@ -942,12 +996,15 @@ export async function startServer({
         `To see later that the copy's trail is still the one saved today: start Ospeli on the copy${to ? ` (--data ${to})` : ' (after open backup)'}, then type: audit check ${mark}`]);
 
   async function banner() {
+    const held = await siteHeld(core);
     const access = await agentAccess(core);
     const now = Date.parse(core.now());
     const live = (await agentList(core)).filter((r) => Date.parse(r.until) > now).length;
     return [
       'Ospeli is running on this computer. Leave this window open.',
-      `Data: DEMO (${HOSPITAL_NAME}, made up; no real patients). Do not load real records.`,
+      ...(held.demo ? [`Data: DEMO (${held.name}, made up; no real patients). Do not load real records.`]
+        : held.example === 'own' ? [`Data: your own setup (${held.name}): your sites, opening hours and clinics. No example data. Do not enter real patients' details in this version.`]
+          : ['Data: none loaded.']),
       shareUrl ? `Address for other computers here: ${shareUrl}` : `Address: ${url} (this computer only)`,
       ...(shareUrl ? [secure ? 'The link uses https with the certificate you gave. Each phone or computer must already trust that certificate.' : 'Warning: keys and device links travel unencrypted on your network. Use this only on a network you trust.'] : []),
       ...(startCheck.ok ? [] : [`Warning: the audit trail did not pass its self-check when Ospeli started (entry ${startCheck.at}). Type: audit`]),
@@ -960,6 +1017,7 @@ export async function startServer({
       ...(consoleMode === 'none' ? ['No console here. Start Ospeli in a terminal window to let bots in or accept changes.']
         : [consoleMode === 'piped' ? 'No terminal here. Ospeli reads words from its input, one per line, for example: echo proposals' : 'Type a word below and press Enter:',
           '  add device    connect a phone or laptop to this site',
+          ...(held.demo ? ['  setup site    set up your own sites, opening hours and clinics (4 questions)'] : []),
           '  setup agent   let one bot in (4 questions)',
           '  proposals     see changes waiting for a person',
           '  stop agents   shut out every bot now',
@@ -1085,6 +1143,66 @@ export async function startServer({
       'The data Ospeli is running on now was not changed.',
       `To bring it into the app: on the Data page, use Import and choose ${basename(to)}. Then delete ${basename(to)}.`].join('\n');
   }
+  // `setup site` (ospeli/ospeli#397): the four answers of a phone's own setup (pilot pack P23) at the
+  // server window: site names, opening hours, clinic list, long-wait limit. Checked and written by
+  // core/own-setup.js, the same code as on the phone, so both hold the same setup. Nothing is
+  // changed until the person types yes; then the example data is replaced, as on the phone.
+  const OWN_ROLE = 'outpatient-manager'; // as on the phone: the role that plans clinics and sets the limit
+  const clinicWords = (ids) => ids.map((id) => OWN_CLINICS.find((c) => c.id === id)?.name || id).join(', ');
+  function ownAsk(step, d, heldName = '') {
+    if (step === 'own-sites') return `1 of 4. What are your sites called? Up to ${OWN_MAX_SITES}, with commas between them. Press Enter for: ${d.sites.join(', ')}. (Type cancel to stop.)`;
+    if (step === 'own-hours') return `2 of 4. Which days and hours are you open? For example: Mon-Fri 08:00-16:00. Press Enter for: ${ownHoursWords(d)}.`;
+    if (step === 'own-clinics') return `3 of 4. Which clinics do you run?\n${OWN_CLINICS.map((c, i) => `  ${i + 1}  ${c.name}`).join('\n')}\nType numbers like 1,3 or the clinics' names, with commas between them. Press Enter for: ${clinicWords(d.clinics)}.`;
+    if (step === 'own-limit') return `4 of 4. After how many minutes of waiting should staff check in with someone? Press Enter for ${d.waitLimit}.`;
+    return [`Ready to set up ${ownName(d.sites)}:`, `  Sites: ${d.sites.join(', ')}`, `  Open: ${ownHoursWords(d)}`, `  Clinics: ${clinicWords(d.clinics)}`, `  Check in with someone waiting after: ${d.waitLimit} min`,
+      `This replaces everything on this server now (${heldName}): its records, its audit trail and the bots' access start again. Connected phones and laptops stay connected. To keep a copy first, type cancel, then: backup FILE`,
+      'Type yes to set up, or anything else to stop.'].join('\n');
+  }
+  async function ownStep(w, text) {
+    const d = w.answers;
+    const order = ['own-sites', 'own-hours', 'own-clinics', 'own-limit', 'own-confirm'];
+    const next = async () => { w.step = order[order.indexOf(w.step) + 1]; return ownAsk(w.step, d, w.step === 'own-confirm' ? (await siteHeld(core)).name : ''); };
+    if (w.step === 'own-sites') {
+      const sites = text === '' ? d.sites : text.split(',').map((x) => x.trim());
+      const problem = ownProblem({ ...d, sites }, 'sites');
+      if (problem) return `${problem} Type the names again, with commas between them, or type cancel.`;
+      d.sites = sites; return next();
+    }
+    if (w.step === 'own-hours') {
+      const h = text === '' ? { days: d.days, opens: d.opens, closes: d.closes } : parseHours(text);
+      if (!h) return 'Type the days and the opening and closing times, for example: Mon-Fri 08:00-16:00. Or type cancel.';
+      const problem = ownProblem({ ...d, ...h }, 'hours');
+      if (problem) return `${problem} For example: Mon-Fri 08:00-16:00. Or type cancel.`;
+      Object.assign(d, h); return next();
+    }
+    if (w.step === 'own-clinics') {
+      const clinics = text === '' ? d.clinics : parseClinics(text);
+      if (!clinics) return `Type numbers from 1 to ${OWN_CLINICS.length}, like 1,3, or the clinics' names. Or type cancel.`;
+      const problem = ownProblem({ ...d, clinics }, 'clinics');
+      if (problem) return `${problem} Type numbers like 1,3, or type cancel.`;
+      d.clinics = clinics; return next();
+    }
+    if (w.step === 'own-limit') {
+      const waitLimit = text === '' ? d.waitLimit : Number(text.replace(/\s*(min|minutes?)$/i, ''));
+      if (ownProblem({ ...d, waitLimit })) return `Type a number of minutes from 5 to 240, for example 45. Or press Enter for ${d.waitLimit}.`;
+      d.waitLimit = waitLimit; return next();
+    }
+    wizard = null;
+    if (!/^y(es)?$/i.test(text)) return 'Stopped. Nothing was changed.';
+    return applyOwnSetup(d);
+  }
+  async function applyOwnSetup(answers) {
+    const a = ownAnswers(answers);
+    const who = person(OWN_ROLE);
+    await core.reset(OWN_ROLE);
+    // The site's own clock: this computer's offset from UTC, as a phone uses its own.
+    const offsetMinutes = -new Date(core.now()).getTimezoneOffset();
+    const out = await writeOwnSetup(core, a, { offsetMinutes, run: (name, input) => runCommand(core, name, input, who) });
+    await core.recordAs(who, 'setup.finished', null, { own: true, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, waitLimit: a.waitLimit, firstPage: 'clinics' });
+    return [`${ownName(a.sites)} is set up: ${a.sites.length} ${a.sites.length === 1 ? 'site' : 'sites'}, ${out.sessions} clinic ${out.sessions === 1 ? 'session' : 'sessions'} planned for the next days, no example data.`,
+      'Phones and laptops connected to this site show it the next time they look (a few seconds).',
+      'To connect a phone for the front desk or a clinic, type: add device'].join('\n');
+  }
   async function wizardStep(line) {
     const w = wizard; const text = line.trim();
     if (/^stop (agents|bots)$/i.test(text)) { wizard = null; return consoleLine('stop agents'); }
@@ -1104,6 +1222,7 @@ export async function startServer({
     }
     if (w.step === 'open-pass') { wizard = null; return openBackup(w.from, w.to, text); }
     if (w.step === 'open-export-pass') { wizard = null; return openExportFile(w.from, w.to, text); }
+    if (w.step.startsWith('own-')) return ownStep(w, text);
     if (w.step === 'device-label') {
       if (text && (!DEVICE_LABEL.test(text) || deviceLabelNamesPerson(text))) return 'Say where the device is or what it is for, not whose it is, for example front desk tablet (letters, digits, spaces, dots, dashes). Or press Enter to skip.';
       if (text && (await liveDevices()).some((d) => d.label.toLowerCase() === text.toLowerCase())) return `There is already a device called ${text}. Pick another label, or press Enter to skip.`;
@@ -1152,6 +1271,7 @@ export async function startServer({
       if (!text) return '';
       if (low === 'help' || low === '?') return HELP;
       if (low === 'status') return banner();
+      if (low === 'setup site' || low === 'set up site' || low === 'setup clinic') { wizard = { step: 'own-sites', answers: ownDefaults() }; return ownAsk('own-sites', wizard.answers); }
       if (low === 'setup agent' || low === 'setup') { wizard = { step: 'name' }; return '1 of 4. What is the bot called? A short name that says what it does, for example night-helper. (Type cancel to stop.)'; }
       if (low === 'stop agents' || low === 'stop') {
         await asPerson('ospeli_agents_stop_all', {});
