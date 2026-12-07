@@ -70,7 +70,7 @@ test('done_when (#360) at 390x844: a new phone, defaults accepted, own setup fin
   assert.deepEqual(await screenFaults(page), []);
   await tap('#main [data-test="own-next"]');
   await step(page, 'limit');
-  assert.equal(await page.getAttribute('#main [data-test="own-limit"][aria-pressed="true"]', 'data-minutes'), '45', 'the long-wait limit is 45 min by default');
+  assert.equal(await page.getAttribute('#main [data-test="own-limit"][aria-pressed="true"]', 'data-minutes'), '30', 'the long-wait limit starts at the clinic queue\'s own default (P9, 30 min)');
   assert.match(await page.textContent('#main [data-test="own-summary"]'), /Main site.*Second site/s);
   assert.deepEqual(await screenFaults(page), []);
   const finish = await page.locator('#main [data-test="own-finish"]').boundingBox();
@@ -93,10 +93,10 @@ test('done_when (#360) at 390x844: a new phone, defaults accepted, own setup fin
   assert.equal(after.top, 'Main site and Second site');
   assert.deepEqual(after.trail, [['human', true]], 'a person\'s own setting, in the audit trail');
   const q = await queueRead(page);
-  assert.equal(q.waitLimitMinutes, 45, 'the P9 long-wait prompt uses the limit set here');
+  assert.equal(q.waitLimitMinutes, 30, 'the P9 long-wait prompt uses the limit set here');
   assert.ok(q.clinics?.length >= 1 || q.clinic, 'a clinic runs today at this time');
   const evs = await core(page, async () => (await window.ospeli.core.events({ type: 'clinics.wait-limit-set' })).map((e) => [e.actorRole, e.data.minutes]));
-  assert.deepEqual(evs, [['outpatient-manager', 45]], 'set through the P9 setting, as the clinic manager');
+  assert.deepEqual(evs, [], 'the P9 default kept: no setting written (a changed limit is written as the clinic manager: the next test)');
   // It holds through a reload: the example is not loaded again.
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
@@ -163,6 +163,7 @@ test('360x640: every value can be changed (names, a third site, days and hours, 
   await onQueue(page);
   const q = await queueRead(page);
   assert.equal(q.waitLimitMinutes, 60);
+  assert.deepEqual(await core(page, async () => (await window.ospeli.core.events({ type: 'clinics.wait-limit-set' })).map((e) => [e.actorRole, e.data.minutes])), [['outpatient-manager', 60]], 'set through the P9 setting, as the clinic manager');
   const got = await core(page, async () => {
     const c = window.ospeli.core;
     const tpl = (await c.events({ type: 'slot.template-set' })).map((e) => e.data);
@@ -212,7 +213,7 @@ test('with no connection, once the app is saved on the phone: the own setup stil
   await step(page, 'sites');
   for (const s of ['own-next', 'own-next', 'own-next', 'own-finish']) { await read(page); await page.locator(`#main [data-test="${s}"]`).tap(); }
   await onQueue(page);
-  assert.equal((await queueRead(page)).waitLimitMinutes, 45);
+  assert.equal((await queueRead(page)).waitLimitMinutes, 30);
   assert.deepEqual(errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(e)), []);
   await context.close();
 });

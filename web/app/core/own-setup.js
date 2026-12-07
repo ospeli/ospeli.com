@@ -2,7 +2,7 @@
 // (core/setup.js). Its own file, read only when the setup is opened, so the first screen loads none
 // of the clinic module for it.
 import { ROLES } from './model.js';
-import { SERVICES } from '../modules/clinics/commands.js';
+import { SERVICES, OWN_SERVICES } from '../modules/clinics/commands.js';
 import { WAIT_LIMIT_PICKS, WAIT_LIMIT_MINUTES, SESSION_TYPE } from '../modules/clinics/logic.js';
 import { addDays, localDate, weekdayOf } from './slots.js';
 
@@ -19,14 +19,20 @@ export const OWN_SHAPE = 'polyclinic'; // what the own setup is shaped like: the
 export const OWN_SITE_KEY = 'own-site'; // the phone's own setup (core meta), read by siteShape (example-site.js)
 export const OWN_MAX_SITES = 4;
 export const OWN_DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
-// The clinics a site can run: the clinic module's own list (a pick list, not a standard).
+// The clinics: the names the site types (#360, founder 6 Dec 2026: its own clinic names), with the
+// clinic module's example list offered as quick picks (a pick list, not a standard).
 export const OWN_CLINICS = Object.entries(SERVICES).map(([id, name]) => ({ id, name }));
+export const OWN_MAX_CLINICS = Object.keys(OWN_SERVICES).length;
 export const OWN_LIMIT_PICKS = [...WAIT_LIMIT_PICKS];
 // Example settings, not a standard. Slots of 15 minutes: the length of one booking in each clinic.
 export const OWN_SLOT_MINUTES = 15;
-export const OWN_PLAN_DAYS = 7; // clinics planned from today for this many days
+// Clinics planned from today for this many days (8 weeks), so the queue is never empty from the
+// second week; the clinic manager plans further on Clinic day from the weekly pattern.
+export const OWN_PLAN_DAYS = 56;
+// The long-wait limit starts at the clinic queue's own default (P9, WAIT_LIMIT_MINUTES): it follows
+// that setting, never a number of its own.
 export const ownDefaults = () => ({ sites: ['Main site', 'Second site'], days: [1, 2, 3, 4, 5], opens: '08:00', closes: '16:00',
-  clinics: ['general-medicine', 'diabetes', 'eye'], waitLimit: 45 });
+  clinics: ['general-medicine', 'diabetes', 'eye'].map((id) => SERVICES[id]), waitLimit: WAIT_LIMIT_MINUTES });
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const mins = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -46,14 +52,27 @@ export function ownProblem(d, upTo = 'limit') {
     if (mins(d.closes) <= mins(d.opens)) return 'Closing time must be after opening time.';
     if (mins(d.closes) - mins(d.opens) < 30) return 'Open for at least 30 minutes.';
   }
-  if (n >= 2 && (!Array.isArray(d.clinics) || !d.clinics.some((x) => SERVICES[x]))) return 'Choose at least one clinic.';
+  if (n >= 2) {
+    if (!Array.isArray(d.clinics) || !d.clinics.length) return 'Choose at least one clinic.';
+    if (d.clinics.some((x) => !clean(x))) return 'Give every clinic a name, or remove it.';
+    if (d.clinics.length > OWN_MAX_CLINICS) return `At most ${OWN_MAX_CLINICS} clinics.`;
+    if (new Set(d.clinics.map((x) => clean(x).toLowerCase())).size !== d.clinics.length) return 'Two clinics have the same name. Give each its own.';
+  }
   if (n >= 3 && !(Number.isInteger(d.waitLimit) && d.waitLimit >= 5 && d.waitLimit <= 240)) return 'Choose when to check in with someone waiting.';
   return null;
 }
 // The answers as they are kept: names tidied, lists in order, nothing else.
 export function ownAnswers(d) {
   return { sites: d.sites.map(clean), days: OWN_DAYS.map(([k]) => k).filter((k) => d.days.includes(k)), opens: d.opens, closes: d.closes,
-    clinics: OWN_CLINICS.map((c) => c.id).filter((id) => d.clinics.includes(id)), waitLimit: d.waitLimit };
+    clinics: d.clinics.map(clean), waitLimit: d.waitLimit };
+}
+// Each clinic's id: an example clinic's own id when the name is the example's (so its figures sit
+// beside the example's), otherwise the site's own clinic 1, 2, ... in the order typed. Its name is
+// always the one typed.
+export function ownServices(clinics) {
+  const byName = new Map(OWN_CLINICS.map((c) => [c.name.toLowerCase(), c.id]));
+  const own = Object.keys(OWN_SERVICES);
+  return clinics.map(clean).map((name, i) => ({ id: byName.get(name.toLowerCase()) || own[i], name }));
 }
 // The name in the top bar: the sites' own names ("Main site and Second site").
 export function ownName(sites) {
@@ -67,6 +86,7 @@ export const ownHoursWords = (d) => `${OWN_DAYS.filter(([k]) => d.days.includes(
 // clinics (the same shape as the example polyclinic, so the clinic pages work as there).
 export function ownEntities(d, { offsetMinutes = 0 } = {}) {
   const a = ownAnswers(d);
+  const services = ownServices(a.clinics);
   const hospital = ownName(a.sites);
   const out = [];
   a.sites.forEach((name, i) => {
@@ -78,7 +98,8 @@ export function ownEntities(d, { offsetMinutes = 0 } = {}) {
     out.push({ id: `bld-${k}`, type: 'building', name: `${name} building`, parentId: `site-${k}` });
     out.push({ id: `dept-${k}-front-desk`, type: 'department', name: `Front desk (${name})`, parentId: `bld-${k}`, kind: 'front-desk' });
     out.push({ id: `dept-${k}-waiting`, type: 'department', name: `Waiting area (${name})`, parentId: `bld-${k}`, kind: 'waiting-area' });
-    out.push({ id: `dept-${k}-consulting`, type: 'department', name: `Consulting rooms (${name})`, parentId: `bld-${k}`, kind: 'consulting-rooms', clinicServices: a.clinics });
+    out.push({ id: `dept-${k}-consulting`, type: 'department', name: `Consulting rooms (${name})`, parentId: `bld-${k}`, kind: 'consulting-rooms',
+      clinicServices: services.map((c) => c.id), serviceNames: Object.fromEntries(services.map((c) => [c.id, c.name])) });
   });
   for (const r of ROLES) out.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
   return out;
@@ -87,7 +108,7 @@ export function ownEntities(d, { offsetMinutes = 0 } = {}) {
 export function ownTemplates(d) {
   const a = ownAnswers(d);
   const minutes = mins(a.closes) - mins(a.opens);
-  return a.sites.flatMap((_, i) => a.clinics.flatMap((service) => a.days.map((weekday) => ({
+  return a.sites.flatMap((_, i) => ownServices(a.clinics).map((c) => c.id).flatMap((service) => a.days.map((weekday) => ({
     placeId: `dept-own-${i + 1}-consulting`, service, weekday, start: a.opens, minutes, slotMinutes: OWN_SLOT_MINUTES }))));
 }
 // The dates from today (the site's date) on which each template runs, for OWN_PLAN_DAYS days.
@@ -99,7 +120,7 @@ export function ownPlanDates(nowIso, offsetMinutes, weekday) {
 
 // Write a clinic's own setup on a core that was just reset: its places, the setup itself (meta
 // 'own-site'), and through the commands (`run(name, input)`, as the clinic manager, a person): the
-// weekly clinic pattern in opening hours, this week's clinics from it, and the long-wait limit of
+// weekly clinic pattern in opening hours, the next 8 weeks' clinics from it, and the long-wait limit of
 // the clinic queue (P9) where it is not the queue's own default.
 export async function writeOwnSetup(core, answers, { offsetMinutes = 0, run }) {
   const problem = ownProblem(answers);

@@ -21303,6 +21303,14 @@
               "diabetes",
               "eye",
               "antenatal",
+              "own-1",
+              "own-2",
+              "own-3",
+              "own-4",
+              "own-5",
+              "own-6",
+              "own-7",
+              "own-8",
               "round-north",
               "round-east",
               "fixed",
@@ -21310,7 +21318,7 @@
               "point-hill",
               "point-river"
             ],
-            "description": "Only sessions held for this service: general-medicine, diabetes, eye, antenatal, round-north, round-east, fixed, point-north, point-hill, point-river."
+            "description": "Only sessions held for this service: general-medicine, diabetes, eye, antenatal, own-1, own-2, own-3, own-4, own-5, own-6, own-7, own-8, round-north, round-east, fixed, point-north, point-hill, point-river."
           },
           "state": {
             "type": "string",
@@ -21890,6 +21898,14 @@
               "diabetes",
               "eye",
               "antenatal",
+              "own-1",
+              "own-2",
+              "own-3",
+              "own-4",
+              "own-5",
+              "own-6",
+              "own-7",
+              "own-8",
               "round-north",
               "round-east",
               "fixed",
@@ -21897,7 +21913,7 @@
               "point-hill",
               "point-river"
             ],
-            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), round-north (North round), round-east (East round), fixed (Fixed session at the clinic), point-north (Outreach point North), point-hill (Outreach point Hill), point-river (Outreach point River). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
+            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), own-1 (Own clinic 1), own-2 (Own clinic 2), own-3 (Own clinic 3), own-4 (Own clinic 4), own-5 (Own clinic 5), own-6 (Own clinic 6), own-7 (Own clinic 7), own-8 (Own clinic 8), round-north (North round), round-east (East round), fixed (Fixed session at the clinic), point-north (Outreach point North), point-hill (Outreach point Hill), point-river (Outreach point River). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
           },
           "placeId": {
             "type": "string",
@@ -23048,6 +23064,14 @@
               "diabetes",
               "eye",
               "antenatal",
+              "own-1",
+              "own-2",
+              "own-3",
+              "own-4",
+              "own-5",
+              "own-6",
+              "own-7",
+              "own-8",
               "round-north",
               "round-east",
               "fixed",
@@ -23055,7 +23079,7 @@
               "point-hill",
               "point-river"
             ],
-            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), round-north (North round), round-east (East round), fixed (Fixed session at the clinic), point-north (Outreach point North), point-hill (Outreach point Hill), point-river (Outreach point River). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
+            "description": "The service the session is held for, picked from the list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), own-1 (Own clinic 1), own-2 (Own clinic 2), own-3 (Own clinic 3), own-4 (Own clinic 4), own-5 (Own clinic 5), own-6 (Own clinic 6), own-7 (Own clinic 7), own-8 (Own clinic 8), round-north (North round), round-east (East round), fixed (Fixed session at the clinic), point-north (Outreach point North), point-hill (Outreach point Hill), point-river (Outreach point River). Needed for a type of session that lists services (ospeli_slots_types), and only for those. With a templateId, leave it out: the template gives it."
           },
           "placeId": {
             "type": "string",
@@ -23465,6 +23489,14 @@
               "diabetes",
               "eye",
               "antenatal",
+              "own-1",
+              "own-2",
+              "own-3",
+              "own-4",
+              "own-5",
+              "own-6",
+              "own-7",
+              "own-8",
               "maternity-care",
               "ed",
               "theatres",
@@ -23476,7 +23508,7 @@
               "new-baby",
               "home-equipment"
             ],
-            "description": "Only this service: general-medicine, diabetes, eye, antenatal, maternity-care, ed, theatres, ward, other-hospital, after-hospital, wound-care, long-term-review, new-baby, home-equipment."
+            "description": "Only this service: general-medicine, diabetes, eye, antenatal, own-1, own-2, own-3, own-4, own-5, own-6, own-7, own-8, maternity-care, ed, theatres, ward, other-hospital, after-hospital, wound-care, long-term-review, new-baby, home-equipment."
           },
           "state": {
             "type": "string",
@@ -24090,6 +24122,14 @@
               "diabetes",
               "eye",
               "antenatal",
+              "own-1",
+              "own-2",
+              "own-3",
+              "own-4",
+              "own-5",
+              "own-6",
+              "own-7",
+              "own-8",
               "maternity-care",
               "ed",
               "theatres",
@@ -24101,7 +24141,7 @@
               "new-baby",
               "home-equipment"
             ],
-            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating theatres), ward (A ward), other-hospital (Another hospital), after-hospital (After a hospital stay), wound-care (Wound care visits), long-term-review (Long-term condition review), new-baby (New baby visits), home-equipment (Home equipment check). Each kind of episode has its own list (ospeli_codes_kinds)."
+            "description": "The service, picked from the site's list: general-medicine (General medicine clinic), diabetes (Diabetes clinic), eye (Eye clinic), antenatal (Pregnancy care clinic), own-1 (Own clinic 1), own-2 (Own clinic 2), own-3 (Own clinic 3), own-4 (Own clinic 4), own-5 (Own clinic 5), own-6 (Own clinic 6), own-7 (Own clinic 7), own-8 (Own clinic 8), maternity-care (Maternity unit), ed (Emergency department), theatres (Operating theatres), ward (A ward), other-hospital (Another hospital), after-hospital (After a hospital stay), wound-care (Wound care visits), long-term-review (Long-term condition review), new-baby (New baby visits), home-equipment (Home equipment check). Each kind of episode has its own list (ospeli_codes_kinds)."
           },
           "source": {
             "type": "string",

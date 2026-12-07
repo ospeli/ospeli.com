@@ -72,6 +72,8 @@ export function codeCommands(packs = []) {
   // A place this site does not have has no name: the id is never handed back as one (an imported
   // file could put words there).
   const placeName = (c, id) => { const p = id ? c.entities.get(id) : null; return p ? currentWords(p.name) : null; };
+  // A service's name as the site set it up (pilot pack P23, #360: a clinic place's serviceNames); null: the type's own word.
+  const ownServiceWord = (c, service) => { for (const e of c.entities.values()) if (e.serviceNames && typeof e.serviceNames[service] === 'string') return e.serviceNames[service]; return null; };
   const ev = (type, subject, role, at, data = null) => ({ type, subject, actorRole: role, at, data });
   const invalid = (why, detail = null) => new CommandError('invalid-input', why, detail);
   const conflict = (why, detail = null) => new CommandError('conflict', why, detail);
@@ -250,7 +252,7 @@ export function codeCommands(packs = []) {
   function codeOut(c, code) {
     const kind = kinds.get(code.kind) || null;
     const att = attendanceOf(c.index, code.code);
-    return { code: code.code, label: codeLabel(code.code), kind: code.kind, kindWord: kind?.word ?? null, service: code.service, serviceWord: kind?.services[code.service] ?? null,
+    return { code: code.code, label: codeLabel(code.code), kind: code.kind, kindWord: kind?.word ?? null, service: code.service, serviceWord: ownServiceWord(c, code.service) ?? kind?.services[code.service] ?? null,
       placeId: code.placeId, placeName: placeName(c, code.placeId), source: code.source, state: code.state, stateName: CODE_STATES[code.state].name,
       stage: code.stage, stageWord: kind?.stages.get(code.stage)?.word ?? null, stageAt: code.stageAt, openedAt: code.openedAt, closedAt: code.closedAt, closeReason: code.closeReason,
       waitingDays: waitingDays(code, c.now), dueBy: code.dueBy, overdue: isOverdue(code, c.today),

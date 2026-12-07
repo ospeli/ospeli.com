@@ -42,9 +42,14 @@ export const SERVICES = {
   eye: 'Eye clinic',
   antenatal: 'Pregnancy care clinic',
 };
+// A site's own clinics (pilot pack P23, #360: named on this phone in its own setup). The ids a
+// session or a referral may name; the words are the names the site typed, kept on each clinic place
+// (serviceNames), and these placeholders only where a place holds none.
+export const OWN_SERVICES = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`own-${i + 1}`, `Own clinic ${i + 1}`]));
+const ALL_SERVICES = { ...SERVICES, ...OWN_SERVICES };
 
 export const SESSION_TYPES = [
-  { id: SESSION_TYPE, word: 'Clinic', timed: true, placeTypes: ['department'], services: SERVICES,
+  { id: SESSION_TYPE, word: 'Clinic', timed: true, placeTypes: ['department'], services: ALL_SERVICES,
     runByRoles: ['clinic-nurse'], planRoles: ['outpatient-manager'], bookRoles: ['booking-clerk', 'outpatient-manager'], stepRoles: ['clinic-receptionist', 'clinic-nurse', 'outpatient-manager'] }, // the manager closes out a day's last open steps
 ];
 export const SLOT_TYPES = { new: 'New', 'follow-up': 'Follow-up' };
@@ -52,7 +57,7 @@ export const SLOT_TYPES = { new: 'New', 'follow-up': 'Follow-up' };
 export const NO_SHOW_GRACE_MINUTES = 15;
 
 export const CODE_KINDS = [
-  { id: CODE_KIND, word: 'Outpatient referral', services: SERVICES, sources: ['referral', 'walk-in'], placeTypes: ['department'],
+  { id: CODE_KIND, word: 'Outpatient referral', services: ALL_SERVICES, sources: ['referral', 'walk-in'], placeTypes: ['department'],
     openRoles: ['booking-clerk', 'outpatient-manager'], stageRoles: ['booking-clerk', 'outpatient-manager'], closeRoles: ['booking-clerk', 'outpatient-manager'],
     stages: [{ id: 'referral.accepted', word: 'Referral accepted', after: [] }],
     openStage: 'referral.accepted' },
@@ -115,7 +120,13 @@ async function state(core) {
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
   return { events, ents, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
-    waitLimit: waitLimitOf(events), checks: checksByAppointment(events) };
+    waitLimit: waitLimitOf(events), checks: checksByAppointment(events), words: serviceWordsOf(ents) };
+}
+// The clinics' names: a site's own setup (P23, #360), kept on its clinic places as serviceNames, in
+// place of the example list; the example list everywhere else.
+export function serviceWordsOf(ents) {
+  const own = Object.assign({}, ...ents.filter((e) => e.type === 'department' && e.serviceNames && typeof e.serviceNames === 'object').map((e) => e.serviceNames));
+  return Object.keys(own).length ? own : SERVICES;
 }
 const placeName = (s, id_) => { const p = id_ ? s.places.get(id_) : null; return p ? currentWords(p.name) : null; };
 // The site a place sits in, named only when the record holds more than one site (the Example
@@ -125,7 +136,7 @@ const siteName = (st, id_) => {
   for (let p = id_ ? st.places.get(id_) : null, n = 0; p && n < 12; p = p.parentId ? st.places.get(p.parentId) : null, n++) if (p.type === 'site') return currentWords(p.name);
   return null;
 };
-const clinicName = (st, s) => `${SERVICES[s.service] || 'Clinic'}${placeName(st, s.placeId) ? `, ${placeName(st, s.placeId)}` : ''}`;
+const clinicName = (st, s) => `${st.words[s.service] || 'Clinic'}${placeName(st, s.placeId) ? `, ${placeName(st, s.placeId)}` : ''}`;
 const hhmmAt = (ms, offsetMinutes) => new Date(ms + offsetMinutes * MIN).toISOString().slice(11, 16);
 // Minutes past the booked slot time now (0 before it). Not arrived: from the booked time. Arrived: from the later
 // of arrival and the booked time (#193), so neither an early nor a late arrival reads as the clinic running late.
@@ -189,7 +200,7 @@ function clinicOut(st, s) {
   const day = dayOf(st.d, s, st.now);
   const nowMs = Date.parse(st.now);
   const past = (s.appointments || []).map((id) => st.d.appointments.get(id)).filter((a) => a?.state === 'arrived').map((a) => pastBooked(st, a));
-  return { sessionId: s.id, service: s.service, serviceWord: SERVICES[s.service] || s.service, name: clinicName(st, s), placeId: s.placeId, siteName: siteName(st, s.placeId), date: s.date, start: s.start,
+  return { sessionId: s.id, service: s.service, serviceWord: st.words[s.service] || s.service, name: clinicName(st, s), placeId: s.placeId, siteName: siteName(st, s.placeId), date: s.date, start: s.start,
     // #195: a planned clinic between its start and end with anyone arrived reads what is happening, not the booking state.
     end: hhmmAt(s.endMs, st.offsetMinutes), state: s.state, reason: s.reason,
     stateName: s.state === 'planned' && nowMs >= s.startMs && nowMs < s.endMs && day.attended > 0 ? RUNNING_NOW : CLINIC_STATE_NAMES[s.state],
@@ -232,7 +243,7 @@ async function queue(core, input) {
   if (!chosen) {
     const nowMs = Date.parse(st.now);
     const all = [...clinicView(st.d).sessions.values()].filter((s) => s.state !== 'cancelled').sort((a, b) => a.startMs - b.startMs || (a.id < b.id ? -1 : 1));
-    const short = (s) => (s ? { sessionId: s.id, date: s.date, start: s.start, serviceWord: SERVICES[s.service] || s.service, name: clinicName(st, s) } : null);
+    const short = (s) => (s ? { sessionId: s.id, date: s.date, start: s.start, serviceWord: st.words[s.service] || s.service, name: clinicName(st, s) } : null);
     around = { nextClinic: short(all.find((s) => s.date > date && s.startMs > nowMs)), lastClinic: short(all.filter((s) => s.date < date && s.startMs < nowMs).at(-1)),
       hasClinics: all.length > 0 || [...st.d.templates.values()].some((t) => t.sessionType === SESSION_TYPE) };
   }
@@ -250,12 +261,12 @@ async function queue(core, input) {
 
 // ---- the day summary: each clinic's day, the measures, the guide, the templates ----
 function kpisOut(st, { since, until }, short) {
-  const services = Object.keys(SERVICES);
+  const services = Object.keys(st.words);
   const small = (r) => (r.denominator != null && r.denominator < MIN_GROUP ? { ...r, value: null, tooFew: true } : r);
   const ratio = (fn) => {
     const all = fn({ since, until });
     return { value: all.value, numerator: all.numerator, denominator: all.denominator, n: all.denominator,
-      byService: services.map((s) => ({ service: s, name: SERVICES[s], ...small(fn({ since, until, service: s })) })) };
+      byService: services.map((s) => ({ service: s, name: st.words[s], ...small(fn({ since, until, service: s })) })) };
   };
   const ref = referralToFirst(st.codesD, st.index, { since, until });
   const wait = clinicWait(st.d, { since, until });
@@ -263,10 +274,10 @@ function kpisOut(st, { since, until }, short) {
     'missed-appointment-rate': ratio((o) => missedRate(st.d, o)),
     'slot-utilisation': (() => { const u = usedSlots(st.d, { since, until }); return { ...ratio((o) => slotUtilisation(st.d, o)), attended: u.attended, missed: u.missed }; })(),
     'referral-to-first-appointment': { value: ref.medianDays, n: ref.n, waiting: ref.waiting, numerator: null, denominator: null,
-      byService: services.map((s) => ({ service: s, name: SERVICES[s], value: ref.byService[s]?.medianDays ?? null, n: ref.byService[s]?.n ?? 0,
+      byService: services.map((s) => ({ service: s, name: st.words[s], value: ref.byService[s]?.medianDays ?? null, n: ref.byService[s]?.n ?? 0,
         waiting: referralToFirst({ ...st.codesD, codes: new Map([...st.codesD.codes].filter(([, c]) => c.service === s)) }, st.index, { since, until }).waiting })) },
     'clinic-wait': { value: wait.medianMinutes, n: wait.n, leftOut: wait.leftOut, pastBooked: clinicWaitPastBooked(st.d, { since, until }), numerator: null, denominator: null,
-      byService: services.map((s) => { const w = clinicWait(st.d, { since, until, service: s }); return { service: s, name: SERVICES[s], value: w.n >= MIN_GROUP ? w.medianMinutes : null, n: w.n, tooFew: w.n < MIN_GROUP }; }) },
+      byService: services.map((s) => { const w = clinicWait(st.d, { since, until, service: s }); return { service: s, name: st.words[s], value: w.n >= MIN_GROUP ? w.medianMinutes : null, n: w.n, tooFew: w.n < MIN_GROUP }; }) },
     'clinic-start-punctuality': (() => { const r = ratio((o) => startPunctuality(st.d, o)); const all = startPunctuality(st.d, { since, until }); return { ...r, nobodyCalled: all.nobodyCalled, noCallTimes: all.noCallTimes, lateMaybe: all.lateMaybe }; })(),
   };
   return KPIS.map((k) => {
@@ -281,7 +292,7 @@ function templatesOut(st) {
   return [...st.d.templates.values()].filter((t) => t.sessionType === SESSION_TYPE)
     .map((t) => {
       const v = templateOn(t, st.today) || t.versions[0];
-      return { templateId: t.id, service: t.service, serviceWord: SERVICES[t.service] || t.service, name: `${SERVICES[t.service] || 'Clinic'}${placeName(st, t.placeId) ? `, ${placeName(st, t.placeId)}` : ''}`,
+      return { templateId: t.id, service: t.service, serviceWord: st.words[t.service] || t.service, name: `${st.words[t.service] || 'Clinic'}${placeName(st, t.placeId) ? `, ${placeName(st, t.placeId)}` : ''}`,
         weekday: t.weekday, start: v.start, minutes: v.minutes, slotMinutes: v.slotMinutes, slots: slotGrid(v.start, v.minutes, v.slotMinutes).length,
         slotTypes: v.slotTypes.map((x) => SLOT_TYPES[x] || x), released: v.released, from: v.from };
     })
@@ -314,7 +325,7 @@ async function daySummary(core, input) {
     return { ...base, open, moves };
   });
   const on = guideOn(st.events);
-  const words = { serviceWords: SERVICES, offsetMinutes: st.offsetMinutes };
+  const words = { serviceWords: st.words, offsetMinutes: st.offsetMinutes };
   const suggestions = on ? [
     ...ruleEmptySoon(st.d, st.codesD, st.index, { now: st.now, ...words, siteOf: (placeId) => siteName(st, placeId) }),
     ...ruleMissedHigh(st.d, { now: st.now, ...words }),

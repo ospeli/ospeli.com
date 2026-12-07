@@ -11,7 +11,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
-import { SERVICES } from './commands.js';
+import { SERVICES, serviceWordsOf } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { measureWords } from '../../core/clinic-measures.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
@@ -375,6 +375,8 @@ function referralsScreen(ctx) {
   const box = h('div', { class: 'cl-referrals' });
   // Kept for this visit: the order rows were first shown in, and what this person booked or removed,
   // so a row never vanishes and lets the next row's button slide under the finger.
+  // The clinics' names: the site's own (P23, #360) where it set them up, else the example list.
+  let words = SERVICES;
   const ui = { service: SERVICES[ctx.rest[1]] ? ctx.rest[1] : 'all', picked: { service: null, source: null }, ask: null, rebook: new Map(), today: null,
     order: [], rows: new Map(), bookedNow: new Map(), removedNow: new Set(), scrollTo: null, keepHeight: new Map() };
   let data = null;
@@ -384,7 +386,11 @@ function referralsScreen(ctx) {
   const mayCancel = can(ctx.role, 'ospeli_slots_cancel');
   const mayClose = can(ctx.role, 'ospeli_codes_close');
   const load = async () => {
-    if (!ui.today) ui.today = (await ctx.run('ospeli_slots_sessions', { sessionType: 'clinic', format: 'short', limit: 1 })).from;
+    if (!ui.today) {
+      ui.today = (await ctx.run('ospeli_slots_sessions', { sessionType: 'clinic', format: 'short', limit: 1 })).from;
+      words = serviceWordsOf(await ctx.core.listEntities('department'));
+      if (ctx.rest[1] && words[ctx.rest[1]]) ui.service = ctx.rest[1];
+    }
     const [codes, booked, sessions] = await Promise.all([
       ctx.run('ospeli_codes_list', { kind: CODE_KIND, state: 'open', booked: false, limit: 500 }),
       ctx.run('ospeli_codes_list', { kind: CODE_KIND, state: 'open', booked: true, limit: 500 }),
@@ -405,7 +411,7 @@ function referralsScreen(ctx) {
     const missing = !service ? 'Pick the clinic first' : !source ? 'Pick how it came' : null;
     const send = (again = false) => act('ospeli_codes_open', { kind: CODE_KIND, service, source, ...(again ? { again: true } : {}) }, null, {
       onDone: (out) => {
-        ctx.toast(`${out.label} added to the ${SERVICES[service]} list`);
+        ctx.toast(`${out.label} added to the ${words[service]} list`);
         ui.ask = null; ui.picked = { service: null, source: null };
         for (const k of [...openPanels]) if (k.startsWith('book:')) openPanels.delete(k);
         openPanels.add(`book:${out.code}`); ui.scrollTo = out.code;
@@ -416,7 +422,7 @@ function referralsScreen(ctx) {
       h('p', { class: 'cl-hint' }, 'Ospeli gives it a new patient number. No name, date of birth or reason for the visit is kept.'),
       h('p', { class: 'cl-hint', 'data-test': 'site-list' }, SITE_LIST_WORDS),
       h('p', { class: 'cl-label' }, 'Which clinic?'),
-      h('div', { class: 'cl-choices', role: 'group', 'aria-label': 'Which clinic' }, Object.entries(SERVICES).map(([id, word]) => h('button', {
+      h('div', { class: 'cl-choices', role: 'group', 'aria-label': 'Which clinic' }, Object.entries(words).map(([id, word]) => h('button', {
         class: 'chip-btn', type: 'button', 'aria-pressed': String(service === id), 'data-service': id, onclick: () => { ui.picked.service = id; ui.ask = null; draw(); } }, word))),
       h('p', { class: 'cl-label' }, 'How did it come?'),
       h('div', { class: 'cl-choices', role: 'group', 'aria-label': 'How did it come' }, [['referral', 'Referral'], ['walk-in', 'Walk-in']].map(([id, word]) => h('button', {
@@ -532,7 +538,7 @@ function referralsScreen(ctx) {
       h('p', { class: 'cl-hint cl-note', 'data-test': 'order-note' }, 'Longest wait first, by wait only: Ospeli does not judge how urgent a referral is. Each referral gets a new number, and Ospeli cannot know whether two numbers are the same person.'),
       h('p', { class: 'cl-hint cl-note', 'data-test': 'site-list' }, SITE_LIST_WORDS),
       mayOpen ? detailsBox('Add a new referral', 'open-referral-box', 'open-form', openForm()) : null,
-      h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Which clinic' }, [['all', 'All clinics'], ...Object.entries(SERVICES)].map(([id, word]) => h('button', {
+      h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Which clinic' }, [['all', 'All clinics'], ...Object.entries(words)].map(([id, word]) => h('button', {
         class: 'chip-btn', type: 'button', 'aria-pressed': String(ui.service === id), 'data-filter': id,
         onclick: () => { ui.service = id; draw(); box.querySelector(`[data-filter="${id}"]`)?.focus(); } }, `${word.replace(/ clinic$/, '')} (${counts(id)})`))),
       h('section', { class: 'section', 'aria-labelledby': 'cl-first-h' }, h('h2', { id: 'cl-first-h' }, `Waiting for a first appointment (${shownFirst.filter((r) => still.has(r.code)).length})`),

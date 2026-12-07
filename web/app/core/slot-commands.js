@@ -85,6 +85,8 @@ export function slotCommands(packs = []) {
     return { core, events: evs, now: core.now(), offsetMinutes, entities: new Map(ents.map((e) => [e.id, e])), d: deriveSlots(evs, { catalogue, offsetMinutes }) };
   }
   const placeName = (c, id) => { const p = id ? c.entities.get(id) : null; return p ? currentWords(p.name) : id ?? null; };
+  // A service's name as the site set it up (pilot pack P23, #360: a clinic place's serviceNames); null: the type's own word.
+  const ownServiceWord = (c, service) => { for (const e of c.entities.values()) if (e.serviceNames && typeof e.serviceNames[service] === 'string') return e.serviceNames[service]; return null; };
   const ev = (type, subject, role, at, data = null) => ({ type, subject, actorRole: role, at, data });
   // A moment as the site's own clock, "09:45", for a refusal a person reads.
   const siteClock = (c, ms) => new Date(ms + c.offsetMinutes * MIN).toISOString().slice(11, 16);
@@ -543,7 +545,7 @@ export function slotCommands(packs = []) {
   function sessionOut(c, s, short) {
     const fill = sessionFill(c.d, s.id);
     const offered = s.slotTypes.length ? s.slotTypes : slotTypeIds;
-    const base = { id: s.id, sessionType: s.sessionType, typeWord: sessionTypes.get(s.sessionType)?.word || s.sessionType, service: s.service ?? null, serviceWord: s.service ? (sessionTypes.get(s.sessionType)?.services?.[s.service] ?? s.service) : null, timed: s.timed, placeId: s.placeId, placeName: placeName(c, s.placeId ?? s.assetId),
+    const base = { id: s.id, sessionType: s.sessionType, typeWord: sessionTypes.get(s.sessionType)?.word || s.sessionType, service: s.service ?? null, serviceWord: s.service ? (ownServiceWord(c, s.service) ?? sessionTypes.get(s.sessionType)?.services?.[s.service] ?? s.service) : null, timed: s.timed, placeId: s.placeId, placeName: placeName(c, s.placeId ?? s.assetId),
       date: s.date, start: s.start, minutes: s.minutes, state: s.state, stateName: SESSION_STATES[s.state].name, released: s.released, capacity: fill.capacity, booked: fill.booked, free: s.state === 'planned' || s.state === 'reduced' ? fill.free : 0 };
     if (short) return base;
     return { ...base, assetId: s.assetId, startsAt: new Date(s.startMs).toISOString(), endsAt: new Date(s.endMs).toISOString(), reason: s.reason, runByRole: s.runByRole, templateId: s.templateId, slotTypes: [...offered],
