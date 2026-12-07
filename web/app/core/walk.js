@@ -117,8 +117,16 @@ export const WALKS_AIM_UP_TO = 10;
 // 14:00 to 16:59, and 17:00 on (a night walk counts as evening). Example setting.
 export const TIMES_OF_DAY = ['morning', 'midday', 'afternoon', 'evening'];
 const timeOfDay = (h) => (h < 11 ? 'morning' : h < 14 ? 'midday' : h < 17 ? 'afternoon' : 'evening');
+// The time of day a walk started in (ISO or ms), or null with no readable time. The one rule: the
+// walk aim and the dated walk chart both read it (ospeli/ospeli#390).
+export function timeOfDayAt(at) {
+  const t = typeof at === 'number' ? at : Date.parse(at);
+  return Number.isNaN(t) ? null : timeOfDay(new Date(t).getHours());
+}
+// "in the morning", "at midday": a time of day said inside a sentence.
+export const timeOfDayPhrase = (x) => (x === 'midday' ? 'at midday' : `in the ${x}`);
 export function timesOfDay(records) {
-  const seen = new Set(records.map((r) => Date.parse(r.startedAt)).filter((t) => !Number.isNaN(t)).map((t) => timeOfDay(new Date(t).getHours())));
+  const seen = new Set(records.map((r) => timeOfDayAt(r.startedAt)).filter(Boolean));
   return { walked: TIMES_OF_DAY.filter((x) => seen.has(x)), missing: TIMES_OF_DAY.filter((x) => !seen.has(x)) };
 }
 // The aim line's words for the times of day (ospeli/ospeli#327): which are still to walk.
