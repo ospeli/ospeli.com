@@ -41,6 +41,7 @@ In the server window type `setup site` and answer four questions, the same four 
 
 Press Enter at any question to keep the answer shown. Ospeli then shows what it will set up and asks for `yes`; anything else changes nothing. The answers are checked and written by the same code as on a phone (`web/app/core/own-setup.js`), through the same commands a clinic manager uses, recorded as a person at this window.
 What `yes` does: everything on this server is replaced, as on a phone: the example data, the audit trail (the start screen says the history was replaced) and the bots' access. Connected phones and laptops stay connected and show the new setup within a few seconds; one connected for a clinic role opens on the clinic queue with your sites' names, no example bookings. To keep a copy first, type `backup FILE` before `setup site`.
+In a window started with `--plain-http` that other computers can reach, `setup site` is refused and changes nothing: your own site never travels over an unencrypted link. Restart without `--plain-http` first.
 Not built yet: sending a phone's own setup to the server; changing one answer later without setting up again.
 
 ## Let one bot in

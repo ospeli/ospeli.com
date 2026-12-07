@@ -1108,7 +1108,7 @@ export async function startServer({
       ...(consoleMode === 'none' ? ['No console here. Start Ospeli in a terminal window to let bots in or accept changes.']
         : [consoleMode === 'piped' ? 'No terminal here. Ospeli reads words from its input, one per line, for example: echo proposals' : 'Type a word below and press Enter:',
           '  add device    connect a phone or laptop to this site',
-          ...(held.demo ? ['  setup site    set up your own sites, opening hours and clinics (4 questions)'] : []),
+          ...(held.demo && !(!secure && onNetwork) ? ['  setup site    set up your own sites, opening hours and clinics (4 questions)'] : []),
           '  setup agent   let one bot in (4 questions)',
           '  proposals     see changes waiting for a person',
           '  stop agents   shut out every bot now',
@@ -1285,7 +1285,14 @@ export async function startServer({
     if (!/^y(es)?$/i.test(text)) return 'Stopped. Nothing was changed.';
     return applyOwnSetup(d);
   }
+  // #425: the site's own setup removes the made-up mark, and data not marked made-up never travels
+  // over an unencrypted network link (#92). A window started with --plain-http on the network
+  // refuses the word before any question, so nothing changes and paired devices keep made-up data.
+  const plainOnNetwork = !secure && onNetwork;
+  const PLAIN_SETUP_REFUSED = ['Ospeli cannot set up your own site in this window: it answers other computers over an unencrypted link (--plain-http), which is for made-up data only. Nothing was changed.',
+    'Close this window and restart without --plain-http first, so the link uses this site\'s certificate. Then type: setup site'].join('\n');
   async function applyOwnSetup(answers) {
+    if (plainOnNetwork) return PLAIN_SETUP_REFUSED;
     const a = ownAnswers(answers);
     const who = person(OWN_ROLE);
     await core.reset(OWN_ROLE);
@@ -1365,7 +1372,9 @@ export async function startServer({
       if (!text) return '';
       if (low === 'help' || low === '?') return HELP;
       if (low === 'status') return banner();
-      if (low === 'setup site' || low === 'set up site' || low === 'setup clinic') { wizard = { step: 'own-sites', answers: ownDefaults() }; return ownAsk('own-sites', wizard.answers); }
+      if (low === 'setup site' || low === 'set up site' || low === 'setup clinic') {
+        if (plainOnNetwork) return PLAIN_SETUP_REFUSED;
+        wizard = { step: 'own-sites', answers: ownDefaults() }; return ownAsk('own-sites', wizard.answers); }
       if (low === 'certificate' || low === 'cert') return certificateText();
       if (low === 'setup agent' || low === 'setup') { wizard = { step: 'name' }; return '1 of 4. What is the bot called? A short name that says what it does, for example night-helper. (Type cancel to stop.)'; }
       if (low === 'stop agents' || low === 'stop') {
