@@ -815,6 +815,12 @@ html[data-practice="on"] .topbar { border-bottom: 4px solid var(--mango); }
 .locked-form label { font-weight: 700; }
 .locked-form input[type="password"] { font: inherit; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; width: 100%; min-width: 0; background: var(--surface); color: var(--navy); }
 .locked-form .actions { margin-top: 6px; }
+/* #406: the plain choice to put a site's own backup in place of the example */
+.replace-example { margin: 10px 0 0; max-width: 34rem; font-size: 15px; }
+.replace-example[hidden] { display: none; }
+.replace-example p { margin: 0 0 8px; }
+.replace-example .btn { min-height: 44px; }
+.meta.import-status { font-size: 15px; } /* what an import did, read at a glance (#406) */
 .walks-pool-status { margin-top: 10px; }
 /* The recovery sheet for a locked export: on screen a plain card; printed alone on one page. */
 .recovery-box { display: grid; gap: 8px; margin: 12px 0 0; }

@@ -232,7 +232,7 @@ export function eventsCheckedWords(r) {
 
 export async function render(el, ctx) {
   const { core } = ctx;
-  const status = h('p', { class: 'meta', 'data-test': 'import-status', role: 'status' });
+  const status = h('p', { class: 'meta import-status', 'data-test': 'import-status', role: 'status' });
   const chain = h('span', { class: 'pill', 'data-test': 'audit-status' }, 'Checking…');
   const chainNote = h('p', { class: 'audit-note', 'data-test': 'audit-note', role: 'status' });
   const tbody = h('tbody');
@@ -314,14 +314,55 @@ export async function render(el, ctx) {
     let data;
     try { data = JSON.parse(text); } catch { status.textContent = NOT_EXPORT; return; }
     if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.entities) || !Array.isArray(data.events)) { status.textContent = NOT_EXPORT; return; }
+    replaceBox.hidden = true; replaceBox.replaceChildren();
     const errs = await core.validateImport(data);
-    if (errs.length) { status.textContent = `Import refused. Nothing was changed. ${errs[0]}`; return; }
+    if (errs.length) {
+      // A site's own backup on a phone holding the example (#406): the person may choose to put the
+      // backup in place of the example. Every other check has already passed; nothing else is offered.
+      if (Object.hasOwn(data, 'ownSetup')) {
+        const own = await import('../core/own-backup.js');
+        if (errs[0] === own.OWN_ON_EXAMPLE) { offerReplace(data, own); return; }
+      }
+      status.textContent = `Import refused. Nothing was changed. ${errs[0]}`;
+      return;
+    }
     const agentsOn = await core.agentAccessInUse();
     if (!confirm(`Replace all data on this device with ${data.entities.length} records and ${data.events.length} events from this file?${agentsOn ? AGENTS_OFF_TOO : ''}`)) return;
-    const res = await core.importData(data, ctx.role);
+    await finishImport(data, agentsOn);
+  }
+  async function finishImport(data, agentsOn, options) {
+    const res = await core.importData(data, ctx.role, options);
     await refresh(); // the trail and its pill first, so "Imported" is never shown beside the old state
-    status.textContent = `Imported ${res.entities} records and ${res.events} events.${agentsOn ? ' Agents are off.' : ''}`;
+    const own = Object.hasOwn(data, 'ownSetup') ? ' Your site\'s own set-up is back.' : '';
+    status.textContent = `Imported ${res.entities} records and ${res.events} events.${own}${agentsOn ? ' Agents are off.' : ''}`;
     ctx.toast(agentsOn ? 'Import complete. Agents are off.' : 'Import complete');
+  }
+  // The plain choice (#406): the example stays unless the person taps Replace. The file was read and
+  // checked once; tapping Replace imports that same file, checked again by the import itself.
+  const replaceBox = h('div', { class: 'replace-example', hidden: true, 'data-test': 'import-replace-box' });
+  async function offerReplace(data, own) {
+    const agentsOn = await core.agentAccessInUse();
+    status.textContent = own.OWN_ON_EXAMPLE;
+    const keep = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-keep-example', onclick: () => {
+      replaceBox.hidden = true; replaceBox.replaceChildren();
+      status.textContent = 'The example was kept. Nothing was changed.';
+    } }, 'Keep the example');
+    const go = h('button', { class: 'btn', type: 'button', 'data-test': 'import-replace-example', onclick: async () => {
+      if (core.practice) { status.textContent = `Import refused. Nothing was changed. ${PRACTICE_REFUSED}`; return; }
+      go.disabled = true; keep.disabled = true;
+      try {
+        await finishImport(data, agentsOn, { replaceExample: true });
+        replaceBox.hidden = true; replaceBox.replaceChildren();
+      } catch (err) {
+        replaceBox.hidden = true; replaceBox.replaceChildren();
+        status.textContent = `Import refused. Nothing was changed. ${String(err?.message || '').replace(/^import refused: /, '')}`;
+      }
+    } }, own.OWN_REPLACE_WORDS);
+    replaceBox.replaceChildren(
+      h('p', {}, `If this phone takes the place of a lost or broken one, put your site's backup here instead. The example's made-up data is removed from this phone. ${data.entities.length} records and ${data.events.length} events come from the file.${agentsOn ? AGENTS_OFF_TOO : ''}`),
+      h('div', { class: 'actions' }, go, keep));
+    replaceBox.hidden = false;
+    go.focus();
   }
   let lockedBytes = null; // a locked file waiting for its passphrase; dropped as soon as it is used
   const openPass = h('input', { type: 'password', id: 'import-passphrase', autocomplete: 'off', 'data-test': 'import-passphrase' });
@@ -543,7 +584,7 @@ export async function render(el, ctx) {
         h('h2', {}, 'Import'),
         h('p', {}, 'Load an Ospeli export file. It is checked first, including the audit trail; a bad file changes nothing.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-choose', onclick: () => file.click() }, 'Choose file…'), file),
-        openForm, status),
+        openForm, status, replaceBox),
       walksCard(ctx, () => refresh()),
       clinicTapsCard(ctx, () => refresh()),
       h('div', { class: 'card' },
