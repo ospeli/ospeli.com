@@ -63,9 +63,13 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
     assert.ok(saved.handedOverAt);
     // Phone rules and no sideways scroll.
     if (width < 1000) {
+      // Measured inside the page in one step: the counter redraws its whole box after a tap
+      // (and again when the tap lock lifts), so a locator's box can come back null mid-redraw
+      // under load (merger's whole-suite run on a9040c68). Same 44 px rule, and the button must exist.
       for (const sel of ['[data-test="hand-in"]', '[data-test="site-pick"] button']) {
-        const b = await page.locator(sel).first().boundingBox();
-        assert.ok(b.height >= 44, `${sel} is ${b.height} px tall`);
+        const hgt = await page.evaluate((s) => { const x = document.querySelector(s); return x && x.getClientRects().length ? x.getBoundingClientRect().height : null; }, sel);
+        assert.ok(hgt != null, `${sel} is on the page`);
+        assert.ok(hgt >= 44, `${sel} is ${hgt} px tall`);
       }
     }
     const small = await page.$$eval('.mod-pharmacy .ph-counter *', (xs) => xs.filter((x) => [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && x.getClientRects().length && parseFloat(getComputedStyle(x).fontSize) < 15).map((x) => x.textContent.slice(0, 40)));
