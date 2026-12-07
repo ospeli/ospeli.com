@@ -2,7 +2,7 @@
 // ospeli/ospeli docs/design/navigation-v2.md). The role is set under Me (modules/me.js).
 import { Core } from './core/core.js';
 import { openStorage } from './core/db.js';
-import { roleById } from './core/model.js';
+import { roleById, POLYCLINIC_ROLES } from './core/model.js';
 import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
 import { renderSoon, renderNotHere } from './modules/soon.js';
 import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES, siteShape } from './core/example-site.js';
@@ -188,7 +188,9 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
 // anything), the clinic's places are stored, and the rest goes through the same commands a clinic
 // manager uses: the weekly clinic pattern in opening hours, this week's clinics from it, and the
 // long-wait limit of the clinic queue (P9). The data is the site's own, so it is not marked synthetic.
-// Then the clinic queue opens.
+// Then the clinic queue opens, for the role the phone had before (#420): a receptionist's phone stays
+// the receptionist's, with Call in; the setup itself is in the trail as the Outpatient manager's (#394).
+// A phone whose role the clinic does not have (a ward role) opens as the Outpatient manager.
 async function applyOwnSetup(ctx, answers) {
   const own = await import('./core/own-setup.js');
   const problem = own.ownProblem(answers);
@@ -197,6 +199,7 @@ async function applyOwnSetup(ctx, answers) {
   const { core } = ctx;
   const a = own.ownAnswers(answers);
   const role = 'outpatient-manager'; // who sets a clinic up: the role that plans clinics and sets the limit
+  const keep = POLYCLINIC_ROLES.includes(ctx.role) ? ctx.role : role; // who uses this phone afterwards (#420)
   const name = own.ownName(a.sites);
   main.replaceChildren(h('p', { class: 'loading', 'data-setup': '' }, `Setting up ${name}…`));
   await core.reset(role);
@@ -207,6 +210,7 @@ async function applyOwnSetup(ctx, answers) {
   await own.writeOwnSetup(core, a, { offsetMinutes, run: ctx.run });
   await core.setMeta('department', 'outpatients');
   await core.record(role, 'setup.finished', null, { own: true, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, ...(a.clinicTimes ? { clinicTimes: a.clinicTimes } : {}), waitLimit: a.waitLimit, firstPage: 'clinics' });
+  if (keep !== role) await core.setMeta('role', keep);
   history.replaceState(null, '', '#/clinics/queue');
   location.reload();
   return true;
