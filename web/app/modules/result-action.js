@@ -8,6 +8,7 @@
 // Ospeli shows the difference; a person decides whether it worked. Steps and roles only: no person is named, timed or ranked.
 import { h } from './ui.js';
 import { waitWords, atLeastWait } from './result-words.js';
+import { tiedWords } from '../core/durations.js';
 import { roleById, siteRoles } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
@@ -26,13 +27,21 @@ export function stepWait(walk, stepId) {
   return { sec: x.waitBeforeSec, words: x.waitNotSeenSec > 0 ? atLeastWait(x.waitBeforeSec) : waitWords(x.waitBeforeSec), notSeen: x.waitNotSeenSec > 0 };
 }
 
-// The longest wait the newest walk offers as an action: a step on the list, on a walk whose clock held.
-export function offerOf(model) {
+// The longest waits the newest walk offers as an action: steps on the list, on a walk whose clock
+// held. Every step tied for the longest wait, in walk order (#391), each once.
+export function offersOf(model) {
   const w = model.walks[model.walks.length - 1];
-  if (!w || !w.usable) return null;
-  const x = w.pos.map((p) => w.items[p]).find((y) => y.onList && walkSourceId(y.stepId));
-  if (!x) return null;
-  return { walk: w.n, stepId: x.stepId, name: x.name, wait: stepWait(w, x.stepId) };
+  if (!w || !w.usable) return [];
+  const seen = new Set();
+  return w.pos.map((p) => w.items[p]).filter((y) => y.onList && walkSourceId(y.stepId) && !seen.has(y.stepId) && seen.add(y.stepId))
+    .map((x) => ({ walk: w.n, stepId: x.stepId, name: x.name, wait: stepWait(w, x.stepId) }));
+}
+// The first of them (a single longest wait), or null.
+export const offerOf = (model) => offersOf(model)[0] || null;
+// The form's line: one longest wait, or the tied ones in the tie rule's words (core/durations.js).
+export function offerLine(offers) {
+  if (offers.length === 1) return `Longest wait on walk ${offers[0].walk}: ${offers[0].wait.words} before “${offers[0].name}”.`;
+  return `Longest waits on walk ${offers[0].walk}, tied: ${tiedWords(offers.map((o) => ({ time: o.wait.words, place: `before “${o.name}”`, plain: !o.wait.notSeen })))}.`;
 }
 
 // Before and after for one action (#386): split at the change a person marked (model.afterWalk),
@@ -112,6 +121,10 @@ const STYLE = `
 .result-action .ra-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .result-action .ra-btns .btn { min-width: 44px; }
 @media print { .result-action .ra-btns { display: none; } }
+.result-action .ra-pick { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.result-action .ra-pick legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
+.result-action .ra-pick label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400; overflow-wrap: anywhere; cursor: pointer; }
+.result-action .ra-pick input { width: 22px; height: 22px; min-height: 0; flex: none; margin: 0; accent-color: var(--sea); }
 .ra-longest { font: inherit; color: inherit; background: none; border: 0; padding: 11px 0; margin: -11px 0; display: inline-block; max-width: 100%; text-align: left; cursor: pointer; overflow-wrap: anywhere; text-decoration: underline 2px var(--sea); text-underline-offset: 4px; }
 .ra-longest::after { content: ' ›'; color: var(--sea); }
 @media print { .result-action .ra-form, .result-action[hidden] { display: none; } .ra-longest { padding: 0; margin: 0; text-decoration: none; } .ra-longest::after { content: none; } }
@@ -188,9 +201,11 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
       h('div', { class: 'ra-btns' }, [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'Did not work']].map(pick)), msg);
   }
 
-  const offer = offerOf(model);
+  const all = offersOf(model);
   const openFor = (stepId) => found.some((x) => x.stepId === stepId && ['open', 'in-progress'].includes(x.a.status));
-  const showOffer = offer && !openFor(offer.stepId);
+  // Every tied step with no open action yet is offered; the person picks one (#391).
+  const offers = all.filter((o) => !openFor(o.stepId));
+  const showOffer = offers.length > 0;
   // One tap on the longest wait: the newest walk's longest-wait line under its bar becomes the
   // button, underlined like a link, with a 44 px tap area that takes no extra room (the Result is no
   // longer than before). Its words are not changed; a screen reader hears "Make it an action".
@@ -201,7 +216,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   if (items.length) card.append(h('ul', { class: 'ra-list' }, items));
   if (!showOffer) return items.length ? card : null;
 
-  const line = `Longest wait on walk ${offer.walk}: ${offer.wait.words} before “${offer.name}”.`;
+  const line = offerLine(all);
   const lines = bars ? bars.querySelectorAll('[data-test="bar-longest"]') : [];
   const onBar = lines[lines.length - 1] || null;
   let opener;
@@ -217,7 +232,18 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
 
   function openForm() {
     const title = h('input', { type: 'text', id: 'ra-title', 'data-test': 'ra-title', maxlength: String(TITLE_MAX), required: true });
-    title.value = titleFor(offer.name);
+    // One step: it is the step. Tied steps: none is picked and no title is written until the person
+    // picks one (#391); picking fills the title, which they can still change.
+    let offer = offers.length === 1 ? offers[0] : null;
+    if (offer) title.value = titleFor(offer.name);
+    const pick = offers.length > 1 ? h('fieldset', { class: 'ra-pick', 'data-test': 'ra-pick' },
+      h('legend', {}, 'Which wait? Pick one'),
+      ...offers.map((o) => h('label', {}, h('input', { type: 'radio', name: 'ra-pick', value: o.stepId, onchange: () => {
+        const was = offer ? titleFor(offer.name) : '';
+        offer = o;
+        if (!title.value.trim() || title.value === was) title.value = titleFor(o.name);
+        msg.textContent = '';
+      } }), `“${o.name}” (${o.wait.words})`))) : null;
     const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
     const today = dateIn(0);
     const starts = (records || []).map((r) => new Date(r?.startedAt)).filter((d) => Number.isFinite(+d)).sort((a, b) => a - b);
@@ -232,6 +258,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     const msg = h('p', { class: 'meta', role: 'status', 'data-test': 'ra-msg' });
     let notAName = false;
     const create = h('button', { type: 'button', class: 'btn', 'data-test': 'result-action-create', 'data-cmd': 'ospeli_actions_create', onclick: async () => {
+      if (!offer) { msg.textContent = 'Pick which wait the action is for first.'; pick?.querySelector('input')?.focus(); return; }
       create.disabled = true;
       try {
         await ctx.run('ospeli_actions_create', { title: title.value.trim(), ownerRole: owner.value, source: { kind: 'walk', id: walkSourceId(offer.stepId) },
@@ -247,6 +274,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     const form = h('div', { class: 'ra-form', 'data-test': 'result-action-form' },
       h('h3', {}, 'Act on the longest wait'),
       h('p', { 'data-test': 'ra-offer-line' }, line),
+      pick,
       h('label', { for: 'ra-title' }, 'What to do', title),
       h('label', { for: 'ra-owner' }, 'Owner (a role, not a person)', owner),
       h('div', { class: 'ra-dates' }, h('label', { for: 'ra-due' }, 'Due by', due), h('label', { for: 'ra-again' }, 'Walk again by', again)),
@@ -257,7 +285,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     if (card.querySelector('[data-test="result-action-form"]')) return;
     if (!onBar) opener.remove();
     card.append(form); card.classList.add('card'); card.hidden = false;
-    title.focus();
+    (pick ? pick.querySelector('input') : title).focus();
   }
   return card;
 }
