@@ -66,6 +66,7 @@ const PRECACHE = [
   'modules/departments.js',
   'modules/journey.js',
   'modules/me.js',
+  'modules/practice.js',
   'modules/data.js',
   'modules/kpi-tiles.js',
   'modules/proposals.js',

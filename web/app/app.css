@@ -794,6 +794,19 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .practice-bar[hidden] { display: none; }
 .practice-bar .practice-leave { min-height: 44px; padding: 8px 14px; }
 @media (max-width: 420px) { .practice-bar .practice-word { display: none; } } /* "Leave" beside the line on one row on a phone */
+/* #381: the list of things to try, under the practice line. Navy on white; each item a 44 px link. */
+.practice-bar .practice-list { flex: 0 0 100%; margin: 0 0 0 -6px; background: #fff; border-radius: 6px; font-size: 1rem; }
+.practice-bar .practice-list[hidden] { display: none; }
+.practice-list summary { min-height: 44px; display: flex; align-items: center; padding: 6px 12px; cursor: pointer; font-weight: 800; color: var(--navy); }
+.practice-list summary:focus-visible, .practice-item a:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+.practice-items { list-style: none; margin: 0; padding: 0 6px 6px; }
+.practice-item a { min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 6px 8px; color: var(--navy); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; border-radius: 6px; }
+.practice-item a:hover { background: var(--sand); }
+.practice-tick { flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--navy); border-radius: 50%; font-size: 15px; line-height: 1; }
+.practice-item[data-done="true"] .practice-tick { background: var(--sea-ink); border-color: var(--sea-ink); color: #fff; }
+.practice-item[data-done="true"] a { text-decoration: none; }
+.practice-idle .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.practice-idle .btn { min-height: 44px; }
 .me-practice + .card { margin-top: 12px; }
 html[data-practice="on"] .topbar { border-bottom: 4px solid var(--mango); }
 /* Locked export and its import (#93): a passphrase form inside the Export and Import cards. */

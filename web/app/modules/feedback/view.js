@@ -19,7 +19,7 @@ const C = {
 };
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const whoCan = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
-const FIRST = { receptionist: 'quick', 'patient-liaison': 'queue', 'ward-nurse': 'queue', 'quality-lead': 'themes', 'ops-manager': 'queue', coo: 'themes' };
+const FIRST = { receptionist: 'quick', 'clinic-receptionist': 'quick', 'patient-liaison': 'queue', 'ward-nurse': 'queue', 'quality-lead': 'themes', 'ops-manager': 'queue', coo: 'themes' };
 const PARTS = [['quick', 'Quick feedback', C.log], ['queue', 'Complaints queue', C.queue], ['themes', 'Themes board', C.themes]];
 const ref = (id) => id.toUpperCase();
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -229,7 +229,9 @@ async function quickScreen(box, ctx, { opt }) {
     try {
       const out = await ctx.run(C.log, input);
       status.className = 'fb-status fb-ok';
-      setKids(status, h('p', {}, h('b', {}, `Saved: ${ref(out.recordId)}. `),
+      // In practice nothing is kept (#377, #381): the line says so first.
+      const practising = document.documentElement.dataset.practice === 'on';
+      setKids(status, h('p', {}, h('b', {}, practising ? `Practice: not saved. ${ref(out.recordId)} as a try. ` : `Saved: ${ref(out.recordId)}. `),
         `${opt.kinds.find((k) => k.id === kind).name}, ${serviceNames(opt).get(input.serviceId)}${out.stage === 'closed' ? ', closed as sorted out on the spot.' : out.replyDueAt ? `. Reply due by ${day(out.replyDueAt)} (example setting).` : '.'}`),
         h('p', {}, `If the person wants a reply, write ${ref(out.recordId)} on your contact note.`));
       ctx.toast(`Saved ${ref(out.recordId)}`);

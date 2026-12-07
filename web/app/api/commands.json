@@ -28269,7 +28269,8 @@
       "roles": [
         "receptionist",
         "patient-liaison",
-        "ward-nurse"
+        "ward-nurse",
+        "clinic-receptionist"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -29815,7 +29816,8 @@
         "ward-nurse",
         "quality-lead",
         "ops-manager",
-        "coo"
+        "coo",
+        "clinic-receptionist"
       ],
       "humanApproval": false,
       "agentsMayCall": true,

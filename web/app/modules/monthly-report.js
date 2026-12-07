@@ -231,7 +231,7 @@ export async function render(el, ctx) {
 
     const print = h('div', { class: 'mr-actions' },
       h('button', { type: 'button', class: 'btn', 'data-test': 'mr-print', 'aria-describedby': 'mr-print-note',
-        onclick: () => { if (!r.ready) { printNote = 'Type and save the action sentence first (part 5). Then print.'; load(); return; } window.print(); } }, 'Print or save as PDF'),
+        onclick: () => { if (document.documentElement.dataset.practice === 'on') { printNote = 'Practice is on: the report would show practice taps. Print after you leave practice.'; load(); return; } if (!r.ready) { printNote = 'Type and save the action sentence first (part 5). Then print.'; load(); return; } window.print(); } }, 'Print or save as PDF'),
       h('p', { class: printNote ? 'notice' : 'meta', id: 'mr-print-note', 'data-test': 'mr-print-note', role: printNote ? 'alert' : null },
         printNote || (r.ready ? 'Opens your browser\'s print: choose a printer, or "Save as PDF". One A4 page.' : 'Print opens once the action sentence (part 5) is saved.')));
 
