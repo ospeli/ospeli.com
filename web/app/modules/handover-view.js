@@ -14,6 +14,7 @@ import { siteShape } from '../core/example-site.js';
 import { siteHHMM, siteDate } from '../core/site-clock.js';
 import { SITE_DEVICES } from '../core/site.js';
 import { quietDevices, QUIET_MINUTES } from './sites-now.js';
+import { aiChangeWords } from './ai-change.js';
 
 // The site's clock and calendar, not the phone's zone (#370).
 const hhmm = (iso) => siteHHMM(iso);
@@ -142,11 +143,13 @@ export async function renderHandover(el, ctx) {
 
     // 3. Since the last handover.
     const c = r.changed;
+    // #415: the last turn on or off of AI helpers, by role and time, whichever phone did it.
+    const aiLine = r.ai ? h('p', { class: 'card', 'data-test': 'handover-ai' }, aiChangeWords(r.ai)) : null;
     const keyList = (keys, test) => { const rows = keys.map((k) => h('li', { 'data-key': k }, keyWords(k))); return keys.length <= FOLD_AT ? h('ul', { class: 'ho-list', 'data-test': test }, rows) : h('div', { class: 'ho-fold', 'data-fold': String(keys.length) }, h('details', {}, h('summary', {}, `Show the ${keys.length}`), h('ul', { class: 'ho-list', 'data-test': test }, rows))); };
     // With no handover yet there is nothing since it: one line, no heading (#380: about two screens).
     // #368: a handover is shared through the site's log, so the line does not say "on this device".
     const since = !r.last ? h('section', { class: 'section ho-compact', 'aria-label': 'Since the last handover', 'data-test': 'handover-since' },
-      h('p', { class: 'ho-none', 'data-test': 'handover-none' }, 'No handover is recorded yet.'))
+      aiLine, h('p', { class: 'ho-none', 'data-test': 'handover-none' }, 'No handover is recorded yet.'))
       : h('section', { class: 'section ho-compact', 'aria-labelledby': 'ho-since-h', 'data-test': 'handover-since' },
         h('h2', { id: 'ho-since-h' }, 'Since the last handover'),
         h('div', { class: 'card' },
