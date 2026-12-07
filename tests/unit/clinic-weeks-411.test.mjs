@@ -1,9 +1,8 @@
 // ospeli/ospeli#411 (bullets 1 and 3): the four clinic measures week by week, not only today or a
 // month total. On the synthetic month (core/example-month.js, the P21 Example Polyclinic seed) with
 // the clock at Fri 29 Jan 2027 15:00 at the site (19:00 UTC), the last four weeks of 7 days back
-// from now give, for both sites, a median wait to be seen of 30, 33, 17 and 22 min (the figures the
-// issue found by running clinicMeasures on each week were 30, 33, 17, 18; since #378 today's arrivals
-// come near their slot, with some early, so week 4, which holds today, reads 22 min with 162 seen). Clinic day's summary carries the four
+// from now give, for both sites, a median wait to be seen of 30, 33, 17 and 18 min (the figures the
+// issue found by running clinicMeasures on each week). Clinic day's summary carries the four
 // measures per week, per site and for both, with the week of the change marked (the change set on a
 // walk map); the owner's CSV has one row per week per site in its own section, the month totals left
 // as they were. Synthetic data only: fictional sites, patient codes only.
@@ -20,7 +19,7 @@ import { runCommand } from '../../web/app/core/commands.js';
 
 const END = '2027-01-29T19:00:00.000Z'; // Friday 15:00 at the example site (UTC-4)
 const WEEK = 7 * 864e5;
-const WANT_BOTH_MIN = [30, 33, 17, 22]; // was [30, 33, 17, 18] before #378's arrivals
+const WANT_BOTH_MIN = [30, 33, 17, 18];
 const mins = (sec) => Math.round(sec / 60);
 
 async function monthCore() {
@@ -29,7 +28,7 @@ async function monthCore() {
   return core;
 }
 
-test('done_when (#411): clinicWeeks gives the last 4 weeks; both sites wait to be seen 30, 33, 17, 22 min', () => {
+test('done_when (#411): clinicWeeks gives the last 4 weeks; both sites wait to be seen 30, 33, 17, 18 min', () => {
   const { events, entities } = generateHospital({ end: END, example: 'polyclinic' });
   const weeks = clinicWeeks(events, { end: END, entities, catalogue: slotCatalogue(MODULE_PACKS, null) });
   assert.equal(weeks.length, 4);
@@ -37,7 +36,7 @@ test('done_when (#411): clinicWeeks gives the last 4 weeks; both sites wait to b
   assert.deepEqual(weeks.map((w) => w.to - w.from), [WEEK, WEEK, WEEK, WEEK]);
   assert.equal(weeks[3].to, Date.parse(END), 'the last week ends now');
   assert.deepEqual(weeks.map((w) => mins(w.both.waitToBeSeenMedianSec)), WANT_BOTH_MIN);
-  assert.deepEqual(weeks.map((w) => w.both.seen), [101, 106, 177, 162], 'patients in each median (the issue: 101, 106, 177, 160; week 4 162 since #378)');
+  assert.deepEqual(weeks.map((w) => w.both.seen), [101, 106, 177, 160], 'patients in each median (the issue: 101, 106, 177, 160)');
   // Each week is exactly the one calculation for that week; per site, and the sites add up to both.
   for (const w of weeks) {
     const m = clinicMeasures(events, { from: w.from, to: w.to, entities, catalogue: slotCatalogue(MODULE_PACKS, null) });
