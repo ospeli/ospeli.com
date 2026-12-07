@@ -2,7 +2,7 @@
 // appointments, left before being seen, late clinic starts) for each of the last 4 weeks, per site and
 // for both sites, with the week of the change marked. On a fresh Example Polyclinic install (the P21
 // month seed) with the clock at Fri 29 Jan 2027 15:00 at the site, both sites' wait to be seen reads
-// 30, 33, 17, 18 min in week order. A small table per site, no sideways scroll at 360, 390 or 1280 px.
+// 30, 33, 17, 22 min in week order (week 4 was 18 before #378's arrivals near the slot; it holds today). A small table per site, no sideways scroll at 360, 390 or 1280 px.
 // Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,7 +56,7 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 860]]) {
     }
     // The issue's figures, both sites, in week order.
     const both = await box.locator('table[data-site="both"] tbody [data-measure="wait"]').allInnerTexts();
-    assert.deepEqual(both.map((x) => x.trim()), ['30', '33', '17', '18']);
+    assert.deepEqual(both.map((x) => x.trim()), ['30', '33', '17', '22']); // was '18' before #378
     assert.deepEqual(want.both.map((w) => w.change), [false, false, true, false], 'the change is in week 3');
     assert.match(await box.locator('caption').first().innerText(), /Central site/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no sideways scroll');
