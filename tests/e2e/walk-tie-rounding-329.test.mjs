@@ -83,6 +83,9 @@ test('#329 at 390 px: tied waits name the same steps everywhere, and 151 s reads
   assert.ok(guide.includes('Longest wait on this walk, tied: 3 min 20 s before “Cannula or prep” and “Scan”'), `the guide names the tie in the same words: ${guide.slice(0, 400)}`);
 
   // ---- Now
+  // Now fills its walk line in once the page is on screen (ospeli/ospeli#427), after a frame: let the
+  // clock, paused above for exact taps, run again so the frame comes.
+  await page.clock.resume();
   await page.goto(`${env.appUrl}#/home`); await page.waitForSelector('[data-test="now-walk-line"]');
   assert.equal(flat(await page.textContent('[data-test="now-walk-line"]')), `Outpatient scan: ${TIED.replace('Longest', 'longest')}`, 'Now names both tied steps with the same time');
   assert.deepEqual(errors, []);
