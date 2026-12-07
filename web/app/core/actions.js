@@ -68,6 +68,14 @@ export function validDate(date) {
 }
 // The site's own date at a moment.
 export const localDate = (iso, offsetMinutes = 0) => new Date(Date.parse(iso) + offsetMinutes * 60e3).toISOString().slice(0, 10);
+// The default dates a form offers for a new action, one rule for every form that raises one (the
+// walk's, modules/result-action.js #326, and the monthly report's sentence, #423): due DUE_DAYS after
+// today, walk again (the check date) AGAIN_DAYS after today. A person can change either before saving.
+// today: YYYY-MM-DD. Returns { due, again }, both YYYY-MM-DD.
+export const DUE_DAYS = 14;
+export const AGAIN_DAYS = 28;
+const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+export const actionDates = (today) => ({ due: addDays(today, DUE_DAYS), again: addDays(today, AGAIN_DAYS) });
 
 // Put the modules' sources together. A source is refused (throws at load, so a test catches it)
 // when it names a kind not in SOURCE_KINDS, a role that does not exist, or a bad id pattern.

@@ -11,10 +11,10 @@ import { waitWords, atLeastWait } from './result-words.js';
 import { roleById, siteRoles } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
-import { CHECK_RESULTS, OPEN_STATES as OPEN } from '../core/actions.js';
+import { CHECK_RESULTS, OPEN_STATES as OPEN, DUE_DAYS, AGAIN_DAYS, actionDates } from '../core/actions.js';
 
-export const DUE_DAYS = 14;
-export const AGAIN_DAYS = 28;
+// The default dates are the core's one rule (core/actions.js actionDates), shared with the monthly report (#423).
+export { DUE_DAYS, AGAIN_DAYS };
 const TITLE_MAX = 80;
 
 // A step's wait on one walk of the Result model: its first time on that walk. null when it was not on the walk.
@@ -209,8 +209,9 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     title.value = titleFor(offer.name);
     const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
     const today = dateIn(0);
-    const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: dateIn(DUE_DAYS) });
-    const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: dateIn(AGAIN_DAYS) });
+    const dates = actionDates(today);
+    const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: dates.due });
+    const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: dates.again });
     const msg = h('p', { class: 'meta', role: 'status', 'data-test': 'ra-msg' });
     let notAName = false;
     const create = h('button', { type: 'button', class: 'btn', 'data-test': 'result-action-create', 'data-cmd': 'ospeli_actions_create', onclick: async () => {
