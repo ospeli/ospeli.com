@@ -1041,8 +1041,24 @@ html[data-site="connect"] .layout { display: block; }
 }
 .btn.walk-main.is-long { font-size: 1.2rem; line-height: 1.15; white-space: normal; padding-block: 8px; text-align: center; }
 .walk-top { display: grid; gap: 0; }
-.walk-leave { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; width: 100%; justify-self: stretch; padding: 0 12px; font-weight: 800; font-size: 1rem; color: var(--navy); text-decoration: none; }
-.walk-leave-mark { width: 10px; height: 10px; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; transform: translateY(-3px) rotate(45deg); flex: none; }
+/* The bar's top row (ospeli/ospeli#201 items 2 and 3): the way out on the left, "Finish walk" on the right, above the
+   clock and away from Pause and Undo; "+ Step" between them while waiting. Quiet outlines, so the main button stays
+   the one loud thing in the bar. */
+.walk-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.walk-nav.has-other { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.walk-nav .btn { min-height: 44px; padding: 4px 8px; justify-content: center; font-size: 1rem; font-weight: 800; background: var(--surface); white-space: nowrap; min-width: 0; }
+.walk-nav .btn.walk-other { width: auto; min-width: 84px; }
+.walk-leave { color: var(--navy); text-decoration: none; }
+.walk-nav .walk-finish.is-off { color: #5B6B7A; border-color: var(--line); background: transparent; }
+/* A short phone, on a repeat walk (its saved line is in the bar too): the bar stays 300 px or less with the top row
+   in it. The saved line says the tap landed, so the "Whole walk" line gives its room; gaps close up and the side
+   buttons take two short lines. The main button keeps its size. */
+@media (max-height: 720px) {
+  .walk.is-repeat .walk-bar { gap: 3px; padding-top: 3px; }
+  .walk.is-repeat .walk-bar .walk-now:not(.is-ready) .walk-meta { display: none; }
+  .walk.is-repeat .walk-bar > .walk-saved { padding-block: 0; }
+  .walk.is-repeat .walk-side .btn { min-height: 44px; padding-block: 2px; font-size: .9375rem; }
+}
 .walk-resume { margin: 0; text-align: center; font-weight: 800; font-size: 1rem; color: var(--navy); }
 .walk-keep { margin: 0; padding: 8px 10px; border-left: 5px solid #EE9B00; background: #FFF6E5; border-radius: 8px; font-size: 1rem; color: var(--ink); }
 .walk-sheet-head { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }

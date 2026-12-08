@@ -36,6 +36,10 @@ export const aimShort = 'They show how the time varies.';
 export const aimWhy = (aim, upTo) => `Why ${aimSpan(aim, upTo)}: walks on different days or at different hours show how the time varies. ${aimSpan(aim, upTo)} is a suggestion, not a rule.`;
 
 const UNDO_MS = 10000;
+// After coming back to the walk (another page, a reload, a phone that locked) nobody looks within 10 seconds:
+// Undo stays for a minute, or until the next tap (#181 point 3; Adoption lead, 8 Dec 2026).
+const UNDO_BACK_MS = 60000;
+const KEPT_WORDS = 'We kept what you typed. It is not saved yet.';
 
 // Draws the walk in progress into `box`. Returns a function that stops its timer.
 // againOf: the map whose saved step list is walked again (a repeat walk), or null for a first walk.
@@ -81,6 +85,36 @@ export async function renderWalk(box, ctx, againOf = null) {
     if (!asking) { if (ui.finishAt) { ui.finishAt = null; keptFinish.set(null); } return; }
     if (!ui.finishAt) { ui.finishAt = nowMs(); keptFinish.set({ walk: w.id, at: ui.finishAt, kind: ui.check ? 'check' : 'confirm' }); }
   }
+  // What is typed or chosen in an open naming sheet and not yet saved is kept on this phone, so a reload
+  // (a phone that locked, a tab the browser dropped) puts the same words back in the sheet (#181 point 3).
+  // It is a draft: nothing goes into the walk until the person saves it, and it is dropped when the sheet
+  // closes, when the walk moves on to another step, and when the walk ends.
+  const DRAFT_KEY = 'ospeli-walk-draft';
+  const keptDraft = { get() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { return null; } },
+    set(v) { try { if (v) localStorage.setItem(DRAFT_KEY, JSON.stringify(v)); else localStorage.removeItem(DRAFT_KEY); } catch { /* blocked: a reload opens an empty sheet, as before */ } } };
+  function syncDraft() {
+    const w = data?.walk;
+    if (stopped) return;
+    if (!w || w.status !== 'walking') { keptDraft.set(null); return; }
+    const val = (id) => box.querySelector(id)?.value.trim() || '';
+    const base = { walk: w.id, n: w.steps.length };
+    if (ui.extra && w.state === 'step' && w.ownRunning) {
+      const xname = box.querySelector('#wk-xname') ? val('#wk-xname') : (ui.xname || '');
+      keptDraft.set(xname || ui.xrole || ui.msg ? { ...base, kind: 'extra', at: w.ownRunning.startedAt || w.since || null, xname, xrole: ui.xrole || '', msg: !!ui.msg } : null);
+      return;
+    }
+    if (ui.sheet === true && w.steps.length) {
+      const tname = val('#wk-name'); const trole = val('#wk-role');
+      const own = tname || trole || ui.picked.name || ui.picked.role || ui.msg || ui.next || ui.again != null;
+      keptDraft.set(own ? { ...base, kind: 'sheet', name: tname || ui.name || '', role: trole || ui.role || '', tname: tname || (ui.typed ? ui.name : ''), trole: trole || (ui.from.role === 'typed' ? ui.role : ''),
+        picked: ui.picked, from: ui.from, msg: !!ui.msg, next: !!ui.next, again: ui.again ?? null, more: !!ui.more, roleOnly: !!ui.roleOnly } : null);
+      return;
+    }
+    keptDraft.set(null);
+  }
+  // Typing and ticks do not redraw the sheet (the keyboard stays open), so the draft is kept from the field's own event.
+  const onDraftEvent = () => { ui.restored = false; queueMicrotask(syncDraft); };
+  box.addEventListener('input', onDraftEvent); box.addEventListener('change', onDraftEvent);
   // The big timer: the present wait or step without any time not seen; while paused, the pause itself.
   // Before the first step tap nothing is timed: the visit's clock starts at that tap (#199).
   const shown = (w) => (w.state === 'paused' ? secsSince(w.since) : w.ready ? 0 : Math.max(0, secsSince(w.presentSince || w.since) - (w.sinceNotSeenSec || 0) - (w.sinceStoodSec || 0)));
@@ -129,8 +163,8 @@ export async function renderWalk(box, ctx, againOf = null) {
       return null;
     } finally { ui.busy = false; }
   }
-  const showUndo = () => { ui.undoUntil = Date.now() + UNDO_MS; clearTimeout(undoTimer); undoTimer = setTimeout(() => { if (!stopped) draw(); }, UNDO_MS + 50); };
-  const resetSheet = () => { box.querySelectorAll('#wk-name, #wk-role').forEach((i) => { i.value = ''; }); ui.sheet = false; ui.roleOnly = false; ui.more = false; ui.name = ''; ui.role = ''; ui.picked = { name: false, role: false }; ui.from = { name: null, role: null }; ui.typed = false; ui.again = null; ui.askAgain = null; ui.msg = false; ui.next = false; ui.question = null; ui.error = ''; ui.extra = false; ui.xname = ''; ui.xrole = ''; };
+  const showUndo = (ms = UNDO_MS) => { ui.undoUntil = Date.now() + ms; clearTimeout(undoTimer); undoTimer = setTimeout(() => { if (!stopped) draw(); }, ms + 50); };
+  const resetSheet = () => { box.querySelectorAll('#wk-name, #wk-role').forEach((i) => { i.value = ''; }); ui.sheet = false; ui.roleOnly = false; ui.more = false; ui.name = ''; ui.role = ''; ui.picked = { name: false, role: false }; ui.from = { name: null, role: null }; ui.typed = false; ui.again = null; ui.askAgain = null; ui.msg = false; ui.next = false; ui.question = null; ui.error = ''; ui.extra = false; ui.xname = ''; ui.xrole = ''; ui.restored = false; };
   // Open the naming sheet for the step that just ended. In a department with a step list the
   // usual next step and its usual role are offered already chosen (an example setting): one tap
   // on another chip changes either, and nothing is saved until the person's next tap.
@@ -242,7 +276,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     return h('section', { class: `walk-sheet${ui.more ? ' is-more' : ''}`, 'data-test': 'walk-sheet', 'aria-labelledby': 'wk-sheet-h' },
       h('div', { class: 'walk-sheet-head' },
         h('h2', { id: 'wk-sheet-h' }, `Step ${last.n}: ${stepTime(last.workSec)}`),
-        h('p', { class: 'walk-sheet-hint', 'data-test': 'walk-sheet-hint' }, ui.roleOnly ? `Tap the role that did “${ui.name}”.` : offered ? 'Next on the list. Tap another if not.' : w.canResume ? 'Name the step that was interrupted.' : 'Name this step. The clock keeps running.')),
+        h('p', { class: 'walk-sheet-hint', 'data-test': 'walk-sheet-hint' }, ui.restored ? KEPT_WORDS : ui.roleOnly ? `Tap the role that did “${ui.name}”.` : offered ? 'Next on the list. Tap another if not.' : w.canResume ? 'Name the step that was interrupted.' : 'Name this step. The clock keeps running.')),
       // The reason a save was refused sits at the top of the sheet, where it is seen without sliding the sheet.
       ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : null,
       ui.roleOnly && !ui.more ? null : row('name', 'Step', 'What happened?', data.stepChips),
@@ -302,7 +336,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     if (!quiet) draw();
     return true;
   }
-  const extraHead = () => h('div', { class: 'walk-sheet-head' }, h('h2', { id: 'wk-extra-h' }, 'Extra step: timing now'));
+  const extraHead = () => h('div', { class: 'walk-sheet-head' }, h('h2', { id: 'wk-extra-h' }, 'Extra step: timing now'), ui.restored ? h('p', { class: 'walk-sheet-hint', 'data-test': 'walk-sheet-hint' }, KEPT_WORDS) : null);
   // The refusal goes once the person types or taps a role; the heading comes back in its place, without a redraw that would move the keyboard.
   function clearExtraError() {
     if (!ui.error) return; ui.error = '';
@@ -327,7 +361,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('div', { class: 'walk-chips is-row', role: 'group', 'aria-label': 'Which role did it? A role, never a name', 'data-test': 'walk-extra-roles' },
         h('span', { class: 'walk-row-word', 'aria-hidden': 'true' }, 'Role'),
         data.roleChips.map((c) => h('button', { type: 'button', class: 'chip-btn walk-chip', 'data-chip': 'xrole', 'aria-pressed': String(ui.xrole === c),
-          onclick: (e) => { ui.xrole = c; ui.xname = extraWords().name; for (const b of box.querySelectorAll('[data-chip="xrole"]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); clearExtraError(); } }, c))),
+          onclick: (e) => { ui.xrole = c; ui.xname = extraWords().name; for (const b of box.querySelectorAll('[data-chip="xrole"]')) b.setAttribute('aria-pressed', String(b === e.currentTarget)); clearExtraError(); syncDraft(); } }, c))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'wk-xmsg', 'data-test': 'walk-extra-info', checked: ui.msg ? true : null, onchange: (e) => { ui.msg = e.target.checked; } }), 'Only a call, message or form'),
       h('div', { class: 'walk-sheet-foot' },
         h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-extra-later', onclick: () => { resetSheet(); draw(); } }, 'Name it later'),
@@ -542,6 +576,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     const slid = Object.fromEntries([...box.querySelectorAll('.walk-chips.is-row')].map((r) => [r.dataset.test, r.scrollLeft]));
     paint();
     syncFinish();
+    syncDraft();
     for (const r of box.querySelectorAll('.walk-chips.is-row')) if (slid[r.dataset.test] && !r.querySelector('[aria-pressed="true"]')) r.scrollLeft = slid[r.dataset.test];
     // The pinned bar covers the bottom of the page: the page keeps that much room under the walk.
     const bar = box.querySelector('.walk-bar');
@@ -594,10 +629,8 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('p', { class: 'meta walk-before-foot', 'data-test': 'walk-before-clock' }, (again ? again.momentFirst : data.ready) ? 'The clock starts with your first tap on the next screen. ' : 'The clock starts when you tap Done. ', h('a', { href: again ? `#/process/${again.mapId}` : '#/process', 'data-test': 'walk-before-no' }, 'Not now'))));
   }
 
-  // The top of the walk: the way out that leaves the walk running, and what is being walked.
+  // The top of the walk: what is being walked. The way out is in the bar, at the thumb's end of the screen (#201 item 3).
   const top = (sub) => h('div', { class: 'walk-top' },
-    // A plain full-width button, not a heading with a chevron (#187 item 2): it was read as a fold-away section.
-    h('a', { class: 'btn btn-ghost walk-leave', href: '#/home', 'data-test': 'walk-leave' }, h('span', { class: 'walk-leave-mark', 'aria-hidden': 'true' }), 'Hide walk (keeps timing)'),
     h('h1', { id: 'wk-h', class: 'sr-only' }, 'Walk in progress'),
     h('p', { class: 'walk-sub', 'data-test': 'walk-sub' }, sub));
   // The state word and the clock, in the pinned bar with the main button.
@@ -635,6 +668,15 @@ export async function renderWalk(box, ctx, againOf = null) {
   // Three places that never move: Pause, Undo, and the one other choice the moment offers.
   const side = (a, b, c) => h('div', { class: 'walk-side' }, [a, b, c].map((x) => x || h('span', { class: 'walk-slot', 'aria-hidden': 'true' })));
 
+  // The top row of the pinned bar (#201 items 2 and 3; Adoption lead, 4 Dec and 8 Dec 2026): the way out on the
+  // left, which opens every page with the walk still timing, so a module is two taps away; "Finish walk" on the
+  // right, above the clock and away from Pause and Undo; and between them, while waiting, the one-tap start of
+  // a step that is not on the list (Domain lead, 8 Dec: an unplanned step must never need a scroll).
+  const navRow = (otherBtn, finishBtn) => h('div', { class: `walk-nav${otherBtn ? ' has-other' : ''}`, 'data-test': 'walk-nav' },
+    h('a', { class: 'btn btn-ghost walk-leave', href: '#/journey', 'data-test': 'walk-leave', onclick: () => ctx.toast('Walk still timing. Tap Running to come back.') }, h('span', { 'aria-hidden': 'true' }, '‹ '), 'All pages'),
+    otherBtn,
+    finishBtn || h('span', { class: 'walk-slot', 'aria-hidden': 'true' }));
+
   function paint() {
     const w = data?.walk;
     if (!w || w.status !== 'walking') { paintBefore(); return; }
@@ -652,6 +694,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('p', { class: 'walk-def', 'data-test': 'walk-def' }, `Paused: nothing is counted. This time shows on the map as “not seen”. ${w.under === 'step' ? 'The step carries on when you are back.' : 'The wait carries on when you are back.'}`),
         h('p', { class: 'meta walk-foot' }, 'Time the steps, never the people. People decide; Ospeli suggests.'),
         h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
+          navRow(null, null),
           now('Paused', w),
           side(null, Date.now() < ui.undoUntil ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { ui.undoUntil = 0; say('Undone. Not paused.'); ctx.toast('Undone. Not paused.'); draw(); } }) : null, null),
           h('button', { type: 'button', class: 'btn walk-main', 'data-test': 'walk-main', 'data-cmd': 'ospeli_walks_resume',
@@ -742,6 +785,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       onclick: async () => { const out = await tap('ospeli_walks_pause'); if (out) { say('Paused. Nothing is counted until you are back.'); showUndo(); draw(); box.querySelector('[data-test="walk-main"]')?.focus({ preventScroll: true }); } } }, 'Pause');
     const undo = canUndo ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { resetSheet(); ui.flash = null; ui.undoUntil = 0; const msg = out.undone === 'note' ? 'Undone. The note is taken back.' : out.undone === 'skip' ? 'Undone. The step is back on the list.' : out.undone === 'resume' ? 'Undone. Paused again.' : out.undone === 'step-resume' ? 'Undone. The step is interrupted again.' : out.undone === 'step-done' ? 'Undone. The step is running again.' : out.walk.state === 'step' ? 'Undone. The step is running.' : 'Undone. Waiting again.'; say(msg); ctx.toast(msg); draw(); } }) : null;
     // Finishing keeps what was chosen in the sheet, like the main button does.
+    const listed0 = !rp && !!w.list;
     const finish = async (input = {}) => { const out = await tap('ospeli_walks_finish', input); if (out) { location.hash = `#/process/${out.mapId}`; } };
     const showSheet = ui.sheet && w.steps.length;
     // "Finish walk" is beside Pause and Undo whenever a walk can be finished and that place is free, so
@@ -758,9 +802,16 @@ export async function renderWalk(box, ctx, againOf = null) {
               const yes = box.querySelector('[data-test="walk-finish-yes"], [data-test="walk-finish-none"]');
               yes?.focus({ preventScroll: true });
             };
-    const finishBtn = h('button', { type: 'button', class: 'btn btn-ghost walk-finish', 'data-test': 'walk-finish', disabled: w.steps.length && !step ? null : true, onclick: askFinish }, 'Finish walk');
-    // When the main button is "Finish walk" there is no second one beside Pause.
-    const finishInBar = !third && !step && w.steps.length > 0 && !allDone;
+    // "Finish walk" is never in the row with Pause and Undo (#201 item 2): it has its own place in the bar's top
+    // row. While it cannot finish yet it is greyed and a tap says why, so it never reads as a dead button.
+    const finishOff = step ? 'End the step first.' : !w.steps.length ? 'Time one step before you finish.' : '';
+    const finishBtn = h('button', { type: 'button', class: `btn btn-ghost walk-finish${finishOff ? ' is-off' : ''}`, 'data-test': 'walk-finish', ...(finishOff ? { 'aria-disabled': 'true' } : {}),
+      onclick: () => { if (finishOff) { say(finishOff); ctx.toast(finishOff); return null; } return askFinish(); } }, 'Finish walk');
+    // When the main button is "Finish walk", or its question is open, there is no second one.
+    const finishUp = !allDone && !ui.confirm ? finishBtn : null;
+    // A step that is not on the list, in one tap while waiting. Named after it starts; the clock starts at the tap.
+    const otherBtn = (listed0 || rp) && !step && !ui.confirm && !ui.askAgain ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', 'aria-label': 'Add a step that is not on the list',
+      onclick: () => starts({ fresh: true, list: rp ? { offList: true } : {} }) }, '+ Step') : null;
     // "Time it again?": asked when a row already timed is tapped. Both times are kept when the answer is yes.
     const againBox = () => h('div', { class: 'walk-confirm', role: 'alertdialog', 'aria-labelledby': 'wk-again-h', 'data-test': 'walk-again-ask' },
       h('p', { id: 'wk-again-h' }, h('b', {}, `Time “${ui.askAgain.name}” again?`), ' It is already timed. Both times are kept.'),
@@ -804,7 +855,6 @@ export async function renderWalk(box, ctx, againOf = null) {
         : walkStateLine('waiting', data.thing)),
       step ? h('p', { class: 'meta walk-foot walk-which', 'data-test': 'walk-which' }, 'Step interrupted: the work stopped. Pause: you stepped out.') : null,
       h('div', { class: 'walk-end' },
-        finishInBar || ui.confirm || allDone ? null : finishBtn,
         !w.steps.length || step ? h('p', { class: 'meta' }, step ? 'Mark the step done before you finish.' : 'Time one step before you finish.') : null),
       h('p', { class: 'meta walk-foot' }, 'Time the steps, never the people. People decide; Ospeli suggests.'),
       // What the walk follows can be said or changed at any time (a repeat walk carries its map's title).
@@ -843,6 +893,9 @@ export async function renderWalk(box, ctx, againOf = null) {
       // Pinned to the bottom of the screen: the naming sheet (or the line that says what was saved),
       // then Pause, Undo and the one other choice, then the main button. It never scrolls away.
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
+        // The extra step's sheet fills a short screen (#246 point 4): the top row gives it its room until the sheet
+        // closes ("Name it later" or "Save step", one tap). A step is running, so Finish was off anyway.
+        extraOpen && window.innerHeight <= 720 ? null : navRow(otherBtn, finishUp),
         ui.askAgain ? againBox() : ui.confirm ? confirmBox() : extraOpen ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
           : ui.flash ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
             // A list step: one short line (Adoption lead, 27 Nov), which says at the moment of saving what
@@ -862,8 +915,6 @@ export async function renderWalk(box, ctx, againOf = null) {
         // What the hands-on time of the step that just ended was for (#331): one tap, never asked for, never guessed.
         // Where the list is the page it is asked in the list, under that step's row, so the bar keeps its height.
         !listed && !rp && !ui.confirm && !showSheet && !extraOpen && !ui.askAgain ? handsOnRow(w, { thing: data.thing, tap, say, draw }) : null,
-        // Never out of sight (Adoption lead): the way to a step that is not on the list, while waiting.
-        listed && !step && !ui.confirm && !showSheet && !w.askReason ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true, list: {} }) }, '+ Another step, not on the list') : null,
         // While something waits (#219): one tap beside the clock notes that something happened in this wait (a call,
         // a query). A time only, no words; the wait is not ended or split. Offered once a step is saved: before
         // that the screen keeps to its few words, and what waits is mostly the observer.
@@ -878,7 +929,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         // a surprise, and its row on the list still times it.
         allDone && !ui.confirm && !rp && w.list ? ((left) => (left.length ? h('p', { class: 'walk-def', 'data-test': 'walk-not-tapped' },
           `${left.map((p) => `“${p.name}”`).join(', ')} ${left.length === 1 ? 'was' : 'were'} not tapped, so ${left.length === 1 ? 'it is' : 'they are'} not on the map. If ${left.length === 1 ? 'it' : 'one'} happened, tap it on the list.`) : null))(w.list.filter((p) => p.state === 'later' && !p.afterVisit)) : null,
-        side(pauseBtn, undo, third || (finishInBar && !ui.confirm ? finishBtn : null)),
+        side(pauseBtn, undo, third),
         main)));
   }
 
@@ -893,15 +944,30 @@ export async function renderWalk(box, ctx, againOf = null) {
     if (ui.sheet === true) resetSheet();
     ui.finishAt = fin.at; if (fin.kind === 'check' && !w0.repeat) ui.check = true; else ui.confirm = true;
   } else if (fin) keptFinish.set(null);
+  // Words typed or chosen in a naming sheet before a reload go back into the same sheet, marked as not saved,
+  // as long as the walk is at the same step. Never beside the finish question.
+  const dr = keptDraft.get();
+  if (dr && w0?.status === 'walking' && dr.walk === w0.id && dr.n === w0.steps.length && !ui.confirm && !ui.check) {
+    if (dr.kind === 'extra' && w0.state === 'step' && w0.ownRunning && !w0.ownRunning.named && (dr.at || null) === (w0.ownRunning.startedAt || w0.since || null)) {
+      resetSheet(); ui.extra = true; ui.xname = dr.xname || ''; ui.xrole = dr.xrole || ''; ui.msg = !!dr.msg; ui.restored = true;
+    } else if (dr.kind === 'sheet' && w0.steps.length) {
+      resetSheet(); ui.sheet = true; ui.name = dr.name || ''; ui.role = dr.role || '';
+      ui.picked = { name: !!dr.picked?.name, role: !!dr.picked?.role }; ui.from = { name: dr.from?.name || null, role: dr.from?.role || null };
+      ui.typed = !!dr.tname; ui.msg = !!dr.msg; ui.next = !!dr.next; ui.again = dr.again ?? null; ui.roleOnly = !!dr.roleOnly;
+      ui.more = !!dr.more || !!dr.tname || !!dr.trole || ui.msg || ui.next || ui.again != null; ui.restored = true;
+    }
+    if (ui.restored) say(KEPT_WORDS);
+  } else if (dr && !(w0?.status === 'walking' && dr.walk === w0.id && (ui.confirm || ui.check))) keptDraft.set(null);
   // Coming back to the walk (from another page, or after a reload): the last tap can still be taken
-  // back, for as long as after a tap (#181 point 3).
-  if (w0?.status === 'walking' && w0.state !== 'paused') showUndo();
+  // back for a minute, or until the next tap (#181 point 3).
+  if (w0?.status === 'walking' && w0.state !== 'paused') showUndo(UNDO_BACK_MS);
   draw();
   timer = setInterval(tick, 500);
   return () => {
     stopped = true; clearInterval(timer); clearTimeout(undoTimer); status.remove();
     delete root.dataset.walkFull; box.style.removeProperty('--walk-bar');
     document.removeEventListener('visibilitychange', onVisible);
+    box.removeEventListener('input', onDraftEvent); box.removeEventListener('change', onDraftEvent);
     try { lock?.release?.(); } catch { /* nothing to release */ }
   };
 }

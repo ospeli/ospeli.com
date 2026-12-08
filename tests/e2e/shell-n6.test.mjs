@@ -40,7 +40,9 @@ async function walkArrived(page) {
   await page.tap('[data-test="walk-main"]');
   await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Registered starts');
   assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting');
+  // Since #201 the way out ("‹ All pages", in the bar) opens Journey; these checks are about Home, so the test goes there next.
   await page.tap('[data-test="walk-leave"]');
+  await route(page, '#/journey'); await page.evaluate(() => { location.hash = '#/home'; }); 
   await route(page, '#/home');
 }
 
