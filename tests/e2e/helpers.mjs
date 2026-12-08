@@ -50,7 +50,11 @@ export async function startApp() {
 // see the first open exactly as a new person does, with the department sheet open.
 // example: which example a fresh device loads ('hospital', the tests' own choice; 'polyclinic'; or
 // null for the app's own first open, #324).
-export async function openPage(env, { width = 1280, height = 860, path = '', testHook = true, clock, touch = false, locale, timezoneId, department = 'wards', example = TEST_EXAMPLE } = {}) {
+// ask: since #431 a new phone at Example Polyclinic is asked where it works too, over its clinic
+// queue, once (the sheet's first-open form, #dept-sheet[data-asking="first"]). With department: null
+// such a phone answers "Not now", as a person who keeps the department it was given does, and the
+// test goes on from the clinic queue (pilot pack P1). Pass ask: true to leave that sheet open.
+export async function openPage(env, { width = 1280, height = 860, path = '', testHook = true, clock, touch = false, locale, timezoneId, department = 'wards', example = TEST_EXAMPLE, ask = false } = {}) {
   const context = await env.browser.newContext({ ospeliExample: example, viewport: { width, height }, acceptDownloads: true, ...(touch ? { hasTouch: true, isMobile: true } : {}), ...(locale ? { locale } : {}), ...(timezoneId ? { timezoneId } : {}) });
   if (testHook) await context.addInitScript(() => { window.__OSPELI_TEST__ = true; });
   const page = await context.newPage();
@@ -61,6 +65,10 @@ export async function openPage(env, { width = 1280, height = 860, path = '', tes
   await page.goto(env.appUrl + path);
   await page.waitForSelector('html[data-ready="true"]');
   if (department) await chooseDepartment(page, department);
+  else if (!ask && await page.locator('#dept-sheet[open][data-asking="first"]').count()) {
+    await page.locator('#dept-sheet [data-test="dept-close"]').press('Enter');
+    await page.waitForFunction(() => !document.querySelector('#dept-sheet[open]'));
+  }
   return { context, page, errors };
 }
 

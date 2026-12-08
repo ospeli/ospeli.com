@@ -139,6 +139,8 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .j-chip.is-mine { background: var(--navy); border-color: var(--navy); color: #fff; }
 .j-mine { font-size: .9375rem; font-weight: 700; color: #DCE6EE; }
 .j-chip.is-planned { border-style: dashed; color: var(--ink-soft); }
+.j-chip.is-away { border-style: dashed; color: var(--ink-soft); }
+.not-here-go { margin: 12px 0 0; }
 .j-box .j-chips + .j-later { margin-top: 12px; }
 .j-later summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--navy); }
 .j-later .meta { margin: 0 0 8px; }
