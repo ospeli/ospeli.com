@@ -103,6 +103,8 @@ for (const [width, height] of SIZES) {
     await page.waitForSelector('#dept-sheet[open]');
     await page.locator('#dept-sheet [data-test="dept-close"]').tap();
     await page.waitForFunction(() => !document.querySelector('#dept-sheet[open]'));
+    // The answer is kept on the device before the reload (the save is not instant on a slow phone).
+    await page.waitForFunction(() => document.documentElement.dataset.deptNotNow === 'kept');
     for (let i = 0; i < 2; i += 1) {
       await page.reload();
       await page.waitForSelector('html[data-ready="true"]');

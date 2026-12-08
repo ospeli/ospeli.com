@@ -276,7 +276,8 @@ function buildShell(ctx) {
     // A new phone kept as it was given: its role is its own from here on, as after a reload.
     if (sheet.dataset.asking === 'first') ctx.roleChosen = true;
     delete sheet.dataset.asking;
-    ctx.core.setMeta(NOT_NOW, true);
+    // Marked on the page once it is kept, so a reload straight after cannot race the save (and a test can wait for it).
+    Promise.resolve(ctx.core.setMeta(NOT_NOW, true)).then(() => { document.documentElement.dataset.deptNotNow = 'kept'; }, () => { /* asked again next time */ });
   });
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
