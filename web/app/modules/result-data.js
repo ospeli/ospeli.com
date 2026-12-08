@@ -15,6 +15,45 @@ export const atLeastSec = (sec) => (Math.max(0, +sec || 0) < 60 ? atLeastWait(se
 // A walk's own waiting: "at least" when the walk was paused during a wait.
 export const walkWaitSec = (waitSec, notSeenSec = 0) => (notSeenSec > 0 ? atLeastSec(waitSec) : secWords(waitSec));
 
+// ---- THE waiting total of one walk (ospeli/ospeli#430): the one place it is worked out ----
+// Waiting in all = the wait before each step of the visit + the time a step stood still after an
+// interruption (core/walk.js keeps that inside the record's waitSec), in seconds. Not in it: time
+// not seen (the walk was paused), steps after the visit (their own clock). Said by walkWaitSec, the
+// one rounding rule for a total (core/durations.js, P6): rounded to the minute, seconds under a
+// minute; "at least", rounded down, only when that walk was paused during a wait. The single-walk
+// headline, the bar, Edit map, Copy as text, the CSV, print and each walk of a two-walk view use it.
+// list: the map's saved step list; rec: one walk record (or recordFromSteps of a one-walk map).
+// One walk's visit steps (walkItems): steps after the visit are left out while the walk has others.
+export const visitItems = (list, rec) => { const all = walkItems(list, rec); return all.some((x) => !x.afterVisit) ? all.filter((x) => !x.afterVisit) : all; };
+export function walkWaiting(list, rec) {
+  const items = visitItems(list, rec);
+  const sec = items.reduce((n, x) => n + x.waitSec, 0);
+  const notSeenSec = items.reduce((n, x) => n + x.waitNotSeenSec, 0);
+  const stoodSec = items.reduce((n, x) => n + x.stoppedSec, 0);
+  return { sec, stoodSec, notSeenSec, atLeast: notSeenSec > 0, words: walkWaitSec(sec, notSeenSec) };
+}
+
+// The time a step stood still is a hold-up too (#430): one block per step, from its record. items:
+// one walk's visit steps (walkItems, after-the-visit steps already left out). Returns the steps whose
+// stood-still time is the longest of the walk and at least the floor for a longest wait (30 s), in
+// walk order (the one tie rule, core/durations.js), with sec; none when no block reaches the floor.
+export function stoodTop(items) {
+  const open = items.filter((x) => x.stoppedSec >= MIN_LONGEST_WAIT_SEC);
+  const sec = Math.max(0, ...open.map((x) => x.stoppedSec));
+  return { sec, top: open.filter((x) => x.stoppedSec === sec) };
+}
+// Each usable walk whose longest hold-up is a step standing still (#430): its stood-still block is at
+// least as long as that walk's own longest wait (walksLongest). Returns [{ n, sec, top }], walk order.
+export function walksHoldUps(list, records, lo) {
+  return records.map((r, k) => {
+    const w = lo?.walks[k];
+    if (!w?.usable) return null;
+    const st = stoodTop(visitItems(list, r));
+    const waitSec = Math.max(0, ...w.longest.map((l) => l.waitSec || 0));
+    return st.top.length && st.sec >= waitSec ? { n: k + 1, sec: st.sec, top: st.top } : null;
+  }).filter(Boolean);
+}
+
 // The waiting share on one walk (local definition, a whole percent), never 0% or 100% short of it.
 // A paused walk: waiting over the time seen (start to finish less the time not seen: waiting plus
 // hands-on), from the seconds (core/walk.js waitShareOf), never from rounded minutes (#218).
@@ -29,11 +68,13 @@ export function oneWalkShare({ wait, work, elapsed = wait + work, notSeen = 0 })
 
 // The totals of one walk's result, as the screen, Copy as text and print say them (#218).
 // planned: waiting marked planned or required; notSeen: time not seen (the walk was paused).
-export function oneWalkTotals({ wait, work, elapsed = wait + work, notSeen = 0, planned = 0 }) {
+// waitNotSeen: the part of notSeen that fell in a wait; the waiting then reads "at least" (walkWaitSec, #430).
+export function oneWalkTotals({ wait, work, elapsed = wait + work, notSeen = 0, planned = 0, waitNotSeen = 0 }) {
   const share = oneWalkShare({ wait, work, elapsed, notSeen });
   const shareText = share == null ? '' : ` (${share}% of ${notSeen ? 'the time seen on this walk' : 'this walk'})`;
-  return { share, startToFinish: secWords(elapsed + notSeen), waiting: `${secWords(wait)} waiting`, shareText, handsOn: ` · ${secWords(work)} hands-on`,
-    line: `${secWords(wait)} waiting${shareText} · ${secWords(work)} hands-on`,
+  const waiting = walkWaitSec(wait, waitNotSeen);
+  return { share, startToFinish: secWords(elapsed + notSeen), waiting: `${waiting} waiting`, shareText, handsOn: ` · ${secWords(work)} hands-on`,
+    line: `${waiting} waiting${shareText} · ${secWords(work)} hands-on`,
     plannedLine: planned ? `Of the waiting, ${secWords(planned)} was marked planned or required.` : null,
     notSeenLine: notSeen ? `${secWords(notSeen)} not seen (walk paused): not counted as waiting or hands-on.` : null };
 }
@@ -670,7 +711,7 @@ export function csvCell(v) {
   if (/^[\s\u00a0\u3000\ufeff]*[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 }
-export const CSV_HEAD = ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again', 'status', 'walk usable', 'before or after the change', 'after the visit', 'moment', 'noted during the wait', 'only a call, message or form', 'name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'];
+export const CSV_HEAD = ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again', 'status', 'walk usable', 'before or after the change', 'walk waiting in all, seconds (waits plus stood still)', 'walk waiting in all, as the Result says it', 'after the visit', 'moment', 'noted during the wait', 'only a call, message or form', 'name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'];
 // Whether a walk's times can be used (#191 point 3), as the Result tab says it: a walk whose clock
 // moved back is left out of every range, a walk stopped early out of the totals.
 export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stoppedEarly ? 'stopped early' : 'yes');
@@ -685,6 +726,8 @@ export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stop
 // waiting it adds to its walk. after the visit: the step was timed after the patient or item left.
 // noted during the wait (#219): how many times "Note the time" was tapped during the wait before the
 // step, 0 when none; empty for a step not timed, as the other counts.
+// walk waiting in all (#430): the walk's one waiting total (walkWaiting), in seconds and in the words
+// the Result says it ("at least 3 min" for a walk paused during a wait), the same on each of its rows.
 // only a call, message or form (#219 point 2): the tick, for every step: no, yes, or "yes (read as part of
 // the wait it happened in)" for a step the person walking added themselves, which the longest wait holds whole.
 // moment (crew night 15): yes for a one-tap step with no hands-on time, "yes (the clock started here)" for the
@@ -695,7 +738,9 @@ export function csvOf({ title, department, list, records, dateOf, afterWalk = nu
   records.forEach((r, w) => {
     const items = walkItems(list, r);
     const side = afterWalk ? (w + 1 <= afterWalk ? 'before' : 'after') : '';
-    const row = (o, tail) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, ...tail].map(csvCell).join(','));
+    // The walk's one waiting total (#430, walkWaiting), on each of its rows: the figure the Result says.
+    const wt = walkWaiting(list, r);
+    const row = (o, tail) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, wt.sec, wt.words, ...tail].map(csvCell).join(','));
     for (const x of items) row([x.p + 1, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', x.clockStart ? 'yes (the clock started here)' : x.moment ? 'yes' : 'no', x.noted, x.inWait ? 'yes (read as part of the wait it happened in)' : x.info ? 'yes' : 'no', ...(({ name, role }) => [name || NOT_RECORDED, role || NOT_RECORDED])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
     for (const st of list) {
       if (items.some((x) => x.stepId === st.id)) continue;
