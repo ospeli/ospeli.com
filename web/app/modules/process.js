@@ -13,7 +13,7 @@ import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
 import { WALK_VOCAB, stepsInSeconds, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS, timesWords } from '../core/walk.js';
 import { renderWalk, aimShort } from './walk.js';
-import { minWords, waitWords as stepTime, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, oneWalkTop, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
+import { minWords, waitWords as stepTime, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, oneWalkTop, oneWalkParts, withHoldUp, withWalksHoldUps, WAITING_DEF, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
 import { departmentById } from './departments.js';
 import { ROUNDING_WORDS } from '../core/durations.js';
@@ -24,7 +24,7 @@ import { resultActionCard } from './result-action.js';
 import { ourWayCard } from './our-way.js';
 import { runChart } from './result-run.js';
 import { chartPoints, markAt, CHART_FROM } from './result-chart.js';
-import { recordFromSteps, walkItems, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals } from './result-data.js';
+import { recordFromSteps, walkItems, walksDatesText, stepSpans, walksLongest, changeHeadline, waitBeforeOf, againLines, sourceLine, lookLine, oneWalkShare, oneWalkTotals, walkWaiting, walkWaitSec, visitItems, stoodTop, walksHoldUps } from './result-data.js';
 
 const ROLE_COLOURS = ['#0A9396', '#EE9B00', '#E0583E', '#0B2F4E', '#94D2BD', '#7A5C9E', '#3E7CB1', '#A0522D', '#5B8C5A', '#C2185B'];
 const SOURCE_TEXT = {
@@ -313,12 +313,16 @@ export async function render(el, ctx) {
     let readBox = null;
     // The same caveats the guide's own notes repeat (#182 item 13): said once, here.
     const limits = 'People may work differently when someone is watching, and work that ran at the same time as another step is not recorded. Steps are timed, never people.';
-    const tableWords = 'The table shows each step walk by walk: the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still after an interruption is not in its wait: it is said on the step\'s row, and it is part of the waiting in all.';
+    const tableWords = 'The table shows each step walk by walk: the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still after an interruption is not in its wait: it is said on the step\'s row.';
     if (rangeView) {
       const tot = { elapsed: totalSpan(rg, 'elapsed'), wait: totalSpan(rg, 'wait'), work: totalSpan(rg, 'work') };
       // Each walk's longest wait by the wait before the step (#180 point 2), from the walks' records.
       const lo = records && records.length === rg.walks.length ? walksLongest(m.today.steps, records, rg) : null;
-      const lw = lo ? longestWalks(lo) : longestWalks(rg, records);
+      // A step that stood still at least as long as a walk's longest wait is named after it (#430).
+      const lw = withWalksHoldUps(lo ? longestWalks(lo) : longestWalks(rg, records), lo ? walksHoldUps(m.today.steps, records, lo) : []);
+      // The longest of the walks' waiting totals (#430): "No wait of 30 seconds" is never said beside 30 s or more without why.
+      const most = { sec: Math.max(0, ...(records || []).map((r, k) => (rg.walks[k]?.usable === false ? 0 : walkWaiting(m.today.steps, r).sec))) };
+      const plannedLong = (records || []).some((r) => visitItems(m.today.steps, r).some((x) => x.planned && x.waitBeforeSec >= 30));
       // Once a change is marked with walks on both sides, the answer never mixes them (#189 night 5 item 1).
       const mark = Number.isInteger(m.changeAfterWalk) && m.changeAfterWalk > 0 ? Math.min(m.changeAfterWalk, rg.count) : 0;
       const split = mark && lo ? changeHeadline({ list: m.today.steps, records, rg, afterWalk: mark }) : null;
@@ -333,7 +337,7 @@ export async function render(el, ctx) {
           split.same ? h('p', { class: 'wa-line wa-same', 'data-test': 'walk-before-same' }, split.same) : null,
           sideTot(true).n ? h('p', { class: 'wa-big', 'data-test': 'walk-range', 'data-sec': `${sideTot(true).min}-${sideTot(true).max}` }, h('b', {}, rangeWords(sideTot(true))), ` start to finish after the change${sideCount(sideTot(true))}`) : null,
           sideTot(false).n ? h('p', { class: 'wa-line', 'data-test': 'walk-range-before' }, `Before the change: ${rangeWords(sideTot(false))} start to finish${sideCount(sideTot(false))}.`) : null,
-        ] : [headline(lw, NO_LONG_WAIT(true), null, lo?.reason)]),
+        ] : [headline(lw, NO_LONG_WAIT(true, most, { planned: plannedLong }), null, lo?.reason)]),
         split ? null : tot.elapsed.n ? h('p', { class: 'wa-big', 'data-test': 'walk-range', 'data-sec': `${tot.elapsed.min}-${tot.elapsed.max}` }, h('b', {}, rangeWords(tot.elapsed)), ` start to finish${partOf(tot.elapsed)}`)
           : h('p', { class: 'wa-line', 'data-test': 'walk-range' }, 'No walk has been walked to the end of the list yet, so there is no start-to-finish time.'),
         !split && tot.elapsed.n ? h('p', { class: 'wa-line', 'data-test': 'walk-range-parts' }, h('b', {}, `Waiting ${rangeWords(tot.wait)}`), ` · hands-on ${rangeWords(tot.work)}`) : null,
@@ -365,7 +369,8 @@ export async function render(el, ctx) {
             : `Shortest to longest from ${rg.count} walks. These are examples, not an average or a fixed number. Ask why the time changes from walk to walk.`),
           h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
           walkNote(true),
-          `Times are from the taps on this phone. ${ROUNDING_WORDS} ${SAME_RULE}`,
+          // The one waiting total's definition (#430) follows the rounding rule, in the same line, so the change print stays one A4 page.
+          h('li', { 'data-test': 'read-waiting' }, `Times are from the taps on this phone. ${ROUNDING_WORDS} ${SAME_RULE} ${WAITING_DEF}`),
           `The longest wait is each walk's own longest wait. ${WALK_BASIS.longestWait}`,
           partly || rg.totals.notSeen.n ? '“Not seen”: the walk was paused (the person walking stepped out). That time is inside start to finish, and in neither waiting nor hands-on. “At least” is said only of a walk that was paused during that time; “partly not seen” means another walk was paused during it, so its time may have been longer.' : null,
           tableWords,
@@ -378,15 +383,25 @@ export async function render(el, ctx) {
     }
     // One walk: the longest wait by the wait before the step (#180 point 2); the time a step stood still is on its row.
     const topBefore = walked && !moved ? oneWalkTop(steps) : [];
-    const lw1 = measuredView && !rangeView && !moved ? longestOneWalk(topBefore) : null;
-    const reason1 = lw1 && topBefore.length === 1 && records?.length === 1 && rg?.walks ? walksLongest(m.today.steps, records, rg).reason : null;
-    // The answer's totals (#218): seconds under a minute, as the walk screen says them.
-    const tot = oneWalkTotals({ wait: a.wait, work: a.work, elapsed: a.elapsed, notSeen: extra.notSeen, planned: extra.planned });
+    // The walk's one waiting total (#430, result-data.js walkWaiting) and the step that stood still
+    // longest: when that is at least as long as the longest wait, the headline names it as the longest hold-up.
+    const rec1 = walked && !multi && records?.length === 1 ? records[0] : null;
+    const wt1 = rec1 ? walkWaiting(m.today.steps, rec1) : null;
+    const st1 = rec1 && !moved ? stoodTop(visitItems(m.today.steps, rec1)) : { sec: 0, top: [] };
+    const waitSec1 = topBefore.length ? topBefore[0].wait || 0 : 0;
+    const stood1 = st1.top.length && st1.sec >= waitSec1 ? st1.top : [];
+    const listAt = (id) => m.today.steps.findIndex((x) => x.id === id);
+    const lwWait1 = measuredView && !rangeView && !moved ? longestOneWalk(topBefore) : null;
+    const lw1 = measuredView && !rangeView && !moved ? withHoldUp(lwWait1, { waitSec: waitSec1, waitParts: oneWalkParts(topBefore, (x) => listAt(x.id)), stood: stood1.map((x) => ({ ...x, at: x.stepId ? listAt(x.stepId) : x.p })) }) : null;
+    const sec1 = stood1.length && st1.sec > waitSec1 ? st1.sec : topBefore[0]?.wait;
+    const reason1 = lw1 && topBefore.length === 1 && !(stood1.length && st1.sec === waitSec1) && records?.length === 1 && rg?.walks ? walksLongest(m.today.steps, records, rg).reason : null;
+    // The answer's totals (#218): seconds under a minute, as the walk screen says them; the waiting is the walk's one total (#430).
+    const tot = oneWalkTotals({ wait: wt1 ? wt1.sec : a.wait, work: a.work, elapsed: a.elapsed, notSeen: extra.notSeen, planned: extra.planned, waitNotSeen: wt1 ? wt1.notSeenSec : 0 });
     // A clinic visit walked from Arrived to Left names the two visit times on figures (Critic review of #271, problem 2).
     const vt = measuredView && !rangeView && !moved && records?.length === 1 ? visitTimes(walkItems(m.today.steps, records[0])) : null;
     const answer = rangeView ? rangeAnswer : measuredView ? h('section', { class: `card walk-answer${moved ? ' is-warn' : ''}`, 'data-test': 'walk-answer', 'aria-label': 'What this walk showed' },
       moved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ` The times on this map may be wrong. Walk the next ${nextWord(m.walk?.department)} to get times you can use.`) : null,
-      moved ? null : headline(lw1, NO_LONG_WAIT(false), topBefore[0]?.wait, reason1),
+      moved ? null : headline(lw1, NO_LONG_WAIT(false, wt1, { planned: steps.some((x) => x.plannedWait && (x.wait || 0) >= 30) }), sec1, reason1),
       h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, tot.startToFinish), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),
       vt ? h('p', { class: 'wa-line', 'data-test': 'walk-visit-times' }, h('b', {}, `${WAIT_TO_BE_SEEN} ${minWords(vt.waitToBeSeenSec)}`), ` · ${DOOR_TO_DOOR} ${minWords(vt.doorToDoorSec)}`) : null,
       h('p', { class: 'wa-line', 'data-test': 'walk-totals', 'data-share': tot.share == null ? '' : String(tot.share) }, h('b', {}, tot.waiting), tot.shareText, tot.handsOn),
@@ -399,7 +414,7 @@ export async function render(el, ctx) {
         h('li', { class: 'wa-note' }, `One walk, one observation. Ask what the wait was for, and walk the next ${nextWord(m.walk?.department)} before changing anything.`),
         h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
         walkNote(true),
-        `Times are from the taps on this phone. ${ROUNDING_WORDS} Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way.`,
+        h('li', { 'data-test': 'read-waiting' }, `Times are from the taps on this phone. ${ROUNDING_WORDS} Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. ${WAITING_DEF}`),
         `Waiting share: waiting divided by ${extra.notSeen ? 'the time seen (start to finish less the time not seen)' : 'start to finish'}, as a whole percent. Local definition.`,
         WALK_BASIS.longestWait,
         extra.planned ? `${WALK_BASIS.planned}` : null,
@@ -440,7 +455,7 @@ export async function render(el, ctx) {
     const walkBar = (w, max) => {
       const total = w.elapsedSec || 1; const other = w.waitSec - w.plannedWaitSec;
       const b = h('div', { class: 'flowbar', role: 'img', style: `width:${(100 * total) / max}%;min-width:3px`, 'data-test': 'bar-walk',
-        'aria-label': `Walk ${w.n}: ${T(w.waitSec)} waiting${w.plannedWaitSec ? ` (${T(w.plannedWaitSec)} of it planned or required)` : ''} and ${T(w.workSec)} hands-on.${w.notSeenSec ? ` ${T(w.notSeenSec)} more was not seen.` : ''}` });
+        'aria-label': `Walk ${w.n}: ${walkWaitSec(w.waitSec, w.waitNotSeenSec)} waiting${w.plannedWaitSec ? ` (${T(w.plannedWaitSec)} of it planned or required)` : ''} and ${T(w.workSec)} hands-on.${w.notSeenSec ? ` ${T(w.notSeenSec)} more was not seen.` : ''}` });
       if (other > 0) b.append(h('i', { class: 'w', style: `width:${(100 * other) / total}%` }));
       if (w.plannedWaitSec) b.append(h('i', { class: 'p', style: `width:${(100 * w.plannedWaitSec) / total}%` }));
       if (w.workSec) b.append(h('i', { class: 'k', style: `width:${(100 * w.workSec) / total}%` }));
@@ -458,7 +473,8 @@ export async function render(el, ctx) {
       bar(multi ? 'Walk 1' : NOW, statsOf(m.today), scale, 'bar-today', xToday),
       m.changed ? bar('Proposed', statsOf(m.proposed), scale, 'bar-proposed', xProp) : null,
       h('p', { class: 'legend meta', 'data-test': 'bar-legend' },
-        key('w', `${extra.planned ? 'Other waiting' : 'Waiting'} ${T(a.wait - extra.planned)}`),
+        // On the walk's own version the waiting is the walk's one total (#430), as the Result says it.
+        key('w', `${extra.planned ? 'Other waiting' : 'Waiting'} ${wt1 && measuredView && !extra.planned ? wt1.words : walked ? walkWaitSec(a.wait - extra.planned, measuredView && wt1 ? wt1.notSeenSec : 0) : T(a.wait - extra.planned)}`),
         extra.planned ? key('p', `Planned or required wait ${T(extra.planned)}`) : null,
         key('k', `Hands-on work ${T(a.work)}`),
         extra.notSeen ? key('n', `Not seen ${T(extra.notSeen)}`) : null),
@@ -516,7 +532,7 @@ export async function render(el, ctx) {
         headLines: [m.title, `${multi ? `${rg.count} walks` : 'Measured on one walk'}${dept ? ` · ${dept}` : ''}${dates ? ` · ${dates}` : ''}`],
         headline: textOf('[data-test="walk-longest"]') || textOf('[data-test="walk-clock"]'),
         totals: [...panel.querySelectorAll('.walk-answer .wa-big, .walk-answer .wa-line')].map((p) => p.textContent.replace(/\s+/g, ' ').trim()),
-        read: `Times are from the taps on one phone. ${ROUNDING_WORDS} Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. Waiting is not always waste. No average is given.${momentWords ? ` ${momentWords}` : ''}` });
+        read: `Times are from the taps on one phone. ${ROUNDING_WORDS} Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. Waiting is not always waste. ${WAITING_DEF} No average is given.${momentWords ? ` ${momentWords}` : ''}` });
       const synthetic = (await core.getMeta('synthetic', null)) === true;
       // After one walk the next thing to do is walk the next patient, so on a phone's first screen the
       // button comes before the bar (#179 item 4). With two or more walks the bars come first.
@@ -617,8 +633,12 @@ export async function render(el, ctx) {
   // as the Result tab reads them (#182 item 22); "on 1 of 2 walks" is said once, after the hands-on.
   const spanAt = (s) => (spansOf ? spansOf.get(s.id) || null : null);
   // A wait by the one rule for a wait (#228): seconds under 5 minutes, as the Result's headline says it.
-  const waitOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.wait, { fine: true }); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.wait), { of: r.happened, fine: true }) : T(s.wait); };
-  const workOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.work); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.work)) : walkedNow ? stepTime(s.work) : T(s.work); };
+  // On a walk the wait is the wait before the step; the time it stood still is said apart (#430, as the Result's table).
+  const before = (s) => ({ ...s, wait: Math.max(0, (s.wait || 0) - (s.interruptedWaitSec || 0)) });
+  const waitOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.wait, { fine: true }); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.wait), { of: r.happened, fine: true }) : walkedNow ? waitAmount(before(s)) : T(s.wait); };
+  // A step's hands-on across walks keeps its seconds under 5 minutes, as each walk's own cell (P6; #430 point 4).
+  const workOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.work, { fine: true }); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.work), { fine: true }) : walkedNow ? stepTime(s.work) : T(s.work); };
+  const stoodOf = (s) => (walkedNow && !stepRange(s) && s.interruptedWaitSec > 0 ? ` · stood still ${stepTime(s.interruptedWaitSec)} after it started` : '');
   const walksNote = (s) => { const r = stepRange(s); if (!r) return ''; const sp = spanAt(s); const n = sp ? sp.happened : r.happened; const of = sp ? sp.of : r.of;
     return `${n < of ? ` · on ${n} of ${of} walks` : ''}${r.again ? ` · done again on ${r.again} ${r.again === 1 ? 'walk' : 'walks'}` : ''}`; };
   // The wait before a step. On a walked map it opens one choice: mark the wait as planned or
@@ -628,7 +648,7 @@ export async function render(el, ctx) {
     const r = stepRange(s);
     if (!r && !(s.wait || s.par || s.waitNotSeenSec || s.plannedWait)) return null;
     const text = r ? `Waits ${waitOf(s)}${s.plannedWait ? ' · planned or required' : ''}${hot ? ` · ${hotWords(rangeNow, s.id) || 'longest wait'}` : ''}` : s.par ? `Starts alongside the step before${s.wait ? `, after ${T(s.wait)}` : ''}`
-      : `Waits ${walkedNow ? (hot ? longestAmount(s) : waitAmount(s)) : T(s.wait)}${seen}${s.plannedWait ? ' · planned or required' : ''}${hot ? (walkedNow ? ' · the longest wait on this walk' : ' · the biggest wait') : ''}`;
+      : `Waits ${walkedNow ? (hot ? longestAmount(before(s)) : waitAmount(before(s))) : T(s.wait)}${seen}${stoodOf(s)}${s.plannedWait ? ' · planned or required' : ''}${hot ? (walkedNow ? ' · the longest wait on this walk' : ' · the biggest wait') : ''}`;
     const cls = `wait${hot ? ' hot' : ''}${s.plannedWait ? ' planned' : ''}`;
     if (!walkedNow || s.par) return h('div', { class: cls }, text);
     const open = ui.waitOpen === s.id;
