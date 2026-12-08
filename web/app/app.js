@@ -744,7 +744,9 @@ async function boot() {
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
   const example = firstExample(window);
   // A plain new phone opens on the example's own first page (#324), not under the department sheet.
-  const opens = emptyStore && !unfinished && plainOpen(location.hash) ? FIRST_OPEN[example] : null;
+  // A device whose browser cleared its data gets the same first open, whatever page the reload was on
+  // (#433): the example's own department and job, never an app-wide default the site does not have.
+  const opens = emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null;
   // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
   // first visit before the example hospital's events are made; the log comes in right after (see
   // Core.beginHistory). A count that needs the log says it is still counting until then.
@@ -778,7 +780,8 @@ async function boot() {
     await core.setMeta('department', opens.department);
     await core.setMeta('role', opens.role);
     await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
-    history.replaceState(null, '', `#/${opens.page}`);
+    // A reload after a wipe stays on the page it was on (#433); a plain first open goes to the example's own page.
+    if (plainOpen(location.hash)) history.replaceState(null, '', `#/${opens.page}`);
   }
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
   // Not waited for: only the next open reads it (issue #87).
