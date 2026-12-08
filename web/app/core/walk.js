@@ -970,10 +970,20 @@ export const WALK_VOCAB = {
   laboratory: { follows: 'one sample', thing: 'sample', ready: 'Tap when the sample is taken.',
     steps: [['Sample taken', 'Sample taker', 'moment'], ['Labelled', 'Sample taker'], ['Sent', 'Transport assistant'], ['Received in lab', 'Lab reception', 'moment'], ['Booked in', 'Lab reception'], ['Prepared', 'Lab assistant'], ['Analysed', 'Lab scientist'], ['Result checked', 'Lab scientist'], ['Result released', 'Lab scientist', 'moment']],
     later: [], roles: ['Sample taker', 'Transport assistant', 'Lab reception', 'Lab assistant', 'Lab scientist'], titles: ['Routine sample from a clinic', 'Urgent sample'] },
+  // Day surgery and operating rooms (ospeli/ospeli#429; design audit 7 Dec 2026): one day-case visit,
+  // from arriving to going home. Where the patient is, never what is done to them: no procedure,
+  // check or medicine is named. "Arrived at reception" starts the clock and "Went home" ends the
+  // visit, one tap each. "Waiting in the day-ward lounge" is a moment too, so the time sat there until
+  // the walk to the operating room is counted as waiting, never as anyone's hands-on time.
+  // "Operating-room team" is one role on purpose: the step is timed, never a profession inside it.
+  'day-surgery': { follows: 'one patient visit', thing: 'patient', ready: 'Tap when the patient arrives.',
+    taps: { 'Arrived at reception': 'Patient arrived', 'Waiting in the day-ward lounge': 'Patient in the lounge', 'Went home': 'Patient went home' },
+    steps: [['Arrived at reception', 'Patient', 'moment'], ['Admission checks', 'Day-ward nurse'], ['Waiting in the day-ward lounge', 'Patient', 'moment'], ['Walked to the operating room', 'Transport assistant'], ['In the operating room', 'Operating-room team'], ['Recovery', 'Recovery nurse'], ['Back on the day ward', 'Day-ward nurse'], ['Went home', 'Patient', 'moment']],
+    later: [], roles: ['Reception', 'Day-ward nurse', 'Transport assistant', 'Operating-room team', 'Recovery nurse', 'Patient'], titles: ['Day-case visit', 'Afternoon day-case visit'] },
 };
 // Departments a walk can be started from. Wards and the whole hospital have no one visit order,
 // so they keep the short general lists above and nothing is offered as "next".
-export const WALK_DEPARTMENTS = ['imaging', 'outpatients', 'emergency', 'pharmacy', 'laboratory', 'wards', 'whole-hospital'];
+export const WALK_DEPARTMENTS = ['imaging', 'outpatients', 'emergency', 'pharmacy', 'laboratory', 'wards', 'day-surgery', 'whole-hospital'];
 export const WALK_TITLES_GENERAL = ['Clinic visit', 'Discharge from a ward'];
 // key: one of the department's other lists (WALK_VOCAB[department].lists), kept on the walk as listKey.
 export function walkVocab(department, key = null) {

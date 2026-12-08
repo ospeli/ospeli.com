@@ -53,6 +53,9 @@
 //     It does not mean anyone is ready. Stay + Expected to leave = every occupied bed.
 //   Leave · journeys · now · journeys from a ward waiting for a vehicle (ospeli_transfers_board, waiting).
 //   Waits with a start time: bed waits (minutes since the decision to admit), vehicle waits (minutes since asked).
+// Day surgery and operating rooms (#429)
+//   Arrive, Prepare, Operating room, Recovery, Home · not counted: no page holds day-case patients by stage yet.
+//   No `wait`: nothing is read, so no wait is claimed as timed or untimed; the walk times them.
 // Whole hospital
 //   Arrive and book · patients · now · waiting in today's clinics. Test and treat · requests · now ·
 //   open lab requests (not collected, on the way, in the lab). Stay · beds · now · every occupied
@@ -90,6 +93,11 @@ export const DEPARTMENTS = [
     stages: [{ id: 'asked', name: 'Asked', tile: 'Not collected', pages: ['diagnostics'], unit: 'request' }, { id: 'collected', name: 'Collected', tile: 'On the way', pages: ['diagnostics'], unit: 'request' }, { id: 'received', name: 'Received', tile: 'In the lab', pages: ['diagnostics', 'engineering'], unit: 'request' }, { id: 'done', name: 'Done', tile: 'Released', pages: ['diagnostics'], unit: 'request', apart: true }] },
   { id: 'wards', place: 'ward-*', name: 'Wards', hint: 'Beds, discharges and ward supplies', module: 'beds', pinned: ['beds', 'support', 'stores', 'pharmacy'], role: 'ward-nurse', keyNumbers: 'own',
     stages: [{ id: 'arrive', name: 'Arrive', tile: 'Waiting for a bed', pages: ['beds'], unit: 'patient', wait: 'timed' }, { id: 'stay', name: 'Stay', tile: 'Staying', pages: ['beds', 'stores'], unit: 'bed' }, { id: 'ready', name: 'Expected to leave', tile: 'Expected to leave', pages: ['pharmacy', 'beds'], unit: 'bed' }, { id: 'leave', name: 'Leave', tile: 'Awaiting vehicle', pages: ['transfers', 'support'], unit: 'journey', wait: 'timed' }] },
+  // Day surgery and operating rooms (#429): no page counts day-case patients yet (the operating-room
+  // module is #263), so every tile reads "not counted yet" and opens the pages that serve the stage.
+  // The walk is the department's own way to see its flow today: Walks and maps is pinned first.
+  { id: 'day-surgery', place: null, name: 'Day surgery and operating rooms', short: 'Day surgery', hint: 'Day-case visits, from arrival to home', module: null, pinned: ['process', 'support', 'stores', 'engineering'], role: 'ward-nurse',
+    stages: [{ id: 'arrive', name: 'Arrive', pages: ['process'], unit: 'patient' }, { id: 'prepare', name: 'Prepare', pages: ['process', 'stores'], unit: 'patient' }, { id: 'operating-room', name: 'Operating room', pages: ['engineering', 'stores'], unit: 'patient' }, { id: 'recovery', name: 'Recovery', pages: ['support'], unit: 'patient' }, { id: 'home', name: 'Home', pages: ['transfers', 'pharmacy'], unit: 'patient' }] },
   { id: 'whole-hospital', place: '*', name: 'Whole hospital (managers)', short: 'Whole hospital', hint: 'Every department, for managers', module: null, pinned: ['beds', 'process', 'engineering'], role: 'ops-manager', keyNumbers: 'own',
     stages: [{ id: 'arrive', name: 'Arrive and book', tile: 'Waiting in clinics', pages: ['clinics', 'feedback'], unit: 'patient', wait: 'timed' }, { id: 'test', name: 'Test and treat', tile: 'Open in the lab', pages: ['diagnostics', 'pharmacy'], unit: 'request' }, { id: 'stay', name: 'Stay', tile: 'Occupied', pages: ['beds'], unit: 'bed', wait: 'timed' }, { id: 'leave', name: 'Leave and move', tile: 'Awaiting vehicle', pages: ['transfers'], unit: 'journey', wait: 'timed' }], every: true },
 ];
@@ -129,6 +137,7 @@ export const ROLE_GROUPS = {
   pharmacy: ['pharmacy-technician', 'pharmacist', 'pharmacy-manager'],
   laboratory: ['lab-reception', 'lab-scientist', 'diagnostics-manager'],
   wards: ['ward-nurse', 'bed-manager', 'unit-clerk', 'midwife-in-charge', 'neonatal-nic'],
+  'day-surgery': ['ward-nurse'],
   'whole-hospital': ['ops-manager', 'coo', 'quality-lead', 'patient-liaison', 'receptionist', 'finance-officer'],
 };
 export const SUPPORT_GROUP = 'Support services';
