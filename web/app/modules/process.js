@@ -313,7 +313,7 @@ export async function render(el, ctx) {
     let readBox = null;
     // The same caveats the guide's own notes repeat (#182 item 13): said once, here.
     const limits = 'People may work differently when someone is watching, and work that ran at the same time as another step is not recorded. Steps are timed, never people.';
-    const tableWords = 'The table shows each step walk by walk: the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still after an interruption is not in its wait: it is said on the step\'s row, and it is part of the waiting in all.';
+    const tableWords = 'The table shows each step walk by walk: the wait before the step, then the hands-on time. A step not on the list stays on its own walk; a step done again shows each time on its own. Time a step stood still after an interruption is not in its wait: it is said on the step\'s row.';
     if (rangeView) {
       const tot = { elapsed: totalSpan(rg, 'elapsed'), wait: totalSpan(rg, 'wait'), work: totalSpan(rg, 'work') };
       // Each walk's longest wait by the wait before the step (#180 point 2), from the walks' records.
@@ -369,8 +369,8 @@ export async function render(el, ctx) {
             : `Shortest to longest from ${rg.count} walks. These are examples, not an average or a fixed number. Ask why the time changes from walk to walk.`),
           h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
           walkNote(true),
-          `Times are from the taps on this phone. ${ROUNDING_WORDS} ${SAME_RULE}`,
-          h('li', { 'data-test': 'read-waiting' }, WAITING_DEF),
+          // The one waiting total's definition (#430) follows the rounding rule, in the same line, so the change print stays one A4 page.
+          h('li', { 'data-test': 'read-waiting' }, `Times are from the taps on this phone. ${ROUNDING_WORDS} ${SAME_RULE} ${WAITING_DEF}`),
           `The longest wait is each walk's own longest wait. ${WALK_BASIS.longestWait}`,
           partly || rg.totals.notSeen.n ? '“Not seen”: the walk was paused (the person walking stepped out). That time is inside start to finish, and in neither waiting nor hands-on. “At least” is said only of a walk that was paused during that time; “partly not seen” means another walk was paused during it, so its time may have been longer.' : null,
           tableWords,
@@ -414,8 +414,7 @@ export async function render(el, ctx) {
         h('li', { class: 'wa-note' }, `One walk, one observation. Ask what the wait was for, and walk the next ${nextWord(m.walk?.department)} before changing anything.`),
         h('li', { 'data-test': 'walk-waste' }, NOT_ALWAYS_WASTE),
         walkNote(true),
-        `Times are from the taps on this phone. ${ROUNDING_WORDS} Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way.`,
-        h('li', { 'data-test': 'read-waiting' }, WAITING_DEF),
+        h('li', { 'data-test': 'read-waiting' }, `Times are from the taps on this phone. ${ROUNDING_WORDS} Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. ${WAITING_DEF}`),
         `Waiting share: waiting divided by ${extra.notSeen ? 'the time seen (start to finish less the time not seen)' : 'start to finish'}, as a whole percent. Local definition.`,
         WALK_BASIS.longestWait,
         extra.planned ? `${WALK_BASIS.planned}` : null,

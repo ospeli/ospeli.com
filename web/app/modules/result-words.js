@@ -163,7 +163,7 @@ export function NO_LONG_WAIT(several, total = null, { planned = false } = {}) {
 
 // ---- hold-ups (#430): time a step stood still can be the longest ----
 // The written definition, said in "How to read this", on paper and in Copy as text.
-export const WAITING_DEF = `Waiting in all, for each walk: the waits before its steps plus the time a step stood still after an interruption. Time not seen (the walk was paused) is in neither; a walk paused during a wait reads “at least”, rounded down. A hold-up is a wait before a step or the time a step stood still: when a step stood still longer than the longest wait, it is named first, as the longest hold-up. Local definition, not a standard.`;
+export const WAITING_DEF = 'Waiting in all: the waits before the steps plus the time a step stood still after an interruption. A step that stood still as long as the longest wait or longer is named as the longest hold-up. Local definition.';
 // One step's stood-still block as a part for the one tie rule (tiedWords): "1 min 1 s at “Admission checks” (work stood still)".
 // x: { stoppedSec, name, interruptions }; at: its place in walk order.
 export const stoodPart = (x, at) => ({ at, time: waitWords(x.stoppedSec), place: `at “${x.name}”`, rest: ` (work stood still${x.interruptions > 1 ? `, interrupted ${x.interruptions} times` : ''})`, plain: false });

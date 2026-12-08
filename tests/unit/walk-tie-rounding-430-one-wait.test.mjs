@@ -73,9 +73,9 @@ test('#430 one walk: one waiting total, the same figure in the totals, the bar, 
   // The CSV: every row of the walk carries the walk's one total, and the rows still add up to it.
   const rows = csvRows(data.csvOf({ title: 'Day surgery visit', department: 'Outpatients', list, records: [rec], dateOf: (iso) => iso.slice(0, 10) }));
   const col = (n) => rows[0].indexOf(n);
-  assert.ok(col('walk waiting in all, seconds (waits plus stood still)') > 0);
-  assert.deepEqual([...new Set(rows.slice(1).map((r) => r[col('walk waiting in all, seconds (waits plus stood still)')]))], ['239']);
-  assert.deepEqual([...new Set(rows.slice(1).map((r) => r[col('walk waiting in all, as the Result says it')]))], ['at least 3 min']);
+  assert.ok(col('walk waiting in all seconds (waits plus stood still)') > 0);
+  assert.deepEqual([...new Set(rows.slice(1).map((r) => r[col('walk waiting in all seconds (waits plus stood still)')]))], ['239']);
+  assert.deepEqual([...new Set(rows.slice(1).map((r) => r[col('walk waiting in all as the Result says it')]))], ['at least 3 min']);
   const sum = (c) => rows.slice(1).reduce((n, r) => n + Number(r[c] || 0), 0);
   assert.equal(sum(col('wait seconds')) + sum(col('stood still seconds (not in wait seconds)')), 239);
 });
@@ -146,7 +146,7 @@ test('#430 two walks: each walk\'s figure is the same in its own line, the range
   const text = summaryOf({ model, headLines: ['Day surgery visit'], headline: 'x', totals: [], read: 'r' });
   assert.match(text, /Walk 1, [^\n]*· waiting at least 3 min ·/); assert.match(text, /Walk 2, [^\n]*· waiting 38 s ·/);
   const rows = csvRows(data.csvOf({ title: 'Day surgery visit', department: 'Outpatients', list, records, dateOf: (iso) => iso.slice(0, 10) }));
-  const c = rows[0].indexOf('walk waiting in all, as the Result says it');
+  const c = rows[0].indexOf('walk waiting in all as the Result says it');
   assert.deepEqual([...new Set(rows.slice(1).map((r) => `${r[2]}:${r[c]}`))], ['1:at least 3 min', '2:38 s']);
   // Walk 1's line under its bar names the hold-up; walk 2 has no wait or hold-up of 30 s or more, and 38 s in all.
   assert.match(model.walks[0].longest, /^Longest hold-up: 1 min 1 s at “Admission checks” \(work stood still\)/);
@@ -162,7 +162,7 @@ test('#430 two walks: each walk\'s figure is the same in its own line, the range
 });
 
 test('#430: "How to read this" writes the definition down and never says "Times are whole minutes"', () => {
-  assert.match(words.WAITING_DEF, /the waits before its steps plus the time a step stood still/);
-  assert.match(words.WAITING_DEF, /“at least”/);
+  assert.match(words.WAITING_DEF, /the waits before the steps plus the time a step stood still/);
+  assert.match(words.WAITING_DEF, /longest hold-up/);
   assert.doesNotMatch(words.WAITING_DEF, /whole minutes/);
 });

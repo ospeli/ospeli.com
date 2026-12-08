@@ -80,7 +80,7 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
     const held = await page.$$eval('[data-test="bar-walk"] i[data-holdup="true"]', (is) => is.map((i) => i.dataset.step));
     assert.equal(held.length, 1, 'the bar outlines the stood-still block');
     assert.match(flat(await page.textContent('[data-test="bar-legend"]')), /Longest wait or hold-up/);
-    assert.match(flat(await page.textContent('[data-test="read-waiting"]')), /^Waiting in all, for each walk: the waits before its steps plus the time a step stood still/);
+    assert.match(flat(await page.textContent('[data-test="read-waiting"]')), /Waiting in all: the waits before the steps plus the time a step stood still/);
     assert.doesNotMatch(flat(await page.textContent('[data-test="read-this"]')), /whole minutes/);
     const table = flat(await page.innerText('[data-test="result-table"]'));
     assert.match(table, /wait 51 s · 1 min 15 s · stood still 1 min 1 s, interrupted 1 time/);
@@ -92,11 +92,11 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
     assert.ok(copied.includes(`\n${HOLD}\n`), copied);
     assert.match(copied, /\nat least 3 min waiting \(/); assert.match(copied, /· waiting at least 3 min ·/);
     assert.doesNotMatch(copied, /\b4 min waiting|waiting 4 min|whole minutes/);
-    assert.match(copied, /How to read this: [^\n]*Waiting in all, for each walk: the waits before its steps plus the time a step stood still/);
+    assert.match(copied, /How to read this: [^\n]*Waiting in all: the waits before the steps plus the time a step stood still/);
     const rows = await csvRows(page);
-    const c = rows[0].indexOf('walk waiting in all, as the Result says it');
+    const c = rows[0].indexOf('walk waiting in all as the Result says it');
     assert.deepEqual([...new Set(rows.slice(1).map((r) => r[c]))], ['at least 3 min']);
-    assert.deepEqual([...new Set(rows.slice(1).map((r) => r[rows[0].indexOf('walk waiting in all, seconds (waits plus stood still)')]))], ['239']);
+    assert.deepEqual([...new Set(rows.slice(1).map((r) => r[rows[0].indexOf('walk waiting in all seconds (waits plus stood still)')]))], ['239']);
     // Print: the same words on paper.
     await page.emulateMedia({ media: 'print' });
     const printed = flat(await page.innerText('[data-test="walk-answer"]'));
@@ -127,7 +127,7 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
     assert.match(copied2, /Walk 1, [^\n]*· waiting at least 3 min ·/); assert.match(copied2, /Walk 2, [^\n]*· waiting 38 s ·/);
     assert.match(copied2, /\nWaiting 38 s to at least 3 min · hands-on /);
     const rows2 = await csvRows(page);
-    const c2 = rows2[0].indexOf('walk waiting in all, as the Result says it');
+    const c2 = rows2[0].indexOf('walk waiting in all as the Result says it');
     assert.deepEqual([...new Set(rows2.slice(1).map((r) => `${r[2]}:${r[c2]}`))], ['1:at least 3 min', '2:38 s']);
     // Edit map across the walks: a step's hands-on range holds each walk's own time (1 min 15 s and 1 min).
     await page.tap('[data-test="tab-edit"]'); await page.waitForSelector('[data-test="step-list"]');
