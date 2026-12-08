@@ -5330,6 +5330,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. Absent on walks made before this was recorded."
@@ -8204,6 +8205,7 @@
               "pharmacy",
               "laboratory",
               "wards",
+              "day-surgery",
               "whole-hospital"
             ],
             "description": "Before a walk starts: the department chosen on the device, to get its step words, role words and example titles. A walk in progress uses its own department."
@@ -8381,6 +8383,7 @@
               "pharmacy",
               "laboratory",
               "wards",
+              "day-surgery",
               "whole-hospital"
             ],
             "description": "The department chosen on the device. It picks the step and role words offered during the walk and is shown on the map. Leave out for the general words."
@@ -8528,6 +8531,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -9143,6 +9147,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -9756,6 +9761,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -10369,6 +10375,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -11000,6 +11007,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -11615,6 +11623,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -12232,6 +12241,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -12916,6 +12926,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -13559,6 +13570,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -14195,6 +14207,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -14810,6 +14823,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -15431,6 +15445,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -16058,6 +16073,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -16673,6 +16689,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
@@ -17297,6 +17314,7 @@
                   "pharmacy",
                   "laboratory",
                   "wards",
+                  "day-surgery",
                   "whole-hospital"
                 ],
                 "description": "The department chosen on the device when the walk began. It picks the step and role words offered; nothing else."
