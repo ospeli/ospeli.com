@@ -200,7 +200,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     if (!name) { ui.name = name; ui.role = role; ui.error = 'Choose or type a step, or tap “Name it later”.'; draw(); return; }
     const typed = typedNow(name); const n = data.walk.steps.length;
     ui.name = name; ui.role = role; ui.error = '';
-    const out = await tap('ospeli_walks_step_name', { name, ...(role ? { role } : {}), msg: ui.msg, ...(typed ? { typed: true } : {}), ...sources(name, role), ...(ui.again != null ? { again: ui.again } : {}), ...(ui.next && data.walk.state === 'waiting' ? { nextStarted: true } : {}) });
+    // Asked for the role only ("Add role", a list step with no usual role): the saved name and where it came from stay as they are.
+    const keep = ui.roleOnly && !typedName;
+    const out = await tap('ospeli_walks_step_name', { ...(keep ? {} : { name }), ...(role ? { role } : {}), msg: ui.msg, ...(typed && !keep ? { typed: true } : {}), ...sources(keep ? '' : name, role), ...(ui.again != null ? { again: ui.again } : {}), ...(ui.next && data.walk.state === 'waiting' ? { nextStarted: true } : {}) });
     // One line says what was saved, in the person's own words, with a way to change it.
     if (out) { const st = out.walk.steps[n - 1]; await afterNamed(); if (st) { ui.flash = flashOf(st); say(`Step ${st.n} saved as ${name}${role ? `, ${role}` : ', no role yet'}.`); draw(); } } else draw();
   }
@@ -853,7 +855,7 @@ export async function renderWalk(box, ctx, againOf = null) {
             ui.flash.again ? h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-not-again', 'data-cmd': 'ospeli_walks_step_name',
               onclick: async () => { const out = await tap('ospeli_walks_step_name', { again: false }); if (out) { ui.flash = { ...ui.flash, again: false }; say('Not marked as done again.'); } draw(); } }, 'Not again') : null,
             h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-flash-change',
-              onclick: () => { const f = ui.flash; resetSheet(); ui.sheet = true; ui.name = f.name || ''; ui.role = f.role || ''; ui.picked = { name: true, role: true }; ui.from = { name: f.nameFrom || null, role: f.roleFrom || null }; ui.typed = !!f.name && !data.stepChips.includes(f.name); ui.flash = null; draw(); } }, !ui.flash.name ? 'Name it' : !ui.flash.role ? 'Add role' : 'Change')) : null,
+              onclick: () => { const f = ui.flash; resetSheet(); ui.sheet = true; ui.name = f.name || ''; ui.role = f.role || ''; ui.picked = { name: true, role: true }; ui.from = { name: f.nameFrom || null, role: f.roleFrom || null }; ui.typed = !!f.name && !data.stepChips.includes(f.name); ui.roleOnly = !!f.name && !f.role; ui.flash = null; draw(); } }, !ui.flash.name ? 'Name it' : !ui.flash.role ? 'Add role' : 'Change')) : null,
         // Never beside the naming sheet, the extra step's sheet or the finish question: those come first, and the
         // reasons for the wait are asked once the sheet closes (ospeli/ospeli#292: two panels squeezed the sheet).
         !ui.confirm && !showSheet && !extraOpen ? (w.askReason ? reasonRow(w) : reasonLine(w)) : null,
