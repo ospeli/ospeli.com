@@ -90,7 +90,8 @@ test('Pause at 360 px: one tap out, one tap back, the paused time is "not seen" 
   assert.match(list, /Waits at least 2 min 30 s · 5 min more not seen/);
   // The bar: four kinds would be three here, each named in words with its time.
   const legend = (await page.textContent('[data-test="bar-legend"]')).replace(/\s+/g, ' ');
-  assert.match(legend, /Waiting \d+ min.*Hands-on work 6 min.*Not seen 5 min/);
+  // #430: the walk was paused during a wait, so its one waiting total says "at least" here too, as on the Result.
+  assert.match(legend, /Waiting at least \d+ min.*Hands-on work 6 min.*Not seen 5 min/);
   assert.equal(await page.locator('[data-test="bar-today"] i.n').count(), 1);
   assert.ok(await noSideways(page) <= 0);
   assert.deepEqual(errors, []);
