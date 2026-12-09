@@ -22,8 +22,8 @@ const flat = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const LIST = [['Arrived', 'Patient'], ['Registered', 'Reception'], ['Scan', 'Imaging staff']];
 const steps = (min) => [{ wait: 60, work: 120 }, { wait: min * 60 - 900, work: 240 }, { wait: 300, work: 180 }]
   .map((s, i) => ({ ...s, name: LIST[i][0], role: LIST[i][1] }));
-// Twelve walks a day apart: six at about 30 min, then six at about 21 min. Six before the mark is the
-// dated chart's BEFORE_MIN (#367, on the stack since p3; was four before, 30, 31, 29, 32, mark after 4).
+// Twelve walks a day apart: six at about 30 min, then six at about 21 min. Six before the mark is more
+// than the chart's 5 a side (#367, #446; was four before, 30, 31, 29, 32, mark after 4).
 // The first walk is two days earlier (31 Oct), so the last walk and the agreement stay on 11 Nov.
 const TOTALS = [30, 31, 29, 32, 30, 31, 22, 21, 23, 20, 22, 21];
 const cmd = (page, name, input, role = 'ops-manager') => page.evaluate(async ([n, i, r]) => {
@@ -42,7 +42,7 @@ async function onePage(page) {
 }
 
 for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
-  test(`${width} by ${height}, AI off: after "A real change", a person makes Proposed our agreed way with an owner role and a date; it prints on one A4 page`, async () => {
+  test(`${width} by ${height}, AI off: after the chart reads a signal (#446), a person makes Proposed our agreed way with an owner role and a date; it prints on one A4 page`, async () => {
     const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width, height, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-10-31T09:00:00Z', department: 'imaging' });
     await noPrintDialog(page);
     // AI off: the agents dial is at Off, and the map guide is switched off too.
@@ -56,14 +56,14 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await cmd(page, 'ospeli_maps_guide_set', { on: false });
     await page.goto(`${env.appUrl}#/process/map-001`);
     await page.waitForSelector('[data-test="run-chart"] svg');
-    // No real change yet (no mark): nothing to agree is offered on the Result.
-    assert.equal(await page.locator('[data-test="our-way-offer"]').count(), 0, 'no offer before a real change');
+    // No signal yet (no mark): nothing to agree is offered on the Result.
+    assert.equal(await page.locator('[data-test="our-way-offer"]').count(), 0, 'no offer before a signal');
 
     await page.tap('[data-test="change-open"]');
     await page.selectOption('[data-test="change-after"]', '6');
     await page.tap('[data-test="change-save"]');
     await page.waitForSelector('[data-test="our-way-offer"]');
-    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A real change/);
+    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A signal worth a closer look/);
     assert.equal(flat(await page.textContent('[data-test="our-way-offer"]')), 'Make Proposed our agreed way');
     assert.ok(await tall(page, '[data-test="our-way-offer"]'), 'a 44 px tap');
     assert.ok(await tall(page, '[data-test="our-way-owner"]'), 'a 44 px owner picker');

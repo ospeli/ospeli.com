@@ -1,7 +1,7 @@
 // The dated walk chart on Result (pilot pack P5, ospeli/ospeli#328): each walk's start-to-finish
 // time by date, as inline SVG drawn here (no chart library), the median of the walks before the
 // change a person marked, that mark as a labelled line ("We changed something here": the
-// ospeli_maps_change_set tap, kept with the walks), and the run-chart verdict in plain words
+// ospeli_maps_change_set tap, kept with the walks), and the end-count reading in plain words (#446)
 // (result-run.js). The points are also a list in words, for a screen reader and on paper.
 // Drawn at the card's own width in real pixels, so its text stays 15 px on a 360 px phone.
 // Each walk also says its time of day (morning, midday, afternoon, evening: core/walk.js, the walk
@@ -117,7 +117,7 @@ export function runChartCard(model) {
       key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:22px;border-top:2px dashed var(--navy)' }), `Middle line: ${minWords(c.median)}`),
       c.verdict === 'no-mark' ? key(dot('background:var(--surface)'), 'A walk')
         : [key(dot('background:var(--surface)'), 'Before the change'), key(dot('background:var(--sea)'), 'After')],
-      c.run.length ? key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--coral)' }), 'Meets the rule') : null),
+      c.run.length ? key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--coral)' }), 'Outside the other side\'s range') : null),
     h('p', { id: 'run-words', 'data-test': 'run-verdict', style: 'margin:8px 0 0;font-size:1rem' }, runWords(c)),
     h('details', { class: 'result-run-points', style: 'margin-top:4px' },
       h('summary', { style: 'min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700' }, 'The walks in the chart, in words'),

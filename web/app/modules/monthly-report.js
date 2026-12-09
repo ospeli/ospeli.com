@@ -151,7 +151,7 @@ function beforeAfterOf(maps, hi, events) {
     // Dated by the one shared function Clinic day's week view uses too (core/clinic-measures.js changeMarks, #422).
     const { firstAfter, lastBefore, siteId } = changeMarks([m], { before: hi })[0] || {};
     out.push({ map: m.title, mapId: m.id, siteId: siteId ?? null, firstAfter: firstAfter ?? null, lastBefore: lastBefore ?? null, changeAt: at == null ? null : new Date(msOf(at)).toISOString(), afterWalk: model.afterWalk,
-      before: side('before'), after: side('after'), verdict: c.verdict, verdictWords: runWords(c), steps: actionSteps(m, records, model.afterWalk, stepIds) });
+      before: side('before'), after: side('after'), verdict: c.verdict, endCount: c.count, caution: c.caution, verdictWords: runWords(c), steps: actionSteps(m, records, model.afterWalk, stepIds) });
   }
   return out;
 }

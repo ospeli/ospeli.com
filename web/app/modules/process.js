@@ -548,10 +548,10 @@ export async function render(el, ctx) {
       // Finding → action → re-walk (#326): the longest wait as an action, and actions from these walks with before and after.
       const bars = barsCard(model, change, read);
       const actionCard = await resultActionCard({ ctx, m, model, records, bars, redraw: drawMap });
-      // Our way now (#389): once the dated chart says "A real change", a person may make Proposed the
+      // Our way now (#389): once the dated chart reads a signal (#446: the end count, 5 or more walks a side), a person may make Proposed the
       // agreed way (one tap, with the owner role they pick). The agreed way shows here either way.
       const pts = records ? chartPoints(model) : [];
-      const real = pts.length >= CHART_FROM && ['shift', 'trend'].includes(runChart(pts, markAt(model)).verdict);
+      const real = pts.length >= CHART_FROM && runChart(pts, markAt(model)).verdict === 'signal';
       const wayCard = await ourWayCard({ ctx, m, version: 'proposed', button: 'Make Proposed our agreed way', label: wayLabel, offer: real, testId: 'our-way-offer', redraw: drawMap });
       panel.append(...[stats, multi ? null : againBtn, bars, actionCard, wayCard,
         // Demand beside the map (#330): arrivals an hour from Clinics and the steps slower than that pace.

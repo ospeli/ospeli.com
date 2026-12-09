@@ -8,8 +8,9 @@
 // at the desk and wait long for the doctor. At the end of week 2 the Central site's walks name that
 // wait; the outpatient manager raises an action ("Give each patient their own arrival time") and it
 // is done on the first day of week 3. From week 3 patients come near their own booked time at both
-// sites, and the walks after the change are shorter: at Central the run-chart rule calls it a real
-// change; at Riverside, walked less often, there are not yet enough walks after it to say so.
+// sites, and the walks after the change are shorter: at Central the chart's end count (#446) reads a
+// signal worth a closer look, from 6 walks before and 8 after; at Riverside, walked less often, there
+// are not yet enough walks on each side to say so.
 //
 // Walks are made the way a person makes them: the real walk commands' own code, run on a scratch
 // core in memory on a clock moved by this file, so a seeded walk has exactly the shape of a walked

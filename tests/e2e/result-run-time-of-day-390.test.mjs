@@ -45,7 +45,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await page.waitForSelector('[data-test="run-chart"] svg');
     assert.ok(!flat(await page.textContent('[data-test="run-verdict"]')).includes(LINE), 'no mark: no time-of-day line');
     await mark(page, 6);
-    await page.waitForFunction(() => /^A real change/.test(document.querySelector('[data-test="run-verdict"]')?.textContent.trim() || ''));
+    await page.waitForFunction(() => /^A signal worth a closer look/.test(document.querySelector('[data-test="run-verdict"]')?.textContent.trim() || ''));
     const verdict = flat(await page.textContent('[data-test="run-verdict"]'));
     assert.ok(verdict.includes(`${LINE}: the walks before the mark in the morning, the walks after it in the afternoon.`), verdict);
     await page.click('[data-test="run-chart"] summary');
@@ -99,7 +99,7 @@ test('360 by 800: a mixed spread before and after the mark: no time-of-day line;
   await page.goto(`${env.appUrl}#/process/map-001`);
   await page.waitForSelector('[data-test="run-chart"] svg');
   await mark(page, 6);
-  await page.waitForFunction(() => /^A real change/.test(document.querySelector('[data-test="run-verdict"]')?.textContent.trim() || ''));
+  await page.waitForFunction(() => /^A signal worth a closer look/.test(document.querySelector('[data-test="run-verdict"]')?.textContent.trim() || ''));
   assert.ok(!flat(await page.textContent('[data-test="run-verdict"]')).includes(LINE));
   const got = await page.evaluate(() => {
     const svg = document.querySelector('[data-test="run-chart"] svg');

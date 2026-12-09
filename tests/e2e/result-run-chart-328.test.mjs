@@ -34,7 +34,7 @@ const mark = async (page, n) => {
 };
 
 for (const [width, height] of [[360, 800], [1280, 800]]) {
-  test(`${width} by ${height}: 12 dated walks, a change marked after walk 6: the chart, the labelled mark, "A real change" in words`, async () => {
+  test(`${width} by ${height}: 12 dated walks, a change marked after walk 6: the chart, the labelled mark, the end count in words (#446)`, async () => {
     const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width, height, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-02T09:00:00Z', department: 'imaging' });
     await tenWalks(page);
     await page.goto(`${env.appUrl}#/process/map-001`);
@@ -43,15 +43,15 @@ for (const [width, height] of [[360, 800], [1280, 800]]) {
     assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^No change marked\. Mark a change when you change the way this works/);
     assert.equal(await page.locator('[data-test="run-mark"]').count(), 0);
 
-    // Marked after walk 4: too few walks before it for a steady middle line (ospeli/ospeli#367).
+    // Marked after walk 4: too few walks before it (ospeli/ospeli#367; 5 a side since #446).
     await mark(page, 4);
     await page.waitForSelector('[data-test="run-mark"]', { state: 'attached' });
-    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^Not a real change yet: only 4 walks before the mark\. The middle line needs at least 6 walks before the mark/);
+    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^Too few walks to compare: 1 more before the mark\. From 5 walks on each side of the mark, 7 or more walks outside the other side's range is a signal worth a closer look\./);
     assert.equal(await page.locator('[data-test="run-point"][data-run="true"]').count(), 0, 'no walks ringed');
     await page.tap('[data-test="change-remove"]');
     await page.waitForSelector('[data-test="change-open"]');
     await mark(page, 6);
-    await page.waitForFunction(() => /^A real change/.test(document.querySelector('[data-test="run-verdict"]')?.textContent.trim() || ''));
+    await page.waitForFunction(() => /^A signal worth a closer look/.test(document.querySelector('[data-test="run-verdict"]')?.textContent.trim() || ''));
     const chart = await page.evaluate(() => {
       const box = document.querySelector('[data-test="run-chart"]');
       const svg = box.querySelector('svg');
@@ -76,7 +76,7 @@ for (const [width, height] of [[360, 800], [1280, 800]]) {
     assert.match(chart.label, /12 walks/);
     assert.equal(chart.points, 12);
     assert.equal(chart.after, 6);
-    assert.equal(chart.ringed, 6, 'the six walks that meet the rule are ringed');
+    assert.equal(chart.ringed, 12, 'every walk outside the other side\'s range is ringed: all 12 here');
     assert.ok(chart.dates.length >= 3, `dates on the x axis: ${chart.dates}`);
     assert.equal(chart.dates[0], '2 Nov');
     for (const d of chart.dates) assert.match(d, /^\d{1,2} Nov$/);
@@ -91,16 +91,16 @@ for (const [width, height] of [[360, 800], [1280, 800]]) {
     assert.equal(chart.list[0], 'Walk 1, 2 Nov, morning: 30 min, before the change');
     assert.equal(chart.list[5], 'Walk 6, 7 Nov, midday: 32 min, before the change');
     assert.equal(chart.list[6], 'Walk 7, 8 Nov, midday: 22 min, after the change');
-    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A real change: the 6 walks after the mark all took less time than the middle line \(31 min, the median of the 6 walks before the mark\)\./);
+    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A signal worth a closer look: 12 of the 12 walks sit outside the other side's range; the walks after the mark took less time\. It does not say the change worked/);
     // Walks 1 to 6 and 7 to 12 share midday, so no time-of-day line (ospeli/ospeli#390).
     assert.doesNotMatch(flat(await page.textContent('[data-test="run-verdict"]')), /different times of day/);
 
-    // The mark moved to after walk 10: two walks after it are not enough.
+    // The mark moved to after walk 10: two walks after it are too few.
     await page.tap('[data-test="change-remove"]');
     await page.waitForSelector('[data-test="change-open"]');
     await mark(page, 10);
-    await page.waitForFunction(() => /^Not a real change yet/.test(document.querySelector('[data-test="run-verdict"]')?.textContent.trim() || ''));
-    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^Not a real change yet: 2 walks after the mark\. A real change needs 6 in a row on one side of the middle line, or 5 in a row going the same way\./);
+    await page.waitForFunction(() => /^Too few walks to compare/.test(document.querySelector('[data-test="run-verdict"]')?.textContent.trim() || ''));
+    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^Too few walks to compare: 3 more after the mark\./);
     assert.deepEqual(errors, []);
     await context.close();
   });

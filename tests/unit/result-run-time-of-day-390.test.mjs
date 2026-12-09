@@ -1,5 +1,5 @@
 // The run chart says each walk's time of day, and warns when the walks before the mark and the
-// walks after it were walked at different times of day (ospeli/ospeli#390): a "real change" may
+// walks after it were walked at different times of day (ospeli/ospeli#390): a signal (#446) may
 // then be only the time of day. One rule for the time of day everywhere: core/walk.js (the walk
 // aim's bucketing). A mixed spread is not flagged, so noise is not called a time-of-day split.
 // Synthetic numbers only; times are built on the phone's own (local) clock.
@@ -34,16 +34,16 @@ test('each point carries its time of day', () => {
 
 test('all before-walks in the morning, all after-walks in the afternoon: the verdict adds the time-of-day line', () => {
   const c = runChart(walks([...BEFORE, ...AFTER], [8, 9, 10, 9, 8, 10, 14, 15, 16, 15, 14, 16]), markBefore(6));
-  assert.equal(c.verdict, 'shift');
+  assert.equal(c.verdict, 'signal');
   assert.equal(c.timesDiffer, true);
   const w = runWords(c);
-  assert.match(w, /^A real change: the 6 walks after the mark all took less time/);
+  assert.match(w, /^A signal worth a closer look: 12 of the 12 walks sit outside the other side's range; the walks after the mark took less time/);
   assert.ok(w.includes(`${LINE}: the walks before the mark in the morning, the walks after it in the afternoon.`), w);
 });
 
 test('a mixed spread before and after: no time-of-day line (noise is not flagged)', () => {
   const c = runChart(walks([...BEFORE, ...AFTER], [9, 15, 12, 9, 15, 9, 15, 9, 12, 15, 9, 15]), markBefore(6));
-  assert.equal(c.verdict, 'shift');
+  assert.equal(c.verdict, 'signal');
   assert.equal(c.timesDiffer, false);
   assert.ok(!runWords(c).includes(LINE), runWords(c));
 });

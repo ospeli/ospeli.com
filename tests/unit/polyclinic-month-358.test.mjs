@@ -2,7 +2,7 @@
 // each day of a week (the data is dated back from today, so every weekday must work): both sites
 // have arrivals, patients seen, left before being seen, missed appointments and a late clinic start
 // in every one of the four weeks; arrivals are not all early (#378); actions and complaints exist;
-// and the walks show a real change after the mark in week 3 at Central. The same seed and end time
+// and the walks read a signal after the mark in week 3 at Central (#446). The same seed and end time
 // give the same data. Example General Hospital is not changed. Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ for (const end of ENDS) {
   });
 }
 
-test('the walks: Central shows a real change after the week-3 mark; Riverside walked too', async () => {
+test('the walks: Central reads a signal after the week-3 mark (#446 end count, 5 or more walks a side); Riverside walked too', async () => {
   for (const end of ENDS.slice(0, 3)) {
     const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(end) });
     await loadSyntheticHospital(core, { end, example: 'polyclinic' });
@@ -45,7 +45,8 @@ test('the walks: Central shows a real change after the week-3 mark; Riverside wa
     assert.ok(span > 20 * 864e5, 'the walks span the four weeks');
     const after = central.walks[central.changeAfterWalk].startedAt;
     const c = runChart(pts(central), after);
-    assert.equal(c.verdict, 'shift', JSON.stringify(c.points.map((p) => p.sec)));
+    assert.equal(c.verdict, 'signal', JSON.stringify(c.points.map((p) => p.sec)));
+    assert.ok(c.before >= 5 && c.after >= 5 && c.count >= 7, `${c.before} before, ${c.after} after, ${c.count} outside`);
     assert.equal(c.dir, 'down');
     assert.ok(Date.parse(after) >= Date.parse(end) - 14 * 864e5 && Date.parse(after) < Date.parse(end) - 7 * 864e5, 'the first walk after the change is in week 3');
     // The walk store goes with the maps, so a person's next walk gets a new id.

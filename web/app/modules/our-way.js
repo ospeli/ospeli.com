@@ -3,7 +3,7 @@
 // and taps; ospeli_maps_agree keeps a copy of the steps with that role and the date, and writes one
 // log entry. Ospeli never agrees a way itself: nothing is chosen until a person picks a role and taps.
 // On Edit map the button agrees the version in view; on the Result it is offered only after the
-// dated chart says "A real change" (result-run.js), as "Make Proposed our agreed way". The agreed
+// dated chart reads "A signal worth a closer look" (result-run.js, #446), as "Make Proposed our agreed way". The agreed
 // way prints on one A4 page of its own. Needs no guide and no agent: it works with AI off.
 import { h } from './ui.js';
 import { siteRoles } from '../core/model.js';
@@ -59,7 +59,7 @@ function printSheet({ m, agreed, label, synthetic }) {
 // The card. version: the version a tap agrees ('today' or 'proposed'); button: its words.
 // label(v): what a version is called on this map ("Today", "The walks", "Proposed").
 // offer: false shows the agreed way only (and Print), with no button to agree.
-// testId: 'our-way-agree' (Edit map) or 'our-way-offer' (the Result, after a real change).
+// testId: 'our-way-agree' (Edit map) or 'our-way-offer' (the Result, after the chart reads a signal).
 export async function ourWayCard({ ctx, m, version, button, label, offer = true, testId = 'our-way-agree', redraw }) {
   ensureStyle();
   const agreed = m.agreed || null;
