@@ -285,7 +285,8 @@ test('compareModel: walks 1 to N before, the rest after; a row per list step, th
   assert.equal(scan.beforeText, 'wait 10 to 13 min · 14 to 15 min');
   assert.equal(c.rows.find((r) => r.kind === 'again' && r.stepId === 'map-001-s3').beforeText, 'on walk 2: wait 5 min · 7 min');
   assert.equal(scan.afterText, 'wait 2 min · 10 min');
-  assert.deepEqual(scan.diff, { dir: 'shorter', text: 'shorter by 8 to 11 min (1 walk after)' });
+  // 2 walks before and 1 after: no direction on any row (#445), and how many more walks each side needs.
+  assert.deepEqual(scan.diff, { dir: 'too-few', text: 'too few walks to compare' });
   assert.equal(scan.againText, 'Done again on walk 2', 'the step done again is said on its row');
   const extra = c.rows.find((r) => r.kind === 'extra');
   assert.equal(extra.name, 'Contrast check');
@@ -293,7 +294,8 @@ test('compareModel: walks 1 to N before, the rest after; a row per list step, th
   assert.equal(extra.afterText, 'not on these walks');
   assert.deepEqual(extra.diff, { dir: 'none', text: 'only before the change' });
   assert.deepEqual(c.totals.map((t) => t.label), ['Start to finish', 'Waiting in all', 'Hands-on in all']);
-  assert.equal(c.totals[0].diff.dir, 'shorter');
+  assert.ok(c.totals.every((t) => t.diff.dir === 'too-few'), JSON.stringify(c.totals.map((t) => t.diff)));
+  assert.match(c.need, /^Too few walks to compare: 3 more before, 4 more after\./);
   assert.equal(c.caveat, 'Ospeli shows the difference. It does not say whether the change worked. 3 walks are examples, not a sample.');
   assert.ok(CHANGE_CAVEAT(2).endsWith('2 walks are examples, not a sample.'));
   // A step that did not happen on an "after" walk is counted on the walks where it happened.

@@ -1447,6 +1447,7 @@ div.walk-rowbtn.is-own { cursor: default; }
   .result-change { display: none !important; }
   .result-foot, .result-bars .rb-foot { display: block; border: 0; padding: 0; margin-top: 2px; }
   .rc-caveat, .bar-change { font-size: 8.5pt; margin: 1px 0; padding-top: 1px; }
+  .rc-need { display: none; }
   .rcompare th, .rcompare td { font-size: 8pt; line-height: 1.15; padding: 1px 3px; }
   .rcompare thead th:first-child { width: 27%; }
   .rcompare thead th:nth-child(2) { width: 24%; }

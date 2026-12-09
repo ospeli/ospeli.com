@@ -54,7 +54,7 @@ test('done_when (#410, #411 report bullet): before and after, never mixed; first
   const p2 = await page.innerText('[data-part="before-after"]');
   assert.match(p2, /Clinic visit \(Central\): change marked after walk 6; first walk after the change: 16 Jan\./);
   assert.doesNotMatch(p2, /changed on/i, 'never the next walk\'s date as the day of the change');
-  assert.match(p2, /“Seen by a doctor”: wait \d+ to \d+ min before, \d+ to \d+ min after; shorter by \d+ to \d+ min\./);
+  assert.match(p2, /“Seen by a doctor”: wait \d+ to \d+ min before, \d+ to \d+ min after; a signal worth a closer look: 14 of the 14 walks sit outside the other side's range; the waits after the change were shorter\./); // #445
   assert.match(p2, /“Seen by a nurse”: wait .* before, .* after; /, 'Riverside\'s action step');
   // #411: the clinic's wait to be seen before → after the change, per site and both.
   const cw = await page.innerText('[data-test="mr-clinic-wait"]');

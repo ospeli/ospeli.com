@@ -27,7 +27,7 @@ import { minWords } from '../core/durations.js';
 import { roleById } from '../core/model.js';
 import { chartPoints, markAt } from './result-chart.js';
 import { runChart, runWords, median } from './result-run.js';
-import { walksLongest, walkItems, waitBeforeOf, compareModel, sideWords } from './result-data.js';
+import { walksLongest, walkItems, waitBeforeOf, compareModel, sideWords, namedStepDiff } from './result-data.js';
 import { stepIdOfSource } from '../core/walk-actions.js';
 import { clinicMeasures, measureWords, changeMarks, longWaitCount, longWaitWords } from '../core/clinic-measures.js';
 import { defaultWaitLimit, isOwnSite, WAIT_LIMIT_MINUTES } from './clinics/logic.js';
@@ -165,9 +165,10 @@ function actionSteps(m, records, afterWalk, stepIds) {
   // Only the step rows are read: the totals' range is left empty (complete: false), as Part 2 has its own.
   const cm = compareModel({ list, records, rg: { walks: records.map(() => ({ complete: false })) }, afterWalk });
   if (!cm.both) return [];
-  return mine.map((st) => cm.rows.find((r) => r.kind === 'step' && r.stepId === st.id)).filter(Boolean).map((r) => ({
-    stepId: r.stepId, step: r.name, before: r.before?.wait || null, after: r.after?.wait || null, diff: r.diff.text,
-    words: `“${r.name}”: wait ${r.before ? sideWords(r.before.wait) : 'did not happen'} before, ${r.after ? sideWords(r.after.wait) : 'did not happen'} after; ${r.diff.text}`,
+  // The step an action names is read with the end count, as the action card reads it (#445).
+  return mine.map((st) => cm.rows.find((r) => r.kind === 'step' && r.stepId === st.id)).filter(Boolean).map((r) => ({ r, d: namedStepDiff(r) })).map(({ r, d }) => ({
+    stepId: r.stepId, step: r.name, before: r.before?.wait || null, after: r.after?.wait || null, diff: d.text, dir: d.dir,
+    words: `“${r.name}”: wait ${r.before ? sideWords(r.before.wait) : 'did not happen'} before, ${r.after ? sideWords(r.after.wait) : 'did not happen'} after; ${d.text}`,
   }));
 }
 

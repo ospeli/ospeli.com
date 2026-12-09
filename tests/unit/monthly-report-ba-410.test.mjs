@@ -82,7 +82,9 @@ test('done_when 2 (#410): Part 2 gives the wait of the step an action names, bef
   assert.equal(doc.before.n, 6); assert.equal(doc.after.n, 8);
   assert.equal(doc.before.min, Math.min(...bw)); assert.equal(doc.before.max, Math.max(...bw));
   assert.equal(doc.after.min, Math.min(...aw)); assert.equal(doc.after.max, Math.max(...aw));
-  assert.match(doc.words, /^“Seen by a doctor”: wait \d+ to \d+ min before, \d+ to \d+ min after; shorter by \d+ to \d+ min$/);
+  // #445: the step an action names is read with the end count (6 before, 8 after: enough walks).
+  assert.match(doc.words, /^“Seen by a doctor”: wait \d+ to \d+ min before, \d+ to \d+ min after; a signal worth a closer look: 14 of the 14 walks sit outside the other side's range; the waits after the change were shorter$/);
+  assert.equal(doc.dir, 'signal');
   // Riverside's action names its step 3, "Seen by a nurse".
   const rv = r.beforeAfter.find((x) => x.map === 'Clinic visit (Riverside)');
   assert.ok(rv.steps.some((s) => s.step === 'Seen by a nurse' && s.before.n === 4 && s.after.n === 4));

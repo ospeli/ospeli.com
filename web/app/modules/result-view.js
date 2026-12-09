@@ -362,7 +362,10 @@ export function compareCard(model, after = null) {
             nameLink(model, r)),
           tds(r))),
         c.totals.map((t) => h('tr', { role: 'row', class: 'is-total', 'data-row': 'total' }, h('th', { scope: 'row', role: 'rowheader' }, h('b', {}, t.label)), tds(t))))),
-    h('p', { class: 'rc-caveat', 'data-test': 'change-caveat' }, c.caveat),
+    // While a side is short of walks (#445) the line saying how many more shares the caveat's paragraph.
+    // On paper every cell already says "too few walks to compare"; the counts stay on screen and in the copy text (one A4 page).
+    c.need ? h('p', { class: 'rc-caveat' }, h('span', { class: 'rc-need', 'data-test': 'change-need' }, c.need), ' ', h('span', { 'data-test': 'change-caveat' }, c.caveat))
+      : h('p', { class: 'rc-caveat', 'data-test': 'change-caveat' }, c.caveat),
     after);
 }
 
@@ -491,5 +494,5 @@ function compareLines(model) {
   return [`Before and after (change marked after walk ${c.afterWalk}): ${c.heads.join(' | ')}`,
     ...c.rows.map((r) => line(r.kind === 'extra' ? `  + ${r.name} (${roleInText(r.role)}, not on the list)` : r.kind === 'again' ? `  ${r.order}. ${r.name}, done again (${roleInText(r.role)}, its later times on the same walk)`
       : `${r.order}. ${r.name} (${roleInText(r.role)}${r.againText ? `, ${r.againText.toLowerCase()}` : ''})`, r)),
-    ...c.totals.map((t) => line(t.label, t)), c.caveat];
+    ...c.totals.map((t) => line(t.label, t)), ...(c.need ? [c.need] : []), c.caveat];
 }

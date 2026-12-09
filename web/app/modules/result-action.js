@@ -9,6 +9,7 @@
 import { h } from './ui.js';
 import { waitWords, atLeastWait } from './result-words.js';
 import { tiedWords } from '../core/durations.js';
+import { endCount, SIDE_MIN, END_COUNT } from './result-run.js';
 import { roleById, siteRoles } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
@@ -52,6 +53,9 @@ export function offerLine(offers) {
 // out, as on the chart. Pure: the model and the action only.
 // Returns { mark, before, after, afterHeld, diff }: before/after are { walks, lo, hi, missing,
 // notSeen } or null; afterHeld is true when the action is not done.
+// Said once beside the action's before and after (#445 point 6): a step picked for its longest wait
+// is usually shorter on the next walk with nothing changed (regression to the mean).
+export const LONGEST_CAUTION = 'The longest wait on one walk is usually shorter on the next with nothing changed.';
 export function beforeAfter(model, action, stepId) {
   const mark = Number.isInteger(model.afterWalk) && model.afterWalk > 0 ? model.afterWalk : null;
   if (!mark) return { mark: null, before: null, after: null, afterHeld: false, diff: null };
@@ -60,17 +64,26 @@ export function beforeAfter(model, action, stepId) {
     const on = seen.filter((x) => x.wait);
     if (!on.length) return { walks: [], lo: null, hi: null, missing: seen.map((x) => x.n), notSeen: false };
     const secs = on.map((x) => x.wait.sec);
-    return { walks: on.map((x) => x.n), lo: Math.min(...secs), hi: Math.max(...secs), missing: seen.filter((x) => !x.wait).map((x) => x.n), notSeen: on.some((x) => x.wait.notSeen) };
+    return { walks: on.map((x) => x.n), secs, lo: Math.min(...secs), hi: Math.max(...secs), missing: seen.filter((x) => !x.wait).map((x) => x.n), notSeen: on.some((x) => x.wait.notSeen) };
   };
   const usable = model.walks.filter((w) => w.usable);
   const before = side(usable.filter((w) => w.n <= mark));
   const afterHeld = action.status !== 'done';
   const after = afterHeld ? null : side(usable.filter((w) => w.n > mark));
   let diff = null;
+  // The same rule as the before-and-after table and the dated chart (#445 point 6): no direction
+  // under SIDE_MIN walks a side; from there the end count, said with its count.
   if (after && before.walks.length && after.walks.length && !before.notSeen && !after.notSeen) {
-    diff = after.hi < before.lo ? 'Every walk after the change had a shorter wait than every walk before it.'
-      : after.lo > before.hi ? 'Every walk after the change had a longer wait than every walk before it.'
-        : 'The waits before and after the change overlap.';
+    const [nb, na] = [before.walks.length, after.walks.length];
+    if (nb < SIDE_MIN || na < SIDE_MIN) {
+      const b = Math.max(0, SIDE_MIN - nb); const a = Math.max(0, SIDE_MIN - na);
+      diff = `Too few walks to compare: ${b && a ? `${b} more before the change and ${a} more after it` : b ? `${b} more before the change` : `${a} more after the change`}.`;
+    } else {
+      const e = endCount(before.secs, after.secs);
+      diff = e.count >= END_COUNT
+        ? `A signal worth a closer look: ${e.count} of the ${nb + na} walks sit outside the other side's range; the waits after the change were ${e.dir === 'down' ? 'shorter' : 'longer'}.`
+        : `No clear difference: ${e.count} of the ${nb + na} walks sit outside the other side's range; a signal needs ${END_COUNT}.`;
+    }
   }
   return { mark, before, after, afterHeld, diff };
 }
@@ -167,7 +180,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
       h('span', { class: 'ra-meta meta' }, meta),
       h('span', { 'data-test': 'ra-before' }, beforeLine),
       afterLine ? h('span', { 'data-test': 'ra-after' }, afterLine) : null,
-      ba.diff ? h('span', { class: 'meta', 'data-test': 'ra-diff' }, `${ba.diff} Ospeli shows the difference; a person decides whether it worked.`) : null,
+      ba.diff ? h('span', { class: 'meta', 'data-test': 'ra-diff' }, `${ba.diff} ${LONGEST_CAUTION} Ospeli shows the difference; a person decides whether it worked.`) : null,
       closeRow(a));
   });
 
