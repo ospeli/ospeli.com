@@ -66,7 +66,8 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
       smallest: Math.min(...[...walk.querySelectorAll('h1, p, span, button, label')].filter((e) => e.textContent.trim() && e.offsetParent).map(px)),
       targets: [...walk.querySelectorAll('button:not([disabled]), a')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height)),
       headHidden: document.querySelector('.page-head').hidden, words: walk.innerText.split(/\s+/).length,
-      finishDisabled: document.querySelector('[data-test="walk-finish"]').disabled,
+      // Since #201 a Finish that cannot finish yet is greyed and still takes a tap, to say why (aria-disabled, not disabled).
+      finishDisabled: document.querySelector('[data-test="walk-finish"]').getAttribute('aria-disabled') === 'true',
     };
   });
   assert.equal(look.state, 'Waiting');
