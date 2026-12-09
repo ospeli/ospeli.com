@@ -10,11 +10,13 @@
 .mod-clinics .cl-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong);
   background: var(--surface); color: var(--navy); text-decoration: none; font-weight: 800; font-size: .9375rem; }
 .mod-clinics .cl-tabs a[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+/* Not a tab: a way out to the cleaning team (#379), at the end of the row, in words. */
+.mod-clinics .cl-tabs a.cl-ask-clean { margin-left: auto; border-color: var(--coral); }
 .mod-clinics .cl-hint { color: var(--ink-soft); margin: 0 0 6px; overflow-wrap: anywhere; }
 .mod-clinics .cl-label { font-weight: 800; margin: 6px 0 4px; }
 .mod-clinics .cl-empty { font-size: 1.0625rem; font-weight: 700; }
 .mod-clinics .chip { white-space: normal; }
-.mod-clinics .chip-btn { min-height: 44px; }
+.mod-clinics .chip-btn { min-height: 44px; min-width: 44px; } /* #394: the short "Off" chip is a 44 px target too */
 .mod-clinics .chips, .mod-clinics .cl-pick, .mod-clinics .cl-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .mod-clinics .notice { margin: 10px 0; }
 .mod-clinics .cl-offline { border-left-color: var(--coral); font-weight: 800; }
@@ -29,6 +31,9 @@
 @media (max-width: 480px) {
   .mod-clinics .cl-counts .stat { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
   .mod-clinics .cl-counts .stat b ~ span { flex-basis: 100%; }
+  /* #365's "longest … since arriving" runs to three lines in a third of a phone: set close, so the first patient's button stays above the dock (stack-p3, app-clinics). */
+  .mod-clinics .cl-counts .stat b ~ span { line-height: 1.2; }
+  .mod-clinics .cl-counts { margin: 4px 0; }
   .mod-clinics .cl-counts .stat { padding: 6px 10px; }
   .mod-clinics .cl-tabs { margin-bottom: 8px; }
   /* Two sites name the site on each clinic chip (#271), so the chips would stack three deep and push the
@@ -60,6 +65,9 @@
 .mod-clinics .cl-st.st-in { color: var(--sea-ink); }
 .mod-clinics .cl-st.st-done { color: var(--sea-ink); }
 .mod-clinics .cl-st.st-late, .mod-clinics .cl-st.st-missed { color: var(--danger); }
+/* #362: a tap kept on the phone until the signal is back. Said in words; the edge only adds to them. */
+.mod-clinics .cl-row.is-queued { border-left-style: dashed; border-left-color: var(--mango); }
+.mod-clinics .cl-st.st-queued { color: var(--ink); }
 .mod-clinics .btn.cl-main { min-height: 56px; width: 100%; font-size: 1.15rem; }
 .mod-clinics .btn.cl-main.cl-arrive { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .mod-clinics .btn.cl-main.cl-call { background: var(--sea-ink); border-color: var(--sea-ink); color: var(--surface); border-radius: 999px; }
@@ -140,3 +148,38 @@
 .mod-clinics .btn.cl-checkin-btn { min-height: 48px; width: 100%; font-size: 1.0625rem; background: var(--mango-tint); border: 2px solid var(--mango); color: var(--navy); }
 .mod-clinics .btn.cl-checkin-btn:disabled { background: var(--line); border-color: var(--line-strong); color: var(--ink-soft); border-style: dashed; }
 .mod-clinics .cl-checked { margin: 0; font-weight: 700; }
+/* P18 (#355): the day's clinic measures, per site and for both sites. */
+.mod-clinics .cl-sm { margin: 0 0 12px; }
+.mod-clinics .cl-sm h2 { margin: 0 0 8px; }
+.mod-clinics .cl-sm-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.mod-clinics .cl-sm-col { background: var(--sand); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.mod-clinics .cl-sm-col h3 { margin: 0 0 6px; font-size: 1rem; }
+.mod-clinics .cl-sm-col dl { margin: 0; }
+.mod-clinics .cl-sm-col dl div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-top: 1px solid var(--line-strong); }
+.mod-clinics .cl-sm-col dl div:first-child { border-top: 0; }
+.mod-clinics .cl-sm-col dt { font-size: .9375rem; overflow-wrap: anywhere; }
+.mod-clinics .cl-sm-col dd { margin: 0; font-weight: 800; font-size: .9375rem; text-align: right; }
+.mod-clinics .cl-sm-col dl div { flex-wrap: wrap; }
+.mod-clinics .cl-sm-col .cl-sm-sub { display: block; margin: 0; }
+/* #400, #402: "Add a patient here now" on the queue (front desk). */
+.mod-clinics .cl-add-here { margin: 0 0 12px; }
+.mod-clinics .cl-add-here > .btn.cl-add-btn { min-height: 48px; width: 100%; max-width: 640px; margin: 0 0 8px; }
+.mod-clinics .cl-add-here .cl-reasons .btn.cl-slot { min-width: 72px; min-height: 44px; justify-content: center; }
+/* #411: the four measures for each of the last 4 weeks, a small table per site; the change week marked. */
+.mod-clinics .cl-sw { margin: 0 0 12px; }
+.mod-clinics .cl-sw h2 { margin: 0 0 4px; }
+.mod-clinics .cl-sw-grid { display: grid; gap: 10px; margin: 8px 0; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.mod-clinics .cl-sw-table { width: 100%; border-collapse: collapse; background: var(--sand); border-radius: 8px; font-size: .9375rem; table-layout: fixed; }
+.mod-clinics .cl-sw-table caption { text-align: left; font-weight: 800; padding: 0 0 4px; }
+.mod-clinics .cl-sw-table th, .mod-clinics .cl-sw-table td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--line-strong); vertical-align: top; text-transform: none; letter-spacing: normal; background: transparent; color: var(--navy); overflow-wrap: normal; word-break: normal; }
+.mod-clinics .cl-sw-table thead th { font-size: .9375rem; font-weight: 700; hyphens: manual; border-top: 0; vertical-align: bottom; line-height: 1.2; }
+.mod-clinics .cl-sw-table th:first-child { text-align: left; width: 24%; padding-left: 8px; }
+.mod-clinics .cl-sw-table td:last-child, .mod-clinics .cl-sw-table th:last-child { padding-right: 8px; }
+.mod-clinics .cl-sw-table tbody th { font-weight: 800; }
+.mod-clinics .cl-sw-table td { font-weight: 800; }
+.mod-clinics .cl-sw-day { display: block; font-weight: 400; font-size: .9375rem; }
+.mod-clinics .cl-sw-changed th, .mod-clinics .cl-sw-changed td { background: var(--mango-tint); }
+.mod-clinics .cl-sw-changed th:first-child { box-shadow: inset 4px 0 0 var(--mango); }
+.mod-clinics .cl-sw-mark { display: block; font-size: .9375rem; font-weight: 800; color: var(--navy); }
+/* #398: on a phone on its own, what "Both sites" is counted from (mango: a caution, not an alarm). */
+.mod-clinics .cl-sm-scope { background: var(--mango-tint); border-left: 4px solid var(--mango); color: var(--ink); font-size: .9375rem; font-weight: 700; padding: 6px 10px; border-radius: 6px; margin: 0 0 8px; overflow-wrap: anywhere; }

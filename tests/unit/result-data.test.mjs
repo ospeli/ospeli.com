@@ -129,10 +129,11 @@ test('the headline says where once: never "on both walks …, on 2 of 3 walks"',
 });
 
 test('rangeBasisWords says the real count of walks; hotWords says which walk a ring is for', () => {
-  const rg2 = { count: 2, aim: 3 };
-  assert.match(RANGE_BASIS.range, /3 walks are examples, not a sample/);
-  assert.match(rangeBasisWords(RANGE_BASIS.range, rg2), /No average is given: 2 walks are examples, not a sample\. The aim of 3 walks/);
-  assert.equal(rangeBasisWords(RANGE_BASIS.range, { count: 3, aim: 3 }), RANGE_BASIS.range);
+  // The aim rose from 3 to 8 to 10 walks (ospeli/ospeli#327).
+  const rg2 = { count: 2, aim: 8 };
+  assert.match(RANGE_BASIS.range, /8 walks are examples, not a sample/);
+  assert.match(rangeBasisWords(RANGE_BASIS.range, rg2), /No average is given: 2 walks are examples, not a sample\. The aim of 8 to 10 walks/);
+  assert.equal(rangeBasisWords(RANGE_BASIS.range, { count: 8, aim: 8 }), RANGE_BASIS.range);
   const rg = { longest: [{ stepId: 'a', walks: [1] }, { stepId: 'b', walks: [2] }], longestOf: 2 };
   assert.equal(hotWords(rg, 'a'), 'longest wait on walk 1');
   assert.equal(hotWords(rg, 'b'), 'longest wait on walk 2');

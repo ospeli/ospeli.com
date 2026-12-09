@@ -19,7 +19,7 @@ import {
   BED_TURNAROUND_TARGET, TRANSPORT_LIMIT_MINUTES, SHARE_FROM, GUIDE_RULES, deriveAudits, nextAuditId, guideOn, queueMarks, bedTurnaround, porterRequestToDone, auditScore,
   ruleCleansFirst, ruleTeamBusy, ruleAuditFailedTwice,
   STOCK_CATEGORIES, STOCK_ITEMS, LINEN, deriveLinen, linenStockOuts, SHIFT_NOTE, localDate, addDays, MEALS, MEAL_NAME, MEAL_MAX, MEAL_BACK_DAYS, MEALS_NOTE,
-  mealProblem, deriveMeals, mealWaste, ruleLinenTwoCounts, ruleMealsReturned, MEAL_USUAL_PCT, MEAL_DAYS,
+  mealProblem, deriveMeals, mealWaste, ruleLinenTwoCounts, ruleMealsReturned, MEAL_USUAL_PCT, MEAL_DAYS, defaultPriority,
 } from './logic.js';
 import { validDate, DATE_PATTERN, lastSeededId } from '../../core/stock.js';
 
@@ -608,12 +608,32 @@ function seedAudits(r, startMs, endMs, has, atLocal) {
   }));
 }
 
+// A clinic site with no wards (Example Polyclinic): no history, only a short queue open at the end
+// time, so the cleaning board is not empty and P17 shows there (ospeli/ospeli#379). One spill in a
+// waiting area, being cleaned (so a new spill asked for now is still the cleaner's next job), and a
+// routine clean of consulting rooms waiting. No random draws: the other jobs and modules stay as
+// they were. Asked by the roles that work there, never a person.
+function clinicJobs(endMs, entities) {
+  const of = (kind) => entities.filter((e) => e.type === 'department' && e.kind === kind).map((e) => e.id);
+  const waiting = of('waiting-area');
+  const rooms = of('consulting-rooms');
+  if (!waiting.length || !rooms.length) return [];
+  const at = (mins) => endMs - mins * MIN;
+  const ask = (id, mins, role, place, detail, priority) => ({ t: at(mins), type: 'task.requested', subject: id, actorRole: role,
+    data: { kind: 'room-clean', locationId: place, toLocationId: null, priority, detail } });
+  return [
+    ask('task-00001', 22, 'clinic-nurse', rooms[0], 'Routine clean', 'routine'),
+    ask('task-00002', 12, 'clinic-receptionist', waiting[waiting.length - 1], 'Spill', defaultPriority('room-clean', 'Spill')),
+    { t: at(6), type: 'task.started', subject: 'task-00002', actorRole: 'cleaner' },
+  ];
+}
+
 function seedTasks(r, startMs, endMs, entities, localHour) {
   const wards = entities.filter((e) => e.type === 'ward').map((e) => e.id);
   const bedsOf = (w) => entities.filter((e) => e.type === 'bed' && e.parentId === w).map((e) => e.id);
   const dept = (id) => (entities.some((e) => e.id === id) ? id : null);
   const [ED, IMAGING, THEATRES, LAB] = ['dept-emergency', 'dept-imaging', 'dept-theatres', 'dept-laboratory'].map(dept);
-  if (!wards.length || !ED || !IMAGING || !LAB) return [];
+  if (!wards.length || !ED || !IMAGING || !LAB) return clinicJobs(endMs, entities);
   const otherWard = (w) => r.pick(wards.filter((x) => x !== w));
   const minutes = (median, sigma, cap) => Math.min(cap, Math.max(1, Math.round(r.lognormal(median, sigma)))) * MIN;
 
@@ -649,7 +669,8 @@ function seedTasks(r, startMs, endMs, entities, localHour) {
       for (let k = 0; k < n; k++) {
         const job = make();
         const at = h + r.int(0, 59) * MIN;
-        const urgent = r.chance(job.detail === 'Specimen' ? 0.15 : 0.07);
+        // A spill starts as urgent (P17, the module's rule); the draw is kept so the random stream, and every other job, stay as they were.
+        const urgent = r.chance(job.detail === 'Specimen' ? 0.15 : 0.07) || defaultPriority(job.kind, job.detail) === 'urgent';
         const slow = SHIFT_CHANGE.includes(localHour(at)) ? 2 : 1;
         const wait = urgent ? minutes(5, 0.5, 30) : minutes((team === 'transport' ? 12 : 25) * slow, 0.6, 90);
         const work = minutes(team === 'transport' ? { 'patient-move': 20, 'item-run': 15, 'equipment-move': 18 }[job.kind] : 20, 0.4, 25);
@@ -668,7 +689,7 @@ function seedTasks(r, startMs, endMs, entities, localHour) {
   open({ kind: 'patient-move', from: ED, to: w1, detail: 'Stretcher', role: 'ae-nic' }, 16, 'requested');
   open({ kind: 'equipment-move', from: w4, to: w2, detail: 'Wheelchair or stretcher', role: 'ward-nurse' }, 6, 'requested');
   open({ kind: 'patient-move', from: bedsOf(w1)[2] || w1, to: THEATRES || IMAGING, detail: 'Wheelchair', role: 'ward-nurse' }, 20, 'started');
-  open({ kind: 'room-clean', from: w2, to: null, detail: 'Spill', role: 'ward-nurse' }, 18, 'requested');
+  open({ kind: 'room-clean', from: w2, to: null, detail: 'Spill', role: 'ward-nurse' }, 18, 'requested', true);
   open({ kind: 'room-clean', from: IMAGING, to: null, detail: 'Routine clean', role: 'ward-nurse' }, 30, 'started');
 
   jobs.sort((a, b) => a.at - b.at || (a.kind < b.kind ? -1 : 1));

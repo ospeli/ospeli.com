@@ -145,7 +145,8 @@ test('From your walks: nothing before a walk; after a finished walk, its longest
   await page.waitForSelector('[data-test="walk-answer"]');
   await go(page, '#/home');
   await page.waitForSelector('[data-test="now-walks"]');
-  assert.equal(await page.textContent('[data-test="now-walk-line"]'), `Walk 1: longest wait 7 min before ${second}`);
+  // #329: Now says the Result headline's own words, so the step name is in quotes as there.
+  assert.equal(await page.textContent('[data-test="now-walk-line"]'), `Walk 1: longest wait 7 min before “${second}”`);
   await page.locator('[data-test="now-walk-map"]').tap();
   await route(page, '#/process/map-001');
   assert.deepEqual(errors, []);

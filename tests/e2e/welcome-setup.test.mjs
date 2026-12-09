@@ -155,7 +155,11 @@ test('a phone that holds a walk: one tap never removes it. The first tap asks an
   await read(page); await page.locator('[data-test="welcome-replace"]').tap();
   await landed(page, '#/clinics');
   assert.equal((await state(page)).site, 'Example Polyclinic');
-  assert.equal(await walks(), 0);
+  // The person's walk is gone. Since P21 (#358) Example Polyclinic comes with its own month of walks
+  // (22, made with the example, none of this phone's): those are what is left, not 0.
+  const left = await page.evaluate(async () => ((await window.ospeli.core.getMeta('process-walks'))?.walks || []).map((w) => [w.title, w.status]));
+  assert.equal(left.filter(([t]) => t === 'Morning clinic visit').length, 0, 'the walk timed on this phone is gone');
+  assert.equal(await walks(), 22, 'only the example\'s own walks');
   assert.deepEqual(errors, []);
   await context.close();
 });
