@@ -19,6 +19,7 @@ import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { isQueued } from '../../core/site.js';
 import { minWords } from '../../core/durations.js';
+import { stillOpen, stillOpenLine } from '../home.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS } from './logic.js';
 
@@ -166,6 +167,9 @@ function queueScreen(ctx) {
       data = await ctx.run('ospeli_clinics_queue', { ...(ui.sessionId ? { sessionId: ui.sessionId } : {}), ...(ui.find ? { find: ui.find } : {}), limit: 300 });
       ui.queued = await queuedByAppointment(ctx);
       ui.adds = await queuedAdds(ctx);
+      // #454: past clinic days with visits still open, at the top of the queue for the desk and the manager
+      // (read once per visit to the queue, not on every tap).
+      if (ui.still === undefined) ui.still = await stillOpen(ctx, { past: true }).catch(() => null);
     } catch (err) {
       // A clinic picked earlier that is no longer listed (another day, a reset): back to the one running now.
       if (ui.sessionId && err.code === 'not-found') { ui.sessionId = null; return load(); }
@@ -448,7 +452,7 @@ function queueScreen(ctx) {
     if (!c) {
       // Issue #163: say what is true. Only a site with no clinics at all was loaded before clinics were added.
       const when = (x) => `${x.serviceWord.replace(/ clinic$/, '')}, ${shortDate(x.date)}, ${x.start}`;
-      setKids(box, props.el, data.hasClinics === false
+      setKids(box, props.el, ui.still ? stillOpenLine(ui.still, 'queue') : null, data.hasClinics === false
         ? h('div', { class: 'card notice', 'data-test': 'no-clinic' }, h('p', {}, 'This hospital has no clinics.'),
           h('p', { class: 'cl-hint' }, 'A hospital loaded before clinics were added has none. Load Example General Hospital again on the ', h('a', { href: '#/data' }, 'Data and audit'), ' page.'))
         : h('div', { class: 'card notice', 'data-test': 'no-clinic' }, h('p', {}, `No clinic today (${shortDate(data.date)}).`),
@@ -477,6 +481,7 @@ function queueScreen(ctx) {
     const folded = ui.find ? [] : data.patients.filter((p) => !ui.active.has(p.appointmentId) && isDone(p) && !ui.stay.has(p.appointmentId));
     setKids(box,
       props.el,
+      ui.still ? stillOpenLine(ui.still, 'queue') : null,
       offlineNote(data.offlineNote),
       pick,
       h('section', { class: 'cl-clinic', 'data-test': 'clinic', 'data-session': c.sessionId, 'aria-labelledby': 'cl-clinic-h' },
@@ -817,7 +822,9 @@ function summaryScreen(ctx) {
         h('p', { class: 'cl-sum', 'data-test': 'day-sum' }, `Used ${c.used}${usedOf.length ? ` (of which ${usedOf.join(', ')})` : ''} + empty ${c.empty} = ${c.capacity} offered${c.templateSlots !== c.capacity ? ` (${c.templateSlots} in the template, reduced)` : ' (as in the template)'}.`),
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
-        h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${c.counts.longestWaitSec != null ? minWords(c.counts.longestWaitSec) : fmtWait(c.counts.longestWaitMinutes)} ${SINCE_ARRIVING}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
+        // #454: a past day is not a guest still waiting: say what was left open at the day's end.
+        ui.offset < 0 ? h('p', { 'data-test': 'waiting-now' }, c.openCount ? h('b', {}, `Still open at the end of the day: ${c.openCount}.`) : 'Nothing left open at the end of the day.')
+          : h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${c.counts.longestWaitSec != null ? minWords(c.counts.longestWaitSec) : fmtWait(c.counts.longestWaitMinutes)} ${SINCE_ARRIVING}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
         startWords || endWords ? h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? `${startWords ? ' ' : ''}${endWords}` : '') : null,
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
         closeOut(c),

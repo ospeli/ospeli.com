@@ -28,18 +28,34 @@ export const BACKUP_ON_NOW = ['outpatient-manager', 'ops-manager'];
 // a prompt with a link to that day's close-out. Counts clinics that have ended and are not finished.
 export const STILL_OPEN_ROLES = ['clinic-receptionist', 'outpatient-manager'];
 const dayBefore = (d) => new Date(Date.parse(`${d}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
-export async function stillOpen(ctx, { yesterday = false } = {}) {
+export async function stillOpen(ctx, { yesterday = false, past = false } = {}) {
   if (!STILL_OPEN_ROLES.includes(ctx.role) || !moduleById('clinics')?.load) return null;
   const today = (await ctx.run('ospeli_clinics_day_summary', { format: 'short', limit: 1 })).date;
+  const openOn = async (date) => {
+    const r = await ctx.run('ospeli_clinics_day_summary', { date, days: 1, format: 'short', limit: 200 });
+    return r.clinics.filter((c) => c.ended && (c.state === 'planned' || c.state === 'reduced')).reduce((t, c) => t + (c.openCount || 0), 0);
+  };
+  // #454: every past clinic day in the last 28 days with visits still open on this phone (a day off,
+  // a weekend, or after a weekly combine), linking to the oldest such day. Nothing is closed for anyone.
+  if (past) {
+    let n = 0; let oldest = null; let days = 0; let d = today;
+    for (let i = 0; i < STILL_OPEN_DAYS; i += 1) {
+      d = dayBefore(d);
+      const k = await openOn(d);
+      if (k) { n += k; oldest = d; days += 1; }
+    }
+    return n ? { n, date: oldest, days, yesterday: days === 1 && oldest === dayBefore(today), href: `#/clinics/summary/${oldest}` } : null;
+  }
   const date = yesterday ? dayBefore(today) : today;
-  const r = await ctx.run('ospeli_clinics_day_summary', { date, format: 'short', limit: 200 });
-  const n = r.clinics.filter((c) => c.ended && (c.state === 'planned' || c.state === 'reduced')).reduce((t, c) => t + (c.openCount || 0), 0);
+  const n = await openOn(date);
   return n ? { n, date, href: `#/clinics/summary/${date}` } : null;
 }
-// Now's line for yesterday (#451), with the same link as the handover's.
-export function stillOpenLine(o) {
-  return h('p', { class: 'now-still-open', 'data-test': 'now-still-open' }, h('b', {}, `Yesterday: ${o.n} still open.`),
-    ' Close each one on Clinic day so the day\'s figures are right. ', h('a', { href: o.href, 'data-test': 'now-still-open-link' }, 'Close them on Clinic day'));
+const STILL_OPEN_DAYS = 28;
+// Now's and the Clinic queue's line for past clinic days (#451, #454), with a link to the oldest day.
+export function stillOpenLine(o, where = 'now') {
+  const lead = o.yesterday === false ? `${o.n} still open from ${o.days === 1 ? 'an earlier clinic day' : `${o.days} earlier clinic days`}.` : `Yesterday: ${o.n} still open.`;
+  return h('p', { class: 'now-still-open', 'data-test': `${where}-still-open` }, h('b', {}, lead),
+    ' Close each one on Clinic day so the day\'s figures are right. ', h('a', { href: o.href, 'data-test': `${where}-still-open-link` }, o.days > 1 ? 'Close the oldest on Clinic day' : 'Close them on Clinic day'));
 }
 export async function backupLine(ctx) {
   if (ctx.site) {
@@ -748,7 +764,7 @@ export async function render(el, ctx) {
     if (gone) return;
     const [walkLine, , , backup, still] = await Promise.all([anyWalk ? latestWalk(run, ctx.core) : null, counting ? null : drawNeeds(),
       counting ? null : sitesDrawn, backupWanted ? backupLine(ctx).catch(() => null) : null,
-      notHere.clinics ? null : stillOpen(ctx, { yesterday: true }).catch(() => null)]);
+      notHere.clinics ? null : stillOpen(ctx, { past: true }).catch(() => null)]);
     if (gone) return;
     if (anyWalk) { const w = walksOf(walkLine); if (w) walksSpot.replaceWith(w); }
     if (still) handover.prepend(stillOpenLine(still));
