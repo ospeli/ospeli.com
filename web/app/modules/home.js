@@ -753,11 +753,14 @@ export async function render(el, ctx) {
     dept ? stripBox : null,
     // Both sites now (#374): straight after the role's first job (the strip and "Needs you"), so a
     // manager of two sites sees both on the first screen or near it. Nothing at a one-site device.
+    // A hospital with beds keeps it after the pages, as before: there the role's pages are its first
+    // job, and three quiet sites would push the bed board off the first screen (#112 adoption check).
     needs,
-    sitesBox,
+    beds.length ? null : sitesBox,
     handover,
     first ? null : walks,
     ...(keysFirst ? [keyNumbers, ...shortcuts] : [...shortcuts, keyNumbers]),
+    beds.length ? sitesBox : null,
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },

@@ -442,6 +442,8 @@ async function route(ctx) {
   // Render off-screen, then swap in only if no newer navigation started meanwhile, so two
   // quick route changes can never stack two pages in <main>.
   const token = ++routeToken;
+  // A page that fills cards in after it is on screen (Now, #427) hands over a promise for them.
+  const countedBefore = ctx.counted;
   const page = document.createElement('div');
   page.className = 'page';
   document.title = `${mod.name} · Ospeli`;
@@ -479,7 +481,15 @@ async function route(ctx) {
   // Which page is on screen now, and how many have been drawn: for the shell's styles and for tests
   // that must wait for a page to be drawn before they act.
   document.documentElement.dataset.route = `#/${[id, ...rest].join('/')}`;
-  document.documentElement.dataset.drawn = String(Number(document.documentElement.dataset.drawn || 0) + 1);
+  // "Drawn" means settled, as "ready" does: a page that fills cards in after its first frame is
+  // counted as drawn once they are filled, so nothing that waits for a drawn page finds it still
+  // reading (ospeli/ospeli#437). The page itself is on screen now either way; a page left meanwhile
+  // is not counted (the next one is).
+  const drawnNow = () => {
+    if (token === routeToken) document.documentElement.dataset.drawn = String(Number(document.documentElement.dataset.drawn || 0) + 1);
+  };
+  if (ctx.counted && ctx.counted !== countedBefore) Promise.resolve(ctx.counted).then(drawnNow, drawnNow);
+  else drawnNow();
   showWaiting(ctx);
   ctx.ribbon?.refresh();
   if (ctx.routed) main.focus({ preventScroll: true });
