@@ -56,8 +56,9 @@ export const STOCK_ITEMS = [
 ];
 // Issued is not arrived (ospeli/ospeli#113, point 1): an issue is on its way, on no shelf, until the
 // ward confirms it arrived on its count screen. The example history was made before that, so its
-// issues count on the ward at once. The screens and the module's reads say so in the same words.
-export const EXAMPLE_NOTE = 'Example data only. What the store issues is on its way until the ward confirms it arrived; the example history counts most issues as arrived.';
+// issues count on the ward at once. The screens and the module's reads say so in the same words,
+// short enough for three lines at 360 px (navv2-a item 5: the overview's numbers above the dock).
+export const EXAMPLE_NOTE = 'Example data only. An issue is on its way until the ward confirms it arrived; most example issues count as arrived.';
 export const CATEGORY = 'supplies';
 // Units an item a site adds may be counted in: a pick list, so nothing is typed but the name.
 export const UNITS = ['each', 'pair', 'pack', 'pack of 10', 'pack of 25', 'pack of 50', 'pack of 100', 'box', 'box of 10', 'box of 50', 'box of 100', 'box of 200', 'roll', 'bottle', 'bag', 'case'];
