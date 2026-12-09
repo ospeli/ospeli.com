@@ -18,15 +18,15 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer as createTlsServer } from 'node:https';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
-import { mkdirSync, chmodSync, statSync, lstatSync, realpathSync, readFileSync, writeFileSync, unlinkSync, existsSync, renameSync } from 'node:fs';
+import { mkdirSync, chmodSync, statSync, lstatSync, realpathSync, readFileSync, writeFileSync, unlinkSync, existsSync, renameSync, readdirSync } from 'node:fs';
 import { readFile, stat, realpath } from 'node:fs/promises';
-import { dirname, resolve, extname, sep, basename } from 'node:path';
+import { dirname, resolve, extname, sep, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Core, proposalWhy } from '../../web/app/core/core.js';
 import { canonical } from '../../web/app/core/audit.js';
 import { ROLES, roleById } from '../../web/app/core/model.js';
 import { loadSyntheticHospital, setupUnfinished, currentHour, EXAMPLES } from '../../web/app/core/generator.js';
-import { ownDefaults, ownProblem, ownAnswers, ownName, ownHoursWords, writeOwnSetup, OWN_CLINICS, OWN_DAYS, OWN_MAX_SITES, OWN_SITE_KEY } from '../../web/app/core/own-setup.js';
+import { ownDefaults, ownProblem, ownAnswers, ownName, ownHoursWords, writeOwnSetup, OWN_CLINICS, OWN_DAYS, OWN_LIMIT_OFF, OWN_MAX_SITES, OWN_SITE_KEY } from '../../web/app/core/own-setup.js';
 import {
   runCommand, commandByName, describeCommand, listCommands, agentAccess, agentList, auditRefusal, CommandError, DECLINE_REASONS, MAX_AGENT_DAYS,
 } from '../../web/app/core/commands.js';
@@ -36,7 +36,7 @@ import { SqliteAdapter, StoreInUseError } from './store.mjs';
 import { buildOpenApi } from './openapi.mjs';
 import { siteCertExists } from './site-cert.mjs';
 import { startTrustPage } from './trust-page.mjs';
-import { saveLocked, open as openLocked, openExport as openLockedExport, passphraseProblem, recoverySheetText, NotLockedCopyError, AppExportError, ServerCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
+import { saveLocked, open as openLocked, openExport as openLockedExport, passphraseProblem, recoverySheetText, makeAutoKey, saveToKey, NotLockedCopyError, AppExportError, ServerCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 
 // What the console may say about the trail (issue #79): a self-check on a plain chain of check
 // codes catches accidental damage. It cannot show removed or rewritten entries, so say so, and
@@ -63,6 +63,12 @@ const MARK_SHAPE = /^audit check (\d{1,9})[ ,:]+([0-9a-f]{4}(?:[ -]?[0-9a-f]{4})
 // this file too, so it catches a careless edit, not a careful one; the mark a person keeps off the
 // computer is still the check that counts.
 const HEAD_FORMAT = 'ospeli-trail-head-1';
+// The automatic daily backup (#372): how often, how many kept, how often the server looks.
+const AUTO_FORMAT = 'ospeli-auto-backup-1';
+const AUTO_EVERY = 24 * 3600e3;
+const AUTO_CHECK = 3600e3;
+const AUTO_KEEP = 7;
+const AUTO_NAME = /^ospeli-auto-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z\.locked$/;
 const headFileOf = (file) => `${resolve(file)}.trail-head`;
 function readHead(path) {
   let text;
@@ -241,6 +247,9 @@ export async function startServer({
   // trustPort: where the "set up this device" page answers (plain http, the site certificate and
   // its steps only) when Ospeli made the site's own certificate. Default: the port after `port`.
   trustPort = null,
+  // timers: where the server's own timers come from. Tests hand in ones they move on by hand, so
+  // the automatic backup (#372) is checked without waiting a day.
+  timers = { setInterval, clearInterval },
 } = {}) {
   if (!file) throw new StartError('The server needs a data file.');
   if (example !== null && !Object.hasOwn(EXAMPLES, example)) throw new StartError(`Ospeli knows two example sites: --example hospital (${EXAMPLES.hospital.name}) or --example polyclinic (${EXAMPLES.polyclinic.name}).`);
@@ -731,10 +740,25 @@ export async function startServer({
   const deviceAnswers = new Map();
   // A phone's outbox can send a change again hours later (#325). For a day the server remembers
   // that the change was made: its tag (a hash) and the time, not the answer. Such a late repeat is
-  // answered "made already" with no result, and nothing is done again. In memory only, like above.
+  // answered "made already" with no result, and nothing is done again. Kept in the data file too,
+  // written as soon as the change is made, so a repeat that comes after the site's computer
+  // restarted (a power cut) is still recognised (#416). A hash and a time each, nothing else.
   const DEVICE_KEYS_MS = 24 * 3600 * 1000;
   const DEVICE_KEYS_MAX = 5000;
-  const deviceKeys = new Map(); // tag -> time the change was made
+  const DEVICE_KEYS_META = 'device-change-keys'; // [[tag, ms], ...], oldest first; never sent to a device
+  const keptKeys = (raw) => (Array.isArray(raw) ? raw.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && /^[0-9a-f]{64}$/.test(x[0]) && Number.isFinite(x[1])) : []);
+  const deviceKeys = new Map(keptKeys(await core.getMeta(DEVICE_KEYS_META, [])).map(([tag, at]) => [tag, at])); // tag -> time the change was made
+  let keysSaveFailed = false;
+  const saveDeviceKeys = async () => {
+    try {
+      await core.updateMeta(DEVICE_KEYS_META, () => [...deviceKeys]);
+      keysSaveFailed = false;
+    } catch {
+      // The change is made and remembered in memory; only a restart before the phone resends could repeat it.
+      if (!keysSaveFailed) notify('The record of changes already made by phones could not be saved in the data file. A phone that sends a change again after a restart may have it made twice.');
+      keysSaveFailed = true;
+    }
+  };
   const deviceChange = (d, name, idem, input, carryOut) => {
     const tag = sha(`${d.id}|${name}|${idem}|${canonical(input)}`);
     return oneAtATime(`device|${tag}`, async () => {
@@ -749,6 +773,7 @@ export async function startServer({
       while (deviceAnswers.size > DEVICE_REPLAY_MAX) deviceAnswers.delete(deviceAnswers.keys().next().value);
       deviceKeys.set(tag, now);
       while (deviceKeys.size > DEVICE_KEYS_MAX) deviceKeys.delete(deviceKeys.keys().next().value);
+      await saveDeviceKeys();
       return { answer, replayed: false };
     });
   };
@@ -1041,7 +1066,9 @@ export async function startServer({
     '  locked backup FILE   save a copy that cannot be read without a passphrase you choose',
     '  open backup FILE NEW open a locked copy into a new data file NEW (asks for the passphrase)',
     '  open export FILE NEW open a locked export from the app\'s Data page into a new file NEW, to Import',
-    '  status               the address and whether bots are on',
+    '  auto backup FOLDER   a locked copy into FOLDER every day with nobody typing, the newest 7 kept (asks a passphrase once)',
+    '  auto backup off      stop the automatic copies (the copies already made stay)',
+    '  status               the address, whether bots are on, and the last automatic backup',
     '  certificate          this site\'s certificate: where a new device is set up, and its fingerprint',
     'To turn Ospeli off: press Ctrl and C together.',
   ].join('\n');
@@ -1103,12 +1130,13 @@ export async function startServer({
         ? [`Warning: the audit trail is not the one Ospeli left when it last ran (${trailHead.kind === 'shorter' ? `${trailHead.had - trailHead.now} newest ${trailHead.had - trailHead.now === 1 ? 'entry' : 'entries'} removed` : `changed at or before entry ${trailHead.at}`}). Tell the person who looks after this server.`]
         : ['Note: no record of the audit trail\'s newest entry was found beside the data file, so removed entries could not be checked at this start. Ospeli keeps one from now.']),
       ...(openToOthers(file) ? ['Warning: other accounts on this computer can read the data file. Keep this computer for the people who look after Ospeli.'] : []),
+      ...autoLines(),
       access.allowed ? `Bots and scripts: ON for ${live} bot${live === 1 ? '' : 's'}. They read and suggest; a person here says yes or no.` : 'Bots and scripts: OFF. No bot or script can read or suggest yet.',
       `Data file: ${resolve(file)}`,
       ...(consoleMode === 'none' ? ['No console here. Start Ospeli in a terminal window to let bots in or accept changes.']
         : [consoleMode === 'piped' ? 'No terminal here. Ospeli reads words from its input, one per line, for example: echo proposals' : 'Type a word below and press Enter:',
           '  add device    connect a phone or laptop to this site',
-          ...(held.demo ? ['  setup site    set up your own sites, opening hours and clinics (4 questions)'] : []),
+          ...(held.demo && !(!secure && onNetwork) ? ['  setup site    set up your own sites, opening hours and clinics (4 questions)'] : []),
           '  setup agent   let one bot in (4 questions)',
           '  proposals     see changes waiting for a person',
           '  stop agents   shut out every bot now',
@@ -1133,7 +1161,7 @@ export async function startServer({
 
   let wizard = null; // the "setup agent" and "add device" questions, one line at a time
   // True while the next line typed is a passphrase, so the window can keep it out of its history.
-  const secretNext = () => !!wizard && ['lock-pass1', 'lock-pass2', 'open-pass', 'open-export-pass'].includes(wizard.step);
+  const secretNext = () => !!wizard && ['lock-pass1', 'lock-pass2', 'open-pass', 'open-export-pass', 'auto-pass1', 'auto-pass2'].includes(wizard.step);
   // A locked copy: a plain copy is made beside the target for a moment (SQLite writes its own
   // file), sealed in memory, and removed. Then the sealed file is read back and opened, so a
   // copy that says "saved" is a copy that opens (issue #93, the recovery story).
@@ -1241,12 +1269,14 @@ export async function startServer({
   // changed until the person types yes; then the example data is replaced, as on the phone.
   const OWN_ROLE = 'outpatient-manager'; // as on the phone: the role that plans clinics and sets the limit
   const clinicWords = (ids) => ids.map((id) => OWN_CLINICS.find((c) => c.id === id)?.name || id).join(', ');
+  // #424: the long-wait prompt starts Off (#394), held as OWN_LIMIT_OFF (null); say Off, never null.
+  const limitWords = (m) => (m === OWN_LIMIT_OFF ? 'Off' : `${m} min`);
   function ownAsk(step, d, heldName = '') {
     if (step === 'own-sites') return `1 of 4. What are your sites called? Up to ${OWN_MAX_SITES}, with commas between them. Press Enter for: ${d.sites.join(', ')}. (Type cancel to stop.)`;
     if (step === 'own-hours') return `2 of 4. Which days and hours are you open? For example: Mon-Fri 08:00-16:00. Press Enter for: ${ownHoursWords(d)}.`;
     if (step === 'own-clinics') return `3 of 4. Which clinics do you run?\n${OWN_CLINICS.map((c, i) => `  ${i + 1}  ${c.name}`).join('\n')}\nType numbers like 1,3 or the clinics' names, with commas between them. Press Enter for: ${clinicWords(d.clinics)}.`;
-    if (step === 'own-limit') return `4 of 4. After how many minutes of waiting should staff check in with someone? Press Enter for ${d.waitLimit}.`;
-    return [`Ready to set up ${ownName(d.sites)}:`, `  Sites: ${d.sites.join(', ')}`, `  Open: ${ownHoursWords(d)}`, `  Clinics: ${clinicWords(d.clinics)}`, `  Check in with someone waiting after: ${d.waitLimit} min`,
+    if (step === 'own-limit') return `4 of 4. After how many minutes of waiting should staff check in with someone? Type a number from 5 to 240, or off for no reminder. Press Enter for ${limitWords(d.waitLimit)}.`;
+    return [`Ready to set up ${ownName(d.sites)}:`, `  Sites: ${d.sites.join(', ')}`, `  Open: ${ownHoursWords(d)}`, `  Clinics: ${clinicWords(d.clinics)}`, `  Check in with someone waiting after: ${limitWords(d.waitLimit)}`,
       `This replaces everything on this server now (${heldName}): its records, its audit trail and the bots' access start again. Connected phones and laptops stay connected. To keep a copy first, type cancel, then: backup FILE`,
       'Type yes to set up, or anything else to stop.'].join('\n');
   }
@@ -1275,15 +1305,22 @@ export async function startServer({
       d.clinics = clinics; return next();
     }
     if (w.step === 'own-limit') {
-      const waitLimit = text === '' ? d.waitLimit : Number(text.replace(/\s*(min|minutes?)$/i, ''));
-      if (ownProblem({ ...d, waitLimit })) return `Type a number of minutes from 5 to 240, for example 45. Or press Enter for ${d.waitLimit}.`;
+      const waitLimit = text === '' ? d.waitLimit : /^off$/i.test(text) ? OWN_LIMIT_OFF : Number(text.replace(/\s*(min|minutes?)$/i, ''));
+      if (ownProblem({ ...d, waitLimit })) return `Type a number of minutes from 5 to 240, for example 45, or off for no reminder. Or press Enter for ${limitWords(d.waitLimit)}.`;
       d.waitLimit = waitLimit; return next();
     }
     wizard = null;
     if (!/^y(es)?$/i.test(text)) return 'Stopped. Nothing was changed.';
     return applyOwnSetup(d);
   }
+  // #425: the site's own setup removes the made-up mark, and data not marked made-up never travels
+  // over an unencrypted network link (#92). A window started with --plain-http on the network
+  // refuses the word before any question, so nothing changes and paired devices keep made-up data.
+  const plainOnNetwork = !secure && onNetwork;
+  const PLAIN_SETUP_REFUSED = ['Ospeli cannot set up your own site in this window: it answers other computers over an unencrypted link (--plain-http), which is for made-up data only. Nothing was changed.',
+    'Close this window and restart without --plain-http first, so the link uses this site\'s certificate. Then type: setup site'].join('\n');
   async function applyOwnSetup(answers) {
+    if (plainOnNetwork) return PLAIN_SETUP_REFUSED;
     const a = ownAnswers(answers);
     const who = person(OWN_ROLE);
     await core.reset(OWN_ROLE);
@@ -1311,6 +1348,17 @@ export async function startServer({
       wizard = null;
       if (text !== w.pass) return 'The two did not match. Nothing was saved. To try again, type: locked backup FILE';
       return lockedBackup(w.to, w.pass);
+    }
+    if (w.step === 'auto-pass1') {
+      const problem = passphraseProblem(text);
+      if (problem) return `${problem} Type another, or type cancel.`;
+      w.pass = text; w.step = 'auto-pass2';
+      return '2 of 2. Type the same passphrase again.';
+    }
+    if (w.step === 'auto-pass2') {
+      wizard = null;
+      if (text !== w.pass) return 'The two did not match. Nothing was changed. To try again, type: auto backup FOLDER';
+      return autoBackupOn(w.folder, w.pass);
     }
     if (w.step === 'open-pass') { wizard = null; return openBackup(w.from, w.to, text); }
     if (w.step === 'open-export-pass') { wizard = null; return openExportFile(w.from, w.to, text); }
@@ -1363,7 +1411,9 @@ export async function startServer({
       if (!text) return '';
       if (low === 'help' || low === '?') return HELP;
       if (low === 'status') return banner();
-      if (low === 'setup site' || low === 'set up site' || low === 'setup clinic') { wizard = { step: 'own-sites', answers: ownDefaults() }; return ownAsk('own-sites', wizard.answers); }
+      if (low === 'setup site' || low === 'set up site' || low === 'setup clinic') {
+        if (plainOnNetwork) return PLAIN_SETUP_REFUSED;
+        wizard = { step: 'own-sites', answers: ownDefaults() }; return ownAsk('own-sites', wizard.answers); }
       if (low === 'certificate' || low === 'cert') return certificateText();
       if (low === 'setup agent' || low === 'setup') { wizard = { step: 'name' }; return '1 of 4. What is the bot called? A short name that says what it does, for example night-helper. (Type cancel to stop.)'; }
       if (low === 'stop agents' || low === 'stop') {
@@ -1447,6 +1497,17 @@ export async function startServer({
       }
       if ((m = MARK_SHAPE.exec(text))) return checkMark(Number(m[1]), m[2].replace(/[ -]/g, '').toLowerCase());
       if (/^audit\b/i.test(text)) return 'Type audit to check the trail and see its mark. To check a mark you wrote down, type audit check and the mark, for example: audit check 412 3fa9-c01d-77be-0a1b-22cd';
+      if (low === 'auto backup off') return autoBackupOff();
+      if (low === 'auto backup' || low === 'auto backup status') return [...autoLines(), ...(auto ? ['To stop it, type: auto backup off'] : [])].join('\n');
+      if ((m = /^auto backup (.+)$/i.exec(text))) {
+        const folder = resolve(m[1]);
+        const bad = autoFolderProblem(folder);
+        if (bad) return `${bad} Nothing was changed.`;
+        wizard = { step: 'auto-pass1', folder };
+        return ['1 of 2. Choose a passphrase for the automatic copies: at least 12 characters; four or five unrelated words work well.',
+          'Every automatic copy opens with it, and only with it. It shows on this screen as you type, so check nobody is watching. Ospeli does not keep it.',
+          'If it is lost, the copies cannot be opened by anyone. (Type cancel to stop.)'].join('\n');
+      }
       if ((m = /^locked backup (.+)$/i.exec(text))) {
         const to = resolve(m[1]);
         const bad = copyPlaceProblem(to);
@@ -1491,6 +1552,122 @@ export async function startServer({
     }
   }
 
+  // ---- the automatic daily backup (ospeli/ospeli#372) ----
+  // Turned on once at this window (`auto backup FOLDER`, a passphrase typed twice); from then on the
+  // server checks every hour and, when the newest automatic copy in FOLDER is a day old or there is
+  // none, writes a new locked copy there with nobody typing, then keeps the newest AUTO_KEEP and
+  // deletes older automatic copies (only files with the automatic copies' own name). The setting and
+  // the key that locks (not the one that opens: locked-copy.mjs says how) are kept beside the data
+  // file in FILE.auto-backup, so it carries on after a restart.
+  const autoFile = `${resolve(file)}.auto-backup`;
+  const readAuto = () => {
+    try {
+      const a = JSON.parse(readFileSync(autoFile, 'utf8'));
+      return a?.format === AUTO_FORMAT && typeof a.folder === 'string' && typeof a.publicKey === 'string' && typeof a.lockedKey === 'string' ? a : null;
+    } catch { return null; }
+  };
+  let auto = readAuto();
+  let autoLastAt = null; // when this run last saved one, in case the folder cannot be listed
+  let autoFailed = null; // why the last try failed, until one works
+  let autoBusy = false;
+  const autoNames = (folder) => { try { return readdirSync(folder).filter((n) => AUTO_NAME.test(n)).sort(); } catch { return []; } };
+  const autoNameAt = (ms) => `ospeli-auto-${new Date(ms).toISOString().slice(0, 19).replace(/:/g, '-')}Z.locked`;
+  const autoAtOf = (name) => { const x = AUTO_NAME.exec(name); return Date.parse(`${x[1]}T${x[2]}:${x[3]}:${x[4]}Z`); };
+  const autoLast = () => {
+    const names = auto ? autoNames(auto.folder) : [];
+    const listed = names.length ? autoAtOf(names[names.length - 1]) : null;
+    return listed === null ? autoLastAt : autoLastAt === null ? listed : Math.max(listed, autoLastAt);
+  };
+  const utc = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  function autoLines() {
+    if (!auto) return ['Automatic backup: OFF. A copy is made only when someone types backup. To have a locked copy made every day with nobody typing (a passphrase is asked once), type: auto backup FOLDER'];
+    const last = autoLast();
+    return [`Automatic backup: ON, a locked copy every day into ${auto.folder}, the newest ${AUTO_KEEP} kept.`,
+      last === null ? 'Last automatic backup: none yet. Next: within the hour.' : `Last automatic backup: ${utc(last)}. Next: about ${utc(last + AUTO_EVERY)}.`,
+      ...(autoFailed ? [`Warning: the last automatic backup could not be made (${autoFailed}). Ospeli tries again every hour. Check that ${auto.folder} is there (a USB stick plugged in).`] : [])];
+  }
+  function autoFolderProblem(folder) {
+    let st;
+    try { st = statSync(folder); } catch { return `There is no folder ${folder}. Make it first, or plug in the USB stick.`; }
+    if (!st.isDirectory()) return `${folder} is a file, not a folder.`;
+    let served;
+    try { served = realpathSync(webRoot); } catch { served = resolve(webRoot); }
+    const real = realpathSync(folder);
+    if (real === served || real.startsWith(served + sep)) return 'That folder holds the files Ospeli gives to every browser that asks, so copies saved there could be read by anyone on the network. Give a place outside it.';
+    return null;
+  }
+  // Make one automatic copy now. Returns the words for the window; tells the window either way.
+  async function autoBackupNow() {
+    if (!auto || autoBusy) return null;
+    autoBusy = true;
+    const now = clock().getTime();
+    const to = join(auto.folder, autoNameAt(now));
+    const tmp = `${to}.${randomBytes(6).toString('hex')}.part`;
+    let mark = null;
+    try {
+      const bad = autoFolderProblem(auto.folder) || copyPlaceProblem(to);
+      if (bad) throw Object.assign(new Error(bad), { words: bad.replace(/ Nothing was saved\..*$/, '').replace(/\.$/, '') });
+      const check = await core.auditCheck();
+      mark = copyMark(await core.auditLog(), check); adapter.backupTo(tmp); ownerOnly(tmp); // one turn: see copyMark
+      if (statSync(tmp).size > MAX_COPY_BYTES) throw Object.assign(new Error('too large'), { words: 'the data file is too large for a locked copy in this version; use backup FILE' });
+      saveToKey(readFileSync(tmp), to, auto, { made: new Date(now).toISOString() });
+      ownerOnly(to);
+    } catch (err) {
+      const why = err.words || (err.code === 'EEXIST' ? 'a file with that name is already there' : err.code === 'EACCES' || err.code === 'EPERM' ? 'this account may not write there' : err.code === 'check-failed' ? 'the copy did not pass its check, so it was removed' : err.code || 'the file could not be written');
+      if (autoFailed !== why) notify(`Automatic backup failed: ${why}. Nothing was saved. Ospeli tries again every hour.`);
+      autoFailed = why;
+      return `The automatic copy could not be made (${why}). Nothing was saved.`;
+    } finally {
+      try { unlinkSync(tmp); } catch { /* it was never made */ }
+      autoBusy = false;
+    }
+    autoFailed = null; autoLastAt = now;
+    const names = autoNames(auto.folder);
+    for (const old of names.slice(0, Math.max(0, names.length - AUTO_KEEP))) { try { unlinkSync(join(auto.folder, old)); } catch { /* left; tried again next time */ } }
+    await core.recordAs({ type: 'system', role: 'system', via: 'server' }, 'data.backup', null, { locked: true, checked: true, automatic: true });
+    const said = [`Automatic backup saved: ${to}`, ...(mark ? [`Mark for the audit trail in this copy: ${mark}`] : [])].join('\n');
+    notify(said);
+    return said;
+  }
+  async function autoTick() {
+    if (!auto) return;
+    const last = autoLast();
+    if (last === null || clock().getTime() - last >= AUTO_EVERY) await autoBackupNow();
+  }
+  async function autoBackupOn(folder, passphrase) {
+    const bad = autoFolderProblem(folder);
+    if (bad) return `${bad} Nothing was changed.`;
+    let key;
+    try { key = makeAutoKey(passphrase); } catch { return 'The key for the automatic copies could not be made. Nothing was changed.'; }
+    const next = { format: AUTO_FORMAT, folder, ...key, made: core.now() };
+    try { writeFileSync(autoFile, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 }); ownerOnly(autoFile); } catch (err) {
+      return `The setting could not be saved beside the data file (${autoFile}: ${err.code || 'the file could not be written'}). Nothing was changed.`;
+    }
+    auto = next; autoFailed = null; autoLastAt = null;
+    await core.recordAs(person(CONSOLE_ADMIN), 'data.auto-backup-on', null, { keep: AUTO_KEEP });
+    const first = await autoBackupNow();
+    return [
+      `Automatic backup is on. A locked copy of all data goes into ${folder} every day, with nobody typing, and the newest ${AUTO_KEEP} are kept.`,
+      first && /^Automatic backup saved/.test(first) ? `First copy: ${first.replace(/^Automatic backup saved: /, '')}` : `The first copy could not be made yet: ${first}`,
+      'Every copy opens with the passphrase you typed, and only with it: not without it, not by Ospeli. There is no reset. Ospeli does not keep it.',
+      'Write the passphrase on paper now, with "Ospeli automatic backups" and today\'s date, and keep the paper locked away, apart from the copies.',
+      `For a copy that survives this computer, the folder should be on a USB stick or another disk that stays plugged in. To put a copy back: node tools/ospeli-server/restore.mjs COPY FOLDER`,
+      'To see the last and next copy, type: status. To stop it, type: auto backup off',
+    ].join('\n');
+  }
+  async function autoBackupOff() {
+    if (!auto) return 'Automatic backup is already off. To turn it on, type: auto backup FOLDER';
+    const folder = auto.folder;
+    try { unlinkSync(autoFile); } catch (err) { if (err.code !== 'ENOENT') return `The setting beside the data file could not be removed (${err.code}). Automatic backup is still on.`; }
+    auto = null; autoFailed = null;
+    await core.recordAs(person(CONSOLE_ADMIN), 'data.auto-backup-off', null, null);
+    return `Automatic backup is off. The copies already made stay in ${folder}. A copy is now made only when someone types backup.`;
+  }
+  // A check now (a copy that fell due while Ospeli was off is made at once), then every hour.
+  await autoTick().catch((err) => process.stderr.write(`ospeli-server: ${err?.stack || err}\n`));
+  const autoTimer = timers.setInterval(() => autoTick().catch((err) => process.stderr.write(`ospeli-server: ${err?.stack || err}\n`)), AUTO_CHECK);
+  autoTimer?.unref?.();
+
   return {
     core, url, shareUrl, port: actualPort, file,
     banner, consoleLine, secretNext, addAgent, issueKey, openapi, deviceCode, appUrl,
@@ -1498,6 +1675,7 @@ export async function startServer({
     flushReads,
     async close() {
       clearInterval(rollTimer);
+      timers.clearInterval(autoTimer);
       if (trust) await trust.close();
       await new Promise((r) => { server.close(r); server.closeAllConnections?.(); });
       // Reads still counted in an open interval are written before the file is closed.

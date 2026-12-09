@@ -60,7 +60,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
 
     // The scan's row: 10 min before, at least 5 min after: no direction.
     const scan = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] tr[data-row="map-001-s5"] td')].map((td) => [td.textContent.replace(/\s+/g, ' ').trim(), td.dataset.dir || null]));
-    assert.deepEqual(scan, [['wait 10 min · 15 min', null], ['wait at least 5 min · 15 min', null], ['cannot tell: part of the wait was not seen (1 walk before, 1 walk after)', 'unclear']]);
+    assert.deepEqual(scan, [['wait 10 min · 15 min', null], ['wait at least 5 min · 15 min', null], ['too few walks to compare', 'too-few']]); // #445: 1 walk a side gives no direction at all
     // No row anywhere claims a direction its floor cannot hold.
     const claims = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => [td.textContent.replace(/\s+/g, ' ').trim(), td.dataset.dir || null])).filter((r) => r.length === 3));
     for (const [b, a, d] of claims) {
@@ -72,7 +72,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
     await page.tap('[data-test="result-copy"]');
     const copied = await page.waitForFunction(() => window.__copied).then((x) => x.jsonValue());
-    assert.match(copied, /\n5\. Scan \(Imaging staff\): wait 10 min · 15 min \| wait at least 5 min · 15 min \| cannot tell: part of the wait was not seen \(1 walk before, 1 walk after\)\n/);
+    assert.match(copied, /\n5\. Scan \(Imaging staff\): wait 10 min · 15 min \| wait at least 5 min · 15 min \| too few walks to compare\n/); // #445
     assert.doesNotMatch(copied, /Scan[^\n]*\| (shorter|longer)/);
 
     const head = flat(await page.textContent('[data-test="walk-longest"]'));

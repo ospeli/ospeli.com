@@ -32,7 +32,7 @@ export const MODULES = [
   { id: 'public-health', name: 'Public health operations', summary: 'Immunisation sessions recorded from a phone (held or not, vials opened, doses given), fridge and cold box temperatures, and vaccine stock.', commands: ['ospeli_publichealth_', 'ospeli_slots_', 'ospeli_stock_'], load: () => import('./public-health/view.js') },
   { id: 'reporting', name: 'Performance reporting', summary: 'Every measure for a week or a month beside the one before, with its definition, and a one-page flow report to print, export and mark checked.', commands: ['ospeli_reporting_'], load: () => import('./reporting/view.js') },
   { id: 'month-report', name: 'Monthly report', summary: 'One A4 page for the owner each month: the longest wait and where, before and after a change, patients seen and left unseen per site, and one action sentence a person types.', load: () => import('./monthly-report.js') },
-  { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
+  { id: 'agents', name: 'AI helpers', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
 

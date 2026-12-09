@@ -3,7 +3,7 @@
 // walked or typed anything:
 //   (a) the dated walk chart on a walk's Result (P5): at least 8 walks over four weeks, the change
 //       a person marked ("We changed something here") in week 3, and the walks after it flagged as a
-//       real change;
+//       signal worth a closer look (#446 end count);
 //   (b) in the stored events, for each of the two sites and every one of the four weeks: arrivals,
 //       patients seen, left before being seen, missed appointments and at least one late clinic start;
 //       arrivals not all early (#378);
@@ -47,7 +47,7 @@ test('a fresh install: the month is in the store for both sites, every week; act
 });
 
 for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
-  test(`${width} px, a fresh install: the Central walk's Result shows the dated chart with the week-3 change as a real change`, async () => {
+  test(`${width} px, a fresh install: the Central walk's Result shows the dated chart with the week-3 change read as a signal (#446)`, async () => {
     const { context, page, errors } = await openPage(env, { width, height, touch: width < 1000, clock: CLOCK, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
     await page.evaluate(() => { location.hash = '#/process/map-001'; });
     await page.waitForSelector('[data-test="run-chart"] svg');
@@ -67,14 +67,15 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
     assert.equal(chart.mark, 1, 'the change is marked');
     assert.equal(chart.markLabel, 'We changed something here');
     assert.ok(chart.after >= 6 && chart.ringed >= 6, `${chart.after} after, ${chart.ringed} meet the rule`);
-    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A real change: the \d+ walks after the mark all took less time than the middle line/);
+    assert.match(flat(await page.textContent('[data-test="run-verdict"]')), /^A signal worth a closer look: \d+ of the \d+ walks sit outside the other side's range; the walks after the mark took less time\./);
     // Dated over four weeks: the first walk is 3 weeks or more before the last.
-    const dates = chart.list.map((x) => /Walk \d+, (\d{1,2} \w{3}):/.exec(x)[1]);
+    // Each list line names the walk's time of day since #390 ("Walk 1, 2 Nov, morning: ..."), exactly one of the four.
+    const dates = chart.list.map((x) => /Walk \d+, (\d{1,2} \w{3}), (?:morning|midday|afternoon|evening):/.exec(x)[1]);
     const day = (s) => Date.parse(`${s} 2026 UTC`) || Date.parse(`${s} 2026`);
     const span = (day(dates.at(-1)) - day(dates[0])) / 864e5;
     assert.ok(span >= 20 || span < 0, `walks from ${dates[0]} to ${dates.at(-1)}`); // < 0: across a new year
     const firstAfter = chart.list.find((x) => /after the change/.test(x));
-    const daysBeforeEnd = (Date.parse(CLOCK) - day(/, (\d{1,2} \w{3}):/.exec(firstAfter)[1])) / 864e5;
+    const daysBeforeEnd = (Date.parse(CLOCK) - day(/, (\d{1,2} \w{3}), (?:morning|midday|afternoon|evening):/.exec(firstAfter)[1])) / 864e5;
     assert.ok(daysBeforeEnd > 7 && daysBeforeEnd <= 15, `the change is in week 3 (${firstAfter})`);
     assert.equal(chart.sw, 0, 'no sideways scroll');
     if (SHOTS) {
@@ -94,11 +95,18 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
 test('a fresh install: P18 clinic measures per site and both, and the P19 monthly report on one A4 page', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
   await setRole(page, 'outpatient-manager');
+  // #371: late starts are off by default at Example Polyclinic; this test checks all four measures, so the manager switches them on first.
   await page.evaluate(() => { location.hash = '#/clinics/summary'; });
   await page.waitForSelector('[data-test="site-measures"]');
+  await page.evaluate(async () => { const { runCommand } = await import('/app/core/commands.js'); await runCommand(window.ospeli.core, 'ospeli_clinics_late_starts_set', { on: true }, { type: 'human', role: 'outpatient-manager' }); });
+  await page.evaluate(() => { location.hash = '#/clinics'; });
+  await page.evaluate(() => { location.hash = '#/clinics/summary'; });
+  await page.waitForSelector('[data-test="site-measures"] [data-measure="late"]');
   for (const site of ['site-central', 'site-riverside', 'both']) {
-    const vals = await page.locator(`[data-test="site-measures"] [data-site="${site}"] dd`).allInnerTexts();
+    // The four measures; since #395 the long-wait check-in count is a fifth row beside them.
+    const vals = await page.locator(`[data-test="site-measures"] [data-site="${site}"] [data-measure]:not([data-measure="long-wait"]) dd`).allInnerTexts();
     assert.equal(vals.length, 4, `${site}: four measures`);
+    assert.equal(await page.locator(`[data-test="site-measures"] [data-site="${site}"] [data-measure="long-wait"] dd`).count(), 1, `${site}: the long-wait count`);
     for (const v of vals) assert.ok(v.trim(), `${site}: a value`);
   }
   await page.evaluate(() => { location.hash = '#/month-report?month=2026-11'; });

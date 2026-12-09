@@ -64,6 +64,8 @@ test('changeMarks: the change marked on each walk map falls in week 3; a map wit
 
 test('done_when (#411): Clinic day summary carries the four measures per week, per site and both, the change week marked', async () => {
   const core = await monthCore();
+  // #371: late starts are off by default at Example Polyclinic; the four measures include them, so switch them on.
+  await runCommand(core, 'ospeli_clinics_late_starts_set', { on: true }, { type: 'human', role: 'outpatient-manager' });
   const out = await runCommand(core, 'ospeli_clinics_day_summary', {}, { type: 'human', role: 'outpatient-manager' });
   const sw = out.siteWeeks;
   assert.ok(sw, 'siteWeeks in the full format');

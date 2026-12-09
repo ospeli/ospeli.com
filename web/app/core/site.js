@@ -59,6 +59,12 @@ export class MirrorAdapter {
   async syncState() { return (await this.inner.get('meta', SYNC_STATE))?.value || null; }
   async outbox() { return (await this.inner.get('meta', OUTBOX))?.value || []; }
   async setOutbox(list) { await this.inner.put('meta', { id: OUTBOX, value: list }); }
+  // Change the outbox as one step of the device's storage, so a change kept in another tab at the
+  // same moment is not overwritten (#416). Answers the list as written.
+  async editOutbox(change) {
+    if (typeof this.inner.update !== 'function') { const list = change(await this.outbox()); await this.setOutbox(list); return list; }
+    return (await this.inner.update('meta', OUTBOX, (rec) => ({ id: OUTBOX, value: change(rec?.value || []) }))).value;
+  }
   // The server's list of linked devices (#344). The server sends it only when it differs from the tag
   // held here, and gives times to the minute, so a sync every few seconds does not write each time.
   async devicesTag() { const v = (await this.inner.get('meta', SITE_DEVICES))?.value; return typeof v?.tag === 'string' && /^[0-9a-f]{16}$/.test(v.tag) ? v.tag : 'none'; }
@@ -123,7 +129,9 @@ export class SiteLink {
     this.listeners = new Set();
     this.pulling = null;
     this.lastAt = null; // when this device last heard from the server
-    this.unsure = null; // a change that was sent and never answered: { sig, key }
+    // A change that was sent and never answered: { sig, key, kept, madeBefore }. `kept`: it went to the
+    // outbox; `madeBefore`: the outbox sent it again and the server said it had made it already.
+    this.unsure = null;
     this.waiting = 0; // changes in the outbox (#325)
     this.boxEdits = Promise.resolve(); // outbox edits, one after another
     this.flushing = null;
@@ -136,11 +144,11 @@ export class SiteLink {
   }
 
   // ---- the outbox (#325) ----
-  // Every edit reads, changes and writes the stored list in turn, so two at once cannot lose one.
+  // Every edit reads, changes and writes the stored list in one step of the device's storage, so two
+  // at once cannot lose one, from this page or from another tab of the same device (#416).
   _editBox(change) {
     const run = this.boxEdits.then(async () => {
-      const list = change(await this.mirror.outbox());
-      await this.mirror.setOutbox(list);
+      const list = await this.mirror.editOutbox(change);
       if (list.length !== this.waiting) { this.waiting = list.length; this._set(this.connected, 'waiting'); }
     });
     this.boxEdits = run.catch(() => {});
@@ -176,6 +184,7 @@ export class SiteLink {
       if (r.status === 0 || r.status === 429 || r.status >= 500) { if (r.status === 0) this._set(false); return false; }
       if (r.status === 401) { await this.mirror.wipe({ all: true }); this.waiting = 0; this._set(false, 'needs-code'); throw new CommandError('forbidden', GONE); }
       await this._editBox((list) => list.filter((x) => x.key !== c.key));
+      if (r.replayed && this.unsure?.key === c.key) this.unsure.madeBefore = true;
       sent += 1;
       this._set(true);
       // Turned down when it arrived (the bed was taken meanwhile, say): out of the outbox, and the
@@ -191,7 +200,7 @@ export class SiteLink {
     try { body = await res.json(); } catch { /* not JSON: treated as a failed call */ }
     // An answer that is not this server's (a sign-in page of some Wi-Fi, a cached page) counts as no connection.
     if (!body || typeof body !== 'object' || typeof body.ok !== 'boolean') return { ok: false, status: 0, body: null };
-    return { ok: res.ok && body.ok, status: res.status, body };
+    return { ok: res.ok && body.ok, status: res.status, body, replayed: res.headers?.get?.('Idempotent-Replay') === 'true' };
   }
   // Who this device is to the server: { device } , { needsCode: true } or { offline: true }.
   async session() {
@@ -261,22 +270,29 @@ export class SiteLink {
     const cmd = commandByName(name);
     if (cmd?.kind === 'read') return runCommand(this.core, name, input, { type: 'human', role });
     if (this.core?.practice) return runCommand(this.core, name, input, { type: 'human', role }, opts);
-    // Each change carries a key (issue #109). A change that got no answer may or may not have
-    // reached the server; when the person tries the same change again it goes with the same key,
-    // and the server answers with what it did the first time instead of doing it twice.
     const body = JSON.stringify({ input: input ?? {} });
     const sig = `${name}|${body}`;
-    const key = this.unsure?.sig === sig ? this.unsure.key : [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    // Older changes still waiting go first; if they cannot go, this one waits behind them.
+    const flushed = await this._flush();
+    // Each change carries a key (issue #109). A change that got no answer may or may not have
+    // reached the server; when the person tries the same change again it goes with the same key,
+    // and the server answers with what it did the first time instead of doing it twice. That holds
+    // when the person was told "Not saved. Try again", or when the connection is back and the
+    // outbox just found the server had made that change already (its answer was lost): the tap is
+    // the person trying again. Otherwise a change kept in the outbox was told it is kept, so the
+    // same tap again is a second change (a second box used) with a key of its own (#416).
+    const u = this.unsure?.sig === sig ? this.unsure : null;
+    const key = u && (!u.kept || (flushed && u.madeBefore)) ? u.key : [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     // Kept for later: added to the outbox once (a retry with the same key is the same change).
     const hold = async () => {
       if (LIVE_ONLY.has(cmd?.name || name)) throw new CommandError('offline', OFFLINE);
       const at = this.clock().toISOString();
       const syncedAt = this.lastAt || (await this.mirror.syncState())?.at || null; // kept on the device: a page reopened offline still knows
       await this._editBox((list) => (list.some((x) => x.key === key) ? list : [...list, { key, name: cmd?.name || name, input: input ?? {}, at, ...(syncedAt ? { syncedAt } : {}) }]));
+      if (this.unsure?.key === key) this.unsure.kept = true; // the outbox sends it again with its key
       throw new CommandError('offline', QUEUED);
     };
-    // Older changes still waiting go first; if they cannot go, this one waits behind them.
-    if (!(await this._flush())) return hold();
+    if (!flushed) return hold();
     const r = await this._call(`/commands/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
     if (r.status === 0) { this.unsure = { sig, key }; this._set(false); return hold(); }
     this.unsure = null;

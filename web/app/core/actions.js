@@ -68,6 +68,26 @@ export function validDate(date) {
 }
 // The site's own date at a moment.
 export const localDate = (iso, offsetMinutes = 0) => new Date(Date.parse(iso) + offsetMinutes * 60e3).toISOString().slice(0, 10);
+// The dates a form offers for a new action (#421), one rule for every form that raises one (the
+// walk's, modules/result-action.js, and the monthly report's sentence, #423). An offer a person can
+// change. The pilot plan raises the action in week 2 and walks again in week 4 of four, so the walk
+// again and "Did it work?" come inside the pilot; the pilot's PILOT_DAYS run from its first walk
+// (week 1 is the baseline walks). Walk again in AGAIN_DAYS, or on the pilot's last day when that
+// comes first and is still ahead; due DUE_DAYS on, and before the walk-again date. today and
+// firstWalk (the pilot's first walk day, or null) as YYYY-MM-DD. afterPilot: the offered walk-again
+// date is after the pilot ends (raised on its last day or later). Pure. Example settings, not a standard.
+export const DUE_DAYS = 7;
+export const AGAIN_DAYS = 14;
+export const PILOT_DAYS = 28;
+const plusDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+export function actionDates({ today, firstWalk = null }) {
+  const pilotEnd = firstWalk ? plusDays(firstWalk, PILOT_DAYS - 1) : null;
+  let again = plusDays(today, AGAIN_DAYS);
+  if (pilotEnd && pilotEnd > today && pilotEnd < again) again = pilotEnd;
+  const weekOn = plusDays(today, DUE_DAYS);
+  const due = weekOn < again ? weekOn : plusDays(again, -1);
+  return { due, again, pilotEnd, afterPilot: !!pilotEnd && again > pilotEnd };
+}
 
 // Put the modules' sources together. A source is refused (throws at load, so a test catches it)
 // when it names a kind not in SOURCE_KINDS, a role that does not exist, or a bad id pattern.

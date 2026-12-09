@@ -140,15 +140,59 @@ export function rangeWords(r, { of = null, fine = false } = {}) {
 // whole (#219), and on a tie every tied step in walk order. stepsSec: the map's steps in seconds.
 export const oneWalkTop = (stepsSec) => longestWaits(wholeWaits(stepsSec).map((x) => ({ ...x, wait: Math.max(0, (x.wait || 0) - (x.interruptedWaitSec || 0)), interruptedWaitSec: 0 })));
 // One walk: top is core/walk.js longestWaits(steps in seconds). Null when no wait reaches the floor.
+const oneWaitPlain = (x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0) && !(x.infoInWait > 0) && !x.afterOf;
+// The tied waits of one walk as tiedWords parts; at(x): its place in walk order (for a tie with a hold-up, #430).
+export const oneWalkParts = (top, at = () => 0) => top.map((x) => ({ at: at(x), time: longestAmount(x), place: waitPlace(x), rest: `${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${infoWords(x)}`, plain: oneWaitPlain(x) }));
 export function longestOneWalk(top) {
   if (!top.length) return null;
   const whole = (x) => `${longestAmount(x)} ${waitPlace(x)}${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${infoWords(x)}`;
   if (top.length === 1) return { lead: 'Longest wait: ', text: whole(top[0]) };
   // Tied: the one tie rule (core/durations.js tiedWords): every tied step in walk order, the time said once when plain.
-  const plain = (x) => !(x.waitNotSeenSec > 0) && !(x.interruptedWaitSec > 0) && !(x.notedInWait > 0) && !(x.infoInWait > 0) && !x.afterOf;
-  return { lead: 'Longest waits, tied: ', text: tiedWords(top.map((x) => ({ time: longestAmount(x), place: waitPlace(x), rest: `${interruptedPart(x)}${notSeenPart(x)}${notedPart(x)}${infoWords(x)}`, plain: plain(x) }))) };
+  return { lead: 'Longest waits, tied: ', text: tiedWords(oneWalkParts(top)) };
 }
-export const NO_LONG_WAIT = (several) => `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on ${several ? 'these walks' : 'this walk'}.`;
+// No wait reaches the floor. Never beside a waiting total of 30 s or more without saying why (#430):
+// total: the walk's waiting in all (result-data.js walkWaiting: { sec, words }), or for several walks
+// { sec } of the longest; planned: a wait of 30 s or more was left out because it is marked planned or required.
+export function NO_LONG_WAIT(several, total = null, { planned = false } = {}) {
+  const where = several ? 'these walks' : 'this walk';
+  if (!total || total.sec < MIN_LONGEST_WAIT_SEC) return `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on ${where}.`;
+  if (planned) return `No wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on ${where}, other than waits marked planned or required.`;
+  return several ? `No single wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on ${where}. Each walk's waiting in all is shorter waits added together.`
+    : `No single wait of ${MIN_LONGEST_WAIT_SEC} seconds or more on ${where}. Its waiting in all (${total.words}) is shorter waits added together.`;
+}
+
+// ---- hold-ups (#430): time a step stood still can be the longest ----
+// The written definition, said in "How to read this", on paper and in Copy as text.
+export const WAITING_DEF = 'Waiting in all: the waits before the steps plus the time a step stood still after an interruption. A step that stood still as long as the longest wait or longer is named as the longest hold-up. Local definition.';
+// One step's stood-still block as a part for the one tie rule (tiedWords): "1 min 1 s at “Admission checks” (work stood still)".
+// x: { stoppedSec, name, interruptions }; at: its place in walk order.
+export const stoodPart = (x, at) => ({ at, time: waitWords(x.stoppedSec), place: `at “${x.name}”`, rest: ` (work stood still${x.interruptions > 1 ? `, interrupted ${x.interruptions} times` : ''})`, plain: false });
+// The headline of one walk with its hold-ups. lw: the longest-wait words ({ lead, text }) or null;
+// waitSec: that wait's seconds (0 when none); waitParts: the tied waits as tiedWords parts with at;
+// stood: result-data.js stoodTop's top, each with at. A block longer than the longest wait is named
+// first, "Longest hold-up: …", then the longest wait; a block exactly as long ties with it (one tie
+// rule: every tied one named, in walk order). Returns lw unchanged when no block reaches the wait.
+export function withHoldUp(lw, { waitSec = 0, waitParts = [], stood = [] } = {}) {
+  if (!stood.length) return lw;
+  const sec = stood[0].stoppedSec;
+  if (lw && sec < waitSec) return lw;
+  const parts = stood.map((x) => stoodPart(x, x.at));
+  if (lw && sec === waitSec) {
+    const all = [...waitParts, ...parts].sort((a, b) => a.at - b.at);
+    return { lead: 'Longest hold-ups, tied: ', text: tiedWords(all), holdUp: true };
+  }
+  return { lead: parts.length > 1 ? 'Longest hold-ups, tied: ' : 'Longest hold-up: ', text: `${tiedWords(parts)}${lw ? `. ${lw.lead}${lw.text}` : ''}`, holdUp: true };
+}
+// Two or more walks: lw is the walks' longest-wait words (longestWalks) or null; holdUps: result-data.js
+// walksHoldUps (each walk whose step stood still at least as long as its longest wait). Each such walk
+// is named after the longest wait: "Longest hold-up on walk 1: 1 min 1 s at “Admission checks” (work stood still)".
+export function withWalksHoldUps(lw, holdUps) {
+  if (!holdUps.length) return lw;
+  const one = (h) => tiedWords(h.top.map((x) => stoodPart(x, x.p)));
+  const said = holdUps.map((h, i) => `${i ? 'on ' : ''}walk ${h.n}: ${one(h)}`).join('; ');
+  if (!lw) return { lead: 'Longest hold-up ', text: `on ${said}`, holdUp: true };
+  return { lead: lw.lead, text: `${lw.text}. Longest hold-up on ${said}`, holdUp: true };
+}
 
 // Two or more walks: rg is ospeli_maps_get's range. Each walk's own longest wait, with its own
 // time and its own pause; "n of m walks" counts the walks where that step happened.

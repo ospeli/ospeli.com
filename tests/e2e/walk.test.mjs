@@ -66,7 +66,8 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
       smallest: Math.min(...[...walk.querySelectorAll('h1, p, span, button, label')].filter((e) => e.textContent.trim() && e.offsetParent).map(px)),
       targets: [...walk.querySelectorAll('button:not([disabled]), a')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().height)),
       headHidden: document.querySelector('.page-head').hidden, words: walk.innerText.split(/\s+/).length,
-      finishDisabled: document.querySelector('[data-test="walk-finish"]').disabled,
+      // Since #201 a Finish that cannot finish yet is greyed and still takes a tap, to say why (aria-disabled, not disabled).
+      finishDisabled: document.querySelector('[data-test="walk-finish"]').getAttribute('aria-disabled') === 'true',
     };
   });
   assert.equal(look.state, 'Waiting');
@@ -111,7 +112,8 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
   // Proposed are on the Edit map tab (one more tap, not counted above: the map is already seen).
   assert.match(page.url(), /#\/process\/map-001$/);
   assert.match(await page.textContent('[data-test="walk-badge"]'), /^Measured on one walk$/);
-  assert.match(await page.textContent('[data-test="map-title"]'), /^Walk 1$/);
+  // A walk with no name makes a map named after what it followed (ospeli/ospeli#376; wards have no one visit word), never "Walk 1".
+  assert.match(await page.textContent('[data-test="map-title"]'), /^Visit$/);
   assert.match(await page.textContent('.walk-when'), /Walked [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, started \d\d:\d\d/);
   assert.doesNotMatch(await page.textContent('[data-test="process-body"]'), /Today/, 'a dated walk is never called Today');
   assert.match(await page.textContent('[data-test="walk-note"]'), /Times from one walk on .+, started \d\d:\d\d\. This is what happened once, not how the process usually runs\./);
@@ -129,7 +131,7 @@ test('first-time user at 360 px: walk three steps and see the timed map in 16 ta
   await page.waitForSelector('[data-test="tab-edit"][aria-selected="true"]');
   assert.match(page.url(), /#\/process\/map-001\/edit$/);
   assert.match(await page.textContent('[data-test="walk-badge"]'), /^Measured on one walk$/);
-  assert.match(await page.textContent('[data-test="map-title"]'), /^Walk 1 · This walk$/);
+  assert.match(await page.textContent('[data-test="map-title"]'), /^Visit · This walk$/);
   assert.match(await page.textContent('.walk-when'), /Walked [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, started \d\d:\d\d/);
   assert.equal(await page.textContent('[data-test="v-today"]'), 'This walk');
   assert.doesNotMatch(await page.textContent('[data-test="process-body"]'), /Today/, 'a dated walk is never called Today');
@@ -215,12 +217,14 @@ test('a reload in the middle loses nothing; undo, name it later, work stopped, a
   await page.tap('[data-test="walk-finish-yes"]');
   await page.waitForSelector('[data-test="pm-stats"]');
   const body = await page.textContent('[data-test="process-body"]');
-  assert.match(body, /Step 2/); assert.match(body, /Not set/); assert.match(body, /interrupted/);
+  // No role given is never printed as the stored word "Not set" (ospeli/ospeli#429): the Result says
+  // "Name this step" on the row, and Edit map says "No role yet" where the role would be.
+  assert.match(body, /Step 2/); assert.match(body, /Name this step/); assert.doesNotMatch(body, /Not set/); assert.match(body, /interrupted/);
   // The guide and the step list are on the Edit map tab (crew night 3); the same words are there.
   await page.tap('[data-test="tab-edit"]');
   await page.waitForSelector('[data-test="tab-edit"][aria-selected="true"]');
   const editBody = await page.textContent('[data-test="process-body"]');
-  assert.match(editBody, /Step 2/); assert.match(editBody, /Not set/); assert.match(editBody, /interrupted/);
+  assert.match(editBody, /Step 2/); assert.match(editBody, /No role yet/); assert.doesNotMatch(editBody, /Not set/); assert.match(editBody, /interrupted/);
   assert.match(await page.textContent('[data-test="guide"]'), /1 step has no name or role yet/);
   // Naming it on the map keeps its measured time; changing a time by hand says so.
   await page.click('[data-test="step-list"] li >> nth=1 >> [aria-label="Change step 2"]');

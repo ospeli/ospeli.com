@@ -29,12 +29,40 @@ export const EVENT = {
   // ospeli/ospeli#340 (pilot pack P10), additive only: feedback.closed may also carry
   // { followUpDate: 'YYYY-MM-DD' site local, followUpRole: a role id } on a complaint, and
   // { onTheSpot: true, whatWasDone: checked short text } on a concern sorted out on the spot.
+  // ospeli/ospeli#350, additive only: the follow-up promised at closing, recorded as done. A date and
+  // one pick, nothing about what was said. Taken back by entryUndone with entry 'follow-up'.
+  followedUp: 'feedback.followed-up', // data { date: 'YYYY-MM-DD' site local: the day it was done, how: a FOLLOW_UP_HOW id }
 };
+// How a follow-up went (#350): one pick, no words.
+export const FOLLOW_UP_HOW = { spoke: 'Spoke with the person', 'not-reached': 'Could not reach them', 'change-checked': 'Checked the agreed change is in place' };
 // A complaint closes only with a follow-up date and the role that follows it up (#340). One
 // withdrawn by the person has nothing to follow up with them.
 export const needsFollowUp = (r, outcome) => r.kind === 'complaint' && outcome !== 'withdrawn';
 export const FOLLOW_UP_REFUSAL = 'Add a follow-up date and who follows it up before closing.';
-export const WHAT_WAS_DONE_REFUSAL = 'What was done? Add a few words about how it was sorted out on the spot, never who.';
+export const WHAT_WAS_DONE_REFUSAL = 'What was done? Add a few words or pick one, about how it was sorted out on the spot, never who.';
+// What was done for a concern sorted out on the spot (#340, #382): picks, so the desk taps and types
+// nothing. Each theme has its own short list; its first line is the one the example data uses. Plain
+// service steps, never a clinical one. An example list, not a standard.
+export const SPOT_DONE_PICKS = {
+  'explained-wait': 'Explained the wait and gave an expected time', 'checked-queue': 'Checked their place in the queue and told them',
+  'next-steps': 'Went through the next steps again', 'wrote-steps': 'Wrote the next steps down for them',
+  cleaned: 'Area cleaned and tidied', 'moved-seat': 'Moved them to a quieter or cooler place',
+  booked: 'Booked the next appointment at the desk', 'showed-way': 'Showed them the way',
+  'fresh-meal': 'A fresh meal was brought', 'other-choice': 'Offered another choice',
+  'form-fixed': 'Form checked and corrected at the desk', 'explained-bill': 'Went through the invoice with them',
+  apologised: 'Apologised and talked it through', 'told-lead': 'Listened and passed it to the team lead',
+  'sorted-there': 'Sorted out with the person there and then',
+};
+export const SPOT_DONE = {
+  waiting: ['explained-wait', 'checked-queue', 'apologised'], communication: ['next-steps', 'wrote-steps', 'apologised'],
+  environment: ['cleaned', 'moved-seat', 'apologised'], access: ['booked', 'showed-way', 'apologised'],
+  food: ['fresh-meal', 'other-choice', 'apologised'], billing: ['form-fixed', 'explained-bill', 'apologised'],
+  attitude: ['apologised', 'told-lead', 'sorted-there'], other: ['sorted-there', 'apologised'],
+};
+export const spotDoneFor = (theme) => SPOT_DONE[theme] || SPOT_DONE.other;
+// "Did they leave satisfied?" (#382), asked when a concern is sorted out on the spot. Yes and Not sure
+// close it as sorted; No keeps it open as a concern, so an unhappy person is not lost.
+export const LEFT_SATISFIED = { yes: 'Yes', 'not-sure': 'Not sure', no: 'No' };
 
 export const RECORD_ID_PATTERN = '^fb-[0-9]{5}$';
 export const ACTION_ID_PATTERN = '^fb-[0-9]{5}-a[0-9]{1,2}$';
@@ -66,6 +94,27 @@ export const THEMES = {
   attitude: { name: 'Staff attitude (the service, never a person)', card: 'How we treated you' },
   other: { name: 'Other', card: 'Something else' },
 };
+// #371 (RULES 3): at a small clinic one room or one session is one doctor, so a "Staff attitude" note
+// that names a room, a session or a job title may point to one person. It is asked about once before
+// it is saved; the person decides (Save anyway, or Change it). Returns the words found, or null.
+// A single job title only: "the doctors" or "nurses" is a group, not one person.
+export const ONE_PERSON_ASK = 'This may point to one person. Save anyway?';
+const TITLES = ['doctor', 'dr', 'physician', 'gp', 'consultant', 'registrar', 'surgeon', 'specialist', 'medical officer', 'nurse', 'matron', 'midwife',
+  'receptionist', 'clerk', 'cashier', 'pharmacist', 'dispenser', 'dentist', 'hygienist', 'therapist', 'physio', 'physiotherapist', 'optometrist', 'optician',
+  'radiographer', 'sonographer', 'technician', 'lab tech', 'phlebotomist', 'dietitian', 'porter', 'cleaner', 'guard', 'manager', 'supervisor', 'paediatrician',
+  'pediatrician', 'gynaecologist', 'gynecologist', 'obstetrician', 'cardiologist', 'dermatologist', 'psychiatrist', 'psychologist', 'counsellor', 'counselor',
+  'paramedic', 'attendant', 'orderly', 'intern', 'scheduler'];
+const ONE_PERSON_RES = [
+  /\b(?:consulting |treatment |exam(?:ination)? |dental )?(?:room|rm|cubicle|booth|office|surgery)\s*(?:no\.?\s*)?(?:\d+|[a-z]\b)/i,
+  /\bsessions?\b/i,
+  /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)?\s+(?:clinic|list)\b/i,
+  new RegExp(`\\b(?:${TITLES.map((t) => t.replace(/ /g, '\\s+')).join('|')})\\b(?!s\\b)`, 'i'),
+];
+export function onePersonIn(text) {
+  if (typeof text !== 'string') return null;
+  for (const re of ONE_PERSON_RES) { const m = re.exec(text); if (m) return m[0].trim(); }
+  return null;
+}
 export const FACES = [[1, 'Very poor'], [2, 'Poor'], [3, 'OK'], [4, 'Good'], [5, 'Very good']];
 
 // Stages for a complaint or concern, after the handling steps ISO 10002 describes, in plain words.
@@ -102,8 +151,12 @@ export const SETTINGS = {
   ackWorkingDays: 2,
   replyWorkingDays: 10,
   remindDaysBefore: 3,
+  followUpDays: 7, // #382: the close step's follow-up date starts this many days on (the person can change it)
   basis: 'Example settings, set locally, not a standard. ISO 10002 names the handling steps, not the number of days.',
 };
+// The follow-up date a complaint's close step starts with (#382): `today` (site local 'YYYY-MM-DD')
+// plus the site's followUpDays.
+export const followUpDefault = (today, s = SETTINGS) => new Date(Date.parse(`${today}T00:00:00Z`) + (s.followUpDays ?? SETTINGS.followUpDays) * 864e5).toISOString().slice(0, 10);
 export const settingsText = (s = SETTINGS) => `Acknowledge within ${s.ackWorkingDays} working days, reply within ${s.replyWorkingDays} working days (Monday to Friday). ${s.basis}`;
 
 // Add working days (Monday to Friday, site local time), keeping the time of day.
@@ -152,6 +205,10 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
         replyDueAt: timed ? addWorkingDays(receivedAt, settings.replyWorkingDays, offsetMinutes) : null,
         actions: [], timeline: [{ step: 'received', at: receivedAt, role: e.actorRole, channel: d.channel }],
         replyDates: [], updates: [], // #221 items 4 and 5: entries, each { date, at, role, undone }
+        // #382: a concern the person left unhappy with ("No") stays open with what was tried; additive only.
+        ...(d.leftSatisfied ? { leftSatisfied: d.leftSatisfied } : {}), ...(d.whatWasDone != null ? { whatWasDone: d.whatWasDone } : {}),
+        // #350: r.followUps, entries each { date, how, at, role, undone }, is added only when the log has
+        // one, so an older log replays to exactly the record it made before. Read it with `|| []`.
       });
       continue;
     }
@@ -167,6 +224,7 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
       // them, so an older log replays to exactly the record it made before. Read them with `?? null`.
       if (d.onTheSpot) r.onTheSpot = true;
       if (d.whatWasDone != null) r.whatWasDone = d.whatWasDone;
+      if (d.leftSatisfied != null) r.leftSatisfied = d.leftSatisfied; // #382
       if (d.followUpDate != null) { r.followUpDate = d.followUpDate; r.followUpRole = d.followUpRole ?? null; }
       line('closed', { outcome: d.outcome });
     }
@@ -186,9 +244,12 @@ export function deriveRecords(events, { offsetMinutes = 0, settings = SETTINGS }
     } else if (e.type === EVENT.updateGiven) {
       r.updates.push({ date: d.date, at: e.at, role: e.actorRole, undone: false });
       line('update-given', { date: d.date });
+    } else if (e.type === EVENT.followedUp) {
+      (r.followUps ||= []).push({ date: d.date, how: d.how, at: e.at, role: e.actorRole, undone: false });
+      line('followed-up', { date: d.date, how: d.how });
     } else if (e.type === EVENT.entryUndone) {
       // A mistaken entry is taken back by a new event, never by changing history: both stay in the log.
-      const x = (d.entry === 'reply-date' ? r.replyDates : d.entry === 'update' ? r.updates : []).find((y) => !y.undone && y.at === d.of && y.date === d.date);
+      const x = entriesOf(r, d.entry).find((y) => !y.undone && y.at === d.of && y.date === d.date);
       if (x) { x.undone = true; line('entry-undone', { entry: d.entry, date: d.date }); }
     }
   }
@@ -199,16 +260,63 @@ export const isTimed = (r) => !!KINDS[r.kind]?.timed;
 // The new reply date agreed with the person who complained (the latest one standing), and the last
 // update given to them. The first reply due date never changes (ospeli/ospeli#221 item 4).
 const live = (list) => (list || []).filter((x) => !x.undone);
+const entriesOf = (r, entry) => (entry === 'reply-date' ? r.replyDates : entry === 'update' ? r.updates : entry === 'follow-up' ? r.followUps || [] : []);
 export const agreedReplyOf = (r) => live(r.replyDates).at(-1) || null;
 export const lastUpdateOf = (r) => live(r.updates).map((x) => x.date).sort().at(-1) || null;
 export const updatesGivenOf = (r) => live(r.updates).length;
 // The entry a role may take back now: the latest one standing, made by that role, within UNDO_MINUTES.
 export function undoableEntry(r, entry, role, now) {
-  const x = live(entry === 'reply-date' ? r.replyDates : r.updates).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).at(-1);
+  const x = live(entriesOf(r, entry)).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).at(-1);
   if (!x || Date.parse(now) - Date.parse(x.at) > UNDO_MINUTES * MIN) return { entry: null, own: false };
   return { entry: x, own: x.role === role };
 }
 export const isOpen = (r) => isTimed(r) && r.stage !== 'closed';
+
+// ---- follow-ups (ospeli/ospeli#350) ----
+// The follow-up recorded on a closed complaint (the latest standing), or null.
+export const followUpDoneOf = (r) => live(r.followUps).at(-1) || null;
+// Where a closed complaint's follow-up stands on `today` (site local 'YYYY-MM-DD'): null when it has
+// none; 'done' or 'done-late' once recorded; otherwise 'overdue', 'today' or 'coming-up'.
+export function followUpState(r, today) {
+  if (r.kind !== 'complaint' || r.stage !== 'closed' || !r.followUpDate) return null;
+  const done = followUpDoneOf(r);
+  if (done) return done.date <= r.followUpDate ? 'done' : 'done-late';
+  return r.followUpDate < today ? 'overdue' : r.followUpDate === today ? 'today' : 'coming-up';
+}
+const FOLLOW_ORDER = { overdue: 0, today: 1, 'coming-up': 2 };
+// "Follow-ups due": every closed complaint whose follow-up is not yet recorded. Overdue first (oldest
+// date first), then due today, then coming up (nearest first).
+export function followUpsDue(records, today) {
+  const out = [];
+  for (const r of records) {
+    const state = followUpState(r, today);
+    if (!(state in FOLLOW_ORDER)) continue;
+    const late = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${r.followUpDate}T00:00:00Z`)) / DAY);
+    const id = r.id.toUpperCase();
+    out.push({
+      id: `follow-up-${r.id}`, recordId: r.id, date: r.followUpDate, state, followUpRole: r.followUpRole, forRoles: [...new Set([r.followUpRole, 'patient-liaison', 'quality-lead'])],
+      daysLate: state === 'overdue' ? late : 0,
+      title: state === 'overdue' ? `${id}: follow-up overdue by ${late} day${late === 1 ? '' : 's'}` : state === 'today' ? `${id}: follow-up due today` : `${id}: follow-up due ${r.followUpDate}`,
+    });
+  }
+  return out.sort((a, b) => FOLLOW_ORDER[a.state] - FOLLOW_ORDER[b.state] || (a.date < b.date ? -1 : a.date > b.date ? 1 : a.recordId < b.recordId ? -1 : 1));
+}
+// The measure (#350 item 3): follow-ups done by their date, out of those that fell due in the period.
+// A follow-up falls due once its date has passed, or once it is done. Counts first; a percentage only
+// when 10 or more fell due.
+export const FOLLOW_UP_DEFINITION = 'Follow-ups done by their date: closed complaints whose follow-up was recorded on or before its date, out of those whose follow-up date is in the period and has passed, or that are already done. A follow-up due today and not yet done is not counted yet. Withdrawn complaints have none.';
+export function followUpMeasure(records, { since = null, until = null, today }) {
+  const dayIn = (d) => (!since || d >= since) && (!until || d < until);
+  let due = 0; let onTime = 0; let done = 0; let overdue = 0;
+  for (const r of records) {
+    const state = followUpState(r, today);
+    if (!state || !dayIn(r.followUpDate)) continue;
+    if (state === 'done' || state === 'done-late') { due += 1; done += 1; if (state === 'done') onTime += 1; } else if (state === 'overdue') { due += 1; overdue += 1; }
+  }
+  return { onTime, due, done, overdue, value: due >= 10 ? Math.round((100 * onTime) / due) : null };
+}
+export const followUpText = ({ onTime, due }) => (!due ? 'No follow-up has fallen due yet'
+  : `${onTime} of ${due} follow-up${due === 1 ? '' : 's'} done by their date${due >= 10 ? ` (${Math.round((100 * onTime) / due)}%)` : ''}`);
 
 // Was the record with clinical review at this moment?
 export const withClinicalAt = (r, iso) => r.clinicalPeriods.some((p) => p.from <= iso && (!p.to || p.to > iso));

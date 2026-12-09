@@ -11,8 +11,27 @@
 // Adding a file only ever adds: a map already here keeps its own names, steps and walks, and gains
 // the walks it does not have yet. A walk already here (by pooled id) is counted and left alone.
 // Seconds and step names only, as on the map: no clock time beyond each walk's start and end.
+//
+// The same visit walked on two phones that never swapped files (ospeli/ospeli#387) makes two maps
+// with two pooled ids. When a file's map is not known here but a map here has the same name and the
+// same steps in the same order, nothing is added until a person answers "Add these 2 walks to
+// Morning clinic visit?". Yes: the walks join the map here, and the map keeps the other pooled id
+// beside its own (alsoPool), so later files from either phone match it without asking. Not now:
+// that map's walks are left out. Ospeli suggests; the person decides.
+//
+// A map added from a file takes this phone's step ids (map-002-s1, not the other phone's map-001-s1),
+// so its steps never share an id with a map of this phone's own. Walks and actions added to a map
+// are moved onto this phone's step ids.
+//
+// The file also carries the actions raised from each map's Result (the core's shared action object,
+// a walk source on the map's step): title, owner role, state and dates, never a name. An action
+// already here (same title, same step) is not added twice; one moved on further elsewhere (in
+// progress, done, checked) is moved on here too.
 import { walkRecords, MAX_WALKS_PER_MAP } from './walk.js';
 import { personalDetailIn } from './processmap.js';
+import { ACTION_EVENT_TYPES, ACTION_STATES, CHECK_RESULTS, TITLE_MAX, deriveActions, nextActionId, validDate } from './actions.js';
+import { walkSourceId, stepIdOfSource } from './walk-actions.js';
+import { ALL_ROLES } from './kit.js';
 
 export const WALK_FILE_FORMAT = 'ospeli-walks';
 export const WALK_FILE_VERSION = 1;
@@ -31,6 +50,31 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 
 const pooled = (id, tag) => (String(id).includes('@') ? String(id) : `${id}@${tag}`);
 const mapKey = (m, tag) => m.pool || pooled(m.id, tag);
+// Every pooled id a map is known by: its own and those of maps a person joined to it (#387).
+const mapKeys = (m, tag) => [mapKey(m, tag), ...(Array.isArray(m.alsoPool) ? m.alsoPool : [])];
+const STEP_ID = /^map-\d{1,8}-s\d{1,6}$/;
+const MAX_ALSO = 50;
+const MAX_ACTIONS = 100;
+const ACTION_KEYS = ['step', 'title', 'ownerRole', 'status', 'dueDate', 'checkBy', 'checkResult', 'createdAt', 'createdByRole', 'updatedAt', 'doneAt', 'doneByRole', 'checkedAt', 'checkedByRole'];
+const words = (t) => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const stepsKey = (m) => (Array.isArray(m.today) ? m.today.map((x) => words(x?.name)).join('\u0001') : '');
+const sameVisit = (a, b) => words(a.title) === words(b.title) && a.today?.length > 0 && stepsKey(a) === stepsKey(b);
+const prefixOf = (m) => /^(map-\d{1,8})-s\d{1,6}$/.exec(m.today?.[0]?.id || '')?.[1] || null;
+// Move a step id onto another map's ids: by position for a joined map (the same steps by name), by
+// map prefix for a copy of the same map.
+function stepMover(from, to, byPosition) {
+  if (byPosition) {
+    const dict = new Map(from.today.map((x, i) => [x.id, to.today[i]?.id]));
+    return (id) => (dict.has(id) ? dict.get(id) : id);
+  }
+  const a = prefixOf(from); const b = prefixOf(to);
+  if (!a || !b || a === b) return (id) => id;
+  const re = new RegExp(`(?<![\\w])${a}-s(\\d+)(?!\\d)`, 'g');
+  return (id) => (typeof id === 'string' ? id.replace(re, `${b}-s$1`) : id);
+}
+// Every string in a value, moved (step ids inside suggestion ids too: "wait-map-001-s2").
+const moveAll = (v, mv) => (typeof v === 'string' ? mv(v) : Array.isArray(v) ? v.map((x) => moveAll(x, mv)) : isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, moveAll(x, mv)])) : v);
+const roleOk = (r) => typeof r === 'string' && ALL_ROLES.includes(r);
 function newTag() {
   const b = new Uint8Array(4);
   globalThis.crypto.getRandomValues(b);
@@ -46,9 +90,16 @@ const storeOf = (v) => {
 export async function walkFileFrom(core, actor) {
   let tag = null; let maps = [];
   await core.updateMeta(MAPS_KEY, (v) => { const s = storeOf(v); tag = s.poolTag; maps = clone(s.maps); return s; }, null);
+  const acts = deriveActions(await core.events({ type: ACTION_EVENT_TYPES })).all.filter((a) => a.status !== 'dropped');
   const out = maps.filter((m) => m.walk).map((m) => {
     const { id, ...rest } = m;
-    return { ...rest, pool: mapKey(m, tag), walk: { ...m.walk, id: pooled(m.walk.id, tag) }, walks: walkRecords(m).map((r) => ({ ...r, id: pooled(r.id, tag) })) };
+    const steps = new Set(m.today.map((x) => x.id));
+    const actions = [];
+    for (const a of acts) {
+      const step = a.sources.map((x) => (x.kind === 'walk' ? stepIdOfSource(x.id) : null)).find((x) => x && steps.has(x));
+      if (step && actions.length < MAX_ACTIONS) actions.push({ step, ...Object.fromEntries(ACTION_KEYS.slice(1).filter((k) => a[k] != null).map((k) => [k, a[k]])) });
+    }
+    return { ...rest, pool: mapKey(m, tag), walk: { ...m.walk, id: pooled(m.walk.id, tag) }, walks: walkRecords(m).map((r) => ({ ...r, id: pooled(r.id, tag) })), actions };
   });
   const walks = out.reduce((n, m) => n + m.walks.length, 0);
   const file = { format: WALK_FILE_FORMAT, version: WALK_FILE_VERSION, exportedAt: core.now(), maps: out };
@@ -79,6 +130,20 @@ export function readWalkFile(text) {
     if (m.proposed != null && !Array.isArray(m.proposed)) return damaged(`${at}, its steps`);
     if (!isObj(m.walk) || typeof m.walk.id !== 'string' || !POOLED_WALK.test(m.walk.id)) return damaged(`${at}, its first walk`);
     if (!Array.isArray(m.walks) || !m.walks.length || m.walks.length > MAX_WALKS_PER_MAP) return damaged(`${at}, its walks`);
+    if (m.alsoPool != null && (!Array.isArray(m.alsoPool) || m.alsoPool.length > MAX_ALSO || !m.alsoPool.every((p) => typeof p === 'string' && POOLED_MAP.test(p)))) return damaged(at);
+    if (m.actions != null) {
+      if (!Array.isArray(m.actions) || m.actions.length > MAX_ACTIONS) return damaged(`${at}, its actions`);
+      for (const [j, a] of m.actions.entries()) {
+        const w = `${at}, action ${j + 1}`;
+        const date = (v) => v == null || (typeof v === 'string' && validDate(v));
+        const role = (v) => v == null || (typeof v === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(v));
+        if (!isObj(a) || typeof a.step !== 'string' || !STEP_ID.test(a.step) || !m.today.some((x) => x.id === a.step)) return damaged(w);
+        if (typeof a.title !== 'string' || a.title.trim().length < 3 || a.title.length > TITLE_MAX) return damaged(w);
+        if (!Object.hasOwn(ACTION_STATES, a.status) || !(a.checkResult == null || Object.hasOwn(CHECK_RESULTS, a.checkResult))) return damaged(w);
+        if (!date(a.dueDate) || !date(a.checkBy) || ![a.ownerRole, a.createdByRole, a.doneByRole, a.checkedByRole].every(role)) return damaged(w);
+        if (!isTime(a.createdAt) || ![a.updatedAt, a.doneAt, a.checkedAt].every((v) => v == null || isTime(v))) return damaged(`${w}, its times`);
+      }
+    }
     const ids = new Set();
     for (const [j, r] of m.walks.entries()) {
       const w = `${at}, walk ${j + 1}`;
@@ -98,62 +163,152 @@ export function readWalkFile(text) {
     if (typeof v === 'number') { if (personalDetailIn(String(v))) hit = v; return; }
     if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (!Array.isArray(v) && personalDetailIn(k)) { hit = k; return; } look(x); }
   };
-  look(f.maps);
+  // An action's dates are dates by design; its title is free text and is checked.
+  look(f.maps.map(({ actions, ...m }) => m));
+  for (const m of f.maps) for (const a of m.actions || []) look(a.title);
   if (hit != null) return { error: 'This walk file has text that looks like personal details (a phone, record or ID number, an email address or a date). Walk files carry step names, roles and times only.' };
   return { file: f };
 }
 
 const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
-export function poolWords({ added = 0, already = 0, newMaps = 0, full = 0 }) {
+export function poolWords({ added = 0, already = 0, newMaps = 0, full = 0, declined = 0, actions = 0 }) {
   let s = `${n(added, 'new walk')}, ${already} already here.`;
   if (newMaps) s += ` ${n(newMaps, 'map')} added.`;
   if (full) s += ` ${full} not added: a map holds at most ${MAX_WALKS_PER_MAP} walks.`;
-  if (!added && !full) s += ' Nothing was changed.';
+  if (declined) s += ` ${n(declined, 'walk')} not added, as you chose.`;
+  if (actions) s += ` ${n(actions, 'action')} added.`;
+  if (!added && !full && !actions) s += ' Nothing was changed.';
   return s;
 }
 
 const byStart = (a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt);
 
+// The question for a file map that looks like a map here (#387), in plain words.
+export const joinQuestion = (walks, title) => `Add ${walks === 1 ? 'this walk' : `these ${walks} walks`} to ${title}?`;
+
 // Add a walk file's walks to this phone. Returns { ok, words, ... }; a refused file changes nothing.
-export async function addWalkFile(core, text, actor) {
+// When a map in the file is not known here but a map here has the same name and steps, nothing is
+// changed and the answer is { ok: true, ask: [{ pool, mapId, title, walks, question }] }: the person
+// answers, and the file is added again with join: { [pool]: true (add to that map) | false (not now) }.
+export async function addWalkFile(core, text, actor, { join = {} } = {}) {
   const read = readWalkFile(text);
   if (read.error) return { ok: false, words: `${WALKS_REFUSED} ${read.error}` };
   const file = read.file;
-  let added = 0; let already = 0; let newMaps = 0; let full = 0;
+  let added = 0; let already = 0; let newMaps = 0; let full = 0; let joined = 0; let declined = 0;
+  let ask = []; let wanted = [];
   try {
     await core.updateMeta(MAPS_KEY, (v) => {
       const s = storeOf(v ? clone(v) : null);
-      added = 0; already = 0; newMaps = 0; full = 0;
+      added = 0; already = 0; newMaps = 0; full = 0; joined = 0; declined = 0; ask = []; wanted = [];
+      const known = (fm, m) => { const ks = mapKeys(m, s.poolTag); return [fm.pool, ...(fm.alsoPool || [])].some((k) => ks.includes(k)); };
+      // First the questions: a person answers before anything is added.
       for (const fm of file.maps) {
-        const here = s.maps.find((m) => m.walk && mapKey(m, s.poolTag) === fm.pool);
+        if (s.maps.some((m) => m.walk && known(fm, m)) || join[fm.pool] != null) continue;
+        const like = s.maps.find((m) => m.walk && sameVisit(m, fm));
+        if (like) {
+          const have = new Set(walkRecords(like).map((r) => pooled(r.id, s.poolTag)));
+          const walks = fm.walks.filter((r) => !have.has(r.id)).length;
+          ask.push({ pool: fm.pool, mapId: like.id, title: like.title, walks, question: joinQuestion(walks, like.title) });
+        }
+      }
+      if (ask.length) return v;
+      for (const fm of file.maps) {
+        let here = s.maps.find((m) => m.walk && known(fm, m));
+        let byPosition = false;
+        if (!here && join[fm.pool] === false) { declined += fm.walks.length; continue; }
+        if (!here && join[fm.pool] === true) {
+          here = s.maps.find((m) => m.walk && sameVisit(m, fm));
+          if (here) {
+            byPosition = true; joined += 1;
+            here.alsoPool = [...new Set([...(here.alsoPool || []), fm.pool, ...(fm.alsoPool || [])])].filter((k) => k !== mapKey(here, s.poolTag)).slice(0, MAX_ALSO);
+          }
+        }
         if (!here) {
           const taken = new Set(s.maps.map((m) => m.id));
           let id;
           do { id = `map-${String(s.nextId).padStart(3, '0')}`; s.nextId += 1; } while (taken.has(id));
-          s.maps.push({ ...clone(fm), id, pool: fm.pool, walks: clone(fm.walks).sort(byStart) });
+          const mv = stepMover(fm, { today: [{ id: `${id}-s1` }] }, false);
+          const { actions, ...rest } = clone(fm);
+          const m = { ...rest, id, pool: fm.pool, today: moveAll(fm.today, mv), walks: moveAll(clone(fm.walks), mv).sort(byStart) };
+          for (const k of ['proposed', 'tried', 'hidden']) if (fm[k] != null) m[k] = moveAll(fm[k], mv);
+          s.maps.push(m);
           added += fm.walks.length; newMaps += 1;
+          for (const a of fm.actions || []) wanted.push({ ...a, step: mv(a.step) });
           continue;
         }
+        const mv = stepMover(fm, here, byPosition);
         const records = walkRecords(here);
         const have = new Set(records.map((r) => pooled(r.id, s.poolTag)));
         const fresh = [];
         for (const r of fm.walks) {
           if (have.has(r.id)) { already += 1; continue; }
           if (records.length + fresh.length >= MAX_WALKS_PER_MAP) { full += 1; continue; }
-          fresh.push(clone(r));
+          fresh.push({ ...clone(r), steps: r.steps.map((x) => ({ ...clone(x), ...(x.stepId != null ? { stepId: mv(x.stepId) } : {}) })) });
         }
-        if (fresh.length) {
+        if (fresh.length || byPosition) {
           here.walks = [...records, ...fresh.sort(byStart)];
           here.revision = (here.revision || 1) + 1; here.updatedAt = core.now();
           added += fresh.length;
         }
+        const steps = new Set(here.today.map((x) => x.id));
+        for (const a of fm.actions || []) { const step = mv(a.step); if (steps.has(step)) wanted.push({ ...a, step }); }
       }
       return s;
     }, null);
   } catch (err) {
     return { ok: false, words: `${WALKS_REFUSED} ${err?.message || ''}`.trim() };
   }
-  const detail = { maps: file.maps.length, newMaps, added, already, full };
+  if (ask.length) return { ok: true, ask, words: ask.map((q) => q.question).join(' ') };
+  let actions = 0;
+  if (wanted.length) {
+    try { actions = await addActions(core, wanted, actor); } catch { actions = 0; }
+  }
+  const detail = { maps: file.maps.length, newMaps, added, already, full, ...(joined ? { joined } : {}), ...(declined ? { declined } : {}), ...(actions ? { actions } : {}) };
   await core.recordAs(actor, 'walks.imported', null, detail);
   return { ok: true, ...detail, words: poolWords(detail) };
+}
+
+// The file's actions on this phone: a new one is raised with its own id here and its state as in the
+// file; one already here (same title, same step) is moved on if the file's is further on and newer.
+// Each event keeps the role that did it on the other phone. Returns how many were added.
+async function addActions(core, wanted, actor) {
+  let count = 0;
+  await core.appendChecked(async (evs) => {
+    count = 0;
+    const { all } = deriveActions(evs.filter((e) => ACTION_EVENT_TYPES.includes(e.type)));
+    const out = [];
+    let next = nextActionId(evs);
+    const role = (r) => (roleOk(r) ? r : actor.role);
+    const ev = (type, subject, r, at, data = null) => ({ type, subject, actorRole: role(r), at, data });
+    const moveOn = (id, from, a) => {
+      const later = [];
+      if (a.status === 'in-progress' && from === 'open') later.push(ev('action.status', id, a.createdByRole, a.updatedAt || a.createdAt, { status: 'in-progress' }));
+      if (a.status === 'done' && from !== 'done') later.push(ev('action.status', id, a.doneByRole, a.doneAt || a.updatedAt || a.createdAt, { status: 'done' }));
+      if (a.status === 'done' && a.checkResult) later.push(ev('action.checked', id, a.checkedByRole, a.checkedAt || a.updatedAt || a.createdAt, { result: a.checkResult }));
+      return later;
+    };
+    const rank = { open: 0, 'in-progress': 1, done: 2 };
+    const seen = new Set();
+    for (const a of wanted) {
+      const src = walkSourceId(a.step);
+      const key = `${words(a.title)}|${src}`;
+      if (!src || seen.has(key)) continue;
+      seen.add(key);
+      const here = all.find((x) => words(x.title) === key.split('|')[0] && x.sources.some((y) => y.kind === 'walk' && y.id === src));
+      if (here) {
+        // Only forward, and never from an older copy than the one here; a checked action stays as it is.
+        if (here.checkResult || here.status === 'dropped' || Date.parse(a.updatedAt || a.createdAt) < Date.parse(here.updatedAt)) continue;
+        if (rank[a.status] > rank[here.status] || (a.status === 'done' && a.checkResult)) out.push(...moveOn(here.id, here.status, a));
+        continue;
+      }
+      if (a.status === 'dropped') continue;
+      const id = next;
+      next = `act-${String(Number(id.slice(4)) + 1).padStart(5, '0')}`;
+      const data = { title: a.title.trim(), ownerRole: roleOk(a.ownerRole) ? a.ownerRole : actor.role, sourceKind: 'walk', sourceId: src, ...(a.dueDate ? { dueDate: a.dueDate } : {}), ...(a.checkBy ? { checkBy: a.checkBy } : {}) };
+      out.push(ev('action.created', id, a.createdByRole, a.createdAt, data), ...moveOn(id, 'open', a));
+      count += 1;
+    }
+    return out;
+  });
+  return count;
 }

@@ -77,6 +77,8 @@ test('written on a phone: on a Wednesday no eye clinic; on a Tuesday only at the
   const b = await runCommand(core, 'ospeli_slots_book', { sessionId: tue[0].sessionId, slotTime: '13:15', code, slotType: 'new', bookedFrom: 'walk-in' }, person('booking-clerk'));
   await runCommand(core, 'ospeli_slots_step', { appointmentId: b.appointmentId, step: 'arrived' }, person('clinic-receptionist'));
   await runCommand(core, 'ospeli_slots_step', { appointmentId: b.appointmentId, step: 'called' }, person('clinic-nurse'));
+  // #371: a site set up as its own starts with late starts off; this checks the figure, so switch it on.
+  await runCommand(core, 'ospeli_clinics_late_starts_set', { on: true }, person('outpatient-manager'));
   const m = (await runCommand(core, 'ospeli_clinics_day_summary', {}, person('outpatient-manager'))).siteMeasures;
   assert.deepEqual(m.sites.map((s) => [s.name, s.lateStarts]), [['Main site', 0], ['Second site', 0]]);
   assert.equal(m.both.lateStarts, 0);

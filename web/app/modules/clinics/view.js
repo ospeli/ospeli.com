@@ -13,13 +13,14 @@ import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES, serviceWordsOf } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
-import { measureWords, allSitesName } from '../../core/clinic-measures.js';
+import { measureWords, allSitesName, LATE_STARTS_OFF } from '../../core/clinic-measures.js';
 import { scopeFor } from '../../core/clinic-pool.js';
+import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { isQueued } from '../../core/site.js';
 import { minWords } from '../../core/durations.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
-import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES } from './logic.js';
+import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const askClean = (role) => can(role, 'ospeli_tasks_request');
@@ -109,6 +110,11 @@ async function queuedByAppointment(ctx) {
   for (const c of await ctx.site.queued().catch(() => [])) if (QUEUED_WORDS[c.name] && c.input?.appointmentId) out.set(c.input.appointmentId, c);
   return out;
 }
+// The patients added here now that wait to send (#419), oldest first: { input: { sessionId, slotTime? }, at }.
+async function queuedAdds(ctx) {
+  if (!ctx.site?.queued) return [];
+  return (await ctx.site.queued().catch(() => [])).filter((c) => c.name === 'ospeli_clinics_add_here');
+}
 const offlineNote = (text) => (offline() ? h('p', { class: 'card notice cl-offline', role: 'status', 'data-test': 'offline' }, text) : null);
 // Issue #194: a step proposal names the patient as the desk sees them (label, booked time, clinic),
 // looked up at display time from today's clinics; nothing new is stored. Unknown: the id, as before.
@@ -148,7 +154,7 @@ function proposals(ctx, screen) {
 // ---------------------------------------------------------------- Clinic queue (phone)
 function queueScreen(ctx) {
   const box = h('div', { class: 'cl-queue' });
-  const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set(), queued: new Map() }; // active: rows shown open during this visit stay in place
+  const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set(), queued: new Map(), adds: [] }; // active: rows shown open during this visit stay in place
   // A row a person acted on keeps its place and its height for this visit, so a second tap never lands
   // on another patient's button that slid up under the finger.
   const hold = (e, p) => { ui.stay.add(p.appointmentId); ui.keepHeight.set(p.appointmentId, Math.round(e.currentTarget.closest('li')?.getBoundingClientRect().height || 0)); };
@@ -159,6 +165,7 @@ function queueScreen(ctx) {
     try {
       data = await ctx.run('ospeli_clinics_queue', { ...(ui.sessionId ? { sessionId: ui.sessionId } : {}), ...(ui.find ? { find: ui.find } : {}), limit: 300 });
       ui.queued = await queuedByAppointment(ctx);
+      ui.adds = await queuedAdds(ctx);
     } catch (err) {
       // A clinic picked earlier that is no longer listed (another day, a reset): back to the one running now.
       if (ui.sessionId && err.code === 'not-found') { ui.sessionId = null; return load(); }
@@ -239,7 +246,7 @@ function queueScreen(ctx) {
   // #400, #402: the front desk puts a patient who is here now on today's queue, from this screen:
   // "Add a patient here now", the clinic, then Walk-in (no booked time is made up) or the time on the
   // site's own list for the day. Ospeli gives a new code and marks Arrived at the tap; no name is kept.
-  const mayAdd = desk && can(ctx.role, 'ospeli_codes_open') && can(ctx.role, 'ospeli_slots_book');
+  const mayAdd = desk && can(ctx.role, 'ospeli_clinics_add_here');
   const add = { open: false, sessionId: null, slots: null, busy: false };
   const addable = () => data.clinics.filter((x) => x.date === data.date && (x.state === 'planned' || x.state === 'reduced'));
   const clinicWords = (x) => `${x.serviceWord.replace(/ clinic$/, '')}${x.siteName ? `, ${x.siteName.replace(/ site$/, '')}` : ''}`;
@@ -250,7 +257,9 @@ function queueScreen(ctx) {
       const s = r.sessions.find((y) => y.id === x.sessionId);
       const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
       const nowMs = Date.parse(r.asOf);
-      add.slots = (s?.slots || []).filter((y) => !y.appointmentId).map((y) => ({ time: y.time, near: Math.abs(Date.parse(s.startsAt) + (toMin(y.time) - toMin(s.start)) * 60e3 - nowMs) <= 60 * 60e3 }));
+      // A time already kept on this phone to send (#419) is not offered a second time.
+      const kept = new Set(ui.adds.filter((c) => c.input.sessionId === x.sessionId && c.input.slotTime).map((c) => c.input.slotTime));
+      add.slots = (s?.slots || []).filter((y) => !y.appointmentId && !kept.has(y.time)).map((y) => ({ time: y.time, near: Math.abs(Date.parse(s.startsAt) + (toMin(y.time) - toMin(s.start)) * 60e3 - nowMs) <= 60 * 60e3 }));
     } catch { add.slots = []; }
     if (add.sessionId === x.sessionId) draw();
   }
@@ -259,18 +268,19 @@ function queueScreen(ctx) {
     if (add.busy) return;
     add.busy = true;
     e.currentTarget.disabled = true;
-    let label = null;
+    const done = () => { Object.assign(add, { open: false, sessionId: null, slots: null }); ui.sessionId = x.sessionId; ui.find = ''; if (findInput) findInput.value = ''; };
     try {
-      // Each tap here is a new patient at the desk (the button is held while it runs): hereNow, so the
-      // waiting list's "opened a moment ago" question is not asked.
-      const open = await ctx.run('ospeli_codes_open', { kind: CODE_KIND, service: x.service, source: slotTime ? 'referral' : 'walk-in', hereNow: true });
-      label = open.label;
-      await ctx.run('ospeli_slots_book', { sessionId: x.sessionId, code: open.code, slotType: 'new', bookedFrom: slotTime ? 'referral' : 'walk-in', ...(slotTime ? { slotTime } : {}), arrivedNow: true });
-      ctx.toast(`${label} is here${slotTime ? ` (booked ${slotTime})` : ''}: arrived now. Write ${label} on your own list.`);
-      Object.assign(add, { open: false, sessionId: null, slots: null });
-      ui.sessionId = x.sessionId; ui.find = ''; if (findInput) findInput.value = '';
+      // Each tap here is a new patient at the desk (the button is held while it runs): one change that
+      // opens a new code and books it, Arrived at the tap (#419), so with no signal it is kept as one.
+      const r = await ctx.run('ospeli_clinics_add_here', { sessionId: x.sessionId, ...(slotTime ? { slotTime } : {}) });
+      ctx.toast(`${r.label} is here${slotTime ? ` (booked ${slotTime})` : ''}: arrived now. Write ${r.label} on your own list.`);
+      done();
     } catch (err) {
-      ctx.toast(label ? `Not added to the queue: ${err.message} ${label} was made and is on the waiting list.` : `Not added. ${err.message}`);
+      // No signal on a linked phone: kept with the time of the tap and sent when the signal is back.
+      if (isQueued(err)) {
+        ctx.toast(`${slotTime ? `Booked ${slotTime}` : 'Walk-in'}, arrived now: kept on this phone, waiting to send. The patient number shows on the queue once it is sent.`);
+        done();
+      } else ctx.toast(/^Not added/.test(err.message) ? err.message : `Not added. ${err.message}`);
     } finally {
       add.busy = false;
       await load();
@@ -282,14 +292,17 @@ function queueScreen(ctx) {
     if (!list.length) return null;
     if (add.open && !add.sessionId && list.length === 1) { add.sessionId = list[0].sessionId; loadSlots(list[0]); }
     const x = list.find((y) => y.sessionId === add.sessionId) || null;
-    const off = offline();
-    const slotBtn = (t) => h('button', { class: 'btn btn-ghost btn-small cl-slot', type: 'button', 'data-test': 'add-booked', 'data-slot': t.time, 'data-cmd': 'ospeli_slots_book', disabled: off,
+    // #419: adds kept on this phone with no signal, said in place (the number comes once each is sent).
+    const kept = ui.adds.length ? h('p', { class: 'cl-hint', role: 'status', 'data-test': 'add-kept' },
+      `Added here now, ${ui.adds.length} waiting to send: ${ui.adds.map((c) => `${c.input.slotTime ? `booked ${c.input.slotTime}` : 'walk-in'} at ${tapClock(c.at)}`).join(', ')}. Each gets its patient number when it is sent.`) : null;
+    const slotBtn = (t) => h('button', { class: 'btn btn-ghost btn-small cl-slot', type: 'button', 'data-test': 'add-booked', 'data-slot': t.time, 'data-cmd': 'ospeli_clinics_add_here',
       onclick: (e) => addHere(x, t.time, e) }, t.time);
     const near = (add.slots || []).filter((t) => t.near);
     const other = (add.slots || []).filter((t) => !t.near);
     return h('div', { class: 'cl-add-here' },
       h('button', { class: `btn${add.open ? ' btn-ghost' : ''} cl-add-btn`, type: 'button', 'data-test': 'add-here', 'aria-expanded': String(add.open),
         onclick: () => { add.open = !add.open; if (!add.open) add.sessionId = null; draw(); } }, add.open ? 'Close' : 'Add a patient here now'),
+      kept,
       add.open ? h('section', { class: 'card cl-form', 'data-test': 'add-panel', 'aria-label': 'Add a patient here now' },
         h('p', { class: 'cl-hint' }, 'For a patient at the desk now. Ospeli gives a new patient number and marks Arrived at your tap. No name is kept: write the number on your own list.'),
         h('p', { class: 'cl-label' }, 'Which clinic?'),
@@ -297,7 +310,7 @@ function queueScreen(ctx) {
           class: 'chip-btn', type: 'button', 'data-test': 'add-clinic', 'data-session': y.sessionId, 'data-service': y.service, 'aria-pressed': String(y.sessionId === add.sessionId),
           onclick: () => pickClinic(y) }, clinicWords(y)))),
         x ? [
-          h('button', { class: 'btn cl-add', type: 'button', 'data-test': 'add-walk-in', 'data-cmd': 'ospeli_slots_book', disabled: off, onclick: (e) => addHere(x, null, e) }, 'Walk-in: arrived now'),
+          h('button', { class: 'btn cl-add', type: 'button', 'data-test': 'add-walk-in', 'data-cmd': 'ospeli_clinics_add_here', onclick: (e) => addHere(x, null, e) }, 'Walk-in: arrived now'),
           h('p', { class: 'cl-label' }, 'Booked for today? Tap the time on your list:'),
           add.slots == null ? h('p', { class: 'cl-hint' }, 'Looking up the free times…')
             : !add.slots.length ? h('p', { class: 'cl-hint', 'data-test': 'add-no-slots' }, 'No free booked time left today in this clinic. Add the patient as a walk-in.')
@@ -680,7 +693,7 @@ function referralsScreen(ctx) {
 // ---------------------------------------------------------------- Clinic day (outpatient manager)
 function summaryScreen(ctx) {
   const box = h('div', { class: 'cl-summary' });
-  const ui = { offset: 0, today: null, cancelReason: new Map(), closed: new Map() }; // closed: sessionId -> rows closed during this visit
+  const ui = { offset: 0, today: null, month: null, cancelReason: new Map(), closed: new Map() }; // closed: sessionId -> rows closed during this visit; month: the measures' month (#403), null for the day
   let data = null;
   const props = proposals(ctx, 'summary');
   const mayPlan = can(ctx.role, 'ospeli_slots_session_change');
@@ -688,7 +701,7 @@ function summaryScreen(ctx) {
   const mayStep = can(ctx.role, 'ospeli_slots_step');
   const load = async () => {
     if (!ui.today) ui.today = (await ctx.run('ospeli_clinics_day_summary', { format: 'short', limit: 1 })).date;
-    data = await ctx.run('ospeli_clinics_day_summary', { date: addDays(ui.today, ui.offset), days: 28, limit: 200 });
+    data = await ctx.run('ospeli_clinics_day_summary', { date: addDays(ui.today, ui.offset), days: 28, limit: 200, ...(ui.month ? { month: ui.month } : {}) });
     // What the all-sites column is counted from on this device (#398): a phone on its own says so.
     data.scope = data.siteMeasures?.both ? await scopeFor(ctx, { day: data.siteMeasures.date }).catch(() => null) : null;
     draw();
@@ -769,18 +782,20 @@ function summaryScreen(ctx) {
   function clinicCard(c) {
     // With patients closed as "Seen, no times", the start figure may be later than the truth and the end
     // figure is only the earliest the clinic can have ended: the words say which way they lean.
-    const startWords = c.firstCalledMinutes == null ? (c.noTimes ? 'No call time recorded.' : 'Nobody called yet.')
+    // #371: with late starts off at this site, nothing about the start against the planned start.
+    const lateOn = data.lateStartsOn !== false;
+    const startWords = !lateOn ? null : c.firstCalledMinutes == null ? (c.noTimes ? 'No call time recorded.' : 'Nobody called yet.')
       : c.firstCalledAtMost ? (c.firstCalledMinutes <= 0 ? 'First recorded call on time.' : `First recorded call ${fmtWait(c.firstCalledMinutes)} after the start; the first patient may have been seen sooner.`)
       : c.firstCalledMinutes <= 0 ? 'First patient called on time.' : `First patient called ${fmtWait(c.firstCalledMinutes)} after the start.`;
     // #144 point 4: the first booked patients missed or came late, so nobody was here at the start. The start
     // figure stays the headline; beside it, the first call against the first arrival, so the clinic is not blamed alone.
-    const fromArrival = c.nobodyHereAtStart && c.firstCalledMinutes > 0 && c.firstCalledFromArrivalMinutes != null
+    const fromArrival = lateOn && c.nobodyHereAtStart && c.firstCalledMinutes > 0 && c.firstCalledFromArrivalMinutes != null
       ? h('span', { 'data-test': 'start-from-arrival' }, Math.round(c.firstCalledFromArrivalMinutes) <= 0 ? ' Nobody had arrived by the start; the first patient was called as soon as one arrived.'
         : ` Nobody had arrived by the start; the first patient was called ${fmtWait(c.firstCalledFromArrivalMinutes)} after the first arrival.`) : null;
     const endWords = c.overrunMinutes == null ? null
       : c.overrunAtLeast ? (c.overrunMinutes > 0 ? `Last recorded finish ${fmtWait(c.overrunMinutes)} after the planned end, at least.` : 'Last recorded finish by the planned end; the clinic may have ended later.')
       : c.overrunMinutes > 0 ? `Last patient finished ${fmtWait(c.overrunMinutes)} after the planned end.` : 'Finished by the planned end.';
-    const trust = [c.noTimes ? `${c.noTimes} seen with no times (${data.picks.noTimesName}): left out of the end figure, and of the start figure when never called in.` : null,
+    const trust = [c.noTimes ? `${c.noTimes} seen with no times (${data.picks.noTimesName}): left out of the end figure${lateOn ? ', and of the start figure when never called in' : ''}.` : null,
       c.corrections ? `${c.corrections} ${c.corrections === 1 ? 'step' : 'steps'} undone as marked by mistake.` : null].filter(Boolean);
     const open = c.state === 'planned' || c.state === 'reduced';
     const usedOf = [c.missed ? `missed ${c.missed}` : null, c.leftBeforeSeen ? `left before being seen ${c.leftBeforeSeen}` : null].filter(Boolean);
@@ -800,7 +815,7 @@ function summaryScreen(ctx) {
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
         h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${c.counts.longestWaitSec != null ? minWords(c.counts.longestWaitSec) : fmtWait(c.counts.longestWaitMinutes)} ${SINCE_ARRIVING}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
-        h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? ` ${endWords}` : ''),
+        startWords || endWords ? h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? `${startWords ? ' ' : ''}${endWords}` : '') : null,
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
         closeOut(c),
         h('div', { class: 'cl-reasons' },
@@ -809,6 +824,20 @@ function summaryScreen(ctx) {
             onclick: () => act('ospeli_slots_session_change', { sessionId: c.sessionId, change: 'held', expectedState: c.state }, `${c.name}: clinic finished`) }, 'Finish clinic') : null),
         mayPlan && open && !c.ended ? cancelFlow(c) : null,
       ]);
+  }
+  // #403: the measures for the day shown, or for a chosen month (the monthly report's and the owner's
+  // CSV's month: by default the report's own), so a person can check the file against this screen.
+  function measuresPick() {
+    if (!ui.today) return null;
+    const at = `${ui.today}T12:00:00Z`; // the site's today, read on its own calendar
+    const choices = monthChoices(at, 0, 12);
+    const pick = h('select', { id: 'cl-sm-month', 'data-test': 'sm-month', onchange: (e) => { ui.month = e.target.value; load(); } },
+      choices.map((c) => new Option(c.label, c.month, false, c.month === ui.month)));
+    return h('div', { class: 'cl-sm-pick' },
+      h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Measures for' },
+        h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(!ui.month), 'data-test': 'sm-for-day', onclick: () => { if (ui.month) { ui.month = null; load(); } } }, 'The day'),
+        h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(!!ui.month), 'data-test': 'sm-for-month', onclick: () => { if (!ui.month) { ui.month = defaultMonth(at, 0); load(); } } }, 'A month')),
+      ui.month ? h('p', { class: 'cl-sm-month' }, h('label', { for: 'cl-sm-month' }, 'Month'), pick) : null);
   }
   function draw() {
     if (!data) return;
@@ -825,10 +854,11 @@ function summaryScreen(ctx) {
       h('section', { class: 'section', 'aria-labelledby': 'cl-days-h' }, h('h2', { id: 'cl-days-h' }, `Clinics on ${shortDate(data.date)}`),
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       // P18 measures below the day's clinics: the manager's first screen starts with today's clinics (app-clinics).
-      siteMeasuresCard(data.siteMeasures, data.scope),
-      siteWeeksCard(data.siteWeeks),
+      siteMeasuresCard(data.siteMeasures, data.scope, measuresPick()),
+      siteWeeksCard(data.siteWeeks, data.lateStartsOn !== false),
       guideCard(ctx, data.guide, act),
       waitLimitCard(ctx, data.picks, act),
+      lateStartsCard(ctx, data.picks, act),
       kpiSection(data),
       visitWordsBlock(h, { card: true }),
       laterBox(data.planned),
@@ -839,28 +869,34 @@ function summaryScreen(ctx) {
 
 // P18 (#355): the day's four clinic measures per site and for both sites (core/clinic-measures.js). For the
 // manager; counts clinics and visits, never a person.
-function siteMeasuresCard(m, scope = null) {
+function siteMeasuresCard(m, scope = null, pick = null) {
   if (!m?.sites?.length) return null;
+  const month = !!m.month; // #403: a chosen month, with patients seen as the report and the CSV count them
+  const late = !m.lateStartsOff; // #371: off at this site, no late-start row, one plain line instead
   const cols = [...m.sites, ...(m.both ? [{ id: 'both', name: allSitesName(m.sites.length, scope), ...m.both }] : [])];
   const margins = [...new Set(m.sites.map((s) => s.lateMarginMinutes))];
   return h('section', { class: 'card cl-sm', 'data-test': 'site-measures', 'aria-labelledby': 'cl-sm-h' },
-    h('h2', { id: 'cl-sm-h' }, `Clinic measures, ${shortDate(m.date)}`),
+    h('h2', { id: 'cl-sm-h' }, `Clinic measures, ${month ? m.label : shortDate(m.date)}`),
+    pick,
+    month ? h('p', { class: 'cl-hint', 'data-test': 'sm-month-note' }, `The whole of ${m.label}: the same month and figures as the one-page monthly report and the owner's CSV (Data).`) : null,
     scope ? h('p', { class: scope.label ? 'cl-sm-scope' : 'cl-hint', 'data-test': 'sm-scope' }, scope.words) : null,
     h('div', { class: 'cl-sm-grid' }, cols.map((c) => {
       const w = measureWords(c);
       return h('div', { class: 'cl-sm-col', 'data-site': c.id },
         h('h3', {}, c.name),
         h('dl', {},
-          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ['Late clinic starts', w.lateStarts, 'late']]
+          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ...(late ? [['Late clinic starts', w.lateStarts, 'late']] : []), ...(month ? [['Patients seen', String((c.seen || 0) + (c.noTimes || 0)), 'seen']] : []),
+            ...(c.longWait ? [['Long-wait check-in', c.longWait.words, 'long-wait']] : [])]
             .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k, sub ? h('span', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null), h('dd', {}, v)))),
         c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);
     })),
-    h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time. Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own). Counts clinics, never a person.`));
+    late ? null : h('p', { class: 'cl-hint', 'data-test': 'sm-late-off' }, LATE_STARTS_OFF),
+    h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time.${late ? ` Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own).` : ''} Long-wait check-in: patients who waited past the site's long-wait limit, and of them how many were spoken to ("${CHECK_IN_WORDS}" tapped while they waited). Counts clinics, never a person.`));
 }
 
 // #411: the same four measures for each of the last 4 weeks, one small table per site and one for both,
 // the week a change was marked on a walk map said in words. Counts clinics and visits, never a person.
-function siteWeeksCard(sw) {
+function siteWeeksCard(sw, late = true) {
   if (!sw?.sites?.length || !sw.weeks?.length) return null;
   const cols = [...sw.sites, ...(sw.sites.length > 1 ? [{ id: 'both', name: sw.sites.length === 2 ? 'Both sites' : 'All sites' }] : [])];
   const of = (w, id) => (id === 'both' ? w.both : w.bySite[id]);
@@ -872,7 +908,7 @@ function siteWeeksCard(sw) {
     h('p', { class: 'cl-hint' }, `Each week is 7 days, back to now. Week 4 is the latest, from ${shortDate(sw.weeks.at(-1).fromDay)}.`),
     h('div', { class: 'cl-sw-grid' }, cols.map((c) => h('table', { class: 'cl-sw-table', 'data-site': c.id },
       h('caption', {}, c.name),
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Week'), h('th', { scope: 'col' }, h('abbr', { title: `${WAIT_TO_BE_SEEN}, median, minutes` }, 'Wait'), h('span', { class: 'cl-sw-day' }, 'min')), h('th', { scope: 'col' }, 'Missed'), h('th', { scope: 'col' }, 'Left unseen'), h('th', { scope: 'col' }, 'Late starts'))),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Week'), h('th', { scope: 'col' }, h('abbr', { title: `${WAIT_TO_BE_SEEN}, median, minutes` }, 'Wait'), h('span', { class: 'cl-sw-day' }, 'min')), h('th', { scope: 'col' }, 'Missed'), h('th', { scope: 'col' }, 'Left unseen'), late ? h('th', { scope: 'col' }, 'Late starts') : null)),
       h('tbody', {}, sw.weeks.map((w) => {
         const m = of(w, c.id) || {};
         const changed = w.changes.length > 0;
@@ -881,11 +917,11 @@ function siteWeeksCard(sw) {
           h('td', { 'data-measure': 'wait' }, mins(m.waitToBeSeenMedianSec)),
           h('td', { 'data-measure': 'missed' }, String(m.missed ?? 0)),
           h('td', { 'data-measure': 'left' }, String(m.leftUnseen ?? 0)),
-          h('td', { 'data-measure': 'late' }, String(m.lateStarts ?? 0)));
+          late ? h('td', { 'data-measure': 'late' }, String(m.lateStarts ?? 0)) : null);
       }))))),
     h('p', { class: 'cl-hint', 'data-test': 'sw-change' }, changes.length ? `Change marked on a walk map: ${changes.join('; ')}. Weeks before it are before the change.` : 'No change is marked on a walk map in these weeks.'),
     anyGap ? h('p', { class: 'cl-hint' }, '– : not enough data yet (nobody called in that week).') : null,
-    h('p', { class: 'cl-hint' }, `Wait: ${WAIT_TO_BE_SEEN.toLowerCase()}, the median in minutes. Left unseen: left before being seen. Late starts: clinics, never a person. The same measures as above, counted the same way. The month's file on the Data page has these weeks too.`));
+    h('p', { class: 'cl-hint' }, `Wait: ${WAIT_TO_BE_SEEN.toLowerCase()}, the median in minutes. Left unseen: left before being seen.${late ? ' Late starts: clinics, never a person.' : ''} The same measures as above, counted the same way. The month's file on the Data page has these weeks too.`));
 }
 
 function guideCard(ctx, g, act) {
@@ -924,6 +960,20 @@ function waitLimitCard(ctx, picks, act) {
       class: 'chip-btn', type: 'button', 'aria-pressed': String(m === now), 'data-minutes': String(m), 'data-cmd': 'ospeli_clinics_wait_limit_set',
       onclick: () => { if (m !== now) act('ospeli_clinics_wait_limit_set', { minutes: m }, `Long-wait limit: ${fmtWait(m)}`); } }, fmtWait(m))))
       : h('p', { class: 'cl-hint' }, `${roleNames('ospeli_clinics_wait_limit_set')} can change it.`));
+}
+
+// #371: late clinic starts, on or off for the site. At a small clinic one session or room is often one doctor.
+function lateStartsCard(ctx, picks, act) {
+  if (typeof picks?.lateStartsOn !== 'boolean') return null;
+  const may = can(ctx.role, 'ospeli_clinics_late_starts_set');
+  const on = picks.lateStartsOn;
+  return h('section', { class: 'card cl-guide', 'data-test': 'late-starts', 'data-on': String(on), 'aria-labelledby': 'cl-late-h' },
+    h('h2', { id: 'cl-late-h' }, 'Late clinic starts'),
+    h('p', {}, h('b', {}, on ? 'On at this site.' : `${LATE_STARTS_OFF}.`), ` ${picks.lateStartsNote}`),
+    may ? h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Late clinic starts' },
+      [[false, 'Off'], [true, 'On']].map(([v, word]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(on === v), 'data-late': v ? 'on' : 'off', 'data-cmd': 'ospeli_clinics_late_starts_set',
+        onclick: () => { if (on !== v) act('ospeli_clinics_late_starts_set', { on: v }, `Late clinic starts: ${word.toLowerCase()}`); } }, word)))
+      : h('p', { class: 'cl-hint' }, `${roleNames('ospeli_clinics_late_starts_set')} can change it.`));
 }
 
 function kpiSection(d) {

@@ -21,6 +21,7 @@ import {
   slotCatalogue, deriveSlots, validDate, weekdayOf, localDate, addDays, slotGrid, slotTimes, capacityOf, holdsPlace, isOpenAppointment, templateOn,
   nextTemplateId, nextSessionId, nextAppointmentId, codeState, appointmentsOf, placeTaken, sessionFill, dueMs, noShowFromMs, waitMinutes,
 } from './slots.js';
+import { inTimeOrder } from './clinic-measures.js';
 
 const REPEAT = 2 * MIN; // the same reminder reply again within this time is a double tap
 const MAX_RANGE_DAYS = 92;
@@ -82,7 +83,7 @@ export function slotCommands(packs = []) {
   async function ctx(core, events) {
     const [evs, ents] = await Promise.all([events ?? core.events({ type: SLOT_EVENT_TYPES }), core.listEntities()]);
     const offsetMinutes = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-    return { core, events: evs, now: core.now(), offsetMinutes, entities: new Map(ents.map((e) => [e.id, e])), d: deriveSlots(evs, { catalogue, offsetMinutes }) };
+    return { core, events: evs, now: core.now(), offsetMinutes, entities: new Map(ents.map((e) => [e.id, e])), d: deriveSlots(inTimeOrder(evs), { catalogue, offsetMinutes }) }; // #426: taps from other phones in the order they happened
   }
   const placeName = (c, id) => { const p = id ? c.entities.get(id) : null; return p ? currentWords(p.name) : id ?? null; };
   // A service's name as the site set it up (pilot pack P23, #360: a clinic place's serviceNames); null: the type's own word.
