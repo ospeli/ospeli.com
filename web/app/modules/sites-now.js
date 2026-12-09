@@ -174,6 +174,8 @@ export function mountSitesNow(box, ctx) {
   const stop = () => { stopped = true; clearInterval(tick); clearTimeout(later); if (typeof off === 'function') off(); settle(); };
   stop.drawn = drawn;
   // Draw again now (a first visit's example setup finished after the card was first drawn).
-  stop.redraw = () => draw();
+  // This draw reads everything stored so far, so a draw still waiting its half second for those same
+  // changes is dropped: Now says "ready" after this one and reads nothing more (ospeli/ospeli#437).
+  stop.redraw = () => { clearTimeout(later); later = null; return draw(); };
   return stop;
 }
