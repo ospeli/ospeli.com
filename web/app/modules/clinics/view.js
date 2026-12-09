@@ -694,6 +694,8 @@ function referralsScreen(ctx) {
 function summaryScreen(ctx) {
   const box = h('div', { class: 'cl-summary' });
   const ui = { offset: 0, today: null, month: null, cancelReason: new Map(), closed: new Map() }; // closed: sessionId -> rows closed during this visit; month: the measures' month (#403), null for the day
+  // #451: #/clinics/summary/<date> (the handover's and Now's "still open" link) opens that day once.
+  let askedDay = /^\d{4}-\d{2}-\d{2}$/.test(ctx.rest?.[1] || '') ? ctx.rest[1] : null;
   let data = null;
   const props = proposals(ctx, 'summary');
   const mayPlan = can(ctx.role, 'ospeli_slots_session_change');
@@ -701,6 +703,7 @@ function summaryScreen(ctx) {
   const mayStep = can(ctx.role, 'ospeli_slots_step');
   const load = async () => {
     if (!ui.today) ui.today = (await ctx.run('ospeli_clinics_day_summary', { format: 'short', limit: 1 })).date;
+    if (askedDay) { ui.offset = Math.round((Date.parse(`${askedDay}T00:00:00Z`) - Date.parse(`${ui.today}T00:00:00Z`)) / 864e5); askedDay = null; }
     data = await ctx.run('ospeli_clinics_day_summary', { date: addDays(ui.today, ui.offset), days: 28, limit: 200, ...(ui.month ? { month: ui.month } : {}) });
     // What the all-sites column is counted from on this device (#398): a phone on its own says so.
     data.scope = data.siteMeasures?.both ? await scopeFor(ctx, { day: data.siteMeasures.date }).catch(() => null) : null;
