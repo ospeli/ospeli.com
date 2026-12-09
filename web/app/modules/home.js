@@ -22,6 +22,25 @@ import { screensFor, NOT_RECEIVED_ON_NOW } from './stores/screens.js';
 // Flagged in mango (a reminder, not an alarm) once a clinic day has gone by with no export. A device
 // that works through the site's own computer keeps nothing of its own to back up, and says so.
 export const BACKUP_ON_NOW = ['outpatient-manager', 'ops-manager'];
+// #451: visits left open after a clinic has ended vanish from the next day's queue, and "Left before
+// being seen" counts only a tapped close, so a forgotten close makes the day look better than it was.
+// The desk and the manager (the roles that close out on Clinic day) are told, never closed for them:
+// a prompt with a link to that day's close-out. Counts clinics that have ended and are not finished.
+export const STILL_OPEN_ROLES = ['clinic-receptionist', 'outpatient-manager'];
+const dayBefore = (d) => new Date(Date.parse(`${d}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+export async function stillOpen(ctx, { yesterday = false } = {}) {
+  if (!STILL_OPEN_ROLES.includes(ctx.role) || !moduleById('clinics')?.load) return null;
+  const today = (await ctx.run('ospeli_clinics_day_summary', { format: 'short', limit: 1 })).date;
+  const date = yesterday ? dayBefore(today) : today;
+  const r = await ctx.run('ospeli_clinics_day_summary', { date, format: 'short', limit: 200 });
+  const n = r.clinics.filter((c) => c.ended && (c.state === 'planned' || c.state === 'reduced')).reduce((t, c) => t + (c.openCount || 0), 0);
+  return n ? { n, date, href: `#/clinics/summary/${date}` } : null;
+}
+// Now's line for yesterday (#451), with the same link as the handover's.
+export function stillOpenLine(o) {
+  return h('p', { class: 'now-still-open', 'data-test': 'now-still-open' }, h('b', {}, `Yesterday: ${o.n} still open.`),
+    ' Close each one on Clinic day so the day\'s figures are right. ', h('a', { href: o.href, 'data-test': 'now-still-open-link' }, 'Close them on Clinic day'));
+}
 export async function backupLine(ctx) {
   if (ctx.site) {
     return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': 'false', 'data-backup': 'site' },
@@ -727,10 +746,12 @@ export async function render(el, ctx) {
   if (backupWanted) handover.dataset.counting = 'backup';
   const cardsDrawn = later.then(async () => {
     if (gone) return;
-    const [walkLine, , , backup] = await Promise.all([anyWalk ? latestWalk(run, ctx.core) : null, counting ? null : drawNeeds(),
-      counting ? null : sitesDrawn, backupWanted ? backupLine(ctx).catch(() => null) : null]);
+    const [walkLine, , , backup, still] = await Promise.all([anyWalk ? latestWalk(run, ctx.core) : null, counting ? null : drawNeeds(),
+      counting ? null : sitesDrawn, backupWanted ? backupLine(ctx).catch(() => null) : null,
+      notHere.clinics ? null : stillOpen(ctx, { yesterday: true }).catch(() => null)]);
     if (gone) return;
     if (anyWalk) { const w = walksOf(walkLine); if (w) walksSpot.replaceWith(w); }
+    if (still) handover.prepend(stillOpenLine(still));
     if (backup) handover.append(backup);
     showAge();
   }).catch(() => {}).finally(() => {

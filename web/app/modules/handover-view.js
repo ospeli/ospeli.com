@@ -8,7 +8,7 @@
 import { h, setKids } from './ui.js';
 import { departmentById } from './departments.js';
 import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
-import { flowCounts, fmtWait, plural, backupLine, counterHere } from './home.js';
+import { flowCounts, fmtWait, plural, backupLine, counterHere, stillOpen } from './home.js';
 import { LONG_WAIT_MINUTES, kindByName, groupWaits } from '../core/handover.js';
 import { siteShape } from '../core/example-site.js';
 import { siteHHMM, siteDate } from '../core/site-clock.js';
@@ -65,11 +65,13 @@ export async function renderHandover(el, ctx) {
 
   const draw = async () => {
     const input = dept ? { department: dept.id } : {};
-    const [r, flow, backup, waitingSend, devices] = await Promise.all([ctx.run('ospeli_handover_now', input), dept ? flowCounts(ctx.run, dept, { counter: !notHere.pharmacy && await counterHere(ctx.core) }).catch(() => null) : null,
+    const [r, flow, backup, waitingSend, devices, still] = await Promise.all([ctx.run('ospeli_handover_now', input), dept ? flowCounts(ctx.run, dept, { counter: !notHere.pharmacy && await counterHere(ctx.core) }).catch(() => null) : null,
       backupLine(ctx).catch(() => null), // #399: when this phone was last backed up
       // #368: on a phone linked to its site, the changes kept here to send and the site's list of devices.
       ctx.site ? ctx.site.countWaiting().catch(() => ctx.site.waiting || 0) : 0,
-      ctx.site ? ctx.core.getMeta(SITE_DEVICES, null).catch(() => null) : null]);
+      ctx.site ? ctx.core.getMeta(SITE_DEVICES, null).catch(() => null) : null,
+      // #451: visits still open in today's clinics that have ended; the desk closes them on Clinic day.
+      notHere.clinics ? null : stillOpen(ctx).catch(() => null)]);
     const all = r.groups.flatMap((g) => g.items);
     const byKey = new Map(all.map((i) => [i.key, i]));
     const total = r.groups.reduce((n, g) => n + g.items.length, 0);
@@ -93,6 +95,8 @@ export async function renderHandover(el, ctx) {
       waitingSend ? risk('handover-waiting-send', 'Waiting to send', waitingSend, ' · kept on this phone') : null,
       ctx.site ? risk('handover-quiet', `Phones quiet ${QUIET_MINUTES} min`, quiet.length, quiet.length ? ` · ${quiet.map((d) => d.label).join(', ')}` : '') : null,
       notReceived.length ? risk('handover-not-received', notReceived[0].flag, notReceived.length) : null,
+      still ? h('p', { class: 'ho-risk', 'data-test': 'handover-still-open' }, h('b', {}, 'Still open: '), h('b', { class: 'ho-flag' }, String(still.n)),
+        ' · ', h('a', { href: still.href, 'data-test': 'handover-still-open-link' }, 'close them on Clinic day')) : null,
     ].filter(Boolean);
     const riskBox = risks.length ? h('div', { class: 'ho-risks', 'data-test': 'handover-risks' }, risks) : null;
 
