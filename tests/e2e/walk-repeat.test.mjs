@@ -68,7 +68,8 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
       inputs: walk.querySelectorAll('input, select, textarea').length, sub: document.querySelector('.walk-sub').textContent, scrollY: window.scrollY };
   });
   assert.equal(look.next, 'Next: step 1 of 3 · Reception Checked in at reception');
-  assert.match(look.sub, /Walk 2 of 8\b/);
+  // The first walk had no name, so its map is named after what it followed (ospeli/ospeli#376), never "Walk 1".
+  assert.match(look.sub, /^Visit · walk 2 of 8$/);
   assert.ok(look.scrollY === 0 && look.nextTop > 0 && look.mainBottom <= 640 && look.skipBottom <= 640 && look.pauseBottom <= 640, `main ${look.mainBottom}, did not happen ${look.skipBottom}, pause ${look.pauseBottom} on a 640 px screen`);
   assert.ok(look.mainH >= 72 && look.timerPx >= 56, `main button ${look.mainH}px, timer ${look.timerPx}px`);
   assert.ok(look.smallest >= 15, `smallest text ${look.smallest}px`);

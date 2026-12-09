@@ -2,7 +2,7 @@
 // ospeli/ospeli docs/design/navigation-v2.md). The role is set under Me (modules/me.js).
 import { Core } from './core/core.js';
 import { openStorage } from './core/db.js';
-import { roleById } from './core/model.js';
+import { roleById, POLYCLINIC_ROLES } from './core/model.js';
 import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
 import { renderSoon, renderNotHere } from './modules/soon.js';
 import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES, siteShape } from './core/example-site.js';
@@ -201,7 +201,9 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
 // anything), the clinic's places are stored, and the rest goes through the same commands a clinic
 // manager uses: the weekly clinic pattern in opening hours, this week's clinics from it, and the
 // long-wait limit of the clinic queue (P9). The data is the site's own, so it is not marked synthetic.
-// Then the clinic queue opens.
+// Then the clinic queue opens, for the role the phone had before (#420): a receptionist's phone stays
+// the receptionist's, with Call in; the setup itself is in the trail as the Outpatient manager's (#394).
+// A phone whose role the clinic does not have (a ward role) opens as the Outpatient manager.
 async function applyOwnSetup(ctx, answers) {
   const own = await import('./core/own-setup.js');
   const problem = own.ownProblem(answers);
@@ -210,6 +212,7 @@ async function applyOwnSetup(ctx, answers) {
   const { core } = ctx;
   const a = own.ownAnswers(answers);
   const role = 'outpatient-manager'; // who sets a clinic up: the role that plans clinics and sets the limit
+  const keep = POLYCLINIC_ROLES.includes(ctx.role) ? ctx.role : role; // who uses this phone afterwards (#420)
   const name = own.ownName(a.sites);
   main.replaceChildren(h('p', { class: 'loading', 'data-setup': '' }, `Setting up ${name}…`));
   await core.reset(role);
@@ -220,6 +223,7 @@ async function applyOwnSetup(ctx, answers) {
   await own.writeOwnSetup(core, a, { offsetMinutes, run: ctx.run });
   await core.setMeta('department', 'outpatients');
   await core.record(role, 'setup.finished', null, { own: true, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, ...(a.clinicTimes ? { clinicTimes: a.clinicTimes } : {}), waitLimit: a.waitLimit, firstPage: 'clinics' });
+  if (keep !== role) await core.setMeta('role', keep);
   history.replaceState(null, '', '#/clinics/queue');
   location.reload();
   return true;
@@ -228,27 +232,48 @@ const WALK_HASH = '#/process/walk';
 // On a first open (no department yet) each department has a second way out beside it, "Walk a visit
 // now" (#187 item 1). Not when the page is already the walk (the homepage's "Try a walk"), where the
 // department alone goes there, and not when the department is changed later from the chip.
-function openDepartments(ctx) {
+// `first` (#431): a new phone whose example site gave it a department (Example Polyclinic: Outpatients)
+// is still asked, once, as a first open: the same sheet, the walk beside each department and the
+// setup line. "Not now" keeps the department it was given, so the clinic queue under it stays (P1).
+function openDepartments(ctx, { first = false } = {}) {
   const sheet = $('#dept-sheet');
-  const offerWalk = !ctx.department && parseRoute(location.hash).id !== 'process';
+  const asking = first || !ctx.department;
+  const chosen = first ? null : ctx.department;
+  const offerWalk = asking && parseRoute(location.hash).id !== 'process';
+  delete sheet.dataset.picked;
+  if (asking) sheet.dataset.asking = first ? 'first' : 'true'; else delete sheet.dataset.asking;
   $('#dept-sheet').classList.toggle('has-walk', offerWalk);
+  const given = first ? departmentById(ctx.department) : null;
+  const keep = given ? ` "Not now" keeps ${departmentShort(given)}.` : '';
   $('#dept-why').textContent = offerWalk
-    ? 'Tap your department to see its pages. Or tap "Walk a visit now" beside it to time one patient\'s visit straight away. You can change the department at any time at the top of the screen.'
-    : 'Ospeli shows your department\'s pages and words first. You can change this at any time at the top of the screen.';
+    ? `Tap your department to see its pages. Or tap "Walk a visit now" beside it to time one patient's visit straight away.${keep} You can change the department at any time at the top of the screen.`
+    : `Ospeli shows your department's pages and words first.${keep} You can change this at any time at the top of the screen.`;
+  const pickIt = (id, how) => { sheet.dataset.picked = 'true'; sheet.close(); setDepartment(ctx, id, how); };
   $('#dept-list').replaceChildren(...DEPARTMENTS.map((d) => {
-    const pick = h('button', { type: 'button', class: `dept-opt${d.id === ctx.department ? ' is-on' : ''}`, 'data-dept': d.id,
-      'aria-pressed': String(d.id === ctx.department), onclick: () => { sheet.close(); setDepartment(ctx, d.id); } },
+    const pick = h('button', { type: 'button', class: `dept-opt${d.id === chosen ? ' is-on' : ''}`, 'data-dept': d.id,
+      'aria-pressed': String(d.id === chosen), onclick: () => pickIt(d.id) },
     h('span', { class: 'dept-opt-name' }, d.name), h('span', { class: 'dept-opt-hint' }, d.hint),
-    d.id === ctx.department ? h('span', { class: 'dept-opt-on' }, 'Chosen') : null);
+    d.id === chosen ? h('span', { class: 'dept-opt-on' }, 'Chosen') : null);
     if (!offerWalk) return pick;
     return h('div', { class: 'dept-row' }, pick,
       h('button', { type: 'button', class: 'dept-walk', 'data-dept-walk': d.id, 'aria-label': `Walk a visit now, in ${d.name}`,
-        onclick: () => { sheet.close(); setDepartment(ctx, d.id, { walk: true }); } }, 'Walk a visit now'));
+        onclick: () => pickIt(d.id, { walk: true }) }, 'Walk a visit now'));
   }));
   // A first open also offers the three-question setup (Adoption lead, 5 Dec 2026): one line above the list.
   const setup = $('#dept-setup');
-  if (setup) { setup.hidden = !!ctx.department || !!ctx.site; setup.onclick = () => sheet.close(); }
+  if (setup) { setup.hidden = !asking || !!ctx.site; setup.onclick = () => { sheet.dataset.picked = 'true'; sheet.close(); }; }
   if (!sheet.open) sheet.showModal();
+}
+// #431: a first-open sheet closed without an answer ("Not now", Escape, a tap outside it) is kept on
+// this device, so it does not open by itself again; the department chip still opens it.
+const NOT_NOW = 'department-not-now';
+// The sheet opens by itself only on a first open: a new phone's once, or a device with no department
+// whose person has not said "Not now". Never over the Welcome page, which asks the same thing.
+async function askDepartment(ctx, { first = false } = {}) {
+  if (first) { openDepartments(ctx, { first: true }); return; }
+  if (ctx.department || parseRoute(location.hash).id === 'welcome') return;
+  if ((await ctx.core.getMeta(NOT_NOW, null)) === true) return;
+  openDepartments(ctx);
 }
 function buildShell(ctx) {
   showDepartment(ctx);
@@ -258,6 +283,15 @@ function buildShell(ctx) {
   $('#dept-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
   // The same, said in words (#294): a tap outside the sheet closed it, and nothing told you.
   $('#dept-sheet [data-test="dept-close"]').addEventListener('click', () => $('#dept-sheet').close());
+  $('#dept-sheet').addEventListener('close', (e) => {
+    const sheet = e.currentTarget;
+    if (sheet.dataset.picked || !sheet.dataset.asking) return;
+    // A new phone kept as it was given: its role is its own from here on, as after a reload.
+    if (sheet.dataset.asking === 'first') ctx.roleChosen = true;
+    delete sheet.dataset.asking;
+    // Marked on the page once it is kept, so a reload straight after cannot race the save (and a test can wait for it).
+    Promise.resolve(ctx.core.setMeta(NOT_NOW, true)).then(() => { document.documentElement.dataset.deptNotNow = 'kept'; }, () => { /* asked again next time */ });
+  });
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
     // The site's own clock, not the phone's time zone (#370; core/site-clock.js).
@@ -733,7 +767,9 @@ async function boot() {
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
   const example = firstExample(window);
   // A plain new phone opens on the example's own first page (#324), not under the department sheet.
-  const opens = emptyStore && !unfinished && plainOpen(location.hash) ? FIRST_OPEN[example] : null;
+  // A device whose browser cleared its data gets the same first open, whatever page the reload was on
+  // (#433): the example's own department and job, never an app-wide default the site does not have.
+  const opens = emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null;
   // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
   // first visit before the example hospital's events are made; the log comes in right after (see
   // Core.beginHistory). A count that needs the log says it is still counting until then.
@@ -767,14 +803,15 @@ async function boot() {
     await core.setMeta('department', opens.department);
     await core.setMeta('role', opens.role);
     await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
-    history.replaceState(null, '', `#/${opens.page}`);
+    // A reload after a wipe stays on the page it was on (#433); a plain first open goes to the example's own page.
+    if (plainOpen(location.hash)) history.replaceState(null, '', `#/${opens.page}`);
   }
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
   // Not waited for: only the next open reads it (issue #87).
   if (adapter.kind === 'indexeddb') writeMarker(core.now());
   const [saved, savedDept] = await Promise.all([core.getMeta('role'), core.getMeta('department')]);
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
-    roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null };
+    roleChosen: !!roleById(saved) && !opens, department: departmentById(savedDept) ? savedDept : null };
   // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this
   // example site (the clinic receptionist's queue) lands there; every other job on Now, as before.
   const cold = opens ? null : coldOpenHash(await siteShape(core), ctx.role, location.hash);
@@ -846,19 +883,19 @@ async function boot() {
   const keeping = adapter.kind !== 'indexeddb' ? null : Promise.resolve().then(() => navigator.storage?.persist?.())
     .then((kept) => { if (kept) storageText = 'Saved on this device'; }, () => { /* not kept */ });
   ctx.storageText = () => storageText;
-  const lostShown = await showDataLost(core, { then: () => { if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx); } });
+  const lostShown = await showDataLost(core, { then: () => askDepartment(ctx, { first: !!opens }) });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
   mark('shell-drawn');
   await route(ctx);
   mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)
-  if (opens) toast(`${EXAMPLES[example].name}, ${departmentShort(departmentById(opens.department))}. Role set to ${roleById(opens.role).name}; change it under Me`);
-  // Navigation v2: a first open asks where the person works, not their job title.
+  // Navigation v2: a first open asks where the person works, not their job title. A new phone at
+  // Example Polyclinic is asked too, over its clinic queue, with no "Role set to" message (#431).
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();
   // Not over the Welcome page: it asks the same thing as its second question, and a person who
   // opened a setup link must see that page, not a sheet on top of it.
-  else if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx);
+  else await askDepartment(ctx, { first: !!opens });
   // Then the event log, after the screen has been painted. "ready" once every count is drawn.
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   // The log and the commands together: the storage reads while the commands are read in.

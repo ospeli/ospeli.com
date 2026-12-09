@@ -4,9 +4,11 @@
 //
 // Sessions, slots and appointments are the shared slot object's (core/slots.js, ospeli_slots_*);
 // patient codes are the shared patient code object's (core/codes.js, ospeli_codes_*). This module
-// writes no booking or code command of its own. Its clinics.* events are the guide switch, and the
-// long-wait check-in (#339: a person's tap, its undo, and the site's wait limit). Its own commands
-// are two reads (the queue, the day summary), the guide switch, the check-in and the wait limit.
+// writes no booking or code event of its own: "Add a patient here now" (#419) runs the two shared
+// commands as one change, so a phone with no signal keeps it as one tap. Its clinics.* events are the
+// guide switch, and the long-wait check-in (#339: a person's tap, its undo, and the site's wait limit).
+// Its own commands are two reads (the queue, the day summary), the guide switch, the add here now,
+// the check-in and the wait limit.
 //
 // Operations only: no clinical record, no reason for the visit, no urgency or priority of a
 // referral, no advice on treatment. A clinic is a service at a place, never a person: no figure
@@ -19,7 +21,8 @@ import {
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { siteOffsetMinutes } from '../../core/site-clock.js';
-import { clinicMeasures, clinicWeeks, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf } from '../../core/clinic-measures.js';
+import { clinicMeasures, clinicWeeks, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf, inTimeOrder, LATE_STARTS_SET, LATE_STARTS_OFF, lateStartsOf, lateStartsDefault, longWaitCount, longWaitWords } from '../../core/clinic-measures.js';
+import { monthBounds } from '../../core/month-report-actions.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
   slotGrid, localInstant, weekdayOf, nextSessionId, nextAppointmentId, waitMinutes, noShowFromMs, templateOn, dueMs,
@@ -113,10 +116,13 @@ const OFFLINE = 'No connection: your taps are kept on this phone, with the time 
 // ---- the record, read once per call ----
 let catalogueCache = null;
 const catalogue = () => (catalogueCache ||= slotCatalogue([{ id, SESSION_TYPES, SLOT_TYPES, NO_SHOW_GRACE_MINUTES }], null));
-const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'clinics.guide-set', CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET])];
+const READ_TYPES = [...new Set([...SLOT_EVENT_TYPES, ...CODE_EVENT_TYPES, 'clinics.guide-set', CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, LATE_STARTS_SET])];
 const WAIT_LIMIT_NOTE = `"${CHECK_IN_WORDS}" shows on a patient waiting this long since arriving, or since the last check-in. ${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard: a site sets its own. A courtesy check-in, not triage.`;
 // #394: with the prompt Off, the note says so in words (never a 0 or a blank limit).
 const WAIT_OFF_NOTE = `No patient shows "${CHECK_IN_WORDS}", at any wait. Choose a limit to switch it on (${WAIT_LIMIT_MINUTES} minutes is an example setting, not a standard).`;
+// #371: the late-start setting in words, for the Outpatient manager's card.
+const LATE_ON_NOTE = 'Clinic day counts a clinic as starting late when its first patient is called after the planned start. At a small clinic one session or room is often one doctor, so this can point to one person. Switch it off if it does here.';
+const LATE_OFF_NOTE = 'Nothing is counted or shown here about when clinics start: at a small clinic one session or room is often one doctor. Switch it on to see the first patient called against the planned start.';
 const waitNote = (limit) => (limit == null ? WAIT_OFF_NOTE : WAIT_LIMIT_NOTE);
 // #394: the limit before any entry in the log. An example site: the 30 minute example; a site set up
 // as its own (the P23 marker in the phone's meta): Off.
@@ -125,16 +131,24 @@ async function limitStart(core) {
   const [generator, ownSite] = await Promise.all([metaOf(core, 'generator'), metaOf(core, 'own-site')]);
   return defaultWaitLimit({ ownSite: isOwnSite({ generator, ownSite }) });
 }
+// #371: whether late starts are counted here before any entry in the log: Off at Example Polyclinic
+// and at a site set up as its own (one session or room is often one doctor), on at the example hospital.
+async function lateStart(core) {
+  const [generator, ownSite] = await Promise.all([metaOf(core, 'generator'), metaOf(core, 'own-site')]);
+  return lateStartsDefault({ generator, ownSite });
+}
 async function state(core) {
-  const [events, ents, start] = await Promise.all([core.events({ type: READ_TYPES }), core.listEntities(), limitStart(core)]);
+  const [events, ents, start, lateStartOn] = await Promise.all([core.events({ type: READ_TYPES }), core.listEntities(), limitStart(core), lateStart(core)]);
   const offsetMinutes = siteOffsetMinutes(ents) ?? 0; // the one site clock (core/site-clock.js, #370)
   const now = core.now();
-  const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
+  // #426: a log with taps added from other phones is read in the order things happened, as the measures read it.
+  const d = deriveSlots(inTimeOrder(events), { catalogue: catalogue(), offsetMinutes });
   const codesD = deriveCodes(events, { packs: [{ id, CODE_KINDS }] });
   const places = new Map(ents.map((e) => [e.id, e]));
   // #365: every patient waiting now, from the one shared function (Arrived tap to now, whole seconds).
   const live = new Map(waitingNowIn(d, { now, entities: ents }).all.waiting.map((r) => [r.appointmentId, r]));
   return { live, events, ents, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
+    lateStarts: lateStartsOf(events, lateStartOn), lateStartsStart: lateStartOn,
     waitLimit: waitLimitOf(events, start), waitLimitStart: start, checks: checksByAppointment(events), words: serviceWordsOf(ents) };
 }
 // The clinics' names: a site's own setup (P23, #360), kept on its clinic places as serviceNames, in
@@ -354,9 +368,10 @@ function kpisOut(st, { since, until }, short) {
         waiting: referralToFirst({ ...st.codesD, codes: new Map([...st.codesD.codes].filter(([, c]) => c.service === s)) }, st.index, { since, until }).waiting })) },
     'clinic-wait': { value: wait.medianMinutes, n: wait.n, leftOut: wait.leftOut, pastBooked: clinicWaitPastBooked(st.d, { since, until }), numerator: null, denominator: null,
       byService: services.map((s) => { const w = clinicWait(st.d, { since, until, service: s }); return { service: s, name: st.words[s], value: w.n >= MIN_GROUP ? w.medianMinutes : null, n: w.n, tooFew: w.n < MIN_GROUP }; }) },
-    'clinic-start-punctuality': (() => { const r = ratio((o) => startPunctuality(st.d, o)); const all = startPunctuality(st.d, { since, until }); return { ...r, nobodyCalled: all.nobodyCalled, noCallTimes: all.noCallTimes, lateMaybe: all.lateMaybe }; })(),
+    'clinic-start-punctuality': !st.lateStarts ? null : (() => { const r = ratio((o) => startPunctuality(st.d, o)); const all = startPunctuality(st.d, { since, until }); return { ...r, nobodyCalled: all.nobodyCalled, noCallTimes: all.noCallTimes, lateMaybe: all.lateMaybe }; })(),
   };
-  return KPIS.map((k) => {
+  // #371: with late starts off, the start punctuality measure is left out.
+  return KPIS.filter((k) => st.lateStarts || k.id !== 'clinic-start-punctuality').map((k) => {
     const v = values[k.id];
     const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, waiting: v.waiting ?? null, targetText: k.targetText };
     if (short) return base;
@@ -378,6 +393,7 @@ async function daySummary(core, input) {
   const st = await state(core);
   const date = input.date ?? st.today;
   if (!validDate(date)) throw new CommandError('invalid-input', 'date is not a real date. Use YYYY-MM-DD, for example "2026-11-09".');
+  if (input.month != null && !monthBounds(input.month)) throw new CommandError('invalid-input', 'month is not a month. Use YYYY-MM, for example "2026-12".');
   const days = input.days ?? 28;
   const since = new Date(Date.parse(st.now) - days * DAY).toISOString();
   const short = input.format === 'short';
@@ -391,6 +407,8 @@ async function daySummary(core, input) {
       ended: nowMs >= s.endMs, openCount: day.open.length,
       // Held only once nobody is still booked, waiting or in: each open one is closed first.
       mayMarkHeld: (s.state === 'planned' || s.state === 'reduced') && st.today >= s.date && nowMs >= s.startMs && !day.open.length };
+    // #371: with late starts off, nothing about the start against the planned start.
+    if (!st.lateStarts) for (const k of ['firstCalledMinutes', 'firstCalledFromArrivalMinutes', 'nobodyHereAtStart', 'firstCalledAtMost']) delete base[k];
     if (short) return base;
     const open = day.open.map((a) => ({ appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, state: a.state, stateName: APPOINTMENT_STATES[a.state].name,
       mayMarkMissed: a.state === 'booked' && nowMs >= noShowFromMs(st.d, a) })).sort((x, y) => (x.slotTime < y.slotTime ? -1 : x.slotTime > y.slotTime ? 1 : 0));
@@ -411,6 +429,7 @@ async function daySummary(core, input) {
   const cut = page(clinics, input.limit, 50);
   return {
     asOf: st.now, synthetic: await isSynthetic(core), date, period: { since, until: st.now, days },
+    lateStartsOn: st.lateStarts, lateStartsWords: st.lateStarts ? 'Late starts: on at this site' : LATE_STARTS_OFF,
     clinics: cut.items, total: cut.total, truncated: cut.truncated,
     counts: { clinics: clinics.length, cancelled: clinics.filter((c) => c.state === 'cancelled').length, reduced: clinics.filter((c) => c.state === 'reduced').length,
       cancelledOnTheDay: clinics.reduce((n, c) => n + c.cancelledOnTheDay.total, 0),
@@ -418,32 +437,43 @@ async function daySummary(core, input) {
       longestReferralWaitDays: waiting.length ? waiting[0].waitingDays : null },
     kpis: kpisOut(st, { since, until: st.now }, short),
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions },
-    ...(short ? {} : { siteMeasures: siteMeasuresOut(st, date), siteWeeks: siteWeeksOut(st, (await core.getMeta('process-maps', null))?.maps), templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
+    ...(short ? {} : { siteMeasures: siteMeasuresOut(st, date, input.month), siteWeeks: siteWeeksOut(st, (await core.getMeta('process-maps', null))?.maps), templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
       picks: { sessionChange: [...catalogue().reasons.sessionChange], cancelForSession: 'Session cancelled or reduced', bookedInError: 'Booked in error', openedInError: 'Opened in error',
         missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, moveNoticeHours: MOVE_NOTICE_HOURS, lateMinutes: LATE_MINUTES, onTimeMinutes: ON_TIME_MINUTES, minGroup: MIN_GROUP,
-        waitLimitMinutes: st.waitLimit, waitLimitOff: st.waitLimit == null, waitLimitWords: waitLimitWords(st.waitLimit), waitLimitPicks: [...WAIT_LIMIT_PICKS], waitLimitNote: waitNote(st.waitLimit), checkInWords: CHECK_IN_WORDS } }),
+        waitLimitMinutes: st.waitLimit, waitLimitOff: st.waitLimit == null, waitLimitWords: waitLimitWords(st.waitLimit), waitLimitPicks: [...WAIT_LIMIT_PICKS], waitLimitNote: waitNote(st.waitLimit), checkInWords: CHECK_IN_WORDS,
+        lateStartsOn: st.lateStarts, lateStartsNote: st.lateStarts ? LATE_ON_NOTE : LATE_OFF_NOTE } }),
     note: NOT_FOR,
   };
 }
 
 // P18 (#355): the four clinic measures for one day, per site and for all sites together (core/clinic-measures.js,
 // the one calculation the monthly report and the export read too). Sites in the record's own order.
-function siteMeasuresOut(st, date) {
-  const m = clinicMeasures(st.events, { from: localInstant(date, '00:00', st.offsetMinutes), to: localInstant(addDays(date, 1), '00:00', st.offsetMinutes),
-    entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue() });
+// With a month (#403): the same four measures for that calendar month on the site's clock, the dates
+// the monthly report and the owner's CSV use (core/month-report-actions.js monthBounds), so the screen
+// and the file can be checked row for row.
+function siteMeasuresOut(st, date, month = null) {
+  const on = st.lateStarts;
+  const b = month ? monthBounds(month, st.offsetMinutes) : null;
+  const from = b ? b.from : localInstant(date, '00:00', st.offsetMinutes); const to = b ? b.to : localInstant(addDays(date, 1), '00:00', st.offsetMinutes);
+  const m = clinicMeasures(st.events, { from, to, entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), lateStarts: on });
   const sites = st.ents.filter((e) => e.type === 'site');
-  return { date, lateMarginMinutes: LATE_START_MARGIN_MINUTES,
-    sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name), lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES, ...(m.bySite[s.id] || clinicMeasures([], {}).both) })),
-    both: sites.length > 1 ? m.both : null };
+  const margin = (s) => (on ? { lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES } : {});
+  // #395: the long-wait check-in counted for the clinic (patients past the limit, and of those spoken
+  // to), never by a person or a role; "not counted" with the prompt Off.
+  const lw = longWaitCount(st.events, { from, to, now: st.now, entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), limitStart: st.waitLimitStart });
+  const longWait = (c) => ({ longWait: { ...(c || { pastLimit: 0, spokenTo: 0 }), words: longWaitWords(c, lw) } });
+  return { date, ...(b ? { month: b.month, label: b.label } : {}), ...(on ? { lateMarginMinutes: LATE_START_MARGIN_MINUTES } : { lateStartsOff: true }), longWaitOff: lw.off, longWaitOffPart: lw.offPart,
+    sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name), ...margin(s), ...(m.bySite[s.id] || clinicMeasures([], { lateStarts: on }).both), ...longWait(lw.bySite[s.id]) })),
+    both: sites.length > 1 ? { ...m.both, ...longWait(lw.both) } : null };
 }
 
 // #411: the same four measures for each of the last 4 weeks of 7 days back to now, per site and for all
 // sites together, each week with the changes marked on walk maps in it (core/clinic-measures.js clinicWeeks).
 function siteWeeksOut(st, maps) {
   const sites = st.ents.filter((e) => e.type === 'site');
-  const blank = clinicMeasures([], {}).both;
+  const blank = clinicMeasures([], { lateStarts: st.lateStarts }).both;
   const day = (ms) => localDate(new Date(ms).toISOString(), st.offsetMinutes);
-  const weeks = clinicWeeks(st.events, { end: st.now, maps, entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue() });
+  const weeks = clinicWeeks(st.events, { end: st.now, maps, entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), lateStarts: st.lateStarts });
   return { asOf: st.now, sites: sites.map((s) => ({ id: s.id, name: currentWords(s.name) })),
     weeks: weeks.map((w) => ({ n: w.n, from: new Date(w.from).toISOString(), to: new Date(w.to).toISOString(), fromDay: day(w.from), toDay: day(w.to - 1),
       bySite: Object.fromEntries(sites.map((s) => [s.id, w.bySite[s.id] || blank])), both: sites.length > 1 ? w.both : null,
@@ -453,9 +483,13 @@ function siteWeeksOut(st, maps) {
 const everyWard = everyWardOrOutside; // appointments are site-wide, as in the slot object
 const ev = (type, subject, actor, core, data) => ({ type, subject, actorRole: actor.role, at: core.now(), data });
 
+function lateConflict(on, input) {
+  if (typeof input.on !== 'boolean') throw new CommandError('invalid-input', 'on is true or false.');
+  if (on === input.on) throw new CommandError('conflict', `Late starts are already ${on ? 'on' : 'off'} at this site.`);
+}
 // #339: the waiting patient a check-in (or its undo) is about, refused in plain words otherwise.
 function checkInTarget(events, input, now, offsetMinutes, start) {
-  const d = deriveSlots(events, { catalogue: catalogue(), offsetMinutes });
+  const d = deriveSlots(inTimeOrder(events), { catalogue: catalogue(), offsetMinutes });
   const a = d.appointments.get(input.appointmentId);
   const s = a ? d.sessions.get(a.sessionId) : null;
   if (!a || !s || s.sessionType !== SESSION_TYPE) throw new CommandError('not-found', 'No clinic appointment with that id. ospeli_clinics_queue lists them.');
@@ -467,6 +501,15 @@ function checkInTarget(events, input, now, offsetMinutes, start) {
   const ci = checkInPrompt({ state: a.state, arrivedMs: arrivedMs(a), nowMs: Date.parse(now), limit, checks: checksByAppointment(events).get(a.id) || [] });
   if (input.undo && ci.lastCheckedMinutes == null) throw new CommandError('conflict', `No check-in to undo for ${codeLabel(a.code)} in this wait.`);
   return { a, ci, limit };
+}
+
+// #419: the clinic session a patient here now is added to, refused in plain words before any code is made.
+async function addHereSession(core, input) {
+  const st = await state(core);
+  const s = st.d.sessions.get(input.sessionId);
+  if (!s || s.sessionType !== SESSION_TYPE) throw new CommandError('not-found', 'No clinic session with that id. ospeli_clinics_queue lists today\'s clinics.');
+  if (s.date !== st.today) throw new CommandError('conflict', `This clinic is on ${s.date} and today is ${st.today}. A patient here now is added on the clinic's own day only.`, { date: s.date, today: st.today });
+  return s;
 }
 
 // #394: exactly one of minutes or off; what is stored is { minutes } or { off: true }, nothing else.
@@ -512,12 +555,13 @@ export const COMMANDS = [
     input: { type: 'object', additionalProperties: false, properties: {
       date: DATE('The day to summarise. Default: today.'),
       days: { type: 'integer', minimum: 1, maximum: 30, description: 'The period for the measures: the last this many days. Default 28.' },
+      month: { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$', maxLength: 7, description: 'Full format only: siteMeasures for this calendar month (YYYY-MM, on the site\'s own calendar; the monthly report\'s and the owner\'s CSV dates) instead of the day. Default: the day.' },
       format: FORMAT('counts and measure values only', 'with each booking still open, move options, measure definitions by clinic, templates and pick lists'),
       limit: LIMIT(50, 200, 'clinics') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'date', 'clinics', 'counts', 'kpis', 'guide', 'total', 'truncated'], properties: {
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, period: { type: 'object' }, clinics: { type: 'array', items: CLINIC_OUT }, counts: { type: 'object' },
       kpis: { type: 'array', items: KPI_OUT }, guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: SUGGESTION } } },
-      siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked, per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person).' },
+      siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked (or the month asked: month, label), per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person); longWait (#395): { pastLimit, spokenTo, words }, patients who waited past the long-wait limit and of those how many were checked in with, a clinic count, never by a person or a role (longWaitOff: the prompt was Off all day, words "not counted: long-wait prompt is Off").' },
       siteWeeks: { type: 'object', description: 'Full format only (#411): the same four measures for each of the last 4 weeks of 7 days back to now (weeks, oldest first: n, from, to, fromDay, toDay, bySite, both, changes: the changes a person marked on a walk map in that week). Counts clinics, never a person.' },
       templates: { type: 'array' }, planned: { type: 'array' }, picks: { type: 'object' }, total: TOTAL, truncated: TRUNCATED, note: { type: 'string' } } },
     wardOf: everyWard,
@@ -570,6 +614,55 @@ export const COMMANDS = [
     example: { input: { appointmentId: 'apt-00001' }, needs: 'A patient waiting in a clinic today (marked Arrived). apt-00001 is an example id: ospeli_clinics_queue lists the waiting patients with their appointment ids.' },
   },
   {
+    // #419: "Add a patient here now" as one change, so a linked phone with no signal keeps it in its
+    // outbox (#362) as one tap and the site gives the new code when it arrives: two phones adding at
+    // the same time with no signal can never be given the same code.
+    name: 'ospeli_clinics_add_here',
+    summary: 'Put a patient who is at the desk now on a clinic\'s list for today, marked Arrived at the tap: Ospeli opens a new patient code (ospeli_codes_open, hereNow) and books it (ospeli_slots_book, arrivedNow) in one go. With slotTime, the time the patient was booked for on the site\'s own list; without it, a walk-in, given no slot time. No name is kept. If the booking is refused after the code was made, the code stays on the waiting list and the answer says so. People only: a person at the desk records it.',
+    kind: 'write', roles: ['booking-clerk', 'outpatient-manager', 'clinic-receptionist'], approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['sessionId'], properties: {
+      sessionId: { ...SESSION, description: 'Today\'s clinic session the patient is here for. ospeli_clinics_queue lists today\'s clinics with their ids.' },
+      slotTime: { type: 'string', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', maxLength: 5, description: 'The time the patient was booked for, from the site\'s own list for the day, for example "09:00". Leave out for a walk-in.' } } },
+    output: { type: 'object', required: ['status', 'code', 'label', 'appointmentId', 'sessionId'], properties: { status: WRITE_STATUS, code: { type: 'string' }, label: { type: 'string', description: 'The code as the desk writes it, for example "Patient P12".' },
+      appointmentId: { type: 'string' }, sessionId: { type: 'string' }, slotTime: NULLABLE('string') } },
+    wardOf: everyWard,
+    async precheck(core, input) { await addHereSession(core, input); },
+    // `run` from the command layer runs a shared command as this same person (core/commands.js).
+    async run(core, input, { run }) {
+      const s = await addHereSession(core, input);
+      const from = input.slotTime ? 'referral' : 'walk-in';
+      const open = await run('ospeli_codes_open', { kind: CODE_KIND, service: s.service, source: from, hereNow: true });
+      try {
+        const b = await run('ospeli_slots_book', { sessionId: s.id, code: open.code, slotType: 'new', bookedFrom: from, ...(input.slotTime ? { slotTime: input.slotTime } : {}), arrivedNow: true });
+        return { status: 'done', code: open.code, label: open.label, appointmentId: b.appointmentId, sessionId: s.id, slotTime: input.slotTime ?? null };
+      } catch (err) {
+        if (!(err instanceof CommandError)) throw err;
+        throw new CommandError(err.code, `Not added to the queue: ${err.message} ${open.label} was made and is on the waiting list.`, { ...(err.detail && typeof err.detail === 'object' ? err.detail : {}), code: open.code, label: open.label });
+      }
+    },
+    example: { input: { sessionId: 'ses-00001' }, needs: 'A clinic session on today\'s date, open for booking. ses-00001 is an example id: ospeli_clinics_queue lists today\'s clinics with their ids.' },
+  },
+  {
+    name: 'ospeli_clinics_late_starts_set',
+    summary: 'Switch late clinic starts on or off for this site (#371). On: Clinic day shows the first patient called against the planned start, the late clinic starts in the clinic measures and the start punctuality measure, and the month\'s CSV has them. Off: none of these is counted or shown; the screens say "Late starts: off at this site". At a small clinic one session or room is often one doctor, so a late start can point to one person. Off by default at Example Polyclinic and at a site set up as its own; on at the example hospital. People only.',
+    kind: 'write', roles: ['outpatient-manager'], approval: true, agents: false,
+    input: { type: 'object', additionalProperties: false, required: ['on'], properties: {
+      on: { type: 'boolean', description: 'true: count and show late starts at this site. false: switch them off.' } } },
+    output: { type: 'object', required: ['status', 'on'], properties: { status: WRITE_STATUS, on: { type: 'boolean' }, events: EVENT_SEQS } },
+    async precheck(core, input) { lateConflict(lateStartsOf(await core.events({ type: LATE_STARTS_SET }), await lateStart(core)), input); },
+    async run(core, input, { actor }) {
+      const start = await lateStart(core);
+      const data = { on: input.on };
+      const recs = await core.appendChecked(async (events) => {
+        lateConflict(lateStartsOf(events, start), input);
+        return [ev(LATE_STARTS_SET, GUIDE_SUBJECT, actor, core, data)];
+      });
+      await core.recordAs(actor, LATE_STARTS_SET, GUIDE_SUBJECT, data);
+      return { status: 'done', on: input.on, events: recs.map((r) => r.seq) };
+    },
+    example: { input: { on: false } },
+  },
+  {
     name: 'ospeli_clinics_wait_limit_set',
     summary: 'Set this site\'s long-wait limit: a patient waiting this many minutes since arriving, or since the last check-in, shows "Check in with them" on the clinic queue. Or switch the prompt Off for the site with { off: true } (#394): then no patient shows it at any wait. Give minutes or off, not both. The example sites start at 30 minutes, an example setting, not a standard; a site set up as its own starts Off. People only.',
     kind: 'write', roles: ['outpatient-manager'], approval: true, agents: false,
@@ -595,11 +688,12 @@ export const COMMANDS = [
 // Every example runs as written on a fresh example hospital, except the check-in, which needs a
 // patient waiting today: a person plans a clinic today, books a referral into it and marks Arrived.
 export async function prepareExample(core, command, { run }) {
-  if (command.name !== 'ospeli_clinics_check_in') return {};
+  if (command.name !== 'ospeli_clinics_check_in' && command.name !== 'ospeli_clinics_add_here') return {};
   const st = await state(core);
   const local = Date.parse(st.now) + st.offsetMinutes * MIN;
   const start = new Date(Math.max(Math.floor(local / DAY) * DAY, local - HOUR)).toISOString().slice(11, 16);
   const { sessionId } = await run('ospeli_slots_session_plan', { sessionType: SESSION_TYPE, service: 'general-medicine', placeId: PLACE, date: st.today, start, minutes: 120, slotMinutes: 20, runByRole: 'clinic-nurse' }, 'outpatient-manager');
+  if (command.name === 'ospeli_clinics_add_here') return { sessionId }; // #419: a walk-in into today's clinic
   const { code } = await run('ospeli_codes_open', { kind: CODE_KIND, service: 'general-medicine', source: 'referral', again: true }, 'booking-clerk');
   const { appointmentId } = await run('ospeli_slots_book', { sessionId, slotTime: start, code, slotType: 'new', bookedFrom: 'referral' }, 'booking-clerk');
   await run('ospeli_slots_step', { appointmentId, step: 'arrived' }, 'clinic-receptionist');

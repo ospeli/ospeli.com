@@ -135,6 +135,8 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 860]]) {
     const b = await run(page, 'ospeli_slots_book', { sessionId: eye.sessionId, slotTime: '13:15', code, slotType: 'new', bookedFrom: 'walk-in' }, 'booking-clerk');
     await run(page, 'ospeli_slots_step', { appointmentId: b.appointmentId, step: 'arrived' }, 'clinic-receptionist');
     await run(page, 'ospeli_slots_step', { appointmentId: b.appointmentId, step: 'called' }, 'clinic-nurse');
+    // #371: a site set up as its own starts with late starts off; this checks the figure, so switch it on.
+    await run(page, 'ospeli_clinics_late_starts_set', { on: true }, 'outpatient-manager');
     const m = (await run(page, 'ospeli_clinics_day_summary', {}, 'outpatient-manager')).siteMeasures;
     assert.deepEqual(m.sites.map((s) => [s.name, s.lateStarts, s.lateStartsMaybe]), [['Main site', 0, 0], ['Second site', 0, 0]], 'no late start at either site');
     assert.equal(m.both.lateStarts, 0);

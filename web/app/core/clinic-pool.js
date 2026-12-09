@@ -16,6 +16,7 @@
 // A patient code opened the same way on two phones, and booked for the same visit on both, is one code;
 // otherwise both openings are kept and the waiting list says "Opened twice: check your list"
 // (core/codes.js): it may be two people.
+// A walk-in (no slot time) is never matched by its visit: only the same tap is the same walk-in (#441).
 //
 // Adding a file only ever adds: no tap, record or setting here is changed or removed. A file from a
 // phone set up differently (other sites, hours or clinics) is refused in plain words, and nothing is
@@ -143,6 +144,11 @@ const num = (prefix, id) => { const m = new RegExp(`^${prefix}-(\\d{5,})$`).exec
 const tplKey = (d) => canonical([d.placeId ?? null, d.weekday ?? null, d.sessionType ?? null, d.service ?? null]);
 const sesKey = (d) => canonical([d.placeId ?? null, d.assetId ?? null, d.date ?? null, d.start ?? null, d.sessionType ?? null, d.service ?? null]);
 const visitKey = (sessionId, d) => canonical([sessionId, d.code ?? null, d.slotTime ?? null, d.visitOrder ?? null]);
+// A walk-in added at the desk now (#402) has no slot time and is never booked ahead on two phones, and
+// each phone numbers its own patients from P1: its visit key would match another phone's walk-in with the
+// same number at the same clinic (#441). So a walk-in is one visit across phones only when it is the same
+// tap (its pooled id), never by its key.
+const byKey = (d) => !(d.bookedFrom === 'walk-in' && d.slotTime == null);
 const openingKey = (d) => canonical([d.kind ?? null, d.service ?? null, d.source ?? null, d.placeId ?? null]);
 
 // The new events a file adds to this log (`fresh`), and the counts. Pure apart from the hashing.
@@ -157,7 +163,7 @@ async function plan(fresh, file) {
     const d = e.data || {};
     if (e.type === 'slot.template-set') { if (!tpls.has(tplKey(d))) tpls.set(tplKey(d), e.subject); used.tpl.add(e.subject); top.tpl = Math.max(top.tpl, num('tpl', e.subject)); }
     if (e.type === 'session.planned') { if (!sess.has(sesKey(d))) sess.set(sesKey(d), e.subject); used.ses.add(e.subject); top.ses = Math.max(top.ses, num('ses', e.subject)); }
-    if (e.type === 'appointment.booked') { if (!visits.has(visitKey(d.sessionId, d))) visits.set(visitKey(d.sessionId, d), e.subject); used.apt.add(e.subject); top.apt = Math.max(top.apt, num('apt', e.subject)); }
+    if (e.type === 'appointment.booked') { if (byKey(d) && !visits.has(visitKey(d.sessionId, d))) visits.set(visitKey(d.sessionId, d), e.subject); used.apt.add(e.subject); top.apt = Math.max(top.apt, num('apt', e.subject)); }
     if (e.type === 'code.opened' && !openings.has(e.subject)) openings.set(e.subject, openingKey(d));
   }
   const PREFIX = { tpl: 'tpl', ses: 'ses', apt: 'apt' };
@@ -174,7 +180,7 @@ async function plan(fresh, file) {
   for (const fe of file.events) {
     const d = fe.data || {};
     if (fe.type === 'session.planned' && sess.has(sesKey(d))) fileSes.set(fe.subject, sess.get(sesKey(d)));
-    if (fe.type === 'appointment.booked' && fileSes.has(d.sessionId) && visits.has(visitKey(fileSes.get(d.sessionId), d))) sameCodes.add(d.code);
+    if (fe.type === 'appointment.booked' && byKey(d) && fileSes.has(d.sessionId) && visits.has(visitKey(fileSes.get(d.sessionId), d))) sameCodes.add(d.code);
   }
   const map = { tpl: new Map(), ses: new Map(), apt: new Map() };
   const KIND = { 'slot.template-set': 'tpl', 'session.planned': 'ses', 'appointment.booked': 'apt' };
@@ -204,10 +210,10 @@ async function plan(fresh, file) {
     } else if (fe.type === 'appointment.booked') {
       const sid = map.ses.get(d.sessionId);
       if (!sid) { left += 1; continue; }
-      const local = visits.get(visitKey(sid, d));
+      const local = byKey(d) ? visits.get(visitKey(sid, d)) : null;
       if (local) { map.apt.set(fe.subject, local); already += 1; continue; }
       subject = idFor('apt', fe.subject);
-      map.apt.set(fe.subject, subject); visits.set(visitKey(sid, d), subject);
+      map.apt.set(fe.subject, subject); if (byKey(d)) visits.set(visitKey(sid, d), subject);
       d.sessionId = sid;
       if (d.rebookOf != null) { if (map.apt.has(d.rebookOf)) d.rebookOf = map.apt.get(d.rebookOf); else delete d.rebookOf; }
     } else if (fe.type.startsWith('appointment.') || fe.type === CHECKED_IN || fe.type === CHECK_IN_UNDONE) {

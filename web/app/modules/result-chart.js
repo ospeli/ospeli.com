@@ -1,9 +1,11 @@
 // The dated walk chart on Result (pilot pack P5, ospeli/ospeli#328): each walk's start-to-finish
 // time by date, as inline SVG drawn here (no chart library), the median of the walks before the
 // change a person marked, that mark as a labelled line ("We changed something here": the
-// ospeli_maps_change_set tap, kept with the walks), and the run-chart verdict in plain words
+// ospeli_maps_change_set tap, kept with the walks), and the end-count reading in plain words (#446)
 // (result-run.js). The points are also a list in words, for a screen reader and on paper.
 // Drawn at the card's own width in real pixels, so its text stays 15 px on a 360 px phone.
+// Each walk also says its time of day (morning, midday, afternoon, evening: core/walk.js, the walk
+// aim's rule, ospeli/ospeli#390): under its date on the chart, on the point's own label, in the list.
 import { h } from './ui.js';
 import { runChart, runWords } from './result-run.js';
 import { minWords } from './result-words.js';
@@ -20,8 +22,8 @@ const svg = (tag, attrs = {}, ...kids) => {
   return el;
 };
 const FONT = 15;
-const H = 230;
-const PAD = { top: 34, right: 26, bottom: 34, left: 64 };
+const H = 252;
+const PAD = { top: 34, right: 26, bottom: 56, left: 64 };
 const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 // A rough width for a label at 15 px Nunito, to space the date labels (never to place a number).
 const textW = (s) => Math.ceil(String(s).length * FONT * 0.56);
@@ -40,6 +42,9 @@ export function markAt(model) {
   return last ? Date.parse(last) + 1 : null;
 }
 
+// One walk in words: "Walk 3, 4 Nov, morning: 31 min".
+const pointWords = (p) => `Walk ${p.n}, ${shortDate(p.at)}${p.timeOfDay ? `, ${p.timeOfDay}` : ''}: ${minWords(p.sec)}`;
+
 function draw(c, W) {
   const pts = c.points; const n = pts.length;
   const ticks = scaleTicks(Math.max(...pts.map((p) => p.sec), c.median || 0));
@@ -54,7 +59,21 @@ function draw(c, W) {
   // Dates under the points, evenly thinned so none touch.
   const widest = Math.max(...pts.map((p) => textW(shortDate(p.at))));
   let every = 1; while (every < n && (n === 1 ? Infinity : ((plotW - 2 * IN) * every) / (n - 1)) < widest + 10) every += 1;
-  const dates = pts.map((p, i) => (i % every ? null : svg('text', { x: x(i), y: H - 10, 'text-anchor': 'middle', 'font-size': FONT, fill: 'var(--ink)', 'data-test': 'run-x' }, shortDate(p.at))));
+  const dates = pts.map((p, i) => (i % every ? null : svg('text', { x: x(i), y: H - 34, 'text-anchor': 'middle', 'font-size': FONT, fill: 'var(--ink)', 'data-test': 'run-x' }, shortDate(p.at))));
+  // Under the dates, the time of day: walks in a row at one time of day share a bracket and one
+  // word, so mornings before the mark and afternoons after it show at a glance. A word that would
+  // touch the one before it is left off (the point's own label and the list still say it).
+  const groups = [];
+  pts.forEach((p, i) => { const g = groups[groups.length - 1]; if (g && g.tod === p.timeOfDay) g.to = i; else groups.push({ tod: p.timeOfDay, from: i, to: i }); });
+  let edge = -Infinity;
+  const tods = groups.filter((g) => g.tod).map((g) => {
+    const cx = (x(g.from) + x(g.to)) / 2; const tw = textW(g.tod);
+    const l = Math.max(0, Math.min(W - tw, cx - tw / 2));
+    if (l < edge + 8) return null;
+    edge = l + tw;
+    return [g.to > g.from ? svg('line', { x1: x(g.from) - 4, x2: x(g.to) + 4, y1: H - 27, y2: H - 27, stroke: 'var(--ink-soft)', 'stroke-width': 1.5 }) : null,
+      svg('text', { x: l + tw / 2, y: H - 8, 'text-anchor': 'middle', 'font-size': FONT, fill: 'var(--ink-soft)', 'data-test': 'run-tod', 'data-from': g.from + 1, 'data-to': g.to + 1 }, g.tod)];
+  });
   const mid = c.median == null ? null : svg('line', { x1: PAD.left, x2: W - PAD.right, y1: y(c.median), y2: y(c.median), stroke: 'var(--navy)', 'stroke-width': 2, 'stroke-dasharray': '7 5', 'data-test': 'run-median' });
   // The mark: between the last walk before it and the first after it.
   let mark = null;
@@ -71,10 +90,11 @@ function draw(c, W) {
   const path = svg('polyline', { points: pts.map((p, i) => `${x(i)},${y(p.sec)}`).join(' '), fill: 'none', stroke: 'var(--sea)', 'stroke-width': 2 });
   const dots = pts.map((p, i) => [ring.has(i) ? svg('circle', { cx: x(i), cy: y(p.sec), r: 10, fill: 'none', stroke: 'var(--coral)', 'stroke-width': 2.5 }) : null,
     svg('circle', { cx: x(i), cy: y(p.sec), r: 5.5, fill: p.side === 'after' ? 'var(--sea)' : 'var(--surface)', stroke: 'var(--sea)', 'stroke-width': 2.5,
-      'data-test': 'run-point', 'data-side': p.side, ...(ring.has(i) ? { 'data-run': 'true' } : {}) })]);
+      'data-test': 'run-point', 'data-side': p.side, 'data-time-of-day': p.timeOfDay, ...(ring.has(i) ? { 'data-run': 'true' } : {}) },
+    svg('title', {}, pointWords(p)))]);
   return svg('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-describedby': 'run-words',
-    'aria-label': `Chart of ${n} walks, start to finish, by date${c.verdict === 'no-mark' ? '' : ', with the change marked'}. The walks are listed in words below it.`,
-    style: 'display:block;font-family:var(--font);overflow:visible' }, grid, mid, mark, path, dots, dates);
+    'aria-label': `Chart of ${n} walks, start to finish, by date and time of day${c.verdict === 'no-mark' ? '' : ', with the change marked'}. The walks are listed in words below it.`,
+    style: 'display:block;font-family:var(--font);overflow:visible' }, grid, mid, mark, path, dots, dates, tods);
 }
 
 // The card section. model: result-view.js resultModel. Null with fewer than CHART_FROM walks.
@@ -97,11 +117,11 @@ export function runChartCard(model) {
       key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:22px;border-top:2px dashed var(--navy)' }), `Middle line: ${minWords(c.median)}`),
       c.verdict === 'no-mark' ? key(dot('background:var(--surface)'), 'A walk')
         : [key(dot('background:var(--surface)'), 'Before the change'), key(dot('background:var(--sea)'), 'After')],
-      c.run.length ? key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--coral)' }), 'Meets the rule') : null),
+      c.run.length ? key(h('span', { 'aria-hidden': 'true', style: 'display:inline-block;width:16px;height:16px;border-radius:50%;border:2.5px solid var(--coral)' }), 'Outside the other side\'s range') : null),
     h('p', { id: 'run-words', 'data-test': 'run-verdict', style: 'margin:8px 0 0;font-size:1rem' }, runWords(c)),
     h('details', { class: 'result-run-points', style: 'margin-top:4px' },
       h('summary', { style: 'min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700' }, 'The walks in the chart, in words'),
       h('ol', { 'data-test': 'run-points', style: 'margin:0;padding-left:30px' },
-        c.points.map((p) => h('li', {}, `Walk ${p.n}, ${shortDate(p.at)}: ${minWords(p.sec)}${side(p)}`))),
+        c.points.map((p) => h('li', {}, `${pointWords(p)}${side(p)}`))),
       pts.length < model.walks.length ? h('p', { class: 'meta' }, 'Walks stopped early or with the phone\'s clock moved are left out.') : null));
 }

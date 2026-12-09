@@ -128,7 +128,9 @@ test('done_when #381/#377 at 390 px: the receptionist\'s list ticks as each thin
   await page.locator('[data-test="fb-kind-concern"]').check({ force: true });
   await page.locator('input[name="fb-theme"]').first().check({ force: true });
   await page.locator('[data-test="fb-resolved"]').check({ force: true });
-  await page.fill('[data-test="fb-done"]', 'Moved to a quieter seat');
+  // #382: what was done and "Did they leave satisfied?" are picks, not typed.
+  await page.locator('input[name="fb-spot"]').first().check({ force: true });
+  await page.locator('[data-test="fb-satisfied-yes"]').check({ force: true });
   await page.locator('[data-test="log-form"] button[type="submit"]').tap();
   await ticked(page, 'concern');
   await page.waitForFunction(() => document.querySelector('[data-test="log-status"]')?.textContent);
