@@ -79,7 +79,7 @@ export async function render(el, ctx) {
   };
   // With something to lose, the first tap asks; the second, on a button that says what it does, replaces.
   const ask = held ? h('div', { class: 'welcome-note welcome-warn', role: 'alert', 'data-test': 'welcome-confirm', hidden: true },
-    h('p', {}, `This removes ${held} from this phone. To keep them, export first under Me, Data and audit.`),
+    h('p', {}, `This removes ${held} from this phone. To keep them, export first under Me, Data and audit. Walks are not in this export; use the walks file or Download CSV.`), // #452
     h('p', { class: 'welcome-actions' },
       h('button', { type: 'button', class: 'btn', 'data-test': 'welcome-replace', onclick: (e) => open(e.currentTarget, 'Replace and open my first page') }, 'Replace and open my first page'),
       h('a', { class: 'btn btn-ghost', href: '#/home', 'data-test': 'welcome-keep' }, 'Keep this phone as it is'))) : null;
@@ -283,7 +283,7 @@ async function renderOwn(box, ctx, stepId, page = box) {
       h('dt', {}, 'Check in after'), h('dd', { 'data-test': 'own-summary-limit' }, limitWords(a.waitLimit)));
     const held = await heldOnPhone(ctx);
     ask = held ? h('div', { class: 'welcome-note welcome-warn', role: 'alert', 'data-test': 'own-confirm', hidden: true },
-      h('p', {}, `This removes ${held} from this phone. To keep them, export first under Me, Data and audit.`),
+      h('p', {}, `This removes ${held} from this phone. To keep them, export first under Me, Data and audit. Walks are not in this export; use the walks file or Download CSV.`), // #452
       h('p', { class: 'welcome-actions' },
         h('button', { type: 'button', class: 'btn', 'data-test': 'own-replace', onclick: (e) => finish(e.currentTarget) }, 'Replace and finish setup'),
         h('a', { class: 'btn btn-ghost', href: '#/home', 'data-test': 'own-keep' }, 'Keep this phone as it is'))) : null;
