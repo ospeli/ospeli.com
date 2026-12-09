@@ -10,9 +10,14 @@ Writes a verdict to $GITHUB_STEP_SUMMARY and review.json, and exits 0.
 The workflow turns the verdict into a commit status "claude-review" (success = PASS,
 failure = CONCERNS) that the merge run treats as a hold.
 
-Usage: python scripts/claude_review.py [--base origin/main] [--dry-run]
+Usage: python scripts/claude_review.py [--base origin/main] [--repo DIR] [--rules FILE] [--dry-run]
+
+Security (issue #417, 7 Dec 2026): the workflow runs ONLY by dispatch from main, so the workflow
+file, this script and docs/RULES.md always come from main. The branch is checked out separately
+(--repo) and only read with git; none of its code runs. A branch that changes any review file is
+flagged for a lead read. Banned real names come only from the repository secret BANNED_NAMES
+(comma-separated); none are written in this public file.
 """
-import hashlib
 import json
 import os
 import re
@@ -23,27 +28,27 @@ import urllib.request
 MODEL = os.environ.get("REVIEW_MODEL", "claude-sonnet-5-5")
 MAX_DIFF_CHARS = int(os.environ.get("REVIEW_MAX_DIFF_CHARS", "60000"))
 MAX_TOKENS = 1500
-# Banned names (real employer, sites, people) are kept only as short SHA-256 hashes of their
-# lower-case words, so this public repository never prints them. A line is flagged when any run
-# of 1 to 3 of its words hashes to one of these. Add a name: hash its words joined by one space.
-BANNED_HASHES = {"60eb4c2e2eb3d996", "cb9aebd2455f24b0", "55cf35b79679c41b",
-                 "4af22cb7c6308b04", "65ba26943a5ce67d"}
+# Review files: a branch that changes them can change its own review, so it needs a lead read.
+REVIEW_FILES = (".github/", "scripts/claude_review.py", "docs/RULES.md")
+# Banned real names come from the BANNED_NAMES secret only (comma-separated, any case).
+BANNED = [n.strip().lower() for n in os.environ.get("BANNED_NAMES", "").split(",") if n.strip()]
+REPO = "."
 WORD = re.compile(r"[a-z0-9]+")
 
 
 def banned_hits(text):
-    words = WORD.findall(text.lower().replace("'", "").replace("\u2019", ""))
-    for n in (1, 2, 3):
-        for i in range(len(words) - n + 1):
-            if hashlib.sha256(" ".join(words[i:i + n]).encode()).hexdigest()[:16] in BANNED_HASHES:
-                return True
+    words = " " + " ".join(WORD.findall(text.lower().replace("'", "").replace("\u2019", ""))) + " "
+    for name in BANNED:
+        key = " " + " ".join(WORD.findall(name.replace("'", "").replace("\u2019", ""))) + " "
+        if key.strip() and key in words:
+            return True
     return False
 TEST_PATH = re.compile(r"(^|/)(tests?|e2e|__tests__)/|\.(test|spec)\.(m?js|py)$")
 ASSERT = re.compile(r"\b(expect\(|assert[\w.]*\(|t\.(is|ok|deepEqual|equal|true|false|throws)\b)")
 
 
 def git(*args):
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True, cwd=REPO).stdout
 
 
 def deterministic(base):
@@ -71,6 +76,8 @@ def deterministic(base):
             findings.append(f"{f}: {n} assertion line(s) removed, {added_asserts.get(f, 0)} added (tests may be weakened)")
     for line in git("diff", "--name-status", f"{base}...HEAD").splitlines():
         status, *paths = line.split("\t")
+        if any(p.startswith(REVIEW_FILES) for p in paths):
+            findings.append(f"Review file changed: {paths[-1]} (needs a lead read; the branch could change its own review)")
         if status.startswith("D") and TEST_PATH.search(paths[0]):
             findings.append(f"Test file deleted: {paths[0]}")
     return findings
@@ -126,7 +133,11 @@ def main():
     if "--base" in sys.argv:
         base = sys.argv[sys.argv.index("--base") + 1]
     dry = "--dry-run" in sys.argv
-    rules = open("docs/RULES.md", encoding="utf-8").read()
+    global REPO
+    if "--repo" in sys.argv:
+        REPO = sys.argv[sys.argv.index("--repo") + 1]
+    rules_path = sys.argv[sys.argv.index("--rules") + 1] if "--rules" in sys.argv else "docs/RULES.md"
+    rules = open(rules_path, encoding="utf-8").read()
     det = deterministic(base)
     result = {"verdict": "PASS", "deterministic": det, "claude": None}
     if det:
@@ -144,6 +155,8 @@ def main():
         result["claude"] = {"verdict": "SKIPPED", "summary": "No API key set (or dry run); deterministic checks only."}
     lines = [f"## Claude branch review: {result['verdict']}", ""]
     lines += [f"- Deterministic: {d}" for d in det] or ["- Deterministic checks: clean"]
+    if not BANNED:
+        lines.append("- Banned-name check: off (repository secret BANNED_NAMES not set)")
     c = result["claude"] or {}
     lines.append(f"- Claude ({MODEL}): {c.get('verdict')} — {c.get('summary', '')}")
     for x in c.get("concerns", []) or []:

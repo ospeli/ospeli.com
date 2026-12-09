@@ -1,12 +1,12 @@
 name: Claude branch review
 
-# Independent rules review of every working branch, paid from the founder's monthly
-# API credit (secret ANTHROPIC_API_KEY; founder decision 5 Dec 2026). Never runs on main,
-# so it adds nothing to the Test and deploy queue. The verdict becomes a commit status
-# "claude-review" on the branch head; the merge run holds any branch whose status is failure.
+# Independent rules review of a working branch, paid from the founder's monthly API credit
+# (secret ANTHROPIC_API_KEY; founder decision 5 Dec 2026).
+# Security (#417, 7 Dec 2026): runs ONLY by dispatch, so this file, the script and docs/RULES.md
+# come from main. The branch is checked out into src/ and only read with git; none of its code
+# runs, and the API key is only in the step that runs main's script. The merge run dispatches it
+# for each branch before merging and also holds any branch that changes a review file.
 on:
-  push:
-    branches-ignore: [main, gh-pages]
   workflow_dispatch:
     inputs:
       ref:
@@ -18,7 +18,7 @@ permissions:
   statuses: write
 
 concurrency:
-  group: claude-review-${{ github.event.inputs.ref || github.ref_name }}
+  group: claude-review-${{ github.event.inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,24 +26,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Reviewer from main
+        uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.ref || github.ref }}
+          ref: main
+          path: reviewer
+      - name: Branch under review (read only)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref }}
+          path: src
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Review against docs/RULES.md
+      - name: Review against main's docs/RULES.md
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python scripts/claude_review.py --base origin/main
+          BANNED_NAMES: ${{ secrets.BANNED_NAMES }}
+        working-directory: reviewer
+        run: python scripts/claude_review.py --base origin/main --repo ../src --rules docs/RULES.md
       - name: Record the verdict on the branch head
         env:
           GH_TOKEN: ${{ github.token }}
+        working-directory: reviewer
         run: |
-          sha=$(git rev-parse HEAD)
+          sha=$(git -C ../src rev-parse HEAD)
           verdict=$(python -c "import json;print(json.load(open('review.json'))['verdict'])")
           state=success; [ "$verdict" = "PASS" ] || state=failure
           url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           gh api "repos/${{ github.repository }}/statuses/$sha" -f state="$state" -f context=claude-review \
-            -f description="Rules review: $verdict" -f target_url="$url"
+            -f description="Rules review (main's reviewer): $verdict" -f target_url="$url"
