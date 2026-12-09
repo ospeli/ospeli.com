@@ -146,3 +146,22 @@ export async function queueOld(page, name, input, who) {
     return { status: 'proposed', proposal: await core.propose({ type: 'agent', ...w }, n, inp, { wardId, ...extra }) };
   }, [name, input, who]);
 }
+
+// The Result's step numbers are placed for their row's width, and placed again when it changes
+// (#354: the CI runner once measured a row placed while still narrow, before it was placed again).
+// Waits until every row of numbers was last placed at the width it has now, twice in a row; fails
+// if that does not happen within the timeout, so a row that is never placed again is still caught.
+export async function barsPlaced(page, { timeout = 3000 } = {}) {
+  const ok = () => page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.result-bars .rnums')];
+    return rows.length > 0 && rows.every((r) => r.dataset.placed === String(Math.round(r.getBoundingClientRect().width)));
+  });
+  const end = Date.now() + timeout;
+  let streak = 0;
+  while (Date.now() < end) {
+    streak = (await ok()) ? streak + 1 : 0;
+    if (streak >= 2) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`the Result's step numbers were not placed at their rows' widths within ${timeout} ms (#354)`);
+}

@@ -5,7 +5,7 @@
 // Synthetic imaging visit (result-seed.mjs); the page's clock is pinned and moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, barsPlaced } from './helpers.mjs';
 import { twoWalkMap, threeWalkNine } from './result-seed.mjs';
 
 let env;
@@ -13,7 +13,7 @@ before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
 const open = (o = {}) => openPage(env, { path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-11-17T09:00:00Z', department: 'imaging', ...o });
-const goMap = async (page, tail = '') => { await page.goto(`${env.appUrl}#/process/map-001${tail}`); await page.waitForSelector(tail ? '.steps-box' : '[data-test="result-table"]'); };
+const goMap = async (page, tail = '') => { await page.goto(`${env.appUrl}#/process/map-001${tail}`); await page.waitForSelector(tail ? '.steps-box' : '[data-test="result-table"]'); if (!tail) await barsPlaced(page); };
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 const CORAL = 'rgb(224, 88, 62)';
 
