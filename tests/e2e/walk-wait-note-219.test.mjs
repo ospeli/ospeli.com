@@ -80,7 +80,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(w.steps[2].waitNotes.length, 1);
     await page.tap('[data-test="walk-finish"]');
     await page.waitForSelector('[data-test="walk-check"]');
-    assert.match(await text(page, '[data-test="walk-check-row"][data-n="3"]'), /^3\. Picked · .*waited 2 min · 2 min hands-on · 1 note in the wait/);
+    assert.match(await text(page, '[data-test="walk-check-row"][data-n="3"]'), /^3\. Picked · .*waited 2 min 2\d s · 1 min 3\d s hands-on · 1 note in the wait/); // #329: the Result's rule (140 s and 90 s, real taps add a second or two)
     await page.tap('[data-test="walk-check-ok"]');
     await page.waitForSelector('[data-test="pm-stats"]');
     const stats = await text(page, '[data-test="pm-stats"]');
