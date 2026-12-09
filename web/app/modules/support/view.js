@@ -11,7 +11,7 @@ import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { TASK_RULES, auditsLeftOutWords, defaultPriority, urgentWords } from './logic.js';
+import { TASK_RULES, auditsLeftOutWords } from './logic.js';
 import { CHECK_TIMES } from '../../core/kit.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 
@@ -79,12 +79,11 @@ function placeSelect(id, places, { blank }) {
 }
 
 // Why a job is first in its queue, in words that keep a ward's urgent ask apart from a job the
-// people who balance the work moved up (overview.marks). A spill or safety job says so ("Urgent:
-// spill"), so the words give the reason without claiming who asked (P17).
+// people who balance the work moved up (overview.marks).
 function markChip(t, marks) {
   const m = marks?.[t.id] || (t.priority === 'urgent' ? 'asked-urgent' : null);
   if (m === 'do-next') return h('span', { class: 'chip sup-next', 'data-mark': 'do-next' }, 'Do this next');
-  if (m === 'asked-urgent') return h('span', { class: 'chip sup-urgent', 'data-mark': 'asked-urgent' }, urgentWords(t.kind, t.detail));
+  if (m === 'asked-urgent') return h('span', { class: 'chip sup-urgent', 'data-mark': 'asked-urgent' }, 'Urgent');
   return null;
 }
 // One job, the way every screen shows it: what, where (and where to), how long it has waited, and
@@ -447,8 +446,7 @@ function askScreen(ctx, { places, names }) {
   const box = h('div', { class: 'sup-ask' });
   const status = h('p', { class: 'sup-status', role: 'status', 'data-test': 'ask-status' });
   const openBox = h('div', { 'data-test': 'ask-open' });
-  // prioBy 'default': the priority came from the detail's rule (defaultPriority), not a tap.
-  const pick = { kind: null, detail: null, priority: 'routine', prioBy: null };
+  const pick = { kind: null, detail: null, priority: 'routine' };
   const known = (id) => [...places.wards, ...places.departments].some((p) => p.id === id);
   const fromRoute = known(ctx.rest[1]) ? ctx.rest[1] : null;
   const lastPlace = store.get('ospeli-support-place');
@@ -466,7 +464,6 @@ function askScreen(ctx, { places, names }) {
   const detailBox = h('div', { class: 'sup-choices', role: 'group', 'aria-labelledby': 'ask-detail-l' });
   const detailField = h('div', { class: 'field' }, detailLabel, detailBox);
   const prioBox = h('div', { class: 'sup-choices sup-two', role: 'group', 'aria-labelledby': 'ask-prio-l' });
-  const prioNote = h('p', { class: 'meta sup-prio-note', 'data-test': 'prio-note', 'aria-live': 'polite' });
   const send = h('button', { class: 'btn btn-big', type: 'submit', 'data-cmd': 'ospeli_tasks_request', 'data-test': 'ask-send' }, 'Ask');
   const form = h('form', { class: 'card sup-form', 'aria-labelledby': 'ask-h', 'data-test': 'ask-form' });
 
@@ -482,26 +479,16 @@ function askScreen(ctx, { places, names }) {
   fillBeds();
 
   const choice = (label, pressed, onclick, attrs = {}) => h('button', { class: 'chip-btn sup-choice', type: 'button', 'aria-pressed': String(pressed), onclick, ...attrs }, label);
-  // Choosing a spill or safety job starts it as urgent (logic.js defaultPriority); the person can
-  // still choose Normal before sending. Another detail undoes only a priority the rule set.
-  function pickDetail(k, d) {
-    pick.detail = d;
-    if (defaultPriority(k.id, d) === 'urgent') { pick.priority = 'urgent'; pick.prioBy = 'default'; }
-    else if (pick.prioBy === 'default') { pick.priority = 'routine'; pick.prioBy = null; }
-  }
   function drawForm() {
     const askable = data.kinds.kinds.filter((k) => k.askable && k.requestRoles.includes(ctx.role));
-    if (!pick.kind && askable.length === 1) pick.kind = askable[0].id; // one kind to ask for (the front desk: a clean): chosen already
     const k = data.kindById.get(pick.kind);
-    kindBox.replaceChildren(...askable.map((x) => choice(x.name, pick.kind === x.id, () => { pick.kind = x.id; pick.detail = null; if (pick.prioBy === 'default') { pick.priority = 'routine'; pick.prioBy = null; } drawForm(); kindBox.querySelector(`[data-kind="${x.id}"]`)?.focus(); }, { 'data-kind': x.id })));
-    detailBox.replaceChildren(...(k?.details || []).map((d) => choice(d, pick.detail === d, () => { pickDetail(k, d); drawForm(); detailBox.querySelector(`[data-detail="${d}"]`)?.focus(); }, { 'data-detail': d })));
-    prioBox.replaceChildren(...[['routine', 'Normal'], ['urgent', 'Urgent']].map(([id, label]) => choice(label, pick.priority === id, () => { pick.priority = id; pick.prioBy = 'person'; drawForm(); prioBox.querySelector(`[data-prio="${id}"]`)?.focus(); }, { 'data-prio': id })));
+    kindBox.replaceChildren(...askable.map((x) => choice(x.name, pick.kind === x.id, () => { pick.kind = x.id; pick.detail = null; drawForm(); kindBox.querySelector(`[data-kind="${x.id}"]`)?.focus(); }, { 'data-kind': x.id })));
+    detailBox.replaceChildren(...(k?.details || []).map((d) => choice(d, pick.detail === d, () => { pick.detail = d; drawForm(); detailBox.querySelector(`[data-detail="${d}"]`)?.focus(); }, { 'data-detail': d })));
+    prioBox.replaceChildren(...[['routine', 'Normal'], ['urgent', 'Urgent']].map(([id, label]) => choice(label, pick.priority === id, () => { pick.priority = id; drawForm(); prioBox.querySelector(`[data-prio="${id}"]`)?.focus(); }, { 'data-prio': id })));
     whereLabel.textContent = k?.needsTo ? 'From' : 'Where';
     toField.hidden = !k?.needsTo;
     detailField.hidden = !k?.details;
     detailLabel.textContent = DETAIL_QUESTION[k?.id] || 'What is it?';
-    prioNote.textContent = pick.prioBy === 'default' && pick.priority === 'urgent' ? 'Urgent is chosen: a spill or safety hazard goes first. You can choose Normal under How urgent.' : '';
-    prioNote.hidden = !prioNote.textContent;
     fillBeds();
     const teamName = k ? data.kinds.teams.find((x) => x.id === k.team)?.name : null;
     send.textContent = teamName ? `Ask ${teamName}` : 'Ask';
@@ -522,7 +509,7 @@ function askScreen(ctx, { places, names }) {
       const pos = queuePosition(out.taskId);
       status.textContent = `Asked: ${k.name}, ${names.get(place)}.${pos ? ` ${pos}.` : ''}`;
       ctx.toast(`Asked: ${k.name}`);
-      pick.detail = null; pick.priority = 'routine'; pick.prioBy = null;
+      pick.detail = null; pick.priority = 'routine';
       drawForm();
     } catch (err) {
       status.textContent = err.code === 'conflict' && err.detail?.existing ? duplicateWords(err.detail.existing, k) : `Not saved. ${err.message}`;
@@ -582,7 +569,7 @@ function askScreen(ctx, { places, names }) {
       h('h2', { id: 'ask-h' }, 'What is needed?'), kindBox,
       h('div', { class: 'field' }, h('span', { id: 'ask-prio-l', class: 'label' }, 'How urgent'), prioBox),
       h('div', { class: 'field' }, whereLabel, where),
-      bedField, toField, detailField, prioNote,
+      bedField, toField, detailField,
       send, status,
       h('p', { class: 'meta' }, 'Pick from the lists; nothing is typed, so no personal details go in. Ospeli does not set isolation, infection or diet decisions: the ward decides what it needs.'));
     return true;

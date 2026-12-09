@@ -151,13 +151,11 @@ test('no connection at 360 px: the phone says so, still shows the last informati
   // Issue #95: the time is the device's last copy, between connecting and losing the connection,
   // not any time at all. Every minute in that window, written the way the device writes times.
   const shown = (await bar.textContent()).match(/information from (.+?)\. Changes are kept/)[1];
-  // Written in the site's own clock (one clock on screen, #370), not the phone's zone.
-  const siteOff = (await site.core.listEntities('site')).find((s) => s.utcOffsetMinutes != null).utcOffsetMinutes;
-  const window_ = await page.evaluate(([from, to, off]) => {
+  const window_ = await page.evaluate(([from, to]) => {
     const out = [];
-    for (let t = Math.floor(from / 60000) * 60000; t <= to; t += 60000) out.push(new Date(t + off * 60000).toISOString().slice(11, 16));
+    for (let t = Math.floor(from / 60000) * 60000; t <= to; t += 60000) out.push(new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
     return out;
-  }, [connectedFrom, Date.now(), siteOff]);
+  }, [connectedFrom, Date.now()]);
   assert.ok(window_.includes(shown), `"${shown}" is not a time between connecting and losing the connection (${window_.join(', ')})`);
   assert.ok(parseFloat(await bar.evaluate((e) => getComputedStyle(e).fontSize)) >= 15);
   // A change cannot be made, and the card says why beside the buttons (#86); nothing reaches the server later.

@@ -208,13 +208,9 @@ test('guide rule 1 on the real board: patients wait on a ward with no free bed; 
   const ids = s.action.inputs.map((x) => x.taskId);
   assert.ok(ids.length >= 1 && ids.length <= patients);
   assert.ok(ids.every((id) => id.startsWith('clean-')));
-  // Jobs already urgent before the move (since P17 the example hospital's open spill) keep their place
-  // in the urgent group; the moved cleans join it, ahead of every normal job.
-  const urgentBefore = new Set((await run('ospeli_tasks_list', { team: 'cleaning' }, 'cleaner')).tasks.filter((t) => t.priority === 'urgent').map((t) => t.id));
   for (const input of s.action.inputs) await run(s.action.command, input, 'support-supervisor');
   const q = await run('ospeli_tasks_list', { team: 'cleaning' }, 'cleaner');
-  assert.deepEqual(q.tasks.filter((t) => !urgentBefore.has(t.id)).slice(0, ids.length).map((t) => t.id).sort(), [...ids].sort(), 'at the front of the cleaning queue');
-  assert.deepEqual(q.tasks.slice(0, ids.length + urgentBefore.size).map((t) => t.priority), Array(ids.length + urgentBefore.size).fill('urgent'), 'ahead of every normal job');
+  assert.deepEqual(q.tasks.slice(0, ids.length).map((t) => t.id).sort(), [...ids].sort(), 'at the front of the cleaning queue');
   assert.ok(!(await run('ospeli_support_overview', {}, 'support-supervisor')).guide.suggestions.some((x) => x.id === `cleans-first:${wardId}`), 'done: the suggestion goes');
 });
 

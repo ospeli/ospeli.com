@@ -7,8 +7,6 @@
 // said the check happened at that time; the check itself is done outside Ospeli. Measures count
 // requests and stages, never a technician or a pharmacist.
 
-import { minWords } from '../../core/durations.js';
-
 const MIN = 60e3;
 const DAY = 864e5;
 const median = (xs) => {
@@ -379,83 +377,6 @@ export function ruleWaitingTooLong(all, { nowMs, offsetMinutes = 0, label = (r) 
       why: `Planned for today and no step for more than ${STALL_MINUTES} minutes. See where it is; Ospeli does not say why.`, basis: BASIS['waiting-too-long'], action: null });
   }
   return out.sort((a, b) => b.minutes - a.minutes || (a.requestId < b.requestId ? -1 : 1));
-}
-
-// ---- outpatient dispensing (pilot pack P20, ospeli/ospeli#357) ----
-// A prescription handed in at a counter is a job with two taps: Handed in and Handed over. It is a
-// site, a slip number, at most a patient code (Patient P12: no name; the site's own list links a code
-// to a person) and two times. It never holds what was prescribed, a dose, or a check: operations only.
-// The counter's time is handed in to handed over, on the clock. Measured by site, never by a person.
-//   pharmacy.script-handed-in    subject op-00001  { siteId, code? }
-//   pharmacy.script-handed-over  subject op-00001  {}
-export const SCRIPT_ID_PATTERN = '^op-[0-9]{5,}$';
-const OP = new RegExp(SCRIPT_ID_PATTERN);
-const PC = /^pc-[0-9]{5,}$/;
-// Example settings, not standards.
-export const P90_MIN = 10;               // a 90th percentile is shown from this many handed over
-export const SHORT_STOCK_OUTS = 5;       // the stock-out list is short: at most this many rows
-export const STOCK_OUT_RECENT_DAYS = 7;  // ended stock-outs stay on the list this many days
-export const PERCENTILE_METHOD = 'The 90th percentile is by the nearest rank: the times are put in order and the one at place 0.9 × n, rounded up, is taken (for 10 times, the 9th). The median is the middle time, or the mean of the two middle times. Times are shown in whole minutes, or under 1 min (the app\'s one rounding rule).';
-
-export function deriveScripts(events) {
-  const out = new Map();
-  for (const ev of events) {
-    if (ev?.type !== 'pharmacy.script-handed-in' && ev?.type !== 'pharmacy.script-handed-over') continue;
-    const t = Date.parse(ev.at);
-    if (Number.isNaN(t) || !OP.test(String(ev.subject))) continue;
-    const at = new Date(t).toISOString();
-    if (ev.type === 'pharmacy.script-handed-in') {
-      const d = ev.data || {};
-      if (out.has(ev.subject) || !isId(d.siteId)) continue;
-      out.set(ev.subject, { id: ev.subject, siteId: d.siteId, code: PC.test(String(d.code || '')) ? d.code : null, handedInAt: at, handedInByRole: ev.actorRole, handedOverAt: null, handedOverByRole: null });
-    } else {
-      const s = out.get(ev.subject);
-      if (s && !s.handedOverAt) { s.handedOverAt = at; s.handedOverByRole = ev.actorRole; }
-    }
-  }
-  return out;
-}
-export function nextScriptId(events) {
-  let n = 0;
-  for (const e of events) if (e.type === 'pharmacy.script-handed-in') { const m = /^op-([0-9]+)$/.exec(String(e.subject)); if (m) n = Math.max(n, Number(m[1])); }
-  return `op-${String(n + 1).padStart(5, '0')}`;
-}
-// "Slip 12" for op-00012: the number the counter writes on the patient's slip.
-export const slipWords = (id) => { const m = /^op-0*(\d+)$/.exec(String(id || '')); return m ? `Slip ${m[1]}` : ''; };
-
-// The value at the nearest rank ceil(p × n) of a sorted list (null for an empty list).
-export function nearestRank(sorted, p) {
-  if (!sorted.length) return null;
-  return sorted[Math.min(sorted.length, Math.max(1, Math.ceil(p * sorted.length))) - 1];
-}
-// Seconds in, { n, median, p90 } in seconds and in words (core/durations.js minWords) out.
-export function handoverStats(seconds) {
-  const s = [...seconds].sort((a, b) => a - b);
-  const med = median(s);
-  const p90 = s.length >= P90_MIN ? nearestRank(s, 0.9) : null;
-  return { n: s.length, median: med, p90, medianText: med == null ? 'None yet' : minWords(med),
-    p90Text: p90 != null ? minWords(p90) : `Needs ${P90_MIN} or more handed over` };
-}
-// Prescriptions at one site handed over in [since, until): handed in to handed over, on the clock.
-export function scriptTurnaround(all, { siteId = null, since, until }) {
-  const timed = [...all.values()].filter((s) => (!siteId || s.siteId === siteId) && inPeriod(s.handedOverAt, since, until))
-    .map((s) => (Date.parse(s.handedOverAt) - Date.parse(s.handedInAt)) / 1000);
-  const xs = timed.filter((x) => x >= 0); // a clock set back: left out and counted (#175)
-  return { ...handoverStats(xs), ...(timed.length > xs.length ? { clockBack: timed.length - xs.length } : {}) };
-}
-
-// The short stock-out list for the counter: rows from ospeli_stock_outs (core/stock.js) with the site
-// each place is on. Open ones first (newest first), then those ended in the last few days.
-export function siteOfPlace(entities) {
-  const byId = new Map(entities.map((e) => [e.id, e]));
-  return (id) => { let e = byId.get(id); let n = 0; while (e && e.type !== 'site' && n++ < 20) e = byId.get(e.parentId); return e?.type === 'site' ? e : null; };
-}
-export function stockOutRows(stockOuts, entities, { nowMs, days = STOCK_OUT_RECENT_DAYS, limit = SHORT_STOCK_OUTS }) {
-  const siteOf = siteOfPlace(entities);
-  const keep = stockOuts.filter((s) => !s.endedAt || nowMs - Date.parse(s.endedAt) <= days * DAY);
-  keep.sort((a, b) => (!a.endedAt === !b.endedAt ? (a.startedAt < b.startedAt ? 1 : -1) : (a.endedAt ? 1 : -1)));
-  return keep.slice(0, limit).map((s) => { const site = siteOf(s.placeId);
-    return { id: s.id, itemId: s.itemId, itemName: s.itemName, placeId: s.placeId, placeName: s.placeName ?? null, siteId: site?.id ?? null, siteName: site?.name ?? 'a place no longer on this site', open: !s.endedAt, startedAt: s.startedAt, endedAt: s.endedAt ?? null }; });
 }
 
 // ---- which screens a role has, and where an agent's proposal is decided (ospeli/ospeli#148) ----
