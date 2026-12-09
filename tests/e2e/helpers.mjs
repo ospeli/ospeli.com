@@ -120,6 +120,22 @@ export async function waitUntil(page, check, arg, { timeout = 15000, every = 50 
   }
 }
 
+// Scroll a page to its end and say where its own last line ends there. Now fills cards in after its
+// first frame (speed, ospeli/ospeli#427), so a page scrolled "to its end" at once could grow under
+// the scroll before it was measured (walk-ribbon red on stack-p3, 8 Dec 2026: "the page's last line
+// ends at 1212, the ribbon starts at 647"). This waits until no card is still being filled, then
+// scrolls and measures in one step, so nothing can grow in between, and says whether the page really
+// is at its end. Things pinned to the screen (the dock, the ribbon) are not the page's own lines.
+export async function lastLineAtEnd(page) {
+  await page.waitForFunction(() => !document.querySelector('#main [data-counting]'));
+  return page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const kids = [...document.querySelectorAll('#main *')].filter((e) => e.checkVisibility() && e.getClientRects().length && getComputedStyle(e).position !== 'fixed');
+    return { last: Math.max(...kids.map((e) => e.getBoundingClientRect().bottom)),
+      atEnd: Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 1 };
+  });
+}
+
 // Walk mode's naming sheet (walk-first week, 23 Nov 2026): typing and the two tick boxes are behind
 // "More options". Opens them the way a person does, when they are not open already.
 export async function openMore(page) {
