@@ -11,7 +11,16 @@ before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
 const route = (page, h) => page.waitForFunction((x) => document.documentElement.dataset.route === x, h);
-const go = async (page, h) => { await page.evaluate((x) => { location.hash = x; }, h); await route(page, h); };
+// Wait for the page to be drawn, not only routed: since #427 a page (Home) fills its lower cards
+// after its first frame, and "drawn" goes up once they are filled (#437). Measuring the page's last
+// line before then measures a page that is still growing (red on stack-p3, 8 Dec).
+const drawnCount = (page) => page.evaluate(() => Number(document.documentElement.dataset.drawn || 0));
+const go = async (page, h) => {
+  const was = await drawnCount(page);
+  await page.evaluate((x) => { location.hash = x; }, h);
+  await route(page, h);
+  await page.waitForFunction((n) => Number(document.documentElement.dataset.drawn || 0) > n, was);
+};
 const walkNow = (page) => page.evaluate(async () => {
   const { runCommand } = await import('./core/commands.js');
   return (await runCommand(window.ospeli.core, 'ospeli_walks_get', {}, { type: 'human', role: 'radiographer' })).walk;

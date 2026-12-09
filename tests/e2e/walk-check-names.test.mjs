@@ -60,7 +60,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const rows = await page.locator('[data-test="walk-check-row"]').allTextContents();
     assert.equal(rows.length, 6);
     // "Arrived" is a moment: the clock started there, with no wait and no hands-on time of its own.
-    rows.forEach((t, i) => { assert.match(t, new RegExp(`^${i + 1}\\. ${IMAGING[i]} · `)); assert.match(t, i === 0 ? /The clock started here/ : /waited 1 min · 2 min (hands-on|patient step)/); assert.match(t, /From the example list/); });
+    rows.forEach((t, i) => { assert.match(t, new RegExp(`^${i + 1}\\. ${IMAGING[i]} · `)); assert.match(t, i === 0 ? /The clock started here/ : /waited 1 min( [1-9] s)? · 2 min( [1-9] s)? (hands-on|patient step)/); /* #329: each step's time by the Result's rule, seconds under 5 min (real taps add a second or two) */ assert.match(t, /From the example list/); });
     const l = await look(page);
     assert.ok(l.buttons.every(([, h, w]) => h >= 44 && w >= 44), `every button is 44 px or more (${JSON.stringify(l.buttons.filter(([, h, w]) => h < 44 || w < 44))})`);
     assert.deepEqual(l.small, [], 'no text under 15 px');
@@ -174,14 +174,15 @@ test('390x844: "Report signed" is under "After the visit", is timed after the pa
   assert.match(stats, /Longest wait: 15 min before “Scan”/);
   assert.match(stats, /33 min start to finish on this walk/);
   assert.doesNotMatch(stats, /Report signed|1 h/);
-  assert.equal((await page.textContent('[data-test="bar-after"]')).trim(), 'After the visit: Report signed started 40 min after the visit ended and took 2 min. Not in the bar or the totals.');
+  // #329 (P6): one rounding rule, seconds under 5 min, so the 2 min report reads with the second or two that real taps add (as the bar check below allows).
+  assert.match((await page.textContent('[data-test="bar-after"]')).trim(), /^After the visit: Report signed started 40 min after the visit ended and took 2 min( [1-3] s)?\. Not in the bar or the totals\.$/);
   // (real taps can add a second or two)
   const barSec = +(await page.getAttribute('[data-test="bar-walk"]', 'data-sec'));
   assert.ok(barSec >= 33 * 60 && barSec <= 33 * 60 + 3, `the bar is the visit: ${barSec} s`);
   assert.equal(await page.locator('[data-test="bar-walk"] [data-step$="-s9"]').count(), 0, 'the report is not a segment of the visit\'s bar');
   assert.match(await page.textContent('[data-test="after-visit-row"]'), /After the visit\. Not in the totals\./);
   // The report's cell never says "wait": a reader of the column must not see a 40 min wait beside "Longest wait: 15 min".
-  assert.equal((await page.textContent('[data-row$="-s9"] td')).trim(), '40 min after the visit · took 2 min');
+  assert.match((await page.textContent('[data-row$="-s9"] td')).trim(), /^40 min after the visit · took 2 min( [1-3] s)?$/);
   await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
   assert.match(await page.locator('[data-test="walk-note"]').first().textContent(), /Steps after the visit are timed apart and are not in the totals\. Nothing after them is recorded\./);
   const m = (await maps(page))[0];

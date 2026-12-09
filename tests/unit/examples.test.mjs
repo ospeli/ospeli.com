@@ -148,6 +148,16 @@ async function prepare(core, c) {
         await as('issue', 'issue', { requestId });
         return { requestId };
       }
+      case 'arrived': { // #113: a request issued and on its way to the ward, in a category that waits for arrival
+        const wait = list.categories.find((x) => x.confirmArrival);
+        assert.ok(wait, `${name}: some category confirms arrival`);
+        const by = (verb, cmd, input) => runCommand(core, `ospeli_stock_${cmd}`, input, human(wait.roles[verb][0]));
+        const { itemId: waitId } = await by('itemAdd', 'item_add', { name: 'Example arrival pack', unit: 'pack', category: wait.id });
+        await by('receive', 'receive', { placeId: list.stores[0].id, lines: [{ itemId: waitId, qty: 20 }], source: 'Purchase' });
+        const { requestId } = await by('request', 'request', { placeId: 'ward-a1', lines: [{ itemId: waitId, qty: 2 }] });
+        await by('issue', 'issue', { requestId });
+        return { requestId };
+      }
       case 'out_start': case 'level_set': return { itemId };
       case 'out_end': return { stockOutId: (await as('count', 'out_start', { itemId, placeId: 'ward-a1', cause: 'Not delivered' })).stockOutId };
       default: assert.fail(`${name}: add what this stock example needs to the test`);
@@ -224,7 +234,7 @@ async function prepare(core, c) {
     assert.match(c.example.needs, /ospeli_walks_start/, `${name}: the needs line says how a walk starts`);
     // The taps a person makes before this one.
     const before = { ospeli_walks_step_start: [], ospeli_walks_rename: [], ospeli_walks_discard: [], ospeli_walks_step_done: ['step_start'], ospeli_walks_undo: ['step_start'], ospeli_walks_reason: ['step_start'], ospeli_walks_pause: [], ospeli_walks_wait_note: [], ospeli_walks_resume: ['pause'],
-      ospeli_walks_step_name: ['step_start', 'step_done'], ospeli_walks_finish: ['step_start', 'step_done'] }[name];
+      ospeli_walks_step_name: ['step_start', 'step_done'], ospeli_walks_finish: ['step_start', 'step_done'], ospeli_walks_hands_on: ['step_start', 'step_done'] }[name];
     // A list step can only be marked "did not happen" on a repeat walk: walk one step, finish, walk that map again.
     if (name === 'ospeli_walks_step_skip') {
       const me = human(c.roles[0]);
