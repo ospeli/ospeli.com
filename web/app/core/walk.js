@@ -48,6 +48,13 @@ import { stepTime, tiedWords } from './durations.js';
 
 export const MAX_WALK_STEPS = 60;
 export const ROLE_NOT_SET = 'Not set';
+// What a person reads where no role was given (ospeli/ospeli#429): the stored word above is the
+// map's own mark for "nobody has said yet" and is never shown. A blank reads as not recorded yet,
+// never as a role; where a role would stand alone (a lane, brackets in copied text) it says so.
+export const NO_ROLE_YET = 'No role yet';
+export const roleGiven = (role) => !!role && role !== ROLE_NOT_SET;
+export const roleWords = (role) => (roleGiven(role) ? role : NO_ROLE_YET);
+export const roleInText = (role) => (roleGiven(role) ? role : NO_ROLE_YET.toLowerCase());
 // A "Step done" tap less than this long after "Step starts" is taken as a double tap, not a step.
 export const MIN_STEP_MS = 1000;
 // Waits shorter than this are not named as the longest wait (a stated local definition, not a standard).

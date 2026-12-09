@@ -11,7 +11,7 @@
 // Today / Proposed. A map typed by hand has no tabs.
 import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
-import { WALK_VOCAB, stepsInSeconds, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS, timesWords } from '../core/walk.js';
+import { WALK_VOCAB, ROLE_NOT_SET, NO_ROLE_YET, roleGiven, roleWords, stepsInSeconds, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS, timesWords } from '../core/walk.js';
 import { renderWalk, aimShort } from './walk.js';
 import { minWords, waitWords as stepTime, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, oneWalkTop, oneWalkParts, withHoldUp, withWalksHoldUps, WAITING_DEF, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
@@ -605,10 +605,13 @@ export async function render(el, ctx) {
   }
 
   function lanes(steps, a, colour, m) {
-    const roles = [...new Set(steps.map((s) => s.role))];
+    // Steps with no role yet keep their place in the visit and sit in one last lane that says so:
+    // never a lane that reads as one more role (#429).
+    const said = [...new Set(steps.map((s) => s.role))];
+    const roles = [...said.filter(roleGiven), ...said.filter((r) => !roleGiven(r))];
     const grid = h('div', { class: 'lanegrid', style: `grid-template-columns: 120px repeat(${steps.length}, 172px)` });
     roles.forEach((r, ri) => {
-      grid.append(h('div', { class: 'lanename', style: `grid-row:${ri + 1};grid-column:1` }, h('span', { class: 'role-dot', style: `background:${colour(r)}` }), r));
+      grid.append(h('div', { class: 'lanename', style: `grid-row:${ri + 1};grid-column:1` }, h('span', { class: 'role-dot', style: `background:${colour(r)}` }), roleWords(r)));
       steps.forEach((s, i) => {
         const cell = h('div', { class: 'cell', style: `grid-row:${ri + 1};grid-column:${i + 2}` });
         if (s.role === r) cell.append(stepCard(s, i, a, colour, m));
@@ -622,7 +625,7 @@ export async function render(el, ctx) {
   function stepCard(s, i, a, colour, m) {
     const hot = isHot(a, s); const note = changedNote(s, m);
     return h('button', { type: 'button', class: `pm-step${hot ? ' hot' : ''}${s.par ? ' par' : ''}${note ? ' changed' : ''}`, style: `border-left-color:${colour(s.role)}`, 'data-step': s.id,
-      'aria-label': `Step ${i + 1}: ${s.name}, ${s.role}, waits ${waitOf(s)}, work ${workOf(s)}. Change it.`, onclick: () => edit(s.id) },
+      'aria-label': `Step ${i + 1}: ${s.name}, ${roleGiven(s.role) ? s.role : NO_ROLE_YET.toLowerCase()}, waits ${waitOf(s)}, work ${workOf(s)}. Change it.`, onclick: () => edit(s.id) },
       h('span', { class: 'n' }, `Step ${i + 1}`), s.name, note,
       h('span', { class: 't' }, s.wait || rangeOf ? h('span', { class: `wt${s.plannedWait ? ' planned' : ''}` }, `waits ${waitOf(s)}${s.plannedWait ? ' (planned)' : ''}`) : null, h('span', {}, `work ${workOf(s)}`)));
   }
@@ -674,7 +677,7 @@ export async function render(el, ctx) {
           h('span', { class: 'num' }, String(i + 1)),
           h('div', { class: 'what' }, h('div', { class: 'name-line' }, h('b', {}, s.name),
             h('button', { type: 'button', class: 'step-change', 'data-test': 'step-change', 'aria-label': `Change step ${i + 1}`, 'aria-expanded': String(ui.editing === s.id), onclick: () => edit(s.id) }, '✎ Change')),
-            h('span', {}, h('span', { class: 'role-dot', style: `background:${colour(s.role)}` }), `${s.role} · ${walkedNow ? 'hands-on' : 'work'} ${workOf(s)}${walksNote(s)}${s.msg ? ' · passes on information' : ''}${rangeOf ? '' : s.interrupted ? ' · interrupted' : s.interruptions ? ` · interrupted ${s.interruptions === 1 ? 'once' : `${s.interruptions} times`}, then carried on` : ''}${s.workNotSeenSec ? ` · ${T(s.workNotSeenSec)} more not seen` : ''}${s.edited ? ' · time changed by hand' : ''}${walkedNow && s.waitSec == null && s.workSec == null && !s.edited ? ' · added by hand' : ''}`)),
+            h('span', {}, h('span', { class: 'role-dot', style: `background:${colour(s.role)}` }), `${roleWords(s.role)} · ${walkedNow ? 'hands-on' : 'work'} ${workOf(s)}${walksNote(s)}${s.msg ? ' · passes on information' : ''}${rangeOf ? '' : s.interrupted ? ' · interrupted' : s.interruptions ? ` · interrupted ${s.interruptions === 1 ? 'once' : `${s.interruptions} times`}, then carried on` : ''}${s.workNotSeenSec ? ` · ${T(s.workNotSeenSec)} more not seen` : ''}${s.edited ? ' · time changed by hand' : ''}${walkedNow && s.waitSec == null && s.workSec == null && !s.edited ? ' · added by hand' : ''}`)),
           h('div', { class: 'ctl' },
             h('button', { type: 'button', class: 'icon', 'data-cmd': 'ospeli_maps_step_move', 'aria-label': `Move step ${i + 1} up`, disabled: i === 0 ? true : null, onclick: mv('up') }, '↑'),
             h('button', { type: 'button', class: 'icon', 'data-cmd': 'ospeli_maps_step_move', 'aria-label': `Move step ${i + 1} down`, disabled: i === steps.length - 1 ? true : null, onclick: mv('down') }, '↓'),
@@ -702,12 +705,16 @@ export async function render(el, ctx) {
     // On a map with two or more walks the list is shared by every walk: a name or role can change, measured times cannot.
     const locked = !!rangeOf;
     const num = (id, label, val) => h('div', { class: 'field' }, h('label', { for: id }, label), h('input', { id, type: 'number', min: '0', max: '10080', step: '1', inputmode: 'numeric', placeholder: 'e.g. 15', value: val ? String(val) : null, disabled: locked && s ? true : null }));
-    const roles = [...new Set([...m.today.steps, ...m.proposed.steps].map((x) => x.role))];
+    // The roles to choose from: the ones on this map, then the department's own words (so a lane is
+    // not split by two spellings of one role). "No role" is never one of them (#429).
+    const roles = [...new Set([...[...m.today.steps, ...m.proposed.steps].map((x) => x.role), ...(WALK_VOCAB[m.walk?.department]?.roles || [])])].filter(roleGiven);
+    // A step saved on a walk with no role may stay so: the field is empty, never the stored word.
+    const noRole = !!s && !roleGiven(s.role);
     const form = h('form', { class: 'card step-form', 'data-test': 'step-form', 'aria-labelledby': 'st-h' },
       h('h3', { id: 'st-h' }, s ? `Change step ${steps.indexOf(s) + 1}` : `Add a step to ${ui.version === 'proposed' ? 'Proposed' : NOW}`),
       h('div', { class: 'field' }, h('label', { for: 'st-name' }, 'What happens'), h('input', { id: 'st-name', maxlength: '140', required: true, value: s?.name || '', placeholder: 'e.g. Bed cleaned', 'aria-describedby': 'st-shared' }),
         h('p', { class: 'field-note', id: 'st-shared', 'data-test': 'shared-note' }, 'No names or numbers of patients or staff. A map is shared with everyone who uses this site\'s data.')),
-      h('div', { class: 'field' }, h('label', { for: 'st-role' }, 'Who does it (a role, never a name)'), h('input', { id: 'st-role', maxlength: '140', required: true, list: 'st-roles', value: s?.role || '', placeholder: 'e.g. Housekeeping' }),
+      h('div', { class: 'field' }, h('label', { for: 'st-role' }, noRole ? 'Who does it (optional: a role, never a name)' : 'Who does it (a role, never a name)'), h('input', { id: 'st-role', maxlength: '140', ...(noRole ? {} : { required: true }), list: 'st-roles', value: noRole ? '' : s?.role || '', placeholder: 'e.g. Housekeeping' }),
         h('datalist', { id: 'st-roles' }, roles.map((r) => h('option', { value: r })))),
       locked ? h('p', { class: 'field-note', 'data-test': 'list-shared' }, s ? 'A name or role changes for every walk. Measured times cannot be changed here.' : 'A step added here was not timed on any walk. It is on the list for the next walk.') : null,
       locked && !s ? null : h('div', { class: 'two' }, num('st-wait', 'Waiting before (min)', s?.wait), num('st-work', 'Hands-on (min)', s?.work)),
@@ -725,6 +732,8 @@ export async function render(el, ctx) {
         wait: Math.max(0, Math.round(+(val('st-wait')?.value) || 0)), work: Math.max(0, Math.round(+(val('st-work')?.value) || 0)),
         msg: val('st-msg').checked, par: val('st-par').checked, expectedRevision: m.revision };
       // A change sends only the wording that changed, so a step already saved is not asked about again.
+      // Left empty (or the words for "none" typed back) on a step with no role: the role is not sent, so it stays as it was.
+      if (noRole && (!input.role || [ROLE_NOT_SET, NO_ROLE_YET].some((w) => w.toLowerCase() === input.role.toLowerCase()))) input.role = s.role;
       if (s) { if (input.name === s.name) delete input.name; if (input.role === s.role) delete input.role; }
       const send = async (extra = {}) => {
         if (ui.busy) return;
@@ -767,7 +776,7 @@ export async function render(el, ctx) {
   await Promise.all([draw(), props.load()]);
   // Opened at a step: the form is at that step, its name field ready.
   // After the app has put the page on screen (it moves the focus to the page first).
-  if (atStep) setTimeout(() => { const f = document.getElementById(atRole ? 'st-role' : 'st-name'); if (f && ui.editing === atStep) { f.focus(); if (atRole && f.value === 'Not set') f.select(); f.scrollIntoView({ block: 'center' }); } }, 0);
+  if (atStep) setTimeout(() => { const f = document.getElementById(atRole ? 'st-role' : 'st-name'); if (f && ui.editing === atStep) { f.focus(); f.scrollIntoView({ block: 'center' }); } }, 0);
   let t = null;
   const off = core.onChange(({ kind, detail }) => {
     // Our own writes redraw themselves. Redraw for another tab's change, a reset, or an

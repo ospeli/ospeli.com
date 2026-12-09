@@ -217,12 +217,14 @@ test('a reload in the middle loses nothing; undo, name it later, work stopped, a
   await page.tap('[data-test="walk-finish-yes"]');
   await page.waitForSelector('[data-test="pm-stats"]');
   const body = await page.textContent('[data-test="process-body"]');
-  assert.match(body, /Step 2/); assert.match(body, /Not set/); assert.match(body, /interrupted/);
+  // No role given is never printed as the stored word "Not set" (ospeli/ospeli#429): the Result says
+  // "Name this step" on the row, and Edit map says "No role yet" where the role would be.
+  assert.match(body, /Step 2/); assert.match(body, /Name this step/); assert.doesNotMatch(body, /Not set/); assert.match(body, /interrupted/);
   // The guide and the step list are on the Edit map tab (crew night 3); the same words are there.
   await page.tap('[data-test="tab-edit"]');
   await page.waitForSelector('[data-test="tab-edit"][aria-selected="true"]');
   const editBody = await page.textContent('[data-test="process-body"]');
-  assert.match(editBody, /Step 2/); assert.match(editBody, /Not set/); assert.match(editBody, /interrupted/);
+  assert.match(editBody, /Step 2/); assert.match(editBody, /No role yet/); assert.doesNotMatch(editBody, /Not set/); assert.match(editBody, /interrupted/);
   assert.match(await page.textContent('[data-test="guide"]'), /1 step has no name or role yet/);
   // Naming it on the map keeps its measured time; changing a time by hand says so.
   await page.click('[data-test="step-list"] li >> nth=1 >> [aria-label="Change step 2"]');

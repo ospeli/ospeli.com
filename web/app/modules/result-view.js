@@ -5,7 +5,7 @@
 import { h } from './ui.js';
 import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart, withHoldUp } from './result-words.js';
 import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaiting, stoodTop } from './result-data.js';
-import { waitReasonText, infoWords, MIN_LONGEST_WAIT_SEC } from '../core/walk.js';
+import { waitReasonText, infoWords, MIN_LONGEST_WAIT_SEC, roleGiven, roleInText } from '../core/walk.js';
 import { runChartCard } from './result-chart.js';
 import { handsOnLine } from './result-hands-on.js';
 import { tiedWords } from '../core/durations.js';
@@ -317,7 +317,8 @@ export function tableCard(model, after = null) {
       h('tbody', { role: 'rowgroup' }, model.rows.map((r) => h('tr', { role: 'row', class: r.kind === 'extra' ? 'is-extra' : null, 'data-row': r.kind === 'extra' ? 'extra' : r.stepId },
         h('th', { scope: 'row', role: 'rowheader' },
           h('b', r.marked ? { 'data-test': 'row-again' } : {}, r.kind === 'extra' ? `+ ${r.name}` : [`${r.order}. `, r.fromList?.name ? h('span', { 'data-test': 'name-from-list', style: FROM_LIST_STYLE }, r.name) : r.name, r.marked ? ', done again' : '']),
-          h('span', { class: 'rt-role' }, ' · ', r.fromList?.role ? h('span', { 'data-test': 'role-from-list', style: FROM_LIST_STYLE }, r.role) : r.role),
+          // No role given: nothing is printed as if it were one; "Add the role" below says so (#429).
+          roleGiven(r.role) ? h('span', { class: 'rt-role' }, ' · ', r.fromList?.role ? h('span', { 'data-test': 'role-from-list', style: FROM_LIST_STYLE }, r.role) : r.role) : ' ',
           // The same in words, for a screen reader (on paper and in Copy as text the dashes are explained in "How to read this").
           r.fromList ? h('span', { class: 'sr-only', 'data-test': 'row-from-list' }, `. ${r.fromList.long}.`) : null,
           // A step after the visit, on the list or not (#245): on its own clock, in none of the totals.
@@ -351,7 +352,7 @@ export function compareCard(model, after = null) {
       h('tbody', { role: 'rowgroup' },
         c.rows.map((r) => h('tr', { role: 'row', class: r.kind === 'step' ? null : r.kind === 'again' ? 'is-again' : 'is-extra', 'data-row': r.kind === 'step' ? r.stepId : r.kind === 'again' ? `again-${r.stepId}` : 'extra' },
           h('th', { scope: 'row', role: 'rowheader' },
-            h('b', {}, r.kind === 'extra' ? `+ ${r.name}` : r.kind === 'again' ? `${r.order}. ${r.name}, done again` : `${r.order}. ${r.name}`), h('span', { class: 'rt-role' }, ` · ${r.role}`),
+            h('b', {}, r.kind === 'extra' ? `+ ${r.name}` : r.kind === 'again' ? `${r.order}. ${r.name}, done again` : `${r.order}. ${r.name}`), roleGiven(r.role) ? h('span', { class: 'rt-role' }, ` · ${r.role}`) : ' ',
             r.kind === 'extra' ? h('span', { class: 'rt-only' }, 'Not on the list') : null,
             // A step after the patient or item has left (Builder, 28 Nov): on its own clock, in none of the totals.
             r.afterVisit && r.kind !== 'extra' ? h('span', { class: 'rt-only', 'data-test': 'after-visit-row' }, 'After the visit. Not in the totals.') : null,
@@ -414,9 +415,9 @@ export function extrasCard(model) {
   return h('details', { class: 'result-extras', 'data-test': 'result-extras' },
     h('summary', {}, h('b', {}, `Not as listed: ${words}`)),
     h('ul', {},
-      extra.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), ` (${x.role}): only on walk ${x.walk}${x.after ? `, after “${x.after}”` : ', before the first list step'}. Wait ${waitWords(x.waitSec)} · ${waitWords(x.workSec)} hands-on.`)),
+      extra.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), ` (${roleInText(x.role)}): only on walk ${x.walk}${x.after ? `, after “${x.after}”` : ', before the first list step'}. Wait ${waitWords(x.waitSec)} · ${waitWords(x.workSec)} hands-on.`)),
       again.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), `: done ${x.times} times on walk ${x.walk}. The table shows each time on its own.`)),
-      marked.map((x) => h('li', { 'data-test': 'marked-again' }, h('b', {}, `“${x.name}”, done again`), ` (${x.role}): marked on walk ${x.walk}. Wait ${waitWords(x.waitSec)} · ${waitWords(x.workSec)} hands-on.`))),
+      marked.map((x) => h('li', { 'data-test': 'marked-again' }, h('b', {}, `“${x.name}”, done again`), ` (${roleInText(x.role)}): marked on walk ${x.walk}. Wait ${waitWords(x.waitSec)} · ${waitWords(x.workSec)} hands-on.`))),
     // Its own total is on the first result now (night 6 item 1, walk-again), not folded in here.
     h('p', { class: 'meta' }, 'A step not on the list stays on its own walk; the saved list is not changed.'));
 }
@@ -474,7 +475,7 @@ export function summaryOf({ model, headLines, headline, totals, read }) {
     head: headLines, headline, totals, count: model.walks.length,
     walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${secWords(w.elapsed)} start to finish${w.note} · waiting ${w.waitWords} · hands-on ${secWords(w.work)}${w.notSeen ? ` · ${secWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}`),
     columns: model.walks.map((w) => `walk ${w.n}`),
-    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${r.role}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${r.role}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, ...(r.fromList ? { note: r.fromList.long } : {}), cells: r.cells.map((c) => cellOfRow(r, c)) })),
+    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${roleInText(r.role)}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${roleInText(r.role)}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, ...(r.fromList ? { note: r.fromList.long } : {}), cells: r.cells.map((c) => cellOfRow(r, c)) })),
     read,
     notes: [model.againAll, model.namesFrom, model.namesChecked],
     compare: compareLines(model),
@@ -488,7 +489,7 @@ function compareLines(model) {
   if (!c.both) return [c.line];
   const line = (name, r) => `${name}: ${r.beforeText} | ${r.afterText} | ${r.diff.text}`;
   return [`Before and after (change marked after walk ${c.afterWalk}): ${c.heads.join(' | ')}`,
-    ...c.rows.map((r) => line(r.kind === 'extra' ? `  + ${r.name} (${r.role}, not on the list)` : r.kind === 'again' ? `  ${r.order}. ${r.name}, done again (${r.role}, its later times on the same walk)`
-      : `${r.order}. ${r.name} (${r.role}${r.againText ? `, ${r.againText.toLowerCase()}` : ''})`, r)),
+    ...c.rows.map((r) => line(r.kind === 'extra' ? `  + ${r.name} (${roleInText(r.role)}, not on the list)` : r.kind === 'again' ? `  ${r.order}. ${r.name}, done again (${roleInText(r.role)}, its later times on the same walk)`
+      : `${r.order}. ${r.name} (${roleInText(r.role)}${r.againText ? `, ${r.againText.toLowerCase()}` : ''})`, r)),
     ...c.totals.map((t) => line(t.label, t)), c.caveat];
 }

@@ -21,7 +21,7 @@
 // record keeps where each name and role came from (#170): a tapped row is "chosen", the main
 // button's step is "from the list", and the list's role is "from the list" until a person picks one.
 import { h } from './ui.js';
-import { fmtClock, walkStateLine, sameButtonTwice, timesWords, MAX_WALKS_PER_MAP } from '../core/walk.js';
+import { fmtClock, walkStateLine, sameButtonTwice, timesWords, MAX_WALKS_PER_MAP, roleGiven, roleWords } from '../core/walk.js';
 import { stepTime } from '../core/durations.js';
 import { handsOnRow, handsOnTarget } from './walk-hands-on.js';
 
@@ -512,7 +512,7 @@ export async function renderWalk(box, ctx, againOf = null) {
         // The wait before the step, as in the result's table: time the step stood still is said apart (#198 point 1).
         : `waited ${min(Math.max(0, s.waitSec - (s.interruptedWaitSec || 0)))} · ${min(s.workSec)} ${s.role === 'Patient' ? 'patient step' : 'hands-on'}${s.interruptedWaitSec ? ` · stood still ${min(s.interruptedWaitSec)}` : ''}${s.notedInWait ? ` · ${s.notedInWait} ${s.notedInWait === 1 ? 'note' : 'notes'} in the wait` : ''}`;
       return h('li', { class: `wc-row${mark ? ' is-marked' : ''}${open ? ' is-open' : ''}`, 'data-test': 'walk-check-row', 'data-n': String(s.n) },
-        h('div', { class: 'wc-what' }, h('b', {}, `${s.n}. ${s.name}`), h('span', { class: 'wc-role' }, ` · ${s.role}`),
+        h('div', { class: 'wc-what' }, h('b', {}, `${s.n}. ${s.name}`), h('span', { class: 'wc-role', ...(roleGiven(s.role) ? {} : { 'data-test': 'walk-check-no-role' }) }, ` · ${roleWords(s.role)}`),
           h('span', { class: 'wc-times' }, times),
           mark ? h('span', { class: 'wc-mark', 'data-test': 'walk-check-mark' }, mark) : null,
           s.again ? h('span', { class: 'wc-mark', 'data-test': 'walk-check-again' }, 'Done again on this visit') : null),
