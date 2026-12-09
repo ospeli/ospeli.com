@@ -6,7 +6,7 @@
 // at no real site, made through the commands; the page's clock is pinned and moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, barsPlaced } from './helpers.mjs';
 import { nightSeven } from './result-seed.mjs';
 
 let env;
@@ -21,6 +21,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const { context, page, errors } = await open({ width, height });
     await nightSeven(page);
     await page.goto(`${env.appUrl}#/process/map-001`); await page.waitForSelector('[data-test="result-table"]');
+    await barsPlaced(page);
     // Item 1: walk 2's redone "Registered" (50 s) sits just before the 10-minute scan: the scan's number shows.
     const nums = await page.evaluate(() => [...document.querySelectorAll('[data-test="bar-walk"]')].map((b) => {
       const row = b.closest('.bar-row');

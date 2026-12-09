@@ -249,7 +249,9 @@ export function barsCard(model, change = null, read = null) {
   // a frame in between thinned it like that, and a busy runner read the page before the next frame).
   const thin = () => {
     if (!card.isConnected) return;
-    for (const row of card.querySelectorAll('.rnums')) thinNums(row);
+    // data-placed: the row's width when its numbers were last placed, so a check can tell a row
+    // placed at its real width from one placed while still narrow and waiting to be placed again (#354).
+    for (const row of card.querySelectorAll('.rnums')) { thinNums(row); row.dataset.placed = String(Math.round(row.getBoundingClientRect().width)); }
     for (const row of card.querySelectorAll('.rscale')) thinScale(row);
   };
   // Placed again when the card changes size, and when a row of numbers changes width on its own
