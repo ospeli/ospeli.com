@@ -64,12 +64,17 @@ export function monthPeriod(now, offsetMinutes = 0, month = null) {
 // The clinic measures of a month: the one calculation (clinicMeasures, with the slot catalogue as the
 // Clinic day screen counts it), read by both this export and the monthly report.
 // lateStarts false (#371): no late-start figure (the report never shows one).
-export function monthMeasures(events, { month, entities = [], offsetMinutes = 0, lateStarts = true } = {}) {
+// now (optional, #453): also count neverClosed, visits still "Arrived" at a clinic that has ended.
+export function monthMeasures(events, { month, entities = [], offsetMinutes = 0, lateStarts = true, now = null } = {}) {
   const b = monthBounds(month, offsetMinutes);
   if (!b) throw new Error('month is YYYY-MM, for example 2026-11');
-  return clinicMeasures(events || [], { from: b.from, to: b.to, entities, offsetMinutes, catalogue: slotCatalogue(MODULE_PACKS, null), lateStarts });
+  return clinicMeasures(events || [], { from: b.from, to: b.to, entities, offsetMinutes, catalogue: slotCatalogue(MODULE_PACKS, null), lateStarts, ...(now == null ? {} : { now }) });
 }
 // Patients seen, as the report counts them: seen with times plus seen with no times.
+// #453: the column beside "Left before being seen" (at the row's end, so earlier columns keep their place):
+// visits still Arrived at a clinic that has ended, never called in or closed. Counted, never closed for anyone.
+export const NEVER_CLOSED = 'Never closed';
+export const neverClosedWords = (n) => `${n} ${n === 1 ? 'visit was' : 'visits were'} never closed, so Left before being seen may be too low.`;
 export const seenOf = (x) => (x?.seen || 0) + (x?.noTimes || 0);
 
 // One cell. Numbers as they are; text made safe for a spreadsheet (formula injection) and quoted when needed.
@@ -130,7 +135,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
   const inMonth = (iso) => { const t = Date.parse(iso); return t >= from && t < to; };
 
   // Clinic measures: per site in the record's own order, a place with no site, then both sites.
-  const m = monthMeasures(events, { month: p.month, entities, offsetMinutes: off, lateStarts: late });
+  const m = monthMeasures(events, { month: p.month, entities, offsetMinutes: off, lateStarts: late, now: nowMs });
   // The report's longest wait (part 1) and before and after lines (part 2), for the same month (#403).
   const rep = monthReportData(events, { month: p.month, entities, maps, now: nowMs, offsetMinutes: off });
   const lw = rep.longestWait;
@@ -144,25 +149,25 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
       wholeMin(c.before.medianSec), c.before.walks, wholeMin(c.after.medianSec), c.after.walks, c.verdictWords])
     : [['No change marked on a walk map yet.']];
   const sites = entities.filter((e) => e.type === 'site');
-  const blank = clinicMeasures([], { lateStarts: late }).both;
+  const blank = clinicMeasures([], { lateStarts: late, now: nowMs }).both;
   const measureRows = [
     ...sites.map((s) => [s.id, currentWords(s.name), m.bySite[s.id] || blank]),
     ...(m.bySite[NO_SITE] ? [[NO_SITE, 'No site', m.bySite[NO_SITE]]] : []),
     ...(sites.length > 1 ? [['both', allSitesName(sites.length, scope), m.both]] : []),
-  ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, ...lateCols([x.lateStarts, x.lateStartsMaybe]), x.sessions]);
+  ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, ...lateCols([x.lateStarts, x.lateStartsMaybe]), x.sessions, x.neverClosed ?? 0]);
 
   // #411: the same measures week by week: the last 4 weeks of 7 days back to the file's To (now while
   // the month is running, else the month's end), one row per week per site and one for both, each
   // week saying whether a change was marked on a walk map in it. Its own section: the month rows above
   // stay as they were.
   const weekEnd = Math.min(to, nowMs);
-  const weeks = clinicWeeks(events, { end: weekEnd, maps, entities, offsetMinutes: off, catalogue: slotCatalogue(MODULE_PACKS, null), lateStarts: late });
+  const weeks = clinicWeeks(events, { end: weekEnd, maps, entities, offsetMinutes: off, catalogue: slotCatalogue(MODULE_PACKS, null), lateStarts: late, now: nowMs });
   const weekRows = weeks.flatMap((w) => [
     ...sites.map((s) => [currentWords(s.name), w.bySite[s.id] || blank]),
     ...(w.bySite[NO_SITE] ? [['No site', w.bySite[NO_SITE]]] : []),
     ...(sites.length > 1 ? [[sites.length === 2 ? 'Both sites' : 'All sites', w.both]] : []),
   ].map(([name, x]) => [w.n, localDay(w.from, off), localDay(w.to - 1, off), name, yesNo(w.changes.length), seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen,
-    x.missed, x.leftUnseen, ...lateCols([x.lateStarts])]));
+    x.missed, x.leftUnseen, ...lateCols([x.lateStarts]), x.neverClosed ?? 0]));
 
   // How patients felt (ospeli/ospeli#408): the report's counts per site and for all sites, counts only.
   const fb = monthFeedback(events, { month: p.month, entities, offsetMinutes: off });
@@ -252,11 +257,11 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ...changeRows,
     [],
     ['Clinic measures'],
-    ['Site', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', ...lateCols(['Late clinic starts', 'Maybe late starts']), 'Clinic sessions counted'],
+    ['Site', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Seen with no times', 'Missed appointments', 'Left before being seen', ...lateCols(['Late clinic starts', 'Maybe late starts']), 'Clinic sessions counted', NEVER_CLOSED],
     ...measureRows,
     [],
     ['Clinic measures by week'],
-    ['Week', 'From', 'To', 'Site', 'Change marked', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Missed appointments', 'Left before being seen', ...lateCols(['Late clinic starts'])],
+    ['Week', 'From', 'To', 'Site', 'Change marked', 'Patients seen', 'Median wait to be seen (min)', 'Median wait to be seen (seconds)', 'Patients in the median', 'Missed appointments', 'Left before being seen', ...lateCols(['Late clinic starts']), NEVER_CLOSED],
     ...weekRows,
     [],
     ...feedbackLines,

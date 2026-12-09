@@ -20,6 +20,11 @@
 //                          sessions, never a person (#371). A session whose first recorded call may not
 //                          have been its first (a patient seen with no times arrived before it) is not
 //                          counted late; lateStartsMaybe says how many.
+//   neverClosed            (#453, only when the caller passes `now`) patients who arrived at a clinic
+//                          session that had ended by `now` and were never called in or closed: still
+//                          "Arrived". "Left before being seen" counts only a tapped close, so a 0 there
+//                          can mean nobody left or nobody closed the visits; this count says which.
+//                          Ospeli never closes a visit for anyone: it only counts them.
 //
 // Sites: a session's site is found from its place by walking up parentId through `entities`. A
 // session at a place with no site is counted under NO_SITE. No clock: the caller passes the period.
@@ -95,19 +100,23 @@ function siteFinder(entities) {
 // events: the event log (slot events are read; others are ignored). from, to: ISO times or ms.
 // entities: places and sites. offsetMinutes: the site clock (default: the first site's). catalogue:
 // the slot catalogue, so undo rules follow the module's own types (optional).
-export function clinicMeasures(events, { from, to, entities = [], offsetMinutes = null, catalogue = null, lateMarginMinutes = LATE_START_MARGIN_MINUTES, lateStarts = true } = {}) {
+export function clinicMeasures(events, { from, to, entities = [], offsetMinutes = null, catalogue = null, lateMarginMinutes = LATE_START_MARGIN_MINUTES, lateStarts = true, now = null } = {}) {
+  const nowMs = now == null ? null : ms(now);
+  const counting = Number.isFinite(nowMs);
   const lo = typeof from === 'number' ? from : from == null ? -Infinity : Date.parse(from);
   const hi = typeof to === 'number' ? to : to == null ? Infinity : Date.parse(to);
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
   const d = deriveSlots(inTimeOrder(events || []), { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) });
   const siteOf = siteFinder(entities);
   const bySite = {};
-  const both = blank();
+  const fresh = () => (counting ? { ...blank(), neverClosed: 0 } : blank());
+  const both = fresh();
   for (const s of d.sessions.values()) {
     if (s.sessionType !== SESSION_TYPE || s.state === 'cancelled' || !(s.startMs >= lo && s.startMs < hi)) continue;
     const site = siteOf(s.placeId);
     const key = site?.id || NO_SITE;
-    const m = (bySite[key] ||= blank());
+    const m = (bySite[key] ||= fresh());
+    const ended = counting && nowMs >= s.endMs;
     const add = (f, n = 1) => { m[f] += n; both[f] += n; };
     for (const id of s.appointments) {
       const a = d.appointments.get(id);
@@ -116,6 +125,7 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
       else if (a.noTimes) add('noTimes');
       if (a.state === 'no-show') add('missed');
       if (a.state === 'cancelled' && a.arrivedAt) add('leftUnseen');
+      if (ended && a.state === 'arrived') add('neverClosed');
     }
     const first = firstCalledVsStart(d, { sessionId: s.id });
     if (first.minutes == null) continue;

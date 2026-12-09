@@ -34,7 +34,7 @@ import { defaultWaitLimit, isOwnSite, WAIT_LIMIT_MINUTES } from './clinics/logic
 import { slotCatalogue } from '../core/slots.js';
 import { MODULE_PACKS } from '../core/modules.js';
 import { MONTH_REPORT_ACTIONS, REPORT_ROLES, reportSourceId, MONTH_NAMES, monthBounds, defaultMonth, shiftMonth } from '../core/month-report-actions.js';
-import { monthMeasures, seenOf } from '../core/owner-export.js';
+import { monthMeasures, seenOf, NEVER_CLOSED, neverClosedWords } from '../core/owner-export.js';
 import { allSitesName } from '../core/clinic-measures.js';
 import { clinicScope } from '../core/clinic-pool.js';
 import { monthFeedback } from '../core/month-feedback.js';
@@ -258,8 +258,10 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
   if (!b) throw new Error('month is YYYY-MM, for example 2026-11');
   const lo = Date.parse(b.from); const hi = Date.parse(b.to);
   // #371: the report shows no late-start figure, so none is counted for it.
-  const ms = monthMeasures(events || [], { month: b.month, entities, offsetMinutes: offset, lateStarts: false });
-  const count = (m) => ({ seen: seenOf(m), leftUnseen: m?.leftUnseen || 0 });
+  // #453: with `now`, also the visits still Arrived at a clinic that has ended (never closed).
+  const ms = monthMeasures(events || [], { month: b.month, entities, offsetMinutes: offset, lateStarts: false, ...(now == null ? {} : { now: msOf(now) }) });
+  const count = (m) => ({ seen: seenOf(m), leftUnseen: m?.leftUnseen || 0, neverClosed: m?.neverClosed || 0 });
+  const plain = ({ neverClosed, ...rest }) => rest; // eslint-disable-line no-unused-vars
   const sites = entities.filter((e) => e.type === 'site').map((s) => ({ id: s.id, name: s.name, ...count(ms.bySite[s.id]) }));
   const action = actionOf(events || [], b.month);
   const mapList = Array.isArray(maps) ? maps : [];
@@ -269,7 +271,8 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
     partial: now != null && msOf(now) < hi,
     longestWait: longestOfMonth(mapList, lo, hi),
     beforeAfter,
-    clinicWait: clinicWaitOf(events || [], entities, offset, lo, hi, beforeAfter, { both: ms.both, bySite: ms.bySite }),
+    // The wait line reads the four measures as before (#453's count is part 4's alone).
+    clinicWait: clinicWaitOf(events || [], entities, offset, lo, hi, beforeAfter, { both: plain(ms.both), bySite: Object.fromEntries(Object.entries(ms.bySite).map(([k, v]) => [k, plain(v)])) }),
     sites, both: count(ms.both),
     feedback: monthFeedback(events || [], { month: b.month, entities, offsetMinutes: offset }),
     longWait: longWaitOf(events || [], { lo, hi, now, entities, offset, start: waitLimitStart }),
@@ -463,6 +466,12 @@ export async function render(el, ctx) {
         .map(([sid, name, v]) => h('div', { 'data-site': sid }, h('dt', {}, name), h('dd', {}, String(v))))));
     const seen = table('seen', 3, 'Patients seen', 'seen');
     const left = table('left', 4, 'Left before being seen', 'leftUnseen');
+    // #453: beside each figure, the visits never closed (arrived at a clinic that has ended, never called
+    // in or closed), so a 0 is not read as "nobody left". Counted only; Ospeli closes nothing for anyone.
+    // The figures' own boxes keep only the count; this line sits right under them, per site and for all.
+    const ncRows = [...r.sites.map((s) => [s.id, s.name, s.neverClosed || 0]), ['both', allSitesName(r.sites.length, scope), r.both.neverClosed || 0]];
+    left.append(h('p', { class: 'meta mr-never', 'data-test': 'mr-never-closed' }, ncRows.map(([sid, name, n], i) => h('span', { 'data-site': sid }, `${i ? '; ' : ''}${name}: ${NEVER_CLOSED}: ${n}`))));
+    if (r.both.neverClosed > 0) left.append(h('p', { class: 'mr-never-line', 'data-test': 'mr-never-line' }, neverClosedWords(r.both.neverClosed)));
     left.append(feelings(r));
     left.append(longWaitLine(r));
 
@@ -515,7 +524,7 @@ export async function render(el, ctx) {
         h('p', { class: 'meta' }, `Monthly report, ${period}. Counted on this device from what staff recorded; no AI is used.`),
         scope ? h('p', { class: 'meta', 'data-test': 'mr-scope', style: scope.label ? 'font-weight:700' : null }, scope.words) : null),
       h('div', { class: 'mr-grid' }, longest, ba, seen, left, action),
-      h('p', { class: 'meta mr-foot' }, 'How this is counted: walks are timed by step and role, never by person. Patients seen: called in by a clinician, or closed as seen with no times. Left before being seen: arrived, then left. How patients felt: complaints, concerns, compliments and feedback cards by the day received, as on the Feedback page. Long-wait check-in: patients who waited past the site\'s limit, and of them how many were spoken to; never by person or role. Example settings, not standards.'),
+      h('p', { class: 'meta mr-foot' }, 'How this is counted: walks are timed by step and role, never by person. Patients seen: called in by a clinician, or closed as seen with no times. Left before being seen: arrived, then left. Never closed: arrived at a clinic that has ended, never called in or closed. How patients felt: complaints, concerns, compliments and feedback cards by the day received, as on the Feedback page. Long-wait check-in: patients who waited past the site\'s limit, and of them how many were spoken to; never by person or role. Example settings, not standards.'),
       print);
   }
 
