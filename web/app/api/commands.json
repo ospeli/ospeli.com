@@ -28775,7 +28775,7 @@
           },
           "onePerson": {
             "type": "boolean",
-            "description": "Send true only after the command asked \"This may point to one person. Save anyway?\" about a Staff attitude note and the person chose to save it as it is (#371)."
+            "description": "Send true only after the command asked \"This may point to one person. Save anyway?\" about a Staff attitude note and the person chose to save it as it is."
           },
           "clinical": {
             "type": "boolean",
@@ -29296,7 +29296,7 @@
                     "no",
                     null
                   ],
-                  "description": "Sorted out on the spot: did they leave satisfied (#382). \"no\" keeps the concern open. null when not asked."
+                  "description": "Sorted out on the spot: did they leave satisfied. \"no\" keeps the concern open. null when not asked."
                 },
                 "leftSatisfiedName": {
                   "type": [
@@ -29740,7 +29740,7 @@
                   "no",
                   null
                 ],
-                "description": "Sorted out on the spot: did they leave satisfied (#382). \"no\" keeps the concern open. null when not asked."
+                "description": "Sorted out on the spot: did they leave satisfied. \"no\" keeps the concern open. null when not asked."
               },
               "leftSatisfiedName": {
                 "type": [
