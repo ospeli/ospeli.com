@@ -140,7 +140,8 @@ export function installRibbon(ctx, { toast }) {
   const showClock = () => { if (walk) clock.textContent = fmtClock(shownSec(walk, Date.now() - offset)); };
   const room = () => root.style.setProperty('--ribbon', band.hidden ? '0px' : `${Math.ceil(band.getBoundingClientRect().height) + 8}px`);
 
-  function draw() {
+  // quiet: the ribbon's own tap says what it saved itself, so the change of state is not said as well.
+  function draw(quiet = false) {
     const running = !!walk && walk.status === 'walking';
     band.hidden = !running;
     if (running) root.dataset.walkRunning = walk.state; else delete root.dataset.walkRunning;
@@ -164,7 +165,7 @@ export function installRibbon(ctx, { toast }) {
     showClock();
     if (!timer) timer = setInterval(showClock, 1000);
     const now = `${model.words}, step ${model.n}`;
-    if (lastWords !== null && now !== lastWords) said.textContent = `Walk: ${model.words}.`;
+    if (lastWords !== null && now !== lastWords && !quiet) said.textContent = `Walk: ${model.words}.`;
     lastWords = now;
     room();
   }
@@ -173,7 +174,11 @@ export function installRibbon(ctx, { toast }) {
     const t = ++token;
     let out = null;
     try { out = await ctx.run('ospeli_walks_get', {}); } catch { out = null; }
-    if (t !== token) return;
+    // While the ribbon's own tap is being saved nothing is drawn from a re-read: the tap's answer
+    // draws the button and says what was saved in one step, and then reads again (below). Before,
+    // a re-read that came back first said "Walk: Waiting." and changed the button, and the tap's own
+    // words came a moment later (ribbon-clock-213, red 7 of 17 on the stack-p3 batch, 9 Dec 2026).
+    if (t !== token || busy) return;
     walk = out?.walk || null;
     offset = out?.now ? Date.now() - Date.parse(out.now) : 0;
     draw();
@@ -187,7 +192,7 @@ export function installRibbon(ctx, { toast }) {
     busy = true; act.disabled = true;
     try {
       const out = await ctx.run(a.cmd, a.input);
-      walk = out.walk; draw();
+      walk = out.walk; draw(true);
       said.textContent = a.said;
       if (a.thenOpen) { location.hash = WALK_HREF; return; }
       toast(a.note, 2400); // brief: the ribbon itself already shows the new state
