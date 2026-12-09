@@ -59,7 +59,9 @@ test('#364 at 390 px: the clinic receptionist logs a concern "Sorted out on the 
   await page.locator('.fb-pick', { hasText: 'Waiting' }).first().tap();
   await page.locator('label[for="fb-resolved"]').tap();
   assert.ok(await page.locator('[data-test="fb-done"]').isVisible(), 'asks what was done');
-  await page.fill('[data-test="fb-done"]', 'Explained the delay and offered a seat by the window');
+  // #382: what was done is a pick from the theme's list, not typed; and whether they left satisfied.
+  await page.locator('[data-test="fb-done"] .fb-pick', { hasText: 'Explained the wait' }).tap();
+  await page.locator('[data-test="fb-done"] .fb-pick', { hasText: /^Yes$/ }).tap();
   await page.locator('[data-cmd="ospeli_experience_complaint_log"]').tap();
   await page.waitForFunction(() => /^Saved: FB-\d{5}/.test(document.querySelector('[data-test="log-status"]')?.textContent || ''));
   const evs = await page.evaluate(async () => {
@@ -69,7 +71,7 @@ test('#364 at 390 px: the clinic receptionist logs a concern "Sorted out on the 
   });
   assert.deepEqual(evs, [
     ['feedback.logged', 'clinic-receptionist', null, null, 'concern'],
-    ['feedback.closed', 'clinic-receptionist', true, 'Explained the delay and offered a seat by the window', null],
+    ['feedback.closed', 'clinic-receptionist', true, 'Explained the wait and gave an expected time', null],
   ]);
   assert.deepEqual(errors, []);
   await context.close();

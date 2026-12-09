@@ -8,10 +8,13 @@ import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js'
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
 import { walksCard } from './walk-pool-card.js';
+import { weekCard } from './week-pool-card.js';
 import { clinicTapsCard } from './clinic-pool-card.js';
 import { clinicScope } from '../core/clinic-pool.js';
 import { moduleById } from './registry.js';
 import { ownerExport, monthPeriod } from '../core/owner-export.js';
+import { lateStartsAt } from '../core/clinic-measures.js';
+import { monthChoices, defaultMonth } from '../core/month-report-actions.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
 
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
@@ -257,9 +260,13 @@ export async function render(el, ctx) {
     const [log, entities] = await Promise.all([core.auditLog(), core.listEntities()]);
     const places = new Map(entities.map((x) => [x.id, x]));
     // The owner's month (P24 with P19): the report's calendar month, named on the card and linked.
-    const mp = monthPeriod(core.now(), entities.find((x) => x.type === 'site' && x.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
-    monthWhich.textContent = mp.label;
-    if (reportLink) reportLink.setAttribute('href', `#/month-report?month=${mp.month}`);
+    // #403: a month chosen here; by default the report's own (defaultMonth). A choice made stays.
+    const off = entities.find((x) => x.type === 'site' && x.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+    const was = monthPick.value;
+    const choices = monthChoices(core.now(), off, 12);
+    monthPick.replaceChildren(...choices.map((c) => new Option(c.label, c.month)));
+    monthPick.value = choices.some((c) => c.month === was) ? was : defaultMonth(core.now(), off);
+    showMonth();
     // The pill says what the self-check proves and no more (issue #79). Green only for a trail
     // that passed and was never replaced on this device; an empty or replaced trail stays neutral.
     const res = await core.auditCheck();
@@ -449,6 +456,14 @@ export async function render(el, ctx) {
   // the one-page report's (P19): the same calendar month, and the link opens that report for it.
   const monthStatus = h('p', { class: 'meta', role: 'status', 'data-test': 'month-status' });
   const monthWhich = h('strong', { 'data-test': 'month-which' }, 'this month');
+  // #403: the month is chosen (the report's month by default), and the file and the report link follow it.
+  const monthPick = h('select', { id: 'month-pick', 'data-test': 'month-pick', onchange: () => { monthStatus.textContent = ''; showMonth(); } });
+  const showMonth = () => {
+    const o = monthPick.selectedOptions[0];
+    if (!o) return;
+    monthWhich.textContent = o.textContent;
+    if (reportLink) reportLink.setAttribute('href', `#/month-report?month=${o.value}`);
+  };
   const monthBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'month-csv', onclick: async () => {
     if (practising()) return;
     monthBtn.disabled = true;
@@ -456,9 +471,9 @@ export async function render(el, ctx) {
       const [events, entities, maps, gen] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps', null), core.getMeta('generator', null)]);
       // What "Both sites" is counted from on this phone (#398): a phone on its own says so in the file.
       const off = entities.find((x) => x.type === 'site' && x.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-      const mp = monthPeriod(core.now(), off);
+      const mp = monthPeriod(core.now(), off, monthPick.value || null);
       const scope = clinicScope({ events, entities, example: !!gen, from: mp.from, to: mp.to });
-      const res = ownerExport({ events, entities, maps: maps?.maps || [], now: core.now(), scope });
+      const res = ownerExport({ events, entities, maps: maps?.maps || [], now: core.now(), month: monthPick.value || null, scope, lateStarts: await lateStartsAt(core) });
       download(res.fileName, res.text, 'text/csv;charset=utf-8');
       await core.record(ctx.role, 'month.exported', null, { from: res.period.fromDay, to: res.period.toDay, walks: res.walks, actions: res.actions });
       monthStatus.textContent = `Saved on this device: ${res.period.label}, ${res.period.fromDay} to ${res.period.toDay}, ${res.walks} ${res.walks === 1 ? 'walk' : 'walks'}, ${res.actions} ${res.actions === 1 ? 'action' : 'actions'}. Nothing was sent anywhere.`;
@@ -470,7 +485,8 @@ export async function render(el, ctx) {
     ? h('a', { class: 'btn btn-ghost', href: '#/month-report', 'data-test': 'month-report-link' }, 'Print the one-page report (PDF)') : null;
   const monthCard = h('div', { class: 'card', 'data-test': 'month-export' },
     h('h2', {}, 'The month for the owner'),
-    h('p', {}, 'One spreadsheet file of ', monthWhich, ', the same month as the one-page report: clinic measures for each site and both sites, the walks, and the actions. It opens in Excel, LibreOffice or Google Sheets.'),
+    h('p', {}, 'One spreadsheet file of ', monthWhich, ', the same month and figures as the one-page report: its longest wait, before and after the change, patients seen and left before being seen for each site and both sites, then the walks and the actions. It opens in Excel, LibreOffice or Google Sheets.'),
+    h('div', { class: 'month-pick' }, h('label', { for: 'month-pick' }, 'Month'), monthPick),
     h('div', { class: 'actions' }, monthBtn, reportLink),
     monthStatus);
 
@@ -544,6 +560,7 @@ export async function render(el, ctx) {
         h('p', {}, 'Load an Ospeli export file. It is checked first, including the audit trail; a bad file changes nothing.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-choose', onclick: () => file.click() }, 'Choose file…'), file),
         openForm, status),
+      weekCard(ctx, () => refresh()),
       walksCard(ctx, () => refresh()),
       clinicTapsCard(ctx, () => refresh()),
       h('div', { class: 'card' },

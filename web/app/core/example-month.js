@@ -8,8 +8,9 @@
 // at the desk and wait long for the doctor. At the end of week 2 the Central site's walks name that
 // wait; the outpatient manager raises an action ("Give each patient their own arrival time") and it
 // is done on the first day of week 3. From week 3 patients come near their own booked time at both
-// sites, and the walks after the change are shorter: at Central the run-chart rule calls it a real
-// change; at Riverside, walked less often, there are not yet enough walks after it to say so.
+// sites, and the walks after the change are shorter: at Central the chart's end count (#446) reads a
+// signal worth a closer look, from 6 walks before and 8 after; at Riverside, walked less often, there
+// are not yet enough walks on each side to say so.
 //
 // Walks are made the way a person makes them: the real walk commands' own code, run on a scratch
 // core in memory on a clock moved by this file, so a seeded walk has exactly the shape of a walked
@@ -42,9 +43,9 @@ const VISIT = [
 // Local times of day the walks start at (clinic hours), so the map is walked morning, midday and afternoon.
 const STARTS = ['08:40', '10:20', '13:15', '09:30', '11:10', '14:05'];
 export const SITE_WALKS = [
-  // map title, department, walks per week, change marked
-  { title: 'Clinic visit (Central)', perWeek: [3, 3, 4, 4], scale: 1 },
-  { title: 'Clinic visit (Riverside)', perWeek: [2, 2, 2, 2], scale: 0.85 },
+  // map title, the site it is walked at (#422: the report splits each site's clinic wait at its own map's change), walks per week
+  { title: 'Clinic visit (Central)', siteId: 'site-central', perWeek: [3, 3, 4, 4], scale: 1 },
+  { title: 'Clinic visit (Riverside)', siteId: 'site-riverside', perWeek: [2, 2, 2, 2], scale: 0.85 },
 ];
 
 const ME = { type: 'human', role: 'outpatient-manager' };
@@ -105,7 +106,11 @@ export async function buildExampleWalks({ r, endMs, offsetMinutes }) {
     if (mapId && before) { t = Math.min(endMs - MIN, Math.max(t, changeAt(endMs)) + 5 * MIN); await tap('ospeli_maps_change_set', { mapId, afterWalk: before }); }
     mapIds.push(mapId);
   }
-  return { maps: await core.getMeta('process-maps', null), walks: await core.getMeta('process-walks', null), mapIds };
+  // Each map says the site it was walked at (no command sets this yet: example data only, #422).
+  const sites = new Map(SITE_WALKS.map((x, i) => [mapIds[i], x.siteId]));
+  const stored = await core.getMeta('process-maps', null);
+  for (const m of stored?.maps || []) if (sites.get(m.id)) m.siteId = sites.get(m.id);
+  return { maps: stored, walks: await core.getMeta('process-walks', null), mapIds };
 }
 
 // The actions the walks led to (the shared action object, core/actions.js), as events. Each is

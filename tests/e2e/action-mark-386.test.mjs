@@ -67,7 +67,8 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     assert.equal(afterText, 'After the change, walks 6 to 11: 6 min to 8 min wait (lowest to highest).');
     assert.doesNotMatch(afterText, /\b[2-5]\b/, 'walks 2 to 5 are before the change, never under "After"');
     assert.equal(await textOf(page, 'ra-before'), 'Before the change, walks 1 to 5: 9 min to 12 min wait (lowest to highest).');
-    assert.equal(await textOf(page, 'ra-diff'), 'Every walk after the change had a shorter wait than every walk before it. Ospeli shows the difference; a person decides whether it worked.');
+    // 5 before and 6 after, all apart: the end count (#445), with the regression caution said once.
+    assert.equal(await textOf(page, 'ra-diff'), 'A signal worth a closer look: 11 of the 11 walks sit outside the other side\'s range; the waits after the change were shorter. The longest wait on one walk is usually shorter on the next with nothing changed. Ospeli shows the difference; a person decides whether it worked.');
     assert.doesNotMatch(flat(await item(page).textContent()), /on walk \d+\./, 'never one walk against one');
     // The chart splits at the same place.
     assert.equal(await page.locator('[data-test="run-point"][data-side="after"]').count(), 6);

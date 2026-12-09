@@ -82,7 +82,9 @@ test('done_when 2 (#410): Part 2 gives the wait of the step an action names, bef
   assert.equal(doc.before.n, 6); assert.equal(doc.after.n, 8);
   assert.equal(doc.before.min, Math.min(...bw)); assert.equal(doc.before.max, Math.max(...bw));
   assert.equal(doc.after.min, Math.min(...aw)); assert.equal(doc.after.max, Math.max(...aw));
-  assert.match(doc.words, /^“Seen by a doctor”: wait \d+ to \d+ min before, \d+ to \d+ min after; shorter by \d+ to \d+ min$/);
+  // #445: the step an action names is read with the end count (6 before, 8 after: enough walks).
+  assert.match(doc.words, /^“Seen by a doctor”: wait \d+ to \d+ min before, \d+ to \d+ min after; a signal worth a closer look: 14 of the 14 walks sit outside the other side's range; the waits after the change were shorter$/);
+  assert.equal(doc.dir, 'signal');
   // Riverside's action names its step 3, "Seen by a nurse".
   const rv = r.beforeAfter.find((x) => x.map === 'Clinic visit (Riverside)');
   assert.ok(rv.steps.some((s) => s.step === 'Seen by a nurse' && s.before.n === 4 && s.after.n === 4));
@@ -104,24 +106,37 @@ test('#411 report bullet: the clinic\'s wait to be seen before and after the cha
   const { events, entities, maps, r } = await month();
   const cw = r.clinicWait;
   assert.ok(cw && cw.split, JSON.stringify(cw));
-  // The change is somewhere between the last walk before the mark and the first walk after it, on
-  // any marked map: those days are in neither side.
-  const lastBefore = Math.max(...maps.map((m) => Date.parse(m.walks[m.changeAfterWalk - 1].startedAt)));
-  const firstAfter = Math.min(...maps.map((m) => Date.parse(m.walks[m.changeAfterWalk].startedAt)));
+  // The change is somewhere between the last walk before the mark and the first walk after it: those
+  // days are in neither side. Changed by #422 (it was: the latest walk before ANY mark and the earliest
+  // walk after ANY mark, for every row, which mixed one site's days with the other's): each site now
+  // splits at its own map's walks (the example's maps say their site), and both sites before the
+  // earliest change and after the latest one. Every window and every figure is still checked exactly.
   const dayStart = (t) => { const l = t + OFF * 60e3; return l - (l % 864e5) - OFF * 60e3; };
-  assert.equal(Date.parse(cw.beforeTo), dayStart(lastBefore) + 864e5);
-  assert.equal(Date.parse(cw.afterFrom), dayStart(firstAfter));
   const lo = Date.parse(r.from); const hi = Date.parse(r.to);
   const want = (from, to) => clinicMeasures(events, { from, to, entities, offsetMinutes: OFF });
-  const b = want(lo, Date.parse(cw.beforeTo)); const a = want(Date.parse(cw.afterFrom), hi);
+  const own = {};
+  for (const m of maps) {
+    const fa = dayStart(Date.parse(m.walks[m.changeAfterWalk].startedAt));
+    own[m.siteId] = { beforeTo: Math.min(fa, dayStart(Date.parse(m.walks[m.changeAfterWalk - 1].startedAt)) + 864e5), afterFrom: fa };
+  }
+  assert.deepEqual(Object.keys(own).sort(), ['site-central', 'site-riverside']);
+  for (const id of ['site-central', 'site-riverside']) {
+    assert.equal(Date.parse(cw.windows[id].beforeTo), own[id].beforeTo, id);
+    assert.equal(Date.parse(cw.windows[id].afterFrom), own[id].afterFrom, id);
+    const b = want(lo, own[id].beforeTo); const a = want(own[id].afterFrom, hi);
+    assert.equal(cw.before.bySite[id].waitToBeSeenMedianSec, b.bySite[id].waitToBeSeenMedianSec);
+    assert.equal(cw.after.bySite[id].waitToBeSeenMedianSec, a.bySite[id].waitToBeSeenMedianSec);
+    assert.equal(cw.before.bySite[id].seen, b.bySite[id].seen);
+    assert.equal(cw.after.bySite[id].seen, a.bySite[id].seen);
+  }
+  const bothTo = Math.min(...Object.values(own).map((x) => x.beforeTo)); const bothFrom = Math.max(...Object.values(own).map((x) => x.afterFrom));
+  assert.equal(Date.parse(cw.beforeTo), bothTo);
+  assert.equal(Date.parse(cw.afterFrom), bothFrom);
+  const b = want(lo, bothTo); const a = want(bothFrom, hi);
   assert.equal(cw.before.both.waitToBeSeenMedianSec, b.both.waitToBeSeenMedianSec);
   assert.equal(cw.before.both.seen, b.both.seen);
   assert.equal(cw.after.both.waitToBeSeenMedianSec, a.both.waitToBeSeenMedianSec);
   assert.equal(cw.after.both.seen, a.both.seen);
-  for (const id of ['site-central', 'site-riverside']) {
-    assert.equal(cw.before.bySite[id].waitToBeSeenMedianSec, b.bySite[id].waitToBeSeenMedianSec);
-    assert.equal(cw.after.bySite[id].waitToBeSeenMedianSec, a.bySite[id].waitToBeSeenMedianSec);
-  }
   assert.ok(cw.before.both.waitToBeSeenMedianSec > cw.after.both.waitToBeSeenMedianSec, 'shorter after the change in the example');
   assert.ok(b.both.seen > 50 && a.both.seen > 50);
 });

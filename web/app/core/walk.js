@@ -48,6 +48,13 @@ import { stepTime, tiedWords } from './durations.js';
 
 export const MAX_WALK_STEPS = 60;
 export const ROLE_NOT_SET = 'Not set';
+// What a person reads where no role was given (ospeli/ospeli#429): the stored word above is the
+// map's own mark for "nobody has said yet" and is never shown. A blank reads as not recorded yet,
+// never as a role; where a role would stand alone (a lane, brackets in copied text) it says so.
+export const NO_ROLE_YET = 'No role yet';
+export const roleGiven = (role) => !!role && role !== ROLE_NOT_SET;
+export const roleWords = (role) => (roleGiven(role) ? role : NO_ROLE_YET);
+export const roleInText = (role) => (roleGiven(role) ? role : NO_ROLE_YET.toLowerCase());
 // A "Step done" tap less than this long after "Step starts" is taken as a double tap, not a step.
 export const MIN_STEP_MS = 1000;
 // Waits shorter than this are not named as the longest wait (a stated local definition, not a standard).
@@ -117,8 +124,16 @@ export const WALKS_AIM_UP_TO = 10;
 // 14:00 to 16:59, and 17:00 on (a night walk counts as evening). Example setting.
 export const TIMES_OF_DAY = ['morning', 'midday', 'afternoon', 'evening'];
 const timeOfDay = (h) => (h < 11 ? 'morning' : h < 14 ? 'midday' : h < 17 ? 'afternoon' : 'evening');
+// The time of day a walk started in (ISO or ms), or null with no readable time. The one rule: the
+// walk aim and the dated walk chart both read it (ospeli/ospeli#390).
+export function timeOfDayAt(at) {
+  const t = typeof at === 'number' ? at : Date.parse(at);
+  return Number.isNaN(t) ? null : timeOfDay(new Date(t).getHours());
+}
+// "in the morning", "at midday": a time of day said inside a sentence.
+export const timeOfDayPhrase = (x) => (x === 'midday' ? 'at midday' : `in the ${x}`);
 export function timesOfDay(records) {
-  const seen = new Set(records.map((r) => Date.parse(r.startedAt)).filter((t) => !Number.isNaN(t)).map((t) => timeOfDay(new Date(t).getHours())));
+  const seen = new Set(records.map((r) => timeOfDayAt(r.startedAt)).filter(Boolean));
   return { walked: TIMES_OF_DAY.filter((x) => seen.has(x)), missing: TIMES_OF_DAY.filter((x) => !seen.has(x)) };
 }
 // The aim line's words for the times of day (ospeli/ospeli#327): which are still to walk.
@@ -962,15 +977,34 @@ export const WALK_VOCAB = {
   laboratory: { follows: 'one sample', thing: 'sample', ready: 'Tap when the sample is taken.',
     steps: [['Sample taken', 'Sample taker', 'moment'], ['Labelled', 'Sample taker'], ['Sent', 'Transport assistant'], ['Received in lab', 'Lab reception', 'moment'], ['Booked in', 'Lab reception'], ['Prepared', 'Lab assistant'], ['Analysed', 'Lab scientist'], ['Result checked', 'Lab scientist'], ['Result released', 'Lab scientist', 'moment']],
     later: [], roles: ['Sample taker', 'Transport assistant', 'Lab reception', 'Lab assistant', 'Lab scientist'], titles: ['Routine sample from a clinic', 'Urgent sample'] },
+  // Day surgery and operating rooms (ospeli/ospeli#429; design audit 7 Dec 2026): one day-case visit,
+  // from arriving to going home. Where the patient is, never what is done to them: no procedure,
+  // check or medicine is named. "Arrived at reception" starts the clock and "Went home" ends the
+  // visit, one tap each. "Waiting in the day-ward lounge" is a moment too, so the time sat there until
+  // the walk to the operating room is counted as waiting, never as anyone's hands-on time.
+  // "Operating-room team" is one role on purpose: the step is timed, never a profession inside it.
+  'day-surgery': { follows: 'one patient visit', thing: 'patient', ready: 'Tap when the patient arrives.',
+    taps: { 'Arrived at reception': 'Patient arrived', 'Waiting in the day-ward lounge': 'Patient in the lounge', 'Went home': 'Patient went home' },
+    steps: [['Arrived at reception', 'Patient', 'moment'], ['Admission checks', 'Day-ward nurse'], ['Waiting in the day-ward lounge', 'Patient', 'moment'], ['Walked to the operating room', 'Transport assistant'], ['In the operating room', 'Operating-room team'], ['Recovery', 'Recovery nurse'], ['Back on the day ward', 'Day-ward nurse'], ['Went home', 'Patient', 'moment']],
+    later: [], roles: ['Reception', 'Day-ward nurse', 'Transport assistant', 'Operating-room team', 'Recovery nurse', 'Patient'], titles: ['Day-case visit', 'Afternoon day-case visit'] },
 };
 // Departments a walk can be started from. Wards and the whole hospital have no one visit order,
 // so they keep the short general lists above and nothing is offered as "next".
-export const WALK_DEPARTMENTS = ['imaging', 'outpatients', 'emergency', 'pharmacy', 'laboratory', 'wards', 'whole-hospital'];
+export const WALK_DEPARTMENTS = ['imaging', 'outpatients', 'emergency', 'pharmacy', 'laboratory', 'wards', 'day-surgery', 'whole-hospital'];
 export const WALK_TITLES_GENERAL = ['Clinic visit', 'Discharge from a ward'];
 // key: one of the department's other lists (WALK_VOCAB[department].lists), kept on the walk as listKey.
 export function walkVocab(department, key = null) {
   const v = WALK_VOCAB[department] || null;
   return v && key && v.lists?.[key] ? { ...v, steps: v.lists[key].steps, roles: v.lists[key].roles || v.roles, ...(v.lists[key].taps ? { taps: { ...v.taps, ...v.lists[key].taps } } : {}) } : v;
+}
+// The name of the map a first walk makes (ospeli/ospeli#376): the walk's own title, or, for a walk
+// nobody named ("Walk 23", a counter), what the walk followed, so a counter never reaches a map, a
+// report or a CSV as its name. The person can rename the map at any time.
+export const UNNAMED_WALK = /^Walk \d+$/;
+export function mapTitleOf(walk) {
+  if (!UNNAMED_WALK.test(walk.title || '')) return walk.title;
+  const thing = WALK_VOCAB[walk.department]?.thing || null;
+  return !thing ? 'Visit' : thing === 'patient' ? 'Patient visit' : `${thing.charAt(0).toUpperCase()}${thing.slice(1)}`;
 }
 // Which of the department's lists a first walk with this title follows: the list whose title it is, or null (the usual one).
 export const listKeyFor = (department, title) => Object.entries(WALK_VOCAB[department]?.lists || {}).find(([, l]) => l.title === title)?.[0] || null;

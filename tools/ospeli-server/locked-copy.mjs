@@ -11,7 +11,7 @@
 // copy cannot be opened, by the site or by Ospeli.
 //
 // File layout:  "OSPELI-LOCKED-1\n"  one line of JSON settings "\n"  sealed bytes  16-byte tag  32-byte SHA-256
-import { scryptSync, pbkdf2, randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual } from 'node:crypto';
+import { scryptSync, pbkdf2, randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual, generateKeyPairSync, createPublicKey, createPrivateKey, diffieHellman, hkdfSync } from 'node:crypto';
 import { promisify } from 'node:util';
 import { writeFileSync, readFileSync, unlinkSync } from 'node:fs';
 
@@ -64,7 +64,7 @@ function readHead(file) {
   const sealed = file.subarray(0, file.length - SUM);
   if (!timingSafeEqual(sha256(sealed), file.subarray(file.length - SUM))) throw new DamagedCopyError('changed since it was written');
   const lineEnd = sealed.indexOf(0x0a, MAGIC.length);
-  if (lineEnd < 0 || lineEnd - MAGIC.length > 400) throw new DamagedCopyError('settings line');
+  if (lineEnd < 0 || lineEnd - MAGIC.length > 2048) throw new DamagedCopyError('settings line');
   let s;
   try { s = JSON.parse(sealed.subarray(MAGIC.length, lineEnd).toString('utf8')); } catch { throw new DamagedCopyError('settings line'); }
   const salt = typeof s?.salt === 'string' ? Buffer.from(s.salt, 'base64') : Buffer.alloc(0);
@@ -83,8 +83,13 @@ function unseal({ sealed, lineEnd, nonce }, key) {
 // only when the seal holds: nothing half-opened ever comes back.
 // An app export (#93, 4 Dec) throws AppExportError, a kind of NotLockedCopyError.
 export function open(file, passphrase) {
-  const h = readHead(file); const { s, salt, nonce } = h;
+  const h = readHead(file); const { s } = h;
   if (s?.kdf === 'pbkdf2-sha256') throw new AppExportError('a locked export from the app');
+  if (s?.kdf === AUTO_KDF) return openAuto(h, passphrase);
+  return openWithPassphrase(h, passphrase);
+}
+function openWithPassphrase(h, passphrase) {
+  const { s, salt, nonce } = h;
   // The settings are read from the file, so they are held to what this version writes: a file
   // cannot ask this computer for more work or memory than N_MAX, or for another cipher.
   if (s?.kdf !== 'scrypt' || s.cipher !== 'aes-256-gcm' || s.r !== 8 || s.p !== 1 || !Number.isInteger(s.N) || s.N < N_MIN || s.N > N_MAX || (s.N & (s.N - 1)) !== 0
@@ -98,7 +103,7 @@ export function open(file, passphrase) {
 // The key is made off the main thread so the server keeps answering while it works.
 export async function openExport(file, passphrase) {
   const h = readHead(file); const { s, salt, nonce } = h;
-  if (s?.kdf === 'scrypt') throw new ServerCopyError('a locked copy from the server window');
+  if (s?.kdf === 'scrypt' || s?.kdf === AUTO_KDF) throw new ServerCopyError('a locked copy from the server window');
   if (s?.kdf !== 'pbkdf2-sha256' || s.cipher !== 'aes-256-gcm' || !Number.isInteger(s.rounds) || s.rounds < ROUNDS_MIN || s.rounds > ROUNDS_MAX
     || salt.length !== SALT || nonce.length !== NONCE) throw new DamagedCopyError('settings');
   return unseal(h, await pbkdf2Async(passBytes(passphrase), salt, s.rounds, 32, 'sha256'));
@@ -118,6 +123,91 @@ export function saveLocked(plain, to, passphrase, { sealFn = seal } = {}) {
     try { unlinkSync(to); } catch { /* nothing to remove */ }
     throw Object.assign(new Error('The locked copy did not pass its check and was removed.'), { cause: err, code: 'check-failed' });
   }
+  return { bytes: plain.length };
+}
+
+// ---- Automatic copies (ospeli/ospeli#372) ----
+// The server writes a locked copy every day with nobody there to type a passphrase, so it must be
+// able to lock a copy without being able to open one. That is what a key pair is for; again only
+// well-known constructions, used as Node's documentation describes:
+//   - `auto backup` makes an X25519 key pair once. The half that locks (the public key) is kept
+//     beside the data file. The half that opens (the private key) is sealed at once with the
+//     passphrase, exactly as a locked copy is (scrypt and AES-256-GCM, above), and the plain private
+//     key is never written anywhere.
+//   - each copy gets a new X25519 key pair of its own; X25519 between it and the site's public key,
+//     then HKDF-SHA-256, gives that copy's AES-256-GCM key (the ECIES pattern). The copy's own
+//     private key is thrown away at once.
+//   - every copy carries the passphrase-sealed private key in its settings line, so a copy on a USB
+//     stick opens on a new laptop with the passphrase alone. The same file layout and the same
+//     open(): restore.mjs and `open backup` need nothing new.
+// Someone who takes the laptop gets the public key, which opens nothing.
+const AUTO_KDF = 'x25519-hkdf-sha256';
+const AUTO_INFO = Buffer.from('ospeli automatic copy 1', 'utf8');
+const MAX_LOCKED_KEY = 1024;
+const spki = (key) => key.export({ type: 'spki', format: 'der' });
+const copyKey = (shared, ephDer, siteDer) => Buffer.from(hkdfSync('sha256', shared, Buffer.concat([ephDer, siteDer]), AUTO_INFO, 32));
+
+// makeAutoKey(passphrase) -> { publicKey, lockedKey } (base64), to keep beside the data file.
+// The sealed private key is opened again at once, so a key that says "made" is one that opens.
+export function makeAutoKey(passphrase, { N = N_NEW } = {}) {
+  const { publicKey, privateKey } = generateKeyPairSync('x25519');
+  const priv = privateKey.export({ type: 'pkcs8', format: 'der' });
+  const lockedKey = seal(priv, passphrase, { N });
+  if (!timingSafeEqual(sha256(open(lockedKey, passphrase)), sha256(priv))) throw new Error('the key did not open again');
+  priv.fill(0);
+  return { publicKey: spki(publicKey).toString('base64'), lockedKey: lockedKey.toString('base64') };
+}
+
+// Lock bytes to the site's public key: no passphrase needed here, and none can be learned from it.
+export function sealToKey(plain, { publicKey, lockedKey }, { made = new Date().toISOString() } = {}) {
+  const siteDer = Buffer.from(publicKey, 'base64');
+  const site = createPublicKey({ key: siteDer, format: 'der', type: 'spki' });
+  if (site.asymmetricKeyType !== 'x25519') throw new Error('not an automatic-backup key');
+  const eph = generateKeyPairSync('x25519');
+  const ephDer = spki(eph.publicKey);
+  const key = copyKey(diffieHellman({ privateKey: eph.privateKey, publicKey: site }), ephDer, siteDer);
+  const nonce = randomBytes(NONCE);
+  const head = Buffer.concat([MAGIC, Buffer.from(`${JSON.stringify({ kdf: AUTO_KDF, eph: ephDer.toString('base64'), site: publicKey, lockedKey, cipher: 'aes-256-gcm', nonce: nonce.toString('base64'), made })}\n`, 'utf8')]);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  cipher.setAAD(head);
+  const sealed = Buffer.concat([head, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+  return { file: Buffer.concat([sealed, sha256(sealed)]), key };
+}
+
+function openAuto(h, passphrase) {
+  const { s, nonce } = h;
+  if (s.cipher !== 'aes-256-gcm' || nonce.length !== NONCE || typeof s.eph !== 'string' || typeof s.site !== 'string' || typeof s.lockedKey !== 'string') throw new DamagedCopyError('settings');
+  const locked = Buffer.from(s.lockedKey, 'base64');
+  if (locked.length > MAX_LOCKED_KEY) throw new DamagedCopyError('settings');
+  let inner;
+  try { inner = readHead(locked); } catch { throw new DamagedCopyError('settings'); }
+  if (inner.s?.kdf !== 'scrypt') throw new DamagedCopyError('settings');
+  const priv = openWithPassphrase(inner, passphrase); // WrongPassphraseError when the passphrase is not this site's
+  let key;
+  try {
+    const privateKey = createPrivateKey({ key: priv, format: 'der', type: 'pkcs8' });
+    const siteDer = spki(createPublicKey(privateKey));
+    if (privateKey.asymmetricKeyType !== 'x25519' || siteDer.toString('base64') !== s.site) throw new Error('not this copy\'s key');
+    const ephDer = Buffer.from(s.eph, 'base64');
+    key = copyKey(diffieHellman({ privateKey, publicKey: createPublicKey({ key: ephDer, format: 'der', type: 'spki' }) }), ephDer, siteDer);
+  } catch { throw new DamagedCopyError('settings'); } finally { priv.fill(0); }
+  try { return unseal(h, key); } catch { throw new DamagedCopyError('sealed with another key'); }
+}
+
+// Write an automatic copy and check it at once: read back from the disk and opened with the key it
+// was sealed with (held in memory for this check only), then compared with what went in. A copy
+// that does not pass is deleted and the call fails.
+export function saveToKey(plain, to, auto, { made } = {}) {
+  if (plain.length > MAX_COPY_BYTES) throw new Error('too large for a locked copy');
+  const { file, key } = sealToKey(plain, auto, { made });
+  writeFileSync(to, file, { flag: 'wx', mode: 0o600 });
+  try {
+    const back = unseal(readHead(readFileSync(to)), key);
+    if (!timingSafeEqual(sha256(back), sha256(plain))) throw new Error('the copy does not match the data');
+  } catch (err) {
+    try { unlinkSync(to); } catch { /* nothing to remove */ }
+    throw Object.assign(new Error('The automatic copy did not pass its check and was removed.'), { cause: err, code: 'check-failed' });
+  } finally { key.fill(0); }
   return { bytes: plain.length };
 }
 

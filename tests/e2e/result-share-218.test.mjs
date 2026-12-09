@@ -49,7 +49,8 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const totals = flat(await page.textContent('[data-test="walk-answer"] .wa-big + .wa-line'));
     const share = Number(totals.match(/\((\d+)% of the time seen on this walk\)/)?.[1]);
     assert.ok(Math.abs(share - SECONDS_SHARE) <= 2, `share ${share}% beside ${SECONDS_SHARE}% from the seconds: "${totals}"`);
-    assert.equal(totals, '21 s waiting (58% of the time seen on this walk) · 15 s hands-on');
+    // #430: the walk was paused during a wait, so its one waiting total says "at least" here as on its own line in Copy as text.
+    assert.equal(totals, 'at least 21 s waiting (58% of the time seen on this walk) · 15 s hands-on');
     const answer = flat(await page.textContent('[data-test="walk-answer"]'));
     assert.match(answer, /40 s start to finish on this walk/);
     assert.match(answer, /4 s not seen \(walk paused\): not counted as waiting or hands-on\./);
@@ -64,7 +65,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
     await page.tap('[data-test="result-copy"]');
     const copied = await page.waitForFunction(() => window.__copied).then((x) => x.jsonValue());
-    assert.ok(copied.includes('21 s waiting (58% of the time seen on this walk) · 15 s hands-on'), copied);
+    assert.ok(copied.includes('at least 21 s waiting (58% of the time seen on this walk) · 15 s hands-on'), copied);
     assert.match(copied, /: wait at least 9 s · 3 s\n/);
     assert.doesNotMatch(copied, /under 1 min/);
     // Phone rules: no sideways scroll, text 15 px or more outside captions, the 360 px height limit.
@@ -82,7 +83,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // Print: the same words on paper.
     await page.emulateMedia({ media: 'print' });
     const printed = flat(await page.innerText('[data-test="walk-answer"]'));
-    assert.match(printed, /21 s waiting \(58% of the time seen on this walk\) · 15 s hands-on/);
+    assert.match(printed, /at least 21 s waiting \(58% of the time seen on this walk\) · 15 s hands-on/);
     assert.deepEqual(errors, []);
     await context.close();
   });
