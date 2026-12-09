@@ -67,9 +67,8 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     assert.equal(a.checkBy, '2026-12-15');
     assert.equal(a.status, 'open');
     assert.match(flat(await page.textContent('[data-test="ra-item"]')), /Owner: Diagnostics manager/);
-    // #386: with no change marked there is nothing to compare (was "Before, walk 1 … Not walked again yet").
-    assert.equal(flat(await page.textContent('[data-test="ra-before"]')), 'Mark the change to compare.');
-    assert.match(flat(await page.textContent('[data-test="ra-item"] .ra-meta')), /Walk again by 15 Dec 2026/);
+    assert.match(flat(await page.textContent('[data-test="ra-before"]')), /^Before, walk 1: 10 min wait$/);
+    assert.match(flat(await page.textContent('[data-test="ra-after"]')), /Not walked again yet\. Walk again by 15 Dec 2026\./);
     assert.equal(await page.locator('[data-test="result-action-open"]').count(), 0, 'one open action per wait: no second offer');
     assert.equal(flat(await page.textContent('[data-test="bar-longest"]')), 'Longest wait: 10 min before “Scan”', 'the line is plain words again');
 
@@ -79,12 +78,10 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await goMap(page);
     assert.equal(await page.locator('[data-test="bar-walk"]').count(), 2, 'the Result of walk 2 is drawn');
     assert.match(flat(await page.textContent('[data-test="ra-item"]')), /Shorten the wait before “Scan”/);
-    // #386: before and after split at the change mark, not at the action's creation; with no mark,
-    // and with the action still open, no walk is shown as "after" and no difference is claimed.
-    // (Was "Before, walk 1 … After, walk 2 … shorter on walk 2"; the split and range are in action-mark-386.test.mjs.)
-    assert.equal(flat(await page.textContent('[data-test="ra-before"]')), 'Mark the change to compare.');
-    assert.equal(await page.locator('[data-test="ra-after"]').count(), 0);
-    assert.equal(await page.locator('[data-test="ra-diff"]').count(), 0);
+    assert.equal(flat(await page.textContent('[data-test="ra-before"]')), 'Before, walk 1: 10 min wait');
+    // The page's clock runs between the taps, so a wait under 5 minutes (said with its seconds) may gain a second.
+    assert.match(flat(await page.textContent('[data-test="ra-after"]')), /^After, walk 2: 3 min( [0-9] s)? wait$/);
+    assert.match(flat(await page.textContent('[data-test="ra-diff"]')), /^(7 min|6 min 5[0-9] s) shorter on walk 2\. Ospeli shows the difference; a person decides whether it worked\./);
     assert.equal((await actions(page)).length, 1, 'walking again raises nothing new');
 
     // Fits the screen: nothing overflows sideways; every button is at least 44 px tall.

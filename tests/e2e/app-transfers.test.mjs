@@ -144,8 +144,7 @@ test('the driver\'s first five minutes on a 390 px touch screen: picks a vehicle
       assert.match(await main.textContent(), /^Departed \(wait \d s\)$/);
     }
   }
-  // The last step's button says "Received" (pilot pack P11, ospeli/ospeli#341); its event is still transfers.handed-over.
-  assert.deepEqual(labels, ['Arrived at pickup', 'Departed', 'Arrived at destination', 'Received']);
+  assert.deepEqual(labels, ['Arrived at pickup', 'Departed', 'Arrived at destination', 'Handed over']);
   await page.waitForFunction((t) => document.querySelector('[data-test="next-job"]')?.dataset.transfer !== t, id);
   const steps = await page.evaluate(async (t) => (await window.ospeli.core.events({ subject: t })).slice(-4).map((e) => [e.type, e.actorRole]), id);
   assert.deepEqual(steps, [['transfers.arrived-pickup', 'driver'], ['transfers.departed', 'driver'], ['transfers.arrived-destination', 'driver'], ['transfers.handed-over', 'driver']]);

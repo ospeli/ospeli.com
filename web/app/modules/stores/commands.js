@@ -54,7 +54,7 @@ const PLANNED_KPIS = [
 ];
 
 // ---- reading the record ----
-const TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'arrived', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended']
+const TYPES = ['item-added', 'level-set', 'received', 'requested', 'issued', 'issue-undone', 'request-cancelled', 'transferred', 'counted', 'used', 'written-off', 'quarantined', 'released', 'stock-out-started', 'stock-out-ended']
   .map((t) => `stock.${t}`).concat(['stores.order-step', 'stores.order-reminded', 'stores.guide-set']);
 async function context(core, wards = null, events = null) {
   const [evs, ents] = await Promise.all([events ?? core.events({ type: TYPES }), core.listEntities()]);
@@ -227,8 +227,8 @@ const STEP_LINE = { type: 'object', additionalProperties: false, required: ['ite
 const WRITE_OUT = (props) => ({ type: 'object', required: ['status'], properties: { status: WRITE_STATUS, events: EVENT_SEQS, proposal: PROPOSAL_OUT, ...props } });
 const STEP_WRITERS = [...new Set(Object.values(STEP_ROLES).flat())];
 
-// The same words as the screens (#113): example data only; issued is on its way until a ward confirms it.
-const EXAMPLE_NOTE_OUT = { type: 'string', description: 'Example data only: an item the store issues is on its way, on no shelf, until the ward confirms it arrived; the example history counts its issues as arrived at once. Say so when you report ward stock.' };
+// The same words as the screens (#113): example data only, and issued counts as arrived for now.
+const EXAMPLE_NOTE_OUT = { type: 'string', description: 'Example data only: until a ward can confirm that a delivery arrived (not built yet), an item the store issues is counted as on the ward at once. Say so when you report ward stock.' };
 
 export const COMMANDS = [
   {
@@ -472,20 +472,6 @@ export function seedHistory({ r, startMs, endMs, entities, events = [] }) {
   at(atLocal(startMs + 12 * DAY, 11, 0), 'donation');
   at(atLocal(endMs - 4.5 * DAY, 10, 15), 'order', { pick: 2, stuck: true }); // waits for approval, longer than usual
   at(endMs - 2.7 * DAY, 'order', { pick: 2, approveAt: endMs - 1.2 * DAY });
-  // On a site with no wards (the Example Polyclinic, #369): one issue sent to a room this morning
-  // that nobody has marked Received, past the set time, so the flag shows on the store's screen.
-  if (!entities.some((e) => e.type === 'ward')) at(endMs - 7 * HOUR, 'ask', { w: W(1) });
-
-  // Scripted on its own: no random draw, so the rest of the history is the same as before.
-  const ask = (t, w) => {
-    const itemId = [...plan.get(w).keys()].find((i) => !openReq.has(`${w}|${i}`) && storeBal[i] >= 2);
-    if (!itemId) return;
-    const id = `req-${pad(++reqN)}`;
-    requests.set(id, { id, w, lines: [{ itemId, qty: 2, issued: 0 }], onItsWay: true });
-    openReq.set(`${w}|${itemId}`, id);
-    emit(t, 'stock.requested', id, 'clinic-nurse', { placeId: w, fromPlaceId: S, lines: [{ itemId, qty: 2 }] });
-    at(t + 2 * HOUR, 'issue', { id });
-  };
 
   const issueLater = (id, t) => {
     if (t > endMs - 6 * HOUR) return; // raised in the last hours: still waiting at the end
@@ -536,16 +522,15 @@ export function seedHistory({ r, startMs, endMs, entities, events = [] }) {
       use(q.w, t);
       for (const g of give) {
         storeBal[g.itemId] -= g.qty;
-        if (!q.onItsWay) plan.get(q.w).get(g.itemId).bal += g.qty; // on its way: on no shelf yet
+        plan.get(q.w).get(g.itemId).bal += g.qty;
         q.lines.find((l) => l.itemId === g.itemId).issued += g.qty;
         const so = outs.get(`${q.w}|${g.itemId}`);
         if (so?.ends) { so.ends = false; at(t + r.int(30, 90) * MIN, 'outEnd', { key: `${q.w}|${g.itemId}` }); }
       }
-      emit(t, 'stock.issued', id, 'storekeeper', { fromPlaceId: S, lines: give, ...(q.onItsWay ? { awaitArrival: true } : {}) });
+      emit(t, 'stock.issued', id, 'storekeeper', { fromPlaceId: S, lines: give });
       for (const l of q.lines) if (l.issued >= l.qty) openReq.delete(`${q.w}|${l.itemId}`);
       if (q.lines.some((l) => l.issued < l.qty)) waitingStock.push(id);
     },
-    ask(t, { w }) { ask(t, w); },
     outEnd(t, { key }) {
       const so = outs.get(key);
       emit(t, 'stock.stock-out-ended', so.sid, 'ward-nurse', { careAffected: so.careAffected === true });

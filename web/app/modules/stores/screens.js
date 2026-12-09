@@ -9,7 +9,4 @@ export function screensFor(role) {
   if (role === 'ops-manager' || role === 'coo') return ['manage', 'orders', 'outs'];
   return ['manage', 'requests', 'orders', 'outs'];
 }
-// Who sees "issued, not received" on Now (#369): the store that issued it and the managers. The
-// place that asked has it on its own count page.
-export const NOT_RECEIVED_ON_NOW = ['storekeeper', 'supply-manager', 'ops-manager', 'outpatient-manager', 'coo'];
 export const shownOn = (p) => (/^ospeli_(stores|stock)_/.test(p.command) ? ['count', 'manage', 'requests', 'orders'] : []);

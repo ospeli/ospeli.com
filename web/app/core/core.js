@@ -1,7 +1,7 @@
 // The Ospeli core: hospital model, event log (no update or delete command), audit log with chained check codes,
 // JSON export and import. Modules are thin views over this object.
 
-import { MemoryAdapter, PracticeAdapter, deepFreeze } from './db.js';
+import { MemoryAdapter, deepFreeze } from './db.js';
 import { ENTITY_TYPES, validateEntity, validateEvent, roleById } from './model.js';
 import { makeEntry, verifyChain, canonical, sha256 } from './audit.js';
 import { isIsoTime } from './schema.js';
@@ -10,8 +10,6 @@ import { personalDetailIn, personNameIn, thingNameReadsAsPerson } from './proces
 import { CommandError, checkTypedText } from './kit.js';
 
 export const EXPORT_FORMAT = 'ospeli-export';
-// Said when export, import or reset is asked for in practice mode (ospeli/ospeli#343).
-export const PRACTICE_REFUSED = 'Practice is on: export, import and reset wait until you leave practice.';
 
 // Rule 1: this build holds synthetic data only. Keys that look like they carry a person's
 // identity are refused on import, wherever they appear (issue #5). An entity's own `name`
@@ -154,11 +152,7 @@ export function proposalWhy(p) {
 }
 
 export const EXPORT_VERSION = 1;
-const EVENT_KEYS = new Set(['seq', 'type', 'subject', 'actorRole', 'at', 'recordedAt', 'offline', 'data']);
-// An event made on a linked phone with no connection and sent later (#349): 'tapped' when `at` is the
-// time of the tap (corrected for the phone's clock) and `recordedAt` the time it reached the site;
-// 'time-unsure' when the phone's time could not be trusted, so `at` is the time it reached the site.
-export const OFFLINE_MARKS = ['tapped', 'time-unsure'];
+const EVENT_KEYS = new Set(['seq', 'type', 'subject', 'actorRole', 'at', 'recordedAt', 'data']);
 const AUDIT_KEYS = new Set(['seq', 'at', 'actorRole', 'actorType', 'agent', 'via', 'device', 'action', 'target', 'detail', 'prev', 'hash']);
 
 // Check code for an event log (#283): the same canonical JSON and SHA-256 as an audit entry.
@@ -176,50 +170,12 @@ export class Core {
     this.db = adapter;
     this.channel = null;
     this.clock = clock;
-    // On a site server (#349): the time an event is recorded at when `clock` gives the time of a tap
-    // made offline, and the mark such an event carries. Both null elsewhere: recorded now, no mark.
-    this.recordClock = null;
-    this.eventMark = null;
     this.queue = Promise.resolve();
     this.listeners = new Set();
     this.lastEvent = null;
     this.lastAudit = null;
     this._history = null; // the event log while it comes in after the first screen (beginHistory)
-    this._real = null; // the real storage while practice mode is on (startPractice)
   }
-
-  // ---- practice mode (ospeli/ospeli#343) ----
-  // Every write of the core goes through this.db. In practice it is a PracticeAdapter over the real
-  // storage: reads see the stored data plus practice's own changes, and nothing is written to the
-  // storage. Leaving practice puts the real storage back and practice's changes are gone. Other
-  // tabs are not told of practice writes. With practice off, nothing here runs.
-  get practice() { return this._real !== null; }
-  // Resolves true when practice began, false when it was on already.
-  async startPractice() {
-    await this._afterStored();
-    return this._serial(async () => {
-      if (this._real) return false;
-      const over = await PracticeAdapter.over(this.db);
-      this._real = this.db;
-      this.db = over;
-      await this._loadTails();
-      this._emitLocal('practice', { on: true });
-      return true;
-    });
-  }
-  // Resolves true when practice ended (its changes thrown away), false when it was not on.
-  endPractice() {
-    return this._serial(async () => {
-      if (!this._real) return false;
-      this.db = this._real;
-      this._real = null;
-      await this._loadTails();
-      this._emitLocal('practice', { on: false });
-      this._emitLocal('reset', { practice: false }); // every view draws again from the real data
-      return true;
-    });
-  }
-  _notInPractice() { if (this._real) throw new Error(PRACTICE_REFUSED); }
 
   // ---- the event log in two parts (first open on a cheap phone, swarm 4 Dec) ----
   // Now is drawn before the event log is read (an opened device) or before the example hospital's
@@ -341,7 +297,7 @@ export class Core {
     this._release = () => { clearTimeout(timer); this._release = null; done(); };
     this._serial(() => held);
   }
-  _post(kind) { if (this._real) return; try { this.channel?.postMessage({ kind }); } catch { /* another tab will catch up on reload */ } }
+  _post(kind) { try { this.channel?.postMessage({ kind }); } catch { /* another tab will catch up on reload */ } }
   // Replace the three stores and put the meta records in one storage write, telling other tabs
   // before it starts and after it ends (whether it worked or not). Then read the tails again.
   async _replace(sets, meta) {
@@ -383,8 +339,6 @@ export class Core {
   }
 
   now() { return this.clock().toISOString(); }
-  // When a record is written: the real time, even while `now()` gives the time of an offline tap (#349).
-  recordedNow() { return (this.recordClock || this.clock)().toISOString(); }
 
   // Writes run one at a time so sequence numbers and the hash chain stay consistent.
   _serial(fn) {
@@ -400,7 +354,7 @@ export class Core {
     this._post(kind);
   }
 
-  async _audit(actor, action, target, detail, at = this.recordedNow()) {
+  async _audit(actor, action, target, detail, at = this.now()) {
     const who = typeof actor === 'string' ? { role: actor } : { ...actor };
     if (who.type !== 'agent') who.type = who.role === 'system' ? 'system' : 'human';
     const [entry] = await this._appendLog('audit', 'lastAudit', async (tail) => [await makeEntry(tail, {
@@ -479,15 +433,13 @@ export class Core {
   _eventRecord(ev, prevSeq) {
     const errs = validateEvent(ev);
     if (errs.length) throw new Error(`invalid event: ${errs.join('; ')}`);
-    const mark = this.eventMark?.() ?? null;
     return {
       seq: prevSeq + 1,
       type: ev.type,
       subject: ev.subject,
       actorRole: ev.actorRole,
       at: ev.at ? new Date(ev.at).toISOString() : this.now(),
-      recordedAt: this.recordedNow(),
-      ...(OFFLINE_MARKS.includes(mark) ? { offline: mark } : {}),
+      recordedAt: this.now(),
       data: ev.data ?? null,
     };
   }
@@ -659,7 +611,6 @@ export class Core {
 
   // ---- export and import ----
   async exportData() {
-    this._notInPractice();
     await this.historyReady();
     await this._afterStored();
     return {
@@ -725,7 +676,6 @@ export class Core {
       // by the personal-detail checks, which look at subject and data (security sweep, 17 Nov).
       // The answer gives the place, never the field's name or value.
       if (ev && typeof ev === 'object' && Object.keys(ev).some((k) => !EVENT_KEYS.has(k))) errs.push(`event ${i + 1}: has a field Ospeli does not write`);
-      if (ev && typeof ev === 'object' && 'offline' in ev && !OFFLINE_MARKS.includes(ev.offline)) errs.push(`event ${i + 1}: offline must be ${OFFLINE_MARKS.join(' or ')}`);
     });
     // The same for the audit entries: a field outside the check code is not covered by it, so
     // it could carry anything and the self-check would still pass.
@@ -747,10 +697,8 @@ export class Core {
   }
 
   async importData(data, actorRole) {
-    this._notInPractice();
     await this._afterStored();
     return this._serial(async () => {
-      this._notInPractice();
       checkActor(actorRole);
       const errs = await this.validateImport(data);
       if (errs.length) throw new Error(`import refused: ${errs.join('; ')}`);
@@ -768,7 +716,6 @@ export class Core {
         { id: 'synthetic', value: true },
         // The replaced data's seed and end time do not describe the new data (issue #178).
         { id: 'generator', value: null },
-        { id: 'own-site', value: null }, // nor does a clinic's own setup (P23, #360)
         { id: 'history-replaced', value: { at: this.now(), by: 'import', events: data.events.length, eventsChecked } },
       ]);
       await this._clearAgentAccess(actorRole, 'import', was);
@@ -804,17 +751,14 @@ export class Core {
 
   // Wipe everything on this device (used by "Reset device data" and "Load a fresh copy").
   async reset(actorRole = 'system') {
-    this._notInPractice();
     await this._afterStored();
     return this._serial(async () => {
-      this._notInPractice();
       checkActor(actorRole);
       const was = await this._agentAccessInUse();
       const hadHistory = (await this.db.getAll('audit')).length > 0;
       // Nothing is loaded now, so nothing is claimed about it (issue #5 badge, issue #7). Walks go too:
       // their timings must not stay on the phone after a reset, pointing at maps that are gone.
-      // 'own-site': a clinic's own setup (pilot pack P23, #360) goes with the places it described.
-      const meta = ['synthetic', 'generator', 'own-site', 'process-maps', 'process-walks'].map((id) => ({ id, value: null }));
+      const meta = ['synthetic', 'generator', 'process-maps', 'process-walks'].map((id) => ({ id, value: null }));
       // An earlier trail was wiped: say so from now on (issue #79). A first setup that never
       // wrote an entry has no history to replace.
       if (hadHistory) meta.push({ id: 'history-replaced', value: { at: this.now(), by: 'reset' } });
