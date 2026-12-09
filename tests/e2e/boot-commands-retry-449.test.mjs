@@ -12,6 +12,11 @@ let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
+// On a timeout, say what the page shows (a red on the test runner explains itself).
+async function whyNotReady(page) {
+  return page.evaluate(() => JSON.stringify({ ds: { ...document.documentElement.dataset }, main: (document.querySelector('#main')?.innerText || '').slice(0, 300), again: sessionStorage.getItem('ospeli-start-again') })).catch((e) => String(e));
+}
+
 for (const file of ['core/tasks.js', 'modules/pharmacy/commands.js']) {
   test(`a dropped fetch of ${file} (one of the command files) does not stop the app (#449)`, async () => {
     const context = await env.browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
@@ -23,8 +28,11 @@ for (const file of ['core/tasks.js', 'modules/pharmacy/commands.js']) {
     await page.waitForSelector('html[data-ready="true"]', { timeout: 20000 });
     let dropped = 0;
     await context.route(`**/app/${file}`, (route) => (dropped++ === 0 ? route.abort('aborted') : route.continue()));
+    const errorsSeen = [];
+    page.on('console', (m) => { if (m.type() === 'error') errorsSeen.push(m.text()); });
     await page.reload();
-    await page.waitForSelector('html[data-ready="true"]', { timeout: 20000 });
+    await page.waitForSelector('html[data-ready="true"]', { timeout: 20000 })
+      .catch(async (e) => { throw new Error(`${e.message}\npage: ${await whyNotReady(page)}\nconsole: ${errorsSeen.join(' | ')}`); });
     assert.ok(dropped >= 1, 'the first fetch was dropped');
     assert.doesNotMatch(await page.textContent('main'), /could not start/);
     assert.ok((await page.evaluate(() => window.ospeli.commands().length)) > 50, 'every command is in');
@@ -32,3 +40,40 @@ for (const file of ['core/tasks.js', 'modules/pharmacy/commands.js']) {
     await context.close();
   });
 }
+
+// Some browsers (the test runner's among them) keep a module file that failed as failed for the
+// life of the page, so every read on that page fails. Here every read the page makes is dropped
+// (app.js COMMANDS_TRIES, three): the app opens itself afresh once, and the fresh page starts.
+test('when every read on the page fails, the app opens itself afresh once and starts (#449)', async () => {
+  const context = await env.browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  await context.addInitScript(() => { window.__OSPELI_TEST__ = true; });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${env.appUrl}#/home`);
+  await page.waitForSelector('html[data-ready="true"]', { timeout: 20000 });
+  // A browser that keeps a failure for the page: every read before the app opened itself afresh
+  // is dropped; reads on the fresh page (it has marked the start again) are answered.
+  let dropped = 0;
+  let answered = 0;
+  const freshPage = async () => {
+    for (let i = 0; i < 20; i += 1) {
+      const fresh = await page.evaluate(() => !!sessionStorage.getItem('ospeli-start-again')).catch(() => undefined);
+      if (fresh !== undefined) return fresh;
+      await new Promise((r) => { setTimeout(r, 50); });
+    }
+    return false;
+  };
+  await context.route('**/app/core/commands.js', async (route) => {
+    if (await freshPage()) { answered += 1; await route.continue(); } else { dropped += 1; await route.abort('aborted'); }
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.ready === 'true' && !!sessionStorage.getItem('ospeli-start-again'), null, { timeout: 25000 })
+    .catch(async (e) => { throw new Error(`${e.message}\npage: ${await whyNotReady(page)}\ndropped: ${dropped}, answered: ${answered}`); });
+  assert.ok(dropped >= 3, `every read on the first page was dropped (${dropped})`);
+  assert.ok(answered >= 1, 'the fresh page read the commands');
+  assert.doesNotMatch(await page.textContent('main'), /could not start/);
+  assert.ok((await page.evaluate(() => window.ospeli.commands().length)) > 50, 'every command is in');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

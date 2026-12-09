@@ -885,7 +885,25 @@ async function boot() {
   }
 }
 
+// #449: in some browsers a module file that failed to arrive stays failed for the life of the page,
+// so reading it again (importCommands) cannot help; the test runner's browser is one. The app then
+// opens itself afresh once, which reads every file again. Never twice within a minute: a second
+// failure says so in plain words, as before. A real phone with no signal and the app not yet saved
+// lands on boot.js's own "did not open" line after the reload.
+const START_AGAIN_KEY = 'ospeli-start-again';
+function startAgainOnce(err) {
+  if (!(err instanceof TypeError) || !/module|import/i.test(String(err.message))) return false;
+  try {
+    const last = Number(sessionStorage.getItem(START_AGAIN_KEY) || 0);
+    const now = Date.now();
+    if (last && Math.abs(now - last) < 60000) return false;
+    sessionStorage.setItem(START_AGAIN_KEY, String(now));
+  } catch { return false; }
+  location.reload();
+  return true;
+}
 boot().catch((err) => {
   console.error(err);
+  if (startAgainOnce(err)) return;
   main.innerHTML = '<div class="card notice"><h2>Ospeli could not start</h2><p>Reload the page. If this keeps happening, your browser may be blocking storage.</p></div>';
 });

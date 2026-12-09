@@ -14,6 +14,11 @@ let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
+// On a timeout, say what the page shows (a red on the test runner explains itself).
+async function whyNotReady(page) {
+  return page.evaluate(() => JSON.stringify({ ds: { ...document.documentElement.dataset }, main: (document.querySelector('#main')?.innerText || '').slice(0, 300), again: sessionStorage.getItem('ospeli-start-again') })).catch((e) => String(e));
+}
+
 test('one failed read of the commands file does not stop the start (#449)', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, clock: '2026-11-10T10:00:00Z' });
   // From here no service worker answers, so every request reaches the route below.
@@ -27,7 +32,8 @@ test('one failed read of the commands file does not stop the start (#449)', asyn
   errors.length = 0;
   context.__failedOnce = false;
   await page.reload();
-  await page.waitForSelector('html[data-ready="true"]', { timeout: 15000 });
+  await page.waitForSelector('html[data-ready="true"]', { timeout: 15000 })
+    .catch(async (e) => { throw new Error(`${e.message}\npage: ${await whyNotReady(page)}\nerrors: ${errors.join(' | ')}`); });
   assert.equal(context.__failedOnce, true, 'the first read of commands.js was made to fail');
   assert.doesNotMatch(await page.locator('#main').innerText(), /could not start/i);
   assert.ok((await page.evaluate(() => window.ospeli.commands())).length > 0, 'the commands are in');
