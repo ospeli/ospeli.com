@@ -23,7 +23,13 @@ const $ = (sel) => document.querySelector(sel);
 // example hospital's history (core/generator.js), which load the commands too.
 let commands = null;
 let commandsLoading = null;
-const loadCommands = () => (commandsLoading ||= import('./core/commands.js').then((m) => { commands = m; return m; }));
+// A failed read is tried once more, and a failure is never kept as the answer: one dropped request
+// (a reload or the service worker taking over mid-fetch, a phone's network) used to stop the start
+// for good with "Ospeli could not start" (#449). Two failures in a row still stop it.
+const importCommands = () => import('./core/commands.js');
+const loadCommands = () => (commandsLoading ||= importCommands()
+  .catch((err) => { console.warn('Ospeli: reading the commands failed once, trying again', err); return importCommands(); })
+  .then((m) => { commands = m; return m; }, (err) => { commandsLoading = null; throw err; }));
 const main = $('#main');
 let cleanup = null;
 let toastTimer = null;
