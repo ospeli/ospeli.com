@@ -59,7 +59,7 @@ export const STOCK_ITEMS = [
 // issues count on the ward at once. The screens and the module's reads say so in the same words.
 // Kept to three lines at 360 px: a fourth pushed the manager's "Short now" numbers under the dock on
 // the first screen (navv2-a test 5, red on stack-p3, 9 Dec 2026).
-export const EXAMPLE_NOTE = 'Example data only. What the store issues is on its way until the ward confirms it arrived; the example counts most as arrived.';
+export const EXAMPLE_NOTE = 'Example data only. What the store issues is on its way until the ward confirms it arrived; the example counts most issues as arrived.';
 export const CATEGORY = 'supplies';
 // Units an item a site adds may be counted in: a pick list, so nothing is typed but the name.
 export const UNITS = ['each', 'pair', 'pack', 'pack of 10', 'pack of 25', 'pack of 50', 'pack of 100', 'box', 'box of 10', 'box of 50', 'box of 100', 'box of 200', 'roll', 'bottle', 'bag', 'case'];
