@@ -74,9 +74,14 @@ test('done_when data: a synthetic month gives all five parts, the measures the s
   // December is the month so far on 8 December; November is over.
   assert.equal(monthReportData(events, { month: '2026-12', entities, maps, now: END }).partial, true);
   assert.equal(monthReportData(events, { month: '2026-11', entities, maps, now: END }).partial, false);
-  // At Central the walks after the mark meet the run-chart rule (the P5 chart's own verdict).
+  // At Central the walks after the mark read a signal (the P5 chart's own end count, #446), and the
+  // data carries the count and the caution beside it.
   const dec = monthReportData(events, { month: '2026-12', entities, maps, now: END });
-  assert.equal(dec.beforeAfter.find((x) => x.map === 'Clinic visit (Central)').verdict, 'shift');
+  const central = dec.beforeAfter.find((x) => x.map === 'Clinic visit (Central)');
+  assert.equal(central.verdict, 'signal');
+  assert.ok(central.endCount >= 7, `${central.endCount}`);
+  assert.match(central.caution, /does not say the change worked/);
+  assert.doesNotMatch(central.verdictWords, /real change/i);
 });
 
 test('the action sentence: a person types it, it is kept as an action from the monthly report, and the report is then ready', async () => {

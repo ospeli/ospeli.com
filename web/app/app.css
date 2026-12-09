@@ -139,6 +139,8 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .j-chip.is-mine { background: var(--navy); border-color: var(--navy); color: #fff; }
 .j-mine { font-size: .9375rem; font-weight: 700; color: #DCE6EE; }
 .j-chip.is-planned { border-style: dashed; color: var(--ink-soft); }
+.j-chip.is-away { border-style: dashed; color: var(--ink-soft); }
+.not-here-go { margin: 12px 0 0; }
 .j-box .j-chips + .j-later { margin-top: 12px; }
 .j-later summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--navy); }
 .j-later .meta { margin: 0 0 8px; }
@@ -229,9 +231,10 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 /* On a phone it is one compact 44 px row, without the description line, so the role's first
    shortcut under "Your pages" stays on the first screen (issue #10). */
 @media (max-width: 640px) { .section.now-handover { margin: 12px 0; } .now-handover .meta { display: none; } }
-.ho-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ho-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .ho-list.card { padding: 12px 16px; }
-.ho-item { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+/* One flowing line per item (#380): what, where, id and flag wrap together, so a row is one or two lines. */
+.ho-item { display: block; padding: 4px 0; line-height: 1.35; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .ho-item:last-child { border-bottom: 0; }
 .ho-words { font-weight: 700; color: var(--navy); overflow-wrap: anywhere; }
 .ho-where, .ho-meta { font-size: .9375rem; color: var(--ink-soft); overflow-wrap: anywhere; }
@@ -241,12 +244,50 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .ho-open-page { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .ho-give .btn { width: 100%; max-width: 360px; }
 .card.ho-group .meta, .ho-give .meta { font-size: .9375rem; }
+/* #380: people and safety first, in one card; a list of more than 3 folds to its count and a link. */
+.ho-first { border-left: 6px solid var(--mango); }
+.section.ho-first, .section.ho-give { margin-top: 12px; }
+.ho-give p { margin: 0 0 8px; }
+.ho-none { margin: 0; }
+.ho-give-row { display: flex; align-items: center; gap: 12px; }
+.ho-give-row .btn { flex: 1 1 auto; }
+.ho-give-row .meta { flex: none; }
+.ho-first h2 { margin: 0 0 4px; }
+/* #368: risk lines, one short line each; the whole line is in its title. Set tight under the heading
+   (15 px, no rule) so the handover keeps #380's 1,700 px cap at 360 px with a risk line showing. */
+.ho-risks { margin: -2px 0 0; }
+.ho-risk { margin: 0; font-size: .9375rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ho-sub + .ho-sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
+.ho-sub h3, .ho-group h3 { margin: 4px 0; font-size: 1rem; }
+.ho-sub p { margin: 0 0 4px; }
+.ho-sub .meta, .ho-group .meta { font-size: .9375rem; }
+.ho-fold { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.ho-fold details, .ho-fold .ho-top { flex: 1 1 100%; }
+.ho-fold details:not([open]) { flex: 0 1 auto; }
+.ho-fold .ho-note { margin: 0; }
+.ho-fold summary { display: flex; align-items: center; min-height: 44px; min-width: 44px; cursor: pointer; font-weight: 700; color: var(--sea-ink, var(--navy)); }
+.ho-group { padding: 0; border-bottom: 1px solid var(--line); margin-bottom: 0; }
+.ho-group summary h3 { display: inline; margin: 0; }
+.ho-group > h3 { display: flex; align-items: center; min-height: 44px; margin: 0; }
+.ho-top + details > ul { margin-top: 8px; }
+.ho-group .ho-fold { flex-wrap: nowrap; justify-content: space-between; }
+.ho-group .ho-fold details[open] { flex: 1 1 auto; }
+.ho-group .ho-open-page { flex: none; min-width: 44px; justify-content: flex-end; }
+.section.ho-compact { margin-top: 8px; }
+.section.ho-compact h2 { font-size: 1.125rem; margin: 0 0 4px; }
+.ho-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ho-head .ho-open-page { flex: none; min-width: 44px; justify-content: flex-end; }
+.ho-group summary { min-height: 44px; }
+.ho-compact .card { padding-top: 8px; padding-bottom: 8px; }
+.ho-group:last-child { border-bottom: 0; }
 /* Last backup of this phone (#399): on the handover and on Now for the managers. Flagged in mango,
    a reminder and not an alarm (coral stays for what is wrong now). */
 .backup-age { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 1rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--seafoam); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .backup-age[data-flag="true"] { font-weight: 700; background: var(--mango-tint); border-left-color: var(--mango); }
 .backup-age .backup-go { min-height: 44px; font-weight: 700; }
 .section.ho-backup { margin-top: 0; }
+/* On the handover the backup line and its button share a row (#380: the handover in about two screens). */
+@media (min-width: 380px) { .ho-backup .backup-age { flex-wrap: nowrap; justify-content: space-between; } .ho-backup .backup-go { flex: none; } }
 /* Today: an agent's proposal waiting for this role (issue #52) */
 .decisions { border-left: 6px solid var(--mango); margin-bottom: 16px; }
 .decisions h2 { margin: 0 0 4px; }
@@ -484,6 +525,10 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .trail-mark-form input { font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; min-height: 44px; padding: 8px 10px; flex: 1 1 14rem; min-width: 0; max-width: 24rem; }
 .audit-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .audit-filter select { min-height: 44px; font: inherit; }
+/* #403: the owner's month on the Data page, chosen; the report's month by default. */
+.month-pick { display: grid; gap: 4px; margin: 0 0 10px; max-width: 320px; }
+.month-pick label { font-weight: 700; }
+.month-pick select { font: inherit; font-size: 1rem; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; }
 .banner { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #FDF1D9;
   border: 1.5px solid var(--mango); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 10px; }
 .banner:focus { outline: 3px solid var(--mango); outline-offset: 2px; }
@@ -816,6 +861,13 @@ html[data-practice="on"] .topbar { border-bottom: 4px solid var(--mango); }
 .locked-form input[type="password"] { font: inherit; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; width: 100%; min-width: 0; background: var(--surface); color: var(--navy); }
 .locked-form .actions { margin-top: 6px; }
 .walks-pool-status { margin-top: 10px; }
+/* The question before walks join a map with the same name and steps (#387): a person decides. */
+.walks-ask { margin-top: 12px; padding: 12px 14px; border-left: 4px solid var(--sea); border-radius: 10px; background: var(--wash); color: var(--ink); }
+.walks-ask[hidden] { display: none; }
+.walks-ask p { margin: 0 0 8px; }
+.walks-ask .meta { font-size: .9375rem; color: var(--ink); }
+.walks-ask .walks-ask-q { font-weight: 800; font-size: 17px; }
+.walks-ask .actions { margin-top: 4px; }
 /* The recovery sheet for a locked export: on screen a plain card; printed alone on one page. */
 .recovery-box { display: grid; gap: 8px; margin: 12px 0 0; }
 .recovery-box[hidden] { display: none; }
@@ -899,6 +951,10 @@ html[data-site="connect"] .layout { display: block; }
 .btn.walk-before-ok { width: 100%; min-height: 56px; font-size: 1.1rem; font-weight: 800; justify-content: center; border-radius: 14px; }
 .walk-before-foot { margin: 0; font-size: .9375rem; color: var(--ink); }
 .walk-before-foot a { display: inline-block; padding: 12px 6px; font-weight: 700; }
+/* The map walked last, offered first on a first walk from the bottom bar (ospeli/ospeli#376): the next visit goes onto it. */
+.walk-add-box { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.walk-add-box .meta { margin: 0; font-size: .9375rem; color: var(--ink); }
+.btn.walk-add { display: flex; width: 100%; min-height: 52px; font-size: 1.05rem; font-weight: 800; justify-content: center; text-align: center; white-space: normal; overflow-wrap: anywhere; border-radius: 14px; }
 .walk-top h1 { margin: 0; font-size: 1.25rem; }
 .walk-sub { margin: 0; font-size: 1rem; color: var(--ink-soft); overflow-wrap: anywhere; }
 .walk-now { display: grid; justify-items: center; gap: 0; text-align: center; padding: 4px 0; }
@@ -985,8 +1041,24 @@ html[data-site="connect"] .layout { display: block; }
 }
 .btn.walk-main.is-long { font-size: 1.2rem; line-height: 1.15; white-space: normal; padding-block: 8px; text-align: center; }
 .walk-top { display: grid; gap: 0; }
-.walk-leave { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; width: 100%; justify-self: stretch; padding: 0 12px; font-weight: 800; font-size: 1rem; color: var(--navy); text-decoration: none; }
-.walk-leave-mark { width: 10px; height: 10px; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; transform: translateY(-3px) rotate(45deg); flex: none; }
+/* The bar's top row (ospeli/ospeli#201 items 2 and 3): the way out on the left, "Finish walk" on the right, above the
+   clock and away from Pause and Undo; "+ Step" between them while waiting. Quiet outlines, so the main button stays
+   the one loud thing in the bar. */
+.walk-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.walk-nav.has-other { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.walk-nav .btn { min-height: 44px; padding: 4px 8px; justify-content: center; font-size: 1rem; font-weight: 800; background: var(--surface); white-space: nowrap; min-width: 0; }
+.walk-nav .btn.walk-other { width: auto; min-width: 84px; }
+.walk-leave { color: var(--navy); text-decoration: none; }
+.walk-nav .walk-finish.is-off { color: #5B6B7A; border-color: var(--line); background: transparent; }
+/* A short phone, on a repeat walk (its saved line is in the bar too): the bar stays 300 px or less with the top row
+   in it. The saved line says the tap landed, so the "Whole walk" line gives its room; gaps close up and the side
+   buttons take two short lines. The main button keeps its size. */
+@media (max-height: 720px) {
+  .walk.is-repeat .walk-bar { gap: 3px; padding-top: 3px; }
+  .walk.is-repeat .walk-bar .walk-now:not(.is-ready) .walk-meta { display: none; }
+  .walk.is-repeat .walk-bar > .walk-saved { padding-block: 0; }
+  .walk.is-repeat .walk-side .btn { min-height: 44px; padding-block: 2px; font-size: .9375rem; }
+}
 .walk-resume { margin: 0; text-align: center; font-weight: 800; font-size: 1rem; color: var(--navy); }
 .walk-keep { margin: 0; padding: 8px 10px; border-left: 5px solid #EE9B00; background: #FFF6E5; border-radius: 8px; font-size: 1rem; color: var(--ink); }
 .walk-sheet-head { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
@@ -1323,9 +1395,10 @@ div.walk-rowbtn.is-own { cursor: default; }
   body:has([data-print-alone]) .layout { min-height: 0; display: block; }
 }
 .print-only { display: none; }
-/* One A4 page, portrait: no dock, tabs, buttons or ribbon; hatching and the outline survive black and white. */
+/* One A4 page, portrait: no dock, tabs, buttons or ribbon; hatching and the outline survive black and white.
+   7 mm top and bottom (#391's rounding words in "How to read this" took the last line of a full page). */
 @media print {
-  @page { size: A4 portrait; margin: 10mm; }
+  @page { size: A4 portrait; margin: 7mm 10mm; }
   body:has(.result) { background: #fff; font-size: 10pt; line-height: 1.3; }
   body:has(.result) .topbar, body:has(.result) .dock, body:has(.result) .walk-ribbon, body:has(.result) .skip, body:has(.result) .page-head,
   body:has(.result) .proposals, body:has(.result) .toast, .result-head .back, .result-head .map-tabs, .result-actions, .note-phone { display: none !important; }
@@ -1374,6 +1447,7 @@ div.walk-rowbtn.is-own { cursor: default; }
   .result-change { display: none !important; }
   .result-foot, .result-bars .rb-foot { display: block; border: 0; padding: 0; margin-top: 2px; }
   .rc-caveat, .bar-change { font-size: 8.5pt; margin: 1px 0; padding-top: 1px; }
+  .rc-need { display: none; }
   .rcompare th, .rcompare td { font-size: 8pt; line-height: 1.15; padding: 1px 3px; }
   .rcompare thead th:first-child { width: 27%; }
   .rcompare thead th:nth-child(2) { width: 24%; }
@@ -1507,6 +1581,11 @@ div.walk-rowbtn.is-own { cursor: default; }
 .mr-form label { font-weight: 800; }
 .mr-form input { font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; min-height: 44px; padding: 6px 10px; width: 100%; box-sizing: border-box; }
 .mr-form .btn, .mr-actions .btn { min-height: 44px; }
+.mr-form .mr-count { margin: 0; }
+.mr-form .mr-count.is-over { color: var(--ink); font-weight: 800; border-left: 5px solid var(--coral); padding-left: 8px; }
+.mr-dates { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.mr-dates label { display: grid; gap: 4px; min-width: 0; }
+.mr-dates input { min-width: 0; max-width: 100%; }
 .mr-actions { display: grid; gap: 6px; justify-items: start; }
 .mr-foot { margin: 0; }
 .mr-feelings { margin-top: 8px; }

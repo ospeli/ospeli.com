@@ -23,7 +23,7 @@ for (const width of [360, 390]) {
     assert.equal(await page.locator('#role-select').count(), 0, 'no role is asked for');
     assert.deepEqual(await page.locator('#dept-sheet [data-dept]').evaluateAll((els) => els.map((e) => e.dataset.dept)), DEPARTMENTS.map((d) => d.id));
     assert.deepEqual(await page.locator('#dept-sheet .dept-opt-name').allTextContents(),
-      ['Imaging', 'Outpatients and clinics', 'Emergency department', 'Pharmacy', 'Laboratory', 'Wards', 'Whole hospital (managers)']);
+      ['Imaging', 'Outpatients and clinics', 'Emergency department', 'Pharmacy', 'Laboratory', 'Wards', 'Day surgery and operating rooms', 'Whole hospital (managers)']);
     for (const h of await page.locator('#dept-sheet [data-dept]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) assert.ok(h >= 44, `a department is a ${h} px target`);
     await page.locator('#dept-sheet [data-dept="imaging"]').tap();
     await page.waitForFunction(() => document.documentElement.dataset.department === 'imaging' && document.documentElement.dataset.role === 'radiographer');

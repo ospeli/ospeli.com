@@ -19,6 +19,10 @@
 
 export const SECONDS_UNDER = 300;
 
+// The rounding rule above in a reader's words, said once in "How to read this" and Copy as text
+// (ospeli/ospeli#391: they said "whole minutes" beside figures like "2 min 31 s").
+export const ROUNDING_WORDS = 'One step\'s time on one walk (its wait, its hands-on) is in minutes and seconds under 5 minutes and rounded to the minute from 5 minutes. Totals and times across walks are rounded to the minute, or in seconds under a minute. Local rule, not a standard.';
+
 // Whole minutes: "under 1 min", "27 min", "1 h 49 min", "2 h".
 export function minWords(sec, { floor = false } = {}) {
   sec = Math.max(0, +sec || 0);

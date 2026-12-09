@@ -7,7 +7,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage } from './helpers.mjs';
 import { JOURNEY, KEEPS_RUNNING, SEE_AND_IMPROVE } from '../../web/app/modules/departments.js';
-import { moduleById } from '../../web/app/modules/registry.js';
+import { moduleById, NOT_AT_EXAMPLE } from '../../web/app/modules/registry.js';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -15,6 +15,11 @@ after(async () => { await env.close(); });
 
 const CLOCK = '2026-11-10T14:00:00Z'; // Tuesday 10:00 at the example site: morning clinics running
 const FULL = [...new Set([...JOURNEY.flatMap((s) => s.modules), ...KEEPS_RUNNING, ...SEE_AND_IMPROVE])].filter((id) => moduleById(id)?.load);
+// #431: pages Example Polyclinic does not use are in one closed group, "Not used at Example Polyclinic (n)",
+// not ordinary chips. Every page is still on the Journey page: USED as chips, AWAY in that group.
+const AWAY = FULL.filter((id) => NOT_AT_EXAMPLE.polyclinic[id]);
+const USED = FULL.filter((id) => !NOT_AT_EXAMPLE.polyclinic[id]);
+const awayChips = (page) => page.locator('#main [data-test="not-used"] .j-chip').evaluateAll((as) => as.map((a) => a.dataset.module));
 const route = (page, h) => page.waitForFunction((x) => document.documentElement.dataset.route === x, h);
 const drawn = (page) => page.evaluate(() => Number(document.documentElement.dataset.drawn || 0));
 async function go(page, hash) {
@@ -68,7 +73,8 @@ for (const [width, height] of [[390, 844], [360, 800]]) {
     // Opening it shows the full list, as the Journey page is today.
     await page.locator('#main [data-test="all-pages"] > summary').tap();
     assert.equal(await all.evaluate((d) => d.open), true);
-    assert.deepEqual(new Set(await page.locator('#main [data-test="all-pages"] .j-chip:not([data-planned]):visible').evaluateAll((as) => as.map((a) => a.dataset.module))), new Set(FULL));
+    assert.deepEqual(new Set(await page.locator('#main [data-test="all-pages"] .j-chip:not([data-planned]):visible').evaluateAll((as) => as.map((a) => a.dataset.module))), new Set(USED));
+    assert.deepEqual(new Set(await page.locator('#main [data-test="all-pages"] [data-test="not-used"] .j-chip').evaluateAll((as) => as.map((a) => a.dataset.module))), new Set(AWAY));
     // Closed again; Search still finds every page, the ones under All pages too.
     await page.locator('#main [data-test="all-pages"] > summary').tap();
     await page.fill('#journey-search', 'reporting');
@@ -111,7 +117,8 @@ test('390x844: the clinic nurse lands on the nurse\'s queue; the manager lands o
   await go(page, '#/journey');
   assert.ok(await mineChips(page).count() >= 1);
   assert.equal(await page.locator('#main [data-test="all-pages"]').evaluate((d) => d.open), true, 'open for the manager');
-  for (const id of FULL) assert.ok(await page.locator(`#main .journey a[data-module="${id}"]:visible`).count() >= 1, `${id} one tap from Journey`);
+  for (const id of USED) assert.ok(await page.locator(`#main .journey a[data-module="${id}"]:visible`).count() >= 1, `${id} one tap from Journey`);
+  assert.deepEqual(new Set(await awayChips(page)), new Set(AWAY));
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -131,7 +138,8 @@ test('390x844: "Show all pages" under Me restores the full Journey on this phone
   await go(page, '#/journey');
   assert.equal(await page.locator('#main [data-test="journey-mine"]').count(), 0, 'no short menu');
   assert.equal(await page.locator('#main [data-test="all-pages"]').count(), 0, 'no All pages row');
-  assert.deepEqual(new Set(await page.locator('#main .journey .j-chip:not([data-planned]):visible').evaluateAll((as) => as.map((a) => a.dataset.module))), new Set(FULL));
+  assert.deepEqual(new Set(await page.locator('#main .journey .j-chip:not([data-planned]):visible').evaluateAll((as) => as.map((a) => a.dataset.module))), new Set(USED));
+  assert.deepEqual(new Set(await awayChips(page)), new Set(AWAY));
   // And back.
   await go(page, '#/me');
   await page.locator('#main [data-test="me-show-all"]').tap();

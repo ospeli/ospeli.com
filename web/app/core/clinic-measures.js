@@ -25,8 +25,27 @@
 // session at a place with no site is counted under NO_SITE. No clock: the caller passes the period.
 import { deriveSlots, firstCalledVsStart } from './slots.js';
 import { minWords } from './durations.js';
+import { CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, WAIT_LIMIT_MINUTES } from '../modules/clinics/logic.js';
 
 export const LATE_START_MARGIN_MINUTES = 10; // example setting, not a standard: a site sets its own
+// #371 (RULES 3): at a small clinic one session or room is one doctor, so a late-start count can point
+// to one person. The Outpatient manager switches it on or off for the site (clinics.late-starts-set,
+// { on }); Off by default at Example Polyclinic and at a site set up as its own, on at the example
+// hospital. Off: no late-start figure anywhere, only this one plain line.
+export const LATE_STARTS_SET = 'clinics.late-starts-set';
+export const LATE_STARTS_OFF = 'Late starts: off at this site';
+export const lateStartsDefault = ({ generator = null, ownSite = null } = {}) => !(generator?.example === 'polyclinic' || generator?.example === 'own' || Boolean(ownSite));
+export function lateStartsOf(events, start = true) {
+  let on = start;
+  for (const e of events || []) if (e?.type === LATE_STARTS_SET && typeof e.data?.on === 'boolean') on = e.data.on;
+  return on;
+}
+// The setting on this device: the log over the default from the phone's meta.
+export async function lateStartsAt(core) {
+  const meta = (k) => Promise.resolve(core.getMeta?.(k, null)).catch(() => null);
+  const [events, generator, ownSite] = await Promise.all([core.events({ type: LATE_STARTS_SET }), meta('generator'), meta('own-site')]);
+  return lateStartsOf(events, lateStartsDefault({ generator, ownSite }));
+}
 export const NOT_ENOUGH_DATA = 'not enough data yet';
 export const NO_SITE = 'no-site';
 const SESSION_TYPE = 'clinic';
@@ -56,8 +75,9 @@ export const SINCE_ARRIVING = 'since arriving';
 // visit. With any such tap, the measures read the log in the order things happened (stable: taps at the
 // same moment keep the log's order). The clinics planned come first, as stored: a phone set up after
 // another phone's taps still holds the clinics they were tapped in. A log with none is read exactly as stored.
+// Exported (#426) so the queue, Now and Both sites read a combined log the same way as the measures.
 const PLANNING = new Set(['slot.template-set', 'session.planned']);
-function inTimeOrder(events) {
+export function inTimeOrder(events) {
   if (!events.some((e) => typeof e?.data?.pool === 'string')) return events;
   const rest = events.filter((e) => !PLANNING.has(e.type)).map((e, i) => [Date.parse(e.at), i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   return [...events.filter((e) => PLANNING.has(e.type)), ...rest];
@@ -75,7 +95,7 @@ function siteFinder(entities) {
 // events: the event log (slot events are read; others are ignored). from, to: ISO times or ms.
 // entities: places and sites. offsetMinutes: the site clock (default: the first site's). catalogue:
 // the slot catalogue, so undo rules follow the module's own types (optional).
-export function clinicMeasures(events, { from, to, entities = [], offsetMinutes = null, catalogue = null, lateMarginMinutes = LATE_START_MARGIN_MINUTES } = {}) {
+export function clinicMeasures(events, { from, to, entities = [], offsetMinutes = null, catalogue = null, lateMarginMinutes = LATE_START_MARGIN_MINUTES, lateStarts = true } = {}) {
   const lo = typeof from === 'number' ? from : from == null ? -Infinity : Date.parse(from);
   const hi = typeof to === 'number' ? to : to == null ? Infinity : Date.parse(to);
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
@@ -103,7 +123,8 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
     const margin = Number.isFinite(site?.lateStartMarginMinutes) ? site.lateStartMarginMinutes : lateMarginMinutes;
     if (first.minutes > margin) add(first.atMost ? 'lateStartsMaybe' : 'lateStarts');
   }
-  const done = (m) => { const { waits, ...rest } = m; return { ...rest, waitToBeSeenMedianSec: median(waits) }; };
+  // #371: with late starts off, the figure is not given at all (never a 0).
+  const done = (m) => { const { waits, lateStarts: ls, lateStartsMaybe, ...rest } = m; return { ...rest, ...(lateStarts ? { lateStarts: ls, lateStartsMaybe } : {}), waitToBeSeenMedianSec: median(waits) }; };
   return { bySite: Object.fromEntries(Object.entries(bySite).map(([k, m]) => [k, done(m)])), both: done(both) };
 }
 
@@ -135,7 +156,7 @@ export function waitingNowIn(d, { now, entities = [], date = null } = {}) {
 // The same from the event log, as clinicMeasures reads it.
 export function waitingNow(events, { now, entities = [], date = null, offsetMinutes = null, catalogue = null } = {}) {
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
-  return waitingNowIn(deriveSlots(events || [], { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) }), { now, entities, date });
+  return waitingNowIn(deriveSlots(inTimeOrder(events || []), { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) }), { now, entities, date });
 }
 // The name of the all-sites figure: "Both sites", "All sites", with what it is counted from on this
 // device when it says (core/clinic-pool.js clinicScope, #398): "Both sites (this phone only)".
@@ -145,7 +166,7 @@ export const allSitesName = (count, scope) => `${count === 2 ? 'Both sites' : 'A
 export function measureWords(m) {
   return {
     wait: m.waitToBeSeenMedianSec == null ? NOT_ENOUGH_DATA : minWords(m.waitToBeSeenMedianSec),
-    missed: String(m.missed), leftUnseen: String(m.leftUnseen), lateStarts: String(m.lateStarts),
+    missed: String(m.missed), leftUnseen: String(m.leftUnseen), ...('lateStarts' in m ? { lateStarts: String(m.lateStarts) } : {}),
   };
 }
 
@@ -165,16 +186,113 @@ export function clinicWeeks(events, { end, weeks = 4, maps = null, ...opts } = {
 
 // The change a person marked on each walk map (ospeli_maps_change_set: walks 1 to N before it), dated
 // as the dated walk chart marks it (modules/result-chart.js markAt): the start of the first walk after
-// the mark, or just after the last walk when none is after it yet. [{ mapId, title, at (ms) }].
-export function changeMarks(maps) {
+// the mark, or just after the last walk when none is after it yet.
+// [{ mapId, title, siteId, afterWalk, at (ms), firstAfter, lastBefore }]: firstAfter and lastBefore are
+// the walks' own start times (null when there is none). One function for Clinic day's week view and
+// the monthly report (modules/monthly-report.js, #422), so the two always name the same date for a map.
+// before (ms, optional): only the walks that started before it (a report month's end).
+// siteId: the site a map was walked at, when the map says so; null means it counts for every site.
+export function changeMarks(maps, { before = Infinity } = {}) {
   const out = [];
   for (const m of Array.isArray(maps) ? maps : []) {
     if (!(Number.isInteger(m?.changeAfterWalk) && m.changeAfterWalk > 0)) continue;
-    const recs = (Array.isArray(m.walks) ? m.walks : []).filter((r) => r?.startedAt);
+    const recs = (Array.isArray(m.walks) ? m.walks : []).filter((r) => r?.startedAt && Date.parse(r.startedAt) < before);
     if (!recs.length) continue;
-    const next = recs[Math.min(m.changeAfterWalk, recs.length)];
+    const afterWalk = Math.min(m.changeAfterWalk, recs.length);
+    const next = recs[afterWalk];
     const at = next ? Date.parse(next.startedAt) : Date.parse(recs[recs.length - 1].startedAt) + 1;
-    if (Number.isFinite(at)) out.push({ mapId: m.id, title: m.title || '', at });
+    if (Number.isFinite(at)) {
+      out.push({ mapId: m.id, title: m.title || '', siteId: typeof m.siteId === 'string' && m.siteId ? m.siteId : null, afterWalk, at,
+        firstAfter: next?.startedAt ?? null, lastBefore: recs[afterWalk - 1]?.startedAt ?? null });
+    }
   }
   return out;
+}
+
+// The long-wait check-in, counted (ospeli/ospeli#395; founder decision 6 Dec 2026: a clinic-level
+// count only). For clinic sessions whose planned start falls in [from, to), per site and for all
+// sites together:
+//   pastLimit  patients whose wait since arriving reached the long-wait limit in force at that time
+//              (the limit the queue's "Check in with them" uses, P9 #339), or who were checked in with
+//              during the wait (a check-in is only taken while the prompt shows). The wait ends at the
+//              first call, when the patient left before being seen, or at `now` (the end of the period
+//              when no `now`) while still waiting. A patient closed as "Seen, no times" has no known
+//              wait end, so counts only when checked in with.
+//   spokenTo   of those, patients with at least one check-in during that wait that was not undone.
+// Patients, never taps: two check-ins with one patient count once. Never by a person or a role:
+// the result holds only these two numbers per site, whoever tapped.
+//   off        the prompt was Off (no limit) for the whole period up to now: nothing is counted.
+//   offPart    Off during part of some patient's wait: the count covers the time it was on.
+//   limitMinutes the limit in force at the end (now, within the period); null: Off.
+// limitStart: the limit before any entry in the log (clinics/logic.js defaultWaitLimit: the
+// example's 30 minutes, or Off for a site set up as its own, #394). Pure: the caller passes `now`.
+export const LONG_WAIT_OFF_WORDS = 'not counted: long-wait prompt is Off';
+export function longWaitCount(events, { from, to, now = null, entities = [], offsetMinutes = null, catalogue = null, limitStart = WAIT_LIMIT_MINUTES } = {}) {
+  const MIN = 60e3;
+  const lo = typeof from === 'number' ? from : from == null ? -Infinity : Date.parse(from);
+  const hi = typeof to === 'number' ? to : to == null ? Infinity : Date.parse(to);
+  const nowMs = now == null ? null : ms(now);
+  const end = Number.isFinite(nowMs) && nowMs < hi ? Math.max(lo, nowMs) : hi;
+  const list = events || [];
+  const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+  const d = deriveSlots(list, { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) });
+  // The limit over time, from the log (#394: { off: true } is null, never 0), ordered by time.
+  const sets = list.filter((e) => e.type === WAIT_LIMIT_SET && (e.data?.off === true || Number.isInteger(e.data?.minutes)))
+    .map((e) => ({ t: ms(e.at), v: e.data.off === true ? null : e.data.minutes })).filter((x) => Number.isFinite(x.t))
+    .map((x, i) => ({ ...x, i })).sort((a, b) => a.t - b.t || a.i - b.i);
+  const limitAt = (t) => { let v = limitStart; for (const x of sets) { if (x.t > t) break; v = x.v; } return v; };
+  // Reached the limit at some moment between arrival a and the end of the wait b, the limit in force then.
+  const reached = (a, b) => {
+    let v = limitAt(a);
+    for (const x of sets) {
+      if (x.t <= a) continue;
+      if (x.t >= b) break;
+      if (v != null && x.t - a >= v * MIN) return true;
+      v = x.v;
+    }
+    return v != null && b - a >= v * MIN;
+  };
+  // Check-ins still standing (an undo takes back the latest), per appointment, in ms.
+  const checks = new Map();
+  for (const e of list) {
+    if (e.type === CHECKED_IN) { if (!checks.has(e.subject)) checks.set(e.subject, []); checks.get(e.subject).push(ms(e.at)); }
+    else if (e.type === CHECK_IN_UNDONE) checks.get(e.subject)?.pop();
+  }
+  const onAt = [limitAt(lo === -Infinity ? (sets[0]?.t ?? 0) - 1 : lo), ...sets.filter((x) => x.t > lo && x.t <= end).map((x) => x.v)];
+  const off = onAt.every((v) => v == null);
+  // Off at some moment of a wait (the arrival up to its end): said beside the count, so a count made
+  // while the prompt was partly Off is not read as the whole of it. Off while nobody waited is not.
+  const offDuring = (a, b) => limitAt(a) == null || sets.some((x) => x.t > a && x.t < b && x.v == null);
+  let offPart = false;
+  const blankCount = () => ({ pastLimit: 0, spokenTo: 0 });
+  const siteOf = siteFinder(entities);
+  const bySite = {};
+  const both = blankCount();
+  if (!off) {
+    for (const s of d.sessions.values()) {
+      if (s.sessionType !== SESSION_TYPE || s.state === 'cancelled' || !(s.startMs >= lo && s.startMs < hi)) continue;
+      const key = siteOf(s.placeId)?.id || NO_SITE;
+      const m = (bySite[key] ||= blankCount());
+      for (const id of s.appointments) {
+        const a = d.appointments.get(id);
+        if (!a?.arrivedAt) continue;
+        const arrived = ms(a.arrivedAt);
+        const until = a.calledAt ? ms(a.calledAt) : a.state === 'arrived' ? end : a.state === 'cancelled' ? ms(a.closedAt) : null;
+        const spoken = (checks.get(id) || []).some((t) => t >= arrived && (until == null ? t <= ms(a.closedAt ?? end) : t <= until));
+        const past = spoken || (until != null && until > arrived && reached(arrived, until));
+        if (offDuring(arrived, until ?? ms(a.closedAt ?? end))) offPart = true;
+        if (past) { m.pastLimit += 1; both.pastLimit += 1; }
+        if (spoken) { m.spokenTo += 1; both.spokenTo += 1; }
+      }
+    }
+  }
+  return { off, offPart, limitMinutes: limitAt(end), bySite, both };
+}
+// The count in words, the same on Clinic day and in the monthly report: "9 waited past the limit; 6
+// were spoken to", or "not counted: long-wait prompt is Off". c: one site's count (or both); of: the
+// whole result (for off and offPart).
+export function longWaitWords(c, of = {}) {
+  if (of.off) return LONG_WAIT_OFF_WORDS;
+  const n = c || { pastLimit: 0, spokenTo: 0 };
+  return `${n.pastLimit} waited past the limit; ${n.spokenTo} ${n.spokenTo === 1 ? 'was' : 'were'} spoken to${of.offPart ? '; the prompt was Off during some waits' : ''}`;
 }

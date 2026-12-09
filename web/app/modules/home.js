@@ -100,15 +100,18 @@ export async function flowCounts(run, dept, opts = {}) {
   const put = (stage, n, words, show = words) => { c[stage] = { n, words, show }; };
   // Waits from a list: each item's minutes (null: no start time). `weight`: how many items one entry
   // stands for. `at`: for a request, the tile that shows its age (requests never head the strip).
-  const timed = (between, list, minutes, forWords, unit, untimedWords, weight = () => 1, at = null, who = null) => {
+  // `who`: the patient's code (#365); `where`: the clinic and site (#380), for the handover's lines.
+  const timed = (between, list, minutes, forWords, unit, untimedWords, weight = () => 1, at = null, who = null, where = null) => {
     let none = 0;
     for (const x of list) {
       const m = minutes(x);
-      if (m == null || !Number.isFinite(m)) none += weight(x); else waits.push({ between, minutes: Math.round(m), forWords, unit, ...(at ? { at } : {}), ...(who && who(x) ? { who: who(x) } : {}) });
+      if (m == null || !Number.isFinite(m)) none += weight(x); else waits.push({ between, minutes: Math.round(m), forWords, unit, ...(at ? { at } : {}), ...(who && who(x) ? { who: who(x) } : {}), ...(where ? { where } : {}) });
     }
     if (none) untimed.push({ n: none, unit, words: untimedWords });
   };
   const notStarted = (t) => !t.startedAt;
+  // A clinic and its site in words, short (#380): "General medicine clinic (Riverside)"; the clinic's full name at a one-site record.
+  const clinicWhere = (x) => { const site = x.siteName ? x.siteName.replace(/ site$/i, '') : null; const word = x.serviceWord || ''; return site && word ? `${word} (${site})` : x.name || null; };
   // Each patient waiting in today's clinics, from the Arrived tap (#365: waitSec, from the shared
   // waitingNowIn in core/clinic-measures.js), in whole minutes as minWords says them.
   const clinicWaits = async (between, today, known = null) => {
@@ -120,7 +123,7 @@ export async function flowCounts(run, dept, opts = {}) {
       const q = queues[i];
       const here = q ? q.patients.filter((p) => p.state === 'arrived') : null;
       if (!here) { untimed.push({ n: x.counts.waiting, unit: 'patient', words: 'waiting with no arrival time' }); continue; }
-      timed(between, here, (p) => waitMinutesOf(p.waitSec), `to be seen ${SINCE_ARRIVING}`, 'patient', 'waiting with no arrival time', undefined, null, (p) => (p.label ? `${p.label}${q.clinic?.name ? `, ${q.clinic.name}` : ''}` : null));
+      timed(between, here, (p) => waitMinutesOf(p.waitSec), `to be seen ${SINCE_ARRIVING}`, 'patient', 'waiting with no arrival time', undefined, null, (p) => p.label || null, clinicWhere(x) || q.clinic?.name || null);
     }
     mergeUntimed(untimed);
   };
@@ -357,10 +360,12 @@ export async function needsYou(run, dept, role = null) {
   };
   const uses = (page) => dept.stages.some((s) => s.pages.includes(page));
   const local = dept.place && dept.place !== '*';
-  const [wo, eq, board] = await Promise.all([
+  const [wo, eq, board, fb] = await Promise.all([
     uses('engineering') && local ? read('ospeli_workorders_list', { state: 'open', limit: 500 }) : null,
     uses('diagnostics') && local ? read('ospeli_diagnostics_equipment_list', { limit: 200 }) : null,
-    uses('transfers') && local ? read('ospeli_transfers_board', { limit: 500 }) : null]);
+    uses('transfers') && local ? read('ospeli_transfers_board', { limit: 500 }) : null,
+    // #350: complaint follow-ups due today or overdue, for the follow-up role and the leads (the read filters by role).
+    uses('feedback') ? read('ospeli_experience_queue_list', { format: 'short', limit: 1 }) : null]);
   // Supplies issued, not received after the set time (#369): for the store and the managers (the
   // roles with Stores' requests or overview screen), site-wide, one tap to that screen.
   const storeScreen = NOT_RECEIVED_ON_NOW.includes(role) ? ['manage', 'requests'].find((s) => screensFor(role).includes(s)) : null;
@@ -385,6 +390,11 @@ export async function needsYou(run, dept, role = null) {
     const late = away.requests.filter((q) => q.notReceived);
     const within = late.length ? Math.min(...late.map((q) => q.receiveWithinMinutes)) : 0;
     if (late.length) add('stores', `${late.length} issued, not received after ${within % 60 ? `${within} min` : `${within / 60} h`}`, `#/stores/${storeScreen}`);
+  }
+  if (fb) {
+    asOf = fb.asOf || null;
+    const due = (fb.followUpsDue || []).filter((f) => f.state === 'overdue' || f.state === 'today');
+    if (due.length) { const late = due.filter((f) => f.state === 'overdue').length; add('feedback', `${due.length} complaint follow-${due.length === 1 ? 'up' : 'ups'} due${late ? `, ${late} overdue` : ''}`, '#/feedback/queue'); }
   }
   return [...items.values()].sort((a, b) => a.order - b.order || (a.stage ? a.stage.pages.indexOf(a.page) - a.stage.pages.indexOf(b.page) : 0));
 }
