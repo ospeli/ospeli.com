@@ -23,7 +23,20 @@ const $ = (sel) => document.querySelector(sel);
 // example hospital's history (core/generator.js), which load the commands too.
 let commands = null;
 let commandsLoading = null;
-const loadCommands = () => (commandsLoading ||= import('./core/commands.js').then((m) => { commands = m; return m; }));
+// On a busy phone the browser can drop one of these module fetches, even one the service worker
+// answers from the saved release (ospeli/ospeli#449: "Ospeli could not start" after a reload, 1 in 3
+// on the test runner). One dropped file must not stop the app: ask twice more before giving up, and
+// a later use asks afresh. The pause is a real one (the page's own clock may be stood still in tests).
+const COMMANDS_TRIES = 3;
+async function importCommands() {
+  for (let tries = 1; ; tries += 1) {
+    try { return await import('./core/commands.js'); } catch (err) {
+      if (tries >= COMMANDS_TRIES) throw err;
+      await new Promise((resolve) => { setTimeout(resolve, 200 * tries); });
+    }
+  }
+}
+const loadCommands = () => (commandsLoading ||= importCommands().then((m) => { commands = m; return m; }, (err) => { commandsLoading = null; throw err; }));
 const main = $('#main');
 let cleanup = null;
 let toastTimer = null;
