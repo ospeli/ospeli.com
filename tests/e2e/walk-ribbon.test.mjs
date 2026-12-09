@@ -4,7 +4,7 @@
 // Synthetic hospital; the page's clock is moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, lastLineAtEnd } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -68,11 +68,9 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
       assert.ok(look.act >= 44 && look.open >= 44, `${h}: 44 px targets (${look.act}, ${look.open})`);
       assert.ok(look.text >= 15 && look.btnText >= 15, `${h}: 15 px words`);
       // Nothing that is the page's own sits under the ribbon once the page is scrolled to its end.
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      const lastBottom = await page.evaluate(() => {
-        const kids = [...document.querySelectorAll('#main *')].filter((e) => e.checkVisibility() && e.getClientRects().length && getComputedStyle(e).position !== 'fixed');
-        return Math.max(...kids.map((e) => e.getBoundingClientRect().bottom));
-      });
+      // (Scrolled and measured in one step, once Now's late cards are filled: helpers.mjs lastLineAtEnd.)
+      const { last: lastBottom, atEnd } = await lastLineAtEnd(page);
+      assert.equal(atEnd, true, `${h}: the page is scrolled to its end`);
       const top = await page.evaluate(() => document.querySelector('#walk-ribbon').getBoundingClientRect().top);
       assert.ok(lastBottom <= top + 1, `${h}: the page's last line ends at ${lastBottom}, the ribbon starts at ${top}`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${h}: no sideways scroll`);

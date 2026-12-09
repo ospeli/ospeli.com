@@ -11,7 +11,7 @@
 //   8. Desktop (1280 px): the rail, the content and the ribbon (shell faults only).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, chooseDepartment, setRole } from './helpers.mjs';
+import { startApp, openPage, chooseDepartment, setRole, lastLineAtEnd } from './helpers.mjs';
 import { ROLES } from '../../web/app/core/model.js';
 import { twoWalkMap } from './result-seed.mjs';
 
@@ -302,11 +302,9 @@ test('1280x800: the rail, the content beside it and the ribbon at the foot of th
     assert.ok(look.ribBottom <= look.vh, `${h}: the ribbon is on screen`);
     assert.equal(look.scroll, 0, `${h}: no sideways scroll`);
     // Scrolled to the end, the page's last line is clear of the ribbon.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const clear = await page.evaluate(() => {
-      const kids = [...document.querySelectorAll('#main *')].filter((e) => e.checkVisibility() && e.getClientRects().length && getComputedStyle(e).position !== 'fixed');
-      return { last: Math.max(...kids.map((e) => e.getBoundingClientRect().bottom)), top: document.querySelector('#walk-ribbon').getBoundingClientRect().top };
-    });
+    const end = await lastLineAtEnd(page);
+    assert.equal(end.atEnd, true, `${h}: the page is scrolled to its end`);
+    const clear = { last: end.last, top: await page.evaluate(() => document.querySelector('#walk-ribbon').getBoundingClientRect().top) };
     assert.ok(clear.last <= clear.top + 1, `${h}: the last line (${clear.last}) ends above the ribbon (${clear.top})`);
   }
   assert.deepEqual(errors, []);
