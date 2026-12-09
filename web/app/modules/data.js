@@ -16,6 +16,10 @@ import { ownerExport, monthPeriod } from '../core/owner-export.js';
 import { lateStartsAt } from '../core/clinic-measures.js';
 import { monthChoices, defaultMonth } from '../core/month-report-actions.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
+// #452: walks and maps live in the settings store and are not in the JSON export (core exportData); the
+// walks file (Walks card, P4) and each map's Download CSV carry them. Every place that says "export
+// first" says so too, so a person who follows the app's words does not lose their walks.
+export const WALKS_NOT_IN_EXPORT = 'Walks are not in this export; use the walks file or Download CSV.';
 
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
 // Who acted, in words (issue #17): a person in a role, an agent for a role, or the system.
@@ -493,7 +497,7 @@ export async function render(el, ctx) {
   const resetBtn = h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => {
     if (practising()) return;
     const agentsOn = await core.agentAccessInUse();
-    if (!confirm(`Delete all Ospeli data on this device?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
+    if (!confirm(`Delete all Ospeli data on this device?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
     await core.reset(ctx.role);
     await core.record(ctx.role, 'data.reset');
     genLine?.remove(); // nothing is loaded now (issue #7)
@@ -509,7 +513,7 @@ export async function render(el, ctx) {
     const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': test, onclick: async () => {
       if (practising()) return;
       const agentsOn = await core.agentAccessInUse();
-      if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
+      if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
       btn.disabled = true;
       await core.reset(ctx.role);
       const res = await loadSyntheticHospital(core, { end: currentHour(), example });
@@ -550,7 +554,7 @@ export async function render(el, ctx) {
     h('div', { class: 'grid' },
       h('div', { class: 'card' },
         h('h2', {}, 'Export'),
-        h('p', {}, 'Download everything as one JSON file: the hospital model, the event log and the audit trail.'),
+        h('p', { 'data-test': 'export-what' }, 'Download one JSON file: the hospital model, the event log and the audit trail. Walks are not in this export; use the walks file or Download CSV.'),
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
         lastExport, storageKept),
