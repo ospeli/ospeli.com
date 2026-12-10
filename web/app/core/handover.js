@@ -152,7 +152,9 @@ export function changesSince(last, groups, eventsSince = null) {
   const now = openKeys(groups);
   const was = new Set(last.open);
   const nowSet = new Set(now);
-  const hidden = new Set(groups.filter((g) => g.hidden).map((g) => g.kind));
+  // A kind whose list was cut short is treated like one not seen: an item past the cut is still open,
+  // so it is not said to be closed (and then "opened" again at the next handover) (audit, 10 Dec).
+  const hidden = new Set(groups.filter((g) => g.hidden || g.truncated).map((g) => g.kind));
   return { since: last.at, byRole: last.byRole, events: eventsSince,
     opened: now.filter((k) => !was.has(k)),
     // A kind this role cannot see now is not said to be closed.
