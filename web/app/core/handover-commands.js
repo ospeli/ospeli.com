@@ -84,8 +84,13 @@ export function handoverCommands() {
         if (last && last.byRole === actor.role && Date.parse(r.now) - Date.parse(last.at) < SAME_TAP_MS && last.open.join() === keys.join()) {
           return { status: 'done', id: last.id, at: last.at, open: last.open.length, again: true, events: [] };
         }
-        const id = nextHandoverId(r.list);
-        const rec = await core.appendEvent({ type: HANDOVER_EVENT, subject: id, actorRole: actor.role, at: r.now, data: { department: input.department || null, open: keys, counts } });
+        // The id is worked out from the log as it stands at the write, so two handovers given at the same
+        // moment (two departments at a shift change) never share one and neither is dropped (audit, 10 Dec).
+        let id = null;
+        const [rec] = await core.appendChecked((events) => {
+          id = nextHandoverId(deriveHandovers(events));
+          return [{ type: HANDOVER_EVENT, subject: id, actorRole: actor.role, at: r.now, data: { department: input.department || null, open: keys, counts } }];
+        });
         await core.recordAs(actor, 'handover.given', id, { open: keys.length });
         return { status: 'done', id, at: r.now, open: keys.length, events: [rec.seq] };
       },

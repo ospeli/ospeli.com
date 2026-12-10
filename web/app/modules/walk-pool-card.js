@@ -56,6 +56,7 @@ export function walksCard(ctx, after = async () => {}) {
   const ask = h('div', { class: 'walks-ask', role: 'group', 'aria-label': 'Add walks to a map on this phone?', 'data-test': 'walks-ask', hidden: true });
   const saveBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'walks-save', onclick: async () => {
     const res = await walkFileFrom(core, actor);
+    if (res.practice) { status.textContent = res.practice; await after(); return; }
     if (!res.walks) { status.textContent = 'No walks on this phone yet. Walk a visit first.'; await after(); return; }
     download(`ospeli-walks-${res.file.exportedAt.slice(0, 10)}.json`, JSON.stringify(res.file, null, 2));
     status.dataset.ok = 'true';

@@ -17793,11 +17793,13 @@
           "department": {
             "type": "string",
             "maxLength": 40,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
             "description": "A department id from `departments` for that place."
           },
           "role": {
             "type": "string",
             "maxLength": 40,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
             "description": "A job id from `roles` for that department."
           }
         }

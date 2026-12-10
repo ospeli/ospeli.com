@@ -71,6 +71,8 @@ test('the outpatient manager sets the limit on Clinic day (an example setting, n
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '' });
   await setRole(page, 'outpatient-manager');
   await page.evaluate(() => { location.hash = '#/clinics/summary'; });
+  // The card can be on the page being swapped out: wait for Clinic day to be the page drawn (LESSONS, 10 Dec).
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics/summary');
   const card = page.locator('[data-test="wait-limit"]');
   await card.waitFor();
   assert.match(await card.textContent(), /30 min/);

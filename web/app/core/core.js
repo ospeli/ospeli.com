@@ -53,6 +53,8 @@ export function findIdentifierFields(data) {
 // An event's subject is read too. A list cannot catch every name: an untitled name inside a
 // sentence passes. The answer names the place, never the value.
 const HASH_KEY = /^(prev|hash)$/;
+const EVENTS_CHECK_SHAPE = /^[0-9a-f]{64}$/;
+const AUDIT_TEXT_KEYS = ['at', 'actorRole', 'actorType', 'agent', 'via', 'device', 'action', 'target'];
 const PLACE_OR_ASSET = new Set(['site', 'building', 'department', 'ward', 'bed', 'asset', 'store']);
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 const fieldNameCarriesDetail = (k) => !!(personalDetailIn(k) || personNameIn(k));
@@ -85,6 +87,22 @@ export function findIdentifierValues(data) {
   (data.events || []).forEach((e, i) => {
     if (hits.length < 10 && typeof e?.subject === 'string') check(e.subject, `events[${i}].subject`);
     walk(e?.data, `events[${i}].data`);
+  });
+  // The audit entries are text from the file like the rest, and their check codes hold no secret
+  // (anyone can work them out again), so a name or a number written into an entry's target or detail
+  // passed the self-check and was stored (security read, 10 Dec). Every text in an entry is read; only
+  // the check codes are set aside, by key, and a time stamp by its shape.
+  (data.audit || []).forEach((e, i) => {
+    if (hits.length >= 10 || !e || typeof e !== 'object') return;
+    for (const k of AUDIT_TEXT_KEYS) if (hits.length < 10 && typeof e[k] === 'string') check(e[k], `audit[${i}].${k}`);
+    if (typeof e.detail === 'string') check(e.detail, `audit[${i}].detail`);
+    else if (typeof e.detail === 'number') { if (Number.isFinite(e.detail) && personalDetailIn(String(e.detail))) hits.push(`audit[${i}].detail`); }
+    else {
+      // An export entry's check code for the events (#283) is a hash, set aside by its key and its exact shape together.
+      const d = e.detail;
+      const plain = d && !Array.isArray(d) && typeof d.eventsCheck === 'string' && EVENTS_CHECK_SHAPE.test(d.eventsCheck) ? Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'eventsCheck')) : d;
+      walk(plain, `audit[${i}].detail`);
+    }
   });
   return hits;
 }
@@ -136,6 +154,14 @@ export function checkProposalWhy({ reason, source, notAName } = {}, { required =
       if (source[k] == null) continue;
       const v = source[k];
       if (typeof v !== 'string' || v.length > f.max || !SOURCE_TEXT.test(v)) throw whyError(`source.${k} must be ${f.words}: up to ${f.max} letters, digits, dots, dashes, colons, pluses or underscores, with no spaces. Nothing was queued.`, 'source');
+      // A source value is kept in the audit trail and shown on the card, so it is read like typed
+      // text, also with its dots, dashes and underscores read as spaces: no phone or record number,
+      // no person's name (7 Dec). The typed value is not repeated in the answer.
+      // One recent date (a dated version such as 2026-12-07) is not a personal detail; the rest is read.
+      const rest = v.replace(/20[2-3]\d(?:[01]\d[0-3]\d|[._-][01]?\d[._-][0-3]?\d)/, '');
+      const spaced = rest.replace(/[._:+-]+/g, ' ').trim();
+      const titled = spaced.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+      if (personalDetailIn(rest) || personalDetailIn(spaced) || personNameIn(spaced) || personNameIn(titled) || rest.replace(/[^0-9]/g, '').length >= 7) throw whyError(`source.${k} looks like it holds a personal detail (a name with a title, or a number that could be a phone or record number). It names a rule, a model, a version or an agent, never a person. Nothing was queued.`, 'source');
       kept[k] = v;
     }
     if (kept.kind === 'rule' && !kept.ruleId) throw whyError('A source of kind rule names the rule: add source.ruleId (and source.version if it has one). Nothing was queued.', 'source');
@@ -755,6 +781,7 @@ export class Core {
     // it could carry anything and the self-check would still pass.
     data.audit.forEach((e, i) => {
       if (!e || typeof e !== 'object' || Object.keys(e).some((k) => !AUDIT_KEYS.has(k))) errs.push(`audit entry ${i + 1}: has a field Ospeli does not write`);
+      else if (!isIsoTime(e.at)) errs.push(`audit entry ${i + 1}: at must be a time stamp`);
     });
     if (data.exportedAt != null && !(typeof data.exportedAt === 'string' && ISO_TIME.test(data.exportedAt) && !Number.isNaN(Date.parse(data.exportedAt)))) errs.push('exportedAt must be a time stamp');
     const chain = await verifyChain(data.audit);
