@@ -58,6 +58,9 @@ for (const [width, height, types, hash] of cases) {
     }
     assert.equal(await page.evaluate(() => document.documentElement.dataset.department), 'outpatients');
     await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+    // The queue opened at #/clinics/queue, not the #/clinics one still on screen (it is swapped out, and a
+    // button measured on it has no box).
+    await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics/queue');
     await page.waitForSelector('.cl [data-step="arrived"]');
     assert.ok(await page.locator('.cl [data-step="arrived"]').count() >= 1, 'at least one Arrived button on Clinic queue');
     const box = await page.locator('.cl [data-step="arrived"]').first().boundingBox();
