@@ -14,7 +14,7 @@ after(async () => { await env.close(); });
 
 // On a timeout, say what the page shows (a red on the test runner explains itself).
 async function whyNotReady(page) {
-  return page.evaluate(() => JSON.stringify({ ds: { ...document.documentElement.dataset }, main: (document.querySelector('#main')?.innerText || '').slice(0, 300), again: sessionStorage.getItem('ospeli-start-again') })).catch((e) => String(e));
+  return page.evaluate(() => JSON.stringify({ ds: { ...document.documentElement.dataset }, main: (document.querySelector('#main')?.innerText || '').slice(0, 300), again: sessionStorage.getItem('ospeli-start-again'), tries: sessionStorage.getItem('ospeli-start-again-tries') })).catch((e) => String(e));
 }
 
 for (const file of ['core/tasks.js', 'modules/pharmacy/commands.js']) {
@@ -44,6 +44,10 @@ for (const file of ['core/tasks.js', 'modules/pharmacy/commands.js']) {
 // Some browsers (the test runner's among them) keep a module file that failed as failed for the
 // life of the page, so every read on that page fails. Here every read the page makes is dropped
 // (app.js COMMANDS_TRIES, three): the app opens itself afresh once, and the fresh page starts.
+// What is counted is what the page did, not what reached the network: such a browser asks the
+// network once and fails the second and third tries itself (main run 48423369594 saw 1 request),
+// another asks each time. So: no read was answered before the fresh page, at least one was refused,
+// and the page itself records three failed tries before it opened afresh.
 test('when every read on the page fails, the app opens itself afresh once and starts (#449)', async () => {
   const context = await env.browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   await context.addInitScript(() => { window.__OSPELI_TEST__ = true; });
@@ -70,8 +74,9 @@ test('when every read on the page fails, the app opens itself afresh once and st
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.ready === 'true' && !!sessionStorage.getItem('ospeli-start-again'), null, { timeout: 25000 })
     .catch(async (e) => { throw new Error(`${e.message}\npage: ${await whyNotReady(page)}\ndropped: ${dropped}, answered: ${answered}`); });
-  assert.ok(dropped >= 3, `every read on the first page was dropped (${dropped})`);
-  assert.ok(answered >= 1, 'the fresh page read the commands');
+  assert.ok(dropped >= 1, `a read on the first page was refused (${dropped})`);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('ospeli-start-again-tries')), '3', 'the first page tried three times, and every try failed, before it opened afresh');
+  assert.ok(answered >= 1, 'the fresh page read the commands (no read was answered before it)');
   assert.doesNotMatch(await page.textContent('main'), /could not start/);
   assert.ok((await page.evaluate(() => window.ospeli.commands().length)) > 50, 'every command is in');
   assert.deepEqual(errors, []);

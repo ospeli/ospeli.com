@@ -28,10 +28,14 @@ let commandsLoading = null;
 // on the test runner). One dropped file must not stop the app: ask twice more before giving up, and
 // a later use asks afresh. The pause is a real one (the page's own clock may be stood still in tests).
 const COMMANDS_TRIES = 3;
+// How many times this page asked for the command files before giving up (0: it never gave up).
+// Kept beside the start-again mark, so a start that needed a fresh page says how hard this page
+// tried first; some browsers ask the network once and fail the later tries themselves (#449).
+let commandsTriesFailed = 0;
 async function importCommands() {
   for (let tries = 1; ; tries += 1) {
     try { return await import('./core/commands.js'); } catch (err) {
-      if (tries >= COMMANDS_TRIES) throw err;
+      if (tries >= COMMANDS_TRIES) { commandsTriesFailed = tries; throw err; }
       await new Promise((resolve) => { setTimeout(resolve, 200 * tries); });
     }
   }
@@ -898,6 +902,7 @@ function startAgainOnce(err) {
     const now = Date.now();
     if (last && Math.abs(now - last) < 60000) return false;
     sessionStorage.setItem(START_AGAIN_KEY, String(now));
+    sessionStorage.setItem(`${START_AGAIN_KEY}-tries`, String(commandsTriesFailed));
   } catch { return false; }
   location.reload();
   return true;
