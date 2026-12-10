@@ -93,6 +93,29 @@ export function weekCard(ctx, after = async () => {}) {
     await after();
   } }, 'Save weekly file');
   const addBtn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'week-add', onclick: () => file.click() }, 'Add a phone’s weekly file…');
+  // #439: a slip in a site's name is corrected here, on the phone that made it, without running set-up
+  // again: every tap stays, and the next weekly file is accepted. Only on a phone with its own set-up.
+  const names = h('div', { class: 'week-names', 'data-test': 'week-names', hidden: true });
+  (async () => {
+    const own = await Promise.resolve(core.getMeta('own-site', null)).catch(() => null);
+    if (!own?.sites?.length || ctx.site) return;
+    const said = h('p', { role: 'status', 'data-test': 'week-names-status' });
+    const inputs = own.sites.map((name, i) => h('input', { id: `week-site-${i}`, type: 'text', value: name, maxlength: '60', autocomplete: 'off', 'data-test': 'week-site-name' }));
+    const save = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'week-names-save', onclick: async () => {
+      if (core.practice) { said.textContent = PRACTICE_REFUSED; return; }
+      const { renameOwnSites } = await import('../core/setup-file.js');
+      const r = await renameOwnSites(core, inputs.map((x) => x.value), ctx.role);
+      said.textContent = r.error || `Site names saved: ${r.sites.join(', ')}. Every tap on this phone stays. Save a new weekly file and send it again.`;
+      if (r.ok) { said.dataset.ok = 'true'; ctx.toast('Site names saved'); } else delete said.dataset.ok;
+    } }, 'Save site names');
+    names.append(
+      h('h3', {}, 'A file refused for a site name?'),
+      h('p', {}, 'Correct the name on the phone whose file was refused, so it matches the other phones exactly. Every tap on this phone stays.'),
+      ...inputs.map((x, i) => h('p', { class: 'own-site' }, h('label', { for: `week-site-${i}` }, `Site ${i + 1}`), x)),
+      h('div', { class: 'actions' }, save),
+      said);
+    names.hidden = false;
+  })();
   return h('div', { class: 'card', 'data-test': 'week-pool' },
     h('h2', {}, 'Combine the week'),
     h('p', {}, 'Each person keeps their own phone. Once a week, save a weekly file on each phone: it holds that phone’s walks and its clinic taps. On one phone, add each file with one tap.'),
@@ -101,5 +124,6 @@ export function weekCard(ctx, after = async () => {}) {
     ask,
     status,
     where,
-    files);
+    files,
+    names);
 }

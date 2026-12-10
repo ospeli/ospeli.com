@@ -216,7 +216,28 @@ async function renderOwn(box, ctx, stepId, page = box) {
   };
   let body; let ask = null;
   if (step === 'sites') {
+    // #439: a phone takes the set-up from another phone's weekly file, so nothing is typed twice and a
+    // slip in a name cannot cost that phone its week at the combine. Read only; nothing is written
+    // until "Finish setup" on the last step, where the long-wait choice is still the person's.
+    const fromFile = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', hidden: true, 'data-test': 'own-from-file',
+      onchange: async (e) => {
+        const input = e.currentTarget;
+        const f = input.files?.[0];
+        input.value = '';
+        if (!f) return;
+        const { setupFromFile, SETUP_FILE_REFUSED } = await import('../core/setup-file.js');
+        let text;
+        try { text = await f.text(); } catch { refuse(`${SETUP_FILE_REFUSED} The file could not be read.`); return; }
+        const got = setupFromFile(text);
+        if (got.error) { refuse(`${SETUP_FILE_REFUSED} ${got.error}`); return; }
+        own = { ...got.answers, offsetMinutes: got.offsetMinutes };
+        ownOpen = new Set();
+        go('limit');
+      } });
     body = [
+      h('div', { class: 'welcome-note own-from', 'data-test': 'own-from' },
+        h('p', {}, 'Another phone at your clinic already set up? Take its set-up from its weekly file, so the names are the same on every phone.'),
+        h('p', {}, h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'own-from-pick', onclick: () => fromFile.click() }, 'Take the set-up from a weekly file'), fromFile)),
       h('p', {}, 'One line for each place where patients come. Change the names to the ones people use.'),
       h('div', { class: 'own-sites' }, own.sites.map((name, i) => h('div', { class: 'own-site' },
         h('label', { for: `own-site-${i}` }, `Site ${i + 1}`),

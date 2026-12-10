@@ -220,7 +220,9 @@ async function applyOwnSetup(ctx, answers) {
   const name = own.ownName(a.sites);
   main.replaceChildren(h('p', { class: 'loading', 'data-setup': '' }, `Setting up ${name}…`));
   await core.reset(role);
-  const offsetMinutes = -new Date(core.now()).getTimezoneOffset();
+  // #439: a set-up taken from another phone's weekly file keeps that phone's offset, so both phones'
+  // places are the same and their weekly files combine.
+  const offsetMinutes = Number.isInteger(answers.offsetMinutes) ? answers.offsetMinutes : -new Date(core.now()).getTimezoneOffset();
   ctx.role = role; ctx.roleChosen = true;
   document.documentElement.dataset.role = role;
   await core.setMeta('role', role);
