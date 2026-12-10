@@ -45,6 +45,7 @@
 // a timer on screen is never the record. One walk is one observation, not the process.
 
 import { stepTime, tiedWords } from './durations.js';
+import { inStartOrder } from './walk-order.js';
 
 export const MAX_WALK_STEPS = 60;
 export const ROLE_NOT_SET = 'Not set';
@@ -1092,7 +1093,10 @@ export function recordFromMap(map) {
     steps: map.today.filter((s) => s.waitSec != null && s.workSec != null).map((s) => ({ stepId: s.id, waitSec: s.waitSec, workSec: s.workSec,
       ...(s.waitNotSeenSec ? { waitNotSeenSec: s.waitNotSeenSec } : {}), ...(s.workNotSeenSec ? { workNotSeenSec: s.workNotSeenSec } : {}), ...(s.interrupted ? { interrupted: true } : {}), ...(s.handsOn ? { handsOn: s.handsOn } : {}) })) };
 }
-export const walkRecords = (map) => (map.walk ? (map.walks?.length ? map.walks : [recordFromMap(map)]) : []);
+// A map's walks as stored: in the order they were added to this phone (core/walk-order.js, #444).
+export const storedWalks = (map) => (map.walk ? (map.walks?.length ? map.walks : [recordFromMap(map)]) : []);
+// A map's walks as every screen and file reads them: in the order they started (#444).
+export const walkRecords = (map) => inStartOrder(storedWalks(map));
 
 // Whole minutes for a time across walks: seconds read as more exact than a tap is.
 export const fmtWholeMin = (sec) => (sec < 60 ? 'under 1 min' : fmtSeconds(Math.round(sec / 60) * 60));

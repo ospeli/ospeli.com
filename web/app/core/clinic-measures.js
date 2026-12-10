@@ -30,6 +30,7 @@
 // session at a place with no site is counted under NO_SITE. No clock: the caller passes the period.
 import { deriveSlots, firstCalledVsStart } from './slots.js';
 import { minWords } from './durations.js';
+import { inDateOrder } from './walk-order.js';
 import { CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, WAIT_LIMIT_MINUTES } from '../modules/clinics/logic.js';
 
 export const LATE_START_MARGIN_MINUTES = 10; // example setting, not a standard: a site sets its own
@@ -204,7 +205,8 @@ export function clinicWeeks(events, { end, weeks = 4, maps = null, ...opts } = {
 // siteId: the site a map was walked at, when the map says so; null means it counts for every site.
 export function changeMarks(maps, { before = Infinity } = {}) {
   const out = [];
-  for (const m of Array.isArray(maps) ? maps : []) {
+  // Each map's walks in date order, its mark counted in that order (core/walk-order.js, #444).
+  for (const m of (Array.isArray(maps) ? maps : []).map(inDateOrder)) {
     if (!(Number.isInteger(m?.changeAfterWalk) && m.changeAfterWalk > 0)) continue;
     const recs = (Array.isArray(m.walks) ? m.walks : []).filter((r) => r?.startedAt && Date.parse(r.startedAt) < before);
     if (!recs.length) continue;

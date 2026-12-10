@@ -543,7 +543,7 @@ export async function render(el, ctx) {
           ctx.toast(n ? `Change marked after walk ${n}.` : 'Mark removed. The table is walk by walk again.'); await drawMap();
         }
       };
-      const change = records && model.walks.length ? changeBox({ count: model.walks.length, afterWalk: model.afterWalk, set: setChange }) : null;
+      const change = records && model.walks.length ? changeBox({ count: model.walks.length, afterWalk: model.afterWalk, set: setChange, dates: model.walks.map((w) => (model.walks.filter((x) => x.date === w.date).length > 1 ? w.when : w.date)) }) : null;
       // "Mark a change" is a plain button at the foot of the bars it splits (#189 night 5 item 3).
       // Finding → action → re-walk (#326): the longest wait as an action, and actions from these walks with before and after.
       const bars = barsCard(model, change, read);

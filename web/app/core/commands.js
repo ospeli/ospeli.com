@@ -44,10 +44,11 @@ import {
   walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, waitShareOf, WALK_BEFORE, walkBefore, PLANNED_WAIT_RULE,
   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
-  WALKS_AIM, WALKS_AIM_UP_TO, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
+  WALKS_AIM, WALKS_AIM_UP_TO, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, storedWalks, walkRanges, suggestWalks,
   WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk,
   visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS, mapTitleOf,
 } from './walk.js';
+import { inStartOrder, markInStartOrder } from './walk-order.js';
 
 // CommandError and the schema pieces every command shares live in kit.js, so a module's own
 // command file can use them without importing this file (which imports the modules).
@@ -1331,7 +1332,8 @@ COMMAND_LIST.push(
       };
       return { id: map.id, title: map.title, start: map.start, revision: map.revision, ...(map.walk ? { walk: map.walk, range: { ...rangesOf(map), sameHour: sameHourOf(walkRecords(map)) } } : {}),
         changed: JSON.stringify(map.today) !== JSON.stringify(map.proposed), tried: [...map.tried],
-        changeAfterWalk: Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? map.changeAfterWalk : null,
+        // Counted with the walks in date order, as the range is (core/walk-order.js, #444).
+        changeAfterWalk: Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? markInStartOrder(storedWalks(map), map.changeAfterWalk) || null : null,
         agreed: agreedOf(map, input.format !== 'short'),
         today: part(map.today), proposed: part(map.proposed) };
     },
@@ -1565,6 +1567,9 @@ COMMAND_LIST.push(
       if (input.afterWalk > walks) {
         throw new CommandError('invalid-input', walks ? `This map has ${walks} ${walks === 1 ? 'walk' : 'walks'}: a change can be marked after walk 1 to ${walks}, or 0 to remove the mark.` : 'This map was not made from a walk, so there is no walk to mark a change after. Only 0 (no mark) is accepted.', { walks });
       }
+      // N is counted with the walks in date order, as the Result lists them (#444). The walks are saved
+      // in that order with it, so walk N's start is the mark's moment (core/walk-order.js).
+      if (input.afterWalk && map.walks?.length) map.walks = inStartOrder(map.walks);
       if (input.afterWalk) map.changeAfterWalk = input.afterWalk; else delete map.changeAfterWalk;
       return {};
     },
@@ -2050,7 +2055,8 @@ COMMAND_LIST.push(
         // A record of this walk left by a finish that failed part-way is made again in place.
         const home = w.plan ? maps.maps.find((x) => x.id === w.repeatOf && x.walk) : null;
         if (home) {
-          const records = walkRecords(home).filter((r) => r.id !== w.id);
+          // Added at the end of the stored list, so a change mark keeps its moment (core/walk-order.js, #444).
+          const records = storedWalks(home).filter((r) => r.id !== w.id);
           home.walks = [...records, recordFromWalk(w, { finishedAt, leftover: input.leftover })];
           home.revision += 1; home.updatedAt = now;
           await core.setMeta(MAPS_KEY, maps);
