@@ -170,12 +170,13 @@ function queueScreen(ctx) {
   const props = proposals(ctx, 'queue');
   const load = async () => {
     try {
+      // #454: past clinic days with visits still open, at the top of the queue for the desk and the manager
+      // (read once per visit to the queue, not on every tap). Read before the queue, not after it: it is
+      // 28 days of reads, and a tap saved meanwhile must not be drawn from a queue read before it.
+      if (ui.still === undefined) ui.still = await stillOpen(ctx, { past: true }).catch(() => null);
       data = await ctx.run('ospeli_clinics_queue', { ...(ui.sessionId ? { sessionId: ui.sessionId } : {}), ...(ui.find ? { find: ui.find } : {}), limit: 300 });
       ui.queued = await queuedByAppointment(ctx);
       ui.adds = await queuedAdds(ctx);
-      // #454: past clinic days with visits still open, at the top of the queue for the desk and the manager
-      // (read once per visit to the queue, not on every tap).
-      if (ui.still === undefined) ui.still = await stillOpen(ctx, { past: true }).catch(() => null);
       if (ui.alone === undefined) ui.alone = await onItsOwn(ctx).catch(() => false);
     } catch (err) {
       // A clinic picked earlier that is no longer listed (another day, a reset): back to the one running now.
