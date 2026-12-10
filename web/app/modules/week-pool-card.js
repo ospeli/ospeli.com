@@ -85,10 +85,17 @@ export function weekCard(ctx, after = async () => {}) {
   const saveBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'week-save', onclick: async () => {
     if (core.practice) { status.textContent = PRACTICE_REFUSED; return; }
     const res = await weekFileFrom(core, actor);
-    if (!res.walks && !res.taps) { status.textContent = 'No walks and no clinic taps on this phone yet.'; await after(); return; }
+    // #462: a phone that ran its own set-up saves the file before any tap, so other phones can take
+    // the set-up from it (#439) with no test walk or test patient in the site's real data. The file then
+    // holds the set-up only (site, clinic and opening-hour names, days and times): no tap, no walk.
+    const setupOnly = !res.walks && !res.taps && !!(await Promise.resolve(core.getMeta('own-site', null)).catch(() => null))?.sites?.length;
+    if (!res.walks && !res.taps && !setupOnly) { status.textContent = 'No walks and no clinic taps on this phone yet.'; await after(); return; }
     download(`ospeli-week-${res.file.exportedAt.slice(0, 10)}.json`, JSON.stringify(res.file));
     status.dataset.ok = 'true';
-    status.textContent = `Saved ${n(res.walks, 'walk')} and ${n(res.taps, 'clinic tap')}. Send the file to the phone that combines the week.`;
+    status.dataset.setupOnly = String(setupOnly);
+    status.textContent = setupOnly
+      ? 'Saved the set-up only: no walks and no clinic taps yet. Send it to the other phones: each one taps "Take the set-up from a weekly file" when it is set up.'
+      : `Saved ${n(res.walks, 'walk')} and ${n(res.taps, 'clinic tap')}. Send the file to the phone that combines the week.`;
     ctx.toast('Weekly file saved');
     await after();
   } }, 'Save weekly file');
