@@ -75,7 +75,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await page.evaluate((id) => { location.hash = `#/process/${id}`; }, first.mapId);
     await page.waitForSelector('[data-test="change-open"]');
     await page.locator('[data-test="change-open"]').tap();
-    assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1', 'walk 2', 'walk 3']);
+    assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1, Tue 1 Dec, 08:00', 'walk 2, Tue 1 Dec, 11:26', 'walk 3, Tue 1 Dec, 14:52'], 'each walk with its date, and its time when walks share a day (#444)');
     assert.equal(await page.inputValue('[data-test="change-after"]'), '3', 'the latest walk is offered first');
     await page.locator('[data-test="change-save"]').tap();
     await page.waitForSelector('[data-test="change-line"]');

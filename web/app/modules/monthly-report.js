@@ -29,6 +29,7 @@ import { chartPoints, markAt } from './result-chart.js';
 import { runChart, runWords, median } from './result-run.js';
 import { walksLongest, walkItems, waitBeforeOf, compareModel, sideWords, namedStepDiff } from './result-data.js';
 import { stepIdOfSource } from '../core/walk-actions.js';
+import { inDateOrder } from '../core/walk-order.js';
 import { clinicMeasures, measureWords, changeMarks, longWaitCount, longWaitWords } from '../core/clinic-measures.js';
 import { defaultWaitLimit, isOwnSite, WAIT_LIMIT_MINUTES } from './clinics/logic.js';
 import { slotCatalogue } from '../core/slots.js';
@@ -264,7 +265,8 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
   const plain = ({ neverClosed, ...rest }) => rest; // eslint-disable-line no-unused-vars
   const sites = entities.filter((e) => e.type === 'site').map((s) => ({ id: s.id, name: s.name, ...count(ms.bySite[s.id]) }));
   const action = actionOf(events || [], b.month);
-  const mapList = Array.isArray(maps) ? maps : [];
+  // Each map's walks in date order and its mark counted in that order: one rule for every part (#444).
+  const mapList = (Array.isArray(maps) ? maps : []).map(inDateOrder);
   const beforeAfter = beforeAfterOf(mapList, hi, events || []);
   return {
     month: b.month, label: b.label, from: b.from, to: b.to, offsetMinutes: offset,

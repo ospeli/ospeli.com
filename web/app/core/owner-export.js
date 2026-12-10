@@ -35,6 +35,7 @@ import { monthReportData, longestLines } from '../modules/monthly-report.js';
 import { slotCatalogue } from './slots.js';
 import { MODULE_PACKS } from './modules.js';
 import { walkRecords } from './walk.js';
+import { inDateOrder } from './walk-order.js';
 import { visitTimes } from './visit-words.js';
 import { deriveActions, ACTION_STATES, CHECK_RESULTS, SOURCE_KINDS } from './actions.js';
 import { roleById, currentWords } from './model.js';
@@ -105,7 +106,8 @@ function recordItems(list, rec) {
 // dated walk chart splits it (#413): walks 1 to N before the change a person marked, later walks after.
 function changeSides(map, records) {
   const sides = new Map();
-  const n = map.changeAfterWalk;
+  // Counted with the walks in date order, as walkRecords gives them (core/walk-order.js, #444).
+  const n = inDateOrder(map).changeAfterWalk;
   if (!(Number.isInteger(n) && n > 0) || !records.length) return sides;
   const model = { afterWalk: Math.min(n, records.length), walks: records.map((rec) => ({ rec })) };
   const at = markAt(model);
