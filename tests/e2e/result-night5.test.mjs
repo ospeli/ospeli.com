@@ -45,9 +45,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.deepEqual(btn, { tag: 'BUTTON', h: btn.h, inBars: true, beforeTable: true, inFoot: false, size: btn.size });
     assert.ok(btn.h >= 44 && btn.size >= 15, `44 px target, 15 px text (${btn.h}, ${btn.size})`);
     await page.tap('[data-test="change-open"]');
-    // ospeli/ospeli#376: the latest walk is offered first (was walk N-1); walk 2 is chosen here, for a table on the first save.
-    assert.equal(await page.inputValue('[data-test="change-after"]'), '3', 'the latest walk is offered first');
-    await page.selectOption('[data-test="change-after"]', '2');
+    assert.equal(await page.inputValue('[data-test="change-after"]'), '2', 'after walk N-1: a table on the first save');
     await page.tap('[data-test="change-save"]');
     await page.waitForSelector('[data-test="change-caveat"]');
     // Item 1: the headline is the longest wait after the change; the line under it says the same step before.

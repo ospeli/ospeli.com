@@ -86,10 +86,7 @@ test('A: before and after: a moment never has hands-on words; the clock start is
   const left = c.rows.find((r) => r.name === 'Left department');
   assert.equal(left.beforeText, 'wait 3 min · a moment');
   assert.equal(left.afterText, 'wait 2 min · a moment');
-  // 1 walk a side: too few for a direction (#445); the wait before a moment is still a row with both sides.
-  assert.equal(left.diff.dir, 'too-few', 'the wait before a moment is still a row, and too few walks to compare');
-  assert.equal(left.diff.text, 'too few walks to compare');
-  assert.match(c.need, /^Too few walks to compare: 4 more before, 4 more after\./);
+  assert.equal(left.diff.dir, 'shorter', 'the wait before a moment is still compared');
 });
 
 test('A: the CSV says which steps are moments, in a column of its own; the other columns stay where they were', async () => {

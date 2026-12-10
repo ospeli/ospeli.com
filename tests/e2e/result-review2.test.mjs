@@ -23,8 +23,6 @@ async function marked(page) {
   await page.goto(`${env.appUrl}#/process/map-001`);
   await page.waitForSelector('[data-test="result-table"]');
   await page.click('[data-test="change-open"]');
-  // After walk 2 (the latest walk, 3, is offered first since ospeli/ospeli#376).
-  await page.selectOption('[data-test="change-after"]', '2');
   await page.click('[data-test="change-save"]');
   await page.waitForSelector('[data-test="change-caveat"]');
 }
@@ -93,7 +91,7 @@ for (const width of [360, 390]) {
       assert.deepEqual([r.role, ...r.cellRoles], ['row', 'cell', 'cell', 'cell'], 'still a table to a screen reader');
     }
     const wait = rows.find((r) => r.name === 'Waiting in all');
-    assert.deepEqual(wait.lines, ['Before (2 walks): 26 to 30 min', 'After (1 walk): 16 min', 'Difference: too few walks to compare']); // #445
+    assert.deepEqual(wait.lines, ['Before (2 walks): 26 to 30 min', 'After (1 walk): 16 min', 'Difference: shorter by 10 to 14 min (1 walk after)']);
     const prep = rows.find((r) => r.name.startsWith('4. Cannula or prep'));
     assert.equal(prep.lines[0], 'Before (2 walks): wait 4 to 5 min · 4 to 5 min · stood still 3 min, interrupted 1 time on walk 1');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scroll');

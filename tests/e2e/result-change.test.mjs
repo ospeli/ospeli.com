@@ -39,10 +39,10 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await goMap(page);
     assert.equal(flat(await page.textContent('[data-test="change-open"]')), 'Mark a change');
     await page.tap('[data-test="change-open"]');
-    assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1, Tue 17 Nov', 'walk 2, Wed 18 Nov', 'walk 3, Thu 19 Nov'], 'each walk with its date (#444)');
-    // ospeli/ospeli#376 (was #189 night 5 item 3, after walk N-1): the latest walk is offered first.
-    assert.equal(await page.inputValue('[data-test="change-after"]'), '3', 'with 2 or more walks, after the latest walk is offered first');
-    assert.match(flat(await page.textContent('[data-test="change-box"]')), /We changed something after ?walk 1, Tue 17 Nov ?walk 2, Wed 18 Nov ?walk 3, Thu 19 Nov/);
+    assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1', 'walk 2', 'walk 3']);
+    // #189 night 5 item 3: the choice offered first gives a table (after the walk before the newest).
+    assert.equal(await page.inputValue('[data-test="change-after"]'), '2', 'with 2 or more walks, after walk N-1 is offered first');
+    assert.match(flat(await page.textContent('[data-test="change-box"]')), /We changed something after ?walk 1 ?walk 2 ?walk 3/);
     await page.selectOption('[data-test="change-after"]', '2');
     await page.tap('[data-test="change-save"]');
     await page.waitForSelector('[data-test="change-remove"]');
@@ -53,8 +53,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.deepEqual(heads.slice(-3), ['Before (2 walks)', 'After (1 walk)', 'Difference in the wait']);
     const scan = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] tr[data-row="map-001-s5"] td')].map((td) => [td.textContent.replace(/\s+/g, ' ').trim(), td.dataset.dir || null]));
     // The scan's first time on each walk; its second time on walk 2 is the row under it, never dropped (#189 night 5 item 2).
-    assert.deepEqual(scan, [['wait 10 to 13 min · 14 to 15 min', null], ['wait 3 min · 15 min', null], ['too few walks to compare', 'too-few']]); // #445
-    assert.match(flat(await page.textContent('[data-test="change-need"]')), /^Too few walks to compare: 3 more before, 4 more after\./);
+    assert.deepEqual(scan, [['wait 10 to 13 min · 14 to 15 min', null], ['wait 3 min · 15 min', null], ['shorter by 7 to 10 min (1 walk after)', 'shorter']]);
     assert.match(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s5"] th')), /Done again on walk 2/);
     const redo = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] tr[data-row="again-map-001-s5"] td')].map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
     assert.deepEqual(redo, ['on walk 2: wait 5 min · 7 min', 'not on these walks', 'only before the change']);
@@ -110,7 +109,7 @@ test('one walk: "Mark a change" offers walk 1, and the line says the next walk i
   await walkIt(page, WALK1);
   await goMap(page);
   await page.tap('[data-test="change-open"]');
-  assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1, Tue 17 Nov'], 'the walk with its date (#444)');
+  assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1']);
   await page.tap('[data-test="change-save"]');
   await page.waitForSelector('[data-test="change-remove"]');
   assert.equal(flat(await page.textContent('[data-test="change-line"]')), 'Change marked after walk 1: walk 1 is before it. The next walk will be the first after the change.');
@@ -155,8 +154,7 @@ test('Copy as text and CSV carry before, after and the difference; typed names s
   await page.tap('[data-test="result-copy"]');
   const copied = await page.waitForFunction(() => window.__copied).then((h) => h.jsonValue());
   assert.match(copied, /\n\nBefore and after \(change marked after walk 2\): Before \(2 walks\) \| After \(1 walk\) \| Difference in the wait\n/);
-  assert.match(copied, /\n5\. Scan \(Imaging staff, done again on walk 2\): wait 10 to 13 min · 14 to 15 min \| wait 3 min · 15 min \| too few walks to compare\n/); // #445
-  assert.match(copied, /\nToo few walks to compare: 3 more before, 4 more after\. /);
+  assert.match(copied, /\n5\. Scan \(Imaging staff, done again on walk 2\): wait 10 to 13 min · 14 to 15 min \| wait 3 min · 15 min \| shorter by 7 to 10 min \(1 walk after\)\n/);
   assert.match(copied, /\n {2}5\. Scan, done again \(Imaging staff, its later times on the same walk\): on walk 2: wait 5 min · 7 min \| not on these walks \| only before the change\n/);
   assert.match(copied, new RegExp(`\\n${CAVEAT(3).replace(/\./g, '\\.')}\\n`));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.tap('[data-test="result-csv"]')]);

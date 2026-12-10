@@ -3,13 +3,9 @@
 // patient, Print, Copy as text, Download CSV, Share). Built from ospeli_maps_get and the walks'
 // own records; every typed name goes on screen as text, never as HTML.
 import { h } from './ui.js';
-import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart, withHoldUp } from './result-words.js';
-import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaiting, stoodTop } from './result-data.js';
-import { waitReasonText, infoWords, MIN_LONGEST_WAIT_SEC, roleGiven, roleInText } from '../core/walk.js';
-import { runChartCard } from './result-chart.js';
-import { inStartOrder } from '../core/walk-order.js';
-import { handsOnLine } from './result-hands-on.js';
-import { tiedWords } from '../core/durations.js';
+import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart } from './result-words.js';
+import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaitSec } from './result-data.js';
+import { waitReasonText, infoWords } from '../core/walk.js';
 
 export const PHONE_COLUMNS = 3;
 export const PRINT_COLUMNS = 6;
@@ -28,12 +24,11 @@ export const unnamedStep = (r) => r.kind === 'step' && (r.role === 'Not set' || 
 // they are read from the map store on this device, read only. A record list from the command is
 // used first when it is there.
 export async function recordsOf(core, m) {
-  // In the order they started, as ospeli_maps_get's range and mark count them (core/walk-order.js, #444).
-  if (Array.isArray(m.walks)) return inStartOrder(m.walks);
+  if (Array.isArray(m.walks)) return m.walks;
   try {
     const raw = await core.getMeta('process-maps', null);
     const map = raw?.maps?.find((x) => x.id === m.id);
-    return Array.isArray(map?.walks) ? inStartOrder(map.walks) : null;
+    return Array.isArray(map?.walks) ? map.walks : null;
   } catch { return null; }
 }
 
@@ -43,25 +38,16 @@ export async function recordsOf(core, m) {
 const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.wholeWaitSec ?? x.waitBeforeSec) : waitWords(x.wholeWaitSec ?? x.waitBeforeSec));
 // "Note the time" during that wait (#219): " (1 time noted during this wait)".
 // A call last in the visit is named after the step before it (#246 point 1).
-const whereOf = (x) => (x.afterName ? `after “${x.afterName}”` : `before “${x.name}”`);
-const restOf = (x) => `${notedPart({ notedInWait: x.noted })}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
-const placeOf = (x) => `${whereOf(x)}${restOf(x)}`;
+const placeOf = (x) => `${x.afterName ? `after “${x.afterName}”` : `before “${x.name}”`}${notedPart({ notedInWait: x.noted })}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;
 
-// The words under a walk's bar for its longest wait. stood: the steps that stood still longest
-// (result-data.js stoodTop's top); when that is at least as long as the longest wait it is named as
-// the longest hold-up (#430). total: the walk's waiting in all (walkWaiting), so "No wait of 30 seconds
-// or more" is never said beside 30 s or more of waiting without saying why.
-export function longestLine(items, pos, { usable = true, stood = [], total = null } = {}) {
+// The words under a walk's bar for its longest wait.
+export function longestLine(items, pos, { usable = true } = {}) {
   if (!usable) return 'The phone\'s clock changed on this walk: no longest wait is named.';
   const at = pos.map((p) => items[p]);
+  if (!at.length) return NO_LONG_WAIT(false);
   const said = at.length === 1 ? waitReasonText(at[0].rec?.waitReason) : null;
-  const reason = said ? `. Reason recorded on the walk: ${said}.` : '';
-  // The one tie rule (core/durations.js tiedWords, #329): the headline's words, the same steps in walk order.
-  const parts = at.map((x) => ({ at: x.p, time: waitWord(x), place: whereOf(x), rest: restOf(x), plain: !(x.waitNotSeenSec > 0) }));
-  const lw = !at.length ? null : at.length === 1 ? { lead: 'Longest wait: ', text: `${waitWord(at[0])} ${placeOf(at[0])}` } : { lead: 'Longest waits, tied: ', text: tiedWords(parts) };
-  const hu = withHoldUp(lw, { waitSec: at.length ? at[0].wholeWaitSec ?? at[0].waitBeforeSec : 0, waitParts: parts, stood: stood.map((x) => ({ ...x, at: x.p })) });
-  if (!hu) return NO_LONG_WAIT(false, total, { planned: items.some((x) => x.planned && x.waitBeforeSec >= MIN_LONGEST_WAIT_SEC) });
-  return `${hu.lead}${hu.text}${hu === lw || at.length === 1 ? reason : ''}`;
+  if (at.length === 1) return `Longest wait: ${waitWord(at[0])} ${placeOf(at[0])}${said ? `. Reason recorded on the walk: ${said}.` : ''}`;
+  return `Longest waits, tied: ${at.map((x) => `${waitWord(x)} ${placeOf(x)}`).join(' and ')}`;
 }
 
 // What every part of the Result tab needs. rg: ospeli_maps_get's range; records: one per walk;
@@ -94,18 +80,11 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     }
     const sum = (k) => items.reduce((n, x) => n + x[k], 0);
     const elapsed = sum('waitSec') + sum('workSec') + sum('waitNotSeenSec') + sum('workNotSeenSec');
-    // The walk's one waiting total (#430, result-data.js walkWaiting): waits plus stood-still time,
-    // "at least", rounded down, when paused during a wait. waitWords: those words, said everywhere.
-    const wt = walkWaiting(list, r);
-    // The step or steps that stood still longest, when at least as long as the longest wait (#430).
-    const st = usable ? stoodTop(items) : { sec: 0, top: [] };
-    const waitTop = pos.length ? Math.max(...pos.map((p) => items[p].wholeWaitSec ?? items[p].waitBeforeSec)) : 0;
-    const stood = st.top.length && st.sec >= waitTop ? st.top : [];
-    return { n: i + 1, rec: r, items, pos, inside, usable, elapsed, wait: wt.sec, work: sum('workSec'), notSeen: sum('waitNotSeenSec') + sum('workNotSeenSec'), waitWords: wt.words,
-      stoodPos: stood.map((x) => x.p),
-      when: r.startedAt ? `${day(r.startedAt)}, ${clock(r.startedAt)}` : '', date: r.startedAt ? day(r.startedAt) : '', note: r.clockMoved ? ' (may be wrong)' : r.stoppedEarly ? ' (stopped early)' : '',
-      longest: longestLine(items, pos, { usable, stood, total: wt }), again: againLines(list, [r]),
-      after: later.length ? `After the visit: ${later.map((x) => `${x.name} started ${waitWords(x.waitSec)} after the visit ended and took ${waitWords(x.workSec)}`).join('; ')}. Not in the bar or the totals.` : '' };
+    // waitWords: the walk's waiting in the words the totals use for it ("at least", rounded down, when paused during a wait).
+    return { n: i + 1, rec: r, items, pos, inside, usable, elapsed, wait: sum('waitSec'), work: sum('workSec'), notSeen: sum('waitNotSeenSec') + sum('workNotSeenSec'), waitWords: walkWaitSec(sum('waitSec'), sum('waitNotSeenSec')),
+      when: r.startedAt ? `${day(r.startedAt)}, ${clock(r.startedAt)}` : '', note: r.clockMoved ? ' (may be wrong)' : r.stoppedEarly ? ' (stopped early)' : '',
+      longest: longestLine(items, pos, { usable }), again: againLines(list, [r]),
+      after: later.length ? `After the visit: ${later.map((x) => `${x.name} started ${secWords(x.waitSec)} after the visit ended and took ${secWords(x.workSec)}`).join('; ')}. Not in the bar or the totals.` : '' };
   });
   const compare = afterWalk ? compareModel({ list, records, rg, afterWalk }) : null;
   const deptId = m.walk?.department || null;
@@ -172,15 +151,13 @@ export function barsCard(model, change = null, read = null) {
         const redo = x.marked || x.again;
         // A call, message or form inside the longest wait (#219 point 2) is outlined with it, wait and length both.
         const inner = !!w.inside?.includes(x.p);
-        // The time it stood still is outlined when it is the walk's longest hold-up (#430), named in the line under the bar.
-        const held = !!w.stoodPos?.includes(x.p);
-        const parts = [[x.planned ? 'p' : 'w', x.waitBeforeSec, hot || inner], ['n', x.waitNotSeenSec], ['k', x.workSec, inner, redo], ['w', x.stoppedSec, held, false, true], ['n', x.workNotSeenSec]].filter((s) => s[1] > 0);
+        const parts = [[x.planned ? 'p' : 'w', x.waitBeforeSec, hot || inner], ['n', x.waitNotSeenSec], ['k', x.workSec, inner, redo], ['w', x.stoppedSec], ['n', x.workNotSeenSec]].filter((s) => s[1] > 0);
         // data-w: the step's own width in seconds, so where two numbers would touch the wider step keeps its number.
         const wide = parts.reduce((n, p) => n + p[1], 0);
         nums.append(h('span', { class: `rnum${hot ? ' is-longest' : ''}`, 'data-test': 'bar-num', 'data-w': String(wide), ...(hot ? { 'data-longest': 'true' } : {}), style: `left:${(100 * at) / total}%` }, x.num));
         // Only the first part of a step leaves the thin gap after the step before.
-        parts.forEach(([cls, sec, isHot, isAgain, isStood], j) => bar.append(h('i', { class: `${cls}${isHot ? ' is-longest' : ''}${k && !j ? ' gap' : ''}`, style: `width:${(100 * sec) / total}%${isAgain ? `;${AGAIN_STYLE}` : ''}`,
-          'data-step': x.stepId || `off:${x.name}`, ...(isStood ? { 'data-stood': 'true' } : {}), ...(isHot ? { [isStood ? 'data-holdup' : 'data-longest']: 'true' } : {}), ...(isAgain ? { 'data-again': 'true' } : {}) })));
+        parts.forEach(([cls, sec, isHot, isAgain], j) => bar.append(h('i', { class: `${cls}${isHot ? ' is-longest' : ''}${k && !j ? ' gap' : ''}`, style: `width:${(100 * sec) / total}%${isAgain ? `;${AGAIN_STYLE}` : ''}`,
+          'data-step': x.stepId || `off:${x.name}`, ...(isHot ? { 'data-longest': 'true' } : {}), ...(isAgain ? { 'data-again': 'true' } : {}) })));
         at += wide;
         // A moment (crew night 15): one tap with no hands-on, so a mark of no width where it happened,
         // named in its title and in the bar's words; never a hands-on part.
@@ -192,7 +169,6 @@ export function barsCard(model, change = null, read = null) {
       const row = h('div', { class: 'bar-row' },
         h('span', { class: 'bar-label' }, `Walk ${w.n} · ${w.when} · ${secWords(w.elapsed)}${w.note}`), bar, nums,
         h('p', { class: 'bar-longest', 'data-test': 'bar-longest' }, w.longest),
-        handsOnLine(w, model, read),
         w.after ? h('p', { class: 'bar-after', 'data-test': 'bar-after' }, w.after) : null);
       // Where a person marked the change: one line in words between the last "before" bar and the first "after" bar.
       return model.compare?.both && w.n === model.afterWalk + 1
@@ -202,11 +178,9 @@ export function barsCard(model, change = null, read = null) {
     h('p', { class: 'legend meta', 'data-test': 'bar-legend' },
       key('w', 'Waiting'), any((x) => x.planned && x.waitSec) ? key('p', 'Planned or required wait') : null, key('k', 'Hands-on'),
       any((x) => (x.marked || x.again) && x.workSec) ? h('span', { class: 'key' }, h('span', { class: 'rsw', style: AGAIN_STYLE }), 'Done again') : null,
-      any((x) => x.waitNotSeenSec || x.workNotSeenSec) ? key('n', 'Not seen') : null, key('w is-longest', model.walks.some((w) => w.stoodPos?.length) ? 'Longest wait or hold-up' : 'Longest wait'),
+      any((x) => x.waitNotSeenSec || x.workNotSeenSec) ? key('n', 'Not seen') : null, key('w is-longest', 'Longest wait'),
       any((x) => x.moment && !x.workSec) ? h('span', { class: 'key', 'data-test': 'key-moment' }, h('span', { class: 'rsw m' }), 'Moment, one tap') : null,
       h('span', { class: 'key' }, h('span', { class: 'rnum-key', 'aria-hidden': 'true' }, '1'), 'Step number, + not on the list')),
-    // Each walk start to finish by date, the change marked and the run-chart rules (#328).
-    runChartCard(model),
     // "Mark a change" (or the mark already made, with "Remove the mark") at the foot of the bars it
     // splits (#189 night 5 item 3), in one row with "How to read this".
     change || read ? h('div', { class: 'rb-foot' }, change, read) : null);
@@ -321,8 +295,7 @@ export function tableCard(model, after = null) {
       h('tbody', { role: 'rowgroup' }, model.rows.map((r) => h('tr', { role: 'row', class: r.kind === 'extra' ? 'is-extra' : null, 'data-row': r.kind === 'extra' ? 'extra' : r.stepId },
         h('th', { scope: 'row', role: 'rowheader' },
           h('b', r.marked ? { 'data-test': 'row-again' } : {}, r.kind === 'extra' ? `+ ${r.name}` : [`${r.order}. `, r.fromList?.name ? h('span', { 'data-test': 'name-from-list', style: FROM_LIST_STYLE }, r.name) : r.name, r.marked ? ', done again' : '']),
-          // No role given: nothing is printed as if it were one; "Add the role" below says so (#429).
-          roleGiven(r.role) ? h('span', { class: 'rt-role' }, ' · ', r.fromList?.role ? h('span', { 'data-test': 'role-from-list', style: FROM_LIST_STYLE }, r.role) : r.role) : ' ',
+          h('span', { class: 'rt-role' }, ' · ', r.fromList?.role ? h('span', { 'data-test': 'role-from-list', style: FROM_LIST_STYLE }, r.role) : r.role),
           // The same in words, for a screen reader (on paper and in Copy as text the dashes are explained in "How to read this").
           r.fromList ? h('span', { class: 'sr-only', 'data-test': 'row-from-list' }, `. ${r.fromList.long}.`) : null,
           // A step after the visit, on the list or not (#245): on its own clock, in none of the totals.
@@ -330,7 +303,7 @@ export function tableCard(model, after = null) {
           r.kind === 'extra' ? h('span', { class: 'rt-only', 'data-test': 'only-on' }, `Not on the list · Only on walk ${r.walk}`) : null,
           nameLink(model, r)),
         r.cells.map((c, k) => h('td', { role: 'cell', class: colCls(k), 'data-status': c.status, ...(c.status === 'timed' ? { 'data-sec': `${c.waitSec},${c.workSec}`, ...(c.stoppedSec ? { 'data-stood': String(c.stoppedSec) } : {}) } : {}) },
-          c.status === 'not-on-walk' ? [h('span', { 'aria-hidden': 'true' }, '–'), h('span', { class: 'sr-only' }, 'not on this walk')] : keepTimes(rowCellWords(r, c)),
+          c.status === 'not-on-walk' ? [h('span', { 'aria-hidden': 'true' }, '–'), h('span', { class: 'sr-only' }, 'not on this walk')] : cellOfRow(r, c),
           c.times > 1 ? h('span', { class: 'rt-again', 'data-test': 'done-again' }, `Done ${c.times} times`) : null,
           c.reason ? h('span', { class: 'rt-reason', 'data-test': 'cell-reason' }, c.reason) : null,
           c.stopReason ? h('span', { class: 'rt-reason', 'data-test': 'cell-stop-reason' }, c.stopReason) : null)))))),
@@ -356,7 +329,7 @@ export function compareCard(model, after = null) {
       h('tbody', { role: 'rowgroup' },
         c.rows.map((r) => h('tr', { role: 'row', class: r.kind === 'step' ? null : r.kind === 'again' ? 'is-again' : 'is-extra', 'data-row': r.kind === 'step' ? r.stepId : r.kind === 'again' ? `again-${r.stepId}` : 'extra' },
           h('th', { scope: 'row', role: 'rowheader' },
-            h('b', {}, r.kind === 'extra' ? `+ ${r.name}` : r.kind === 'again' ? `${r.order}. ${r.name}, done again` : `${r.order}. ${r.name}`), roleGiven(r.role) ? h('span', { class: 'rt-role' }, ` · ${r.role}`) : ' ',
+            h('b', {}, r.kind === 'extra' ? `+ ${r.name}` : r.kind === 'again' ? `${r.order}. ${r.name}, done again` : `${r.order}. ${r.name}`), h('span', { class: 'rt-role' }, ` · ${r.role}`),
             r.kind === 'extra' ? h('span', { class: 'rt-only' }, 'Not on the list') : null,
             // A step after the patient or item has left (Builder, 28 Nov): on its own clock, in none of the totals.
             r.afterVisit && r.kind !== 'extra' ? h('span', { class: 'rt-only', 'data-test': 'after-visit-row' }, 'After the visit. Not in the totals.') : null,
@@ -366,10 +339,7 @@ export function compareCard(model, after = null) {
             nameLink(model, r)),
           tds(r))),
         c.totals.map((t) => h('tr', { role: 'row', class: 'is-total', 'data-row': 'total' }, h('th', { scope: 'row', role: 'rowheader' }, h('b', {}, t.label)), tds(t))))),
-    // While a side is short of walks (#445) the line saying how many more shares the caveat's paragraph.
-    // On paper every cell already says "too few walks to compare"; the counts stay on screen and in the copy text (one A4 page).
-    c.need ? h('p', { class: 'rc-caveat' }, h('span', { class: 'rc-need', 'data-test': 'change-need' }, c.need), ' ', h('span', { 'data-test': 'change-caveat' }, c.caveat))
-      : h('p', { class: 'rc-caveat', 'data-test': 'change-caveat' }, c.caveat),
+    h('p', { class: 'rc-caveat', 'data-test': 'change-caveat' }, c.caveat),
     after);
 }
 
@@ -392,20 +362,18 @@ function nameLink(model, r) {
 
 // "Mark a change": a person says after which walk the way this works was changed
 // (ospeli_maps_change_set, people only). set(n) saves it; 0 removes it. No typed text is kept.
-// dates: each walk's date in words, walks in date order (#444), so "walk 3, Fri 8 Jan" names one walk
-// (with its time too when two walks share a day).
-export function changeBox({ count, afterWalk, set, dates = [] }) {
+export function changeBox({ count, afterWalk, set }) {
   if (afterWalk) {
     return h('section', { class: 'result-change is-marked', 'aria-label': 'Before and after a change', 'data-test': 'change-box' },
       h('p', { 'data-test': 'change-line' }, changeLine(afterWalk, count)),
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'change-remove', 'data-cmd': 'ospeli_maps_change_set', onclick: () => set(0) }, 'Remove the mark'));
   }
-  // A plain button beside the bars (#189 night 5 item 3). The latest walk is offered first
-  // (ospeli/ospeli#376): a change is usually marked once it is made, so every walk so far is before
-  // it and the next walk will be the first "after" walk. An earlier walk is one choice away.
-  const def = Math.max(1, count);
+  // A plain button beside the bars (#189 night 5 item 3). Its choice gives a table when one is
+  // possible: with 2 or more walks, after the walk before the newest; with one walk, the next walk
+  // will be the first "after" walk.
+  const def = count >= 2 ? count - 1 : 1;
   const pick = h('select', { id: 'change-after', 'data-test': 'change-after' },
-    Array.from({ length: count }, (_, i) => h('option', { value: String(i + 1), ...(i + 1 === def ? { selected: true } : {}) }, dates[i] ? `walk ${i + 1}, ${dates[i]}` : `walk ${i + 1}`)));
+    Array.from({ length: count }, (_, i) => h('option', { value: String(i + 1), ...(i + 1 === def ? { selected: true } : {}) }, `walk ${i + 1}`)));
   const body = h('div', { class: 'rc-body', id: 'change-body', hidden: true },
     h('p', { 'data-test': 'change-help' }, count >= 2 ? 'For a before and after. Walks up to the one you choose count as before the change; later walks count as after.'
       : 'For a before and after. This walk counts as before the change; the next walk will be the first “after” walk.'),
@@ -424,9 +392,9 @@ export function extrasCard(model) {
   return h('details', { class: 'result-extras', 'data-test': 'result-extras' },
     h('summary', {}, h('b', {}, `Not as listed: ${words}`)),
     h('ul', {},
-      extra.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), ` (${roleInText(x.role)}): only on walk ${x.walk}${x.after ? `, after “${x.after}”` : ', before the first list step'}. Wait ${waitWords(x.waitSec)} · ${waitWords(x.workSec)} hands-on.`)),
+      extra.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), ` (${x.role}): only on walk ${x.walk}${x.after ? `, after “${x.after}”` : ', before the first list step'}. Wait ${waitWords(x.waitSec)} · ${secWords(x.workSec)} hands-on.`)),
       again.map((x) => h('li', {}, h('b', {}, `“${x.name}”`), `: done ${x.times} times on walk ${x.walk}. The table shows each time on its own.`)),
-      marked.map((x) => h('li', { 'data-test': 'marked-again' }, h('b', {}, `“${x.name}”, done again`), ` (${roleInText(x.role)}): marked on walk ${x.walk}. Wait ${waitWords(x.waitSec)} · ${waitWords(x.workSec)} hands-on.`))),
+      marked.map((x) => h('li', { 'data-test': 'marked-again' }, h('b', {}, `“${x.name}”, done again`), ` (${x.role}): marked on walk ${x.walk}. Wait ${waitWords(x.waitSec)} · ${secWords(x.workSec)} hands-on.`))),
     // Its own total is on the first result now (night 6 item 1, walk-again), not folded in here.
     h('p', { class: 'meta' }, 'A step not on the list stays on its own walk; the saved list is not changed.'));
 }
@@ -435,13 +403,6 @@ const localDate = (iso) => { const d = new Date(iso); const two = (n) => String(
 
 // A step after the visit, a moment and the tap that started the clock: result-data.js rowCellWords,
 // the same words in the table, Copy as text and on paper.
-// On screen a time is never split across lines ("1 min 30" / "s" on a phone, #329): each time is
-// kept whole in a no-wrap span, so a long cell breaks at its " · ". The words themselves are unchanged.
-const TIME = /\d+ (?:h|min|s)(?: \d+ (?:min|s))?/g;
-const keepTimes = (t) => { const out = []; let at = 0;
-  for (const m of t.matchAll(TIME)) { if (m.index > at) out.push(t.slice(at, m.index)); out.push(h('span', { class: 'nowrap' }, m[0])); at = m.index + m[0].length; }
-  if (at < t.length) out.push(t.slice(at));
-  return out; };
 const cellOfRow = rowCellWords;
 // The actions row: "Walk the next patient" first, then Print, Copy as text, Download CSV, and
 // Share where the browser has it. text(): the plain-text summary, made when it is asked for.
@@ -484,7 +445,7 @@ export function summaryOf({ model, headLines, headline, totals, read }) {
     head: headLines, headline, totals, count: model.walks.length,
     walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${secWords(w.elapsed)} start to finish${w.note} · waiting ${w.waitWords} · hands-on ${secWords(w.work)}${w.notSeen ? ` · ${secWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}`),
     columns: model.walks.map((w) => `walk ${w.n}`),
-    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${roleInText(r.role)}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${roleInText(r.role)}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, ...(r.fromList ? { note: r.fromList.long } : {}), cells: r.cells.map((c) => cellOfRow(r, c)) })),
+    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${r.role}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${r.role}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, ...(r.fromList ? { note: r.fromList.long } : {}), cells: r.cells.map((c) => cellOfRow(r, c)) })),
     read,
     notes: [model.againAll, model.namesFrom, model.namesChecked],
     compare: compareLines(model),
@@ -498,7 +459,7 @@ function compareLines(model) {
   if (!c.both) return [c.line];
   const line = (name, r) => `${name}: ${r.beforeText} | ${r.afterText} | ${r.diff.text}`;
   return [`Before and after (change marked after walk ${c.afterWalk}): ${c.heads.join(' | ')}`,
-    ...c.rows.map((r) => line(r.kind === 'extra' ? `  + ${r.name} (${roleInText(r.role)}, not on the list)` : r.kind === 'again' ? `  ${r.order}. ${r.name}, done again (${roleInText(r.role)}, its later times on the same walk)`
-      : `${r.order}. ${r.name} (${roleInText(r.role)}${r.againText ? `, ${r.againText.toLowerCase()}` : ''})`, r)),
-    ...c.totals.map((t) => line(t.label, t)), ...(c.need ? [c.need] : []), c.caveat];
+    ...c.rows.map((r) => line(r.kind === 'extra' ? `  + ${r.name} (${r.role}, not on the list)` : r.kind === 'again' ? `  ${r.order}. ${r.name}, done again (${r.role}, its later times on the same walk)`
+      : `${r.order}. ${r.name} (${r.role}${r.againText ? `, ${r.againText.toLowerCase()}` : ''})`, r)),
+    ...c.totals.map((t) => line(t.label, t)), c.caveat];
 }

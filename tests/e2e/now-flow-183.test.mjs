@@ -17,11 +17,7 @@ const asHuman = (page, name, input, role) => page.evaluate(async ([n, i, r]) => 
   const { runCommand } = await import('./core/commands.js');
   return runCommand(window.ospeli.core, n, i, { type: 'human', role: r });
 }, [name, input, role]);
-// The site's own clock (one clock on screen, #370): the site's stored offset, not the phone's zone.
-const hhmmIn = (page, iso) => page.evaluate(async (x) => {
-  const off = (await window.ospeli.core.listEntities('site')).find((s) => s.utcOffsetMinutes != null).utcOffsetMinutes;
-  return new Date(Date.parse(x) + off * 60e3).toISOString().slice(11, 16);
-}, iso);
+const hhmmIn = (page, iso) => page.evaluate((x) => new Date(x).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), iso);
 
 test('(a) Wards: the headline is the longest of every timed wait, a bed wait before a shorter vehicle wait, named with its unit', async () => {
   const { page, context, errors } = await openPage(env, { width: 390, height: 844, touch: true, department: 'wards', clock: CLOCK });
@@ -231,25 +227,22 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
   });
 }
 
-// #365 changed this test's expectation on purpose: the clinic wait on Now runs from the Arrived tap (the
-// P18 "wait to be seen", the same as the queue, Both sites now and the handover), no longer from the later
-// of arrival and booked time. Worked out here from each arrival time, in whole seconds, then said in minutes.
-test('night 5 item 3 (#365): Outpatients is headed by the longest wait since arriving, read from each clinic\'s queue', async () => {
+test('night 5 item 3: Outpatients is headed by the wait from the later of arrival and booked time, read from each clinic\'s queue', async () => {
   const { page, context, errors } = await openPage(env, { width: 390, height: 844, touch: true, department: 'outpatients', clock: CLOCK });
   await page.waitForSelector('[data-test="now-flow"]');
   const day = await asHuman(page, 'ospeli_clinics_day_summary', { limit: 200 }, 'clinic-receptionist');
-  let best = -1;
+  let best = -1; let early = -1;
   for (const c of day.clinics.filter((x) => x.date === day.date && x.counts.waiting > 0)) {
     const q = await asHuman(page, 'ospeli_clinics_queue', { sessionId: c.sessionId, limit: 300 }, 'clinic-receptionist');
     for (const p of q.patients.filter((x) => x.state === 'arrived' && x.arrivedAt)) {
-      best = Math.max(best, Math.floor(Date.parse(q.asOf) / 1000) - Math.floor(Date.parse(p.arrivedAt) / 1000));
+      const since = Math.max(0, Math.round((Date.parse(q.asOf) - Date.parse(p.arrivedAt)) / 60000));
+      best = Math.max(best, Math.min(since, p.pastBookedMinutes)); early = Math.max(early, since);
     }
   }
-  assert.ok(best >= 60, 'the example has a patient waiting a minute or more');
-  const mins = Math.round(best / 60);
+  assert.ok(best >= 1, 'the example hospital has a patient waiting past their booked time');
   const text = (await page.textContent('[data-test="flow-wait"]')).replace(/^→/, '');
-  const h = Math.floor(mins / 60); const m = mins % 60;
-  assert.equal(text, `Longest timed wait: ${h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`} to be seen since arriving (1 patient)`);
+  const h = Math.floor(best / 60); const m = best % 60;
+  assert.equal(text, `Longest timed wait: ${h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`} to be seen since booked time or later arrival (1 patient)`, `longest since arrival is ${early} min`);
   assert.deepEqual(errors, []);
   await context.close();
 });

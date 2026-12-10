@@ -94,15 +94,6 @@ export class MemoryAdapter {
   }
   async put(store, record) { this._s(store).set(record[KEYS[store]], clone(record)); }
   async putMany(store, records) { for (const r of records) await this.put(store, r); }
-  // Read one record, change it and write it back as one step: nothing else runs in between, so two
-  // callers (two tabs) cannot both read the same record and one lose the other's change (#416).
-  // `change(record or null)` must not wait on anything; it returns the record to write. Not the logs.
-  async update(store, key, change) {
-    if (KEPT_STORES.includes(store)) throw new Error(`update is not for ${store}`);
-    const next = change(clone(this._s(store).get(key)) ?? null);
-    this._s(store).set(next[KEYS[store]], clone(next));
-    return clone(next);
-  }
   async add(store, record) { return this.addMany(store, [record]); }
   async addMany(store, records, opts = {}) {
     const s = this._s(store); const k = KEYS[store];
@@ -176,19 +167,6 @@ export class IDBAdapter {
   // Forget what is kept: the next read comes from storage. The core calls this when another tab says it wrote.
   dropKept(store) { if (store) this._kept.delete(store); else this._kept.clear(); }
   async get(store, key) { return req(this._tx(store, 'readonly').get(key)); }
-  // As MemoryAdapter.update: the read and the write in one readwrite transaction, which IndexedDB
-  // runs alone among the tabs of this device that write the same store (#416).
-  update(store, key, change) {
-    if (KEPT_STORES.includes(store)) return Promise.reject(new Error(`update is not for ${store}`));
-    return new Promise((resolve, reject) => {
-      const tx = this.db.transaction(store, 'readwrite');
-      const os = tx.objectStore(store);
-      let next;
-      os.get(key).onsuccess = (e) => { next = change(e.target.result ?? null); os.put(next); }; // a throw here aborts the transaction
-      tx.oncomplete = () => resolve(next);
-      tx.onabort = () => reject(tx.error || new Error('transaction aborted'));
-    });
-  }
   getAll(store) {
     if (!KEPT_STORES.includes(store)) return req(this._tx(store, 'readonly').getAll());
     return new Promise((resolve, reject) => {
@@ -319,67 +297,6 @@ export class IDBAdapter {
     });
   }
   async close() { this._kept.clear(); this.db.close(); }
-}
-
-// ---- Practice mode (ospeli/ospeli#343) ----
-// The storage as it is, read but never written: every write of practice goes to a list in this
-// page's memory only, put over the stored data for reads. Throwing the list away (leaving practice,
-// closing or reloading the page) leaves the storage exactly as it was. The core swaps it in and out
-// (Core.startPractice); nothing else knows it is there.
-// The two logs are read as they stood when practice began, plus practice's own entries, so an entry
-// written meanwhile by another tab or a site sync never meets a practice entry of the same number.
-// Clear and replaceAll (import, reset) are refused: they would empty the real stores.
-const LOGS = ['events', 'audit'];
-export const PRACTICE_STORAGE = 'Practice is on: this is not saved. Leave practice first.';
-export class PracticeAdapter {
-  constructor(base) {
-    this.base = base;
-    this.kind = 'practice';
-    this.own = new MemoryAdapter();
-    this.upTo = {}; // the last number of each log when practice began
-    this.baseCount = {};
-  }
-  static async over(base) {
-    const a = new PracticeAdapter(base);
-    for (const s of LOGS) { a.upTo[s] = (await base.last(s))?.seq ?? 0; a.baseCount[s] = await base.count(s); }
-    return a;
-  }
-  _has(store, key) { return this.own._s(store).has(key); }
-  async get(store, key) {
-    if (this._has(store, key)) return this.own.get(store, key);
-    if (LOGS.includes(store) && !(key <= this.upTo[store])) return undefined;
-    return this.base.get(store, key);
-  }
-  async getAll(store) {
-    const k = KEYS[store];
-    const [base, own] = await Promise.all([this.base.getAll(store), this.own.getAll(store)]);
-    if (LOGS.includes(store)) return base.filter((r) => r[k] <= this.upTo[store]).concat(own);
-    return merged(base, own, k);
-  }
-  async last(store) {
-    const own = await this.own.last(store);
-    if (own) return own;
-    if (LOGS.includes(store)) return this.upTo[store] ? (await this.base.get(store, this.upTo[store])) ?? null : null;
-    return this.base.last(store);
-  }
-  async count(store) {
-    if (LOGS.includes(store)) return this.baseCount[store] + this.own._s(store).size;
-    return (await this.getAll(store)).length;
-  }
-  async put(store, record) { return this.own.put(store, record); }
-  async putMany(store, records) { return this.own.putMany(store, records); }
-  async add(store, record) { return this.addMany(store, [record]); }
-  // As the other adapters: a key already there (stored or practised) or a stale `after` is refused.
-  async addMany(store, records, opts = {}) {
-    if (opts.after !== undefined && !sameRecord(await this.last(store), opts.after)) throw staleError(store);
-    const k = KEYS[store];
-    for (const r of records) if ((await this.get(store, r[k])) !== undefined) throw constraintError(store, r[k]);
-    return this.own.addMany(store, records);
-  }
-  async clear() { throw new Error(PRACTICE_STORAGE); }
-  async replaceAll() { throw new Error(PRACTICE_STORAGE); }
-  dropKept(store) { this.base.dropKept?.(store); }
-  async close() { /* the real storage stays open: practice ends, the page goes on */ }
 }
 
 // Open the best available adapter. Falls back to memory so the app still runs.

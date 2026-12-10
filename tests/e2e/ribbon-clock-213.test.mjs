@@ -48,8 +48,7 @@ async function timeStep(page, name) {
   await page.tap(main); await page.waitForSelector('[data-test="walk"][data-state="waiting"]');
 }
 async function leave(page) {
-  // Since #201 the way out ("‹ All pages", in the bar) opens Journey; these checks are about Home, so the test goes there next.
-  await page.tap('[data-test="walk-leave"]'); await route(page, '#/journey'); await page.evaluate(() => { location.hash = '#/home'; }); await route(page, '#/home');
+  await page.tap('[data-test="walk-leave"]'); await route(page, '#/home');
   await page.waitForFunction(() => { const r = document.querySelector('#walk-ribbon'); return r && !r.hidden; });
 }
 const easy = (r, when) => {

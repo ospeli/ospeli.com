@@ -7,7 +7,6 @@ export function screensFor(role) {
   if (role === 'porter') return ['jobs'];
   if (role === 'cleaner') return ['jobs', 'audit', 'linen'];
   if (role === 'ward-nurse' || role === 'ae-nic') return ['ask', 'board', 'audit', 'linen'];
-  if (role === 'clinic-receptionist' || role === 'clinic-nurse') return ['ask', 'board']; // a clean for the waiting area (#379)
   if (role === 'support-supervisor' || role === 'bed-manager') return ['board', 'audit', 'ask', 'linen'];
   return ['board', 'audit', 'linen'];
 }

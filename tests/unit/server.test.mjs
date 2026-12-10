@@ -62,10 +62,7 @@ test('starts Off with the made-up hospital; open routes hold no site data; the O
   assert.match(banner, /made up; no real patients/);
   assert.match(banner, /this computer only/);
   for (const word of ['setup agent', 'proposals', 'stop agents', 'help']) assert.ok(banner.includes(`  ${word}`), word);
-  // 13 -> 14 on purpose (ospeli/ospeli#372): the banner now says in one line whether the automatic
-  // daily backup is on. The line below checks that line is there, so the count of checks does not fall.
-  assert.ok(banner.split('\n').length <= 14);
-  assert.match(banner, /^Automatic backup: OFF\. .*auto backup FOLDER$/m);
+  assert.ok(banner.split('\n').length <= 13);
 
   const health = await call('GET', '/api/v1/health');
   assert.deepEqual(health.json, { ok: true, name: 'ospeli-site-server', version: '0.1.0', synthetic: true });

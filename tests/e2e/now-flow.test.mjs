@@ -145,10 +145,7 @@ test('From your walks: nothing before a walk; after a finished walk, its longest
   await page.waitForSelector('[data-test="walk-answer"]');
   await go(page, '#/home');
   await page.waitForSelector('[data-test="now-walks"]');
-  // #329: Now says the Result headline's own words, so the step name is in quotes as there.
-  // ospeli/ospeli#376: a walk with no name makes a map named after what it followed ("Patient visit" at
-  // Imaging), never "Walk 1" (was `Walk 1: longest wait ...`).
-  assert.equal(await page.textContent('[data-test="now-walk-line"]'), `Patient visit: longest wait 7 min before “${second}”`);
+  assert.equal(await page.textContent('[data-test="now-walk-line"]'), `Walk 1: longest wait 7 min before ${second}`);
   await page.locator('[data-test="now-walk-map"]').tap();
   await route(page, '#/process/map-001');
   assert.deepEqual(errors, []);

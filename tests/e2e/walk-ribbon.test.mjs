@@ -11,16 +11,7 @@ before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
 const route = (page, h) => page.waitForFunction((x) => document.documentElement.dataset.route === x, h);
-// Wait for the page to be drawn, not only routed: since #427 a page (Home) fills its lower cards
-// after its first frame, and "drawn" goes up once they are filled (#437). Measuring the page's last
-// line before then measures a page that is still growing (red on stack-p3, 8 Dec).
-const drawnCount = (page) => page.evaluate(() => Number(document.documentElement.dataset.drawn || 0));
-const go = async (page, h) => {
-  const was = await drawnCount(page);
-  await page.evaluate((x) => { location.hash = x; }, h);
-  await route(page, h);
-  await page.waitForFunction((n) => Number(document.documentElement.dataset.drawn || 0) > n, was);
-};
+const go = async (page, h) => { await page.evaluate((x) => { location.hash = x; }, h); await route(page, h); };
 const walkNow = (page) => page.evaluate(async () => {
   const { runCommand } = await import('./core/commands.js');
   return (await runCommand(window.ospeli.core, 'ospeli_walks_get', {}, { type: 'human', role: 'radiographer' })).walk;
@@ -47,9 +38,7 @@ async function walkOneStep(page) {
   const named = (await page.evaluate(async () => (await window.ospeli.core.getMeta('process-walks'))?.walks || []))[0].steps[0];
   assert.deepEqual([named.name, named.role], ['Arrived', 'Patient'], 'the step is named, as it was after the two chip taps');
   assert.equal(await ribbonShown(page), false, 'no ribbon on the walk itself');
-  // Since #201 the way out ("‹ All pages", in the bar) opens Journey; these checks are about Home, so the test goes there next.
   await page.tap('[data-test="walk-leave"]');
-  await route(page, '#/journey'); await page.evaluate(() => { location.hash = '#/home'; }); 
   await route(page, '#/home');
 }
 
@@ -110,7 +99,7 @@ test('390 px: a tap on the band opens the walk; the button does the next tap thr
   await route(page, '#/process/walk');
   await page.waitForSelector('[data-test="walk"]');
   assert.equal(await ribbonShown(page), false, 'hidden on the walk page');
-  await page.tap('[data-test="walk-leave"]'); await route(page, '#/journey'); await page.evaluate(() => { location.hash = '#/home'; }); await route(page, '#/home');
+  await page.tap('[data-test="walk-leave"]'); await route(page, '#/home');
   // The ribbon starts the step the walk's list offers next, by name, as the walk screen's main
   // button does (crew night 6 item 1; was "Step starts" and "Hands-on: step 2"): hands-on, step 2.
   await page.clock.fastForward(30000);
@@ -137,7 +126,7 @@ test('390 px: a tap on the band opens the walk; the button does the next tap thr
   assert.equal(w.state, 'waiting'); assert.equal(w.steps.length, 2); assert.equal(w.steps[1].workSec, 45);
   // Paused: "I am back" from the ribbon.
   await page.tap('[data-test="walk-pause"]'); await page.waitForSelector('[data-test="walk"][data-state="paused"]');
-  await page.tap('[data-test="walk-leave"]'); await route(page, '#/journey'); await page.evaluate(() => { location.hash = '#/home'; }); await route(page, '#/home');
+  await page.tap('[data-test="walk-leave"]'); await route(page, '#/home');
   assert.equal(await page.textContent('[data-test="ribbon-words"]'), 'Paused');
   assert.equal((await page.textContent('[data-test="ribbon-act"]')).trim(), 'I am back');
   await page.locator('[data-test="ribbon-act"]').tap();

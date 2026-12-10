@@ -8,30 +8,19 @@
 import { CommandError, commandByName, runCommand } from './commands.js';
 
 // The site-wide settings a connected device is sent. Never a key, a token or their hashes.
-export const SITE_META = ['synthetic', 'generator', 'setup', 'agents', 'agent-proposals', 'agent-refusals', 'agents-cleared', 'history-replaced', 'process-maps', 'own-site'];
-// 'own-site': a site's own setup made at the server window (`setup site`, ospeli/ospeli#397), so the
-// device opens shaped as that setup is (core/example-site.js siteShape).
+export const SITE_META = ['synthetic', 'generator', 'setup', 'agents', 'agent-proposals', 'agent-refusals', 'agents-cleared', 'history-replaced', 'process-maps'];
 const SITE_STORES = ['entities', 'events', 'audit'];
 const SYNC_STATE = 'site-sync';
-// The outbox: changes not yet answered by the server, oldest first, each { key, name, input, at, syncedAt }:
-// `at` is the time of the tap and `syncedAt` when this device last heard from the server before it,
-// both by this device's clock; they go with the change so the site times it at the tap (#349).
+// The outbox: changes not yet answered by the server, oldest first, each { key, name, input, at }.
 // Kept with this device's own settings, so a restart of the server or of the page keeps it; a
 // device that is disconnected at the server keeps nothing (wipe { all: true }).
 const OUTBOX = 'site-outbox';
-// When the site server last heard from each linked device: { at, tag, list: [{ label, heardAt }] }, as
-// the server sends it with a sync when it differs from the tag held here (#344, "phones gone quiet" on
-// Now). Labels only, never a person.
-export const SITE_DEVICES = 'site-devices';
-const SYNC_OWN = [SYNC_STATE, OUTBOX, SITE_DEVICES];
 export const READ_ONLY = 'This device shows your site\'s information. Changes are saved on the site\'s own computer.';
 // Short enough that "Not saved. " plus this fits in two lines of the app's message on a phone (issue #37).
 export const OFFLINE = 'This device is not connected to your site. Try again when it is.';
 const GONE = 'This device is not connected any more. Ask for a new code.';
 // What a change made with no connection is told (the screens put "Not saved. " before it).
 export const QUEUED = 'Waiting to send: kept on this device until the connection is back.';
-// A screen's question: was this change kept in the outbox to send later (#362)?
-export const isQueued = (err) => err?.code === 'offline' && err.message === QUEUED;
 // Changes never kept for later (#325, lead's choice after the #86 hold): a decision on a proposal
 // is a person's answer to what the site holds now, so with no connection it is refused in place.
 const LIVE_ONLY = new Set(['ospeli_proposals_accept', 'ospeli_proposals_decline']);
@@ -46,7 +35,7 @@ export class MirrorAdapter {
   count(store) { return this.inner.count(store); }
   close() { return this.inner.close(); }
   _own(store, records) {
-    if (store !== 'meta' || records.some((r) => SITE_META.includes(r.id) || SYNC_OWN.includes(r.id))) throw new Error(READ_ONLY);
+    if (store !== 'meta' || records.some((r) => SITE_META.includes(r.id) || r.id === SYNC_STATE || r.id === OUTBOX)) throw new Error(READ_ONLY);
   }
   async put(store, record) { this._own(store, [record]); return this.inner.put(store, record); }
   async putMany(store, records) { this._own(store, records); return this.inner.putMany(store, records); }
@@ -59,27 +48,13 @@ export class MirrorAdapter {
   async syncState() { return (await this.inner.get('meta', SYNC_STATE))?.value || null; }
   async outbox() { return (await this.inner.get('meta', OUTBOX))?.value || []; }
   async setOutbox(list) { await this.inner.put('meta', { id: OUTBOX, value: list }); }
-  // Change the outbox as one step of the device's storage, so a change kept in another tab at the
-  // same moment is not overwritten (#416). Answers the list as written.
-  async editOutbox(change) {
-    if (typeof this.inner.update !== 'function') { const list = change(await this.outbox()); await this.setOutbox(list); return list; }
-    return (await this.inner.update('meta', OUTBOX, (rec) => ({ id: OUTBOX, value: change(rec?.value || []) }))).value;
-  }
-  // The server's list of linked devices (#344). The server sends it only when it differs from the tag
-  // held here, and gives times to the minute, so a sync every few seconds does not write each time.
-  async devicesTag() { const v = (await this.inner.get('meta', SITE_DEVICES))?.value; return typeof v?.tag === 'string' && /^[0-9a-f]{16}$/.test(v.tag) ? v.tag : 'none'; }
-  async setDevices(answer, at) {
-    if (!Array.isArray(answer?.devices)) return;
-    const list = answer.devices.filter((d) => d && typeof d.label === 'string').map((d) => ({ label: d.label, heardAt: typeof d.heardAt === 'string' ? d.heardAt : null }));
-    await this.inner.put('meta', { id: SITE_DEVICES, value: { at, tag: typeof answer.devicesTag === 'string' ? answer.devicesTag : null, list } });
-  }
   // The site's data goes. With { all: true } (the server says this device is not connected,
   // issue #109) everything goes: the device's name and role and its own settings too. A server
   // restart or a broken sync keeps the device's own settings.
   async wipe({ all = false } = {}) {
     for (const s of SITE_STORES) await this.inner.clear(s);
     if (all) await this.inner.clear('meta');
-    else await this.inner.putMany('meta', [...SITE_META, SYNC_STATE, SITE_DEVICES].map((id) => ({ id, value: null })));
+    else await this.inner.putMany('meta', [...SITE_META, SYNC_STATE].map((id) => ({ id, value: null })));
   }
   async _carriesOn(answer, state) {
     const run = (list, after) => Array.isArray(list) && list.every((x, i) => x && x.seq === after + i + 1);
@@ -129,9 +104,7 @@ export class SiteLink {
     this.listeners = new Set();
     this.pulling = null;
     this.lastAt = null; // when this device last heard from the server
-    // A change that was sent and never answered: { sig, key, kept, madeBefore }. `kept`: it went to the
-    // outbox; `madeBefore`: the outbox sent it again and the server said it had made it already.
-    this.unsure = null;
+    this.unsure = null; // a change that was sent and never answered: { sig, key }
     this.waiting = 0; // changes in the outbox (#325)
     this.boxEdits = Promise.resolve(); // outbox edits, one after another
     this.flushing = null;
@@ -144,11 +117,11 @@ export class SiteLink {
   }
 
   // ---- the outbox (#325) ----
-  // Every edit reads, changes and writes the stored list in one step of the device's storage, so two
-  // at once cannot lose one, from this page or from another tab of the same device (#416).
+  // Every edit reads, changes and writes the stored list in turn, so two at once cannot lose one.
   _editBox(change) {
     const run = this.boxEdits.then(async () => {
-      const list = await this.mirror.editOutbox(change);
+      const list = change(await this.mirror.outbox());
+      await this.mirror.setOutbox(list);
       if (list.length !== this.waiting) { this.waiting = list.length; this._set(this.connected, 'waiting'); }
     });
     this.boxEdits = run.catch(() => {});
@@ -156,8 +129,6 @@ export class SiteLink {
   }
   // How many changes are waiting, read from the device (on opening the page).
   async countWaiting() { await this.boxEdits; this.waiting = (await this.mirror.outbox()).length; return this.waiting; }
-  // What waits, for a screen to show in place (#362): { name, input, at } each, oldest first. No key.
-  async queued() { await this.boxEdits; return (await this.mirror.outbox()).map(({ name, input, at }) => ({ name, input, at })); }
   // Send what waits, oldest first, one at a time, each with its own key, so a change the server
   // already made (its answer was lost) is answered from the server's memory, not made again.
   // Stops at the first that gets no answer, so none overtakes an older one. Answers whether the
@@ -168,24 +139,15 @@ export class SiteLink {
     return this.flushing;
   }
   async _flushNow() {
-    let sent = 0;
     for (;;) {
       await this.boxEdits;
       const [c] = await this.mirror.outbox();
-      // Once what waited is sent, the copy is brought up to date at once, so a screen that showed a
-      // change as waiting shows it made, never the state before it in between (#362).
-      // That sync settles no lost answer: a change left unsure keeps its key until a sync of its own (#192).
-      if (!c) { if (sent) await this._pull({ settle: false }).catch(() => false); return true; }
-      // With the time of the tap and this device's time now, so the site can time the change at the
-      // tap and correct for a clock that is off (#349). Headers, not the body: the key's body is the same.
-      const times = c.at ? { 'Ospeli-Tapped-At': c.at, 'Ospeli-Sent-At': this.clock().toISOString(), ...(c.syncedAt ? { 'Ospeli-Synced-At': c.syncedAt } : {}) } : {};
-      const r = await this._call(`/commands/${encodeURIComponent(c.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': c.key, ...times }, body: JSON.stringify({ input: c.input }) });
+      if (!c) return true;
+      const r = await this._call(`/commands/${encodeURIComponent(c.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': c.key }, body: JSON.stringify({ input: c.input }) });
       // No answer, too many calls, or the server could not finish: keep it and try at the next sync.
       if (r.status === 0 || r.status === 429 || r.status >= 500) { if (r.status === 0) this._set(false); return false; }
       if (r.status === 401) { await this.mirror.wipe({ all: true }); this.waiting = 0; this._set(false, 'needs-code'); throw new CommandError('forbidden', GONE); }
       await this._editBox((list) => list.filter((x) => x.key !== c.key));
-      if (r.replayed && this.unsure?.key === c.key) this.unsure.madeBefore = true;
-      sent += 1;
       this._set(true);
       // Turned down when it arrived (the bed was taken meanwhile, say): out of the outbox, and the
       // page tells the person, as it would have at the time.
@@ -200,7 +162,7 @@ export class SiteLink {
     try { body = await res.json(); } catch { /* not JSON: treated as a failed call */ }
     // An answer that is not this server's (a sign-in page of some Wi-Fi, a cached page) counts as no connection.
     if (!body || typeof body !== 'object' || typeof body.ok !== 'boolean') return { ok: false, status: 0, body: null };
-    return { ok: res.ok && body.ok, status: res.status, body, replayed: res.headers?.get?.('Idempotent-Replay') === 'true' };
+    return { ok: res.ok && body.ok, status: res.status, body };
   }
   // Who this device is to the server: { device } , { needsCode: true } or { offline: true }.
   async session() {
@@ -229,22 +191,21 @@ export class SiteLink {
     if (this.pulling) await this.pulling.catch(() => false);
     return this.pull();
   }
-  async _pull({ settle = true } = {}) {
+  async _pull() {
     // A change left unsure before this sync began is settled by it: once the copy is up to date
     // the person can see whether that change was made, so the same change tapped after this is a
     // new change with a new key, not a retry the server answers from memory (26 Nov, after #109).
     // A change that failed while this sync was already on its way stays unsure.
-    const unsureBefore = settle ? this.unsure : null;
+    const unsureBefore = this.unsure;
     for (let round = 0; round < 2; round += 1) {
       const st = await this.mirror.syncState();
       // After a lost answer the sync also asks whether that change was carried out (#192 point 3).
       const ask = unsureBefore ? [`unsure=${encodeURIComponent(unsureBefore.key)}`] : [];
-      const parts = [...(st ? [`epoch=${encodeURIComponent(st.epoch)}`, `rev=${st.rev}`, `events=${st.events}`, `audit=${st.audit}`] : []), ...ask, `devices=${await this.mirror.devicesTag()}`];
+      const parts = [...(st ? [`epoch=${encodeURIComponent(st.epoch)}`, `rev=${st.rev}`, `events=${st.events}`, `audit=${st.audit}`] : []), ...ask];
       const q = parts.length ? `?${parts.join('&')}` : '';
       const r = await this._call(`/sync${q}`);
       if (r.status === 401) { await this.mirror.wipe({ all: true }); this._set(false, 'needs-code'); return false; }
       if (!r.ok) { this._set(false); return false; }
-      await this.mirror.setDevices(r.body, this.clock().toISOString());
       const changed = await this.mirror.apply(r.body, this.clock().toISOString());
       if (changed === 'again') continue;
       this.lastAt = this.clock().toISOString();
@@ -264,35 +225,23 @@ export class SiteLink {
   }
   // Run a command as the person using this device. A read runs on the copy. A change goes to
   // the server; with no connection it waits in the outbox (#325) and the screen is told QUEUED.
-  // In practice mode (ospeli/ospeli#343) a change runs on this device only, on the core's practice
-  // storage: it is never sent and never enters the outbox. `opts` carries the screens' door (#64).
-  async run(name, input, role, opts = {}) {
+  async run(name, input, role) {
     const cmd = commandByName(name);
     if (cmd?.kind === 'read') return runCommand(this.core, name, input, { type: 'human', role });
-    if (this.core?.practice) return runCommand(this.core, name, input, { type: 'human', role }, opts);
-    const body = JSON.stringify({ input: input ?? {} });
-    const sig = `${name}|${body}`;
-    // Older changes still waiting go first; if they cannot go, this one waits behind them.
-    const flushed = await this._flush();
     // Each change carries a key (issue #109). A change that got no answer may or may not have
     // reached the server; when the person tries the same change again it goes with the same key,
-    // and the server answers with what it did the first time instead of doing it twice. That holds
-    // when the person was told "Not saved. Try again", or when the connection is back and the
-    // outbox just found the server had made that change already (its answer was lost): the tap is
-    // the person trying again. Otherwise a change kept in the outbox was told it is kept, so the
-    // same tap again is a second change (a second box used) with a key of its own (#416).
-    const u = this.unsure?.sig === sig ? this.unsure : null;
-    const key = u && (!u.kept || (flushed && u.madeBefore)) ? u.key : [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    // and the server answers with what it did the first time instead of doing it twice.
+    const body = JSON.stringify({ input: input ?? {} });
+    const sig = `${name}|${body}`;
+    const key = this.unsure?.sig === sig ? this.unsure.key : [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     // Kept for later: added to the outbox once (a retry with the same key is the same change).
     const hold = async () => {
       if (LIVE_ONLY.has(cmd?.name || name)) throw new CommandError('offline', OFFLINE);
-      const at = this.clock().toISOString();
-      const syncedAt = this.lastAt || (await this.mirror.syncState())?.at || null; // kept on the device: a page reopened offline still knows
-      await this._editBox((list) => (list.some((x) => x.key === key) ? list : [...list, { key, name: cmd?.name || name, input: input ?? {}, at, ...(syncedAt ? { syncedAt } : {}) }]));
-      if (this.unsure?.key === key) this.unsure.kept = true; // the outbox sends it again with its key
+      await this._editBox((list) => (list.some((x) => x.key === key) ? list : [...list, { key, name: cmd?.name || name, input: input ?? {}, at: this.clock().toISOString() }]));
       throw new CommandError('offline', QUEUED);
     };
-    if (!flushed) return hold();
+    // Older changes still waiting go first; if they cannot go, this one waits behind them.
+    if (!(await this._flush())) return hold();
     const r = await this._call(`/commands/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
     if (r.status === 0) { this.unsure = { sig, key }; this._set(false); return hold(); }
     this.unsure = null;
@@ -304,15 +253,4 @@ export class SiteLink {
     await this.pullAfterChange();
     return r.body.result;
   }
-}
-
-// A phone on its own (ospeli/ospeli#438, #443; the January pilot's option B): the site's own set-up
-// and no link to a site server, so what is tapped here stays here until a weekly file carries it.
-// The same reading as modules/clinics/logic.js isOwnSite and the monthly report's link test (a unit
-// test holds the two together); kept here so any module's screen can ask without importing another module.
-export async function phoneOnItsOwn(ctx) {
-  if (!ctx || ctx.site || ctx.storage === 'site') return false;
-  const meta = (k) => Promise.resolve(ctx.core?.getMeta?.(k, null)).catch(() => null);
-  const [generator, ownSite] = await Promise.all([meta('generator'), meta('own-site')]);
-  return generator?.example === 'own' || Boolean(ownSite);
 }

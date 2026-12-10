@@ -21,14 +21,11 @@ const WITNESS_COMMANDS = [
   'ospeli_budgets_commitment_record', 'ospeli_beds_mark_vacated', 'ospeli_beds_start_clean',
   'ospeli_diagnostics_specimen_collect', 'ospeli_diagnostics_specimen_receive',
   'ospeli_experience_reply_date_set', 'ospeli_experience_update_given', // #221 items 4 and 5: agreed with, or given to, the person who complained
-  'ospeli_experience_follow_up_done', // #350: the follow-up agreed at closing, done by a person
   'ospeli_facilities_waste_record',
   'ospeli_maternity_transfer_out', // A7 slice 3: a baby left the neonatal care spaces; a person who was there records it
   'ospeli_pharmacy_request_collect',
-  'ospeli_pharmacy_script_hand_in', // pilot pack P20 (#357): handed in at the counter, seen by a person
-  'ospeli_pharmacy_script_hand_over', // and handed over to the patient
   'ospeli_slots_step',
-  'ospeli_stock_arrived', 'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
+  'ospeli_stock_count', 'ospeli_stock_issue', 'ospeli_stock_receive', 'ospeli_stock_transfer',
   'ospeli_support_meals_record',
   'ospeli_transfers_step_undo', // #216: a person who was there knows the step did not happen
   'ospeli_workorders_complete', 'ospeli_workorders_start',
@@ -36,8 +33,6 @@ const WITNESS_COMMANDS = [
 const WITNESS_STEPS = {
   ospeli_budgets_actual_record: { field: 'source', values: ['entered'] },
   ospeli_pharmacy_request_step: { field: 'step', values: ['ready', 'start'] },
-  ospeli_slots_book: { field: 'arrivedNow', values: [true] }, // #400, #402: a patient here now is marked Arrived at the tap
-  ospeli_codes_open: { field: 'hereNow', values: [true] }, // #400: a code opened for a patient at the desk now
   ospeli_slots_session_change: { field: 'change', values: ['held'] },
   ospeli_stores_order_step: { field: 'step', values: ['delivered'] },
 };

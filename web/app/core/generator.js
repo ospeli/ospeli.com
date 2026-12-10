@@ -9,7 +9,6 @@ import { MODULE_PACKS } from './modules.js';
 import { seedBudgets } from './budgets.js';
 import { SLOT_EVENT_TYPES } from './slots.js';
 import { CODE_EVENT_TYPES } from './codes.js';
-import { monthActions, buildExampleWalks } from './example-month.js';
 
 // The example sites' places, their names and the setup steps that need no events live in
 // example-site.js, so the app can draw its first screen without loading every module's history (swarm 4 Dec).
@@ -236,13 +235,6 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
     for (const e of seedBudgets({ r: rng((seed ^ hashOf('budgets')) >>> 0), startMs, endMs, offsetMinutes })) push(e.t, e.type, e.subject, e.actorRole, e.data ?? null);
   }
 
-  // Example Polyclinic's month (pilot pack P21, #358): the actions its walks led to. The walks
-  // themselves are settings, not events: storeExampleWalks below.
-  if (modules && poly) {
-    const offsetMinutes = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-    for (const e of monthActions({ endMs, offsetMinutes })) push(e.t, e.type, e.subject, e.actorRole, e.data);
-  }
-
   raw.sort((a, b) => a.t - b.t || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) || (a.subject < b.subject ? -1 : 1));
   const events = raw.map((e) => ({ type: e.type, subject: e.subject, actorRole: e.actorRole, at: iso(e.t), data: e.data ?? null }));
   return { entities, events, meta: { seed, end: iso(endMs), days, hospital: EXAMPLES[example].name, ...(poly ? { example } : {}) } };
@@ -257,7 +249,6 @@ export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, da
   await core.setMeta('setup', 'started');
   await core.putEntities(entities, 'system', `${meta.hospital}, seed ${seed}`);
   try { performance.mark('ospeli:entities-stored'); } catch { /* no marks here */ }
-  await storeExampleWalks(core, { seed, end: meta.end, modules, example });
   await core.appendEvents(events, 'system', `${days} days of synthetic events, seed ${seed}`);
   await core.setMeta('synthetic', true);
   await core.setMeta('generator', meta);
@@ -270,24 +261,9 @@ export async function loadSyntheticHospital(core, { seed = DEFAULT_SEED, end, da
 export async function finishSyntheticHospital(core, { seed = DEFAULT_SEED, end, days = 30, modules = true, chunk, onBuilt, example = 'hospital' } = {}) {
   const { events, meta } = generateHospital({ seed, end, days, modules, example });
   try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
-  // The walks before the events: once the events are stored the setup is finished at once (and a
-  // setup cut short before then is made again whole on the next open).
-  await storeExampleWalks(core, { seed, end: meta.end, modules, example });
   await core.appendEventsInParts(events, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk, onBuilt });
   await core.setMeta('generator', meta);
   await core.setMeta('setup', 'done');
   try { performance.mark('ospeli:site-stored'); } catch { /* no marks here */ }
   return { events: events.length, meta };
-}
-
-// Example Polyclinic's walks (pilot pack P21, #358; core/example-month.js): two walked maps, one per
-// site, made with the real walk commands on a scratch core and stored as this device's maps and
-// walks. On their own random stream, so they never change the events above. The hospital has none.
-export async function storeExampleWalks(core, { seed = DEFAULT_SEED, end, modules = true, example = 'hospital' } = {}) {
-  if (!modules || example !== 'polyclinic') return null;
-  const offsetMinutes = buildPolyclinicModel().find((e) => e.type === 'site')?.utcOffsetMinutes ?? 0;
-  const { maps, walks } = await buildExampleWalks({ r: rng((seed ^ hashOf('example-walks')) >>> 0), endMs: Date.parse(end), offsetMinutes });
-  await core.setMeta('process-maps', maps);
-  await core.setMeta('process-walks', walks);
-  return maps.maps.length;
 }

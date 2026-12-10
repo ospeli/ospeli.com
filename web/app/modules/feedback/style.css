@@ -117,7 +117,6 @@
   .mod-feedback:has([data-test="age-list"]) #fb-q-h,
   .mod-feedback:has([data-test="age-list"]) .fb-guide,
   .mod-feedback:has([data-test="age-list"]) section[aria-labelledby="fb-kpi-h"],
-  .mod-feedback:has([data-test="age-list"]) section[aria-labelledby="fb-fu-h"], /* #350's follow-ups list: not on the printed age list */
   .mod-feedback:has([data-test="age-list"]) .fb-settings,
   .mod-feedback:has([data-test="age-list"]) .fb-notfor,
   .mod-feedback:has([data-test="age-list"]) .fb-print,

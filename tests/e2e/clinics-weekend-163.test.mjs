@@ -57,11 +57,7 @@ for (const width of [360, 390, 1280]) {
     test(`Sunday at ${width} px, ${role}: a read-only look at the next and the last clinic, with its date and no step buttons`, async () => {
       const { context, page, errors } = await openPage(env, { width, height: 800, clock: SUNDAY, touch: width < 1000, path: '#/clinics' });
       await setRole(page, role);
-      // The queue drawn after this hash change (the shell's data-drawn count goes up once), not one
-      // still on screen from before it: a tap on that one is lost when the new one is swapped in.
-      const drawnBefore = Number(await page.evaluate(() => document.documentElement.dataset.drawn || 0));
       await page.evaluate(() => { location.hash = '#/clinics/_'; location.hash = '#/clinics'; });
-      await page.waitForFunction((n) => Number(document.documentElement.dataset.drawn || 0) > n, drawnBefore);
       await page.waitForFunction((r) => document.querySelector('.cl')?.dataset.role === r && document.querySelector('[data-test="no-clinic"]'), role);
       for (const [which, re] of [['next', /Mon 23 Nov/], ['last', /Fri 20 Nov/]]) {
         await page.click(`[data-test="look-${which}"]`);

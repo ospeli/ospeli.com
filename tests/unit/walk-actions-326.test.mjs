@@ -28,22 +28,18 @@ test('the walk source offers the core action commands and no walk-specific one',
 const walk = (n, startedAt, finishedAt, waits, pos = []) => ({ n, usable: true, rec: { startedAt, finishedAt }, pos,
   items: waits.map((w, p) => ({ p, onList: true, stepId: `map-001-s${p + 1}`, name: `Step ${p + 1}`, waitBeforeSec: w, waitNotSeenSec: 0 })) });
 
-test('the newest walk\'s longest wait is offered; before and after split at the change mark, each a range (#386)', () => {
+test('the newest walk\'s longest wait is offered; before is the walk it came from, after every walk since', () => {
   const w1 = walk(1, '2026-11-17T09:00:00Z', '2026-11-17T10:00:00Z', [60, 600, 120], [1]);
   assert.deepEqual(offerOf({ walks: [w1] }), { walk: 1, stepId: 'map-001-s2', name: 'Step 2', wait: { sec: 600, words: '10 min', notSeen: false } });
-  const action = { createdAt: '2026-11-17T10:05:00Z', status: 'done' };
-  // #386 changed this: the split was the action's creation time; now it is the mark, as on the run chart.
-  assert.equal(beforeAfter({ walks: [w1] }, action, 'map-001-s2').mark, null, 'no mark: nothing to compare');
+  const action = { createdAt: '2026-11-17T10:05:00Z' };
+  assert.deepEqual(beforeAfter({ walks: [w1] }, action, 'map-001-s2').after, [], 'not walked again yet');
   const w2 = walk(2, '2026-11-19T09:00:00Z', '2026-11-19T10:00:00Z', [60, 420, 120]);
   const w3 = walk(3, '2026-11-20T09:00:00Z', '2026-11-20T10:00:00Z', [60]);
-  const w4 = walk(4, '2026-11-21T09:00:00Z', '2026-11-21T10:00:00Z', [60, 300, 120]);
-  const ba = beforeAfter({ walks: [w1, w2, w3, w4], afterWalk: 2 }, action, 'map-001-s2');
-  assert.deepEqual([ba.before.walks, ba.before.lo, ba.before.hi], [[1, 2], 420, 600], 'walk 2 is before the mark, though made after the action');
-  assert.deepEqual([ba.after.walks, ba.after.missing, ba.after.lo, ba.after.hi], [[4], [3], 300, 300], 'a later walk without the step is said, not dropped');
-  // 2 before and 1 after: no direction (#445), and how many more walks each side needs.
-  assert.equal(ba.diff, 'Too few walks to compare: 3 more before the change and 4 more after it.');
-  const open = beforeAfter({ walks: [w1, w2, w3, w4], afterWalk: 2 }, { ...action, status: 'open' }, 'map-001-s2');
-  assert.deepEqual([open.after, open.afterHeld, open.diff], [null, true, null], 'an action not done shows no after');
+  const ba = beforeAfter({ walks: [w1, w2, w3] }, action, 'map-001-s2');
+  assert.equal(ba.before.n, 1);
+  assert.equal(ba.before.words, '10 min');
+  assert.deepEqual(ba.after.map((a) => [a.n, a.wait?.words ?? null]), [[2, '7 min'], [3, null]], 'a later walk without the step is said, not dropped');
+  assert.equal(ba.diff, '3 min shorter on walk 2.');
   assert.equal(offerOf({ walks: [{ ...w1, usable: false }] }), null, 'no offer when the phone\'s clock changed');
   assert.ok(titleFor('x'.repeat(200)).length <= 80);
 });

@@ -3,23 +3,10 @@ import { h, fmtTime } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
 import { loadSyntheticHospital, currentHour, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../core/generator.js';
 import { commandByName } from '../core/commands.js';
-import { PRACTICE_REFUSED } from '../core/core.js';
 import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js';
 import { KPIS } from '../core/kpi.js';
 import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
-import { walksCard } from './walk-pool-card.js';
-import { weekCard } from './week-pool-card.js';
-import { clinicTapsCard } from './clinic-pool-card.js';
-import { clinicScope } from '../core/clinic-pool.js';
-import { moduleById } from './registry.js';
-import { ownerExport, monthPeriod } from '../core/owner-export.js';
-import { lateStartsAt } from '../core/clinic-measures.js';
-import { monthChoices, defaultMonth } from '../core/month-report-actions.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
-// #452: walks and maps live in the settings store and are not in the JSON export (core exportData); the
-// walks file (Walks card, P4) and each map's Download CSV carry them. Every place that says "export
-// first" says so too, so a person who follows the app's words does not lose their walks.
-export const WALKS_NOT_IN_EXPORT = 'Walks are not in this export; use the walks file or Download CSV.';
 
 const roleName = (id) => (id === 'system' ? 'System' : roleById(id)?.name || id);
 // Who acted, in words (issue #17): a person in a role, an agent for a role, or the system.
@@ -112,13 +99,8 @@ function deviceLabel(e) {
 // cell as data-action and title.
 export function actionLabel(e, places = new Map()) {
   if (e.action === 'data.exported' && e.detail?.locked === true) return 'Data exported, locked with a passphrase';
-  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved', 'month.exported': 'Month saved as a spreadsheet file (CSV)' }[e.action];
+  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded' }[e.action];
   if (plain) return plain;
-  // A walks file added (#327): counts only, read as numbers so nothing typed in a file is shown.
-  if (e.action === 'walks.imported') { const d = e.detail || {}; return `Walks file added: ${Number(d.added) || 0} new, ${Number(d.already) || 0} already here`; }
-  // A clinic taps file saved or added (#398): counts only, read as numbers.
-  if (e.action === 'clinic.taps-saved') return `Clinic taps file saved: ${Number(e.detail?.taps) || 0} taps`;
-  if (e.action === 'clinic.taps-added') { const d = e.detail || {}; return `Clinic taps file added: ${Number(d.added) || 0} new, ${Number(d.already) || 0} already here`; }
   const d = e.detail || {};
   if (e.action === 'agent.read' && d.command) {
     const where = whereWords(d.command, d.input, places);
@@ -239,7 +221,7 @@ export function eventsCheckedWords(r) {
 
 export async function render(el, ctx) {
   const { core } = ctx;
-  const status = h('p', { class: 'meta import-status', 'data-test': 'import-status', role: 'status' });
+  const status = h('p', { class: 'meta', 'data-test': 'import-status', role: 'status' });
   const chain = h('span', { class: 'pill', 'data-test': 'audit-status' }, 'Checking…');
   const chainNote = h('p', { class: 'audit-note', 'data-test': 'audit-note', role: 'status' });
   const tbody = h('tbody');
@@ -263,14 +245,6 @@ export async function render(el, ctx) {
   async function refresh() {
     const [log, entities] = await Promise.all([core.auditLog(), core.listEntities()]);
     const places = new Map(entities.map((x) => [x.id, x]));
-    // The owner's month (P24 with P19): the report's calendar month, named on the card and linked.
-    // #403: a month chosen here; by default the report's own (defaultMonth). A choice made stays.
-    const off = entities.find((x) => x.type === 'site' && x.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-    const was = monthPick.value;
-    const choices = monthChoices(core.now(), off, 12);
-    monthPick.replaceChildren(...choices.map((c) => new Option(c.label, c.month)));
-    monthPick.value = choices.some((c) => c.month === was) ? was : defaultMonth(core.now(), off);
-    showMonth();
     // The pill says what the self-check proves and no more (issue #79). Green only for a trail
     // that passed and was never replaced on this device; an empty or replaced trail stays neutral.
     const res = await core.auditCheck();
@@ -320,60 +294,18 @@ export async function render(el, ctx) {
   // changes nothing.
   const NOT_EXPORT = 'Import refused. Nothing was changed. This is not an Ospeli export file.';
   async function importText(text) {
-    if (core.practice) { status.textContent = `Import refused. Nothing was changed. ${PRACTICE_REFUSED}`; return; } // #343
     // A file that is not an export is told in plain words, never with the parser's own message (#150).
     let data;
     try { data = JSON.parse(text); } catch { status.textContent = NOT_EXPORT; return; }
     if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.entities) || !Array.isArray(data.events)) { status.textContent = NOT_EXPORT; return; }
-    replaceBox.hidden = true; replaceBox.replaceChildren();
     const errs = await core.validateImport(data);
-    if (errs.length) {
-      // A site's own backup on a phone holding the example (#406): the person may choose to put the
-      // backup in place of the example. Every other check has already passed; nothing else is offered.
-      if (Object.hasOwn(data, 'ownSetup')) {
-        const own = await import('../core/own-backup.js');
-        if (errs[0] === own.OWN_ON_EXAMPLE) { offerReplace(data, own); return; }
-      }
-      status.textContent = `Import refused. Nothing was changed. ${errs[0]}`;
-      return;
-    }
+    if (errs.length) { status.textContent = `Import refused. Nothing was changed. ${errs[0]}`; return; }
     const agentsOn = await core.agentAccessInUse();
     if (!confirm(`Replace all data on this device with ${data.entities.length} records and ${data.events.length} events from this file?${agentsOn ? AGENTS_OFF_TOO : ''}`)) return;
-    await finishImport(data, agentsOn);
-  }
-  async function finishImport(data, agentsOn, options) {
-    const res = await core.importData(data, ctx.role, options);
+    const res = await core.importData(data, ctx.role);
     await refresh(); // the trail and its pill first, so "Imported" is never shown beside the old state
-    const own = Object.hasOwn(data, 'ownSetup') ? ' Your site\'s own set-up is back.' : '';
-    status.textContent = `Imported ${res.entities} records and ${res.events} events.${own}${agentsOn ? ' Agents are off.' : ''}`;
+    status.textContent = `Imported ${res.entities} records and ${res.events} events.${agentsOn ? ' Agents are off.' : ''}`;
     ctx.toast(agentsOn ? 'Import complete. Agents are off.' : 'Import complete');
-  }
-  // The plain choice (#406): the example stays unless the person taps Replace. The file was read and
-  // checked once; tapping Replace imports that same file, checked again by the import itself.
-  const replaceBox = h('div', { class: 'replace-example', hidden: true, 'data-test': 'import-replace-box' });
-  async function offerReplace(data, own) {
-    const agentsOn = await core.agentAccessInUse();
-    status.textContent = own.OWN_ON_EXAMPLE;
-    const keep = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-keep-example', onclick: () => {
-      replaceBox.hidden = true; replaceBox.replaceChildren();
-      status.textContent = 'The example was kept. Nothing was changed.';
-    } }, 'Keep the example');
-    const go = h('button', { class: 'btn', type: 'button', 'data-test': 'import-replace-example', onclick: async () => {
-      if (core.practice) { status.textContent = `Import refused. Nothing was changed. ${PRACTICE_REFUSED}`; return; }
-      go.disabled = true; keep.disabled = true;
-      try {
-        await finishImport(data, agentsOn, { replaceExample: true });
-        replaceBox.hidden = true; replaceBox.replaceChildren();
-      } catch (err) {
-        replaceBox.hidden = true; replaceBox.replaceChildren();
-        status.textContent = `Import refused. Nothing was changed. ${String(err?.message || '').replace(/^import refused: /, '')}`;
-      }
-    } }, own.OWN_REPLACE_WORDS);
-    replaceBox.replaceChildren(
-      h('p', {}, `If this phone takes the place of a lost or broken one, put your site's backup here instead. The example's made-up data is removed from this phone. ${data.entities.length} records and ${data.events.length} events come from the file.${agentsOn ? AGENTS_OFF_TOO : ''}`),
-      h('div', { class: 'actions' }, go, keep));
-    replaceBox.hidden = false;
-    go.focus();
   }
   let lockedBytes = null; // a locked file waiting for its passphrase; dropped as soon as it is used
   const openPass = h('input', { type: 'password', id: 'import-passphrase', autocomplete: 'off', 'data-test': 'import-passphrase' });
@@ -425,22 +357,7 @@ export async function render(el, ctx) {
   // only backup of a stand-alone device, so the page says how old it is.
   const lastExport = h('p', { class: 'last-export', 'data-test': 'last-export', 'data-old': 'false' }, '');
   const NUDGE_DAYS = 7;
-  // Whether the browser agreed to keep this device's data (#399). The app asks it on every open, the
-  // first included (app.js, #87); this says its answer in plain words. Without it the browser may
-  // clear the data when the phone runs short of space, so the export at close is the backup.
-  const storageKept = h('p', { class: 'last-export storage-kept', 'data-test': 'storage-kept', 'data-kept': 'asking' }, 'Asking the browser whether it keeps this data…');
-  Promise.resolve().then(() => navigator.storage?.persisted?.()).catch(() => null).then((kept) => {
-    storageKept.dataset.kept = kept === true ? 'true' : kept === false ? 'false' : 'unknown';
-    storageKept.textContent = kept === true
-      ? 'Kept on this device: the browser has agreed to keep Ospeli\'s data, so it will not clear it to free space. An export is still the only copy off this device.'
-      : kept === false
-        ? 'The browser has not agreed to keep Ospeli\'s data: it may clear it if the device runs short of space. Export a copy at the close of each clinic day.'
-        : 'This browser does not say whether it keeps Ospeli\'s data. Export a copy at the close of each clinic day.';
-  });
-  // Practice mode (ospeli/ospeli#343): export, import and reset wait until practice ends.
-  const practising = () => { if (!core.practice) return false; ctx.toast(PRACTICE_REFUSED); return true; };
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
-    if (practising()) return;
     // Record the export first, so the file carries its own audit entry.
     await core.recordExport(ctx.role);
     const data = await core.exportData();
@@ -459,7 +376,6 @@ export async function render(el, ctx) {
   const sheetBox = h('div', { class: 'recovery-box', hidden: true, 'data-test': 'recovery-box' });
   const lockForm = h('form', { class: 'locked-form', hidden: true, 'data-test': 'lock-form', onsubmit: async (ev) => {
     ev.preventDefault();
-    if (core.practice) { lockStatus.textContent = PRACTICE_REFUSED; return; }
     const problem = passphraseProblem(pass1.value);
     if (problem) { lockStatus.textContent = problem; return; }
     if (pass1.value !== pass2.value) { lockStatus.textContent = 'The two do not match. Nothing was saved.'; return; }
@@ -496,49 +412,9 @@ export async function render(el, ctx) {
     ? 'An export with a passphrase is locked: the file cannot be read without it. The copy this browser keeps on the device is not locked; that relies on the device\'s own lock.'
     : `An export with a passphrase is not offered on this page. ${NEEDS_HTTPS}`);
 
-  // Export for the owner (pilot pack P24, ospeli/ospeli#361): the month's walks, clinic measures and
-  // actions as one CSV file, made here and kept on this device (core/owner-export.js). The month is
-  // the one-page report's (P19): the same calendar month, and the link opens that report for it.
-  const monthStatus = h('p', { class: 'meta', role: 'status', 'data-test': 'month-status' });
-  const monthWhich = h('strong', { 'data-test': 'month-which' }, 'this month');
-  // #403: the month is chosen (the report's month by default), and the file and the report link follow it.
-  const monthPick = h('select', { id: 'month-pick', 'data-test': 'month-pick', onchange: () => { monthStatus.textContent = ''; showMonth(); } });
-  const showMonth = () => {
-    const o = monthPick.selectedOptions[0];
-    if (!o) return;
-    monthWhich.textContent = o.textContent;
-    if (reportLink) reportLink.setAttribute('href', `#/month-report?month=${o.value}`);
-  };
-  const monthBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'month-csv', onclick: async () => {
-    if (practising()) return;
-    monthBtn.disabled = true;
-    try {
-      const [events, entities, maps, gen] = await Promise.all([core.events(), core.listEntities(), core.getMeta('process-maps', null), core.getMeta('generator', null)]);
-      // What "Both sites" is counted from on this phone (#398): a phone on its own says so in the file.
-      const off = entities.find((x) => x.type === 'site' && x.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-      const mp = monthPeriod(core.now(), off, monthPick.value || null);
-      const scope = clinicScope({ events, entities, example: !!gen, from: mp.from, to: mp.to });
-      const res = ownerExport({ events, entities, maps: maps?.maps || [], now: core.now(), month: monthPick.value || null, scope, lateStarts: await lateStartsAt(core) });
-      download(res.fileName, res.text, 'text/csv;charset=utf-8');
-      await core.record(ctx.role, 'month.exported', null, { from: res.period.fromDay, to: res.period.toDay, walks: res.walks, actions: res.actions });
-      monthStatus.textContent = `Saved on this device: ${res.period.label}, ${res.period.fromDay} to ${res.period.toDay}, ${res.walks} ${res.walks === 1 ? 'walk' : 'walks'}, ${res.actions} ${res.actions === 1 ? 'action' : 'actions'}. Nothing was sent anywhere.`;
-      ctx.toast('Month saved');
-      await refresh();
-    } finally { monthBtn.disabled = false; }
-  } }, 'Save the month (CSV)');
-  const reportLink = moduleById('month-report')?.load
-    ? h('a', { class: 'btn btn-ghost', href: '#/month-report', 'data-test': 'month-report-link' }, 'Print the one-page report (PDF)') : null;
-  const monthCard = h('div', { class: 'card', 'data-test': 'month-export' },
-    h('h2', {}, 'The month for the owner'),
-    h('p', {}, 'One spreadsheet file of ', monthWhich, ', the same month and figures as the one-page report: its longest wait, before and after the change, patients seen and left before being seen for each site and both sites, then the walks and the actions. It opens in Excel, LibreOffice or Google Sheets.'),
-    h('div', { class: 'month-pick' }, h('label', { for: 'month-pick' }, 'Month'), monthPick),
-    h('div', { class: 'actions' }, monthBtn, reportLink),
-    monthStatus);
-
   const resetBtn = h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => {
-    if (practising()) return;
     const agentsOn = await core.agentAccessInUse();
-    if (!confirm(`Delete all Ospeli data on this device?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
+    if (!confirm(`Delete all Ospeli data on this device?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
     await core.reset(ctx.role);
     await core.record(ctx.role, 'data.reset');
     genLine?.remove(); // nothing is loaded now (issue #7)
@@ -552,9 +428,8 @@ export async function render(el, ctx) {
   const loader = (example, label, test) => {
     const name = EXAMPLES[example].name;
     const btn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': test, onclick: async () => {
-      if (practising()) return;
       const agentsOn = await core.agentAccessInUse();
-      if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data. ${WALKS_NOT_IN_EXPORT}`)) return;
+      if (!confirm(`Replace all data on this device with a fresh ${name}?${agentsOn ? AGENTS_OFF_TOO : ''} Export first if you want to keep your data.`)) return;
       btn.disabled = true;
       await core.reset(ctx.role);
       const res = await loadSyntheticHospital(core, { end: currentHour(), example });
@@ -595,19 +470,15 @@ export async function render(el, ctx) {
     h('div', { class: 'grid' },
       h('div', { class: 'card' },
         h('h2', {}, 'Export'),
-        h('p', { 'data-test': 'export-what' }, 'Download one JSON file: the hospital model, the event log and the audit trail. Walks are not in this export; use the walks file or Download CSV.'),
+        h('p', {}, 'Download everything as one JSON file: the hospital model, the event log and the audit trail.'),
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
-        lastExport, storageKept),
-      monthCard,
+        lastExport),
       h('div', { class: 'card' },
         h('h2', {}, 'Import'),
         h('p', {}, 'Load an Ospeli export file. It is checked first, including the audit trail; a bad file changes nothing.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-choose', onclick: () => file.click() }, 'Choose file…'), file),
-        openForm, status, replaceBox),
-      weekCard(ctx, () => refresh()),
-      walksCard(ctx, () => refresh()),
-      clinicTapsCard(ctx, () => refresh()),
+        openForm, status),
       h('div', { class: 'card' },
         h('h2', {}, HOSPITAL_NAME),
         h('p', {}, 'A fictional hospital with 6 wards, 120 beds and 30 days of generated activity. Every name and number is synthetic.'),

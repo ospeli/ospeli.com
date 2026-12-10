@@ -23,7 +23,7 @@ for (const width of [360, 390]) {
     assert.equal(await page.locator('#role-select').count(), 0, 'no role is asked for');
     assert.deepEqual(await page.locator('#dept-sheet [data-dept]').evaluateAll((els) => els.map((e) => e.dataset.dept)), DEPARTMENTS.map((d) => d.id));
     assert.deepEqual(await page.locator('#dept-sheet .dept-opt-name').allTextContents(),
-      ['Imaging', 'Outpatients and clinics', 'Emergency department', 'Pharmacy', 'Laboratory', 'Wards', 'Day surgery and operating rooms', 'Whole hospital (managers)']);
+      ['Imaging', 'Outpatients and clinics', 'Emergency department', 'Pharmacy', 'Laboratory', 'Wards', 'Whole hospital (managers)']);
     for (const h of await page.locator('#dept-sheet [data-dept]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) assert.ok(h >= 44, `a department is a ${h} px target`);
     await page.locator('#dept-sheet [data-dept="imaging"]').tap();
     await page.waitForFunction(() => document.documentElement.dataset.department === 'imaging' && document.documentElement.dataset.role === 'radiographer');
@@ -144,8 +144,7 @@ test('Me: the role is set here, the page is drawn for it, and it is kept; the de
   assert.equal(await page.evaluate(() => document.documentElement.dataset.role), 'ward-nurse');
   await page.locator('#dock [data-dock="me"]').tap();
   await page.waitForSelector('#main #role-select');
-  // Practice (ospeli/ospeli#343) sits under Role.
-  assert.deepEqual(await page.locator('#main h2').allTextContents(), ['Role', 'Practice', 'Appearance', 'AI helpers', 'Data and audit', `Coming later (${PLANNED.length})`, 'On this device']);
+  assert.deepEqual(await page.locator('#main h2').allTextContents(), ['Role', 'Appearance', 'AI helpers', 'Data and audit', `Coming later (${PLANNED.length})`, 'On this device']);
   assert.match(await page.textContent('[data-test="storage-status"]'), /^(Saved on this device|Not saved)/);
   await page.selectOption('#role-select', 'estates-tech');
   await page.waitForFunction(() => document.querySelector('#main h1')?.textContent === 'Facilities technician');

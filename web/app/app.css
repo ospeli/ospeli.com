@@ -139,23 +139,9 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .j-chip.is-mine { background: var(--navy); border-color: var(--navy); color: #fff; }
 .j-mine { font-size: .9375rem; font-weight: 700; color: #DCE6EE; }
 .j-chip.is-planned { border-style: dashed; color: var(--ink-soft); }
-.j-chip.is-away { border-style: dashed; color: var(--ink-soft); }
-.not-here-go { margin: 12px 0 0; }
 .j-box .j-chips + .j-later { margin-top: 12px; }
 .j-later summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--navy); }
 .j-later .meta { margin: 0 0 8px; }
-/* Pilot pack P15: a job's short menu first, then every page under one row, "All pages (n)". */
-.j-yours .meta { margin: 0 0 10px; }
-.j-all { margin-top: 12px; }
-.j-all > summary { list-style: none; min-height: 48px; display: flex; align-items: center; padding: 0 16px; border: 1.5px solid var(--line-strong); border-radius: 12px; background: var(--surface); font-weight: 800; font-size: 1rem; color: var(--navy); cursor: pointer; }
-.j-all > summary::-webkit-details-marker { display: none; }
-.j-all > summary::after { content: "Show ▾"; margin-left: auto; padding-left: 12px; font-weight: 700; color: var(--sea-ink, var(--navy)); }
-.j-all[open] > summary::after { content: "Hide ▴"; }
-.j-all[open] > summary { margin-bottom: 12px; }
-.j-all > .j-box { margin-top: 12px; }
-.me-role-home > p:first-child { margin: 10px 0 0; }
-.me-show-all { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; }
-.me-show-all .ag-switch { padding: 8px 16px; }
 /* A module page's own "Coming later (n)" (laterBox in diagnostics and facilities views): its planned lines together, closed. */
 .later-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--navy); }
 .later-box[open] summary { margin-bottom: 4px; }
@@ -200,12 +186,10 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .flow-pick a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border: 1.5px solid var(--line-strong); border-radius: 999px; text-decoration: none; color: var(--navy); }
 .flow-strip[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
 .flow-strip[data-n="1"].is-led { grid-template-columns: 16px minmax(0, 1fr); }
-/* Five stages (Day surgery, #429): five tiles and four arrows on one row, never a tile squeezed into an arrow's column. */
-.flow-strip[data-n="5"] { grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr); }
-@media (max-width: 380px) { .flow-strip { grid-template-columns: minmax(0, 1fr) 10px minmax(0, 1fr) 10px minmax(0, 1fr) 10px minmax(0, 1fr); } .flow-strip[data-n="1"].is-led { grid-template-columns: 10px minmax(0, 1fr); } .flow-strip[data-n="5"] { grid-template-columns: minmax(0, 1fr) 10px minmax(0, 1fr) 10px minmax(0, 1fr) 10px minmax(0, 1fr) 10px minmax(0, 1fr); } .flow-tile { padding: 4px 2px; } }
-.flow-unit { font-size: .9375rem; font-weight: 600; line-height: 1.15; color: var(--ink-soft); overflow-wrap: anywhere; max-width: 100%; }
+@media (max-width: 380px) { .flow-strip { grid-template-columns: minmax(0, 1fr) 10px minmax(0, 1fr) 10px minmax(0, 1fr) 10px minmax(0, 1fr); } .flow-strip[data-n="1"].is-led { grid-template-columns: 10px minmax(0, 1fr); } .flow-tile { padding: 4px 2px; } }
+.flow-unit { font-size: .9375rem; font-weight: 600; line-height: 1.15; color: var(--ink-soft); }
 /* What the number counts, on screen (night 5 item 1): the unit and its words in one run of text. */
-.flow-what { font-size: .9375rem; font-weight: 600; line-height: 1.15; color: var(--ink-soft); overflow-wrap: anywhere; hyphens: manual; max-width: 100%; }
+.flow-what { font-size: .9375rem; font-weight: 600; line-height: 1.15; color: var(--ink-soft); overflow-wrap: break-word; hyphens: manual; max-width: 100%; }
 .flow-longest, .flow-also { font-size: .9375rem; font-weight: 800; line-height: 1.15; }
 .flow-none { margin: 6px 0 0; font-size: .9375rem; line-height: 1.3; font-weight: 700; }
 .flow-tile.is-apart { border-style: dashed; background: var(--sand); }
@@ -228,68 +212,6 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
 .chip-word { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--mango-tint); border: 1px solid var(--mango); color: var(--navy); font-weight: 700; font-size: .9375rem; }
 .now-walk p { margin: 0 0 6px; font-weight: 700; }
 .now-walk-link { display: inline-flex; align-items: center; min-height: 44px; }
-/* Shift handover (pilot pack P12, #342): the link on Now and the handover screen at #/home/handover. */
-.now-handover { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-/* On a phone it is one compact 44 px row, without the description line, so the role's first
-   shortcut under "Your pages" stays on the first screen (issue #10). */
-@media (max-width: 640px) { .section.now-handover { margin: 12px 0; } .now-handover .meta { display: none; } }
-.ho-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.ho-list.card { padding: 12px 16px; }
-/* One flowing line per item (#380): what, where, id and flag wrap together, so a row is one or two lines. */
-.ho-item { display: block; padding: 4px 0; line-height: 1.35; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.ho-item:last-child { border-bottom: 0; }
-.ho-words { font-weight: 700; color: var(--navy); overflow-wrap: anywhere; }
-.ho-where, .ho-meta { font-size: .9375rem; color: var(--ink-soft); overflow-wrap: anywhere; }
-.ho-flag { color: var(--danger); }
-.ho-group { margin-bottom: 12px; }
-.ho-group h3 { margin: 0 0 6px; }
-.ho-open-page { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
-.ho-give .btn { width: 100%; max-width: 360px; }
-.card.ho-group .meta, .ho-give .meta { font-size: .9375rem; }
-/* #380: people and safety first, in one card; a list of more than 3 folds to its count and a link. */
-.ho-first { border-left: 6px solid var(--mango); }
-.section.ho-first, .section.ho-give { margin-top: 12px; }
-.ho-give p { margin: 0 0 8px; }
-.ho-none { margin: 0; }
-.ho-give-row { display: flex; align-items: center; gap: 12px; }
-.ho-give-row .btn { flex: 1 1 auto; }
-.ho-give-row .meta { flex: none; }
-.ho-first h2 { margin: 0 0 4px; }
-/* #368: risk lines, one short line each; the whole line is in its title. Set tight under the heading
-   (15 px, no rule) so the handover keeps #380's 1,700 px cap at 360 px with a risk line showing. */
-.ho-risks { margin: -2px 0 0; }
-.ho-risk { margin: 0; font-size: .9375rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ho-sub + .ho-sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
-.ho-sub h3, .ho-group h3 { margin: 4px 0; font-size: 1rem; }
-.ho-sub p { margin: 0 0 4px; }
-.ho-sub .meta, .ho-group .meta { font-size: .9375rem; }
-.ho-fold { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
-.ho-fold details, .ho-fold .ho-top { flex: 1 1 100%; }
-.ho-fold details:not([open]) { flex: 0 1 auto; }
-.ho-fold .ho-note { margin: 0; }
-.ho-fold summary { display: flex; align-items: center; min-height: 44px; min-width: 44px; cursor: pointer; font-weight: 700; color: var(--sea-ink, var(--navy)); }
-.ho-group { padding: 0; border-bottom: 1px solid var(--line); margin-bottom: 0; }
-.ho-group summary h3 { display: inline; margin: 0; }
-.ho-group > h3 { display: flex; align-items: center; min-height: 44px; margin: 0; }
-.ho-top + details > ul { margin-top: 8px; }
-.ho-group .ho-fold { flex-wrap: nowrap; justify-content: space-between; }
-.ho-group .ho-fold details[open] { flex: 1 1 auto; }
-.ho-group .ho-open-page { flex: none; min-width: 44px; justify-content: flex-end; }
-.section.ho-compact { margin-top: 8px; }
-.section.ho-compact h2 { font-size: 1.125rem; margin: 0 0 4px; }
-.ho-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ho-head .ho-open-page { flex: none; min-width: 44px; justify-content: flex-end; }
-.ho-group summary { min-height: 44px; }
-.ho-compact .card { padding-top: 8px; padding-bottom: 8px; }
-.ho-group:last-child { border-bottom: 0; }
-/* Last backup of this phone (#399): on the handover and on Now for the managers. Flagged in mango,
-   a reminder and not an alarm (coral stays for what is wrong now). */
-.backup-age { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 1rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--seafoam); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.backup-age[data-flag="true"] { font-weight: 700; background: var(--mango-tint); border-left-color: var(--mango); }
-.backup-age .backup-go { min-height: 44px; font-weight: 700; }
-.section.ho-backup { margin-top: 0; }
-/* On the handover the backup line and its button share a row (#380: the handover in about two screens). */
-@media (min-width: 380px) { .ho-backup .backup-age { flex-wrap: nowrap; justify-content: space-between; } .ho-backup .backup-go { flex: none; } }
 /* Today: an agent's proposal waiting for this role (issue #52) */
 .decisions { border-left: 6px solid var(--mango); margin-bottom: 16px; }
 .decisions h2 { margin: 0 0 4px; }
@@ -527,10 +449,6 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .trail-mark-form input { font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; min-height: 44px; padding: 8px 10px; flex: 1 1 14rem; min-width: 0; max-width: 24rem; }
 .audit-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .audit-filter select { min-height: 44px; font: inherit; }
-/* #403: the owner's month on the Data page, chosen; the report's month by default. */
-.month-pick { display: grid; gap: 4px; margin: 0 0 10px; max-width: 320px; }
-.month-pick label { font-weight: 700; }
-.month-pick select { font: inherit; font-size: 1rem; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; }
 .banner { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #FDF1D9;
   border: 1.5px solid var(--mango); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 10px; }
 .banner:focus { outline: 3px solid var(--mango); outline-offset: 2px; }
@@ -835,47 +753,12 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .role-fixed { font-weight: 700; font-size: .9375rem; color: #0B2F4E; padding: .5rem .75rem; border: 1px solid #c9d3dc; border-radius: 10px; background: #fff; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .site-bar { order: 9; flex: 0 0 100%; margin: 0; padding: .5rem .75rem; background: #fdf1d7; border-left: 4px solid #EE9B00; border-radius: 6px; color: #0B2F4E; font-weight: 700; font-size: .9375rem; line-height: 1.35; }
 .site-bar[hidden] { display: none; }
-/* Practice mode (ospeli/ospeli#343): a mango line in the top bar on every page while taps save nothing. Navy on mango: 6.2:1. */
-.practice-bar { order: 8; flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin: 0;
-  padding: 6px 6px 6px 12px; background: var(--mango); color: var(--navy); border-radius: 8px; font-weight: 800; font-size: 1rem; line-height: 1.35; }
-.practice-bar[hidden] { display: none; }
-.practice-bar .practice-leave { min-height: 44px; padding: 8px 14px; }
-@media (max-width: 420px) { .practice-bar .practice-word { display: none; } } /* "Leave" beside the line on one row on a phone */
-/* #381: the list of things to try, under the practice line. Navy on white; each item a 44 px link. */
-.practice-bar .practice-list { flex: 0 0 100%; margin: 0 0 0 -6px; background: #fff; border-radius: 6px; font-size: 1rem; }
-.practice-bar .practice-list[hidden] { display: none; }
-.practice-list summary { min-height: 44px; display: flex; align-items: center; padding: 6px 12px; cursor: pointer; font-weight: 800; color: var(--navy); }
-.practice-list summary:focus-visible, .practice-item a:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
-.practice-items { list-style: none; margin: 0; padding: 0 6px 6px; }
-.practice-item a { min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 6px 8px; color: var(--navy); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; border-radius: 6px; }
-.practice-item a:hover { background: var(--sand); }
-.practice-tick { flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--navy); border-radius: 50%; font-size: 15px; line-height: 1; }
-.practice-item[data-done="true"] .practice-tick { background: var(--sea-ink); border-color: var(--sea-ink); color: #fff; }
-.practice-item[data-done="true"] a { text-decoration: none; }
-.practice-idle .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.practice-idle .btn { min-height: 44px; }
-.me-practice + .card { margin-top: 12px; }
-html[data-practice="on"] .topbar { border-bottom: 4px solid var(--mango); }
 /* Locked export and its import (#93): a passphrase form inside the Export and Import cards. */
 .locked-form { display: grid; gap: 6px; margin: 12px 0 0; max-width: 28rem; }
 .locked-form[hidden] { display: none; }
 .locked-form label { font-weight: 700; }
 .locked-form input[type="password"] { font: inherit; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; width: 100%; min-width: 0; background: var(--surface); color: var(--navy); }
 .locked-form .actions { margin-top: 6px; }
-/* #406: the plain choice to put a site's own backup in place of the example */
-.replace-example { margin: 10px 0 0; max-width: 34rem; font-size: 15px; }
-.replace-example[hidden] { display: none; }
-.replace-example p { margin: 0 0 8px; }
-.replace-example .btn { min-height: 44px; }
-.meta.import-status { font-size: 15px; } /* what an import did, read at a glance (#406) */
-.walks-pool-status { margin-top: 10px; }
-/* The question before walks join a map with the same name and steps (#387): a person decides. */
-.walks-ask { margin-top: 12px; padding: 12px 14px; border-left: 4px solid var(--sea); border-radius: 10px; background: var(--wash); color: var(--ink); }
-.walks-ask[hidden] { display: none; }
-.walks-ask p { margin: 0 0 8px; }
-.walks-ask .meta { font-size: .9375rem; color: var(--ink); }
-.walks-ask .walks-ask-q { font-weight: 800; font-size: 17px; }
-.walks-ask .actions { margin-top: 4px; }
 /* The recovery sheet for a locked export: on screen a plain card; printed alone on one page. */
 .recovery-box { display: grid; gap: 8px; margin: 12px 0 0; }
 .recovery-box[hidden] { display: none; }
@@ -959,10 +842,6 @@ html[data-site="connect"] .layout { display: block; }
 .btn.walk-before-ok { width: 100%; min-height: 56px; font-size: 1.1rem; font-weight: 800; justify-content: center; border-radius: 14px; }
 .walk-before-foot { margin: 0; font-size: .9375rem; color: var(--ink); }
 .walk-before-foot a { display: inline-block; padding: 12px 6px; font-weight: 700; }
-/* The map walked last, offered first on a first walk from the bottom bar (ospeli/ospeli#376): the next visit goes onto it. */
-.walk-add-box { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.walk-add-box .meta { margin: 0; font-size: .9375rem; color: var(--ink); }
-.btn.walk-add { display: flex; width: 100%; min-height: 52px; font-size: 1.05rem; font-weight: 800; justify-content: center; text-align: center; white-space: normal; overflow-wrap: anywhere; border-radius: 14px; }
 .walk-top h1 { margin: 0; font-size: 1.25rem; }
 .walk-sub { margin: 0; font-size: 1rem; color: var(--ink-soft); overflow-wrap: anywhere; }
 .walk-now { display: grid; justify-items: center; gap: 0; text-align: center; padding: 4px 0; }
@@ -1049,24 +928,8 @@ html[data-site="connect"] .layout { display: block; }
 }
 .btn.walk-main.is-long { font-size: 1.2rem; line-height: 1.15; white-space: normal; padding-block: 8px; text-align: center; }
 .walk-top { display: grid; gap: 0; }
-/* The bar's top row (ospeli/ospeli#201 items 2 and 3): the way out on the left, "Finish walk" on the right, above the
-   clock and away from Pause and Undo; "+ Step" between them while waiting. Quiet outlines, so the main button stays
-   the one loud thing in the bar. */
-.walk-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-.walk-nav.has-other { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-.walk-nav .btn { min-height: 44px; padding: 4px 8px; justify-content: center; font-size: 1rem; font-weight: 800; background: var(--surface); white-space: nowrap; min-width: 0; }
-.walk-nav .btn.walk-other { width: auto; min-width: 84px; }
-.walk-leave { color: var(--navy); text-decoration: none; }
-.walk-nav .walk-finish.is-off { color: #5B6B7A; border-color: var(--line); background: transparent; }
-/* A short phone, on a repeat walk (its saved line is in the bar too): the bar stays 300 px or less with the top row
-   in it. The saved line says the tap landed, so the "Whole walk" line gives its room; gaps close up and the side
-   buttons take two short lines. The main button keeps its size. */
-@media (max-height: 720px) {
-  .walk.is-repeat .walk-bar { gap: 3px; padding-top: 3px; }
-  .walk.is-repeat .walk-bar .walk-now:not(.is-ready) .walk-meta { display: none; }
-  .walk.is-repeat .walk-bar > .walk-saved { padding-block: 0; }
-  .walk.is-repeat .walk-side .btn { min-height: 44px; padding-block: 2px; font-size: .9375rem; }
-}
+.walk-leave { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; width: 100%; justify-self: stretch; padding: 0 12px; font-weight: 800; font-size: 1rem; color: var(--navy); text-decoration: none; }
+.walk-leave-mark { width: 10px; height: 10px; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; transform: translateY(-3px) rotate(45deg); flex: none; }
 .walk-resume { margin: 0; text-align: center; font-weight: 800; font-size: 1rem; color: var(--navy); }
 .walk-keep { margin: 0; padding: 8px 10px; border-left: 5px solid #EE9B00; background: #FFF6E5; border-radius: 8px; font-size: 1rem; color: var(--ink); }
 .walk-sheet-head { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
@@ -1224,7 +1087,7 @@ div.walk-rowbtn.is-own { cursor: default; }
 .walk-answer .read-this { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 2px; }
 .walk-answer .read-this summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 800; color: var(--navy); font-size: 1rem; }
 .walk-answer .read-this ul { margin: 4px 0 8px; padding-left: 20px; display: grid; gap: 6px; font-size: 1rem; color: var(--ink); }
-@media print { .walk-answer .read-this > ul { display: grid; } .walk-again-box, .walk-plan-words, .read-this .hands-on-none { display: none; } }
+@media print { .walk-answer .read-this > ul { display: grid; } .walk-again-box { display: none; } }
 /* The answer's weight is on the longest wait; start to finish comes second. */
 .walk-answer .wa-head { font-size: 1.3rem; line-height: 1.25; }
 .walk-answer .wa-big b { font-size: 1.45rem; }
@@ -1297,7 +1160,6 @@ div.walk-rowbtn.is-own { cursor: default; }
 .rtable thead th:first-child { width: 34%; }
 .rtable.cols-1 thead th:first-child { width: 50%; }
 .rt-role { color: var(--ink-soft); }
-.rtable .nowrap { white-space: nowrap; }
 .rt-only { display: block; font-weight: 800; color: #5C3B00; }
 .rtable tr.is-extra > *, .rtable tr.is-again > * { background: var(--mango-tint); }
 .rt-again { display: block; font-weight: 800; color: #5C3B00; }
@@ -1403,10 +1265,9 @@ div.walk-rowbtn.is-own { cursor: default; }
   body:has([data-print-alone]) .layout { min-height: 0; display: block; }
 }
 .print-only { display: none; }
-/* One A4 page, portrait: no dock, tabs, buttons or ribbon; hatching and the outline survive black and white.
-   7 mm top and bottom (#391's rounding words in "How to read this" took the last line of a full page). */
+/* One A4 page, portrait: no dock, tabs, buttons or ribbon; hatching and the outline survive black and white. */
 @media print {
-  @page { size: A4 portrait; margin: 7mm 10mm; }
+  @page { size: A4 portrait; margin: 10mm; }
   body:has(.result) { background: #fff; font-size: 10pt; line-height: 1.3; }
   body:has(.result) .topbar, body:has(.result) .dock, body:has(.result) .walk-ribbon, body:has(.result) .skip, body:has(.result) .page-head,
   body:has(.result) .proposals, body:has(.result) .toast, .result-head .back, .result-head .map-tabs, .result-actions, .note-phone { display: none !important; }
@@ -1455,7 +1316,6 @@ div.walk-rowbtn.is-own { cursor: default; }
   .result-change { display: none !important; }
   .result-foot, .result-bars .rb-foot { display: block; border: 0; padding: 0; margin-top: 2px; }
   .rc-caveat, .bar-change { font-size: 8.5pt; margin: 1px 0; padding-top: 1px; }
-  .rc-need { display: none; }
   .rcompare th, .rcompare td { font-size: 8pt; line-height: 1.15; padding: 1px 3px; }
   .rcompare thead th:first-child { width: 27%; }
   .rcompare thead th:nth-child(2) { width: 24%; }
@@ -1530,96 +1390,8 @@ div.walk-rowbtn.is-own { cursor: default; }
 .welcome-go { min-height: 56px; font-size: 1.0625rem; }
 .welcome-link { display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 10px; font: inherit; font-size: .9375rem; border: 1.5px solid var(--line-strong); border-radius: 8px; }
 .welcome-foot { margin: 16px 0 0; }
-/* Pilot pack P23 (#360): a clinic's own setup, four steps on the Welcome page. */
-.own-offer { display: grid; gap: 8px; margin-top: 14px; }
-.own-offer p { margin: 0; font-weight: 700; }
-.own-sites { display: grid; gap: 12px; margin: 0 0 12px; }
-.own-site, .own-time { display: grid; gap: 4px; min-width: 0; }
-.own-site label, .own-time label { font-weight: 800; }
-.own-site-row { display: flex; gap: 8px; min-width: 0; }
-.own-site input, .own-time input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; font: inherit; font-size: 1.0625rem; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; }
-.own-remove { flex: none; min-height: 48px; }
-.own-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
-.own-list { display: grid; gap: 10px; margin: 0 0 12px; }
-.own-chip { min-height: 48px; min-width: 56px; padding: 8px 14px; font: inherit; font-weight: 800; font-size: 1rem; color: var(--navy); background: var(--surface); border: 2px solid var(--navy); border-radius: 14px; text-align: left; cursor: pointer; }
-.own-chip[aria-pressed="true"] { background: var(--navy); color: #fff; }
-.own-list .own-chip[aria-pressed="true"]::before { content: "\2713  "; }
-.own-chip:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
-.own-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; }
-.own-when { margin: 2px 0 0; font-size: 1rem; color: var(--ink); overflow-wrap: anywhere; }
-.own-when-act { margin: 0; }
-.own-when-act .btn { min-height: 44px; }
-.own-panel { display: grid; gap: 6px; margin: 4px 0 0; padding: 12px; background: var(--surface); border: 1.5px solid var(--line-strong); border-left: 4px solid var(--sea); border-radius: 12px; min-width: 0; }
-.own-panel .own-chips, .own-panel .own-times { margin: 0 0 6px; }
-.own-panel > p { margin: 0; }
-.own-panel-q { font-weight: 800; }
-.own-h2 { margin: 18px 0 6px; font-size: 1.125rem; }
-.own-summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
-.own-summary dt { font-weight: 800; }
-.own-summary dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
-.own-try { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .welcome-back { min-width: 96px; }
 .dept-setup { display: flex; align-items: center; min-height: 48px; margin: 0 0 10px; padding: 6px 14px; font-weight: 800; color: var(--navy); background: var(--seafoam); border: 2px solid var(--navy); border-radius: 14px; text-decoration: none; }
 .welcome-warn { background: var(--mango-tint); border-color: var(--line-strong); border-left: 6px solid var(--mango); }
 .welcome-warn p { margin: 0 0 8px; }
 .dept-setup[hidden] { display: none; }
-/* The one-page monthly report (modules/monthly-report.js, pilot pack P19): on screen a card of five
-   numbered parts; printed alone (data-print-alone) on one A4 page, without the month buttons, the form or Print. */
-.mod-month-report .mr-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
-.mod-month-report .mr-nav .btn { min-height: 44px; }
-.mr-sheet { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line-strong); border-radius: 12px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
-.mr-head h2 { margin: 0 0 4px; font-size: 1.25rem; overflow-wrap: anywhere; }
-.mr-head p { margin: 0; }
-.mr-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 900px) { .mr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mr-grid .mr-part:is([data-part="longest"], [data-part="before-after"], [data-part="action"]) { grid-column: 1 / -1; } }
-.mr-part { border-top: 2px solid var(--seafoam); padding-top: 8px; min-width: 0; overflow-wrap: anywhere; }
-.mr-part h3 { margin: 0 0 6px; font-size: 1.05rem; }
-.mr-part p { margin: 0 0 6px; }
-.mr-n { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--navy); color: #fff; font-size: .9375rem; }
-.mr-big { font-size: 1.15rem; font-weight: 800; }
-.mr-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
-.mr-verdict { display: block; color: var(--ink-soft); }
-.mr-step { display: block; }
-.mr-sites { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 8px; }
-.mr-sites div { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; }
-.mr-sites dt { font-size: .9375rem; }
-.mr-sites dd { margin: 0; font-size: 1.4rem; font-weight: 800; }
-.mr-sites div[data-site="both"] { background: var(--sand); color: var(--navy); }
-.mr-form { display: grid; gap: 6px; }
-.mr-form label { font-weight: 800; }
-.mr-form input { font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; min-height: 44px; padding: 6px 10px; width: 100%; box-sizing: border-box; }
-.mr-form .btn, .mr-actions .btn { min-height: 44px; }
-.mr-form .mr-count { margin: 0; }
-.mr-form .mr-count.is-over { color: var(--ink); font-weight: 800; border-left: 5px solid var(--coral); padding-left: 8px; }
-.mr-dates { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-.mr-dates label { display: grid; gap: 4px; min-width: 0; }
-.mr-dates input { min-width: 0; max-width: 100%; }
-.mr-actions { display: grid; gap: 6px; justify-items: start; }
-.mr-foot { margin: 0; }
-.mr-feelings { margin-top: 8px; }
-.mr-feelings .mr-feel-h { margin: 0 0 4px; }
-.mr-feel { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
-@media print {
-  .mod-month-report .page-head, .mod-month-report .mr-nav, .mr-sheet .mr-form, .mr-sheet .mr-actions { display: none !important; }
-  .mr-sheet { border: 0; padding: 0; gap: 6pt; font-size: 10pt; line-height: 1.3; color: #000; background: #fff; }
-  .mr-head h2 { font-size: 15pt; }
-  /* #453: part 4 carries the never-closed line, feelings and the long-wait check-in; part 3 only its
-     three numbers. A wider part 4 keeps the report on one A4 page. */
-  .mr-grid { gap: 6pt; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-  .mr-grid .mr-part:is([data-part="longest"], [data-part="before-after"], [data-part="action"]) { grid-column: 1 / -1; }
-  .mr-part { break-inside: avoid; padding-top: 4pt; border-top: 1pt solid #888; }
-  .mr-part h3 { font-size: 11.5pt; margin-bottom: 3pt; }
-  .mr-big { font-size: 12pt; }
-  .mr-sites div { padding: 3pt 5pt; }
-  .mr-sites dd { font-size: 14pt; }
-  .mr-feelings { margin-top: 4pt; }
-  .mr-feel { gap: 1pt; }
-  .mr-n { background: none; color: #000; border: 1pt solid #000; }
-}
-/* #442: the weekly files added on the combining phone; a file older than the last clinic day in mango. */
-.week-files { list-style: none; margin: 8px 0; padding: 0; }
-.week-file { padding: 8px 10px; border-left: 4px solid var(--seafoam); margin: 6px 0; }
-.week-file-what { font-weight: 700; }
-.week-file-old { border-left-color: var(--mango); background: var(--mango-tint); }
-.week-file-note { display: block; color: var(--navy); }
-

@@ -167,15 +167,5 @@ export async function setupUnfinished(core) {
   return sites.length > 0 && !(await core.getMeta('generator')) && (await core.eventCount()) === 0;
 }
 
-// What the site on this phone is shaped like, for the pages it offers and the role homes: the
-// example loaded ('hospital' or 'polyclinic'), or for a clinic's own setup (pilot pack P23, #360,
-// meta 'own-site') the shape it was set up as. null when nothing says.
-export async function siteShape(core) {
-  const get = (id) => Promise.resolve(core?.getMeta?.(id, null)).catch(() => null);
-  const gen = await get('generator');
-  if (gen?.example) return gen.example;
-  return (await get('own-site'))?.shape || null;
-}
-
 // The default "end" for a new device: the start of the current hour, so the data looks current.
 export const currentHour = (now = Date.now()) => new Date(now - (now % HOUR)).toISOString();
