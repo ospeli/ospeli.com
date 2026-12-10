@@ -165,17 +165,37 @@ function queueScreen(ctx) {
   // A row a person acted on keeps its place and its height for this visit, so a second tap never lands
   // on another patient's button that slid up under the finger.
   const hold = (e, p) => { ui.stay.add(p.appointmentId); ui.keepHeight.set(p.appointmentId, Math.round(e.currentTarget.closest('li')?.getBoundingClientRect().height || 0)); };
+  // #435: a keyboard user keeps their place. A row's button is turned off while its step saves and the
+  // row is drawn again after it, so focus fell to the page and the next Tab started at the top. After a
+  // redraw, focus goes back to the same control on the same patient's row (or to the row itself while
+  // that control waits). Only after a key: a tap or click moves no focus and shows no ring.
+  box.addEventListener('keydown', () => { ui.keyed = true; }, true);
+  box.addEventListener('pointerdown', () => { ui.keyed = false; }, true);
+  box.addEventListener('focusin', (e) => {
+    const row = e.target.closest?.('.cl-row');
+    ui.focus = row ? { code: row.dataset.code, test: e.target.dataset?.test || null } : null;
+  });
+  const refocus = () => {
+    const at = document.activeElement;
+    if (!ui.keyed || !ui.focus || (at && at !== document.body && at.isConnected)) return;
+    const row = box.querySelector(`.cl-row[data-code="${CSS.escape(ui.focus.code)}"]`);
+    if (!row) return;
+    const same = ui.focus.test ? row.querySelector(`[data-test="${CSS.escape(ui.focus.test)}"]:not([disabled])`) : null;
+    if (!same) row.tabIndex = -1;
+    (same || row).focus({ preventScroll: true });
+  };
   let data = null;
   let timer = null;
   const props = proposals(ctx, 'queue');
   const load = async () => {
     try {
+      // #454: past clinic days with visits still open, at the top of the queue for the desk and the manager
+      // (read once per visit to the queue, not on every tap). Read before the queue, not after it: it is
+      // 28 days of reads, and a tap saved meanwhile must not be drawn from a queue read before it.
+      if (ui.still === undefined) ui.still = await stillOpen(ctx, { past: true }).catch(() => null);
       data = await ctx.run('ospeli_clinics_queue', { ...(ui.sessionId ? { sessionId: ui.sessionId } : {}), ...(ui.find ? { find: ui.find } : {}), limit: 300 });
       ui.queued = await queuedByAppointment(ctx);
       ui.adds = await queuedAdds(ctx);
-      // #454: past clinic days with visits still open, at the top of the queue for the desk and the manager
-      // (read once per visit to the queue, not on every tap).
-      if (ui.still === undefined) ui.still = await stillOpen(ctx, { past: true }).catch(() => null);
       if (ui.alone === undefined) ui.alone = await onItsOwn(ctx).catch(() => false);
     } catch (err) {
       // A clinic picked earlier that is no longer listed (another day, a reset): back to the one running now.
@@ -515,6 +535,7 @@ function queueScreen(ctx) {
       h('p', { class: 'card meta notice', 'data-test': 'not-for' }, data.note));
     const f = box.querySelector('#cl-find');
     if (f && document.activeElement !== f && ui.find && f.value !== ui.find) f.value = ui.find;
+    refocus();
   }
   return { el: box, load, draw, stop: () => { clearTimeout(timer); clearTimeout(findTimer); } };
 }

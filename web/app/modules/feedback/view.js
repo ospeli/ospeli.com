@@ -11,6 +11,7 @@ import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
 import { roleLabel, FOLLOW_UP_HOW, followUpDefault } from './logic.js';
+import { phoneOnItsOwn } from '../../core/site.js';
 
 const C = {
   log: 'ospeli_experience_complaint_log', queue: 'ospeli_experience_queue_list', get: 'ospeli_experience_record_get',
@@ -241,12 +242,16 @@ async function quickScreen(box, ctx, { opt }) {
     ui.busy = true; saveBtn.disabled = true;
     try {
       const out = await ctx.run(C.log, input);
+      const alone = await phoneOnItsOwn(ctx).catch(() => false);
       status.className = 'fb-status fb-ok';
       // In practice nothing is kept (#377, #381): the line says so first.
       const practising = document.documentElement.dataset.practice === 'on';
       setKids(status, h('p', {}, h('b', {}, practising ? `Practice: not saved. ${ref(out.recordId)} as a try. ` : `Saved: ${ref(out.recordId)}. `),
         `${opt.kinds.find((k) => k.id === kind).name}, ${serviceNames(opt).get(input.serviceId)}${out.stage === 'closed' ? ', closed as sorted out on the spot.' : input.leftSatisfied === 'no' ? `, kept open: they did not leave satisfied. Reply due by ${day(out.replyDueAt)} (example setting).` : out.replyDueAt ? `. Reply due by ${day(out.replyDueAt)} (example setting).` : '.'}`),
-        h('p', {}, `If the person wants a reply, write ${ref(out.recordId)} on your contact note.`));
+        h('p', {}, `If the person wants a reply, write ${ref(out.recordId)} on your contact note.`),
+        // #443 (concern half): on a phone on its own (own set-up, no site link) the record stays here;
+        // the weekly file carries walks and clinic taps only, so the lead's phone never gets it.
+        alone ? h('p', { 'data-test': 'log-own-phone' }, 'This phone only: the site lead\'s phone does not get it. Tell the site lead in person or by phone.') : null);
       ctx.toast(`Saved ${ref(out.recordId)}`);
       form.querySelectorAll('input[name="fb-kind"], input[name="fb-theme"]').forEach((x) => { x.checked = false; });
       note.value = ''; count.textContent = `0 of ${opt.noteMax}`; clinical.checked = false; resolved.checked = false; when.value = '';

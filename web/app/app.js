@@ -382,6 +382,10 @@ async function setPractice(ctx, on, endWords = 'Practice ended. Nothing from pra
   } else {
     if (!(await ctx.core.endPractice())) return;
     ctx.practiceStop?.(); ctx.practiceStop = null;
+    // The page drawn in practice shows practice patients and taps that are now thrown away: take it
+    // off screen at once, so none of it can be read or tapped while the page is drawn again below
+    // (a page with more to read, such as the Clinic queue's past days, #454, takes longer to draw).
+    main.replaceChildren();
     const from = ctx.practiceFrom;
     ctx.practiceFrom = null;
     if (from) {

@@ -732,6 +732,10 @@ export async function render(el, ctx) {
   // Until a card is filled in, its place says so (data-counting), as on a first open.
   const walksSpot = h('div', { 'data-counting': 'walks' });
   const walks = anyWalk ? walksSpot : walksOf(null);
+  // #457: the "still open from an earlier clinic day" line has its own place under the heading, so the
+  // lead sees it on the first screen after the Friday combine (it sat under the flow tiles and Both sites
+  // now, about 1,150 px down at 390x844). Empty, and takes no room, until there is a line to show.
+  const stillSpot = h('div', { class: 'now-still-open-spot', 'data-test': 'now-still-open-spot' });
   if (!counting) needsBox.dataset.counting = 'needs';
   if (backupWanted) handover.dataset.counting = 'backup';
   const cardsDrawn = later.then(async () => {
@@ -741,7 +745,7 @@ export async function render(el, ctx) {
       notHere.clinics ? null : stillOpen(ctx, { past: true }).catch(() => null)]);
     if (gone) return;
     if (anyWalk) { const w = walksOf(walkLine); if (w) walksSpot.replaceWith(w); }
-    if (still) handover.prepend(stillOpenLine(still));
+    if (still) stillSpot.append(stillOpenLine(still));
     if (backup) handover.append(backup);
     showAge();
   }).catch(() => {}).finally(() => {
@@ -759,6 +763,7 @@ export async function render(el, ctx) {
         h('p', { class: 'eyebrow' }, 'Now'),
         h('h1', {}, dept ? dept.name : 'Choose your department'),
         h('p', { 'data-test': 'now-role' }, `${role.name}. Your role is under Me; every page is under Journey.`))),
+    stillSpot,
     myBox,
     first ? walks : null,
     dept ? stripBox : null,
