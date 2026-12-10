@@ -4,7 +4,7 @@
 // walked on two phones is asked about first (#387), as on the walks card. The words come from
 // core/week-pool.js, core/walk-pool.js and core/clinic-pool.js.
 import { h } from './ui.js';
-import { weekFileFrom, addWeekFile, WEEK_REFUSED } from '../core/week-pool.js';
+import { weekFileFrom, addWeekFile, weekFilesFor, WEEK_REFUSED } from '../core/week-pool.js';
 import { PRACTICE_REFUSED } from '../core/core.js';
 
 function download(name, content) {
@@ -28,6 +28,22 @@ export function weekCard(ctx, after = async () => {}) {
       h('a', { href: `#/month-report?month=${month()}` }, 'Monthly report'), '.');
     where.hidden = false;
   };
+  // #442: which phones' files are in this week, and whether each is newer than the last clinic day.
+  const files = h('div', { 'data-test': 'week-files', hidden: true });
+  const showFiles = async () => {
+    let m;
+    try { m = await weekFilesFor(core); } catch { return; }
+    if (!m.rows.length) { files.hidden = true; files.replaceChildren(); return; }
+    files.replaceChildren(
+      h('h3', {}, `Files added this week (${m.rows.length})`),
+      h('ul', { class: 'week-files' }, ...m.rows.map((r) => h('li', { class: r.stale ? 'week-file week-file-old' : 'week-file', 'data-test': 'week-file-row', 'data-stale': String(r.stale) },
+        h('span', { class: 'week-file-what' }, `${r.site} · ${r.who}`), ' ',
+        h('span', { class: 'week-file-saved' }, `saved ${r.saved}`),
+        r.stale ? h('span', { class: 'week-file-note', 'data-test': 'week-file-old' }, `Last file: ${r.savedDay ? m.dayWords(r.savedDay) : "date not known"}, before the last clinic day (${m.lastClinicWords}). Ask that phone for a newer file.`) : null))),
+      h('p', {}, 'A phone that tapped this week and is not listed is not counted.'));
+    files.hidden = false;
+  };
+  showFiles();
   const file = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', hidden: true, 'data-test': 'week-file' });
   file.addEventListener('change', async () => {
     const f = file.files[0]; file.value = '';
@@ -62,6 +78,7 @@ export function weekCard(ctx, after = async () => {}) {
     status.dataset.ok = String(res.ok);
     if (res.ok && res.clinic?.added) showWhere();
     if (res.ok) ctx.toast(res.added || res.walks?.actions ? 'Weekly file added' : 'Nothing new in this file');
+    await showFiles();
     await after();
   }
   const ask = h('div', { class: 'walks-ask', role: 'group', 'aria-label': 'Add walks to a map on this phone?', 'data-test': 'week-ask', hidden: true });
@@ -83,5 +100,6 @@ export function weekCard(ctx, after = async () => {}) {
     h('div', { class: 'actions' }, saveBtn, addBtn, file),
     ask,
     status,
-    where);
+    where,
+    files);
 }

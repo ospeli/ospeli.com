@@ -1614,3 +1614,10 @@ div.walk-rowbtn.is-own { cursor: default; }
   .mr-feel { gap: 1pt; }
   .mr-n { background: none; color: #000; border: 1pt solid #000; }
 }
+/* #442: the weekly files added on the combining phone; a file older than the last clinic day in mango. */
+.week-files { list-style: none; margin: 8px 0; padding: 0; }
+.week-file { padding: 8px 10px; border-left: 4px solid var(--seafoam); margin: 6px 0; }
+.week-file-what { font-weight: 700; }
+.week-file-old { border-left-color: var(--mango); background: var(--mango-tint); }
+.week-file-note { display: block; color: var(--navy); }
+

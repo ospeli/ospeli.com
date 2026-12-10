@@ -9,8 +9,10 @@
 // The same control takes a plain walks file or clinic taps file. A file with a damaged part, or with
 // clinic taps from a phone set up differently, is refused whole: nothing is changed.
 import { walkFileFrom, addWalkFile, readWalkFile, WALK_FILE_FORMAT } from './walk-pool.js';
-import { clinicFileFrom, addClinicFile, readClinicFile, setupProblem, CLINIC_FILE_FORMAT, TAP_TYPES } from './clinic-pool.js';
+import { clinicFileFrom, addClinicFile, readClinicFile, setupProblem, clinicScope, CLINIC_FILE_FORMAT, TAP_TYPES } from './clinic-pool.js';
 import { PRACTICE_REFUSED } from './core.js';
+import { canonical, sha256 } from './audit.js';
+import { roleById } from './model.js';
 
 export const WEEK_FILE_FORMAT = 'ospeli-week';
 export const WEEK_FILE_VERSION = 1;
@@ -18,13 +20,18 @@ export const WEEK_REFUSED = 'Not added. Nothing was changed.';
 const MAX_FILE_CHARS = 25_000_000;
 const SETUP_TYPES = new Set(['slot.template-set', 'session.planned']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const MAPS_KEY = 'process-maps';
+const PHONE_TAG = /^[0-9a-f]{8}$/;
 const tapsIn = (clinic) => (clinic?.events || []).filter((e) => TAP_TYPES.has(e.type) && !SETUP_TYPES.has(e.type)).length;
 
 // This phone's weekly file: its walks and its clinic taps. Each part records its own save in the audit trail.
 export async function weekFileFrom(core, actor) {
   const w = await walkFileFrom(core, actor);
   const c = await clinicFileFrom(core, actor);
-  const file = { format: WEEK_FILE_FORMAT, version: WEEK_FILE_VERSION, exportedAt: core.now(), walks: w.file, clinic: c.file };
+  // #442: the phone's walk pool tag (a random label made once per phone; names no person and no
+  // device), so the combining phone can list each phone's file once. Older readers ignore it.
+  const phone = (await core.getMeta(MAPS_KEY, null))?.poolTag;
+  const file = { format: WEEK_FILE_FORMAT, version: WEEK_FILE_VERSION, exportedAt: core.now(), ...(PHONE_TAG.test(phone || '') ? { phone } : {}), walks: w.file, clinic: c.file };
   return { file, maps: w.maps, walks: w.walks, taps: c.taps };
 }
 
@@ -35,8 +42,9 @@ export function readWeekFile(text) {
   let f;
   try { f = JSON.parse(text); } catch { return { error: NOT_WEEK_FILE }; }
   if (!isObj(f)) return { error: NOT_WEEK_FILE };
-  if (f.format === WALK_FILE_FORMAT) { const r = readWalkFile(text); return r.error ? r : { file: { walks: r.file.maps.length ? r.file : null, clinic: null } }; }
-  if (f.format === CLINIC_FILE_FORMAT) { const r = readClinicFile(text); return r.error ? r : { file: { walks: null, clinic: tapsIn(r.file) ? r.file : null } }; }
+  const about = { savedAt: savedAtOf(f.exportedAt), phone: PHONE_TAG.test(f.phone || '') ? f.phone : null };
+  if (f.format === WALK_FILE_FORMAT) { const r = readWalkFile(text); return r.error ? r : { ...about, file: { walks: r.file.maps.length ? r.file : null, clinic: null } }; }
+  if (f.format === CLINIC_FILE_FORMAT) { const r = readClinicFile(text); return r.error ? r : { ...about, file: { walks: null, clinic: tapsIn(r.file) ? r.file : null } }; }
   if (f.format === 'ospeli-export') return { error: 'This is a full data export, not a weekly file. Use Import above for it.' };
   if (f.format !== WEEK_FILE_FORMAT) return { error: NOT_WEEK_FILE };
   if (Number.isInteger(f.version) && f.version > WEEK_FILE_VERSION) return { error: 'This weekly file is from a newer Ospeli. Update this phone, then try again.' };
@@ -52,8 +60,9 @@ export function readWeekFile(text) {
     if (r.error) return r;
     if (tapsIn(r.file)) out.clinic = r.file;
   }
-  return { file: out };
+  return { ...about, file: out };
 }
+const savedAtOf = (v) => (typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
 
 const NOTHING = / ?Nothing was changed\.$/;
 const quiet = (s) => String(s || '').replace(NOTHING, '');
@@ -82,7 +91,87 @@ export async function addWeekFile(core, text, actor, { join = {} } = {}) {
     c = await addClinicFile(core, JSON.stringify(clinic), actor);
     if (!c.ok) return { ok: false, walks: w, clinic: c, words: `${w ? `Walks: ${quiet(w.words)} ` : ''}${c.words}` };
   }
+  await noteFile(core, text, read, { walks, clinic });
   const changed = (w && (w.added || w.actions)) || (c && c.events);
   const words = [w ? `Walks: ${quiet(w.words)}` : null, c ? `Clinic taps: ${quiet(c.words)}` : null].filter(Boolean).join(' ');
   return { ok: true, walks: w, clinic: c, added: (w?.added || 0) + (c?.added || 0), words: changed ? words : `${words} Nothing was changed.` };
+}
+
+// ---- Which phones' files are in (#442) ----
+// After the Friday combine the site lead needs to see, in one place, that every phone that tapped this
+// week is in. Each file added is noted once per phone (by the file's phone tag; an older file without
+// one, by the file itself), with the sites its visit taps are from, the roles that tapped (never a
+// name) and when it was saved. The newest file from a phone replaces its row. Kept on this phone only.
+export const WEEK_FILES_KEY = 'week-files-added';
+const MAX_ROWS = 60;
+const VISIT_TAPS = new Set(['appointment.arrived', 'appointment.called', 'appointment.finished', 'appointment.no-show', 'appointment.cancelled',
+  'appointment.seen-no-times', 'clinics.checked-in-with']);
+const DAY_MS = 864e5;
+
+async function noteFile(core, text, read, { walks, clinic }) {
+  const entities = await core.listEntities();
+  const events = clinic?.events || [];
+  // The sites its visit taps are from (read with this phone's places: the set-ups match, or the file
+  // was refused before this). One site only: its name when the file has visit taps.
+  const visits = events.some((e) => VISIT_TAPS.has(e.type));
+  const sites = clinicScope({ events, entities })?.withTaps
+    ?? (visits ? entities.filter((e) => e.type === 'site').map((e) => e.name).slice(0, 1) : []);
+  const roles = [...new Set(events.filter((e) => VISIT_TAPS.has(e.type) && e.actorRole && e.actorRole !== 'system').map((e) => e.actorRole))]
+    .map((r) => roleById(r)?.name).filter(Boolean).sort();
+  const nWalks = (walks?.maps || []).reduce((k, m) => k + (Array.isArray(m.walks) ? m.walks.length : 0), 0);
+  const key = read.phone || `file-${(await sha256(text)).slice(0, 16)}`;
+  const row = { key, savedAt: read.savedAt, addedAt: core.now(), sites, roles, walks: nWalks, taps: events.filter((e) => VISIT_TAPS.has(e.type)).length };
+  await core.updateMeta(WEEK_FILES_KEY, (v) => {
+    const list = Array.isArray(v) ? v.filter((r) => r && typeof r.key === 'string') : [];
+    const i = list.findIndex((r) => r.key === key);
+    if (i >= 0) {
+      // The same file again, or an older file from that phone, keeps the newer row.
+      if (Date.parse(list[i].savedAt || 0) > Date.parse(row.savedAt || 0)) return list;
+      list.splice(i, 1);
+    }
+    list.push(row);
+    return list.slice(-MAX_ROWS);
+  }, []);
+}
+
+const localDay = (ms, off) => new Date(ms + off * 60e3).toISOString().slice(0, 10);
+const dayWords = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
+
+// The files added this week (from Monday, at the site), newest saved first, each with
+// { site, who, saved, savedDay, stale }: stale when its newest file was saved before the last clinic
+// day this phone knows of (a day with a clinic planned or a visit tapped, up to today), so that
+// phone's later taps are not in. lastClinicDay: 'YYYY-MM-DD' or null.
+export function weekFilesModel({ rows = [], events = [], entities = [], now = Date.now() } = {}) {
+  const off = (entities || []).find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+  const nowMs = typeof now === 'number' ? now : Date.parse(now);
+  const today = localDay(nowMs, off);
+  const dow = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday 0
+  const monday = localDay(Date.parse(`${today}T12:00:00Z`) - dow * DAY_MS, 0);
+  let lastClinicDay = null;
+  for (const e of events || []) {
+    let day = null;
+    if (e.type === 'session.planned' && typeof e.data?.date === 'string') day = e.data.date.slice(0, 10);
+    else if (VISIT_TAPS.has(e.type)) day = localDay(Date.parse(e.at), off);
+    if (day && day <= today && (!lastClinicDay || day > lastClinicDay)) lastClinicDay = day;
+  }
+  const out = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const added = Date.parse(r?.addedAt);
+    if (!Number.isFinite(added) || localDay(added, off) < monday) continue;
+    const savedMs = Date.parse(r.savedAt);
+    const savedDay = Number.isFinite(savedMs) ? localDay(savedMs, off) : null;
+    const time = Number.isFinite(savedMs) ? new Date(savedMs + off * 60e3).toISOString().slice(11, 16) : null;
+    const site = r.sites?.length ? r.sites.join(' and ') : 'No clinic taps';
+    const who = r.roles?.length ? r.roles.join(', ') : (r.walks ? `${r.walks} walk${r.walks === 1 ? '' : 's'}` : 'Nothing tapped');
+    out.push({ key: r.key, site, who, savedDay, saved: savedDay ? `${dayWords(savedDay)}, ${time}` : 'time not known',
+      stale: !!(lastClinicDay && (!savedDay || savedDay < lastClinicDay)) });
+  }
+  out.sort((a, b) => String(b.savedDay || '').localeCompare(String(a.savedDay || '')) || a.site.localeCompare(b.site));
+  return { rows: out, lastClinicDay, lastClinicWords: lastClinicDay ? dayWords(lastClinicDay) : null, dayWords };
+}
+
+export async function weekFilesFor(core) {
+  const [rows, events, entities] = await Promise.all([core.getMeta(WEEK_FILES_KEY, []), core.events(), core.listEntities()]);
+  const now = typeof core.clock === 'function' ? +core.clock() : Date.now();
+  return weekFilesModel({ rows, events, entities, now });
 }
