@@ -47,7 +47,9 @@ for (const file of ['core/tasks.js', 'modules/pharmacy/commands.js']) {
 // What is counted is what the page did, not what reached the network: such a browser asks the
 // network once and fails the second and third tries itself (main run 48423369594 saw 1 request),
 // another asks each time. So: no read was answered before the fresh page, at least one was refused,
-// and the page itself records three failed tries before it opened afresh.
+// and the page itself records three failed tries before it opened afresh. The test first finds
+// out which kind of browser it is on, and where the browser asks each time it still counts three
+// reads (a failed read kept and awaited three times would count three tries with one read).
 test('when every read on the page fails, the app opens itself afresh once and starts (#449)', async () => {
   const context = await env.browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   await context.addInitScript(() => { window.__OSPELI_TEST__ = true; });
@@ -58,6 +60,12 @@ test('when every read on the page fails, the app opens itself afresh once and st
   await page.waitForSelector('html[data-ready="true"]', { timeout: 20000 });
   // A browser that keeps a failure for the page: every read before the app opened itself afresh
   // is dropped; reads on the fresh page (it has marked the start again) are answered.
+  // Which kind of browser is this? Ask for a file that is refused, twice, and count what reached
+  // the network (with the app's own pause between the two). Where the browser asks each time, the three network reads are still counted below.
+  let probed = 0;
+  await context.route('**/app/probe-449-not-a-file.js', (route) => { probed += 1; return route.abort('aborted'); });
+  await page.evaluate(async (url) => { for (let i = 0; i < 2; i += 1) { await import(url).catch(() => {}); await new Promise((r) => { setTimeout(r, 200); }); } }, `${env.appUrl}probe-449-not-a-file.js`);
+  const asksEachTime = probed >= 2;
   let dropped = 0;
   let answered = 0;
   const freshPage = async () => {
@@ -75,6 +83,7 @@ test('when every read on the page fails, the app opens itself afresh once and st
   await page.waitForFunction(() => document.documentElement.dataset.ready === 'true' && !!sessionStorage.getItem('ospeli-start-again'), null, { timeout: 25000 })
     .catch(async (e) => { throw new Error(`${e.message}\npage: ${await whyNotReady(page)}\ndropped: ${dropped}, answered: ${answered}`); });
   assert.ok(dropped >= 1, `a read on the first page was refused (${dropped})`);
+  if (asksEachTime) assert.ok(dropped >= 3, `this browser asks each time, so every one of the three reads on the first page was dropped (${dropped})`);
   assert.equal(await page.evaluate(() => sessionStorage.getItem('ospeli-start-again-tries')), '3', 'the first page tried three times, and every try failed, before it opened afresh');
   assert.ok(answered >= 1, 'the fresh page read the commands (no read was answered before it)');
   assert.doesNotMatch(await page.textContent('main'), /could not start/);

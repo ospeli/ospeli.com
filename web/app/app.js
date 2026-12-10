@@ -901,8 +901,8 @@ function startAgainOnce(err) {
     const last = Number(sessionStorage.getItem(START_AGAIN_KEY) || 0);
     const now = Date.now();
     if (last && Math.abs(now - last) < 60000) return false;
-    sessionStorage.setItem(START_AGAIN_KEY, String(now));
     sessionStorage.setItem(`${START_AGAIN_KEY}-tries`, String(commandsTriesFailed));
+    sessionStorage.setItem(START_AGAIN_KEY, String(now));
   } catch { return false; }
   location.reload();
   return true;
