@@ -307,6 +307,15 @@ export function clinicScope({ events = [], entities = [], linked = false, exampl
 }
 export { allSitesName };
 
+// A site day ('YYYY-MM-DD') in short words, "Fri 8 Jan": spelled from fixed names (as reporting/logic.js
+// does), so no screen pins a locale for dates (#41) and every phone says the same day the same way.
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export function dayWords(day) {
+  const d = new Date(`${day}T12:00:00Z`);
+  return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]}`;
+}
+
 // What a page needs to say it: the scope for this device, read from what it holds. ctx: the app's
 // context (core, site). day: 'YYYY-MM-DD' at the site, or from, to: the period of the figures.
 export async function scopeFor(ctx, { day = null, from = null, to = null } = {}) {
@@ -316,6 +325,6 @@ export async function scopeFor(ctx, { day = null, from = null, to = null } = {})
     const off = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
     from = localInstant(day, '00:00', off); to = localInstant(addDays(day, 1), '00:00', off);
   }
-  const period = day ? new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '') : null;
+  const period = day ? dayWords(day) : null;
   return clinicScope({ events, entities, example: !!gen, from, to, period });
 }

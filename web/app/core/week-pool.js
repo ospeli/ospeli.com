@@ -9,7 +9,7 @@
 // The same control takes a plain walks file or clinic taps file. A file with a damaged part, or with
 // clinic taps from a phone set up differently, is refused whole: nothing is changed.
 import { walkFileFrom, addWalkFile, readWalkFile, WALK_FILE_FORMAT } from './walk-pool.js';
-import { clinicFileFrom, addClinicFile, readClinicFile, setupProblem, clinicScope, CLINIC_FILE_FORMAT, TAP_TYPES } from './clinic-pool.js';
+import { clinicFileFrom, addClinicFile, readClinicFile, setupProblem, clinicScope, dayWords, CLINIC_FILE_FORMAT, TAP_TYPES } from './clinic-pool.js';
 import { PRACTICE_REFUSED } from './core.js';
 import { canonical, sha256 } from './audit.js';
 import { roleById } from './model.js';
@@ -135,7 +135,6 @@ async function noteFile(core, text, read, { walks, clinic }) {
 }
 
 const localDay = (ms, off) => new Date(ms + off * 60e3).toISOString().slice(0, 10);
-const dayWords = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
 // The files added this week (from Monday, at the site), newest saved first, each with
 // { site, who, saved, savedDay, stale }: stale when its newest file was saved before the last clinic
