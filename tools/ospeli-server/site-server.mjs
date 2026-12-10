@@ -1595,6 +1595,17 @@ export async function startServer({
     } catch { return null; }
   };
   let auto = readAuto();
+  // The setting can be lost without anyone deciding it: the file damaged, or removed. Read as "never
+  // on", that was silent: status said OFF and no copies were made from then on (security read, 10 Dec).
+  // The audit trail knows a person turned it on; when it says so and there is no setting to read (or
+  // one that cannot be read), every start, the banner and status say that no copies are being made,
+  // until a person turns it on again or types `auto backup off`.
+  let autoLost = false;
+  if (!auto) {
+    const lastWord = (await core.auditLog()).filter((e) => e.action === 'data.auto-backup-on' || e.action === 'data.auto-backup-off').at(-1);
+    autoLost = existsSync(autoFile) || lastWord?.action === 'data.auto-backup-on';
+  }
+  const AUTO_LOST_WORDS = `Warning: automatic backup was turned on at this site, but its setting beside the data file (${autoFile}) is missing or cannot be read, so NO automatic copies are being made. The copies already made are untouched and open with their passphrase as before. To have copies made again, type: auto backup FOLDER (it asks for a passphrase again). If it is meant to be off, type: auto backup off`;
   let autoLastAt = null; // when this run last saved one, in case the folder cannot be listed
   let autoFailed = null; // why the last try failed, until one works
   let autoBusy = false;
@@ -1608,6 +1619,7 @@ export async function startServer({
   };
   const utc = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
   function autoLines() {
+    if (!auto && autoLost) return [AUTO_LOST_WORDS];
     if (!auto) return ['Automatic backup: OFF. A copy is made only when someone types backup. To have a locked copy made every day with nobody typing (a passphrase is asked once), type: auto backup FOLDER'];
     const last = autoLast();
     return [`Automatic backup: ON, a locked copy every day into ${auto.folder}, the newest ${AUTO_KEEP} kept.`,
@@ -1671,7 +1683,7 @@ export async function startServer({
     try { writeFileSync(autoFile, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 }); ownerOnly(autoFile); } catch (err) {
       return `The setting could not be saved beside the data file (${autoFile}: ${err.code || 'the file could not be written'}). Nothing was changed.`;
     }
-    auto = next; autoFailed = null; autoLastAt = null;
+    auto = next; autoFailed = null; autoLastAt = null; autoLost = false;
     await core.recordAs(person(CONSOLE_ADMIN), 'data.auto-backup-on', null, { keep: AUTO_KEEP });
     const first = await autoBackupNow();
     return [
@@ -1684,6 +1696,13 @@ export async function startServer({
     ].join('\n');
   }
   async function autoBackupOff() {
+    if (!auto && autoLost) {
+      // A person says it is meant to be off: their step is recorded and the warning stops.
+      try { unlinkSync(autoFile); } catch (err) { if (err.code !== 'ENOENT') return `The damaged setting beside the data file could not be removed (${err.code}). Nothing was changed.`; }
+      autoLost = false;
+      await core.recordAs(person(CONSOLE_ADMIN), 'data.auto-backup-off', null, { settingLost: true });
+      return 'Automatic backup is off. The copies already made stay where they are. A copy is now made only when someone types backup.';
+    }
     if (!auto) return 'Automatic backup is already off. To turn it on, type: auto backup FOLDER';
     const folder = auto.folder;
     try { unlinkSync(autoFile); } catch (err) { if (err.code !== 'ENOENT') return `The setting beside the data file could not be removed (${err.code}). Automatic backup is still on.`; }
@@ -1691,6 +1710,7 @@ export async function startServer({
     await core.recordAs(person(CONSOLE_ADMIN), 'data.auto-backup-off', null, null);
     return `Automatic backup is off. The copies already made stay in ${folder}. A copy is now made only when someone types backup.`;
   }
+  if (autoLost) notify(AUTO_LOST_WORDS);
   // A check now (a copy that fell due while Ospeli was off is made at once), then every hour.
   await autoTick().catch((err) => process.stderr.write(`ospeli-server: ${err?.stack || err}\n`));
   const autoTimer = timers.setInterval(() => autoTick().catch((err) => process.stderr.write(`ospeli-server: ${err?.stack || err}\n`)), AUTO_CHECK);
