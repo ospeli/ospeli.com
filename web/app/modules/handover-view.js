@@ -183,10 +183,11 @@ export async function renderHandover(el, ctx) {
     setKids(body, [first, due, since, open, backupBox, foot].filter(Boolean));
     document.documentElement.dataset.handover = String(Number(document.documentElement.dataset.handover || 0) + 1);
   };
-  // The handover reads the whole log: on a first open it waits for the log to be in.
-  if (!ctx.core.historyComplete) {
-    await new Promise((resolve) => { const off = ctx.core.onChange(({ kind }) => { if (kind === 'history') { off?.(); resolve(); } }); if (ctx.core.historyComplete) resolve(); });
-  }
+  // The handover reads the whole log: on a first open it waits for the log to be in. It starts that
+  // read itself (once; start-up's own call then waits for the same read): when the handover is the
+  // first page after a reload, start-up reads the log only after this page is drawn, so waiting for
+  // start-up to begin it would wait for ever (ospeli/ospeli#460).
+  if (!ctx.core.historyComplete) await ctx.core.historyReady();
   try { await draw(); } catch (err) {
     setKids(body, h('div', { class: 'card notice' }, h('p', {}, 'The handover could not be read just now. Your data is safe.'), h('p', {}, err.message || '')));
   }
