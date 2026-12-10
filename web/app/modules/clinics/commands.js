@@ -389,6 +389,24 @@ function templatesOut(st) {
     })
     .sort((a, b) => a.weekday - b.weekday || (a.start < b.start ? -1 : 1) || (a.service < b.service ? -1 : 1));
 }
+// #454: the visits still open on each of the last `days` clinic days before today, from ONE read of the
+// clinic state (the same rules as ospeli_clinics_day_summary's openCount on a clinic that has ended and
+// is planned or reduced). Now's and the queue's "still open from earlier clinic days" line used to ask
+// for 28 day summaries one by one, each rebuilding the whole state, which doubled a first open on a
+// slow phone (first-open-6x). Reads only; the line's roles are checked by its caller.
+export async function openPastDays(core, days = 28) {
+  const st = await state(core);
+  const nowMs = Date.parse(st.now);
+  const out = [];
+  let d = st.today;
+  for (let i = 0; i < days; i += 1) {
+    d = new Date(Date.parse(`${d}T00:00:00Z`) - DAY).toISOString().slice(0, 10);
+    const n = clinicsOn(st, d).filter((s) => nowMs >= s.endMs && (s.state === 'planned' || s.state === 'reduced'))
+      .reduce((t, s) => t + dayOf(st.d, s, st.now).open.length, 0);
+    out.push({ date: d, n });
+  }
+  return { today: st.today, days: out };
+}
 async function daySummary(core, input) {
   const st = await state(core);
   const date = input.date ?? st.today;

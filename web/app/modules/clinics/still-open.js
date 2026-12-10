@@ -2,6 +2,7 @@
 // modules/home.js so the Clinic queue reads it from its own module (module-packs: a module's screen
 // uses its own files, ../ui.js and the core only). Now and the shift handover read it through home.js.
 import { h } from '../ui.js';
+import { openPastDays } from './commands.js';
 
 // #451: visits left open after a clinic has ended vanish from the next day's queue, and "Left before
 // being seen" counts only a tapped close, so a forgotten close makes the day look better than it was.
@@ -20,9 +21,12 @@ export async function stillOpen(ctx, { yesterday = false, past = false } = {}) {
   // a weekend, or after a weekly combine), linking to the oldest such day. Nothing is closed for anyone.
   if (past) {
     let n = 0; let oldest = null; let days = 0; let d = today;
+    // On this phone's own log: one read for all 28 days (openPastDays). Connected to a site, the
+    // site's answer per day, as before.
+    const local = !ctx.site && ctx.storage !== 'site' ? await openPastDays(ctx.core, STILL_OPEN_DAYS) : null;
     for (let i = 0; i < STILL_OPEN_DAYS; i += 1) {
       d = dayBefore(d);
-      const k = await openOn(d);
+      const k = local ? (local.days[i]?.date === d ? local.days[i].n : 0) : await openOn(d);
       if (k) { n += k; oldest = d; days += 1; }
     }
     return n ? { n, date: oldest, days, yesterday: days === 1 && oldest === dayBefore(today), href: `#/clinics/summary/${oldest}` } : null;
