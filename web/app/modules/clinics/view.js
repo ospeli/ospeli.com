@@ -159,6 +159,23 @@ function proposals(ctx, screen) {
 const onItsOwn = (ctx) => phoneOnItsOwn(ctx); // core/site.js
 const ALONE_WORDS = 'Phones on their own: the front desk taps Arrived and Call in on its phone. This phone shows only its own taps.';
 
+// #461: the clinic last picked on this phone (its site and service, never a patient), so a second
+// site's desk opens on its own site's clinic, not the first site's empty queue. Per phone, in this
+// browser only; a phone that never picked opens on the clinic running now, as before.
+const PICK_KEY = 'ospeli-clinic-pick';
+const keptPick = { get() { try { const v = JSON.parse(localStorage.getItem(PICK_KEY) || 'null'); return v && typeof v.placeId === 'string' ? v : null; } catch { return null; } },
+  set(x) { try { if (x?.placeId) localStorage.setItem(PICK_KEY, JSON.stringify({ placeId: x.placeId, service: x.service || null })); } catch { /* blocked: opens on the clinic running now, as before */ } } };
+// Today's clinic at the kept site (the same service first, then one running now), or null to keep the default.
+function keptClinic(data, pick) {
+  if (!pick || !data?.clinics?.length) return null;
+  const today = data.clinics.filter((x) => x.date === data.date && x.placeId === pick.placeId && x.state !== 'cancelled');
+  if (!today.length) return null;
+  const shown = data.clinics.find((x) => x.sessionId === data.sessionId);
+  if (shown && shown.placeId === pick.placeId && (!pick.service || shown.service === pick.service || !today.some((x) => x.service === pick.service))) return null;
+  const order = (x) => (x.service === pick.service ? 0 : 2) + (x.runningNow ? 0 : 1);
+  return [...today].sort((a, b) => order(a) - order(b))[0];
+}
+
 function queueScreen(ctx) {
   const box = h('div', { class: 'cl-queue' });
   const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set(), queued: new Map(), adds: [] }; // active: rows shown open during this visit stay in place
@@ -194,6 +211,9 @@ function queueScreen(ctx) {
       // 28 days of reads, and a tap saved meanwhile must not be drawn from a queue read before it.
       if (ui.still === undefined) ui.still = await stillOpen(ctx, { past: true }).catch(() => null);
       data = await ctx.run('ospeli_clinics_queue', { ...(ui.sessionId ? { sessionId: ui.sessionId } : {}), ...(ui.find ? { find: ui.find } : {}), limit: 300 });
+      // #461: no clinic chosen in this visit: open on the site this phone last picked, when it has a clinic today.
+      const kept = !ui.sessionId && !ui.find ? keptClinic(data, keptPick.get()) : null;
+      if (kept) { ui.sessionId = kept.sessionId; data = await ctx.run('ospeli_clinics_queue', { sessionId: kept.sessionId, limit: 300 }); }
       ui.queued = await queuedByAppointment(ctx);
       ui.adds = await queuedAdds(ctx);
       if (ui.alone === undefined) ui.alone = await onItsOwn(ctx).catch(() => false);
@@ -299,7 +319,7 @@ function queueScreen(ctx) {
     if (add.busy) return;
     add.busy = true;
     e.currentTarget.disabled = true;
-    const done = () => { Object.assign(add, { open: false, sessionId: null, slots: null }); ui.sessionId = x.sessionId; ui.find = ''; if (findInput) findInput.value = ''; };
+    const done = () => { Object.assign(add, { open: false, sessionId: null, slots: null }); ui.sessionId = x.sessionId; keptPick.set(x); ui.find = ''; if (findInput) findInput.value = ''; };
     try {
       // Each tap here is a new patient at the desk (the button is held while it runs): one change that
       // opens a new code and books it, Arrived at the tap (#419), so with no signal it is kept as one.
@@ -495,7 +515,7 @@ function queueScreen(ctx) {
     const n = c.counts;
     const pick = data.clinics.length > 1 ? h('div', { class: 'cl-pick', role: 'group', 'aria-label': 'Which clinic' }, data.clinics.map((x) => h('button', {
       class: 'chip-btn', type: 'button', 'aria-pressed': String(x.sessionId === data.sessionId), 'data-session': x.sessionId,
-      onclick: () => { ui.sessionId = x.sessionId; ui.active.clear(); ui.stay.clear(); load(); } }, `${x.serviceWord.replace(/ clinic$/, '')} ${x.start}${x.siteName ? `, ${x.siteName.replace(/ site$/, '')}` : ''}`))) : null; // two sites: the chip names the site (#271)
+      onclick: () => { ui.sessionId = x.sessionId; keptPick.set(x); ui.active.clear(); ui.stay.clear(); load(); } }, `${x.serviceWord.replace(/ clinic$/, '')} ${x.start}${x.siteName ? `, ${x.siteName.replace(/ site$/, '')}` : ''}`))) : null; // two sites: the chip names the site (#271)
     // A row done before this visit folds away; a row this person saw open keeps its place, so a
     // second tap never lands on the row that moved up under it.
     // The desk works the patients still to come; the nurse works everyone here or to come. A row
