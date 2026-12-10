@@ -43,7 +43,7 @@ export function clinicTapsCard(ctx, after = async () => {}) {
   const addBtn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'clinic-taps-add', onclick: () => file.click() }, 'Add clinic taps file…');
   return h('div', { class: 'card', 'data-test': 'clinic-taps-pool' },
     h('h2', {}, 'Clinic taps from other phones'),
-    h('p', {}, 'Each phone keeps only its own taps: the desk phone’s Arrived, the nurse phone’s Call in, one site’s phone and the other’s. To count both sites in one picture, save a clinic taps file on each phone and add the files on one phone.'),
+    h('p', {}, 'Each phone keeps only its own taps: the desk phone’s Arrived and Call in, one site’s phone and the other’s. To count both sites in one picture, save a clinic taps file on each phone and add the files on one phone.'),
     h('p', {}, 'The phones must be set up the same way. A tap already on this phone is not added twice. Nothing on this phone is changed or removed.'),
     h('div', { class: 'actions' }, saveBtn, addBtn, file),
     status);

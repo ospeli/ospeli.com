@@ -1,8 +1,13 @@
 // ospeli/ospeli#426 in the browser (founder decision 7 Dec: each person their own phone, combined
 // weekly, clinic waits from the Arrived tap everywhere). The lead's phone, set up the same way as the
 // others, adds each phone's weekly file with one tap on the Data page: walks and clinic taps together.
-// The same file twice adds nothing; a visit walked on two phones is asked about first (#387). The desk
-// phone (A) tapped Arrived at 08:10, the nurse phone (B) Call in at 08:40 for the same visit. While
+// The same file twice adds nothing; a visit walked on two phones is asked about first (#387).
+// Note (#438): on phones on their own no screen can make this visit on two phones. A patient is only
+// on the phone that added or booked them, so the front desk taps Arrived and Call in on its own phone
+// (#393), and a nurse phone has no desk patient to Call in. Here the same visit is built in code on
+// both phones (`phone()` books it on each), to prove the combine joins the taps; that case comes only
+// from a phone linked to the site server. The desk phone (A) tapped Arrived at 08:10, phone B Call in
+// at 08:40 for the same visit. While
 // waiting, the queue, Now and Both sites say the same wait from A's Arrived tap; combined, the queue,
 // the monthly report and the owner's file say 30 min, from that Arrived tap. The files are made by the
 // same code on synthetic phones with no screen, on clocks moved by hand; patient codes only, made-up
