@@ -8,7 +8,7 @@
 import { h, setKids } from './ui.js';
 import { departmentById } from './departments.js';
 import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
-import { flowCounts, fmtWait, plural, backupLine, counterHere, stillOpen } from './home.js';
+import { flowCounts, fmtWait, plural, backupLine, counterHere, stillOpen, neverWords } from './home.js';
 import { LONG_WAIT_MINUTES, kindByName, groupWaits } from '../core/handover.js';
 import { siteShape } from '../core/example-site.js';
 import { siteHHMM, siteDate } from '../core/site-clock.js';
@@ -96,6 +96,8 @@ export async function renderHandover(el, ctx) {
       ctx.site ? risk('handover-quiet', `Phones quiet ${QUIET_MINUTES} min`, quiet.length, quiet.length ? ` · ${quiet.map((d) => d.label).join(', ')}` : '') : null,
       notReceived.length ? risk('handover-not-received', notReceived[0].flag, notReceived.length) : null,
       still ? h('p', { class: 'ho-risk', 'data-test': 'handover-still-open' }, h('b', {}, 'Still open: '), h('b', { class: 'ho-flag' }, String(still.n)),
+        // #455: the walk-out count (never called in) beside the whole count, the report's "Never closed" rule.
+        h('span', { 'data-test': 'handover-never-called', 'data-never': String(still.never || 0) }, ` (${neverWords(still)})`),
         ' · ', h('a', { href: still.href, 'data-test': 'handover-still-open-link' }, 'close them on Clinic day')) : null,
     ].filter(Boolean);
     const riskBox = risks.length ? h('div', { class: 'ho-risks', 'data-test': 'handover-risks' }, risks) : null;

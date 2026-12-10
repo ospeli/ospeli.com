@@ -217,6 +217,7 @@ const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 
   sessionId: { type: 'string' }, service: { type: 'string' }, serviceWord: { type: 'string' }, name: { type: 'string', description: 'The clinic: a service at a place, never a person.' },
   placeId: NULLABLE('string'), siteName: { ...NULLABLE('string'), description: 'The site the clinic runs at, when the record holds more than one site; null otherwise.' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
   runningNow: { type: 'boolean' }, counts: { type: 'object', description: 'toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting).' },
+  neverCalledCount: { type: 'integer', description: 'Day summary (#455): of the visits still open (openCount), those that arrived and were never called in. On a clinic that has ended this is the same rule as the monthly report\'s "Never closed"; a patient called in and not finished keeps their wait and is not counted here.' },
   noTimes: { type: 'integer', description: 'Day summary: patients closed as "Seen, no times" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures.' },
   nobodyHereAtStart: { type: 'boolean', description: 'Day summary: true when no patient had arrived by the planned start (the first booked patients missed or came late), so the start figure alone would blame the clinic. Read firstCalledFromArrivalMinutes beside it.' },
   firstCalledFromArrivalMinutes: { type: ['number', 'null'], description: 'Day summary: minutes from the later of the planned start and the first patient\'s arrival to the first patient called in; null: nobody called yet. Shown beside the start figure, never instead of it.' },
@@ -401,9 +402,9 @@ export async function openPastDays(core, days = 28) {
   let d = st.today;
   for (let i = 0; i < days; i += 1) {
     d = new Date(Date.parse(`${d}T00:00:00Z`) - DAY).toISOString().slice(0, 10);
-    const n = clinicsOn(st, d).filter((s) => nowMs >= s.endMs && (s.state === 'planned' || s.state === 'reduced'))
-      .reduce((t, s) => t + dayOf(st.d, s, st.now).open.length, 0);
-    out.push({ date: d, n });
+    const ended = clinicsOn(st, d).filter((s) => nowMs >= s.endMs && (s.state === 'planned' || s.state === 'reduced')).map((s) => dayOf(st.d, s, st.now));
+    // #455: of those, the ones never called in (Arrived only): the same rule as the report's "Never closed".
+    out.push({ date: d, n: ended.reduce((t, x) => t + x.open.length, 0), never: ended.reduce((t, x) => t + x.open.filter((a) => a.state === 'arrived').length, 0) });
   }
   return { today: st.today, days: out };
 }
@@ -422,7 +423,7 @@ async function daySummary(core, input) {
     const base = { ...clinicOut(st, s), templateSlots: day.templateSlots, capacity: day.capacity, used: day.used, empty: day.empty, cancelled: day.cancelled, cancelledOnTheDay: day.cancelledOnTheDay, missed: day.missed,
       attended: day.attended, leftBeforeSeen: day.leftBeforeSeen, firstCalledMinutes: day.firstCalledMinutes, firstCalledFromArrivalMinutes: day.firstCalledFromArrivalMinutes, nobodyHereAtStart: day.nobodyHereAtStart, overrunMinutes: day.overrunMinutes,
       noTimes: day.noTimes, firstCalledAtMost: day.firstCalledAtMost, overrunAtLeast: day.overrunAtLeast, corrections: day.corrections,
-      ended: nowMs >= s.endMs, openCount: day.open.length,
+      ended: nowMs >= s.endMs, openCount: day.open.length, neverCalledCount: day.open.filter((a) => a.state === 'arrived').length,
       // Held only once nobody is still booked, waiting or in: each open one is closed first.
       mayMarkHeld: (s.state === 'planned' || s.state === 'reduced') && st.today >= s.date && nowMs >= s.startMs && !day.open.length };
     // #371: with late starts off, nothing about the start against the planned start.

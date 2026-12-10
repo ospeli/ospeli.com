@@ -825,7 +825,11 @@ function summaryScreen(ctx) {
         : 'Seen but never marked Arrived? Do not record a missed appointment: mark Arrived on the clinic queue, then come back here for "Seen, no times".') : null,
       rows.some((a) => a.state === 'booked') && !pastDay ? h('p', {}, h('a', { class: 'btn btn-ghost btn-small', href: '#/clinics/queue', 'data-test': 'to-queue' }, 'Open the clinic queue')) : null,
       rows.some((a) => a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'late-finish' }, 'A Finished tapped now is recorded at this time, after the clinic\'s end, so the overrun figure will include it.') : null,
-      rows.some((a) => a.state === 'arrived' || a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Seen but not tapped through? "${data.picks.noTimesName}" closes the visit as attended with no call or finish time. The start, wait and overrun figures leave it out and say how many.`) : null,
+      // #455: a patient already called in keeps the call time when closed this way, so their wait stays in the
+      // figures; only the finish is missing. The hint says so for called-in rows, never that the wait is left out.
+      rows.some((a) => a.state === 'arrived') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Seen but not tapped through? "${data.picks.noTimesName}" closes the visit as attended with no call or finish time. The start, wait and overrun figures leave it out and say how many.`,
+        rows.some((a) => a.state === 'called') ? ` For a patient already called in, the call time stays: their wait still counts, and only the overrun figure leaves the finish out.` : '')
+        : rows.some((a) => a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Called in but Finished not tapped? "${data.picks.noTimesName}" closes the visit as attended. The call time stays, so their wait to be seen still counts; only the overrun figure leaves the finish out and says how many.`) : null,
       h('ul', { class: 'cl-moves' }, rows.map((a) => (!openIds.has(a.appointmentId) ? keepPx(h('li', { class: 'is-done', 'data-appointment': a.appointmentId, 'data-state': 'closed', 'data-test': 'closed-here' },
         h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · Closed: ${a.closedWords}`)), a.px) : h('li', { 'data-appointment': a.appointmentId, 'data-state': a.state },
         h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · ${a.stateName}`),
@@ -873,7 +877,7 @@ function summaryScreen(ctx) {
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
         // #454: a past day is not a guest still waiting: say what was left open at the day's end.
-        ui.offset < 0 ? h('p', { 'data-test': 'waiting-now' }, c.openCount ? h('b', {}, `Still open at the end of the day: ${c.openCount}.`) : 'Nothing left open at the end of the day.')
+        ui.offset < 0 ? h('p', { 'data-test': 'waiting-now' }, c.openCount ? h('b', {}, `Still open at the end of the day: ${c.openCount}: ${c.neverCalledCount === c.openCount ? `${c.neverCalledCount} never called in` : `${c.neverCalledCount || 'none'} never called in, ${c.openCount - (c.neverCalledCount || 0)} called in and not finished`}.`) : 'Nothing left open at the end of the day.')
           : h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${c.counts.longestWaitSec != null ? minWords(c.counts.longestWaitSec) : fmtWait(c.counts.longestWaitMinutes)} ${SINCE_ARRIVING}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),
         startWords || endWords ? h('p', { class: 'cl-hint', 'data-test': 'start-end' }, startWords, fromArrival, endWords ? `${startWords ? ' ' : ''}${endWords}` : '') : null,
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
