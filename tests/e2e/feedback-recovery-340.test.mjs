@@ -37,6 +37,9 @@ test('#340 at 390 px: closing a complaint without a follow-up is refused in plai
   assert.ok(await page.locator('[data-test="fb-followup-role"]').isVisible(), 'asks who follows it up');
   assert.deepEqual(await shortTargets(page, '[data-test="next"]'), []);
   assert.deepEqual(await smallText(page, '[data-test="next"]'), []);
+  // #382: the date now starts filled in (7 days on); cleared, closing is refused as before.
+  assert.equal(await page.inputValue('#fb-followup-date'), '2026-11-23');
+  await page.fill('#fb-followup-date', '');
   const n = await count(page);
   await page.selectOption('#fb-outcome', 'resolved');
   await page.locator('[data-step="close"]').tap();
@@ -46,6 +49,7 @@ test('#340 at 390 px: closing a complaint without a follow-up is refused in plai
   assert.equal(await page.locator('[data-test="record"]').getAttribute('data-stage'), 'replied');
   // Only the role: still refused.
   await page.selectOption('#fb-outcome', 'resolved');
+  await page.fill('#fb-followup-date', '');
   await page.selectOption('#fb-followup-role', 'ward-nurse');
   const first = await page.$('[data-test="saved"]');
   await page.locator('[data-step="close"]').tap();
@@ -54,13 +58,13 @@ test('#340 at 390 px: closing a complaint without a follow-up is refused in plai
   assert.equal(await count(page), n, 'still nothing written');
   // Both: it closes, and the event carries the date and the role.
   await page.selectOption('#fb-outcome', 'resolved');
-  await page.fill('#fb-followup-date', '2026-11-23');
+  await page.fill('#fb-followup-date', '2026-11-24');
   await page.selectOption('#fb-followup-role', 'ward-nurse');
   await page.locator('[data-step="close"]').tap();
   await page.waitForSelector('[data-test="record"][data-stage="closed"]');
   const ev = await page.evaluate(async (r) => (await window.ospeli.core.events({ subject: r })).at(-1), id);
-  assert.deepEqual([ev.type, ev.data.outcome, ev.data.followUpDate, ev.data.followUpRole], ['feedback.closed', 'resolved', '2026-11-23', 'ward-nurse']);
-  assert.match(await page.locator('[data-test="record-followup"]').textContent(), /23 Nov|Nov 23/);
+  assert.deepEqual([ev.type, ev.data.outcome, ev.data.followUpDate, ev.data.followUpRole], ['feedback.closed', 'resolved', '2026-11-24', 'ward-nurse']);
+  assert.match(await page.locator('[data-test="record-followup"]').textContent(), /24 Nov|Nov 24/);
   assert.match(await page.locator('[data-test="record-followup"]').textContent(), /Ward or department lead/);
   assert.deepEqual(errors, []);
   await context.close();
@@ -75,20 +79,23 @@ test('#340 at 390 px: "Sorted out on the spot" asks what was done, and the answe
   assert.equal(await page.locator('[data-test="fb-done"]').isVisible(), false, 'not asked until ticked');
   await page.locator('label[for="fb-resolved"]').tap();
   assert.ok(await page.locator('[data-test="fb-done"]').isVisible(), 'asks what was done');
-  assert.equal(await page.locator('label[for="fb-done"]').textContent(), 'What was done?');
+  // #382: "What was done?" is a pick from the theme's list (no typing box).
+  assert.equal(await page.locator('[data-test="fb-done"] legend').first().textContent(), 'What was done?');
+  assert.equal(await page.locator('[data-test="fb-done"] textarea').count(), 0);
   assert.deepEqual(await shortTargets(page, '[data-test="log-form"]'), []);
   assert.deepEqual(await smallText(page, '[data-test="log-form"]'), []);
   const n = await count(page);
   await page.locator('[data-cmd="ospeli_experience_complaint_log"]').tap();
   await page.waitForSelector('[data-test="log-error"]');
-  assert.match(await page.locator('[data-test="log-error"]').textContent(), /^Not saved\. What was done\? Add a few words/);
+  assert.match(await page.locator('[data-test="log-error"]').textContent(), /^Not saved\. What was done\? Pick one\./);
   assert.equal(await count(page), n, 'nothing written');
-  await page.fill('[data-test="fb-done"]', 'Spill cleaned and the seats wiped down');
+  await page.locator('[data-test="fb-done"] .fb-pick', { hasText: 'Area cleaned' }).tap();
+  await page.locator('[data-test="fb-done"] .fb-pick', { hasText: /^Yes$/ }).tap();
   await page.locator('[data-cmd="ospeli_experience_complaint_log"]').tap();
   await page.waitForFunction(() => /^Saved: FB-\d{5}/.test(document.querySelector('[data-test="log-status"]').textContent));
   const ev = await page.evaluate(async () => (await window.ospeli.core.events({ type: 'feedback.closed' })).at(-1));
-  assert.deepEqual([ev.data.onTheSpot, ev.data.whatWasDone], [true, 'Spill cleaned and the seats wiped down']);
-  assert.equal(await page.inputValue('[data-test="fb-done"]'), '', 'the form is clear for the next person');
+  assert.deepEqual([ev.data.onTheSpot, ev.data.whatWasDone, ev.data.leftSatisfied], [true, 'Area cleaned and tidied', 'yes']);
+  assert.equal(await page.locator('input[name="fb-spot"]:checked, input[name="fb-satisfied"]:checked').count(), 0, 'the form is clear for the next person');
   assert.deepEqual(errors, []);
   await context.close();
 });

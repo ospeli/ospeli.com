@@ -12,7 +12,7 @@
 
 import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS,
-  isSynthetic, DAY, MIN,
+  isSynthetic, DAY, MIN, OUTSIDE_WARDS,
 } from '../../core/kit.js';
 import { currentWords } from '../../core/model.js';
 import { deriveBoard } from '../../core/beds.js';
@@ -21,7 +21,9 @@ import {
   STALL_MINUTES, LATE_HOUR, REQUEST_ID_PATTERN, GUIDE_RULES, PLANNED_BY, RECHECK_REASONS, WARD_CANCEL_REASONS,
   deriveRequests, stateOf, isOpen, nextRequestId, sortQueue, orderReason, nextStep, undoable, estimateFor, inWorkDay, plannedByMs, dischargeToday, heldMinutes,
   dischargeTurnaround, stageTimes, collectionWait, guideOn, ruleLateRequests, ruleWaitingTooLong, whenText, clockText, localDayStart, urgentByWard,
+  SCRIPT_ID_PATTERN, P90_MIN, PERCENTILE_METHOD, deriveScripts, nextScriptId, slipWords, scriptTurnaround,
 } from './logic.js';
+import { codeLabel } from '../../core/codes.js';
 
 export const id = 'pharmacy';
 export const PREFIX = 'ospeli_pharmacy_';
@@ -33,6 +35,16 @@ const CHECKERS = ['pharmacist'];
 const COLLECTORS = ['pharmacy-technician', 'pharmacist', 'pharmacy-manager', 'ward-nurse'];
 const CANCELLERS = [...PHARMACY, 'ward-nurse'];
 const MANAGER = ['pharmacy-manager'];
+const COUNTER = ['pharmacy-technician', 'pharmacist', 'pharmacy-manager']; // the outpatient counter (P20)
+async function checkSite(core, siteId) {
+  const sites = await core.listEntities('site');
+  if (!sites.some((x) => x.id === siteId)) throw new CommandError('not-found', `siteId must be one of this place's sites: ${sites.map((x) => x.id).join(', ')}.`);
+}
+function checkHandOver(s) {
+  if (!s) throw new CommandError('not-found', 'No prescription with that slip. ospeli_pharmacy_counter lists those waiting.');
+  if (s.handedOverAt) throw new CommandError('conflict', `${slipWords(s.id)} was already handed over. Nothing was saved.`);
+}
+const COUNTER_NOTE = 'Operations only. Ospeli records when a prescription was handed in and handed over at the counter, and nothing about what was prescribed: no medicine names, doses or checks. A patient is shown only by a code, never a name. Times are by site, never by a person.';
 
 const fmtHM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const TIMES_TEXT = Object.entries(PLANNED_BY).map(([k, m]) => `${PLANNED[k].toLowerCase()} ${k === 'tomorrow' ? `${fmtHM(m - 24 * 60)} the next day` : fmtHM(m)}`).join(', ');
@@ -595,10 +607,95 @@ export const COMMANDS = [
     },
     example: { input: { on: false } },
   },
+  // ---- outpatient dispensing (pilot pack P20, ospeli/ospeli#357) ----
+  {
+    name: 'ospeli_pharmacy_counter',
+    summary: `The outpatient dispensing counter at one site: the prescriptions handed in and not yet handed over (oldest first, each by its slip number and, when it has one, its patient code: no name), and the time from handed in to handed over for today and the last 7 days: how many, the median and the 90th percentile (${PERCENTILE_METHOD} Fewer than ${P90_MIN} handed over: no 90th percentile). A job holds no medicine names or doses. Measured by site, never by a person. Read-only.`,
+    kind: 'read', roles: ALL_ROLES, approval: false,
+    input: { type: 'object', additionalProperties: false, properties: {
+      siteId: { ...ID, description: 'The site, for example site-central. Leave out for the first site.' } } },
+    output: { type: 'object', required: ['asOf', 'synthetic', 'siteId', 'sites', 'waiting', 'times', 'definition', 'note'], properties: {
+      asOf: TIME, synthetic: SYNTHETIC, offsetMinutes: { type: 'integer' }, siteId: { type: ['string', 'null'] }, siteName: { type: ['string', 'null'] }, sites: { type: 'array' },
+      waiting: { type: 'array', items: { type: 'object', required: ['id', 'slip', 'handedInAt', 'waitMinutes'] } },
+      times: { type: 'array', description: 'One row for today (site time) and one for the last 7 days: { period, name, n, median, p90 (seconds), medianText, p90Text }.' },
+      definition: { type: 'string' }, method: { type: 'string' }, note: { type: 'string' } } },
+    async run(core, input) {
+      const now = core.now(); const nowMs = Date.parse(now);
+      const [events, ents] = await Promise.all([core.events(), core.listEntities()]);
+      const sites = ents.filter((e) => e.type === 'site').map((e) => ({ id: e.id, name: currentWords(e.name) }));
+      const off = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+      if (input.siteId && !sites.some((x) => x.id === input.siteId)) throw new CommandError('not-found', `siteId must be one of this place's sites: ${sites.map((x) => x.id).join(', ')}.`);
+      const siteId = input.siteId ?? sites[0]?.id ?? null;
+      const all = deriveScripts(events);
+      const waiting = [...all.values()].filter((x) => x.siteId === siteId && !x.handedOverAt).sort((a, b) => (a.handedInAt < b.handedInAt ? -1 : 1))
+        .map((x) => ({ id: x.id, slip: slipWords(x.id), code: x.code, codeLabel: x.code ? codeLabel(x.code) : null, handedInAt: x.handedInAt,
+          handedInText: whenText(Date.parse(x.handedInAt), nowMs, off), waitMinutes: Math.max(0, Math.floor((nowMs - Date.parse(x.handedInAt)) / MIN)) }));
+      const until = new Date(nowMs + 1).toISOString();
+      const times = [['today', 'Today', new Date(localDayStart(nowMs, off)).toISOString()], ['week', 'Last 7 days', new Date(nowMs - 7 * DAY).toISOString()]]
+        .map(([period, name, since]) => ({ period, name, ...scriptTurnaround(all, { siteId, since, until }) }));
+      return {
+        asOf: now, synthetic: await synth(core), offsetMinutes: off, siteId, siteName: sites.find((x) => x.id === siteId)?.name ?? null, sites, waiting, times,
+        definition: `For prescriptions handed over in the period at this site: the time from Handed in to Handed over, on the clock, nothing taken out. A prescription not handed over yet is not counted (it is listed as waiting). A handover recorded before its hand-in (a device clock set back) is left out and counted as clockBack. Local definition; no target set (example setting, not a standard).`,
+        method: PERCENTILE_METHOD, note: COUNTER_NOTE,
+      };
+    },
+    example: { input: {} },
+  },
+  {
+    name: 'ospeli_pharmacy_script_hand_in',
+    summary: 'Record that a prescription was handed in at the dispensing counter of a site. It gets a slip number (op- and five digits). Optionally the patient code (pc-, no name). Nothing about what was prescribed is recorded. People only: a person who was there records this.',
+    kind: 'write', roles: COUNTER, approval: true, witness: true,
+    input: { type: 'object', additionalProperties: false, required: ['siteId'], properties: {
+      siteId: { ...ID, description: 'The site, for example site-central.' },
+      code: { type: 'string', pattern: '^pc-[0-9]{5,}$', maxLength: 20, description: 'Optional: the patient code, for example pc-00012. Never a name.' } } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, scriptId: { type: 'string', pattern: SCRIPT_ID_PATTERN }, slip: { type: 'string' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
+    target: (input) => ({ id: input.siteId, word: 'site' }),
+    wardOf: () => OUTSIDE_WARDS, // a counter is in no ward (#126); people only anyway (witness)
+    async precheck(core, input) { await checkSite(core, input.siteId); },
+    async run(core, input, { actor }) {
+      await checkSite(core, input.siteId);
+      let scriptId = null;
+      const recs = await core.appendChecked(async (events) => {
+        if (input.code && !events.some((e) => e.type === 'code.opened' && e.subject === input.code)) throw new CommandError('not-found', `No patient code ${input.code} on this site.`);
+        scriptId = nextScriptId(events);
+        return [{ type: 'pharmacy.script-handed-in', subject: scriptId, actorRole: actor.role, at: core.now(), data: { siteId: input.siteId, ...(input.code ? { code: input.code } : {}) } }];
+      });
+      await core.recordAs(actor, 'pharmacy.script-handed-in', scriptId, { siteId: input.siteId });
+      return { status: 'done', scriptId, slip: slipWords(scriptId), events: recs.map((r) => r.seq) };
+    },
+    example: { input: { siteId: 'site-main' } },
+  },
+  {
+    name: 'ospeli_pharmacy_script_hand_over',
+    summary: 'Record that a prescription handed in at the counter was handed over to the patient. Refused if it was handed over already, so a double tap saves nothing. People only: a person who was there records this.',
+    kind: 'write', roles: COUNTER, approval: true, witness: true,
+    input: { type: 'object', additionalProperties: false, required: ['scriptId'], properties: {
+      scriptId: { type: 'string', pattern: SCRIPT_ID_PATTERN, maxLength: 20, description: 'The slip, op- and five digits, from ospeli_pharmacy_counter "waiting".' } } },
+    output: { type: 'object', required: ['status'], properties: { status: WRITE_STATUS, scriptId: { type: 'string' }, minutes: { type: 'integer' }, events: EVENT_SEQS, proposal: PROPOSAL_OUT } },
+    target: (input) => ({ id: input.scriptId, word: 'prescription' }),
+    wardOf: () => OUTSIDE_WARDS,
+    async precheck(core, input) { checkHandOver(deriveScripts(await core.events()).get(input.scriptId)); },
+    async run(core, input, { actor }) {
+      let s = null;
+      const recs = await core.appendChecked(async (events) => {
+        s = deriveScripts(events).get(input.scriptId);
+        checkHandOver(s);
+        return [{ type: 'pharmacy.script-handed-over', subject: input.scriptId, actorRole: actor.role, at: core.now(), data: {} }];
+      });
+      await core.recordAs(actor, 'pharmacy.script-handed-over', input.scriptId, {});
+      return { status: 'done', scriptId: input.scriptId, minutes: Math.max(0, Math.round((Date.parse(core.now()) - Date.parse(s.handedInAt)) / MIN)), events: recs.map((r) => r.seq) };
+    },
+    example: { input: { scriptId: 'op-00001' }, needs: 'A prescription handed in and not handed over: ospeli_pharmacy_script_hand_in makes one, and ospeli_pharmacy_counter lists those waiting.' },
+  },
 ];
 
 // Examples that need a request in a given state: made the way people make it on screen.
 export async function prepareExample(core, command, { run }) {
+  if (command.name === 'ospeli_pharmacy_script_hand_over') {
+    const sites = await core.listEntities('site');
+    const made = await run('ospeli_pharmacy_script_hand_in', { siteId: sites[0].id }, 'pharmacy-technician');
+    return { scriptId: made.scriptId };
+  }
   const steps = { ospeli_pharmacy_request_step: 0, ospeli_pharmacy_request_cancel: 0, ospeli_pharmacy_request_check: 1, ospeli_pharmacy_request_collect: 3 }[command.name];
   if (steps == null) return {};
   const made = await run('ospeli_pharmacy_request_raise', { wardId: 'ward-b2', kind: 'other', priority: 'routine', items: 2 }, 'ward-nurse');
@@ -621,10 +718,10 @@ const SEED_HOURS = {
   'ward-request': [[8, 1], [9, 2], [10, 3], [11, 3], [12, 2], [13, 2], [14, 3], [15, 3], [16, 2], [17, 1]],
   other: [[9, 1], [11, 1], [14, 1], [16, 1]],
 };
-export function seed({ r, startMs, endMs, entities }) {
+export function seed({ r, startMs, endMs, entities, events = [] }) {
   const wards = entities.filter((e) => e.type === 'ward').map((e) => e.id);
   const bedsOf = (w) => entities.filter((e) => e.type === 'bed' && e.parentId === w).map((e) => e.id);
-  if (!wards.length) return [];
+  if (!wards.length) return seedCounter({ r, startMs, endMs, entities, events });
   const off = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
   const HOUR = 60 * MIN;
   const planned = (hour) => (hour < 11 ? r.weighted([['this-morning', 1], ['this-afternoon', 3]]) : hour < 16 ? r.weighted([['this-afternoon', 3], ['this-evening', 1]]) : r.weighted([['this-evening', 1], ['tomorrow', 3]]));
@@ -708,4 +805,44 @@ export function seed({ r, startMs, endMs, entities }) {
     lifecycle(q, subject, x.steps.map(([s, ago, role, data]) => [`pharmacy.request-${s}`, endMs - ago * MIN, role, data || {}]));
   }
   return out.filter((e) => e.t >= startMs && e.t < endMs).sort((a, b) => a.t - b.t);
+}
+
+// ---- synthetic history at a site with no wards (Example Polyclinic): the outpatient counter ----
+// Generic patterns only, entirely fictional. About half of the patients who finish a clinic hand a
+// prescription in at their site's counter a few minutes later, with their patient code; a few
+// come from outside with no code. Handed over after a few minutes to half an hour, slower in the
+// busy late morning. The last hour leaves a few waiting.
+function seedCounter({ r, startMs, endMs, entities, events }) {
+  const sites = entities.filter((e) => e.type === 'site').map((e) => e.id);
+  if (!sites.length) return [];
+  const byId = new Map(entities.map((e) => [e.id, e]));
+  const siteOf = (id) => { let e = byId.get(id); let n = 0; while (e && e.type !== 'site' && n++ < 20) e = byId.get(e.parentId); return e?.type === 'site' ? e.id : null; };
+  const off = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+  const sessionSite = new Map(); const booked = new Map(); const finished = [];
+  for (const e of events) {
+    if (e.type === 'session.planned') sessionSite.set(e.subject, siteOf(e.data?.placeId));
+    else if (e.type === 'appointment.booked') booked.set(e.subject, e.data);
+    else if (e.type === 'appointment.finished') finished.push(e);
+  }
+  const jobs = [];
+  for (const f of finished) {
+    const b = booked.get(f.subject);
+    const site = b && sessionSite.get(b.sessionId);
+    if (!site || !r.chance(0.55)) continue;
+    jobs.push({ t: f.t + r.int(2, 15) * MIN, siteId: site, code: b.code });
+  }
+  // A few prescriptions from outside (no code): one or two a day at each site, in opening hours.
+  for (let d = localDayStart(startMs, off); d < endMs; d += DAY) for (const site of sites) for (let i = 0, n = r.int(0, 2); i < n; i++) jobs.push({ t: d + (9 * 60 + r.int(0, 480)) * MIN, siteId: site, code: null });
+  jobs.sort((a, b) => a.t - b.t);
+  const out = []; let n = 0;
+  for (const j of jobs) {
+    if (j.t < startMs || j.t >= endMs) continue;
+    const subject = `op-${String(++n).padStart(5, '0')}`;
+    const hour = Math.floor((((j.t + off * MIN) % DAY) + DAY) % DAY / (60 * MIN));
+    const slow = hour >= 10 && hour < 13 ? 1.5 : 1;
+    out.push({ t: j.t, type: 'pharmacy.script-handed-in', subject, actorRole: 'pharmacy-technician', data: { siteId: j.siteId, ...(j.code ? { code: j.code } : {}) } });
+    const over = j.t + Math.max(2, r.lognormal((j.siteId === sites[0] ? 11 : 8) * slow, 0.55)) * MIN;
+    if (over < endMs) out.push({ t: over, type: 'pharmacy.script-handed-over', subject, actorRole: r.chance(0.8) ? 'pharmacy-technician' : 'pharmacist', data: {} });
+  }
+  return out.sort((a, b) => a.t - b.t);
 }

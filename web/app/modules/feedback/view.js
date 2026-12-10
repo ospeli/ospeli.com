@@ -10,16 +10,16 @@ import { h, setKids, fmtTime, moduleStyle } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { roleLabel } from './logic.js';
+import { roleLabel, FOLLOW_UP_HOW, followUpDefault } from './logic.js';
 
 const C = {
   log: 'ospeli_experience_complaint_log', queue: 'ospeli_experience_queue_list', get: 'ospeli_experience_record_get',
   update: 'ospeli_experience_record_update', action: 'ospeli_experience_action_set', themes: 'ospeli_experience_themes_get', guide: 'ospeli_experience_guide_set',
-  date: 'ospeli_experience_reply_date_set', told: 'ospeli_experience_update_given',
+  date: 'ospeli_experience_reply_date_set', told: 'ospeli_experience_update_given', followed: 'ospeli_experience_follow_up_done',
 };
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const whoCan = (cmd) => (commandByName(cmd)?.roles || []).map((r) => roleById(r)?.name || r).join(', ');
-const FIRST = { receptionist: 'quick', 'patient-liaison': 'queue', 'ward-nurse': 'queue', 'quality-lead': 'themes', 'ops-manager': 'queue', coo: 'themes' };
+const FIRST = { receptionist: 'quick', 'clinic-receptionist': 'quick', 'patient-liaison': 'queue', 'ward-nurse': 'queue', 'quality-lead': 'themes', 'ops-manager': 'queue', coo: 'themes' };
 const PARTS = [['quick', 'Quick feedback', C.log], ['queue', 'Complaints queue', C.queue], ['themes', 'Themes board', C.themes]];
 const ref = (id) => id.toUpperCase();
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -150,6 +150,9 @@ function kpiTile(k) {
       h('p', {}, k.definition), h('p', {}, h('b', {}, 'Leaves out: '), k.leavesOut), h('p', {}, h('b', {}, 'Source: '), k.source), h('p', {}, k.targetText)));
 }
 const kpiRow = (kpis, label) => h('div', { class: 'fb-kpis', 'data-test': 'kpis' }, kpis.map(kpiTile), label ? h('p', { class: 'meta fb-kpi-note' }, label) : null);
+// #350 item 3: follow-ups done by their date, as a count (a percentage only from 10).
+const followUpLine = (f) => (f ? h('div', { class: 'fb-follow-measure', 'data-test': 'follow-up-measure' }, h('p', {}, h('b', {}, f.text), f.overdue ? ` · ${f.overdue} overdue` : ''),
+  h('details', { class: 'fb-def', 'data-keep': 'def-follow-ups' }, h('summary', {}, 'How it is counted'), h('p', { class: 'meta' }, f.definition))) : null);
 
 // Radio buttons drawn as large pills: one tap each, and they work with a keyboard and a screen reader.
 function picks(name, items, { value, onpick, cls = '' } = {}) {
@@ -188,10 +191,17 @@ async function quickScreen(box, ctx, { opt }) {
   const when = h('input', { type: 'date', id: 'fb-when', 'data-test': 'fb-when' });
   const clinicalRow = h('label', { class: 'fb-check', for: 'fb-clinical' }, clinical, h('span', {}, 'It is about clinical care. Tick this to mark it. Ospeli tells no one: pass it to clinical review the way your site does. Write nothing about the care here.'));
   const resolvedRow = h('label', { class: 'fb-check', for: 'fb-resolved' }, resolved, h('span', {}, 'Sorted out on the spot (closes it now)'));
-  // #340: sorted out on the spot asks what was done. Checked like the note; never who.
-  const done = h('textarea', { id: 'fb-done', rows: 2, maxlength: opt.noteMax, 'data-test': 'fb-done', 'aria-describedby': 'fb-done-hint' });
-  const doneRow = h('div', { class: 'fb-field fb-done', hidden: true }, h('label', { for: 'fb-done' }, 'What was done?'), done,
-    h('p', { id: 'fb-done-hint', class: 'fb-hint' }, 'A few words on how it was sorted out, never who.'));
+  // #340, #382: sorted out on the spot asks what was done, as one pick from the theme's own list (no
+  // typing; the short note above stays for anything to add), and whether they left satisfied. "No"
+  // keeps it open as a concern.
+  const spotList = h('div', { 'data-test': 'fb-spot-picks' });
+  const drawSpot = () => setKids(spotList, picked(form, 'fb-theme')
+    ? picks('fb-spot', opt.spotDone[picked(form, 'fb-theme')] || opt.spotDone.other)
+    : h('p', { class: 'fb-hint', 'data-test': 'fb-spot-theme-first' }, 'Pick what it was about first.'));
+  const doneRow = h('div', { class: 'fb-done', hidden: true, 'data-test': 'fb-done' },
+    h('fieldset', { class: 'fb-q' }, h('legend', {}, 'What was done?'), spotList),
+    h('fieldset', { class: 'fb-q' }, h('legend', {}, 'Did they leave satisfied?'), picks('fb-satisfied', opt.leftSatisfied, { cls: 'fb-small-picks' }),
+      h('p', { class: 'fb-hint' }, '"No" keeps it open as a concern, so it is followed up.')));
   const showDone = () => { doneRow.hidden = !resolved.checked; };
   resolved.addEventListener('change', showDone);
   const saveBtn = h('button', { class: 'btn fb-save', type: 'submit', 'data-cmd': C.log }, 'Save');
@@ -201,7 +211,7 @@ async function quickScreen(box, ctx, { opt }) {
     h('h2', { id: 'fb-log-h' }, 'Log feedback'),
     h('fieldset', { class: 'fb-q' }, h('legend', {}, 'What is it?'), picks('fb-kind', kinds, { onpick: showKind, cls: 'fb-kinds' })),
     h('div', { class: 'fb-field' }, h('label', { for: 'fb-service' }, 'Which service'), svcSel),
-    h('fieldset', { class: 'fb-q' }, h('legend', {}, 'What was it about?'), picks('fb-theme', opt.themes.map((t) => ({ id: t.id, name: t.name.replace(/ \(.*\)$/, '') })))),
+    h('fieldset', { class: 'fb-q' }, h('legend', {}, 'What was it about?'), picks('fb-theme', opt.themes.map((t) => ({ id: t.id, name: t.name.replace(/ \(.*\)$/, '') })), { onpick: () => drawSpot() })),
     h('fieldset', { class: 'fb-q' }, h('legend', {}, 'How did it reach you?'), picks('fb-channel', opt.staffChannels, { value: 'in-person', cls: 'fb-small-picks' })),
     h('div', { class: 'fb-field' }, h('label', { for: 'fb-note' }, 'Short note (optional)'), note,
       h('p', { id: 'fb-note-hint', class: 'fb-hint' }, 'About the service or what happened, never who. No names, phone numbers or email addresses. ', count)),
@@ -211,7 +221,7 @@ async function quickScreen(box, ctx, { opt }) {
     h('div', { class: 'actions' }, saveBtn),
     status,
     h('p', { class: 'fb-hint' }, 'If they want a reply, take their contact details at the desk in the usual way. Ospeli does not keep names or contact details and sends nothing.'));
-  showKind(null);
+  showKind(null); drawSpot();
 
   async function send(extra = {}) {
     const kind = picked(form, 'fb-kind'); const theme = picked(form, 'fb-theme');
@@ -219,8 +229,11 @@ async function quickScreen(box, ctx, { opt }) {
     const input = { kind, channel: picked(form, 'fb-channel') || 'in-person', serviceId: svcSel.value, theme, ...extra };
     if (note.value.trim()) input.note = note.value.trim();
     if (clinical.checked) input.clinical = true;
-    if (resolved.checked) input.resolvedNow = true;
-    if (resolved.checked && done.value.trim()) input.whatWasDone = done.value.trim();
+    if (resolved.checked) {
+      const spot = picked(form, 'fb-spot'); const left = picked(form, 'fb-satisfied');
+      if (!spot || !left) { status.className = 'fb-status fb-bad'; setKids(status, h('p', { 'data-test': 'log-error' }, `Not saved. ${!spot ? 'What was done? Pick one.' : 'Did they leave satisfied? Pick Yes, Not sure or No.'}`)); return; }
+      Object.assign(input, { resolvedNow: true, spotDone: spot, leftSatisfied: left });
+    }
     if (when.value) {
       const t = new Date(`${when.value}T12:00`);
       input.receivedAt = (t > new Date() ? new Date() : t).toISOString();
@@ -229,20 +242,31 @@ async function quickScreen(box, ctx, { opt }) {
     try {
       const out = await ctx.run(C.log, input);
       status.className = 'fb-status fb-ok';
-      setKids(status, h('p', {}, h('b', {}, `Saved: ${ref(out.recordId)}. `),
-        `${opt.kinds.find((k) => k.id === kind).name}, ${serviceNames(opt).get(input.serviceId)}${out.stage === 'closed' ? ', closed as sorted out on the spot.' : out.replyDueAt ? `. Reply due by ${day(out.replyDueAt)} (example setting).` : '.'}`),
+      // In practice nothing is kept (#377, #381): the line says so first.
+      const practising = document.documentElement.dataset.practice === 'on';
+      setKids(status, h('p', {}, h('b', {}, practising ? `Practice: not saved. ${ref(out.recordId)} as a try. ` : `Saved: ${ref(out.recordId)}. `),
+        `${opt.kinds.find((k) => k.id === kind).name}, ${serviceNames(opt).get(input.serviceId)}${out.stage === 'closed' ? ', closed as sorted out on the spot.' : input.leftSatisfied === 'no' ? `, kept open: they did not leave satisfied. Reply due by ${day(out.replyDueAt)} (example setting).` : out.replyDueAt ? `. Reply due by ${day(out.replyDueAt)} (example setting).` : '.'}`),
         h('p', {}, `If the person wants a reply, write ${ref(out.recordId)} on your contact note.`));
       ctx.toast(`Saved ${ref(out.recordId)}`);
       form.querySelectorAll('input[name="fb-kind"], input[name="fb-theme"]').forEach((x) => { x.checked = false; });
-      note.value = ''; count.textContent = `0 of ${opt.noteMax}`; clinical.checked = false; resolved.checked = false; done.value = ''; when.value = ''; showKind(null);
+      note.value = ''; count.textContent = `0 of ${opt.noteMax}`; clinical.checked = false; resolved.checked = false; when.value = '';
+      form.querySelectorAll('input[name="fb-spot"], input[name="fb-satisfied"]').forEach((x) => { x.checked = false; }); drawSpot(); showKind(null);
       numbers();
     } catch (err) {
       status.className = 'fb-status fb-bad';
       if (err.detail?.confirm === 'notAName') {
         setKids(status, h('p', {}, `The note may hold a person's name ("${err.detail.looksLike}"). Write what happened, not who.`),
           h('div', { class: 'actions' },
-            h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'not-a-name', onclick: () => send({ notAName: true }) }, 'It is not a name. Save'),
+            h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'not-a-name', onclick: () => send({ ...extra, notAName: true }) }, 'It is not a name. Save'),
             h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { setKids(status); note.focus(); } }, 'Change the note')));
+      } else if (err.detail?.confirm === 'onePerson') {
+        // #371: a room, a session or a job title in a Staff attitude note may point to one person. The person decides.
+        setKids(status, h('div', { class: 'fb-one', role: 'group', 'aria-labelledby': 'fb-one-q', 'data-test': 'one-person' },
+          h('p', { id: 'fb-one-q' }, h('b', {}, 'This may point to one person. Save anyway?')),
+          h('p', {}, `The note names "${err.detail.pointsTo}". At a small clinic that can be one member of staff. Write about the service, not who.`),
+          h('div', { class: 'actions' },
+            h('button', { class: 'btn', type: 'button', 'data-test': 'one-person-save', onclick: () => send({ ...extra, onePerson: true }) }, 'Save anyway'),
+            h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'one-person-change', onclick: () => { setKids(status); note.focus(); } }, 'Change it'))));
       } else setKids(status, h('p', { 'data-test': 'log-error' }, `Not saved. ${err.message}`));
     } finally { ui.busy = false; saveBtn.disabled = false; }
   }
@@ -477,6 +501,8 @@ async function queueScreen(box, ctx, { opt }) {
   const list = h('div', { 'data-test': 'queue-list' });
   const guide = h('section', { class: 'card fb-guide', 'aria-labelledby': 'fb-guide-h', 'data-test': 'guide' });
   const kpis = h('section', { class: 'section', 'aria-labelledby': 'fb-kpi-h' });
+  // #350: follow-ups agreed at closing and not yet recorded. A plain list, shown with the guide off too.
+  const follow = h('section', { class: 'section', 'aria-labelledby': 'fb-fu-h', 'data-test': 'follow-ups' });
   let data = null;
   let asked = 0;
   let shown = '';
@@ -539,7 +565,15 @@ async function queueScreen(box, ctx, { opt }) {
             h('a', { href: `#/feedback/record/${s.recordId}` }, s.title), h('span', {}, ` ${s.line} Owner: ${s.ownerText}.`)))) : null,
           (() => { const u = t.guide.rules.find((x) => x.id === 'update-due'); return u ? h('p', { class: 'meta' }, `Rule: ${u.words} ${u.basis}`) : null; })(),
         ]);
-    setKids(kpis, h('h2', { id: 'fb-kpi-h' }, 'Response measures, last 30 days'), kpiRow(t.kpis, 'Calculated from the same event log. Tap "How it is counted" under a number. Nothing here is a score of a person.'));
+    setKids(kpis, h('h2', { id: 'fb-kpi-h' }, 'Response measures, last 30 days'), kpiRow(t.kpis, 'Calculated from the same event log. Tap "How it is counted" under a number. Nothing here is a score of a person.'), followUpLine(t.followUps));
+    const fu = q.followUpsDue || [];
+    const leadRole = role === 'patient-liaison' || role === 'quality-lead';
+    follow.hidden = !fu.length && !leadRole;
+    setKids(follow, h('h2', { id: 'fb-fu-h' }, 'Follow-ups due'),
+      fu.length ? h('ul', { class: 'fb-sugg', 'data-test': 'follow-ups-list' }, fu.map((f) => h('li', { class: `fb-sg${f.state === 'overdue' ? ' is-over' : ''}`, 'data-follow-up': f.recordId, 'data-state': f.state },
+        h('a', { href: `#/feedback/record/${f.recordId}` }, f.title), h('span', {}, ` ${f.serviceName ? `${f.serviceName} · ` : ''}Follows up: ${f.followUpName}.`))))
+        : h('p', { class: 'meta', 'data-test': 'follow-ups-none' }, 'No follow-up is waiting.'),
+      h('p', { class: 'meta' }, 'The date and role agreed when each complaint closed. Record it on the complaint once done.'));
   }
   const ownerFirst = role === 'ward-nurse' || role === 'ops-manager';
   // An owner role, and the patient relations lead who runs the queue, work the list: the list and its
@@ -547,7 +581,7 @@ async function queueScreen(box, ctx, { opt }) {
   const listFirst = ownerFirst || role === 'patient-liaison';
   const queue = h('section', { class: 'section', 'aria-labelledby': 'fb-q-h' }, h('h2', { id: 'fb-q-h' }, ownerFirst ? `Complaints owned by ${mineWho}` : 'Open complaints and concerns'), counts, chips, list);
   setKids(box, h('div', { class: 'fb-queue', 'data-role': role },
-    listFirst ? [queue, guide, kpis] : [kpis, guide, queue],
+    listFirst ? [queue, follow, guide, kpis] : [kpis, follow, guide, queue],
     h('p', { class: 'meta fb-notfor' }, 'Ospeli does not score or rank staff and does not judge clinical care. It holds no names or contact details and sends nothing.')));
   await load();
   return { refresh: load };
@@ -614,7 +648,8 @@ async function recordScreen(box, ctx, { opt, recordId }) {
         // The command decides: closing without them is refused in plain words, and nothing is saved.
         const label = replied ? 'Close' : 'Close as withdrawn';
         const s = choose('fb-outcome', items, 'Choose the outcome');
-        const fd = h('input', { id: 'fb-followup-date', type: 'date', min: today, 'data-test': 'fb-followup-date' });
+        // #382: the date starts filled in, followUpDays on (an example setting the site can change).
+        const fd = h('input', { id: 'fb-followup-date', type: 'date', min: today, value: followUpDefault(today, opt.settings), 'data-test': 'fb-followup-date' });
         const fr = choose('fb-followup-role', opt.ownerRoles, 'Choose a role');
         const btn = h('button', { class: replied ? 'btn' : 'btn btn-ghost', type: 'button', 'data-cmd': C.update, 'data-step': 'close', disabled: true,
           onclick: () => go('close', STEP_DONE.close, () => ({ outcome: s.value, ...(fd.value ? { followUpDate: fd.value } : {}), ...(fr.value ? { followUpRole: fr.value } : {}) })) }, 'Choose the outcome');
@@ -657,6 +692,20 @@ async function recordScreen(box, ctx, { opt, recordId }) {
         h('div', { class: 'fb-field' }, h('label', { for: 'fb-new-date' }, 'New reply date'), when), btn));
     }
     if (c.undoDate) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.date, 'data-test': 'undo-date', onclick: () => act(C.date, { recordId: r.id, undo: true }, 'new reply date taken back') }, 'Undo new reply date'));
+    // #350: the follow-up agreed at closing. A date and one pick; no words.
+    if (c.followUp) {
+      const how = choose('fb-followup-how', Object.entries(FOLLOW_UP_HOW).map(([id, name]) => ({ id, name })), 'Choose how it went');
+      const when = h('input', { id: 'fb-followup-on', type: 'date', max: today, value: today, 'data-test': 'fb-followup-on' });
+      const btn = h('button', { class: 'btn', type: 'button', 'data-cmd': C.followed, 'data-test': 'followed-up', disabled: true,
+        onclick: () => act(C.followed, { recordId: r.id, how: how.value, ...(when.value && when.value !== today ? { date: when.value } : {}) }, `${ref(r.id)} followed up`) }, 'Choose how it went');
+      const check = () => { btn.disabled = !how.value || !when.value; btn.textContent = !how.value ? 'Choose how it went' : !when.value ? 'Choose the day' : 'Record follow-up'; };
+      how.addEventListener('change', check);
+      for (const type of ['input', 'change']) when.addEventListener(type, check);
+      contact.push(h('div', { class: 'fb-step fb-followup' }, h('p', {}, h('b', {}, 'Followed up?'), ` Agreed for ${day(`${r.followUpDate}T12:00:00`)}, by ${r.followUpName}.`),
+        h('div', { class: 'fb-field' }, h('label', { for: 'fb-followup-how' }, 'How it went'), how),
+        h('div', { class: 'fb-field' }, h('label', { for: 'fb-followup-on' }, 'Day'), when), btn));
+    }
+    if (c.undoFollowUp) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.followed, 'data-test': 'undo-follow-up', onclick: () => act(C.followed, { recordId: r.id, undo: true }, 'follow-up taken back') }, 'Undo follow-up'));
     if (c.undoUpdate) contact.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': C.told, 'data-test': 'undo-update', onclick: () => act(C.told, { recordId: r.id, undo: true }, 'update taken back') }, 'Undo update'));
 
     const due = d.due;
@@ -697,8 +746,11 @@ async function recordScreen(box, ctx, { opt, recordId }) {
           row('Received', fmtTime(r.receivedAt)), row('Outcome', r.outcome ? opt.outcomes.find((o) => o.id === r.outcome)?.name : null),
           // #340: a closed complaint's follow-up, and what was done on the spot; "Not recorded" on older records.
           r.kind === 'complaint' && r.stage === 'closed' && r.outcome !== 'withdrawn' ? h('div', { class: 'def-row', 'data-test': 'record-followup' }, h('dt', {}, 'Follow-up'),
-            h('dd', {}, r.followUpDate ? `${day(`${r.followUpDate}T12:00:00`)} · ${r.followUpName}` : 'Not recorded')) : null,
-          r.onTheSpot ? h('div', { class: 'def-row', 'data-test': 'record-done' }, h('dt', {}, 'What was done'), h('dd', {}, r.whatWasDone || 'Not recorded')) : null),
+            h('dd', {}, r.followUpDate ? `${day(`${r.followUpDate}T12:00:00`)} · ${r.followUpName}${FOLLOW_STATE[r.followUpState] ? ` · ${FOLLOW_STATE[r.followUpState](r)}` : ''}` : 'Not recorded')) : null,
+          r.onTheSpot ? h('div', { class: 'def-row', 'data-test': 'record-done' }, h('dt', {}, 'What was done'), h('dd', {}, r.whatWasDone || 'Not recorded')) : null,
+          // #382: a concern kept open because the person did not leave satisfied says what was tried.
+          !r.onTheSpot && r.whatWasDone ? h('div', { class: 'def-row', 'data-test': 'record-tried' }, h('dt', {}, 'Tried on the spot'), h('dd', {}, r.whatWasDone)) : null,
+          r.leftSatisfiedName ? h('div', { class: 'def-row', 'data-test': 'record-satisfied' }, h('dt', {}, 'Left satisfied?'), h('dd', {}, r.leftSatisfiedName)) : null),
         r.note ? h('div', { class: 'fb-note' }, h('p', { class: 'meta' }, 'Note, as typed (checked for personal details before it was kept)'), h('p', { class: 'fb-typed', 'data-test': 'record-note' }, r.note)) : null),
       h('section', { class: 'card', 'aria-labelledby': 'fb-next-h', 'data-test': 'next' }, h('h3', { id: 'fb-next-h' }, 'Next step'),
         ui.saved ? h('p', { class: `fb-saved ${ui.saved.ok ? 'fb-ok' : 'fb-bad'}`, role: 'status', tabindex: '-1', 'data-test': 'saved' }, ui.saved.text) : null,
@@ -727,6 +779,11 @@ async function recordScreen(box, ctx, { opt, recordId }) {
   await load();
   return { refresh: load };
 }
+const FOLLOW_STATE = {
+  overdue: () => 'not yet recorded, overdue', today: () => 'due today', 'coming-up': () => 'not yet due',
+  done: (r) => `followed up ${dayOf(r.followUpDoneOn)} (${FOLLOW_UP_HOW[r.followUpHow] || r.followUpHow})`,
+  'done-late': (r) => `followed up late, ${dayOf(r.followUpDoneOn)} (${FOLLOW_UP_HOW[r.followUpHow] || r.followUpHow})`,
+};
 const STEP_DONE = { acknowledge: 'acknowledged', reply: 'reply recorded', close: 'closed', 'set-owner': 'owner changed', 'clinical-review': 'marked as passed to clinical review (your site\'s own route)', 'clinical-return': 'back from clinical review', share: 'shared with the service' };
 
 // ---------------------------------------------------------------- themes board
@@ -770,7 +827,7 @@ async function themesScreen(box, ctx, { opt, base }) {
             h('td', { class: 'fb-n' }, r.cards ? `${r.cardsGood} of ${r.cards}` : '·'))))))) : null,
       h('p', { class: 'meta fb-method', 'data-test': 'method' }, t.method),
       h('section', { class: 'section', 'aria-labelledby': 'fb-tk-h' }, h('h2', { id: 'fb-tk-h' }, `Response measures, ${t.period.label.toLowerCase()}`),
-        kpiRow(t.kpis, 'Each number is recalculated from the event log. Due dates are example settings, set locally, not a standard.')),
+        kpiRow(t.kpis, 'Each number is recalculated from the event log. Due dates are example settings, set locally, not a standard.'), followUpLine(t.followUps)),
       h('p', { class: 'meta fb-notfor' }, `Themes describe services and processes, never a person. ${t.guide.leftOut}`)));
   }
   setKids(box, h('div', { class: 'fb-themes' },

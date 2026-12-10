@@ -31,7 +31,8 @@ export const MODULES = [
   { id: 'community', name: 'Community care', summary: 'Today\'s home-visit round stop by stop (Arrived, Done or why not), the missed-visit queue with a next step a person picks, and how rounds and sessions went.', commands: ['ospeli_community_', 'ospeli_slots_', 'ospeli_codes_'], load: () => import('./community/view.js') },
   { id: 'public-health', name: 'Public health operations', summary: 'Immunisation sessions recorded from a phone (held or not, vials opened, doses given), fridge and cold box temperatures, and vaccine stock.', commands: ['ospeli_publichealth_', 'ospeli_slots_', 'ospeli_stock_'], load: () => import('./public-health/view.js') },
   { id: 'reporting', name: 'Performance reporting', summary: 'Every measure for a week or a month beside the one before, with its definition, and a one-page flow report to print, export and mark checked.', commands: ['ospeli_reporting_'], load: () => import('./reporting/view.js') },
-  { id: 'agents', name: 'Agents', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
+  { id: 'month-report', name: 'Monthly report', summary: 'One A4 page for the owner each month: the longest wait and where, before and after a change, patients seen and left unseen per site, and one action sentence a person types.', load: () => import('./monthly-report.js') },
+  { id: 'agents', name: 'AI helpers', summary: 'Choose whether AI helpers may read and suggest. Off until you turn it on.', load: () => import('./agents.js') },
   { id: 'data', name: 'Data and audit', summary: 'Export, import, reset and the audit trail.', load: () => import('./data.js') },
 ];
 
@@ -44,12 +45,13 @@ export const NOT_AT_EXAMPLE = {
     ae: 'It has no emergency department.',
     transfers: 'It has no vehicles of its own.',
     facilities: 'It has no standby generator or utilities building to check.',
-    pharmacy: 'Its pharmacy holds stock (Stores and supplies) but takes no dispensing requests from wards.',
     diagnostics: 'It has no laboratory. Its ultrasound room is set up; ultrasound bookings are not built yet.',
     maternity: 'It has no maternity unit or birthing rooms. Its antenatal clinics are on Outpatient clinics.',
     'critical-care': 'It has no critical care unit or beds.',
     community: 'It runs no home-visit rounds or outreach days. Its clinic sessions are on Outpatient clinics.',
     'public-health': 'It has no immunisation clinic or vaccine fridge set up in this example. Its clinic sessions are on Outpatient clinics.',
+    // ospeli/ospeli#412: the reporting module (frozen) reads hospital sites and measures only.
+    reporting: 'It has none of the hospital measures this page reads (beds, wards, emergency). Its clinic waits and patients seen are on Outpatient clinics and the Monthly report.',
   },
 };
 
@@ -77,7 +79,7 @@ export const ROLE_MODULES = {
   'clinic-receptionist': ['clinics'],
   'clinic-nurse': ['clinics'],
   'booking-clerk': ['clinics'],
-  'outpatient-manager': ['clinics'],
+  'outpatient-manager': ['clinics', 'month-report'],
   'lab-reception': ['diagnostics'],
   'unit-clerk': ['diagnostics'],
   'lab-scientist': ['diagnostics'],
@@ -110,9 +112,10 @@ export function shortcutsFor(role) {
   return mine;
 }
 
-// Parse "#/beds" or "#/beds/ward-1" into { id, rest }.
+// Parse "#/beds" or "#/beds/ward-1" into { id, rest }. A query after "?" (for example
+// "#/month-report?month=2026-11") is the page's own to read; it is not part of the route.
 export function parseRoute(hash) {
-  const parts = String(hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
+  const parts = String(hash || '').replace(/^#\/?/, '').replace(/\?.*$/, '').split('/').filter(Boolean);
   const id = parts[0] && moduleById(parts[0]) ? parts[0] : 'home';
   return { id, rest: parts[0] && moduleById(parts[0]) ? parts.slice(1) : [] };
 }

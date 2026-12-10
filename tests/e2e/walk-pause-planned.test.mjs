@@ -17,6 +17,14 @@ const noSideways = (page) => page.evaluate(() => document.documentElement.scroll
 const stored = (page) => page.evaluate(async () => (await window.ospeli.core.getMeta('process-walks'))?.walks || []);
 const toTab = async (page, id) => { await page.tap(`[data-test="tab-${id}"]`); await page.waitForSelector(`[data-test="tab-${id}"][aria-selected="true"]`); };
 
+// Stop the page's clock 100 ms from now (the smallest step that is still ahead of it when the call
+// arrives; tried again if the page's clock has already passed it).
+async function standStill(page) {
+  for (let i = 0; ; i++) {
+    try { return await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100)); }
+    catch (e) { if (i >= 4 || !/past/.test(e.message)) throw e; }
+  }
+}
 async function start(page) {
   await page.waitForSelector('[data-test="walk-start"]');
   await page.tap('[data-test="walk-start"]');
@@ -39,6 +47,10 @@ test('Pause at 360 px: one tap out, one tap back, the paused time is "not seen" 
   // Pause is offered while waiting and during a step, and is a full-size target.
   const pauseBox = await page.locator('[data-test="walk-pause"]').boundingBox();
   assert.ok(pauseBox.height >= 44, `Pause is ${pauseBox.height}px high`);
+  // The clock stands still between taps (as in walk-repeat-rows, #133), so the wait before step 2 is
+  // exactly the 100 s + 50 s moved forward here: on a busy box the running clock added a second
+  // between taps and the step list read "2 min 31 s". Only fastForward moves it.
+  await standStill(page);
   await step(page, 'Checked in at reception', 'Reception', 120, 60);
   await page.clock.fastForward(100 * 1000);
   await page.tap('[data-test="walk-pause"]'); await state(page, 'paused');
@@ -57,8 +69,11 @@ test('Pause at 360 px: one tap out, one tap back, the paused time is "not seen" 
   assert.ok(look.targets.every((x) => x >= 44), `tap targets ${look.targets}`);
   assert.ok(look.mainBottom <= 640, `"I am back" is on the first screen (${look.mainBottom})`);
   await page.clock.fastForward(300 * 1000);
+  // A page loads only with a running clock: let it run for the reload (that time is away time).
+  await page.clock.resume();
   // A reload while paused loses nothing: still paused, from the same moment.
   await page.reload(); await page.waitForSelector('html[data-ready="true"]');
+  await standStill(page);
   await page.waitForSelector('[data-test="walk"]'); assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'paused');
   assert.match(await page.textContent('[data-test="walk-timer"]'), /^5:0\d$/);
   await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
@@ -67,6 +82,7 @@ test('Pause at 360 px: one tap out, one tap back, the paused time is "not seen" 
   await step(page, 'Seen by a nurse', 'Nurse', 50, 120);
   await step(page, 'Seen by a doctor', 'Doctor', 400, 180);
   await page.tap('[data-test="walk-finish"]'); await page.tap('[data-test="walk-finish-yes"]');
+  await page.clock.resume();
   await page.waitForSelector('[data-test="walk-answer"]');
 
   // Recomputed from the stored taps: wait before step 2 is 150 s seen and 300 s not seen.
@@ -90,7 +106,8 @@ test('Pause at 360 px: one tap out, one tap back, the paused time is "not seen" 
   assert.match(list, /Waits at least 2 min 30 s · 5 min more not seen/);
   // The bar: four kinds would be three here, each named in words with its time.
   const legend = (await page.textContent('[data-test="bar-legend"]')).replace(/\s+/g, ' ');
-  assert.match(legend, /Waiting \d+ min.*Hands-on work 6 min.*Not seen 5 min/);
+  // #430: the walk was paused during a wait, so its one waiting total says "at least" here too, as on the Result.
+  assert.match(legend, /Waiting at least \d+ min.*Hands-on work 6 min.*Not seen 5 min/);
   assert.equal(await page.locator('[data-test="bar-today"] i.n').count(), 1);
   assert.ok(await noSideways(page) <= 0);
   assert.deepEqual(errors, []);

@@ -1,0 +1,31 @@
+// One clock on screen (ospeli/ospeli#370): core/site-clock.js writes times in the site's own clock
+// (its utcOffsetMinutes), whatever zone the device is in. Synthetic sites only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { siteOffsetMinutes, setSiteClock, siteClock, siteHHMM, siteDate, loadSiteClock } from '../../web/app/core/site-clock.js';
+
+test('the site offset is the first site that names one; none gives null', () => {
+  assert.equal(siteOffsetMinutes([{ type: 'building', utcOffsetMinutes: 60 }, { type: 'site' }, { type: 'site', utcOffsetMinutes: -240 }]), -240);
+  assert.equal(siteOffsetMinutes([{ type: 'site', utcOffsetMinutes: 0 }]), 0, 'UTC is a clock, not "none"');
+  assert.equal(siteOffsetMinutes([{ type: 'site' }]), null);
+  assert.equal(siteOffsetMinutes(null), null);
+});
+
+test('hh:mm and the date follow the site clock, across midnight and off the hour', () => {
+  setSiteClock(-240);
+  assert.equal(siteHHMM('2026-12-08T13:45:00Z'), '09:45');
+  assert.equal(siteHHMM(Date.parse('2026-12-09T02:10:00Z')), '22:10');
+  assert.equal(siteDate('2026-12-09T02:10:00Z', { day: 'numeric' }), '8', 'still the 8th at the site');
+  assert.equal(siteHHMM('2026-12-08T13:45:00Z', 330), '19:15', 'an offset passed in wins');
+  assert.equal(siteHHMM('not a time'), '');
+  setSiteClock(null);
+  assert.equal(siteClock(), null);
+  const d = new Date('2026-12-08T13:45:00Z');
+  assert.equal(siteHHMM(d), d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), 'no site clock: the device\'s own, as before');
+});
+
+test('loadSiteClock reads the stored sites, and keeps the last clock if the read fails', async () => {
+  assert.equal(await loadSiteClock({ listEntities: async () => [{ type: 'site', utcOffsetMinutes: -300 }] }), -300);
+  assert.equal(await loadSiteClock({ listEntities: async () => { throw new Error('closed'); } }), -300);
+  setSiteClock(null);
+});

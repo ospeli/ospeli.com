@@ -210,16 +210,19 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
   await page.fill('#wk-rename', 'Outpatient CT with contrast');
   await page.tap('[data-test="walk-rename-save"]');
   await page.waitForFunction(() => /Outpatient CT with contrast/.test(document.querySelector('[data-test="walk-sub"]')?.textContent || ''));
-  // The way out is at the top of the walk (the person scrolled down to rename it).
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // The way out (#201 item 3, Adoption lead 4 Dec; was "Hide walk (keeps timing)", full width at the top of the page):
+  // "‹ All pages" in the pinned bar's top row, so it is in the thumb's reach wherever the person has scrolled
+  // (here, down to rename the walk). It opens Journey, with the walk still timing.
   const leave = await page.locator('[data-test="walk-leave"]').boundingBox();
-  assert.ok(leave.height >= 44 && leave.y >= 0, `the way out is a full-size target at the top (${leave.height} px high at ${leave.y})`);
-  // #187 item 2 (26 Nov): a plain full-width button with these words, not a heading with a chevron.
-  assert.equal((await page.textContent('[data-test="walk-leave"]')).trim(), 'Hide walk (keeps timing)');
-  { const b = await page.locator('[data-test="walk-leave"]').boundingBox(); const vw = page.viewportSize().width; assert.ok(b.height >= 44 && b.width >= vw - 72, `the way out is a full-width button (${Math.round(b.width)} of ${vw})`);
-    assert.notEqual(await page.locator('[data-test="walk-leave"]').evaluate((e) => getComputedStyle(e).borderTopStyle), 'none'); }
+  const vh = page.viewportSize().height;
+  assert.ok(leave.height >= 44 && leave.width >= 88 && leave.y >= vh / 2 && leave.y + leave.height <= vh, `the way out is a full-size target in the bottom half (${leave.width} by ${leave.height} at ${leave.y})`);
+  // #187 item 2 (26 Nov): a plain bordered button with words that say where it goes, not a heading with a chevron.
+  assert.equal((await page.textContent('[data-test="walk-leave"]')).replace(/\s+/g, ' ').trim(), '‹ All pages');
+  assert.notEqual(await page.locator('[data-test="walk-leave"]').evaluate((e) => getComputedStyle(e).borderTopStyle), 'none');
+  assert.equal(await page.locator('[data-test="walk"] a, [data-test="walk"] button').filter({ hasText: 'Hide walk' }).count(), 0, 'one way out, not two');
   await page.tap('[data-test="walk-leave"]');
-  await page.waitForFunction(() => document.documentElement.dataset.route === '#/home' && !document.documentElement.dataset.walkFull);
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/journey' && !document.documentElement.dataset.walkFull);
+  assert.match((await page.textContent('#toast')).replace(/\s+/g, ' '), /Walk still timing\. Tap Running to come back\./);
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('.dock')).display), 'none');
   const kept = (await stored(page))[0];
   assert.deepEqual([kept.status, kept.title, !!kept.current], ['walking', 'Outpatient CT with contrast', true], 'the walk is still running, with its step');

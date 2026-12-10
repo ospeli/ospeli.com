@@ -1,0 +1,105 @@
+// Data page: one weekly file per phone (ospeli/ospeli#426, founder decision 7 Dec). In January each
+// person uses their own phone; once a week each phone saves one file with its walks and its clinic
+// taps, and one phone adds the others' files, one tap each. The same file twice adds nothing; a visit
+// walked on two phones is asked about first (#387), as on the walks card. The words come from
+// core/week-pool.js, core/walk-pool.js and core/clinic-pool.js.
+import { h } from './ui.js';
+import { weekFileFrom, addWeekFile, weekFilesFor, WEEK_REFUSED } from '../core/week-pool.js';
+import { PRACTICE_REFUSED } from '../core/core.js';
+
+function download(name, content) {
+  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+
+export function weekCard(ctx, after = async () => {}) {
+  const { core } = ctx;
+  const actor = { type: 'human', role: ctx.role };
+  const status = h('p', { class: 'walks-pool-status', role: 'status', 'data-test': 'week-status' });
+  // #448: after clinic taps come in, say where the week's figures are read (Clinic day counts one day).
+  const month = () => { const d = new Date(typeof core.clock === 'function' ? core.clock() : Date.now()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const where = h('p', { 'data-test': 'week-where', hidden: true });
+  const showWhere = () => {
+    where.replaceChildren('Read the week’s clinic figures on ',
+      h('a', { href: '#/clinics/summary' }, 'Clinic day'), ' (Clinic measures, A month) or in the ',
+      h('a', { href: `#/month-report?month=${month()}` }, 'Monthly report'), '.');
+    where.hidden = false;
+  };
+  // #442: which phones' files are in this week, and whether each is newer than the last clinic day.
+  const files = h('div', { 'data-test': 'week-files', hidden: true });
+  const showFiles = async () => {
+    let m;
+    try { m = await weekFilesFor(core); } catch { return; }
+    if (!m.rows.length) { files.hidden = true; files.replaceChildren(); return; }
+    files.replaceChildren(
+      h('h3', {}, `Files added this week (${m.rows.length})`),
+      h('ul', { class: 'week-files' }, ...m.rows.map((r) => h('li', { class: r.stale ? 'week-file week-file-old' : 'week-file', 'data-test': 'week-file-row', 'data-stale': String(r.stale) },
+        h('span', { class: 'week-file-what' }, `${r.site} · ${r.who}`), ' ',
+        h('span', { class: 'week-file-saved' }, `saved ${r.saved}`),
+        r.stale ? h('span', { class: 'week-file-note', 'data-test': 'week-file-old' }, `Last file: ${r.savedDay ? m.dayWords(r.savedDay) : "date not known"}, before the last clinic day (${m.lastClinicWords}). Ask that phone for a newer file.`) : null))),
+      h('p', {}, 'A phone that tapped this week and is not listed is not counted.'));
+    files.hidden = false;
+  };
+  showFiles();
+  const file = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', hidden: true, 'data-test': 'week-file' });
+  file.addEventListener('change', async () => {
+    const f = file.files[0]; file.value = '';
+    if (!f) return;
+    let text;
+    try { text = await f.text(); } catch { status.textContent = `${WEEK_REFUSED} The file could not be read.`; return; }
+    await addFile(text, {});
+  });
+  // One question at a time; when every map in the file has an answer, the file is added with them.
+  async function addFile(text, join) {
+    ask.replaceChildren(); ask.hidden = true;
+    const res = await addWeekFile(core, text, actor, { join });
+    if (res.ok && res.ask?.length) {
+      const q = res.ask[0];
+      status.textContent = '';
+      const answer = (yes) => async (e) => {
+        for (const b of ask.querySelectorAll('button')) b.disabled = true;
+        e.currentTarget.blur();
+        await addFile(text, { ...join, [q.pool]: yes });
+      };
+      ask.append(
+        h('p', { class: 'walks-ask-q', 'data-test': 'week-ask-question' }, q.question),
+        h('p', { class: 'meta' }, 'A map on this phone has the same name and the same steps. It looks like the same visit, walked on another phone. You decide. Nothing from this file is added until you answer.'),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn', type: 'button', 'data-test': 'week-ask-yes', onclick: answer(true) }, 'Add to this map'),
+          h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'week-ask-no', onclick: answer(false) }, 'Not now')));
+      ask.hidden = false;
+      ask.querySelector('[data-test="week-ask-yes"]').focus();
+      return;
+    }
+    status.textContent = res.words;
+    status.dataset.ok = String(res.ok);
+    if (res.ok && res.clinic?.added) showWhere();
+    if (res.ok) ctx.toast(res.added || res.walks?.actions ? 'Weekly file added' : 'Nothing new in this file');
+    await showFiles();
+    await after();
+  }
+  const ask = h('div', { class: 'walks-ask', role: 'group', 'aria-label': 'Add walks to a map on this phone?', 'data-test': 'week-ask', hidden: true });
+  const saveBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'week-save', onclick: async () => {
+    if (core.practice) { status.textContent = PRACTICE_REFUSED; return; }
+    const res = await weekFileFrom(core, actor);
+    if (!res.walks && !res.taps) { status.textContent = 'No walks and no clinic taps on this phone yet.'; await after(); return; }
+    download(`ospeli-week-${res.file.exportedAt.slice(0, 10)}.json`, JSON.stringify(res.file));
+    status.dataset.ok = 'true';
+    status.textContent = `Saved ${n(res.walks, 'walk')} and ${n(res.taps, 'clinic tap')}. Send the file to the phone that combines the week.`;
+    ctx.toast('Weekly file saved');
+    await after();
+  } }, 'Save weekly file');
+  const addBtn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'week-add', onclick: () => file.click() }, 'Add a phone’s weekly file…');
+  return h('div', { class: 'card', 'data-test': 'week-pool' },
+    h('h2', {}, 'Combine the week'),
+    h('p', {}, 'Each person keeps their own phone. Once a week, save a weekly file on each phone: it holds that phone’s walks and its clinic taps. On one phone, add each file with one tap.'),
+    h('p', {}, 'The phones must be set up the same way. A file added twice adds nothing. If a map here has the same name and steps, Ospeli asks first. Clinic waits count from the Arrived tap, on whichever phone it was made. Nothing on this phone is removed.'),
+    h('div', { class: 'actions' }, saveBtn, addBtn, file),
+    ask,
+    status,
+    where,
+    files);
+}

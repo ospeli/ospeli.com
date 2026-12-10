@@ -147,7 +147,7 @@ test('the storekeeper\'s first five minutes on a 390 px touch screen: issues the
   await context.close();
 });
 
-test('a ward count under level raises the request with no extra step, and the ward sees it move to issued', async () => {
+test('a ward count under level raises the request with no extra step, and the ward sees it move to issued; a recount while it is on its way asks nothing again, and one tap confirms it arrived (#113)', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/stores' });
   // A ward with no request waiting, as a ward is after its last delivery.
   for (const q of (await cmd(page, 'ospeli_stock_requests', { placeId: 'ward-b1' }, 'ward-nurse')).requests) {
@@ -187,10 +187,26 @@ test('a ward count under level raises the request with no extra step, and the wa
   await page.waitForSelector('[data-test="count-list"] > li[data-item="gloves-m"] [data-test="on-its-way"]');
   // Issued seconds ago reads "just now", never "1 h ago" (#145; the same words as the linen screen).
   assert.match(await gloves.locator('[data-test="on-its-way"]').textContent(), /^Issued from the store just now: on its way\. Count it once it is on the shelf\.$/);
-  // Counted under level before the delivery is on the shelf: the marker warns it would ask again (#113).
+  // Counted under level before the delivery is on the shelf: what is on its way is not asked for again (#113).
   await gloves.getByRole('button', { name: /One less/ }).tap();
-  assert.match(await gloves.locator('[data-test="marker"]').textContent(), /^Under level: saving asks the store again for \d+, though stock was issued just now\. Is it on the shelf yet\?$/);
+  assert.match(await gloves.locator('[data-test="marker"]').textContent(), /^Under level: \d+ on its way from the store, so nothing more is asked for$/);
   assert.match(await page.locator('[data-test="count-list"] > li').first().locator('[data-test="at-level"]').textContent(), /^At level: \d+$/);
+  await save.tap();
+  await page.waitForFunction(() => /already on its way from the store/.test(document.querySelector('[data-test="count-result"]')?.textContent || ''));
+  assert.equal(await page.locator('[data-test="raised"]').count(), 0, 'no second request for stock already issued');
+  // The ward confirms it is on the shelf with one tap (44 px or more); then it is "arrived", and no longer on its way.
+  const arrived = page.locator(`[data-test="arrivals"] [data-request="${req}"] [data-test="arrived"]`);
+  assert.equal(await arrived.textContent(), 'Received', 'the tap says Received (pilot pack P11, ospeli/ospeli#341)');
+  assert.ok((await arrived.boundingBox()).height >= 44, 'the arrival button is at least 44 px tall');
+  assert.deepEqual(await phoneProblems(page), [], 'count screen with something on its way: phone rules');
+  await arrived.tap();
+  await page.waitForFunction((r) => document.querySelector(`[data-test="ward-requests"] [data-request="${r}"]`)?.dataset.state === 'arrived', req);
+  assert.match(await mine.locator('[data-test="state"]').textContent(), /^Arrived on the ward$/);
+  assert.equal(await page.locator('[data-test="arrivals"]').count(), 0, 'nothing is on its way any more');
+  assert.equal(await gloves.locator('[data-test="on-its-way"]').count(), 0);
+  const lv = (await cmd(page, 'ospeli_stock_levels', { placeId: 'ward-b1', itemId: 'gloves-m' }, 'ward-nurse')).levels[0];
+  assert.equal(lv.inTransit, 0);
+  assert.equal(lv.usable, lv.level, 'on the shelf once confirmed: the count of none plus what arrived');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -398,7 +414,7 @@ for (const width of [360, 390, 1280]) {
   });
 }
 
-test('until a ward can confirm arrival, every stores screen says "example data only" and that issued counts as arrived, at 15 px or more, with the main action still on the first screen at 360 and 390 px (#113)', async () => {
+test('every stores screen says "example data only" and that issued is on its way until the ward confirms it arrived, at 15 px or more, with the main action still on the first screen at 360 and 390 px (#113)', async () => {
   const MAIN = { requests: '[data-test="first-request"] [data-cmd="ospeli_stock_issue"]', manage: '[data-test="stats"]', count: '[data-test="count-save"]' };
   for (const [width, height] of [[390, 844], [360, 640]]) {
     const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '#/stores' });
@@ -407,7 +423,8 @@ test('until a ward can confirm arrival, every stores screen says "example data o
       await asRole(page, role, screen);
       const note = page.locator('[data-test="example-note"]');
       assert.equal(await note.count(), 1, `${role} ${screen}: the note shows once`);
-      assert.match(await note.textContent(), /^Example data only\. .*issue.*counted as arrived on the ward.*confirm.*not built yet/i, `${role} ${screen}: plain words`);
+      assert.match(await note.textContent(), /^Example data only\. .*issue.*on its way until the ward confirms it arrived/i, `${role} ${screen}: plain words`);
+      assert.doesNotMatch(await note.textContent(), /not built yet/i, `${role} ${screen}: arrival is confirmed now`);
       const nb = await note.boundingBox();
       assert.ok(nb && nb.y + nb.height <= height, `${role} ${screen} at ${width} px: the note is on the first screen`);
       assert.ok(parseFloat(await note.evaluate((el) => getComputedStyle(el).fontSize)) >= 15, 'at least 15 px');
