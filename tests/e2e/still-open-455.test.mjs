@@ -6,7 +6,10 @@
 // A Clinic receptionist adds 3 walk-ins on Monday and calls 2 in; nothing else is tapped.
 // (1) 16:30 Monday: the Shift handover's still-open line says "1 never called in" apart from the 2 called in.
 // (2) 08:30 Tuesday: the Clinic queue line's never-called number equals the monthly report's "Never
-//     closed" for Monday (1), and the line leads with it.
+//     closed" for Monday (1), and the line leads with it: its first number is the never-called count (r10).
+//     It does not ask to close the called-in rows "so the day's figures are right" (r10 ask 3).
+// (1b) r10 ask 1: the handover's still-open line is not cut off: its "close them on Clinic day" link is
+//     visible, inside the line's box and the screen, and the line does not overflow, at 390x844 and 320x568.
 // (3) Clinic day for Monday, once the walk-out is closed: the hint beside the Called rows does not say
 //     the wait is left out, and closing one Called row as Seen, no times leaves the median wait and the
 //     number of patients seen unchanged.
@@ -86,14 +89,38 @@ test('#455: the still-open line counts patients never called in apart from those
     const said = flat(await line.innerText());
     assert.match(said, /1 never called in, 2 called in and not finished/, `handover: ${said}`);
     assert.equal(await page.getAttribute('[data-test="handover-never-called"]', 'data-never'), '1');
+    for (const [width, height] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(100);
+      const fit = await page.evaluate(() => {
+        const p = document.querySelector('[data-test="handover-still-open"]');
+        const a = document.querySelector('[data-test="handover-still-open-link"]');
+        const pr = p.getBoundingClientRect();
+        const ar = a.getBoundingClientRect();
+        return { sw: p.scrollWidth, cw: p.clientWidth, a: [ar.left, ar.right, ar.top, ar.bottom, ar.width, ar.height], p: [pr.left, pr.right, pr.top, pr.bottom], vw: document.documentElement.clientWidth, docW: document.documentElement.scrollWidth };
+      });
+      const at = `${width}x${height}: ${JSON.stringify(fit)}`;
+      assert.ok(await page.locator('[data-test="handover-still-open-link"]').isVisible(), `the link is visible at ${at}`);
+      assert.ok(fit.sw <= fit.cw, `the line does not overflow its box at ${at}`);
+      const [al, ar, atop, abot, aw, ah] = fit.a;
+      const [pl, pr, ptop, pbot] = fit.p;
+      assert.ok(aw > 0 && ah > 0, `the link has a size at ${at}`);
+      assert.ok(al >= pl - 0.5 && ar <= pr + 0.5 && atop >= ptop - 0.5 && abot <= pbot + 0.5, `the link is inside the line's box at ${at}`);
+      assert.ok(al >= 0 && ar <= fit.vw, `the link is inside the screen at ${at}`);
+      assert.ok(fit.docW <= fit.vw, `no sideways scroll at ${at}`);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
 
     // (2) 08:30 Tuesday: the Clinic queue's line leads with 1 never called in, and the report says Never closed: 1.
     await reloadAt(page, at(TUE, '08:30'));
     await go(page, '#/clinics', '[data-test="queue-still-open"]');
     const q = page.locator('[data-test="queue-still-open"]');
     const qSaid = flat(await q.innerText());
-    assert.match(qSaid, /^Yesterday: 3 still open: 1 never called in, 2 called in and not finished\./, `queue: ${qSaid}`);
+    assert.match(qSaid, /^Yesterday: 1 never called in, 2 called in and not finished \(3 still open\)\./, `queue: ${qSaid}`);
     const qNever = await q.getAttribute('data-never');
+    assert.equal(qSaid.match(/\d+/)?.[0], qNever, `the first number on the line is the never-called count, not the total: ${qSaid}`);
+    assert.doesNotMatch(qSaid, /Close each one/, `called-in rows are not asked to be closed to put the figures right: ${qSaid}`);
+    assert.match(qSaid, /those called in already count/, `queue: ${qSaid}`);
     await setRole(page, 'outpatient-manager');
     await go(page, `#/month-report?month=${MONTH}`, '[data-test="mr-never-closed"]');
     const report = flat(await page.innerText(`[data-test="mr-never-closed"] [data-site="${site.id}"]`));

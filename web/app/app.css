@@ -259,6 +259,8 @@ html { scroll-padding-bottom: calc(var(--dock) + var(--ribbon) + 8px); }
    (15 px, no rule) so the handover keeps #380's 1,700 px cap at 360 px with a risk line showing. */
 .ho-risks { margin: -2px 0 0; }
 .ho-risk { margin: 0; font-size: .9375rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* #455 r10: the still-open line carries two counts and a link, so it wraps rather than cutting the link off. */
+.ho-risk.ho-risk-wrap { white-space: normal; overflow: visible; line-height: 1.35; }
 .ho-sub + .ho-sub { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
 .ho-sub h3, .ho-group h3 { margin: 4px 0; font-size: 1rem; }
 .ho-sub p { margin: 0 0 4px; }
