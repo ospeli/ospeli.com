@@ -44,11 +44,20 @@ const STILL_OPEN_DAYS = 28;
 export function neverWords(o) {
   const never = o.never || 0;
   if (never === o.n) return `${never} never called in`;
-  return `${never || 'none'} never called in, ${o.n - never} called in and not finished`;
+  return `${never} never called in, ${o.n - never} called in and not finished`;
+}
+// What closing them changes (#455 r10): a patient never called in can be a walk-out, so closing them puts
+// the day's figures right; one called in already counts (their wait is in), and closing only adds the finish.
+export function closeWords(o) {
+  const never = o.never || 0;
+  if (!never) return 'Their waits already count; closing them adds only the finish time.';
+  if (never === o.n) return 'Close each one on Clinic day so the day\'s figures are right.';
+  return 'Close the ones never called in on Clinic day so the day\'s figures are right; those called in already count.';
 }
 export function stillOpenLine(o, where = 'now') {
   const when = o.yesterday === false ? ` from ${o.days === 1 ? 'an earlier clinic day' : `${o.days} earlier clinic days`}` : '';
-  const lead = `${o.yesterday === false ? '' : 'Yesterday: '}${o.n} still open${when}: ${neverWords(o)}.`;
+  // #455 r10: the first number on the line is the never-called-in count; the whole count follows it.
+  const lead = `${o.yesterday === false ? '' : 'Yesterday: '}${neverWords(o)} (${o.n} still open${when}).`;
   return h('p', { class: 'now-still-open', 'data-test': `${where}-still-open`, 'data-never': String(o.never || 0) }, h('b', {}, lead),
-    ' Close each one on Clinic day so the day\'s figures are right. ', h('a', { href: o.href, 'data-test': `${where}-still-open-link` }, o.days > 1 ? 'Close the oldest on Clinic day' : 'Close them on Clinic day'));
+    ` ${closeWords(o)} `, h('a', { href: o.href, 'data-test': `${where}-still-open-link` }, o.days > 1 ? 'Close the oldest on Clinic day' : 'Close them on Clinic day'));
 }

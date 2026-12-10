@@ -95,7 +95,7 @@ export async function renderHandover(el, ctx) {
       waitingSend ? risk('handover-waiting-send', 'Waiting to send', waitingSend, ' · kept on this phone') : null,
       ctx.site ? risk('handover-quiet', `Phones quiet ${QUIET_MINUTES} min`, quiet.length, quiet.length ? ` · ${quiet.map((d) => d.label).join(', ')}` : '') : null,
       notReceived.length ? risk('handover-not-received', notReceived[0].flag, notReceived.length) : null,
-      still ? h('p', { class: 'ho-risk', 'data-test': 'handover-still-open' }, h('b', {}, 'Still open: '), h('b', { class: 'ho-flag' }, String(still.n)),
+      still ? h('p', { class: 'ho-risk ho-risk-wrap', 'data-test': 'handover-still-open' }, h('b', {}, 'Still open: '), h('b', { class: 'ho-flag' }, String(still.n)),
         // #455: the walk-out count (never called in) beside the whole count, the report's "Never closed" rule.
         h('span', { 'data-test': 'handover-never-called', 'data-never': String(still.never || 0) }, ` (${neverWords(still)})`),
         ' · ', h('a', { href: still.href, 'data-test': 'handover-still-open-link' }, 'close them on Clinic day')) : null,
