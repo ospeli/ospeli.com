@@ -124,6 +124,17 @@ function changeSides(map, records) {
 // lateStarts (#371): whether late clinic starts are counted at this site (core/clinic-measures.js
 // lateStartsAt, which the Data page reads); left out, the log's own setting over "on". Off: the
 // late-start columns are left out and the file's head says "Late starts: off at this site".
+// A walk's ID in the file (#450). A walk made on this phone keeps its own ID (walk-001). A walk added
+// from another phone's file carries that phone's pool label (walk-001@k3f9a2c1, core/walk-pool.js), and
+// every phone has a walk-001, so it reads walk-001-k3f9a2c1: different walks never share an ID, and the
+// same walk reads the same every time the file is made. The label is random and names no one. Any
+// other "@" suffix is left off as before, so a spreadsheet cell never starts or carries an "@" part.
+export function walkIdOf(id) {
+  const s = String(id);
+  const m = /^(.*)@([a-z0-9]{6,16})$/.exec(s);
+  return m ? `${m[1]}-${m[2]}` : s.replace(/@.*$/, '');
+}
+
 export function ownerExport({ events = [], maps = [], entities = [], now, offsetMinutes = null, month = null, scope = null, lateStarts = null } = {}) {
   const late = typeof lateStarts === 'boolean' ? lateStarts : lateStartsOf(events, true);
   const lateCols = (cols) => (late ? cols : []);
@@ -218,7 +229,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
       const work = inVisit.reduce((n, s) => n + s.workSec, 0);
       const vt = visitTimes(items);
       const t = Date.parse(rec.startedAt);
-      walkRows.push([t, [currentWords(map.title || ''), String(rec.id).replace(/@.*$/, ''), localDay(t, off), localHm(t, off), yesNo(!rec.stoppedEarly), yesNo(rec.clockMoved),
+      walkRows.push([t, [currentWords(map.title || ''), walkIdOf(rec.id), localDay(t, off), localHm(t, off), yesNo(!rec.stoppedEarly), yesNo(rec.clockMoved),
         wholeMin(wait + work), wholeMin(wait), wholeMin(work), vt ? wholeMin(vt.waitToBeSeenSec) : null, vt ? wholeMin(vt.doorToDoorSec) : null,
         sides.get(rec.id) || null, ...stepWaits]]);
     }
