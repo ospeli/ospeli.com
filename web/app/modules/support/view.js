@@ -14,6 +14,7 @@ import { proposalsCard } from '../proposals.js';
 import { TASK_RULES, auditsLeftOutWords, defaultPriority, urgentWords } from './logic.js';
 import { CHECK_TIMES } from '../../core/kit.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
+import { isOwnSite } from '../clinics/logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
@@ -26,6 +27,18 @@ const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const UNDO_MS = 10e3; // "Undo" stays on the confirmation line this long after a start
 const LOCK_MS = 5e3; // the done button cannot be tapped this long after a start (a second tap is not a finish)
 const HOLD_MS = 2e3; // a redraw waits at most this long for a press on the big button to lift
+// The person who does a team's jobs, for "tell the cleaner in person" (ospeli/ospeli#443).
+const DOER_OF_TEAM = { cleaning: 'cleaner', transport: 'porter' };
+
+// A phone on its own (ospeli/ospeli#443, the January pilot): the site's own set-up (the P23 marker,
+// read as the clinic pages read it) and no link to a site server, the test the monthly report uses.
+// A job asked on such a phone stays on it: the weekly file carries walks and clinic taps only.
+async function onItsOwn(ctx) {
+  if (ctx.site || ctx.storage === 'site') return false;
+  const meta = (k) => Promise.resolve(ctx.core.getMeta?.(k, null)).catch(() => null);
+  const [generator, ownSite] = await Promise.all([meta('generator'), meta('own-site')]);
+  return isOwnSite({ generator, ownSite });
+}
 
 // Remembered on this device only (a task id or a place id, kept in this browser, never sent, never
 // about a person): the job this phone took, so its card stays on top when the app is opened again,
@@ -49,9 +62,10 @@ export async function render(el, ctx) {
     return null;
   }
   const names = placeNames(places);
+  const alone = await onItsOwn(ctx);
   const tabs = screens.length > 1 ? h('nav', { class: 'sup-tabs', 'aria-label': 'Cleaning and transport' },
     screens.map((s) => h('a', { href: `#/support/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, TITLES[s]))) : null;
-  const view = { jobs: jobsScreen, board: boardScreen, ask: askScreen, audit: auditScreen, linen: linenScreen }[screen](ctx, { places, names });
+  const view = { jobs: jobsScreen, board: boardScreen, ask: askScreen, audit: auditScreen, linen: linenScreen }[screen](ctx, { places, names, alone });
   // The shell moves the page's children into <main>, so the module's class goes on its own wrapper too.
   el.append(h('div', { class: 'mod-support sup', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el));
   await view.load();
@@ -138,7 +152,7 @@ function handBack(t, reasons, act, { label = 'Hand back this job', onDone = null
 }
 
 // ---------------------------------------------------------------- My team's jobs (phone)
-function jobsScreen(ctx) {
+function jobsScreen(ctx, { alone = false } = {}) {
   const team = TEAM_OF_ROLE[ctx.role];
   const box = h('div', { class: 'sup-jobs' });
   const ui = { confirm: null }; // the waiting job this person asked to take instead, waiting for "Yes"
@@ -205,7 +219,9 @@ function jobsScreen(ctx) {
       card = h('section', { class: 'sup-card', 'data-test': 'next-job', 'data-mode': 'empty', 'aria-labelledby': 'sup-next-h' },
         h('p', { class: 'sup-label', id: 'sup-next-h' }, 'Next job'),
         h('p', { class: 'sup-empty', 'data-test': 'queue-empty' }, `No job is waiting for ${data.teamName}.`),
-        h('p', { class: 'meta' }, `New jobs show here by themselves, the moment a ward asks${team === 'cleaning' ? ' or a bed is vacated on the bed board' : ''}.`));
+        alone
+          ? h('p', { class: 'meta', 'data-test': 'queue-empty-alone' }, 'This phone only: a job asked on another phone does not show here. Whoever asks tells you in person or by phone.')
+          : h('p', { class: 'meta' }, `New jobs show here by themselves, the moment a ward asks${team === 'cleaning' ? ' or a bed is vacated on the bed board' : ''}.`));
     }
 
     // Other waiting jobs: a small "take this one instead" that asks once; none while you have a job.
@@ -443,7 +459,7 @@ function describeProposal(p, data, names) {
 // ---------------------------------------------------------------- Ask for help
 // The words of each kind's pick list, so the question reads as a person would ask it.
 const DETAIL_QUESTION = { 'patient-move': 'How will they travel?', 'room-clean': 'What kind of clean?' };
-function askScreen(ctx, { places, names }) {
+function askScreen(ctx, { places, names, alone = false }) {
   const box = h('div', { class: 'sup-ask' });
   const status = h('p', { class: 'sup-status', role: 'status', 'data-test': 'ask-status' });
   const openBox = h('div', { 'data-test': 'ask-open' });
@@ -520,7 +536,10 @@ function askScreen(ctx, { places, names }) {
       const out = await ctx.run('ospeli_tasks_request', { kind: k.id, locationId: place, ...(k.needsTo ? { toLocationId: to.value } : {}), ...(k.details ? { detail: pick.detail } : {}), priority: pick.priority });
       await load();
       const pos = queuePosition(out.taskId);
-      status.textContent = `Asked: ${k.name}, ${names.get(place)}.${pos ? ` ${pos}.` : ''}`;
+      // A phone on its own (#443): the job is not on the cleaner's or porter's phone, so say so.
+      const doer = DOER_OF_TEAM[k.team] || 'team';
+      const tell = alone ? ` This phone only: the ${doer}'s phone does not get it. Tell the ${doer} in person or by phone.` : '';
+      status.textContent = `Asked: ${k.name}, ${names.get(place)}.${pos ? ` ${pos}.` : ''}${tell}`;
       ctx.toast(`Asked: ${k.name}`);
       pick.detail = null; pick.priority = 'routine'; pick.prioBy = null;
       drawForm();
