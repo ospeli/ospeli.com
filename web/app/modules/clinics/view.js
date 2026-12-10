@@ -817,7 +817,9 @@ function summaryScreen(ctx) {
       onclick: (e) => { remember(e, a, label); e.currentTarget.disabled = true; act('ospeli_slots_step', { appointmentId: a.appointmentId, step: s, expectedState: a.state, ...(extra.reason ? { reason: extra.reason } : {}) }, `${a.label}: ${label.toLowerCase()}`); } }, label);
     // The hints read every row shown, closed here or not, so none vanishes and moves the list up.
     return h('section', { class: 'cl-close', 'data-test': 'close-out' },
-      h('p', {}, h('b', {}, c.open.length ? `Still open (${c.open.length}): close each one, then finish the clinic.` : 'All closed: the clinic can be finished.')),
+      h('p', {}, h('b', {}, !c.open.length ? 'All closed: the clinic can be finished.'
+        : c.open.every((a) => a.elsewhere) ? `Still open (${c.open.length}): added on another phone, so that desk closes ${c.open.length === 1 ? 'it' : 'them'}.`
+        : `Still open (${c.open.length}): close each one${c.open.some((a) => a.elsewhere) ? ' added on this phone' : ''}, then finish the clinic.`)),
       // Issue #155: the queue link opens today's queue, and Arrived is marked on the clinic's own day,
       // so a past day's close-out has no link and says what is true.
       rows.some((a) => a.state === 'booked') ? h('p', { class: 'cl-hint', 'data-test': 'seen-not-arrived' }, pastDay
@@ -833,7 +835,10 @@ function summaryScreen(ctx) {
       h('ul', { class: 'cl-moves' }, rows.map((a) => (!openIds.has(a.appointmentId) ? keepPx(h('li', { class: 'is-done', 'data-appointment': a.appointmentId, 'data-state': 'closed', 'data-test': 'closed-here' },
         h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · Closed: ${a.closedWords}`)), a.px) : h('li', { 'data-appointment': a.appointmentId, 'data-state': a.state },
         h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · ${a.stateName}`),
-        mayStep ? h('div', { class: 'cl-reasons' },
+        // #456: added on another phone (its weekly file): only that phone closes it, so two different
+        // closes never both stand. No close buttons here; nothing is closed for anyone.
+        a.elsewhere ? h('p', { class: 'cl-hint', 'data-test': 'ask-desk' }, 'Added on another phone: ask that desk to close it on its phone, then add its next weekly file.')
+        : mayStep ? h('div', { class: 'cl-reasons' },
           a.state === 'called' ? step(a, 'finished', 'Finished (recorded now, late)') : null,
           a.state === 'arrived' || a.state === 'called' ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null,
           a.state === 'arrived' ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_cancel',

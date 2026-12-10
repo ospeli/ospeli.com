@@ -35694,6 +35694,14 @@
                   "type": "object",
                   "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
                 },
+                "elsewhereCount": {
+                  "type": "integer",
+                  "description": "Day summary (#456): of the visits still open (openCount), those added on another phone and brought here by its weekly file. Only that phone closes them; this one says \"ask that desk\"."
+                },
+                "elsewhereNeverCount": {
+                  "type": "integer",
+                  "description": "Day summary (#456): of elsewhereCount, those never called in."
+                },
                 "neverCalledCount": {
                   "type": "integer",
                   "description": "Day summary (#455): of the visits still open (openCount), those that arrived and were never called in. On a clinic that has ended this is the same rule as the monthly report's \"Never closed\"; a patient called in and not finished keeps their wait and is not counted here."
@@ -35900,6 +35908,10 @@
                 "mayMarkMissed": {
                   "type": "boolean",
                   "description": "true: still booked after the booked time plus the grace, so \"Missed appointment\" may be recorded."
+                },
+                "elsewhere": {
+                  "type": "boolean",
+                  "description": "Day summary close-out (#456): true when the visit was added on another phone and brought here by its weekly file. Only that phone closes it."
                 },
                 "clocks": {
                   "type": "object",
@@ -36192,6 +36204,14 @@
                 "counts": {
                   "type": "object",
                   "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
+                },
+                "elsewhereCount": {
+                  "type": "integer",
+                  "description": "Day summary (#456): of the visits still open (openCount), those added on another phone and brought here by its weekly file. Only that phone closes them; this one says \"ask that desk\"."
+                },
+                "elsewhereNeverCount": {
+                  "type": "integer",
+                  "description": "Day summary (#456): of elsewhereCount, those never called in."
                 },
                 "neverCalledCount": {
                   "type": "integer",
