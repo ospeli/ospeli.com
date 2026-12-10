@@ -263,7 +263,9 @@ export async function addClinicFile(core, text, actor) {
 // example: the example site's made-up data. Otherwise: this phone's own taps (label 'this phone
 // only'), or this phone's with other phones' files added ('this phone and files added'), and the
 // sites it holds visit taps from, and those it holds none from. from, to: only taps in that period.
-export function clinicScope({ events = [], entities = [], linked = false, example = false, from = null, to = null } = {}) {
+// period: the period's name in words ('Fri 15 Jan'); when it has no taps but the phone holds taps for
+// other days, the words say so instead of "no clinic taps yet" (#448: right after a weekly combine).
+export function clinicScope({ events = [], entities = [], linked = false, example = false, from = null, to = null, period = null } = {}) {
   if (linked) return null;
   const sites = (entities || []).filter((e) => e.type === 'site');
   if (sites.length < 2) return null;
@@ -273,7 +275,7 @@ export function clinicScope({ events = [], entities = [], linked = false, exampl
   const lo = ms(from, -Infinity); const hi = ms(to, Infinity);
   const byId = new Map((entities || []).map((e) => [e.id, e]));
   const siteOf = (id) => { let e = byId.get(id); let k = 0; while (e && e.type !== 'site' && k++ < 20) e = byId.get(e.parentId); return e?.type === 'site' ? e.id : null; };
-  const sesPlace = new Map(); const aptSes = new Map(); const tapped = new Set(); let combined = false;
+  const sesPlace = new Map(); const aptSes = new Map(); const tapped = new Set(); const tappedEver = new Set(); let combined = false;
   for (const e of events || []) {
     if (!TAP_TYPES.has(e.type)) continue;
     if (typeof e.data?.pool === 'string') combined = true;
@@ -281,21 +283,27 @@ export function clinicScope({ events = [], entities = [], linked = false, exampl
     else if (e.type === 'appointment.booked' && !aptSes.has(e.subject)) aptSes.set(e.subject, e.data?.sessionId);
     else if (e.type === 'appointment.moved') aptSes.set(e.subject, e.data?.sessionId);
     else if (VISIT_TAPS.has(e.type)) {
-      const t = Date.parse(e.at);
-      if (!(t >= lo && t < hi)) continue;
       const site = siteOf(sesPlace.get(aptSes.get(e.subject)));
-      if (site) tapped.add(site);
+      if (!site) continue;
+      tappedEver.add(site);
+      const t = Date.parse(e.at);
+      if (t >= lo && t < hi) tapped.add(site);
     }
   }
   const withTaps = sites.filter((s) => tapped.has(s.id)).map((s) => s.name);
   const without = sites.filter((s) => !tapped.has(s.id)).map((s) => s.name);
   const none = without.length && withTaps.length ? `, none from ${andList(without)}` : '';
+  // #448: none in this period, but taps for other days are here (say so; never a bare "yet").
+  const elsewhere = withTaps.length ? [] : sites.filter((s) => tappedEver.has(s.id)).map((s) => s.name);
+  const otherDays = elsewhere.length ? `No clinic taps for ${period || 'these dates'}. Taps from ${andList(elsewhere)} are here for other days: see A month or the Monthly report.` : '';
   if (combined) {
     return { kind: 'combined', label: 'this phone and files added', withTaps, without,
-      words: `This phone and the clinic taps added from other phones: ${withTaps.length ? `taps from ${andList(withTaps)}${none}` : 'no clinic taps yet'}. A phone whose file was not added is not counted.` };
+      words: otherDays ? `This phone and the clinic taps added from other phones. ${otherDays} A phone whose file was not added is not counted.`
+        : `This phone and the clinic taps added from other phones: ${withTaps.length ? `taps from ${andList(withTaps)}${none}` : 'no clinic taps yet'}. A phone whose file was not added is not counted.` };
   }
   return { kind: 'phone', label: 'this phone only', withTaps, without,
-    words: `This phone only: ${withTaps.length ? `it holds clinic taps from ${andList(withTaps)}${none}` : 'it holds no clinic taps yet'}. To count ${both}, add the other phones’ clinic taps on the Data page.` };
+    words: otherDays ? `This phone only. ${otherDays} To count ${both}, add the other phones’ clinic taps on the Data page.`
+      : `This phone only: ${withTaps.length ? `it holds clinic taps from ${andList(withTaps)}${none}` : 'it holds no clinic taps yet'}. To count ${both}, add the other phones’ clinic taps on the Data page.` };
 }
 export { allSitesName };
 
@@ -308,5 +316,6 @@ export async function scopeFor(ctx, { day = null, from = null, to = null } = {})
     const off = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
     from = localInstant(day, '00:00', off); to = localInstant(addDays(day, 1), '00:00', off);
   }
-  return clinicScope({ events, entities, example: !!gen, from, to });
+  const period = day ? new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '') : null;
+  return clinicScope({ events, entities, example: !!gen, from, to, period });
 }

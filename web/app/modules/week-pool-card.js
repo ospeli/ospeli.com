@@ -19,6 +19,15 @@ export function weekCard(ctx, after = async () => {}) {
   const { core } = ctx;
   const actor = { type: 'human', role: ctx.role };
   const status = h('p', { class: 'walks-pool-status', role: 'status', 'data-test': 'week-status' });
+  // #448: after clinic taps come in, say where the week's figures are read (Clinic day counts one day).
+  const month = () => { const d = new Date(typeof core.clock === 'function' ? core.clock() : Date.now()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const where = h('p', { 'data-test': 'week-where', hidden: true });
+  const showWhere = () => {
+    where.replaceChildren('Read the week’s clinic figures on ',
+      h('a', { href: '#/clinics/summary' }, 'Clinic day'), ' (Clinic measures, A month) or in the ',
+      h('a', { href: `#/month-report?month=${month()}` }, 'Monthly report'), '.');
+    where.hidden = false;
+  };
   const file = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', hidden: true, 'data-test': 'week-file' });
   file.addEventListener('change', async () => {
     const f = file.files[0]; file.value = '';
@@ -51,6 +60,7 @@ export function weekCard(ctx, after = async () => {}) {
     }
     status.textContent = res.words;
     status.dataset.ok = String(res.ok);
+    if (res.ok && res.clinic?.added) showWhere();
     if (res.ok) ctx.toast(res.added || res.walks?.actions ? 'Weekly file added' : 'Nothing new in this file');
     await after();
   }
@@ -72,5 +82,6 @@ export function weekCard(ctx, after = async () => {}) {
     h('p', {}, 'The phones must be set up the same way. A file added twice adds nothing. If a map here has the same name and steps, Ospeli asks first. Clinic waits count from the Arrived tap, on whichever phone it was made. Nothing on this phone is removed.'),
     h('div', { class: 'actions' }, saveBtn, addBtn, file),
     ask,
-    status);
+    status,
+    where);
 }
