@@ -173,10 +173,7 @@ export function installRibbon(ctx, { toast }) {
     const t = ++token;
     let out = null;
     try { out = await ctx.run('ospeli_walks_get', {}); } catch { out = null; }
-    // A tap of the ribbon's own is still saving: its answer draws the band and says what was saved,
-    // then reads again. Drawn here first, the band would show the next step while the status line
-    // still said "Walk: Waiting." rather than what the tap saved (ribbon-clock-213, red on stack-p3).
-    if (t !== token || busy) return;
+    if (t !== token) return;
     walk = out?.walk || null;
     offset = out?.now ? Date.now() - Date.parse(out.now) : 0;
     draw();

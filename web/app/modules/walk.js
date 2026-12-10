@@ -21,19 +21,13 @@
 // record keeps where each name and role came from (#170): a tapped row is "chosen", the main
 // button's step is "from the list", and the list's role is "from the list" until a person picks one.
 import { h } from './ui.js';
-import { fmtClock, walkStateLine, sameButtonTwice, timesWords } from '../core/walk.js';
-import { stepTime } from '../core/durations.js';
-import { handsOnRow, handsOnTarget } from './walk-hands-on.js';
+import { fmtClock, fmtSeconds, walkStateLine, sameButtonTwice } from '../core/walk.js';
 
 // Why the walks aim at a number (#182 item 25), while the walk is one of that number: in short on the
 // result after a walk (its first screen has no room for more), in full before the next walk. The
 // number is an example setting (WALKS_AIM in core/walk.js), not a standard.
-// The aim is a span since #327 (8 to 10 walks, pooled from several phones if need be). The short
-// why does not say the span again, so the note stays on the lines it had (the Result tab's height on
-// a 360 px phone).
-const aimSpan = (aim, upTo) => (upTo && upTo !== aim ? `${aim} to ${upTo}` : `${aim}`);
-export const aimShort = 'They show how the time varies.';
-export const aimWhy = (aim, upTo) => `Why ${aimSpan(aim, upTo)}: walks on different days or at different hours show how the time varies. ${aimSpan(aim, upTo)} is a suggestion, not a rule.`;
+export const aimShort = (aim) => `${aim} walks show how the time varies.`;
+export const aimWhy = (aim) => `Why ${aim}: walks on different days or at different hours show how the time varies. ${aim} is a suggestion, not a rule.`;
 
 const UNDO_MS = 10000;
 
@@ -93,7 +87,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     // Before a repeat walk starts: which walk of the map this will be. A map that is gone or was
     // not made from a walk falls back to a first walk.
     again = null;
-    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, aimUpTo: m.range.aimUpTo, times: m.range.times, momentFirst: !!m.today?.steps?.[0]?.moment };
+    if (!data.walk && againOf) { try { const m = await ctx.run('ospeli_maps_get', { mapId: againOf }); if (m.range) again = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, momentFirst: !!m.today?.steps?.[0]?.moment };
       // The words are those of the department the map was walked in, not of the chip on this device (ospeli/ospeli#220).
       const dep = m.walk?.department; if (m.range && dep && dep !== ctx.department) data = await ctx.run('ospeli_walks_get', { department: dep });
     } catch { again = null; } }
@@ -222,7 +216,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       first(list, ui[kind]).map((c) => chip(kind, c)));
     return h('section', { class: `walk-sheet${ui.more ? ' is-more' : ''}`, 'data-test': 'walk-sheet', 'aria-labelledby': 'wk-sheet-h' },
       h('div', { class: 'walk-sheet-head' },
-        h('h2', { id: 'wk-sheet-h' }, `Step ${last.n}: ${stepTime(last.workSec)}`),
+        h('h2', { id: 'wk-sheet-h' }, `Step ${last.n}: ${fmtSeconds(last.workSec)}`),
         h('p', { class: 'walk-sheet-hint', 'data-test': 'walk-sheet-hint' }, ui.roleOnly ? `Tap the role that did “${ui.name}”.` : offered ? 'Next on the list. Tap another if not.' : w.canResume ? 'Name the step that was interrupted.' : 'Name this step. The clock keeps running.')),
       // The reason a save was refused sits at the top of the sheet, where it is seen without sliding the sheet.
       ui.error ? h('p', { class: 'walk-error', role: 'alert', 'data-test': 'walk-error' }, ui.error) : null,
@@ -355,7 +349,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     }
     return h('p', { class: 'walk-saved', 'data-test': 'walk-saved' },
       // The number is the step's place on the saved list, the same number the list and "Next" use (#181 point 3).
-      h('span', {}, `Step ${last.listStep || last.n} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : stepTime(last.workSec))),
+      h('span', {}, `Step ${last.listStep || last.n} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : fmtSeconds(last.workSec))),
       h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-change', onclick: () => { ui.sheet = 'pick'; draw(); } }, 'Change'));
   }
   // Repeat walk: the list step that comes next (or is running), above the timer.
@@ -370,8 +364,7 @@ export async function renderWalk(box, ctx, againOf = null) {
   // The tap-through sheet: the department's step list as rows. While waiting, a row starts its step
   // now; while a step runs, its own row ends it and the others wait. Every row says what happened to
   // its step on this walk in words (never by colour alone): the wait before it and its hands-on time.
-  // One step's time by the one rounding rule (core/durations.js stepTime, #329): "2 min 31 s" here as on the Result.
-  const min = stepTime;
+  const min = (sec) => (sec < 60 ? 'under 1 min' : `${Math.round(sec / 60)} min`);
   function listBox(w, { starts, done }) {
     const step = w.state === 'step';
     // A repeat walk has the same rows, over its own saved list (#201 item 1): each row says what this
@@ -388,9 +381,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     for (const x of w.steps) { const n = rowOf(x); if (n != null && rows.some((p) => p.n === n)) anchor = n; else if (n == null) ownAfter.set(anchor, [...(ownAfter.get(anchor) || []), x]); }
     // The row of the step the walk began with: it has no wait before it, and says so.
     const firstRow = (p) => !!w.steps[0]?.moment && (rp ? w.steps[0].listStep === p.n : w.steps[0].listN === p.n - 1);
-    // Every row gives its times as the saved line beside it and the Result do: with seconds under 5 min,
-    // so one step never reads "2 min 30 s" in one place and "3 min" in another (Domain lead, 30 Nov 2026; #329).
-    const dur = stepTime;
+    // On a repeat walk a row gives its times as the saved line beside it does: with seconds under 5 min,
+    // so one step never reads "2 min 30 s" in one place and "3 min" in another (Domain lead, 30 Nov 2026).
+    const dur = (sec) => (rp && sec < 300 ? fmtSeconds(sec) : min(sec));
     const row = (p) => {
       const running = p.state === 'running';
       const word = running ? 'Timing now' : p.state === 'next' && !step ? 'Next' : p.state === 'did-not-happen' ? 'Did not happen' : '';
@@ -407,16 +400,13 @@ export async function renderWalk(box, ctx, againOf = null) {
         h('span', { class: 'wl-what' }, h('b', {}, p.savedAs || p.name), p.role || timed ? h('span', { class: 'wl-role' }, [p.role, timed].filter(Boolean).join(' · ')) : null),
         word ? h('span', { class: 'wl-state' }, word) : null));
     };
-    // What the hands-on time of the step that just ended was for (#331): asked under that step's row.
-    const ho = handsOnTarget(w); const hoLi = (x) => (ho && x.n === ho.n ? h('li', {}, handsOnRow(w, { thing: data.thing, tap, say, draw })) : null);
-    const hoRow = (n) => (ho && rowOf(ho) === n ? hoLi(ho) : null);
-    const ownRows = (n) => (ownAfter.get(n) || []).map((x) => [h('li', {}, h('div', { class: 'walk-rowbtn is-timed is-own', 'data-test': 'walk-list-own', 'data-after': String(n) },
-      h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '✓'), h('span', { class: 'wl-what' }, h('b', {}, x.named || !/^Step \d+$/.test(x.name) ? x.name : `Step ${x.n}, no name yet`), h('span', { class: 'wl-role' }, `Your own step · ${dur(x.workSec)}`)))), hoLi(x)]);
+    const ownRows = (n) => (ownAfter.get(n) || []).map((x) => h('li', {}, h('div', { class: 'walk-rowbtn is-timed is-own', 'data-test': 'walk-list-own', 'data-after': String(n) },
+      h('span', { class: 'wl-n', 'aria-hidden': 'true' }, '✓'), h('span', { class: 'wl-what' }, h('b', {}, x.named || !/^Step \d+$/.test(x.name) ? x.name : `Step ${x.n}, no name yet`), h('span', { class: 'wl-role' }, `Your own step · ${dur(x.workSec)}`)))));
     return h('section', { class: 'walk-list', 'data-test': 'walk-list', 'aria-labelledby': 'wk-list-h' },
       h('h2', { id: 'wk-list-h' }, rp ? 'Your saved steps' : 'Example steps. Yours may differ.'),
       h('p', { class: 'walk-list-hint', 'data-test': 'walk-list-hint' }, step ? 'Tap it again when it ends.' : 'Tap a step when it starts. Any order.'),
       // Steps this walk timed that are not on the list: shown, so nothing tapped seems lost (#200 item 3).
-      h('ol', { class: 'walk-rows' }, ownRows(0), rows.filter((p) => !p.afterVisit).map((p) => [row(p), hoRow(p.n), ownRows(p.n)]),
+      h('ol', { class: 'walk-rows' }, ownRows(0), rows.filter((p) => !p.afterVisit).map((p) => [row(p), ownRows(p.n)]),
         // Steps that happen once the patient or item has left: under their own heading, never offered as next.
         rows.some((p) => p.afterVisit) ? h('li', { class: 'walk-after-head', 'data-test': 'walk-after-head' }, h('b', {}, 'After the visit'), ' Not counted in the visit’s totals.') : null,
         rows.filter((p) => p.afterVisit).map((p) => [row(p), ownRows(p.n)]),
@@ -508,9 +498,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     const bar = box.querySelector('[data-test="walk-bar"]'); const pinned = bar && /fixed/.test(getComputedStyle(bar).position);
     const room = (pinned ? bar.getBoundingClientRect().top : window.innerHeight) - fixed - 16;
     const from = rows[Math.max(0, i - 1)]; const to = rows[Math.min(rows.length - 1, i + 1)];
-    // The question about the hands-on time of the step just done (#331) sits just above the present row: kept in sight with it.
-    const ho = box.querySelector('[data-test="walk-list"] [data-test="walk-hands-on"]'); const hoOn = ho && ho.getBoundingClientRect().top < rows[i].getBoundingClientRect().top && rows[i].getBoundingClientRect().bottom - ho.getBoundingClientRect().top <= room;
-    const first = i > 0 && to.getBoundingClientRect().bottom - from.getBoundingClientRect().top <= room ? from : hoOn ? ho : rows[i];
+    const first = i > 0 && to.getBoundingClientRect().bottom - from.getBoundingClientRect().top <= room ? from : rows[i];
     window.scrollBy(0, first.getBoundingClientRect().top - fixed - 8);
   }
 
@@ -554,8 +542,8 @@ export async function renderWalk(box, ctx, againOf = null) {
     };
     box.replaceChildren(h('section', { class: 'card walk-before', 'data-test': 'walk-before', 'aria-labelledby': 'wk-before-h' },
       h('h1', { id: 'wk-before-h' }, 'Before you walk'),
-      again ? [h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim} to ${again.aimUpTo}` : ''} · same step list`, again.times?.missing.length && again.walkNo <= again.aimUpTo ? h('span', { class: 'walk-times', 'data-test': 'walk-before-times' }, `. ${timesWords(again.times)}`) : null),
-        again.walkNo <= again.aim ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-why' }, aimWhy(again.aim, again.aimUpTo)) : null]
+      again ? [h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim}` : ''} · same step list`),
+        again.walkNo <= again.aim ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-why' }, aimWhy(again.aim)) : null]
         : h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
           h('label', { for: 'wk-title' }, 'What are you walking?'),
           h('input', { id: 'wk-title', maxlength: '80', autocomplete: 'off', enterkeyhint: 'done', placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, value: ui.title, oninput: (e) => { ui.title = e.target.value; ui.startError = null; } }),
@@ -834,9 +822,6 @@ export async function renderWalk(box, ctx, againOf = null) {
         // Never beside the naming sheet, the extra step's sheet or the finish question: those come first, and the
         // reasons for the wait are asked once the sheet closes (ospeli/ospeli#292: two panels squeezed the sheet).
         !ui.confirm && !showSheet && !extraOpen ? (w.askReason ? reasonRow(w) : reasonLine(w)) : null,
-        // What the hands-on time of the step that just ended was for (#331): one tap, never asked for, never guessed.
-        // Where the list is the page it is asked in the list, under that step's row, so the bar keeps its height.
-        !listed && !rp && !ui.confirm && !showSheet && !extraOpen && !ui.askAgain ? handsOnRow(w, { thing: data.thing, tap, say, draw }) : null,
         // Never out of sight (Adoption lead): the way to a step that is not on the list, while waiting.
         listed && !step && !ui.confirm && !showSheet && !w.askReason ? h('button', { type: 'button', class: 'btn btn-ghost walk-other', 'data-test': 'walk-other', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true, list: {} }) }, '+ Another step, not on the list') : null,
         // While something waits (#219): one tap beside the clock notes that something happened in this wait (a call,

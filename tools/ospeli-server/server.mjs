@@ -2,7 +2,6 @@
 // Start the Ospeli site server:  node tools/ospeli-server/server.mjs
 // Options: --port 8787   --host 0.0.0.0 (let other computers on your network reach it)
 //          --data FILE   (where the data is kept)   --no-console
-//          --example polyclinic   (a new data file gets Example Polyclinic instead of Example General Hospital)
 // With --host, Ospeli makes this site's own certificate the first time and answers over https
 // (tools/ospeli-server/site-cert.mjs). Each phone or laptop is set up once to trust it.
 //          --tls-cert FILE --tls-key FILE   (use a certificate your IT person made instead)
@@ -23,10 +22,10 @@ const { createInterface } = await import('node:readline');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : fallback; };
-const known = new Set(['--port', '--host', '--data', '--no-console', '--allow-host', '--tls-cert', '--tls-key', '--plain-http', '--trust-port', '--example', '--help']);
+const known = new Set(['--port', '--host', '--data', '--no-console', '--allow-host', '--tls-cert', '--tls-key', '--plain-http', '--trust-port', '--help']);
 const unknown = args.find((a) => a.startsWith('--') && !known.has(a));
 if (unknown || args.includes('--help')) {
-  console.log(`${unknown ? `Ospeli does not know the option ${unknown}.\n` : ''}Start Ospeli:  node tools/ospeli-server/server.mjs\nOptions:  --port ${DEFAULT_PORT}   --host 0.0.0.0 (other computers on your network can reach it, over https with a certificate Ospeli makes for this site)   --data FILE   --no-console   --tls-cert FILE --tls-key FILE (https with a certificate your IT person made)   --plain-http (no encryption; made-up data on a network you trust)   --example polyclinic (a new data file gets Example Polyclinic; the default is Example General Hospital)\nTo set up your own sites, opening hours and clinics instead, type setup site in the window once Ospeli is running.`);
+  console.log(`${unknown ? `Ospeli does not know the option ${unknown}.\n` : ''}Start Ospeli:  node tools/ospeli-server/server.mjs\nOptions:  --port ${DEFAULT_PORT}   --host 0.0.0.0 (other computers on your network can reach it, over https with a certificate Ospeli makes for this site)   --data FILE   --no-console   --tls-cert FILE --tls-key FILE (https with a certificate your IT person made)   --plain-http (no encryption; made-up data on a network you trust)`);
   process.exit(unknown ? 1 : 0);
 }
 const port = Number(opt('port', DEFAULT_PORT));
@@ -82,7 +81,6 @@ try {
     // Something on the network a person here should know about (a cancelled device code).
     notify: (text) => console.log(`\n${text}`),
     consoleMode,
-    example: args.includes('--example') ? opt('example', '') : null,
   });
 } catch (err) {
   if (err instanceof StartError) { console.error(err.message); process.exit(1); }
