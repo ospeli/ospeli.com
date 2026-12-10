@@ -63,7 +63,9 @@ export function findIdentifierValues(data) {
     const nameRule = entityName === 'thing' ? thingNameReadsAsPerson(val) : entityName && personNameIn(val, { roleField: true });
     if (personalDetailIn(val) || personNameIn(val) || nameRule) hits.push(path);
   };
-  const walk = (v, path, top = false) => {
+  // `names`: every text under this key is a typed name of a thing (a department's serviceNames, its
+  // clinics' names from a site's own set-up, #406), so each is read by the place-name rule too.
+  const walk = (v, path, top = false, names = false) => {
     if (hits.length >= 10 || v == null) return;
     if (typeof v === 'string') return;
     if (typeof v !== 'object') return;
@@ -73,10 +75,10 @@ export function findIdentifierValues(data) {
       // where it is, never the name itself (deep pass, 23 Nov).
       if (!Array.isArray(v) && fieldNameCarriesDetail(k)) { hits.push(`${path} (a field name)`); continue; }
       const here = Array.isArray(v) ? `${path}[${k}]` : `${path}.${k}`;
-      if (typeof val === 'string') { if (Array.isArray(v) || !HASH_KEY.test(k)) check(val, here, k === 'name' && top); }
+      if (typeof val === 'string') { if (Array.isArray(v) || !HASH_KEY.test(k)) check(val, here, names || (k === 'name' && top)); }
       // A phone or record number written as a number, not as text, is the same number.
       else if (typeof val === 'number') { if (Number.isFinite(val) && personalDetailIn(String(val))) hits.push(here); }
-      else walk(val, here);
+      else walk(val, here, false, names || (top === 'thing' && k === 'serviceNames' ? 'thing' : false));
     }
   };
   (data.entities || []).forEach((e, i) => walk(e, `entities[${i}]`, PLACE_OR_ASSET.has(e?.type) ? 'thing' : true));

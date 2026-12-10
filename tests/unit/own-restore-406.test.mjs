@@ -19,7 +19,7 @@ import { MemoryAdapter } from '../../web/app/core/db.js';
 import { runCommand } from '../../web/app/core/commands.js';
 import { ownDefaults, writeOwnSetup } from '../../web/app/core/own-setup.js';
 import { siteShape } from '../../web/app/core/example-site.js';
-import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { loadHospital } from './hospital-clock.mjs';
 import { verifyChain } from '../../web/app/core/audit.js';
 import { sealChecked, openText } from '../../web/app/core/locked-file.js';
 import { OWN_ON_EXAMPLE } from '../../web/app/core/own-backup.js';
@@ -140,7 +140,7 @@ test('done_when 2: a file not marked synthetic without a valid own mark is still
   const { ownSetup: _drop, ...bare } = file;
   const fresh = await phone({ own: false });
   const example = await phone({ own: false });
-  await loadSyntheticHospital(example.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
+  await loadHospital(example.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
   const same = await phone();
   for (const [name, target] of [['an empty phone', fresh], ['an example phone', example], ['a phone set up the same way', same], ['the phone it came from', src]]) {
     const before = await snapshot(target.core);
@@ -182,7 +182,7 @@ test('done_when 2: a tampered or wrong own mark is refused in plain words, and n
   assert.match(await refused({ ...file, synthetic: true }, 'both marks'), /own set-up mark/);
   // An own mark on a synthetic example's export, with its places: refused (no own places in it).
   const ex = await phone({ own: false });
-  await loadSyntheticHospital(ex.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
+  await loadHospital(ex.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
   const exFile = await backup(ex.core);
   assert.match(await refused({ ...exFile, synthetic: false, ownSetup: file.ownSetup }, 'mark on example data'), /own set-up mark/);
   assert.equal(await snapshot(fresh.core), before, 'nothing was changed');
@@ -208,7 +208,7 @@ test('done_when 2: which phone may take an own backup: the same set-up yes; a si
   assert.equal(await snapshot(other.core), before);
   // An example (synthetic) phone mid-use: no, unless the person chooses to replace the example.
   const ex = await phone({ own: false });
-  await loadSyntheticHospital(ex.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
+  await loadHospital(ex.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
   const exBefore = await snapshot(ex.core);
   assert.deepEqual(await ex.core.validateImport(file), [OWN_ON_EXAMPLE]);
   await assert.rejects(ex.core.importData(file, 'outpatient-manager'), /import refused/);
@@ -222,7 +222,7 @@ test('done_when 2: which phone may take an own backup: the same set-up yes; a si
   assert.equal((await ex.core.auditLog()).at(-1).detail.checks.replacedExample, true);
   // A synthetic export still goes onto any phone as before, and puts the mark back.
   const ex2 = await phone({ own: false });
-  await loadSyntheticHospital(ex2.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
+  await loadHospital(ex2.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
   const exFile = await backup(ex2.core);
   assert.equal(exFile.synthetic, true);
   assert.equal('ownSetup' in exFile, false, 'an example\'s export carries no own mark');
@@ -251,7 +251,7 @@ test('done_when 3: the phone restore drill (RUNBOOK 6.2, P16) completes for an o
   assert.equal((await fresh.core.events()).length, data.events.length);
   // A brand-new phone opens on the example (app.js first run): the drill completes with the plain choice.
   const opened = await phone({ own: false });
-  await loadSyntheticHospital(opened.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
+  await loadHospital(opened.core, { end: T('07:00'), example: 'polyclinic', days: 2 });
   const file2 = JSON.parse(await openText(sealed, TEST_PASSPHRASE));
   assert.deepEqual(await opened.core.validateImport(file2), [OWN_ON_EXAMPLE]);
   await opened.core.importData(file2, 'outpatient-manager', { replaceExample: true });
