@@ -16,25 +16,26 @@ export async function stillOpen(ctx, { yesterday = false, past = false } = {}) {
   const openOn = async (date) => {
     const r = await ctx.run('ospeli_clinics_day_summary', { date, days: 1, format: 'short', limit: 200 });
     const ended = r.clinics.filter((c) => c.ended && (c.state === 'planned' || c.state === 'reduced'));
-    return { n: ended.reduce((t, c) => t + (c.openCount || 0), 0), never: ended.reduce((t, c) => t + (c.neverCalledCount || 0), 0) };
+    const sum = (k) => ended.reduce((t, c) => t + (c[k] || 0), 0);
+    return { n: sum('openCount'), never: sum('neverCalledCount'), elsewhere: sum('elsewhereCount'), elsewhereNever: sum('elsewhereNeverCount') };
   };
   // #454: every past clinic day in the last 28 days with visits still open on this phone (a day off,
   // a weekend, or after a weekly combine), linking to the oldest such day. Nothing is closed for anyone.
   if (past) {
-    let n = 0; let never = 0; let oldest = null; let days = 0; let d = today;
+    let n = 0; let never = 0; let elsewhere = 0; let elsewhereNever = 0; let oldest = null; let days = 0; let d = today;
     // On this phone's own log: one read for all 28 days (openPastDays). Connected to a site, the
     // site's answer per day, as before.
     const local = !ctx.site && ctx.storage !== 'site' ? await openPastDays(ctx.core, STILL_OPEN_DAYS) : null;
     for (let i = 0; i < STILL_OPEN_DAYS; i += 1) {
       d = dayBefore(d);
       const k = local ? (local.days[i]?.date === d ? local.days[i] : { n: 0, never: 0 }) : await openOn(d);
-      if (k.n) { n += k.n; never += k.never || 0; oldest = d; days += 1; }
+      if (k.n) { n += k.n; never += k.never || 0; elsewhere += k.elsewhere || 0; elsewhereNever += k.elsewhereNever || 0; oldest = d; days += 1; }
     }
-    return n ? { n, never, date: oldest, days, yesterday: days === 1 && oldest === dayBefore(today), href: `#/clinics/summary/${oldest}` } : null;
+    return n ? { n, never, elsewhere, elsewhereNever, date: oldest, days, yesterday: days === 1 && oldest === dayBefore(today), href: `#/clinics/summary/${oldest}` } : null;
   }
   const date = yesterday ? dayBefore(today) : today;
-  const { n, never } = await openOn(date);
-  return n ? { n, never, date, href: `#/clinics/summary/${date}` } : null;
+  const { n, never, elsewhere, elsewhereNever } = await openOn(date);
+  return n ? { n, never, elsewhere, elsewhereNever, date, href: `#/clinics/summary/${date}` } : null;
 }
 const STILL_OPEN_DAYS = 28;
 // Now's and the Clinic queue's line for past clinic days (#451, #454), with a link to the oldest day.
@@ -54,10 +55,20 @@ export function closeWords(o) {
   if (never === o.n) return 'Close each one on Clinic day so the day\'s figures are right.';
   return 'Close the ones never called in on Clinic day so the day\'s figures are right; those called in already count.';
 }
+// #456: visits added on another phone (brought here by its weekly file) are closed only on that phone, so
+// a close here and a different close there never both stand. The line asks this phone to close only its
+// own, and says the others are for the desk that added them.
+export const ASK_DESK = 'ask that desk to close them on its phone, then add its next weekly file';
 export function stillOpenLine(o, where = 'now') {
   const when = o.yesterday === false ? ` from ${o.days === 1 ? 'an earlier clinic day' : `${o.days} earlier clinic days`}` : '';
   // #455 r10: the first number on the line is the never-called-in count; the whole count follows it.
   const lead = `${o.yesterday === false ? '' : 'Yesterday: '}${neverWords(o)} (${o.n} still open${when}).`;
-  return h('p', { class: 'now-still-open', 'data-test': `${where}-still-open`, 'data-never': String(o.never || 0) }, h('b', {}, lead),
-    ` ${closeWords(o)} `, h('a', { href: o.href, 'data-test': `${where}-still-open-link` }, o.days > 1 ? 'Close the oldest on Clinic day' : 'Close them on Clinic day'));
+  const away = o.elsewhere || 0;
+  const mine = { n: o.n - away, never: (o.never || 0) - (o.elsewhereNever || 0) };
+  const linkWords = !mine.n ? 'See them on Clinic day' : o.days > 1 ? 'Close the oldest on Clinic day' : 'Close them on Clinic day';
+  const say = !away ? closeWords(o)
+    : !mine.n ? `${away === 1 ? 'It was' : 'All were'} added on another phone: ${ASK_DESK}.`
+    : `${closeWords(mine).replace(/^Close (each one|the ones never called in)/, (m) => `${m} added on this phone`)} ${away} added on another phone: ${ASK_DESK}.`;
+  return h('p', { class: 'now-still-open', 'data-test': `${where}-still-open`, 'data-never': String(o.never || 0), 'data-elsewhere': String(away) }, h('b', {}, lead),
+    ` ${say} `, h('a', { href: o.href, 'data-test': `${where}-still-open-link` }, linkWords));
 }
