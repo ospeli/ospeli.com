@@ -19,7 +19,7 @@ import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { isQueued, phoneOnItsOwn } from '../../core/site.js';
 import { minWords } from '../../core/durations.js';
-import { stillOpen, stillOpenLine } from '../home.js';
+import { stillOpen, stillOpenLine } from './still-open.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS } from './logic.js';
 
