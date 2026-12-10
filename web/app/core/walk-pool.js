@@ -27,7 +27,8 @@
 // a walk source on the map's step): title, owner role, state and dates, never a name. An action
 // already here (same title, same step) is not added twice; one moved on further elsewhere (in
 // progress, done, checked) is moved on here too.
-import { walkRecords, MAX_WALKS_PER_MAP } from './walk.js';
+import { walkRecords, storedWalks, MAX_WALKS_PER_MAP } from './walk.js';
+import { inDateOrder, markInStartOrder, addedBeforeMark } from './walk-order.js';
 import { personalDetailIn } from './processmap.js';
 import { ACTION_EVENT_TYPES, ACTION_STATES, CHECK_RESULTS, TITLE_MAX, deriveActions, nextActionId, validDate } from './actions.js';
 import { walkSourceId, stepIdOfSource } from './walk-actions.js';
@@ -91,7 +92,8 @@ export async function walkFileFrom(core, actor) {
   let tag = null; let maps = [];
   await core.updateMeta(MAPS_KEY, (v) => { const s = storeOf(v); tag = s.poolTag; maps = clone(s.maps); return s; }, null);
   const acts = deriveActions(await core.events({ type: ACTION_EVENT_TYPES })).all.filter((a) => a.status !== 'dropped');
-  const out = maps.filter((m) => m.walk).map((m) => {
+  // Each map's walks in date order, its mark counted in that order (core/walk-order.js, #444).
+  const out = maps.filter((m) => m.walk).map(inDateOrder).map((m) => {
     const { id, ...rest } = m;
     const steps = new Set(m.today.map((x) => x.id));
     const actions = [];
@@ -171,8 +173,10 @@ export function readWalkFile(text) {
 }
 
 const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
-export function poolWords({ added = 0, already = 0, newMaps = 0, full = 0, declined = 0, actions = 0 }) {
+export function poolWords({ added = 0, already = 0, newMaps = 0, full = 0, declined = 0, actions = 0, beforeMark = 0 }) {
   let s = `${n(added, 'new walk')}, ${already} already here.`;
+  // #444: a walk dated before a change a person marked, added after the mark.
+  if (beforeMark) s += beforeMark === 1 ? ' 1 walk is from before the change you marked: it counts as before the change.' : ` ${beforeMark} walks are from before the change you marked: they count as before the change.`;
   if (newMaps) s += ` ${n(newMaps, 'map')} added.`;
   if (full) s += ` ${full} not added: a map holds at most ${MAX_WALKS_PER_MAP} walks.`;
   if (declined) s += ` ${n(declined, 'walk')} not added, as you chose.`;
@@ -194,12 +198,12 @@ export async function addWalkFile(core, text, actor, { join = {} } = {}) {
   const read = readWalkFile(text);
   if (read.error) return { ok: false, words: `${WALKS_REFUSED} ${read.error}` };
   const file = read.file;
-  let added = 0; let already = 0; let newMaps = 0; let full = 0; let joined = 0; let declined = 0;
+  let added = 0; let already = 0; let newMaps = 0; let full = 0; let joined = 0; let declined = 0; let beforeMark = 0;
   let ask = []; let wanted = [];
   try {
     await core.updateMeta(MAPS_KEY, (v) => {
       const s = storeOf(v ? clone(v) : null);
-      added = 0; already = 0; newMaps = 0; full = 0; joined = 0; declined = 0; ask = []; wanted = [];
+      added = 0; already = 0; newMaps = 0; full = 0; joined = 0; declined = 0; beforeMark = 0; ask = []; wanted = [];
       const known = (fm, m) => { const ks = mapKeys(m, s.poolTag); return [fm.pool, ...(fm.alsoPool || [])].some((k) => ks.includes(k)); };
       // First the questions: a person answers before anything is added.
       for (const fm of file.maps) {
@@ -230,6 +234,8 @@ export async function addWalkFile(core, text, actor, { join = {} } = {}) {
           const mv = stepMover(fm, { today: [{ id: `${id}-s1` }] }, false);
           const { actions, ...rest } = clone(fm);
           const m = { ...rest, id, pool: fm.pool, today: moveAll(fm.today, mv), walks: moveAll(clone(fm.walks), mv).sort(byStart) };
+          // Stored in date order: a mark from an older phone's file is counted in that order too (#444).
+          if (Number.isInteger(fm.changeAfterWalk) && fm.changeAfterWalk > 0) m.changeAfterWalk = markInStartOrder(fm.walks, fm.changeAfterWalk);
           for (const k of ['proposed', 'tried', 'hidden']) if (fm[k] != null) m[k] = moveAll(fm[k], mv);
           s.maps.push(m);
           added += fm.walks.length; newMaps += 1;
@@ -237,7 +243,8 @@ export async function addWalkFile(core, text, actor, { join = {} } = {}) {
           continue;
         }
         const mv = stepMover(fm, here, byPosition);
-        const records = walkRecords(here);
+        // Added after the walks already stored, never in between: the change mark keeps its moment (#444).
+        const records = storedWalks(here);
         const have = new Set(records.map((r) => pooled(r.id, s.poolTag)));
         const fresh = [];
         for (const r of fm.walks) {
@@ -247,6 +254,8 @@ export async function addWalkFile(core, text, actor, { join = {} } = {}) {
         }
         if (fresh.length || byPosition) {
           here.walks = [...records, ...fresh.sort(byStart)];
+          // Walks from before the change a person marked count as before it; said so in plain words.
+          beforeMark += addedBeforeMark(records, here.changeAfterWalk, fresh);
           here.revision = (here.revision || 1) + 1; here.updatedAt = core.now();
           added += fresh.length;
         }
@@ -265,7 +274,8 @@ export async function addWalkFile(core, text, actor, { join = {} } = {}) {
   }
   const detail = { maps: file.maps.length, newMaps, added, already, full, ...(joined ? { joined } : {}), ...(declined ? { declined } : {}), ...(actions ? { actions } : {}) };
   await core.recordAs(actor, 'walks.imported', null, detail);
-  return { ok: true, ...detail, words: poolWords(detail) };
+  // beforeMark is said, not kept: the audit entry stays as it was.
+  return { ok: true, ...detail, ...(beforeMark ? { beforeMark } : {}), words: poolWords({ ...detail, beforeMark }) };
 }
 
 // The file's actions on this phone: a new one is raised with its own id here and its state as in the

@@ -7,6 +7,7 @@ import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart, withHoldUp } from './r
 import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaiting, stoodTop } from './result-data.js';
 import { waitReasonText, infoWords, MIN_LONGEST_WAIT_SEC, roleGiven, roleInText } from '../core/walk.js';
 import { runChartCard } from './result-chart.js';
+import { inStartOrder } from '../core/walk-order.js';
 import { handsOnLine } from './result-hands-on.js';
 import { tiedWords } from '../core/durations.js';
 
@@ -27,11 +28,12 @@ export const unnamedStep = (r) => r.kind === 'step' && (r.role === 'Not set' || 
 // they are read from the map store on this device, read only. A record list from the command is
 // used first when it is there.
 export async function recordsOf(core, m) {
-  if (Array.isArray(m.walks)) return m.walks;
+  // In the order they started, as ospeli_maps_get's range and mark count them (core/walk-order.js, #444).
+  if (Array.isArray(m.walks)) return inStartOrder(m.walks);
   try {
     const raw = await core.getMeta('process-maps', null);
     const map = raw?.maps?.find((x) => x.id === m.id);
-    return Array.isArray(map?.walks) ? map.walks : null;
+    return Array.isArray(map?.walks) ? inStartOrder(map.walks) : null;
   } catch { return null; }
 }
 
@@ -101,7 +103,7 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     const stood = st.top.length && st.sec >= waitTop ? st.top : [];
     return { n: i + 1, rec: r, items, pos, inside, usable, elapsed, wait: wt.sec, work: sum('workSec'), notSeen: sum('waitNotSeenSec') + sum('workNotSeenSec'), waitWords: wt.words,
       stoodPos: stood.map((x) => x.p),
-      when: r.startedAt ? `${day(r.startedAt)}, ${clock(r.startedAt)}` : '', note: r.clockMoved ? ' (may be wrong)' : r.stoppedEarly ? ' (stopped early)' : '',
+      when: r.startedAt ? `${day(r.startedAt)}, ${clock(r.startedAt)}` : '', date: r.startedAt ? day(r.startedAt) : '', note: r.clockMoved ? ' (may be wrong)' : r.stoppedEarly ? ' (stopped early)' : '',
       longest: longestLine(items, pos, { usable, stood, total: wt }), again: againLines(list, [r]),
       after: later.length ? `After the visit: ${later.map((x) => `${x.name} started ${waitWords(x.waitSec)} after the visit ended and took ${waitWords(x.workSec)}`).join('; ')}. Not in the bar or the totals.` : '' };
   });
@@ -390,7 +392,8 @@ function nameLink(model, r) {
 
 // "Mark a change": a person says after which walk the way this works was changed
 // (ospeli_maps_change_set, people only). set(n) saves it; 0 removes it. No typed text is kept.
-export function changeBox({ count, afterWalk, set }) {
+// dates: each walk's date in words, walks in date order (#444), so "walk 3, Fri 8 Jan" names one walk.
+export function changeBox({ count, afterWalk, set, dates = [] }) {
   if (afterWalk) {
     return h('section', { class: 'result-change is-marked', 'aria-label': 'Before and after a change', 'data-test': 'change-box' },
       h('p', { 'data-test': 'change-line' }, changeLine(afterWalk, count)),
@@ -401,7 +404,7 @@ export function changeBox({ count, afterWalk, set }) {
   // it and the next walk will be the first "after" walk. An earlier walk is one choice away.
   const def = Math.max(1, count);
   const pick = h('select', { id: 'change-after', 'data-test': 'change-after' },
-    Array.from({ length: count }, (_, i) => h('option', { value: String(i + 1), ...(i + 1 === def ? { selected: true } : {}) }, `walk ${i + 1}`)));
+    Array.from({ length: count }, (_, i) => h('option', { value: String(i + 1), ...(i + 1 === def ? { selected: true } : {}) }, dates[i] ? `walk ${i + 1}, ${dates[i]}` : `walk ${i + 1}`)));
   const body = h('div', { class: 'rc-body', id: 'change-body', hidden: true },
     h('p', { 'data-test': 'change-help' }, count >= 2 ? 'For a before and after. Walks up to the one you choose count as before the change; later walks count as after.'
       : 'For a before and after. This walk counts as before the change; the next walk will be the first “after” walk.'),
