@@ -46,6 +46,9 @@ test('#405 item 4: after own setup, the role picker and the action owner picker 
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: '2026-11-10T14:00:00Z', example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
   // Before: Example Polyclinic as it is loaded on a new phone (every role, as before; #375 is its own issue).
   await page.waitForSelector('html[data-ready="true"]');
+  // #420: own setup keeps the role this phone already had (when it is a polyclinic role), so that role is the person's own role below.
+  const ownRole = await page.evaluate(() => document.documentElement.dataset.role);
+  assert.ok(POLYCLINIC_ROLES.includes(ownRole), `the phone starts on a polyclinic role (${ownRole})`);
   // Own setup, defaults accepted (made-up site names "Main site" and "Second site").
   await page.evaluate(() => { location.hash = '#/welcome/own'; });
   for (const s of ['sites', 'hours', 'clinics']) {
@@ -85,7 +88,8 @@ test('#405 item 4: after own setup, the role picker and the action owner picker 
   await page.waitForSelector('[data-test="result-action-form"]');
   const owners = await page.locator('[data-test="ra-owner"] option').allTextContents();
   assert.deepEqual([...owners].sort(), [...POLY].sort(), `owner picker: ${owners.join(', ')}`);
-  assert.equal(await page.inputValue('[data-test="ra-owner"]'), 'outpatient-manager', 'the owner starts as the person\'s own role');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.role), ownRole, 'own setup kept the phone\'s role (#420)');
+  assert.equal(await page.inputValue('[data-test="ra-owner"]'), ownRole, 'the owner starts as the person\'s own role');
   if (SHOTS) await page.locator('[data-test="result-action"]').screenshot({ path: `${SHOTS}/405-owner-roles-390.png` });
   assert.deepEqual(errors, []);
   await context.close();
