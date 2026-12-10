@@ -21,6 +21,7 @@ import { isQueued } from '../../core/site.js';
 import { minWords } from '../../core/durations.js';
 import { stillOpen, stillOpenLine } from '../home.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
+import { isOwnSite } from './logic.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -153,6 +154,17 @@ function proposals(ctx, screen) {
 }
 
 // ---------------------------------------------------------------- Clinic queue (phone)
+// A phone on its own (ospeli/ospeli#438, option B): the site's own set-up (the P23 marker) and no
+// link to a site server, the test the monthly report uses. A patient is only on the phone that added
+// them, so the front desk taps Arrived and Call in on its own phone (#393).
+async function onItsOwn(ctx) {
+  if (ctx.site || ctx.storage === 'site') return false;
+  const meta = (k) => Promise.resolve(ctx.core.getMeta?.(k, null)).catch(() => null);
+  const [generator, ownSite] = await Promise.all([meta('generator'), meta('own-site')]);
+  return isOwnSite({ generator, ownSite });
+}
+const ALONE_WORDS = 'Phones on their own: the front desk taps Arrived and Call in on its phone. This phone shows only its own taps.';
+
 function queueScreen(ctx) {
   const box = h('div', { class: 'cl-queue' });
   const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set(), queued: new Map(), adds: [] }; // active: rows shown open during this visit stay in place
@@ -170,6 +182,7 @@ function queueScreen(ctx) {
       // #454: past clinic days with visits still open, at the top of the queue for the desk and the manager
       // (read once per visit to the queue, not on every tap).
       if (ui.still === undefined) ui.still = await stillOpen(ctx, { past: true }).catch(() => null);
+      if (ui.alone === undefined) ui.alone = await onItsOwn(ctx).catch(() => false);
     } catch (err) {
       // A clinic picked earlier that is no longer listed (another day, a reset): back to the one running now.
       if (ui.sessionId && err.code === 'not-found') { ui.sessionId = null; return load(); }
@@ -494,6 +507,8 @@ function queueScreen(ctx) {
           h('div', { class: 'stat', 'data-count': 'done' }, h('span', {}, 'Finished'), h('b', {}, String(n.finished)), h('span', {}, `${n.withClinician} in now, ${n.missed} missed`)))),
       addBox(),
       desk ? findBox() : null,
+      // #438: on a phone on its own, a nurse's or doctor's queue holds no desk patient; say why.
+      !desk && ui.alone ? h('p', { class: 'cl-hint', 'data-test': 'queue-alone' }, ALONE_WORDS) : null,
       desk && !ui.find ? h('h3', { class: 'cl-sec' }, `Still to come (${list.length})`) : null,
       list.length ? h('ol', { class: 'cl-rows', 'data-test': 'queue' }, list.map(row))
         : h('p', { class: 'cl-empty', 'data-test': 'queue-empty' }, ui.find ? `No Patient P${ui.find} in this clinic today.` : desk ? 'Nobody else is booked to come.' : 'Nobody is waiting or to come.'),
