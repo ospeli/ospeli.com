@@ -245,7 +245,9 @@ export function longWaitCount(events, { from, to, now = null, entities = [], off
   const hi = typeof to === 'number' ? to : to == null ? Infinity : Date.parse(to);
   const nowMs = now == null ? null : ms(now);
   const end = Number.isFinite(nowMs) && nowMs < hi ? Math.max(lo, nowMs) : hi;
-  const list = events || [];
+  // In time order, as clinicMeasures and waitingNow read it: a log combined from several phones is in
+  // file order, and a Call in read before its Arrived left the patient "still waiting" (audit, 10 Dec).
+  const list = inTimeOrder(events || []);
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
   const d = deriveSlots(list, { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) });
   // The limit over time, from the log (#394: { off: true } is null, never 0), ordered by time.

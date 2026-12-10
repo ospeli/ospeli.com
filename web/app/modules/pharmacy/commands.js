@@ -612,6 +612,9 @@ export const COMMANDS = [
     name: 'ospeli_pharmacy_counter',
     summary: `The outpatient dispensing counter at one site: the prescriptions handed in and not yet handed over (oldest first, each by its slip number and, when it has one, its patient code: no name), and the time from handed in to handed over for today and the last 7 days: how many, the median and the 90th percentile (${PERCENTILE_METHOD} Fewer than ${P90_MIN} handed over: no 90th percentile). A job holds no medicine names or doses. Measured by site, never by a person. Read-only.`,
     kind: 'read', roles: ALL_ROLES, approval: false,
+    // The counter is in no ward, and its list carries patient codes: like the hand-in and hand-over
+    // below, an agent given only some wards is refused and the refusal is recorded (security read, 10 Dec; #126).
+    wardOf: () => OUTSIDE_WARDS,
     input: { type: 'object', additionalProperties: false, properties: {
       siteId: { ...ID, description: 'The site, for example site-central. Leave out for the first site.' } } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'siteId', 'sites', 'waiting', 'times', 'definition', 'note'], properties: {
