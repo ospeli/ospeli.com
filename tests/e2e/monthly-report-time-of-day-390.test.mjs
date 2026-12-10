@@ -44,7 +44,7 @@ for (const month of ['2026-11', '2026-12']) {
     await page.emulateMedia({ media: 'print' });
     const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true });
     assert.equal(pdfPages(pdf), 1, 'one A4 page');
-    await page.screenshot({ path: `/home/claude/wt/shots/chart-time-of-day/month-report-${month}-print.png`, fullPage: true });
+    if (process.env.OSPELI_SHOTS) await page.screenshot({ path: `${process.env.OSPELI_SHOTS}/chart-time-of-day/month-report-${month}-print.png`, fullPage: true }); // only when asked
     assert.deepEqual(errors, []);
     await context.close();
   });

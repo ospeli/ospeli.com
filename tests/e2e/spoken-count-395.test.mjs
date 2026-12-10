@@ -12,7 +12,7 @@ import { mkdirSync } from 'node:fs';
 import { startApp, openPage, setRole } from './helpers.mjs';
 import { ROLES } from '../../web/app/core/model.js';
 
-const SHOTS = '/home/claude/wt/shots/spoken-count';
+const SHOTS = process.env.OSPELI_SHOTS ? `${process.env.OSPELI_SHOTS}/spoken-count` : null; // screenshots only when asked
 let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
@@ -158,11 +158,10 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 900]]) {
     await day(page, { limit: 30 });
     await clinicDay(page);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no sideways scroll on Clinic day');
-    mkdirSync(SHOTS, { recursive: true });
-    await shot(page, '[data-test="site-measures"]', `${SHOTS}/clinic-day-${width}.png`);
+    if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await shot(page, '[data-test="site-measures"]', `${SHOTS}/clinic-day-${width}.png`); }
     await report(page);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no sideways scroll on the report');
-    await shot(page, '[data-part="left"]', `${SHOTS}/month-report-${width}.png`);
+    if (SHOTS) await shot(page, '[data-part="left"]', `${SHOTS}/month-report-${width}.png`);
     assert.deepEqual(errors, []);
     await context.close();
   });

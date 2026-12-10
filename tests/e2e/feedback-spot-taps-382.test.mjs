@@ -51,7 +51,7 @@ test('#382 at 390 px, clinic receptionist: sorted out on the spot with taps only
   assert.equal(await page.locator(`${box} :is(textarea, input[type="text"])`).count(), 0, 'no typing box for what was done');
   assert.deepEqual(await shortTargets(page, box), [], '44 px picks');
   assert.deepEqual(await smallText(page, box), []);
-  await page.screenshot({ path: '/home/claude/wt/shots/spot-taps/spot-390.png', fullPage: false });
+  if (process.env.OSPELI_SHOTS) await page.screenshot({ path: `${process.env.OSPELI_SHOTS}/spot-taps/spot-390.png`, fullPage: false }); // only when asked
   await page.locator(`${box} .fb-pick`, { hasText: 'Explained the wait' }).tap();
   await page.locator(`${box} .fb-pick`, { hasText: /^Yes$/ }).tap();
   await page.locator('[data-cmd="ospeli_experience_complaint_log"]').tap();

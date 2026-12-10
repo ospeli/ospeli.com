@@ -12,7 +12,7 @@ let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
-const SHOTS = '/home/claude/wt/shots/chart-time-of-day';
+const SHOTS = process.env.OSPELI_SHOTS ? `${process.env.OSPELI_SHOTS}/chart-time-of-day` : null; // screenshots only when asked
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 const LIST = [['Arrived', 'Patient'], ['Registered', 'Reception'], ['Scan', 'Imaging staff']];
 const steps = (min) => [{ wait: 60, work: 120 }, { wait: min * 60 - 900, work: 240 }, { wait: 300, work: 180 }]
@@ -84,7 +84,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     assert.deepEqual(chart.small, [], 'no chart text under 15 px');
     assert.equal(chart.sw, 0, 'no sideways scroll');
     assert.ok(chart.overBox <= 1, 'the chart fits its card');
-    await page.locator('[data-test="run-chart"]').screenshot({ path: `${SHOTS}/run-chart-${width}.png` });
+    if (SHOTS) await page.locator('[data-test="run-chart"]').screenshot({ path: `${SHOTS}/run-chart-${width}.png` });
     assert.deepEqual(errors, []);
     await context.close();
   });
@@ -114,7 +114,7 @@ test('360 by 800: a mixed spread before and after the mark: no time-of-day line;
     const o = L[a].l < L[b].r - 0.5 && L[b].l < L[a].r - 0.5 && L[a].t < L[b].b - 0.5 && L[b].t < L[a].b - 0.5;
     assert.ok(!o, `labels overlap: "${L[a].s}" and "${L[b].s}"`);
   }
-  await page.locator('[data-test="run-chart"]').screenshot({ path: `${SHOTS}/run-chart-360-mixed.png` });
+  if (SHOTS) await page.locator('[data-test="run-chart"]').screenshot({ path: `${SHOTS}/run-chart-360-mixed.png` });
   assert.deepEqual(errors, []);
   await context.close();
 });
