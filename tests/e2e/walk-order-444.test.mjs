@@ -68,10 +68,11 @@ const barHeads = (page) => page.evaluate(() => [...document.querySelectorAll('[d
 // Each bar's words for a screen reader: "Walk N, before the change: …".
 const barSides = (page) => page.evaluate(() => [...document.querySelectorAll('[data-test="walk-bars"] [data-test="bar-walk"]')].map((b) => b.getAttribute('aria-label')));
 
-test('390x844 (#444): walks from two phones read in date order; the picker shows dates; a later 6 Jan walk counts before a mark after 8 Jan, and the page says so', { timeout: 240000 }, async () => {
+for (const [width, height] of [[360, 800], [390, 844]]) {
+test(`${width}x${height} (#444): walks from two phones read in date order; the picker shows dates; a later 6 Jan walk counts before a mark after 8 Jan, and the page says so`, { timeout: 240000 }, async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'walk-order-'));
   const fa = await phoneFile([4, 8], dir, 'a'); const fb = await phoneFile([5, 12], dir, 'b'); const fc = await phoneFile([6], dir, 'c');
-  const { context, page, errors } = await openPage(env, { path: '#/data', width: 390, height: 844, touch: true, timezoneId: 'UTC', locale: 'en-GB', clock: '2027-01-13T09:00:00Z' });
+  const { context, page, errors } = await openPage(env, { path: '#/data', width, height, touch: true, timezoneId: 'UTC', locale: 'en-GB', clock: '2027-01-13T09:00:00Z' });
   await page.waitForSelector('[data-test="walks-pool"]');
   assert.equal(await add(page, fa), '2 new walks, 0 already here. 1 map added.');
   assert.equal(await add(page, fb), '2 new walks, 0 already here.');
@@ -108,3 +109,4 @@ test('390x844 (#444): walks from two phones read in date order; the picker shows
   assert.deepEqual(errors, []);
   await context.close();
 });
+}

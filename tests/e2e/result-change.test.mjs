@@ -39,10 +39,10 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await goMap(page);
     assert.equal(flat(await page.textContent('[data-test="change-open"]')), 'Mark a change');
     await page.tap('[data-test="change-open"]');
-    assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1', 'walk 2', 'walk 3']);
+    assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1, Tue 17 Nov', 'walk 2, Wed 18 Nov', 'walk 3, Thu 19 Nov'], 'each walk with its date (#444)');
     // ospeli/ospeli#376 (was #189 night 5 item 3, after walk N-1): the latest walk is offered first.
     assert.equal(await page.inputValue('[data-test="change-after"]'), '3', 'with 2 or more walks, after the latest walk is offered first');
-    assert.match(flat(await page.textContent('[data-test="change-box"]')), /We changed something after ?walk 1 ?walk 2 ?walk 3/);
+    assert.match(flat(await page.textContent('[data-test="change-box"]')), /We changed something after ?walk 1, Tue 17 Nov ?walk 2, Wed 18 Nov ?walk 3, Thu 19 Nov/);
     await page.selectOption('[data-test="change-after"]', '2');
     await page.tap('[data-test="change-save"]');
     await page.waitForSelector('[data-test="change-remove"]');
@@ -110,7 +110,7 @@ test('one walk: "Mark a change" offers walk 1, and the line says the next walk i
   await walkIt(page, WALK1);
   await goMap(page);
   await page.tap('[data-test="change-open"]');
-  assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1']);
+  assert.deepEqual(await page.locator('[data-test="change-after"] option').allTextContents(), ['walk 1, Tue 17 Nov'], 'the walk with its date (#444)');
   await page.tap('[data-test="change-save"]');
   await page.waitForSelector('[data-test="change-remove"]');
   assert.equal(flat(await page.textContent('[data-test="change-line"]')), 'Change marked after walk 1: walk 1 is before it. The next walk will be the first after the change.');

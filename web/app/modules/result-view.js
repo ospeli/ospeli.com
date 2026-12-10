@@ -392,7 +392,8 @@ function nameLink(model, r) {
 
 // "Mark a change": a person says after which walk the way this works was changed
 // (ospeli_maps_change_set, people only). set(n) saves it; 0 removes it. No typed text is kept.
-// dates: each walk's date in words, walks in date order (#444), so "walk 3, Fri 8 Jan" names one walk.
+// dates: each walk's date in words, walks in date order (#444), so "walk 3, Fri 8 Jan" names one walk
+// (with its time too when two walks share a day).
 export function changeBox({ count, afterWalk, set, dates = [] }) {
   if (afterWalk) {
     return h('section', { class: 'result-change is-marked', 'aria-label': 'Before and after a change', 'data-test': 'change-box' },
