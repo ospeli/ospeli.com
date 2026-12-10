@@ -15,30 +15,40 @@ export async function stillOpen(ctx, { yesterday = false, past = false } = {}) {
   const today = (await ctx.run('ospeli_clinics_day_summary', { format: 'short', limit: 1 })).date;
   const openOn = async (date) => {
     const r = await ctx.run('ospeli_clinics_day_summary', { date, days: 1, format: 'short', limit: 200 });
-    return r.clinics.filter((c) => c.ended && (c.state === 'planned' || c.state === 'reduced')).reduce((t, c) => t + (c.openCount || 0), 0);
+    const ended = r.clinics.filter((c) => c.ended && (c.state === 'planned' || c.state === 'reduced'));
+    return { n: ended.reduce((t, c) => t + (c.openCount || 0), 0), never: ended.reduce((t, c) => t + (c.neverCalledCount || 0), 0) };
   };
   // #454: every past clinic day in the last 28 days with visits still open on this phone (a day off,
   // a weekend, or after a weekly combine), linking to the oldest such day. Nothing is closed for anyone.
   if (past) {
-    let n = 0; let oldest = null; let days = 0; let d = today;
+    let n = 0; let never = 0; let oldest = null; let days = 0; let d = today;
     // On this phone's own log: one read for all 28 days (openPastDays). Connected to a site, the
     // site's answer per day, as before.
     const local = !ctx.site && ctx.storage !== 'site' ? await openPastDays(ctx.core, STILL_OPEN_DAYS) : null;
     for (let i = 0; i < STILL_OPEN_DAYS; i += 1) {
       d = dayBefore(d);
-      const k = local ? (local.days[i]?.date === d ? local.days[i].n : 0) : await openOn(d);
-      if (k) { n += k; oldest = d; days += 1; }
+      const k = local ? (local.days[i]?.date === d ? local.days[i] : { n: 0, never: 0 }) : await openOn(d);
+      if (k.n) { n += k.n; never += k.never || 0; oldest = d; days += 1; }
     }
-    return n ? { n, date: oldest, days, yesterday: days === 1 && oldest === dayBefore(today), href: `#/clinics/summary/${oldest}` } : null;
+    return n ? { n, never, date: oldest, days, yesterday: days === 1 && oldest === dayBefore(today), href: `#/clinics/summary/${oldest}` } : null;
   }
   const date = yesterday ? dayBefore(today) : today;
-  const n = await openOn(date);
-  return n ? { n, date, href: `#/clinics/summary/${date}` } : null;
+  const { n, never } = await openOn(date);
+  return n ? { n, never, date, href: `#/clinics/summary/${date}` } : null;
 }
 const STILL_OPEN_DAYS = 28;
 // Now's and the Clinic queue's line for past clinic days (#451, #454), with a link to the oldest day.
+// #455: a patient called in and not finished has been seen (their wait counts); only one who arrived and
+// was never called in can be a walk-out. The line leads with that number, the same rule as the report's
+// "Never closed", and gives the whole still-open count after it.
+export function neverWords(o) {
+  const never = o.never || 0;
+  if (never === o.n) return `${never} never called in`;
+  return `${never || 'none'} never called in, ${o.n - never} called in and not finished`;
+}
 export function stillOpenLine(o, where = 'now') {
-  const lead = o.yesterday === false ? `${o.n} still open from ${o.days === 1 ? 'an earlier clinic day' : `${o.days} earlier clinic days`}.` : `Yesterday: ${o.n} still open.`;
-  return h('p', { class: 'now-still-open', 'data-test': `${where}-still-open` }, h('b', {}, lead),
+  const when = o.yesterday === false ? ` from ${o.days === 1 ? 'an earlier clinic day' : `${o.days} earlier clinic days`}` : '';
+  const lead = `${o.yesterday === false ? '' : 'Yesterday: '}${o.n} still open${when}: ${neverWords(o)}.`;
+  return h('p', { class: 'now-still-open', 'data-test': `${where}-still-open`, 'data-never': String(o.never || 0) }, h('b', {}, lead),
     ' Close each one on Clinic day so the day\'s figures are right. ', h('a', { href: o.href, 'data-test': `${where}-still-open-link` }, o.days > 1 ? 'Close the oldest on Clinic day' : 'Close them on Clinic day'));
 }

@@ -35694,6 +35694,10 @@
                   "type": "object",
                   "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
                 },
+                "neverCalledCount": {
+                  "type": "integer",
+                  "description": "Day summary (#455): of the visits still open (openCount), those that arrived and were never called in. On a clinic that has ended this is the same rule as the monthly report's \"Never closed\"; a patient called in and not finished keeps their wait and is not counted here."
+                },
                 "noTimes": {
                   "type": "integer",
                   "description": "Day summary: patients closed as \"Seen, no times\" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures."
@@ -36188,6 +36192,10 @@
                 "counts": {
                   "type": "object",
                   "description": "toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting)."
+                },
+                "neverCalledCount": {
+                  "type": "integer",
+                  "description": "Day summary (#455): of the visits still open (openCount), those that arrived and were never called in. On a clinic that has ended this is the same rule as the monthly report's \"Never closed\"; a patient called in and not finished keeps their wait and is not counted here."
                 },
                 "noTimes": {
                   "type": "integer",

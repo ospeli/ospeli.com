@@ -16,7 +16,7 @@ import { waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
 import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
 import { readBackupAge } from '../core/backup-age.js';
 import { screensFor, NOT_RECEIVED_ON_NOW } from './stores/screens.js';
-import { stillOpen as stillOpenOf, stillOpenLine, STILL_OPEN_ROLES } from './clinics/still-open.js';
+import { stillOpen as stillOpenOf, stillOpenLine, neverWords, STILL_OPEN_ROLES } from './clinics/still-open.js';
 
 // "Last backup of this phone" (ospeli/ospeli#399): on the shift handover, and on Now for the
 // managers who run the site. Read from the last export in the audit trail, as the Data page does.
@@ -26,7 +26,7 @@ export const BACKUP_ON_NOW = ['outpatient-manager', 'ops-manager'];
 // #451, #454: the "still open after a clinic day" count and its line live with the clinics module
 // (modules/clinics/still-open.js), so the Clinic queue can show it without importing this file
 // (module-packs). Now and the handover read them through here, only when the clinics module is built.
-export { STILL_OPEN_ROLES, stillOpenLine };
+export { STILL_OPEN_ROLES, stillOpenLine, neverWords };
 export async function stillOpen(ctx, opts) {
   if (!moduleById('clinics')?.load) return null;
   return stillOpenOf(ctx, opts);
