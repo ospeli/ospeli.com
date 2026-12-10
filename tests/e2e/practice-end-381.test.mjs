@@ -169,6 +169,9 @@ test('done_when #381/#377 at 390 px: the receptionist\'s list ticks as each thin
   assert.match(await page.locator('[data-test="practice-idle"]').textContent(), /Still practising\?/);
   for (const b of await page.locator('[data-test="practice-idle"] button').all()) assert.ok((await b.boundingBox()).height >= 44, '44 px answer');
   if (SHOTS) await page.screenshot({ path: join(SHOTS, 'p381-idle-390.png') });
+  // Ending practice draws the page again (app.js setPractice -> route): the queue checked below must be
+  // that drawing, not the practice one still on screen while it reads.
+  const drawnBefore = Number(await page.evaluate(() => document.documentElement.dataset.drawn || 0));
   await page.clock.fastForward('02:30');
   await page.waitForFunction(() => !document.documentElement.dataset.practice, null, { timeout: 5000 }).catch(() => {});
   assert.notEqual(await page.evaluate(() => document.documentElement.dataset.practice), 'on', 'practice is off after 18 idle minutes (fails if still on at 20)');
@@ -180,6 +183,7 @@ test('done_when #381/#377 at 390 px: the receptionist\'s list ticks as each thin
   assert.deepEqual(await raw(page), stored, 'storage unchanged, byte for byte');
   assert.equal(await measures(page), m0, 'the clinic measures are unchanged');
   assert.equal(await page.evaluate(async () => new Set((await window.ospeli.core.events({ type: 'appointment.booked' })).map((e) => e.data.code)).size), realCodes);
+  await page.waitForFunction((n) => Number(document.documentElement.dataset.drawn || 0) > n, drawnBefore);
   await queueReady(page);
   for (const c of codes) if (!(await page.evaluate(async (x) => (await window.ospeli.core.events({ type: 'appointment.booked' })).some((e) => e.data.code === x), c))) assert.equal(await rowOf(page, c).count(), 0, `${c} is gone from the queue`);
   assert.deepEqual(errors, []);
