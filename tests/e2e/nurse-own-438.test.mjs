@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, waitUntil } from './helpers.mjs';
 import { TAP_GUARD_MS } from '../../web/app/modules/ui.js';
 
 const emit = process.emitWarning;
@@ -42,7 +42,6 @@ const OWN_TAPS = /this phone shows only its own taps/i;
 
 const read = (page) => page.waitForTimeout(TAP_GUARD_MS + 100);
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-const sizeOf = (loc) => loc.evaluate((n) => ({ font: parseFloat(getComputedStyle(n).fontSize) }));
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
 
 // A phone with the site's own set-up (as "Set up your own clinic" leaves it), in the given role.
@@ -91,8 +90,11 @@ for (const [width, height] of [[390, 844], [360, 800]]) {
       const words = flat(await line.innerText());
       assert.match(words, DESK_TAPS, words);
       assert.match(words, OWN_TAPS, words);
-      assert.ok((await line.boundingBox()).y + 20 <= height, 'on the first screen');
-      assert.ok((await sizeOf(line)).font >= 15, 'text 15 px or more');
+      // Measured in one step on the line as it is on screen: the queue draws again by itself, and a
+      // line counted in one step can be replaced before the next (LESSONS, 9 Dec).
+      const at = await waitUntil(page, () => { const n = document.querySelector('#main [data-test="queue-alone"]'); if (!n || !n.isConnected) return null; const r = n.getBoundingClientRect(); return r.height ? { y: r.y, font: parseFloat(getComputedStyle(n).fontSize) } : null; });
+      assert.ok(at.y + 20 <= height, 'on the first screen');
+      assert.ok(at.font >= 15, 'text 15 px or more');
       assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
       assert.deepEqual(errors, []);
       await context.close();

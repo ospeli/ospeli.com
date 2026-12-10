@@ -17,11 +17,10 @@ import { measureWords, allSitesName, LATE_STARTS_OFF } from '../../core/clinic-m
 import { scopeFor } from '../../core/clinic-pool.js';
 import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
-import { isQueued } from '../../core/site.js';
+import { isQueued, phoneOnItsOwn } from '../../core/site.js';
 import { minWords } from '../../core/durations.js';
 import { stillOpen, stillOpenLine } from '../home.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
-import { isOwnSite } from './logic.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -157,12 +156,7 @@ function proposals(ctx, screen) {
 // A phone on its own (ospeli/ospeli#438, option B): the site's own set-up (the P23 marker) and no
 // link to a site server, the test the monthly report uses. A patient is only on the phone that added
 // them, so the front desk taps Arrived and Call in on its own phone (#393).
-async function onItsOwn(ctx) {
-  if (ctx.site || ctx.storage === 'site') return false;
-  const meta = (k) => Promise.resolve(ctx.core.getMeta?.(k, null)).catch(() => null);
-  const [generator, ownSite] = await Promise.all([meta('generator'), meta('own-site')]);
-  return isOwnSite({ generator, ownSite });
-}
+const onItsOwn = (ctx) => phoneOnItsOwn(ctx); // core/site.js
 const ALONE_WORDS = 'Phones on their own: the front desk taps Arrived and Call in on its phone. This phone shows only its own taps.';
 
 function queueScreen(ctx) {

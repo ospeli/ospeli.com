@@ -305,3 +305,14 @@ export class SiteLink {
     return r.body.result;
   }
 }
+
+// A phone on its own (ospeli/ospeli#438, #443; the January pilot's option B): the site's own set-up
+// and no link to a site server, so what is tapped here stays here until a weekly file carries it.
+// The same reading as modules/clinics/logic.js isOwnSite and the monthly report's link test (a unit
+// test holds the two together); kept here so any module's screen can ask without importing another module.
+export async function phoneOnItsOwn(ctx) {
+  if (!ctx || ctx.site || ctx.storage === 'site') return false;
+  const meta = (k) => Promise.resolve(ctx.core?.getMeta?.(k, null)).catch(() => null);
+  const [generator, ownSite] = await Promise.all([meta('generator'), meta('own-site')]);
+  return generator?.example === 'own' || Boolean(ownSite);
+}

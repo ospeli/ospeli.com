@@ -14,7 +14,7 @@ import { proposalsCard } from '../proposals.js';
 import { TASK_RULES, auditsLeftOutWords, defaultPriority, urgentWords } from './logic.js';
 import { CHECK_TIMES } from '../../core/kit.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
-import { isOwnSite } from '../clinics/logic.js';
+import { phoneOnItsOwn } from '../../core/site.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
@@ -33,12 +33,7 @@ const DOER_OF_TEAM = { cleaning: 'cleaner', transport: 'porter' };
 // A phone on its own (ospeli/ospeli#443, the January pilot): the site's own set-up (the P23 marker,
 // read as the clinic pages read it) and no link to a site server, the test the monthly report uses.
 // A job asked on such a phone stays on it: the weekly file carries walks and clinic taps only.
-async function onItsOwn(ctx) {
-  if (ctx.site || ctx.storage === 'site') return false;
-  const meta = (k) => Promise.resolve(ctx.core.getMeta?.(k, null)).catch(() => null);
-  const [generator, ownSite] = await Promise.all([meta('generator'), meta('own-site')]);
-  return isOwnSite({ generator, ownSite });
-}
+const onItsOwn = (ctx) => phoneOnItsOwn(ctx); // core/site.js
 
 // Remembered on this device only (a task id or a place id, kept in this browser, never sent, never
 // about a person): the job this phone took, so its card stays on top when the app is opened again,
