@@ -29,7 +29,8 @@
 // progress, done, checked) is moved on here too.
 import { walkRecords, storedWalks, MAX_WALKS_PER_MAP } from './walk.js';
 import { inDateOrder, markInStartOrder, addedBeforeMark } from './walk-order.js';
-import { personalDetailIn } from './processmap.js';
+import { personalDetailIn, personNameIn } from './processmap.js';
+import { PRACTICE_REFUSED } from './core.js';
 import { ACTION_EVENT_TYPES, ACTION_STATES, CHECK_RESULTS, TITLE_MAX, deriveActions, nextActionId, validDate } from './actions.js';
 import { walkSourceId, stepIdOfSource } from './walk-actions.js';
 import { ALL_ROLES } from './kit.js';
@@ -89,6 +90,9 @@ const storeOf = (v) => {
 
 // This phone's walked maps as one file. Records the export in the audit trail by role, with counts.
 export async function walkFileFrom(core, actor) {
+  // Practice walks never leave the phone as real ones (#343; security read, 10 Dec): in practice the
+  // file is empty and says why, and nothing is recorded. The weekly and clinic files refuse the same way.
+  if (core.practice) return { file: { format: WALK_FILE_FORMAT, version: WALK_FILE_VERSION, exportedAt: core.now(), maps: [] }, maps: 0, walks: 0, practice: PRACTICE_REFUSED };
   let tag = null; let maps = [];
   await core.updateMeta(MAPS_KEY, (v) => { const s = storeOf(v); tag = s.poolTag; maps = clone(s.maps); return s; }, null);
   const acts = deriveActions(await core.events({ type: ACTION_EVENT_TYPES })).all.filter((a) => a.status !== 'dropped');
@@ -161,14 +165,15 @@ export function readWalkFile(text) {
   let hit = null;
   const look = (v) => {
     if (hit) return;
-    if (typeof v === 'string') { if (!isTime(v) && personalDetailIn(v)) hit = v; return; }
+    // A name with a title is refused here as it is when typed on the phone and in a full import (10 Dec).
+    if (typeof v === 'string') { if (!isTime(v) && (personalDetailIn(v) || personNameIn(v))) hit = v; return; }
     if (typeof v === 'number') { if (personalDetailIn(String(v))) hit = v; return; }
-    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (!Array.isArray(v) && personalDetailIn(k)) { hit = k; return; } look(x); }
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (!Array.isArray(v) && (personalDetailIn(k) || personNameIn(k))) { hit = k; return; } look(x); }
   };
   // An action's dates are dates by design; its title is free text and is checked.
   look(f.maps.map(({ actions, ...m }) => m));
   for (const m of f.maps) for (const a of m.actions || []) look(a.title);
-  if (hit != null) return { error: 'This walk file has text that looks like personal details (a phone, record or ID number, an email address or a date). Walk files carry step names, roles and times only.' };
+  if (hit != null) return { error: 'This walk file has text that looks like personal details (a name with a title, a phone, record or ID number, an email address or a date). Walk files carry step names, roles and times only.' };
   return { file: f };
 }
 
@@ -195,6 +200,8 @@ export const joinQuestion = (walks, title) => `Add ${walks === 1 ? 'this walk' :
 // changed and the answer is { ok: true, ask: [{ pool, mapId, title, walks, question }] }: the person
 // answers, and the file is added again with join: { [pool]: true (add to that map) | false (not now) }.
 export async function addWalkFile(core, text, actor, { join = {} } = {}) {
+  // In practice the walks would go into practice storage only and be gone when it ends (10 Dec).
+  if (core.practice) return { ok: false, words: `${WALKS_REFUSED} ${PRACTICE_REFUSED}` };
   const read = readWalkFile(text);
   if (read.error) return { ok: false, words: `${WALKS_REFUSED} ${read.error}` };
   const file = read.file;
