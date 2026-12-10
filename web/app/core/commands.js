@@ -17,14 +17,17 @@ import { checkProposalWhy, REASON_REQUIRED } from './core.js';
 import { CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, idsHint, OUTSIDE_WARDS, OMITTED, OMITTED_NOTE, omittedOut, narrowed } from './kit.js';
 import { MODULE_PACKS, MODULE_COMMANDS } from './modules.js';
 import { taskCommands } from './task-commands.js';
+import { setHandsOn, HANDS_ON_KINDS } from './walk-hands-on.js';
 import { stockCommands } from './stock-commands.js';
 import { slotCommands } from './slot-commands.js';
 import { codeCommands } from './code-commands.js';
 import { actionCommands } from './action-commands.js';
 import { WALK_ACTIONS } from './walk-actions.js';
+import { MONTH_REPORT_ACTIONS } from './month-report-actions.js';
 import { documentCommands } from './document-commands.js';
 import { rosterCommands } from './roster-commands.js';
 import { budgetCommands } from './budget-commands.js';
+import { handoverCommands } from './handover-commands.js';
 import { ROLES, roleById, currentWords } from './model.js';
 import { suggestSetup, PLACES } from './setup.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
@@ -41,10 +44,11 @@ import {
   walkUnder, pausedSec, pauseWalk, noteWait, MAX_WAIT_NOTES, resumeWalk, waitShareOf, WALK_BEFORE, walkBefore, PLANNED_WAIT_RULE,
   mapStepsFromWalk, stepsInSeconds, dropStaleSeconds, suggestWalk, longestWaits, MIN_LONGEST_WAIT_SEC,
   canResume, stepResume, suggestStep, walkList, nextListIndex, listPlace, visitStartAt, listKeyFor, removeAgain, NAME_SOURCES, walkChips, WALK_DEPARTMENTS, WALK_TITLES_GENERAL,
-  WALKS_AIM, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, walkRanges, suggestWalks,
+  WALKS_AIM, WALKS_AIM_UP_TO, MAX_WALKS_PER_MAP, nextPlanIndex, skipNext, assignLast, planLeft, recordFromWalk, walkRecords, storedWalks, walkRanges, suggestWalks,
   WAIT_REASONS, WAIT_REASONS_BASIS, WAIT_REASON_MIN_SEC, setReason, reasonAsk,
-  visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS,
+  visitEndAt, confirmNames, nameStep, fromListCount, CONFIRM_MEANS, mapTitleOf,
 } from './walk.js';
+import { inStartOrder, markInStartOrder } from './walk-order.js';
 
 // CommandError and the schema pieces every command shares live in kit.js, so a module's own
 // command file can use them without importing this file (which imports the modules).
@@ -1073,6 +1077,8 @@ const VERSION = { type: 'string', enum: MAP_VERSIONS, description: '"today" is t
 const MINUTES = { type: 'integer', minimum: 0, maximum: MAX_MINUTES };
 const STEP_TEXT = { type: 'string', minLength: 1, maxLength: 140 };
 const REVISION = { type: 'integer', minimum: 1, description: 'The map revision the caller last saw (from ospeli_maps_get). If the map changed since, the command is refused (conflict).' };
+// What a step's hands-on time was for (#331; core/walk-hands-on.js). Absent: not recorded.
+const HANDS_ON = { type: 'string', enum: HANDS_ON_KINDS, description: 'On a walk: what the step\'s hands-on time was for, as the person walking marked it with one tap. helps: it helped the patient (or the item being followed) on; other: other work, such as forms or searching. Absent: not recorded (nobody marked it, or the walk was made before the split), never read as zero. Local definition, in the manner of value-added time in value stream mapping; not a standard.' };
 const MAP_STEP = {
   type: 'object', required: ['id', 'name', 'role', 'wait', 'work', 'msg', 'par'],
   properties: {
@@ -1091,6 +1097,7 @@ const MAP_STEP = {
     interruptedWaitSec: { type: 'integer', minimum: 1, description: 'On a map made from a walk: seconds this step stood still between "Step interrupted" and carrying on. It is waiting, inside the step: part of waitSec, not of workSec. Local definition, not a standard.' },
     interruptions: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the work on this step stopped before it was finished.' },
     inWait: { type: 'boolean', description: 'On a map made from a walk: the person walking added this step themselves (it was not taken from a step list) and marked it as only a call, message or form. While msg is also true, the step is read as inside the wait it happened in when the longest wait is picked: the wait before it, its own length and the wait after it are one wait before the next step. Its own times and every total are unchanged. Local definition, not a standard.' },
+    handsOn: HANDS_ON,
     notedInWait: { type: 'integer', minimum: 1, description: 'On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard).' },
     nameFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the step name came from. list means it was the step an example list offered next and the person walking did not change it: NOT confirmed by the observer. confirmed: it came from the list and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
     roleFrom: { type: 'string', enum: NAME_SOURCES, description: 'On a map made from a walk: where the role came from. list means it only came with the list step: do not use it to say who does what. confirmed: it came with the list step and the person who walked said at Finish that it matches what they saw. Absent: not recorded.' },
@@ -1234,6 +1241,12 @@ const mapSummary = (m) => {
   return { id: m.id, title: m.title, from: m.from, steps: m.today.length, elapsedToday: t.elapsed, elapsedProposed: p.elapsed, revision: m.revision, updatedAt: m.updatedAt,
     ...(m.walk ? { walk: true, elapsedSecToday: startToFinishSec(m.today), walkCount: walkRecords(m).length } : {}) };
 };
+// Our way now (#389), as ospeli_maps_get returns it: null when no version is agreed.
+const agreedOf = (map, withSteps) => {
+  const a = map.agreed;
+  if (!a || !Array.isArray(a.steps) || !a.steps.length || !a.ownerRole || !a.at) return null;
+  return { version: a.version, ownerRole: a.ownerRole, ownerRoleName: roleById(a.ownerRole)?.name ?? null, at: a.at, stepCount: a.steps.length, ...(withSteps ? { steps: a.steps } : {}) };
+};
 // The walks of a map and their ranges (issue #124 item 1). sameHour: every walk began within the same hour of the day.
 const rangesOf = (map) => walkRanges(map.today, walkRecords(map));
 const sameHourOf = (records) => records.length > 1 && new Set(records.map((r) => new Date(r.startedAt).getHours())).size === 1;
@@ -1271,18 +1284,23 @@ COMMAND_LIST.push(
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, required: ['mapId'], properties: {
       mapId: MAP_ID, format: { type: 'string', enum: ['short', 'detailed'], description: 'short: numbers only; detailed (default): steps too.' } } },
-    output: { type: 'object', required: ['id', 'title', 'revision', 'today', 'proposed', 'changed', 'changeAfterWalk'], properties: {
+    output: { type: 'object', required: ['id', 'title', 'revision', 'today', 'proposed', 'changed', 'changeAfterWalk', 'agreed'], properties: {
       id: MAP_ID, title: { type: 'string' }, start: { type: 'string' }, revision: { type: 'integer' }, changed: { type: 'boolean', description: 'Proposed differs from Today.' },
       changeAfterWalk: { type: ['integer', 'null'], minimum: 1, description: 'Set by a person (ospeli_maps_change_set): the way this process works was changed after this walk, so walks 1 to N are before and later walks after. null when no change is marked. A difference between before and after is shown, never judged: a few walks are examples, not a sample.' },
       tried: { type: 'array', items: { type: 'string' } },
+      agreed: { type: ['object', 'null'], description: 'Our way now (ospeli_maps_agree, people only): the version a person agreed as the way the team works now, with the role that owns it and the date. A copy of the steps at that moment; later edits do not move it. null when none is agreed.',
+        required: ['version', 'ownerRole', 'ownerRoleName', 'at', 'stepCount'], properties: {
+          version: VERSION, ownerRole: { type: 'string', description: 'The role that owns it, never a person.' }, ownerRoleName: { type: ['string', 'null'] }, at: TIME,
+          stepCount: { type: 'integer', minimum: 1 }, steps: { type: 'array', description: 'detailed only: the agreed steps.', items: MAP_STEP } } },
       walk: { type: 'object', description: 'Present when the map was made from one walk (ospeli_walks_finish). One walk is one observation, not a measurement of the process.', required: ['id', 'startedAt', 'finishedAt'],
         properties: { id: { type: 'string' }, startedAt: TIME, finishedAt: TIME, clockMoved: { type: 'boolean', description: 'Present and true when a tap was stamped earlier than the tap before it: the device clock was set back during the walk, so its times cannot be relied on.' },
           notSeenSec: { type: 'integer', minimum: 1, description: 'Seconds of the walk that were not seen (the person walking paused and stepped out). Inside start to finish; neither waiting nor hands-on.' },
           guidanceSeen: { type: 'boolean', description: 'The person confirmed the before-you-walk points before the first tap. Absent on walks made before this was recorded.' },
           department: { type: 'string', enum: WALK_DEPARTMENTS, description: 'The department chosen on the device when the walk began. Absent on walks made before this was recorded.' } } },
-      range: { type: 'object', description: `Present when the map was made from a walk: every walk of this step list, and the lowest and highest value across them (ospeli_walks_start with mapId adds a walk). Local definitions, not a standard: a range is lowest to highest, never an average; no percentage is given for more than one walk; totals use the walks walked to their end on a clock that did not move back; the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list. ${WALKS_AIM} walks is the aim before reading a range (example setting). Two or three walks are examples, not a measurement of the service.`,
+      range: { type: 'object', description: `Present when the map was made from a walk: every walk of this step list, and the lowest and highest value across them (ospeli_walks_start with mapId adds a walk). Local definitions, not a standard: a range is lowest to highest, never an average; no percentage is given for more than one walk; totals use the walks walked to their end on a clock that did not move back; the wait before a step is compared only on walks where the step happened and the step timed just before it was the step before it on the list. ${WALKS_AIM} to ${WALKS_AIM_UP_TO} walks, spread across the times of day, is the aim before reading a range (example setting); walks from other phones are added with a walk file on the Data page. A few walks are examples, not a measurement of the service.`,
         required: ['count', 'aim', 'walks', 'totals', 'steps', 'longest'], properties: {
           count: { type: 'integer' }, usable: { type: 'integer', description: 'Walks whose clock did not move back.' }, complete: { type: 'integer', description: 'Usable walks that were walked to the end of the list.' }, aim: { type: 'integer' },
+          aimUpTo: { type: 'integer', description: 'The top of the aim (the aim is aim to aimUpTo walks).' }, times: { type: 'object', description: 'The times of day the walks started in on this device\'s clock (morning before 11:00, midday to 13:59, afternoon to 16:59, evening from 17:00), and those still to walk.', properties: { walked: { type: 'array', items: { type: 'string' } }, missing: { type: 'array', items: { type: 'string' } } } },
           sameHour: { type: 'boolean', description: 'true when every walk began within the same hour of the day on this device\'s clock.' },
           walks: { type: 'array', items: { type: 'object', required: ['n', 'id', 'startedAt', 'elapsedSec', 'waitSec', 'workSec'], properties: {
             n: { type: 'integer' }, id: { type: 'string' }, startedAt: TIME, finishedAt: TIME, usable: { type: 'boolean' }, complete: { type: 'boolean' }, clockMoved: { type: 'boolean' }, stoppedEarly: { type: 'boolean', description: 'List steps were left when the walk was finished and were not said to be missing: left out of the totals.' },
@@ -1314,7 +1332,9 @@ COMMAND_LIST.push(
       };
       return { id: map.id, title: map.title, start: map.start, revision: map.revision, ...(map.walk ? { walk: map.walk, range: { ...rangesOf(map), sameHour: sameHourOf(walkRecords(map)) } } : {}),
         changed: JSON.stringify(map.today) !== JSON.stringify(map.proposed), tried: [...map.tried],
-        changeAfterWalk: Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? map.changeAfterWalk : null,
+        // Counted with the walks in date order, as the range is (core/walk-order.js, #444).
+        changeAfterWalk: Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? markInStartOrder(storedWalks(map), map.changeAfterWalk) || null : null,
+        agreed: agreedOf(map, input.format !== 'short'),
         today: part(map.today), proposed: part(map.proposed) };
     },
     example: { input: { mapId: 'map-001', format: 'short' } },
@@ -1547,7 +1567,29 @@ COMMAND_LIST.push(
       if (input.afterWalk > walks) {
         throw new CommandError('invalid-input', walks ? `This map has ${walks} ${walks === 1 ? 'walk' : 'walks'}: a change can be marked after walk 1 to ${walks}, or 0 to remove the mark.` : 'This map was not made from a walk, so there is no walk to mark a change after. Only 0 (no mark) is accepted.', { walks });
       }
+      // N is counted with the walks in date order, as the Result lists them (#444). The walks are saved
+      // in that order with it, so walk N's start is the mark's moment (core/walk-order.js).
+      if (input.afterWalk && map.walks?.length) map.walks = inStartOrder(map.walks);
       if (input.afterWalk) map.changeAfterWalk = input.afterWalk; else delete map.changeAfterWalk;
+      return {};
+    },
+  }),
+  // Our way now (ospeli/ospeli#389): after a change is kept, a person agrees a version of the map
+  // as the way the team works now. Its steps are copied (a later edit does not move it), with the
+  // ROLE that owns it (from the role list, never a name) and the date (this device's clock). Agreeing
+  // again replaces it. People only: Ospeli never agrees a way itself. Needs no guide and no agent.
+  mapWrite({
+    name: 'ospeli_maps_agree', audit: 'map.agreed', agents: false,
+    auditDetail: (input) => ({ ownerRole: input.ownerRole }),
+    summary: 'Agree one version of a map (Today or Proposed) as "our way now": its steps are kept as the agreed way, with the role that owns it and today\'s date. Agreeing again replaces it. People only; Ospeli never agrees a way itself.',
+    required: ['version', 'ownerRole'],
+    props: { version: { ...VERSION, description: 'Which version becomes our way: "today" (as it runs now) or "proposed" (the change).' },
+      ownerRole: { type: 'string', enum: ALL_ROLES, description: `The ROLE that owns the agreed way, never a person: ${ALL_ROLES.join(', ')}.` } },
+    example: { version: 'today', ownerRole: 'ops-manager' },
+    mutate(map, input, core) {
+      const steps = map[input.version];
+      if (!steps.length) throw new CommandError('invalid-input', `The ${input.version === 'proposed' ? 'Proposed' : 'Today'} version has no steps yet. Add a step first.`);
+      map.agreed = { version: input.version, ownerRole: input.ownerRole, at: core.now(), steps: JSON.parse(JSON.stringify(steps)) };
       return {};
     },
   }),
@@ -1619,6 +1661,7 @@ const WALK_VIEW = {
       interruptions: { type: 'integer', description: 'How many times the work on this step stopped before it was finished.' },
       inWait: { type: 'boolean', description: 'The person added this step themselves and marked it as only a call, message or form: read as inside the wait it happened in when the longest wait is picked. Its own times are unchanged.' },
       notedInWait: { type: 'integer', minimum: 1, description: 'How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait.' },
+      handsOn: HANDS_ON,
       waitReason: REASON_ID_WAIT, stopReason: REASON_ID_STOP,
       typed: { type: 'boolean', description: 'true when the step name was typed by the person, not chosen from the words offered.' },
       nameFrom: NAME_FROM, roleFrom: ROLE_FROM, again: STEP_AGAIN, afterVisit: { type: 'boolean', description: 'The step happens after the patient or item has left (for example a report being signed). It is timed from the end of the visit\'s last step and is in none of the visit\'s figures: not in start to finish, waiting, hands-on or the longest wait. Local definition, not a standard.' } } } },
@@ -1758,7 +1801,7 @@ COMMAND_LIST.push(
     summary: `Start a walk: follow one patient visit or one item from start to finish and time each step as it happens. The walk begins in "waiting". Where the first tap is an arrival moment (a list step with moment: true), the visit's clock starts at that tap and the time before it is in no figure; otherwise the clock starts now. In the emergency department the title "Arrival by ambulance" picks that example step list. One walk at a time on a device. ${WALK_PEOPLE_ONLY}`,
     kind: 'write', roles: ALL_ROLES, approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, properties: {
-      title: { ...STEP_TEXT, maxLength: 80, description: 'What is being followed, e.g. "Morning clinic visit". Never a person\'s name. Defaults to "Walk 1", "Walk 2"…' },
+      title: { ...STEP_TEXT, maxLength: 80, description: 'What is being followed, e.g. "Morning clinic visit". Never a person\'s name. Defaults to "Walk 1", "Walk 2"…; the map a walk with no title makes is named after what it follows ("Patient visit", "Prescription", "Sample", or "Visit").' },
       mapId: { ...MAP_ID, description: 'Walk a map\'s step list again (a repeat walk): the map must have been made from a walk on this device. Each step then takes its name and role from the list, and finishing adds the walk to that map as "walk 2", "walk 3"… instead of making a new map. Leave out for a first walk.' },
       guidanceSeen: { type: 'boolean', description: 'true when the person has confirmed the before-you-walk points that ospeli_walks_get lists (the patient, or on a walk that follows a prescription or a sample the team, was asked and can stop it; staff know; the stop rule). Only the time is kept. A map from a walk started without it says so.' },
       department: { type: 'string', enum: WALK_DEPARTMENTS, description: 'The department chosen on the device. It picks the step and role words offered during the walk and is shown on the map. Leave out for the general words.' },
@@ -1931,6 +1974,19 @@ COMMAND_LIST.push(
     example: { of: 'wait', reason: 'room-equipment' },
   }),
   walkWrite({
+    name: 'ospeli_walks_hands_on', audit: 'walk.hands-on-marked',
+    summary: 'Say, with one tap, what a step\'s hands-on time was for: kind "helps" (it helped the patient, or the item being followed, on) or "other" (other work, such as forms or searching). kind null takes the mark away. Never needed and never guessed: a step nobody marked stays unmarked and its time reads "not recorded". The step that ended last, or step (its number). A moment has no hands-on time and cannot be marked. Local definition, in the manner of value-added time in value stream mapping; not a standard.',
+    props: { kind: { type: ['string', 'null'], enum: [...HANDS_ON_KINDS, null], description: '"helps", "other", or null to take the mark away.' },
+      step: { type: 'integer', minimum: 1, maximum: MAX_WALK_STEPS, description: 'The ended step to mark (its number, from 1). Leave out for the step that ended last.' } },
+    required: ['kind'],
+    mutate: (w, input) => {
+      if (walkState(w) === 'paused') throw new CommandError('conflict', PAUSED_FIRST, { state: 'paused' });
+      const s = setHandsOn(w, { kind: input.kind ?? null, n: input.step ?? null });
+      return { audit: { step: input.step ?? w.steps.indexOf(s) + 1, kind: input.kind ?? null } };
+    },
+    example: { kind: 'helps' },
+  }),
+  walkWrite({
     name: 'ospeli_walks_undo', audit: 'walk.tap-undone',
     summary: 'Take back the last tap on the walk in progress: a step that just started goes back to waiting; a step that just carried on after an interruption is interrupted again, as it was; a step that just ended runs again as if it had not been marked done; a pause that just began is dropped; a coming back that was just tapped is paused again.',
     mutate: (w) => {
@@ -1999,7 +2055,8 @@ COMMAND_LIST.push(
         // A record of this walk left by a finish that failed part-way is made again in place.
         const home = w.plan ? maps.maps.find((x) => x.id === w.repeatOf && x.walk) : null;
         if (home) {
-          const records = walkRecords(home).filter((r) => r.id !== w.id);
+          // Added at the end of the stored list, so a change mark keeps its moment (core/walk-order.js, #444).
+          const records = storedWalks(home).filter((r) => r.id !== w.id);
           home.walks = [...records, recordFromWalk(w, { finishedAt, leftover: input.leftover })];
           home.revision += 1; home.updatedAt = now;
           await core.setMeta(MAPS_KEY, maps);
@@ -2014,7 +2071,7 @@ COMMAND_LIST.push(
         const left = maps.maps.findIndex((x) => x.walk?.id === w.id);
         if (left >= 0) mapId = maps.maps[left].id;
         else { mapId = `map-${String(maps.nextId).padStart(3, '0')}`; maps.nextId += 1; }
-        const m = newMap({ id: mapId, from: 'blank', title: w.title, at: now, role: actor.role });
+        const m = newMap({ id: mapId, from: 'blank', title: mapTitleOf(w), at: now, role: actor.role });
         m.from = 'walk';
         m.today = mapStepsFromWalk(w, mapId); m.proposed = JSON.parse(JSON.stringify(m.today)); m.nextStep = m.today.length + 1;
         const tot = walkTotals({ ...w, finishedAt });
@@ -2044,7 +2101,7 @@ COMMAND_LIST.push(
 // item, the shared appointment or slot object, the patient code, the shared controlled document and
 // the roster or shift object (a module with no category, session type, DOCUMENT_KINDS, kind or team
 // adds no commands), the shared action object (core/actions.js; the modules' ACTION_SOURCES and the
-// core's process walk, core/walk-actions.js), the shared budget line (always offered: its categories are the core's), and
+// core's process walk, core/walk-actions.js, and the monthly report, core/month-report-actions.js), the shared budget line (always offered: its categories are the core's), and
 // then each module's own commands (core/modules.js). A name may be used once.
 // Welcome setup (core/setup.js): what a phone's Welcome page asks and shows. A read: it changes
 // nothing. A phone's place, department and job are that phone's own settings; only a person sets
@@ -2077,7 +2134,7 @@ COMMAND_LIST.push({
   async run(core, input) { return suggestSetup(input); },
 });
 
-COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...actionCommands([...MODULE_PACKS, WALK_ACTIONS]), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...budgetCommands(MODULE_PACKS), ...MODULE_COMMANDS);
+COMMAND_LIST.push(...taskCommands(MODULE_PACKS), ...stockCommands(MODULE_PACKS), ...slotCommands(MODULE_PACKS), ...codeCommands(MODULE_PACKS), ...actionCommands([...MODULE_PACKS, WALK_ACTIONS, MONTH_REPORT_ACTIONS]), ...documentCommands(MODULE_PACKS), ...rosterCommands(MODULE_PACKS), ...budgetCommands(MODULE_PACKS), ...handoverCommands(), ...MODULE_COMMANDS);
 {
   const seen = new Set();
   for (const c of COMMAND_LIST) {
@@ -2145,6 +2202,7 @@ const EXAMPLE_NEEDS = {
   ospeli_maps_try_suggestion: NEED_SUGGESTION,
   ospeli_maps_hide_suggestion: NEED_SUGGESTION,
   ospeli_maps_reset_proposed: NEED_MAP,
+  ospeli_maps_agree: `${NEED_MAP} The version must have at least one step.`,
   ospeli_maps_change_set: `${NEED_MAP} The example (0) removes a mark. To mark a change after walk N (1 or more), the map must be made from walks: ospeli_walks_finish makes one, and ospeli_walks_start with its mapId adds a walk.`,
   ospeli_walks_step_start: `${NEED_WALK} No step may be running.`,
   ospeli_walks_step_remove: `${NEED_WALK} The step must have ended and be marked as done again (a list step timed a second time).`,
@@ -2153,6 +2211,7 @@ const EXAMPLE_NEEDS = {
   ospeli_walks_step_skip: `${NEED_WALK} It must be a repeat walk (ospeli_walks_start with the mapId of a map made from a walk), with a list step still to come and no step running.`,
   ospeli_walks_step_name: `${NEED_WALK} At least one step must have ended (ospeli_walks_step_start, then ospeli_walks_step_done).`,
   ospeli_walks_undo: `${NEED_WALK} There must be a tap to undo: a step started or ended.`,
+  ospeli_walks_hands_on: `${NEED_WALK} A step with hands-on time must have ended (ospeli_walks_step_start, then ospeli_walks_step_done); a one-tap moment cannot be marked. It must not be paused.`,
   ospeli_walks_reason: `${NEED_WALK} For of "wait" a step must have started; for of "stop" the step that ended last must be interrupted. It must not be paused.`,
   ospeli_walks_pause: `${NEED_WALK} It must not be paused already.`,
   ospeli_walks_wait_note: `${NEED_WALK} Something must be waiting: no step running or interrupted, the clock started, the list's last step not yet ended, and not paused.`,
@@ -2446,7 +2505,11 @@ async function runChecked(core, name, input, actor, opts = {}) {
     // forgets to repeat it still cannot save a personal detail (security sweep, 17 Nov).
     if (cmd.check) cmd.check(input);
     if (opts.dryRun) return { status: 'dry-run', command: name, would: cmd.kind === 'read' ? 'run as a read' : 'run now and change data' };
-    return cmd.run(core, input ?? {}, { actor: who, wards: null, ...(opts.proposedAt ? { proposedAt: opts.proposedAt } : {}), ...(doorKey && opts.door === doorKey ? { door: opts.door } : {}) });
+    const door = doorKey && opts.door === doorKey ? { door: opts.door } : {};
+    // A module's change made of shared commands (#419, clinics' add here now) runs each of them as the
+    // same person, through the same door and checks; a module file never imports this layer.
+    const run = (n, i) => runCommand(core, n, i, who, door);
+    return cmd.run(core, input ?? {}, { actor: who, wards: null, run, ...(opts.proposedAt ? { proposedAt: opts.proposedAt } : {}), ...door });
   }
 
   // Agents: off by default, per hospital and per ward; only agents on the site's list, in the

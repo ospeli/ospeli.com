@@ -59,14 +59,11 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await page.locator('[data-test="walk-own"]').tap();
     await page.waitForSelector('#wk-name');
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'wk-name', 'the field is ready to type in');
-    await page.locator('#wk-name').pressSequentially('Left the clinic');
-    // Typing leaves no chip pressed: no step word and no role stands in for the person's own answer.
-    assert.deepEqual(await pressed(page), []);
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'wk-name', 'typing does not redraw the sheet');
-    // Save with no role: refused inside the sheet, beside Save, and nothing is saved.
+    // Save with nothing named yet: refused inside the sheet, beside Save, and nothing is saved.
+    // (Was: Save with a typed name and no role was refused with "Choose or type a role". Since #429 the role is optional.)
     await page.locator('[data-test="walk-save"]').tap();
     const err = page.locator('[data-test="walk-sheet"] [data-test="walk-error"]');
-    assert.equal(await err.textContent(), 'Choose or type a role, or tap “Name it later”.');
+    assert.equal(await err.textContent(), 'Choose or type a step, or tap “Name it later”.');
     // The line and the buttons it names are on the screen together, above the main button (Adoption lead, 26 Nov).
     const mainTop = (await page.locator('[data-test="walk-main"]').boundingBox()).y;
     for (const sel of ['[data-test="walk-error"]', '[data-test="walk-later"]', '[data-test="walk-save"]']) {
@@ -75,10 +72,21 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     }
     assert.equal(await page.locator('#toast.show').count(), 0, 'no message at the top of the screen');
     assert.deepEqual((await stored(page))[0].steps.map((s) => [s.name, s.role]).at(-1), [null, null]);
-    assert.equal(await page.inputValue('#wk-name'), 'Left the clinic', 'the typed words are still there');
+    await page.locator('#wk-name').pressSequentially('Left the clinic');
+    // Typing leaves no chip pressed: no step word and no role stands in for the person's own answer.
+    assert.deepEqual(await pressed(page), []);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'wk-name', 'typing does not redraw the sheet');
     // The two tick boxes are 44 px targets with their labels.
     for (const b of await page.locator('[data-test="walk-more-box"] label.check').all()) assert.ok((await b.boundingBox()).height >= 44);
-    // A role tap saves: the typed words, that role.
+    // Save with no role (#429): saved at once with the typed words and no role, and the line says "Add role".
+    await page.locator('[data-test="walk-save"]').tap();
+    await page.waitForSelector('[data-test="walk-flash"]');
+    assert.equal(await page.locator('[data-test="walk-error"]').count(), 0);
+    assert.deepEqual((await stored(page))[0].steps.map((s) => [s.name, s.role ?? null]).at(-1), ['Left the clinic', null]);
+    assert.equal(await page.textContent('[data-test="walk-flash"]'), 'Step 3 saved as Left the clinicAdd role');
+    // "Add role", then a role tap saves: the typed words, that role.
+    await page.locator('[data-test="walk-flash-change"]').tap();
+    await page.waitForSelector('[data-test="walk-sheet"]');
     await page.locator('[data-chip="role"]', { hasText: /^Reception$/ }).tap();
     await page.waitForSelector('[data-test="walk-flash"]');
     const last = (await stored(page))[0].steps.at(-1);
@@ -103,7 +111,7 @@ test('typed words and the main button: the step is saved with the typed name and
   await page.locator('[data-test="walk-main"]').tap(); await state(page, 'step');
   const st = (await stored(page))[0].steps.at(-1);
   assert.deepEqual([st.name, st.role, st.typed], ['Sent to another desk', null, true]);
-  assert.match(await page.textContent('[data-test="walk-flash"]'), /^Step 3 saved as Sent to another deskChange$/);
+  assert.match(await page.textContent('[data-test="walk-flash"]'), /^Step 3 saved as Sent to another deskAdd role$/); // was …deskChange$: a step with no role says "Add role" (#429)
   // A step chip tapped after typing is the later answer: it takes the place of the typed words, and says so on screen.
   await page.clock.fastForward(30000);
   await page.locator('[data-test="walk-main"]').tap(); await state(page, 'waiting');

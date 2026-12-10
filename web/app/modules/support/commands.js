@@ -14,12 +14,13 @@ import {
 import { currentWords } from '../../core/model.js';
 import { deriveTasks, taskTimes, BED_CLEAN } from '../../core/tasks.js';
 import { deriveBoard } from '../../core/beds.js';
+import { siteShape } from '../../core/example-site.js';
 import {
   TEAMS, KINDS, TEAM_OF, TEAM_NAMES, RISK_CATEGORIES, RISK_NAME, AUDIT_ELEMENTS, ELEMENT_NAME, AUDIT_PLACE_TYPES, AUDIT_SET_NOTE, PASS_MARK,
   BED_TURNAROUND_TARGET, TRANSPORT_LIMIT_MINUTES, SHARE_FROM, GUIDE_RULES, deriveAudits, nextAuditId, guideOn, queueMarks, bedTurnaround, porterRequestToDone, auditScore,
   ruleCleansFirst, ruleTeamBusy, ruleAuditFailedTwice,
   STOCK_CATEGORIES, STOCK_ITEMS, LINEN, deriveLinen, linenStockOuts, SHIFT_NOTE, localDate, addDays, MEALS, MEAL_NAME, MEAL_MAX, MEAL_BACK_DAYS, MEALS_NOTE,
-  mealProblem, deriveMeals, mealWaste, ruleLinenTwoCounts, ruleMealsReturned, MEAL_USUAL_PCT, MEAL_DAYS,
+  mealProblem, deriveMeals, mealWaste, ruleLinenTwoCounts, ruleMealsReturned, MEAL_USUAL_PCT, MEAL_DAYS, defaultPriority,
 } from './logic.js';
 import { validDate, DATE_PATTERN, lastSeededId } from '../../core/stock.js';
 
@@ -64,6 +65,11 @@ export const KPIS = [
     source: 'local definition', target: null, targetText: 'No target set: track the trend.' },
 ];
 const TASK_KPIS = ['support-bed-turnaround', 'porter-request-to-done', 'cleanliness-audit-score'];
+// Job measures the task board leaves out at a site of this shape (ospeli/ospeli#383): Example
+// Polyclinic, or a clinic's own setup shaped like it, has no beds to turn round and no patient moves
+// for a transport team. Still computed and returned in `kpis`; only the board's list is shorter.
+const NOT_ON_BOARD = { polyclinic: ['support-bed-turnaround', 'porter-request-to-done'] };
+const boardKpis = (shape) => { const off = Object.hasOwn(NOT_ON_BOARD, String(shape)) ? NOT_ON_BOARD[shape] : []; return TASK_KPIS.filter((id) => !off.includes(id)); };
 
 // ---- places ----
 async function placeMap(core) {
@@ -115,7 +121,7 @@ async function overview(core, input, wards) {
   const now = core.now();
   const days = input.days ?? 7;
   const since = new Date(Date.parse(now) - days * DAY).toISOString();
-  const [events, map, offsetMinutes] = await Promise.all([core.events(), placeMap(core), siteOffset(core)]);
+  const [events, map, offsetMinutes, shape] = await Promise.all([core.events(), placeMap(core), siteOffset(core), siteShape(core)]);
   const bedList = [...map.values()].filter((p) => p.type === 'bed');
   const beds = new Map(bedList.map((b) => [b.id, b.parentId]));
   const see = visible(map, wards);
@@ -179,7 +185,7 @@ async function overview(core, input, wards) {
   return {
     asOf: now, synthetic: await synth(core), period: { since, until: now, days }, kpis, planned: [], teams, bedDemand, marks,
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions },
-    taskKpis: [...TASK_KPIS],
+    taskKpis: boardKpis(shape),
     note: `Measures jobs, waits, linen and meal counts, never individual cleaners or transport assistants. Does not set isolation or infection decisions or patient diets. ${MEALS_NOTE}`,
   };
 }
@@ -608,12 +614,32 @@ function seedAudits(r, startMs, endMs, has, atLocal) {
   }));
 }
 
+// A clinic site with no wards (Example Polyclinic): no history, only a short queue open at the end
+// time, so the cleaning board is not empty and P17 shows there (ospeli/ospeli#379). One spill in a
+// waiting area, being cleaned (so a new spill asked for now is still the cleaner's next job), and a
+// routine clean of consulting rooms waiting. No random draws: the other jobs and modules stay as
+// they were. Asked by the roles that work there, never a person.
+function clinicJobs(endMs, entities) {
+  const of = (kind) => entities.filter((e) => e.type === 'department' && e.kind === kind).map((e) => e.id);
+  const waiting = of('waiting-area');
+  const rooms = of('consulting-rooms');
+  if (!waiting.length || !rooms.length) return [];
+  const at = (mins) => endMs - mins * MIN;
+  const ask = (id, mins, role, place, detail, priority) => ({ t: at(mins), type: 'task.requested', subject: id, actorRole: role,
+    data: { kind: 'room-clean', locationId: place, toLocationId: null, priority, detail } });
+  return [
+    ask('task-00001', 22, 'clinic-nurse', rooms[0], 'Routine clean', 'routine'),
+    ask('task-00002', 12, 'clinic-receptionist', waiting[waiting.length - 1], 'Spill', defaultPriority('room-clean', 'Spill')),
+    { t: at(6), type: 'task.started', subject: 'task-00002', actorRole: 'cleaner' },
+  ];
+}
+
 function seedTasks(r, startMs, endMs, entities, localHour) {
   const wards = entities.filter((e) => e.type === 'ward').map((e) => e.id);
   const bedsOf = (w) => entities.filter((e) => e.type === 'bed' && e.parentId === w).map((e) => e.id);
   const dept = (id) => (entities.some((e) => e.id === id) ? id : null);
   const [ED, IMAGING, THEATRES, LAB] = ['dept-emergency', 'dept-imaging', 'dept-theatres', 'dept-laboratory'].map(dept);
-  if (!wards.length || !ED || !IMAGING || !LAB) return [];
+  if (!wards.length || !ED || !IMAGING || !LAB) return clinicJobs(endMs, entities);
   const otherWard = (w) => r.pick(wards.filter((x) => x !== w));
   const minutes = (median, sigma, cap) => Math.min(cap, Math.max(1, Math.round(r.lognormal(median, sigma)))) * MIN;
 
@@ -649,7 +675,8 @@ function seedTasks(r, startMs, endMs, entities, localHour) {
       for (let k = 0; k < n; k++) {
         const job = make();
         const at = h + r.int(0, 59) * MIN;
-        const urgent = r.chance(job.detail === 'Specimen' ? 0.15 : 0.07);
+        // A spill starts as urgent (P17, the module's rule); the draw is kept so the random stream, and every other job, stay as they were.
+        const urgent = r.chance(job.detail === 'Specimen' ? 0.15 : 0.07) || defaultPriority(job.kind, job.detail) === 'urgent';
         const slow = SHIFT_CHANGE.includes(localHour(at)) ? 2 : 1;
         const wait = urgent ? minutes(5, 0.5, 30) : minutes((team === 'transport' ? 12 : 25) * slow, 0.6, 90);
         const work = minutes(team === 'transport' ? { 'patient-move': 20, 'item-run': 15, 'equipment-move': 18 }[job.kind] : 20, 0.4, 25);
@@ -668,7 +695,7 @@ function seedTasks(r, startMs, endMs, entities, localHour) {
   open({ kind: 'patient-move', from: ED, to: w1, detail: 'Stretcher', role: 'ae-nic' }, 16, 'requested');
   open({ kind: 'equipment-move', from: w4, to: w2, detail: 'Wheelchair or stretcher', role: 'ward-nurse' }, 6, 'requested');
   open({ kind: 'patient-move', from: bedsOf(w1)[2] || w1, to: THEATRES || IMAGING, detail: 'Wheelchair', role: 'ward-nurse' }, 20, 'started');
-  open({ kind: 'room-clean', from: w2, to: null, detail: 'Spill', role: 'ward-nurse' }, 18, 'requested');
+  open({ kind: 'room-clean', from: w2, to: null, detail: 'Spill', role: 'ward-nurse' }, 18, 'requested', true);
   open({ kind: 'room-clean', from: IMAGING, to: null, detail: 'Routine clean', role: 'ward-nurse' }, 30, 'started');
 
   jobs.sort((a, b) => a.at - b.at || (a.kind < b.kind ? -1 : 1));

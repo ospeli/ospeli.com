@@ -4,13 +4,42 @@
 // read commands; a stage with no honest count shows "–" and says "not counted yet".
 import { h, setKids } from './ui.js';
 import { shortcutsFor, moduleById, ROLE_MODULES, NOT_AT_EXAMPLE } from './registry.js';
+import { readRoleHome } from './role-home.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
-import { currentHour } from '../core/example-site.js';
+import { siteHHMM } from '../core/site-clock.js';
+import { currentHour, siteShape } from '../core/example-site.js';
 import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
-import { fmtWholeMin } from '../core/walk.js';
-import { longestWalks, NO_LONG_WAIT } from './result-words.js';
+import { stepsInSeconds } from '../core/walk.js';
+import { waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
+import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
+import { readBackupAge } from '../core/backup-age.js';
+import { screensFor, NOT_RECEIVED_ON_NOW } from './stores/screens.js';
+import { stillOpen as stillOpenOf, stillOpenLine, STILL_OPEN_ROLES } from './clinics/still-open.js';
+
+// "Last backup of this phone" (ospeli/ospeli#399): on the shift handover, and on Now for the
+// managers who run the site. Read from the last export in the audit trail, as the Data page does.
+// Flagged in mango (a reminder, not an alarm) once a clinic day has gone by with no export. A device
+// that works through the site's own computer keeps nothing of its own to back up, and says so.
+export const BACKUP_ON_NOW = ['outpatient-manager', 'ops-manager'];
+// #451, #454: the "still open after a clinic day" count and its line live with the clinics module
+// (modules/clinics/still-open.js), so the Clinic queue can show it without importing this file
+// (module-packs). Now and the handover read them through here, only when the clinics module is built.
+export { STILL_OPEN_ROLES, stillOpenLine };
+export async function stillOpen(ctx, opts) {
+  if (!moduleById('clinics')?.load) return null;
+  return stillOpenOf(ctx, opts);
+}
+export async function backupLine(ctx) {
+  if (ctx.site) {
+    return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': 'false', 'data-backup': 'site' },
+      'This device keeps its data on your site\'s computer. Backups are made there.');
+  }
+  const a = await readBackupAge(ctx.core);
+  return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': String(a.flagged), role: a.flagged ? 'status' : null },
+    a.text, a.flagged ? [' ', h('a', { class: 'btn btn-ghost backup-go', href: '#/data', 'data-test': 'backup-go' }, 'Open Data')] : null);
+}
 
 // The card's line is in the department's own words where it has them (#166).
 const card = (m, dept) => h('a', { class: `card${m.load ? '' : ' is-soon'}`, href: `#/${m.id}` },
@@ -50,8 +79,9 @@ export const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 // "6 h 10 min", "6 h", "47 min", "under 1 min" (whole minutes, as the decision record words it).
 export const fmtWait = (min) => (min < 1 ? 'under 1 min' : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`);
 // Wards: occupied beds split by whether a discharge date is set, so Stay + Expected to leave = every occupied bed.
-// Clinics (#183, night 5 item 3): a patient's wait to be seen runs from the later of their arrival
-// and their booked time, never from an early arrival. From one patient of ospeli_clinics_queue:
+// Minutes past the booked time while waiting: the later of arrival and the booked time to now (#183).
+// Not the clinic wait any more: since #365 Now times a clinic wait from the Arrived tap (waitSec, the
+// P18 definition in core/clinic-measures.js), as every other screen does. From one patient of ospeli_clinics_queue:
 // arrivedAt, and pastBookedMinutes (minutes past the booked time now, 0 before it). null: no arrival time.
 export function waitPastBooked(p, asOf) {
   if (!p || !p.arrivedAt || p.pastBookedMinutes == null || !Number.isFinite(Date.parse(p.arrivedAt))) return null;
@@ -61,7 +91,16 @@ export function wardBedCounts(wards) {
   const stay = sum(wards, (w) => w.counts?.occupied); const expected = sum(wards, (w) => w.counts?.['expected-discharge']);
   return { stay, expected, occupied: stay + expected };
 }
-export async function flowCounts(run, dept) {
+// Outpatient dispensing (pilot pack P20, #409): a site with no wards has the pharmacy counter, as the
+// Pharmacy page decides (pharmacy/view.js). Its Leave tile and long waits come from ospeli_pharmacy_counter.
+export const counterHere = async (core) => { try { return !(await core.listEntities('ward')).length; } catch { return false; } };
+export const COUNTER_WORDS = 'waiting at the pharmacy counter';
+// Today's clinics, each with its counts (#427): the clinic queue's own list, the same clinics and counts
+// as the day summary's, without the measures and the guide that Now does not show. Shared with Both sites now.
+// It also holds the queue of the clinic running now, read with the same limit as each clinic's own queue below.
+export const CLINICS_TODAY = { limit: 300 };
+// opts.counter: the place has the outpatient counter (counterHere), so Outpatients Leave counts it.
+export async function flowCounts(run, dept, opts = {}) {
   const times = [];
   const read = async (name, input) => { try { const r = await run(name, input); if (r?.asOf) times.push(r.asOf); return r; } catch { return null; } };
   const c = {}; const waits = []; const untimed = [];
@@ -70,22 +109,30 @@ export async function flowCounts(run, dept) {
   const put = (stage, n, words, show = words) => { c[stage] = { n, words, show }; };
   // Waits from a list: each item's minutes (null: no start time). `weight`: how many items one entry
   // stands for. `at`: for a request, the tile that shows its age (requests never head the strip).
-  const timed = (between, list, minutes, forWords, unit, untimedWords, weight = () => 1, at = null) => {
+  // `who`: the patient's code (#365); `where`: the clinic and site (#380), for the handover's lines.
+  const timed = (between, list, minutes, forWords, unit, untimedWords, weight = () => 1, at = null, who = null, where = null) => {
     let none = 0;
     for (const x of list) {
       const m = minutes(x);
-      if (m == null || !Number.isFinite(m)) none += weight(x); else waits.push({ between, minutes: Math.round(m), forWords, unit, ...(at ? { at } : {}) });
+      if (m == null || !Number.isFinite(m)) none += weight(x); else waits.push({ between, minutes: Math.round(m), forWords, unit, ...(at ? { at } : {}), ...(who && who(x) ? { who: who(x) } : {}), ...(where ? { where } : {}) });
     }
     if (none) untimed.push({ n: none, unit, words: untimedWords });
   };
   const notStarted = (t) => !t.startedAt;
-  // Each patient waiting in today's clinics, from the later of arrival and booked time (waitPastBooked).
-  const clinicWaits = async (between, today) => {
-    for (const x of today.filter((k) => k.counts?.waiting > 0)) {
-      const q = await read('ospeli_clinics_queue', { sessionId: x.sessionId, limit: 300 });
+  // A clinic and its site in words, short (#380): "General medicine clinic (Riverside)"; the clinic's full name at a one-site record.
+  const clinicWhere = (x) => { const site = x.siteName ? x.siteName.replace(/ site$/i, '') : null; const word = x.serviceWord || ''; return site && word ? `${word} (${site})` : x.name || null; };
+  // Each patient waiting in today's clinics, from the Arrived tap (#365: waitSec, from the shared
+  // waitingNowIn in core/clinic-measures.js), in whole minutes as minWords says them.
+  const clinicWaits = async (between, today, known = null) => {
+    // The clinics' queues are read together, then taken in the clinics' order; the one already read
+    // with today's clinics is not read again (#427).
+    const list = today.filter((k) => k.counts?.waiting > 0);
+    const queues = await Promise.all(list.map((x) => (known?.sessionId === x.sessionId ? known : read('ospeli_clinics_queue', { sessionId: x.sessionId, limit: CLINICS_TODAY.limit }))));
+    for (const [i, x] of list.entries()) {
+      const q = queues[i];
       const here = q ? q.patients.filter((p) => p.state === 'arrived') : null;
       if (!here) { untimed.push({ n: x.counts.waiting, unit: 'patient', words: 'waiting with no arrival time' }); continue; }
-      timed(between, here, (p) => waitPastBooked(p, q.asOf), 'to be seen since booked time or later arrival', 'patient', 'waiting with no arrival time');
+      timed(between, here, (p) => waitMinutesOf(p.waitSec), `to be seen ${SINCE_ARRIVING}`, 'patient', 'waiting with no arrival time', undefined, null, (p) => p.label || null, clinicWhere(x) || q.clinic?.name || null);
     }
     mergeUntimed(untimed);
   };
@@ -102,13 +149,31 @@ export async function flowCounts(run, dept) {
       timed(['scan', 'leave'], vans, (j) => j.waitMinutes, 'for a vehicle', 'journey', 'waiting for a vehicle');
     }
   } else if (dept.id === 'outpatients') {
-    const day = await read('ospeli_clinics_day_summary', { limit: 200 });
+    // Leave (#409): prescriptions handed in and not handed over at each site's counter, the same read
+    // as the counter page. Read alongside the clinics (#427); counted after them, as before.
+    const counter = opts.counter ? read('ospeli_pharmacy_counter', {}).then(async (first) => (!first ? null
+      : [first, ...await Promise.all(first.sites.filter((x) => x.id !== first.siteId).map((x) => read('ospeli_pharmacy_counter', { siteId: x.id })))].filter(Boolean))) : null;
+    const day = await read('ospeli_clinics_queue', CLINICS_TODAY);
     if (day) {
       const today = day.clinics.filter((x) => x.date === day.date);
       put('arrive', sum(today, (x) => x.counts?.toCome), 'booked today, not arrived yet', 'booked, not here yet');
       put('wait', sum(today, (x) => x.counts?.waiting), 'arrived, waiting to be seen', 'arrived, waiting');
       put('seen', sum(today, (x) => x.counts?.withClinician), 'with the clinician');
-      await clinicWaits(['wait', 'seen'], today);
+      await clinicWaits(['wait', 'seen'], today, day);
+    }
+    // Counted by site, never a person; each wait from its Handed in.
+    if (opts.counter) {
+      const reads = await counter;
+      if (reads) {
+        const all = reads.flatMap((r) => r.waiting.map((w) => ({ ...w, siteName: r.siteName })));
+        put('leave', all.length, `prescriptions ${COUNTER_WORDS}`, 'waiting at the counter');
+        c.leave.unit = 'prescription';
+        const bySite = reads.filter((r) => r.waiting.length);
+        if (reads.length > 1 && bySite.length) c.leave.also = bySite.map((r) => `${r.siteName}: ${r.waiting.length}`).join(', ');
+        for (const w of all) waits.push({ between: ['seen', 'leave'], minutes: w.waitMinutes, forWords: `${COUNTER_WORDS}, ${w.siteName}`, unit: 'prescription', counter: true });
+        const top = maxOf(all, (w) => w.waitMinutes);
+        if (top) c.leave.longest = top.waitMinutes;
+      }
     }
   } else if (dept.id === 'emergency' || dept.id === 'wards') {
     const [beds, board] = await Promise.all([read('ospeli_beds_board', { format: 'short' }), dept.id === 'wards' ? read('ospeli_transfers_board', { limit: 500 }) : null]);
@@ -181,12 +246,12 @@ export async function flowCounts(run, dept) {
       mergeUntimed(untimed);
     }
   } else if (dept.id === 'whole-hospital') {
-    const [day, lab, beds, board] = await Promise.all([read('ospeli_clinics_day_summary', { limit: 200 }), read('ospeli_diagnostics_requests_list', { stage: 'current', limit: 500 }),
+    const [day, lab, beds, board] = await Promise.all([read('ospeli_clinics_queue', CLINICS_TODAY), read('ospeli_diagnostics_requests_list', { stage: 'current', limit: 500 }),
       read('ospeli_beds_board', { format: 'short' }), read('ospeli_transfers_board', { limit: 500 })]);
     if (day) {
       const today = day.clinics.filter((x) => x.date === day.date);
       put('arrive', sum(today, (x) => x.counts?.waiting), 'waiting in clinics');
-      await clinicWaits(['arrive', 'test'], today);
+      await clinicWaits(['arrive', 'test'], today, day);
     }
     if (lab) {
       const open = lab.requests.filter((x) => ['requested', 'collected', 'received'].includes(x.state));
@@ -255,7 +320,10 @@ export function flowHeadline(dept, flow) {
   // Requests are never ranked with people's waits (night 5 item 2): their age stays on their tile ("oldest …").
   const notRanked = w && requests ? 'Requests are not ranked.' : '';
   // Under a patient's wait, a longer vehicle wait is said, so it is not hidden either.
-  const also = w && PEOPLE.has(w.unit) && flow.vehicle && flow.vehicle.minutes > w.minutes ? `A vehicle wait is longer: ${fmtWait(flow.vehicle.minutes)} (1 journey).` : '';
+  // And a longer wait at the pharmacy counter (#409): a prescription, never ranked with patients.
+  const counterTop = (flow.waits || []).filter((x) => x.counter).reduce((m, x) => (!m || x.minutes > m.minutes ? x : m), null);
+  const also = [w && PEOPLE.has(w.unit) && flow.vehicle && flow.vehicle.minutes > w.minutes ? `A vehicle wait is longer: ${fmtWait(flow.vehicle.minutes)} (1 journey).` : '',
+    w && counterTop && counterTop.minutes > w.minutes ? `A wait at the pharmacy counter is longer: ${fmtWait(counterTop.minutes)} (1 prescription).` : ''].filter(Boolean).join(' ');
   // No timed patient or vehicle wait, only requests: say so; no request heads the strip.
   const none = !w && requests ? 'No timed patient wait. Requests are not ranked; each tile shows its oldest.' : '';
   const subset = left.length || (w && !PEOPLE.has(w.unit) && requests);
@@ -286,7 +354,7 @@ export function orderNeeds(dept, items, waiting) {
 // first card (render below, in the same flow order); then open work orders in the department's place (ospeli_workorders_list), its
 // equipment that is down (ospeli_diagnostics_equipment_list) and journeys from it waiting for a
 // vehicle (ospeli_transfers_board). Each in words; nothing invented.
-export async function needsYou(run, dept) {
+export async function needsYou(run, dept, role = null) {
   const read = async (name, input) => { try { return await run(name, input); } catch { return null; } };
   let asOf = null; // the source read's own time, shown on its card (As of hh:mm)
   const stageOf = (page) => dept.stages.findIndex((s) => s.pages.includes(page));
@@ -301,10 +369,16 @@ export async function needsYou(run, dept) {
   };
   const uses = (page) => dept.stages.some((s) => s.pages.includes(page));
   const local = dept.place && dept.place !== '*';
-  const [wo, eq, board] = await Promise.all([
+  const [wo, eq, board, fb] = await Promise.all([
     uses('engineering') && local ? read('ospeli_workorders_list', { state: 'open', limit: 500 }) : null,
     uses('diagnostics') && local ? read('ospeli_diagnostics_equipment_list', { limit: 200 }) : null,
-    uses('transfers') && local ? read('ospeli_transfers_board', { limit: 500 }) : null]);
+    uses('transfers') && local ? read('ospeli_transfers_board', { limit: 500 }) : null,
+    // #350: complaint follow-ups due today or overdue, for the follow-up role and the leads (the read filters by role).
+    uses('feedback') ? read('ospeli_experience_queue_list', { format: 'short', limit: 1 }) : null]);
+  // Supplies issued, not received after the set time (#369): for the store and the managers (the
+  // roles with Stores' requests or overview screen), site-wide, one tap to that screen.
+  const storeScreen = NOT_RECEIVED_ON_NOW.includes(role) ? ['manage', 'requests'].find((s) => screensFor(role).includes(s)) : null;
+  const away = storeScreen ? await read('ospeli_stock_requests', { state: 'on-its-way', limit: 200 }) : null;
   if (wo) {
     asOf = wo.asOf || null;
     const mine = wo.workOrders.filter((w) => inPlace(dept.place, w.locationId));
@@ -319,6 +393,17 @@ export async function needsYou(run, dept) {
     asOf = board.asOf || null;
     const out = board.waiting.filter((j) => inPlace(dept.place, j.pickup?.id));
     if (out.length) { const late = out.filter((j) => j.late).length; add('transfers', `${out.length} waiting for a vehicle${late ? `, ${late} late` : ''}`); }
+  }
+  if (away) {
+    asOf = away.asOf || null;
+    const late = away.requests.filter((q) => q.notReceived);
+    const within = late.length ? Math.min(...late.map((q) => q.receiveWithinMinutes)) : 0;
+    if (late.length) add('stores', `${late.length} issued, not received after ${within % 60 ? `${within} min` : `${within / 60} h`}`, `#/stores/${storeScreen}`);
+  }
+  if (fb) {
+    asOf = fb.asOf || null;
+    const due = (fb.followUpsDue || []).filter((f) => f.state === 'overdue' || f.state === 'today');
+    if (due.length) { const late = due.filter((f) => f.state === 'overdue').length; add('feedback', `${due.length} complaint follow-${due.length === 1 ? 'up' : 'ups'} due${late ? `, ${late} overdue` : ''}`, '#/feedback/queue'); }
   }
   return [...items.values()].sort((a, b) => a.order - b.order || (a.stage ? a.stage.pages.indexOf(a.page) - a.stage.pages.indexOf(b.page) : 0));
 }
@@ -357,11 +442,10 @@ export async function latestWalk(run, core = null) {
       return { id: m.id, title, text, sentence: `${title}, ${rg.count} walks. ${text}` };
     }
     if (map.walk?.clockMoved) return { id: m.id, title, text: CLOCK_MOVED, clockMoved: true, sentence: `${title}: ${CLOCK_MOVED}.` };
-    const s = await run('ospeli_maps_summary', { mapId: m.id });
-    const b = s.biggestWait;
-    const sec = b ? (b.waitSec ?? b.wait * 60) : 0;
-    const text = b ? `longest wait ${b.atLeast ? 'at least ' : ''}${fmtWholeMin(sec)} before ${b.name}` : 'no wait of 30 seconds or more';
-    return { id: m.id, title: s.title, text, sentence: `${s.title}: ${text}` };
+    // The Result's own headline words: the same pick, the same tie rule and the same rounding (#329).
+    const lw = longestOneWalk(oneWalkTop(stepsInSeconds(map.today.steps)));
+    const text = lw ? `${lw.lead === 'Longest wait: ' ? 'longest wait ' : 'longest waits, tied: '}${lw.text}` : 'no wait of 30 seconds or more';
+    return { id: m.id, title, text, sentence: `${title}: ${text}` };
   } catch { return null; }
 }
 
@@ -369,9 +453,12 @@ export async function latestWalk(run, core = null) {
 // Numbers older than this read as old, in words (ospeli/ospeli#183 item 2). An example setting,
 // not a standard: the screen says so wherever it shows it.
 export const STALE_MINUTES = 15;
-const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// Reads Now's cards make with the same input while Now is first drawn: read once, shared (#427).
+const SHARED_READS = ['ospeli_clinics_queue'];
+const hhmm = (iso) => siteHHMM(iso); // the site's clock, not the phone's zone (#370)
 const asOfWords = (iso) => (iso ? `As of ${hhmm(iso)}` : 'Time not known');
-const unitWord = (s, n) => (s.unit ? (n === 1 ? s.unit : `${s.unit}s`) : '');
+// A count may carry its own unit where the stage has none (Outpatients Leave at the counter, #409).
+const unitWord = (s, n, c) => { const u = c?.unit || s.unit; return u ? (n === 1 ? u : `${u}s`) : ''; };
 
 // notHere: the pages the loaded example does not use (registry.js NOT_AT_EXAMPLE); a stage's page list leaves them out.
 function flowStrip(dept, flow, notHere = {}) {
@@ -401,7 +488,7 @@ function flowStrip(dept, flow, notHere = {}) {
       h('span', { class: 'flow-name' }, s.tile || s.name), ' ',
       h('b', { class: 'flow-n' }, c ? String(c.n) : '–'), ' ',
       h('span', { class: 'flow-what', 'data-test': 'flow-what' },
-        h('span', { class: 'flow-unit', 'data-test': 'flow-unit' }, c ? (s.apart ? `${unitWord(s, c.n)}, last 24 h` : unitWord(s, c.n)) : 'not counted yet'), show),
+        h('span', { class: 'flow-unit', 'data-test': 'flow-unit' }, c ? (s.apart ? `${unitWord(s, c.n, c)}, last 24 h` : unitWord(s, c.n, c)) : 'not counted yet'), show),
       c && c.longest != null ? [' ', h('span', { class: 'flow-longest', 'data-test': 'flow-longest' }, `${c.oldest ? 'oldest' : 'longest'} ${fmtWait(c.longest)}`)] : null,
       c && c.also ? [' ', h('span', { class: 'flow-also', 'data-test': 'flow-also' }, c.also)] : null,
       h('span', { class: 'sr-only' }, `${c && c.words && c.words !== (s.tile ? s.tile.toLowerCase() : c.show) ? ` (${c.words})` : ''}. ${opens}.`),
@@ -474,15 +561,20 @@ function decisionsCard(dept, waiting, asOf, proposalWords) {
 }
 
 export async function render(el, ctx) {
+  // The shift handover (pilot pack P12, #342) is Now's own second screen, #/home/handover; its code
+  // loads only when it is opened, so Now's first open carries none of it.
+  if (ctx.rest?.[0] === 'handover') return (await import('./handover-view.js')).renderHandover(el, ctx);
   const role = roleById(ctx.role);
   const dept = departmentById(ctx.department);
   // The department's pages first, then the role's own; each page once, built pages only.
   const builtPages = (ids) => ids.map(moduleById).filter((m) => m && m.load);
   // An example of another kind (Example Polyclinic): pages it does not use, and device counts of what
   // it does not have, are left out (Critic review of #271, problem 3).
-  const gen = await Promise.resolve(ctx.core.getMeta?.('generator', null)).catch(() => null);
-  const notHere = (gen?.example && NOT_AT_EXAMPLE[gen.example]) || {};
-  const mine = (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);
+  const shape = await siteShape(ctx.core); // an example, or a clinic's own setup shaped like one (P23)
+  const notHere = (shape && NOT_AT_EXAMPLE[shape]) || {};
+  // Pilot pack P15: a job with a short menu at this example site sees that menu here (role-home.js).
+  const roleHome = (await readRoleHome(ctx)).home;
+  const mine = roleHome ? builtPages(roleHome.menu) : (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);
   // KPIs this role owns first, then the rest.
   const kpiIds = [...KPIS.filter((k) => k.owner === ctx.role), ...KPIS.filter((k) => k.owner !== ctx.role)].map((k) => k.id);
   const synthetic = (await ctx.core.getMeta('synthetic', null)) === true;
@@ -491,11 +583,17 @@ export async function render(el, ctx) {
   // Before the event log is in, nothing here reads it: what needs it says it is still counting and
   // is drawn again, from the whole log, as soon as it is in (Core.beginHistory).
   const counting = !ctx.core.historyComplete;
-  const [beds, sites, eventCount, auditCount, ...ownCounts] = await Promise.all([
+  // With no map made from a walk on this device (the stored maps ospeli_maps_list reads), there is no
+  // line to work out: "No walk yet" is drawn without loading the commands (first open, swarm 4 Dec).
+  const [beds, sites, eventCount, auditCount, maps, ...ownCounts] = await Promise.all([
     ctx.core.listEntities('bed'), ctx.core.listEntities('site'), counting ? null : ctx.core.eventCount(), ctx.core.db.count('audit'),
+    ctx.core.getMeta('process-maps', null),
     ...counted.map(async (c) => (await ctx.core.listEntities(c.type)).filter((e) => !c.place || e.parentId === c.place).length),
   ]);
-  const keysBox = h('div', {}, counting ? kpiTilesCounting(kpiIds) : kpiTiles(kpiIds, await kpiContext(ctx.core)));
+  const anyWalk = (maps?.maps || []).some((m) => m.walk);
+  const keys = dept ? keyNumbersFor(dept) : { own: true, heading: 'Key numbers', words: null };
+  // The key numbers are worked out only where they are shown (#427).
+  const keysBox = h('div', {}, counting ? kpiTilesCounting(kpiIds) : beds.length && keys ? kpiTiles(kpiIds, await kpiContext(ctx.core)) : null);
   const auditBox = h('b', { 'data-test': 'audit-entries' }, auditCount);
   const eventsBox = h('b', { 'data-test': 'events-logged', ...(counting ? { 'data-counting': 'events' } : {}) }, counting ? '…' : eventCount);
   const nowIso = () => (typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString());
@@ -503,7 +601,6 @@ export async function render(el, ctx) {
   // On a phone the role's shortcuts come first, so the day's first tap is on the first screen
   // (issue #10); wider screens keep Key numbers first.
   const phone = window.matchMedia('(max-width: 640px)').matches;
-  const keys = dept ? keyNumbersFor(dept) : { own: true, heading: 'Key numbers', words: null };
   // Numbers that are not the department's own never lead the page: they come after its pages.
   const keysFirst = !phone && !!beds.length && !!keys?.own;
   const keyNumbers = beds.length && keys ? h('section', { class: 'section', style: keysFirst ? 'margin-top:0' : null, 'aria-labelledby': 'kpi-h', 'data-test': 'now-keys' },
@@ -521,13 +618,21 @@ export async function render(el, ctx) {
   // nothing waiting, or agents off, there is no card and the other cards keep their order.
   const needsBox = h('div', {});
   const stripBox = h('div', {});
+  // "Your actions" (#385): the actions this role owns, on its own Now, read once the log is in.
+  // Loaded here, not with the page (first open).
+  const myBox = h('div', {});
+  const drawMine = async () => {
+    const { myActionsSection } = await import('./my-actions.js');
+    setKids(myBox, await myActionsSection(ctx, drawMine).catch(() => null));
+  };
   let drawing = 0;
   const drawNeeds = async () => {
     const mineNow = ++drawing;
     if (!ctx.core.historyComplete) { setKids(needsBox, h('p', { class: 'meta', 'data-test': 'needs-counting', 'data-counting': 'needs', role: 'status' }, `${COUNTING}: what needs you shows when the event log is read.`)); return; }
+    await drawMine();
     // Loaded here, not with the page: it loads the commands (first open on a cheap phone, swarm 4 Dec).
     const { waitingDecisions, proposalWords } = await import('./proposals.js');
-    const [waiting, list] = await Promise.all([waitingDecisions(ctx), dept ? needsYou(ctx.run, dept) : []]);
+    const [waiting, list] = await Promise.all([waitingDecisions(ctx), dept ? needsYou(ctx.run, dept, ctx.role) : []]);
     if (mineNow !== drawing) return; // a newer draw has started
     const asOf = nowIso();
     const decisions = waiting.total ? decisionsCard(dept, waiting, asOf, proposalWords) : null;
@@ -539,10 +644,23 @@ export async function render(el, ctx) {
           h('span', { class: 'needs-where', 'data-test': 'needs-where' }, `${stageWhere(it.stage)} · ${pageName(it.page)}`),
           h('span', { class: 'needs-chips' }, it.chips.map((t) => h('span', { class: 'chip-word' }, t))),
           h('span', { class: 'needs-asof', 'data-test': 'needs-asof', 'data-asof': it.asOf || '' }, asOfWords(it.asOf)))))))
-      : h('p', { class: 'meta', 'data-test': 'needs-none' }, 'Nothing needs you right now. Proposals, work orders, equipment and journeys for your department show here.'));
+      : h('p', { class: 'meta', 'data-test': 'needs-none' }, `Nothing ${myBox.childElementCount ? 'else ' : ''}needs you right now. Proposals, work orders, equipment and journeys for your department show here.`));
     showAge();
   };
-  const drawStrip = async () => { if (dept) setKids(stripBox, ctx.core.historyComplete ? flowStrip(dept, await flowCounts(ctx.run, dept), notHere) : countingStrip(dept)); };
+  // Read once, share (ospeli/ospeli#427): the strip and Both sites now read the same clinic day; while
+  // Now is first drawn they share one read of it. Any change to the data, and the end of the first
+  // draw, end the sharing, so a card drawn again later reads afresh.
+  let sharing = true;
+  const shared = new Map();
+  const offShare = ctx.core.onChange(() => shared.clear());
+  const stopSharing = () => { if (!sharing) return; sharing = false; shared.clear(); if (typeof offShare === 'function') offShare(); };
+  const run = (name, input) => {
+    if (!sharing || !SHARED_READS.includes(name)) return ctx.run(name, input);
+    const key = `${name} ${JSON.stringify(input ?? {})}`;
+    if (!shared.has(key)) shared.set(key, Promise.resolve().then(() => ctx.run(name, input)));
+    return shared.get(key);
+  };
+  const drawStrip = async () => { if (dept) setKids(stripBox, ctx.core.historyComplete ? flowStrip(dept, await flowCounts(run, dept, { counter: !notHere.pharmacy && await counterHere(ctx.core) }), notHere) : countingStrip(dept)); };
 
   // Age, in words (#183 item 2): each "As of" says how old it is once it is past STALE_MINUTES,
   // and the strip says so plainly, with one tap to read the numbers again. A device that works
@@ -570,25 +688,73 @@ export async function render(el, ctx) {
     readAgain.disabled = false;
     stale.replaceChildren(...(words ? [h('span', {}, words), cut ? null : readAgain].filter(Boolean) : []));
   };
-  // With no map made from a walk on this device (the stored maps ospeli_maps_list reads), there is no
-  // line to work out: "No walk yet" is drawn without loading the commands (first open, swarm 4 Dec).
-  const anyWalk = ((await ctx.core.getMeta('process-maps', null))?.maps || []).some((m) => m.walk);
-  const [, walkLine] = await Promise.all([drawStrip(), anyWalk ? latestWalk(ctx.run, ctx.core) : null, drawNeeds()]);
+  // Both sites now (#344): its own card and file. It is drawn from the event log, so it says it is
+  // still counting until it is first drawn from the whole log, and a Now drawn before the log came in
+  // waits for it before "ready" (first open, same numbers).
+  const sitesBox = h('div', { 'data-test': 'sites-now-box', 'data-counting': 'sites' });
+  let stopSites = null;
+  let gone = false;
+  // Heading and strip first (ospeli/ospeli#427): the cards below the strip (Your actions, Needs you,
+  // Both sites now, the last backup and the walk line) fill in once Now is on screen, as on a first
+  // open, so a later visit to Now is not held up by them. Every card still appears, with the same words.
+  let startLater;
+  const later = new Promise((resolve) => { startLater = resolve; });
+  // Before the log is in, the card is mounted at once, as before: it draws nothing until the log is
+  // in, and it must hear every change to the log from then on.
+  const sitesDrawn = (counting ? Promise.resolve() : later).then(() => (gone ? null : import('./sites-now.js')))
+    .then((m) => { if (!m || gone) return null; stopSites = m.mountSitesNow(sitesBox, { ...ctx, run }); return stopSites.drawn; })
+    .catch(() => {})
+    .finally(() => { delete sitesBox.dataset.counting; });
+  const backupWanted = !ctx.site && BACKUP_ON_NOW.includes(ctx.role);
+  await Promise.all([drawStrip(), counting ? drawNeeds() : null])
+    .catch((err) => { gone = true; stopSharing(); throw err; });
   const off = ctx.core.onChange(({ kind }) => { if (kind === 'proposals' || kind === 'reset') drawNeeds(); });
   const tick = setInterval(showAge, 60000);
 
   const needs = dept ? h('section', { class: 'section needs', 'aria-labelledby': 'needs-h', 'data-test': 'now-needs' },
     h('h2', { id: 'needs-h' }, 'Needs you, in flow order'), needsBox) : needsBox;
+  // One tap to the shift handover (pilot pack P12, #342): open items, long waits, actions due and
+  // what changed since the last handover. Nothing is recorded until a person taps there.
+  const handover = h('section', { class: 'section now-handover', 'data-test': 'now-handover' },
+    h('a', { class: 'btn btn-ghost', href: '#/home/handover', 'data-test': 'now-handover-open' }, 'Shift handover'),
+    h('span', { class: 'meta' }, 'Open items, long waits, actions due, and what changed since the last handover.'));
   // A department with no module of its own yet (walksFirst) sees "From your walks" first, and with
   // no walk yet, the one thing it can do now: walk a visit.
   const first = walksFirst(dept);
-  const walks = walkLine || first ? h('section', { class: `section${first ? ' now-walks-first' : ''}`, 'aria-labelledby': 'walks-h', 'data-test': 'now-walks' },
+  const walksOf = (walkLine) => (walkLine || first ? h('section', { class: `section${first ? ' now-walks-first' : ''}`, 'aria-labelledby': 'walks-h', 'data-test': 'now-walks' },
     h('h2', { id: 'walks-h' }, 'From your walks'),
     walkLine
       ? h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-line' }, walkLine.sentence),
         h('a', { href: `#/process/${walkLine.id}`, class: 'now-walk-link', 'data-test': 'now-walk-map' }, 'See map'))
       : h('div', { class: 'card now-walk' }, h('p', { 'data-test': 'now-walk-none' }, 'No walk yet. Follow one patient\'s visit and tap as each step starts; the longest wait shows here.'),
-        h('a', { href: '#/process/walk', class: 'btn now-walk-start', 'data-test': 'now-walk-start' }, 'Walk a visit now'))) : null;
+        h('a', { href: '#/process/walk', class: 'btn now-walk-start', 'data-test': 'now-walk-start' }, 'Walk a visit now'))) : null);
+  // With no walk on this device the section is drawn now; with one, its line fills in where it goes.
+  // Until a card is filled in, its place says so (data-counting), as on a first open.
+  const walksSpot = h('div', { 'data-counting': 'walks' });
+  const walks = anyWalk ? walksSpot : walksOf(null);
+  // #457: the "still open from an earlier clinic day" line has its own place under the heading, so the
+  // lead sees it on the first screen after the Friday combine (it sat under the flow tiles and Both sites
+  // now, about 1,150 px down at 390x844). Empty, and takes no room, until there is a line to show.
+  const stillSpot = h('div', { class: 'now-still-open-spot', 'data-test': 'now-still-open-spot' });
+  if (!counting) needsBox.dataset.counting = 'needs';
+  if (backupWanted) handover.dataset.counting = 'backup';
+  const cardsDrawn = later.then(async () => {
+    if (gone) return;
+    const [walkLine, , , backup, still] = await Promise.all([anyWalk ? latestWalk(run, ctx.core) : null, counting ? null : drawNeeds(),
+      counting ? null : sitesDrawn, backupWanted ? backupLine(ctx).catch(() => null) : null,
+      notHere.clinics ? null : stillOpen(ctx, { past: true }).catch(() => null)]);
+    if (gone) return;
+    if (anyWalk) { const w = walksOf(walkLine); if (w) walksSpot.replaceWith(w); }
+    if (still) stillSpot.append(stillOpenLine(still));
+    if (backup) handover.append(backup);
+    showAge();
+  }).catch(() => {}).finally(() => {
+    walksSpot.remove(); delete needsBox.dataset.counting; delete handover.dataset.counting;
+    if (counting) sitesDrawn.finally(stopSharing); else stopSharing();
+  });
+  // Once the screen has been painted (the shell swaps this page in when render returns).
+  requestAnimationFrame(() => setTimeout(startLater, 0));
+  ctx.setCounted?.(cardsDrawn);
 
   // Element.append would print a null child as the word "null" (issue #7), so drop them.
   el.append(...[
@@ -597,11 +763,20 @@ export async function render(el, ctx) {
         h('p', { class: 'eyebrow' }, 'Now'),
         h('h1', {}, dept ? dept.name : 'Choose your department'),
         h('p', { 'data-test': 'now-role' }, `${role.name}. Your role is under Me; every page is under Journey.`))),
+    stillSpot,
+    myBox,
     first ? walks : null,
     dept ? stripBox : null,
+    // Both sites now (#374): straight after the role's first job (the strip and "Needs you"), so a
+    // manager of two sites sees both on the first screen or near it. Nothing at a one-site device.
+    // A hospital with beds keeps it after the pages, as before: there the role's pages are its first
+    // job, and three quiet sites would push the bed board off the first screen (#112 adoption check).
     needs,
+    beds.length ? null : sitesBox,
+    handover,
     first ? null : walks,
     ...(keysFirst ? [keyNumbers, ...shortcuts] : [...shortcuts, keyNumbers]),
+    beds.length ? sitesBox : null,
     h('section', { class: 'section', 'aria-labelledby': 'dev-h' },
       h('h2', { id: 'dev-h' }, 'On this device'),
       h('div', { class: 'stats' },
@@ -627,13 +802,16 @@ export async function render(el, ctx) {
   let left = false;
   if (counting) {
     const filled = new Promise((resolve) => { fill = resolve; });
-    ctx.setCounted?.(filled);
+    ctx.setCounted?.(Promise.all([filled, cardsDrawn]));
     // The trail entries that come with the example hospital's events are written after them:
     // count the trail again once the whole first-visit setup is done (#303).
     if (ctx.historyDone) {
       ctx.setTrailCounted?.(ctx.historyDone.then(async () => {
         const n = await ctx.core.db.count('audit');
         if (!left) auditBox.textContent = String(n);
+        // Both sites now says whose taps it holds from the example setup's own note, stored once the
+        // setup is done: drawn again then, so a ready Now reads as Now drawn again (#427).
+        if (!left) await sitesDrawn.then(() => stopSites?.redraw?.());
       }));
     }
     let done = false;
@@ -646,7 +824,7 @@ export async function render(el, ctx) {
         if (kctx) setKids(keysBox, kpiTiles(kpiIds, kctx));
         eventsBox.textContent = String(n); delete eventsBox.dataset.counting;
         eventsBox.nextSibling.textContent = 'Events logged';
-        await Promise.all([drawStrip(), drawNeeds()]);
+        await Promise.all([drawStrip(), drawNeeds(), sitesDrawn]);
         showAge();
       } finally { fill(); }
     };
@@ -655,5 +833,5 @@ export async function render(el, ctx) {
     if (ctx.core.historyComplete) fillIn();
   }
   // A page left before the log came in is done with: nobody waits for it.
-  return () => { left = true; clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
+  return () => { left = true; gone = true; stopSharing(); stopSites?.(); clearInterval(tick); if (typeof off === 'function') off(); offHistory?.(); fill(); };
 }

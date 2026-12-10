@@ -41,7 +41,7 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
   // One walk: the share stays, beside "this walk", and the map offers the second walk.
   assert.match(await text(page, '[data-test="walk-answer"]'), /37 min waiting \(70% of this walk\)/);
   assert.equal((await text(page, '[data-test="walk-again"]')).trim(), 'Walk the next patient');
-  assert.match(await text(page, '[data-test="walk-again-note"]'), /^Walk 2 of 3 on the same steps\./);
+  assert.match(await text(page, '[data-test="walk-again-note"]'), /^Walk 2 of 8 to 10 on the same steps\./);
 
   // Another day, another hour.
   await page.clock.setSystemTime(new Date('2026-11-19T14:30:00Z'));
@@ -50,7 +50,7 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
   await tap('[data-test="walk-again"]');
   await page.waitForSelector('[data-test="walk-before"]');
   assert.match(page.url(), /#\/process\/walk\/map-001$/);
-  assert.match(await text(page, '[data-test="walk-before-again"]'), /Walk 2 of 3 · same step list/);
+  assert.match(await text(page, '[data-test="walk-before-again"]'), /Walk 2 of 8 to 10 · same step list/);
   await tap('[data-test="walk-before-ok"]');
   await state(page, 'waiting');
 
@@ -68,7 +68,8 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
       inputs: walk.querySelectorAll('input, select, textarea').length, sub: document.querySelector('.walk-sub').textContent, scrollY: window.scrollY };
   });
   assert.equal(look.next, 'Next: step 1 of 3 · Reception Checked in at reception');
-  assert.match(look.sub, /Walk 2 of 3/);
+  // The first walk had no name, so its map is named after what it followed (ospeli/ospeli#376), never "Walk 1".
+  assert.match(look.sub, /^Visit · walk 2 of 8$/);
   assert.ok(look.scrollY === 0 && look.nextTop > 0 && look.mainBottom <= 640 && look.skipBottom <= 640 && look.pauseBottom <= 640, `main ${look.mainBottom}, did not happen ${look.skipBottom}, pause ${look.pauseBottom} on a 640 px screen`);
   assert.ok(look.mainH >= 72 && look.timerPx >= 56, `main button ${look.mainH}px, timer ${look.timerPx}px`);
   assert.ok(look.smallest >= 15, `smallest text ${look.smallest}px`);
@@ -108,12 +109,12 @@ test('first-time user at 360 px: walk the same three steps again in 10 taps, not
   const answer = (await page.locator('[data-test="walk-answer"]').innerText()).replace(/\s+/g, ' ');
   assert.equal((await text(page, '[data-test="walk-badge"]')).trim().toLowerCase(), '2 walks');
   assert.match(answer, /^Longest wait: 20 to 25 min before “Seen by a doctor”, on both walks 53 min \(the same on both walks\) start to finish/, 'the longest wait comes first, then the range');
-  assert.match(await text(page, '[data-test="read-this"]'), /2 of 3 walks: shortest to longest\. These are examples, not an average\. Walk the third on another day or at another hour\./, 'the count and what it means, in "How to read this"');
+  assert.match(await text(page, '[data-test="read-this"]'), /2 of 8 to 10 walks: shortest to longest\. These are examples, not an average\. Walk the third on another day or at another hour\./, 'the count and what it means, in "How to read this"');
   assert.match(answer, /Waiting 36 to 37 min · hands-on 16 to 17 min/);
   assert.equal(await page.locator('[data-test="walk-list"]').count(), 0, 'no walk is left out, so none is listed in the answer: each walk\'s day and hour is on its bar');
   assert.doesNotMatch(answer, /%/, 'no percentage on a map with more than one walk');
   assert.equal((await text(page, '[data-test="walk-again"]')).trim(), 'Walk the next patient');
-  assert.match(await text(page, '[data-test="walk-again-note"]'), /^Walk 3 of 3 on the same steps\./);
+  assert.match(await text(page, '[data-test="walk-again-note"]'), /^Walk 3 of 8 to 10 on the same steps\./);
   // The answer starts on the first screen of a 360 by 640 phone, range and longest wait included.
   await page.setViewportSize({ width: 360, height: 640 });
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -231,7 +232,7 @@ test('a reload in the middle of a repeat walk keeps the list and the place on it
   // Both walks began in the same hour of the day: the guide says so (on the Edit map tab).
   await page.tap('[data-test="tab-edit"]');
   await page.waitForSelector('[data-test="tab-edit"][aria-selected="true"]');
-  assert.match(await text(page, '[data-test="guide"]'), /2 of 3 walks so far/);
+  assert.match(await text(page, '[data-test="guide"]'), /2 of 8 to 10 walks so far/);
   await page.tap('[data-test="v-proposed"]');
   await page.waitForFunction(() => /What-if, not measured/i.test(document.querySelector('[data-test="walk-badge"]')?.textContent || ''));
   assert.match(await text(page, '.walk-when'), /From walk 1's times \(Tue,? 17 Nov, 09:00\)/);

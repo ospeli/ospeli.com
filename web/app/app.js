@@ -2,15 +2,18 @@
 // ospeli/ospeli docs/design/navigation-v2.md). The role is set under Me (modules/me.js).
 import { Core } from './core/core.js';
 import { openStorage } from './core/db.js';
-import { roleById } from './core/model.js';
+import { roleById, POLYCLINIC_ROLES } from './core/model.js';
 import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
 import { renderSoon, renderNotHere } from './modules/soon.js';
-import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES } from './core/example-site.js';
+import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES, siteShape } from './core/example-site.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
 import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
+import { coldOpenHash } from './modules/role-home.js';
+import { practiceList, addPracticePatients } from './modules/practice.js';
+import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -20,7 +23,24 @@ const $ = (sel) => document.querySelector(sel);
 // example hospital's history (core/generator.js), which load the commands too.
 let commands = null;
 let commandsLoading = null;
-const loadCommands = () => (commandsLoading ||= import('./core/commands.js').then((m) => { commands = m; return m; }));
+// On a busy phone the browser can drop one of these module fetches, even one the service worker
+// answers from the saved release (ospeli/ospeli#449: "Ospeli could not start" after a reload, 1 in 3
+// on the test runner). One dropped file must not stop the app: ask twice more before giving up, and
+// a later use asks afresh. The pause is a real one (the page's own clock may be stood still in tests).
+const COMMANDS_TRIES = 3;
+// How many times this page asked for the command files before giving up (0: it never gave up).
+// Kept beside the start-again mark, so a start that needed a fresh page says how hard this page
+// tried first; some browsers ask the network once and fail the later tries themselves (#449).
+let commandsTriesFailed = 0;
+async function importCommands() {
+  for (let tries = 1; ; tries += 1) {
+    try { return await import('./core/commands.js'); } catch (err) {
+      if (tries >= COMMANDS_TRIES) { commandsTriesFailed = tries; throw err; }
+      await new Promise((resolve) => { setTimeout(resolve, 200 * tries); });
+    }
+  }
+}
+const loadCommands = () => (commandsLoading ||= importCommands().then((m) => { commands = m; return m; }, (err) => { commandsLoading = null; throw err; }));
 const main = $('#main');
 let cleanup = null;
 let toastTimer = null;
@@ -28,9 +48,16 @@ let routeToken = 0;
 
 // A short message over the hospital row of the top bar. `ms`: how long it shows (a brief note after
 // a tap on the walk ribbon shows for less, #182 item 12).
+// In practice nothing is saved, so no message may say it was (ospeli/ospeli#377): each one starts
+// "Practice:", "recorded" becomes "done", and it ends "Not saved." unless it says so already.
+export function practiceWords(msg) {
+  if (/^Practice\b/.test(msg)) return msg;
+  const body = String(msg).replace(/^Saved\b\s*/, 'Logged ').replace(/\brecorded\b/gi, 'done').replace(/\s+$/, '');
+  return `Practice: ${body}${/[.!?]$/.test(body) ? '' : '.'}${/not saved/i.test(body) ? '' : ' Not saved.'}`;
+}
 export function toast(msg, ms = 3200) {
   const t = $('#toast');
-  t.textContent = msg;
+  t.textContent = document.documentElement.dataset.practice === 'on' ? practiceWords(msg) : msg;
   placeToast(t);
   t.classList.add('show');
   clearTimeout(toastTimer);
@@ -144,7 +171,8 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
   if (ctx.site || s.step !== 'ready') return false;
   const { core } = ctx;
   const place = s.place.id; const department = s.department.id; const role = s.role.id;
-  const have = (await core.getMeta('generator'))?.example || 'hospital';
+  // A clinic's own setup (P23) is neither example: choosing either loads it in place of the own setup.
+  const have = (await core.getMeta('generator'))?.example || ((await core.getMeta('own-site', null)) ? 'own' : 'hospital');
   const note = { place, department, role, firstPage: s.ready.firstPage.id, ...(byLink ? { byLink: true } : {}) };
   if (have !== place) {
     main.innerHTML = `<p class="loading">Loading ${s.place.site} (example data)…</p>`;
@@ -171,31 +199,87 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
   if (location.hash === to) route(ctx); else location.hash = to;
   return true;
 }
+// Pilot pack P23 (ospeli/ospeli#360): a clinic's own setup, from the Welcome page's four steps
+// (core/own-setup.js). A person's own tap on "Finish setup"; there is no command for it, so never an
+// agent's. Everything on this phone is replaced (the Welcome page asks first where a person entered
+// anything), the clinic's places are stored, and the rest goes through the same commands a clinic
+// manager uses: the weekly clinic pattern in opening hours, this week's clinics from it, and the
+// long-wait limit of the clinic queue (P9). The data is the site's own, so it is not marked synthetic.
+// Then the clinic queue opens, for the role the phone had before (#420): a receptionist's phone stays
+// the receptionist's, with Call in; the setup itself is in the trail as the Outpatient manager's (#394).
+// A phone whose role the clinic does not have (a ward role) opens as the Outpatient manager.
+async function applyOwnSetup(ctx, answers) {
+  const own = await import('./core/own-setup.js');
+  const problem = own.ownProblem(answers);
+  if (problem) throw new Error(problem);
+  if (ctx.site || ctx.core.practice) return false;
+  const { core } = ctx;
+  const a = own.ownAnswers(answers);
+  const role = 'outpatient-manager'; // who sets a clinic up: the role that plans clinics and sets the limit
+  const keep = POLYCLINIC_ROLES.includes(ctx.role) ? ctx.role : role; // who uses this phone afterwards (#420)
+  const name = own.ownName(a.sites);
+  main.replaceChildren(h('p', { class: 'loading', 'data-setup': '' }, `Setting up ${name}…`));
+  await core.reset(role);
+  // #439: a set-up taken from another phone's weekly file keeps that phone's offset, so both phones'
+  // places are the same and their weekly files combine.
+  const offsetMinutes = Number.isInteger(answers.offsetMinutes) ? answers.offsetMinutes : -new Date(core.now()).getTimezoneOffset();
+  ctx.role = role; ctx.roleChosen = true;
+  document.documentElement.dataset.role = role;
+  await core.setMeta('role', role);
+  await own.writeOwnSetup(core, a, { offsetMinutes, run: ctx.run });
+  await core.setMeta('department', 'outpatients');
+  await core.record(role, 'setup.finished', null, { own: true, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, ...(a.clinicTimes ? { clinicTimes: a.clinicTimes } : {}), waitLimit: a.waitLimit, firstPage: 'clinics' });
+  if (keep !== role) await core.setMeta('role', keep);
+  history.replaceState(null, '', '#/clinics/queue');
+  location.reload();
+  return true;
+}
 const WALK_HASH = '#/process/walk';
 // On a first open (no department yet) each department has a second way out beside it, "Walk a visit
 // now" (#187 item 1). Not when the page is already the walk (the homepage's "Try a walk"), where the
 // department alone goes there, and not when the department is changed later from the chip.
-function openDepartments(ctx) {
+// `first` (#431): a new phone whose example site gave it a department (Example Polyclinic: Outpatients)
+// is still asked, once, as a first open: the same sheet, the walk beside each department and the
+// setup line. "Not now" keeps the department it was given, so the clinic queue under it stays (P1).
+function openDepartments(ctx, { first = false } = {}) {
   const sheet = $('#dept-sheet');
-  const offerWalk = !ctx.department && parseRoute(location.hash).id !== 'process';
+  const asking = first || !ctx.department;
+  const chosen = first ? null : ctx.department;
+  const offerWalk = asking && parseRoute(location.hash).id !== 'process';
+  delete sheet.dataset.picked;
+  if (asking) sheet.dataset.asking = first ? 'first' : 'true'; else delete sheet.dataset.asking;
   $('#dept-sheet').classList.toggle('has-walk', offerWalk);
+  const given = first ? departmentById(ctx.department) : null;
+  const keep = given ? ` "Not now" keeps ${departmentShort(given)}.` : '';
   $('#dept-why').textContent = offerWalk
-    ? 'Tap your department to see its pages. Or tap "Walk a visit now" beside it to time one patient\'s visit straight away. You can change the department at any time at the top of the screen.'
-    : 'Ospeli shows your department\'s pages and words first. You can change this at any time at the top of the screen.';
+    ? `Tap your department to see its pages. Or tap "Walk a visit now" beside it to time one patient's visit straight away.${keep} You can change the department at any time at the top of the screen.`
+    : `Ospeli shows your department's pages and words first.${keep} You can change this at any time at the top of the screen.`;
+  const pickIt = (id, how) => { sheet.dataset.picked = 'true'; sheet.close(); setDepartment(ctx, id, how); };
   $('#dept-list').replaceChildren(...DEPARTMENTS.map((d) => {
-    const pick = h('button', { type: 'button', class: `dept-opt${d.id === ctx.department ? ' is-on' : ''}`, 'data-dept': d.id,
-      'aria-pressed': String(d.id === ctx.department), onclick: () => { sheet.close(); setDepartment(ctx, d.id); } },
+    const pick = h('button', { type: 'button', class: `dept-opt${d.id === chosen ? ' is-on' : ''}`, 'data-dept': d.id,
+      'aria-pressed': String(d.id === chosen), onclick: () => pickIt(d.id) },
     h('span', { class: 'dept-opt-name' }, d.name), h('span', { class: 'dept-opt-hint' }, d.hint),
-    d.id === ctx.department ? h('span', { class: 'dept-opt-on' }, 'Chosen') : null);
+    d.id === chosen ? h('span', { class: 'dept-opt-on' }, 'Chosen') : null);
     if (!offerWalk) return pick;
     return h('div', { class: 'dept-row' }, pick,
       h('button', { type: 'button', class: 'dept-walk', 'data-dept-walk': d.id, 'aria-label': `Walk a visit now, in ${d.name}`,
-        onclick: () => { sheet.close(); setDepartment(ctx, d.id, { walk: true }); } }, 'Walk a visit now'));
+        onclick: () => pickIt(d.id, { walk: true }) }, 'Walk a visit now'));
   }));
   // A first open also offers the three-question setup (Adoption lead, 5 Dec 2026): one line above the list.
   const setup = $('#dept-setup');
-  if (setup) { setup.hidden = !!ctx.department || !!ctx.site; setup.onclick = () => sheet.close(); }
+  if (setup) { setup.hidden = !asking || !!ctx.site; setup.onclick = () => { sheet.dataset.picked = 'true'; sheet.close(); }; }
   if (!sheet.open) sheet.showModal();
+}
+// #431: a first-open sheet closed without an answer ("Not now", Escape, a tap outside it) is kept on
+// this device, so it does not open by itself again; the department chip still opens it.
+const NOT_NOW = 'department-not-now';
+// The sheet opens by itself only on a first open: a new phone's once, or a device with no department
+// whose person has not said "Not now". Never over the Welcome page, which asks the same thing.
+async function askDepartment(ctx, { first = false } = {}) {
+  if (first) { openDepartments(ctx, { first: true }); return; }
+  if (ctx.department || parseRoute(location.hash).id === 'welcome') return;
+  if ((await ctx.core.getMeta(NOT_NOW, null)) === true) return;
+  openDepartments(ctx);
 }
 function buildShell(ctx) {
   showDepartment(ctx);
@@ -205,17 +289,122 @@ function buildShell(ctx) {
   $('#dept-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
   // The same, said in words (#294): a tap outside the sheet closed it, and nothing told you.
   $('#dept-sheet [data-test="dept-close"]').addEventListener('click', () => $('#dept-sheet').close());
+  $('#dept-sheet').addEventListener('close', (e) => {
+    const sheet = e.currentTarget;
+    if (sheet.dataset.picked || !sheet.dataset.asking) return;
+    // A new phone kept as it was given: its role is its own from here on, as after a reload.
+    if (sheet.dataset.asking === 'first') ctx.roleChosen = true;
+    delete sheet.dataset.asking;
+    // Marked on the page once it is kept, so a reload straight after cannot race the save (and a test can wait for it).
+    Promise.resolve(ctx.core.setMeta(NOT_NOW, true)).then(() => { document.documentElement.dataset.deptNotNow = 'kept'; }, () => { /* asked again next time */ });
+  });
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
-    const now = new Date();
-    const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    $('#top-time').replaceChildren(h('span', { class: 'top-day' }, `${now.toLocaleDateString(undefined, { weekday: 'short' })} `),
-      h('span', { class: 'top-date' }, now.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })), ' · ', h('span', { class: 'top-clock' }, time));
+    // The site's own clock, not the phone's time zone (#370; core/site-clock.js).
+    const now = Date.now();
+    $('#top-time').replaceChildren(h('span', { class: 'top-day' }, `${siteDate(now, { weekday: 'short' })} `),
+      h('span', { class: 'top-date' }, siteDate(now, { day: 'numeric', month: 'short' })), ' · ', h('span', { class: 'top-clock' }, siteHHMM(now)));
   };
   tick();
   setInterval(tick, 20000);
+  redrawClock = tick;
   // The walk ribbon (issue #179): a running walk shows on every page but the walk itself.
   ctx.ribbon = installRibbon(ctx, { toast });
+  showPractice(ctx);
+}
+
+// The menu column starts under the top bar, which is taller while a line shows in it (the site's
+// status, practice).
+function fitTop() {
+  if (document.querySelector('.topbar > .site-bar:not([hidden]), .topbar > .practice-bar:not([hidden])')) document.documentElement.style.setProperty('--top', `${$('.topbar').offsetHeight}px`);
+  else document.documentElement.style.removeProperty('--top');
+}
+
+// Practice mode (ospeli/ospeli#343), switched on and off under Me. In practice the core saves
+// nothing (core/core.js startPractice) and a connected device sends nothing (core/site.js run); a
+// mango line in the top bar says so on every page. Leaving practice, or closing the app, throws the
+// practice taps away; the role and department chosen before practice come back.
+function showPractice(ctx) {
+  const on = ctx.core.practice;
+  let bar = document.querySelector('[data-test="practice-bar"]');
+  if (!bar && on) {
+    bar = h('div', { class: 'practice-bar', 'data-test': 'practice-bar' },
+      h('span', { role: 'status' }, 'Practice: nothing is saved.'),
+      h('button', { type: 'button', class: 'btn btn-ghost practice-leave', 'data-test': 'practice-leave', onclick: () => setPractice(ctx, false) }, 'Leave', h('span', { class: 'practice-word' }, ' practice')),
+      // #381: the role's list of things to try, under the line (hidden for a role with none).
+      h('details', { class: 'practice-list', 'data-test': 'practice-list', hidden: true }));
+    $('.topbar').append(bar);
+  }
+  if (bar) bar.hidden = !on;
+  if (on) document.documentElement.dataset.practice = 'on'; else delete document.documentElement.dataset.practice;
+  fitTop();
+}
+
+// Practice ends by itself (ospeli/ospeli#381): after 15 minutes with no tap the phone asks "Still
+// practising?"; with no answer in 2 more minutes it leaves practice, throwing the practice taps away,
+// so a receptionist who started practice and then served real patients loses at most those minutes.
+const PRACTICE_IDLE_MS = 15 * 60e3;
+const PRACTICE_ASK_MS = 2 * 60e3;
+function practiceIdle(ctx) {
+  let idleTimer = null; let askTimer = null;
+  const dlg = h('dialog', { class: 'sheet practice-idle', 'data-test': 'practice-idle', 'aria-labelledby': 'practice-idle-h' });
+  const close = () => { clearTimeout(askTimer); askTimer = null; if (dlg.open) dlg.close(); };
+  const leave = () => { stop(); setPractice(ctx, false, 'Practice ended: no tap for 17 minutes. Nothing from practice was kept.'); };
+  const ask = () => {
+    if (!ctx.core.practice) return;
+    dlg.replaceChildren(
+      h('h2', { id: 'practice-idle-h' }, 'Still practising?'),
+      h('p', {}, 'No tap for 15 minutes. Practice ends in 2 minutes if nobody answers, and nothing from practice is kept.'),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'btn', 'data-test': 'practice-keep', onclick: () => { close(); arm(); } }, 'Keep practising'),
+        h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'practice-idle-leave', onclick: () => { close(); leave(); } }, 'Leave practice')));
+    if (!dlg.isConnected) document.body.append(dlg);
+    if (!dlg.open) dlg.showModal();
+    askTimer = setTimeout(() => { close(); leave(); }, PRACTICE_ASK_MS);
+  };
+  const arm = () => { clearTimeout(idleTimer); idleTimer = setTimeout(ask, PRACTICE_IDLE_MS); };
+  const tapped = () => { if (!askTimer) arm(); }; // while asking, only an answer counts
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); arm(); }); // Escape: keep practising
+  const EVENTS = ['pointerdown', 'keydown'];
+  for (const ev of EVENTS) document.addEventListener(ev, tapped, true);
+  function stop() { clearTimeout(idleTimer); close(); for (const ev of EVENTS) document.removeEventListener(ev, tapped, true); dlg.remove(); }
+  arm();
+  return stop;
+}
+
+async function setPractice(ctx, on, endWords = 'Practice ended. Nothing from practice was kept.') {
+  if (on) {
+    const from = { role: ctx.role, department: ctx.department };
+    await ctx.historyDone; // a first visit's own trail entries are real: written before practice begins
+    if (!(await ctx.core.startPractice())) return;
+    ctx.practiceFrom = from;
+    // #381: practice patients (codes only) on today's clinic, for a role with something to try there.
+    try { await addPracticePatients(ctx.core, ctx.role); } catch (err) { console.warn('practice patients', err); }
+    ctx.practiceStop = practiceIdle(ctx);
+  } else {
+    if (!(await ctx.core.endPractice())) return;
+    ctx.practiceStop?.(); ctx.practiceStop = null;
+    // The page drawn in practice shows practice patients and taps that are now thrown away: take it
+    // off screen at once, so none of it can be read or tapped while the page is drawn again below
+    // (a page with more to read, such as the Clinic queue's past days, #454, takes longer to draw).
+    main.replaceChildren();
+    const from = ctx.practiceFrom;
+    ctx.practiceFrom = null;
+    if (from) {
+      ctx.role = from.role; ctx.department = from.department;
+      document.documentElement.dataset.role = ctx.role;
+      showDepartment(ctx);
+    }
+  }
+  showPractice(ctx);
+  ctx.practiceListStop?.(); ctx.practiceListStop = null;
+  const box = document.querySelector('[data-test="practice-list"]');
+  if (on && box) ctx.practiceListStop = practiceList(ctx.core, ctx.role, box, { onChange: fitTop });
+  else if (box) box.hidden = true;
+  fitTop();
+  // Starting needs no message: the line in the top bar says it. Ending does, as the line goes.
+  if (!on) toast(endWords);
+  route(ctx);
 }
 // Which dock item a page belongs to: its own, or Journey for a module page reached from there.
 function dockFor(id, rest) {
@@ -276,17 +465,20 @@ async function route(ctx) {
   // Render off-screen, then swap in only if no newer navigation started meanwhile, so two
   // quick route changes can never stack two pages in <main>.
   const token = ++routeToken;
+  // A page that fills cards in after it is on screen (Now, #427) hands over a promise for them.
+  const countedBefore = ctx.counted;
   const page = document.createElement('div');
   page.className = 'page';
   document.title = `${mod.name} · Ospeli`;
   let pageCleanup = null;
   try {
-    const gen = await Promise.resolve(ctx.core.getMeta?.('generator')).catch(() => null);
-    const notHere = gen?.example && NOT_AT_EXAMPLE[gen.example]?.[mod.id];
-    if (notHere) renderNotHere(page, mod, gen.hospital, notHere);
+    // An example site, or a clinic's own setup shaped like one (pilot pack P23, #360).
+    const shape = await siteShape(ctx.core);
+    const notHere = shape && NOT_AT_EXAMPLE[shape]?.[mod.id];
+    if (notHere) renderNotHere(page, mod, (await ctx.core.getMeta('generator', null))?.hospital || (await ctx.core.getMeta('own-site', null))?.name, notHere);
     else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
-      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how) });
+      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setUpOwn: (answers) => applyOwnSetup(ctx, answers), setPractice: (on) => setPractice(ctx, on) });
     } else {
       renderSoon(page, mod);
     }
@@ -312,7 +504,15 @@ async function route(ctx) {
   // Which page is on screen now, and how many have been drawn: for the shell's styles and for tests
   // that must wait for a page to be drawn before they act.
   document.documentElement.dataset.route = `#/${[id, ...rest].join('/')}`;
-  document.documentElement.dataset.drawn = String(Number(document.documentElement.dataset.drawn || 0) + 1);
+  // "Drawn" means settled, as "ready" does: a page that fills cards in after its first frame is
+  // counted as drawn once they are filled, so nothing that waits for a drawn page finds it still
+  // reading (ospeli/ospeli#437). The page itself is on screen now either way; a page left meanwhile
+  // is not counted (the next one is).
+  const drawnNow = () => {
+    if (token === routeToken) document.documentElement.dataset.drawn = String(Number(document.documentElement.dataset.drawn || 0) + 1);
+  };
+  if (ctx.counted && ctx.counted !== countedBefore) Promise.resolve(ctx.counted).then(drawnNow, drawnNow);
+  else drawnNow();
   showWaiting(ctx);
   ctx.ribbon?.refresh();
   if (ctx.routed) main.focus({ preventScroll: true });
@@ -344,10 +544,15 @@ function trackRuns(run) {
 }
 
 // The badge says only what the stored data shows, never more (issue #5).
+let redrawClock = null; // the top bar's clock, once the shell is built
 async function showSynthetic(core) {
   const badge = $('#synthetic-badge');
   const synthetic = (await core.getMeta('synthetic', null)) === true;
   const sites = await core.listEntities('site');
+  // One clock on screen, the site's (#370): read here, where the sites are read at start and again
+  // whenever the places change (an example loaded, a clinic's own setup); the top bar follows at once.
+  setSiteClock(siteOffsetMinutes(sites));
+  redrawClock?.();
   const empty = sites.length === 0;
   badge.classList.toggle('badge-synthetic', synthetic);
   badge.classList.toggle('badge-warn', !synthetic && !empty);
@@ -426,12 +631,12 @@ async function bootOnSite() {
   if (link.connected) await link.pull();
   const ctx = { core, role: who.device.role, storage: 'site', routed: false, site: link, device: who.device, roleChosen: true };
   screensDoor(); // changes go to the server; a page script cannot make one on this copy as a person (#64)
-  ctx.run = (name, input) => link.run(name, input, ctx.role);
+  ctx.run = (name, input) => link.run(name, input, ctx.role, screensDoor()); // the door: for a practice change, run here (#343)
   // The department is this device's own setting: kept on the device, never sent to the site.
   // It starts as the department the device's role works in, so nothing is asked here.
   const keptDept = (await mirror.get('meta', 'device-department'))?.value;
   ctx.department = departmentById(keptDept) ? keptDept : departmentForRole(ctx.role);
-  ctx.saveDepartment = (id) => mirror.put('meta', { id: 'device-department', value: id });
+  ctx.saveDepartment = (id) => core.setMeta('device-department', id); // through the core: one chosen in practice goes with it (#343)
   let siteStorage = '';
   ctx.storageText = () => siteStorage;
   // Agents do not come in through the page here: they use their own key over the site's API.
@@ -459,7 +664,7 @@ async function bootOnSite() {
   bar.setAttribute('role', 'status');
   bar.dataset.test = 'site-status';
   $('.topbar').append(bar); // in the top bar, which stays on screen while the page scrolls
-  const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const hhmm = siteHHMM;
   const showLink = ({ connected, reason, message } = { connected: link.connected }) => {
     if (reason === 'needs-code') { location.reload(); return; }
     document.documentElement.dataset.site = connected ? 'connected' : 'offline';
@@ -468,12 +673,10 @@ async function bootOnSite() {
     bar.hidden = connected && !waiting;
     bar.dataset.waiting = String(link.waiting);
     bar.textContent = connected ? waiting : `Not connected. You see the information from ${link.lastAt ? hhmm(link.lastAt) : 'the last time this device was connected'}. Changes are kept on this device and sent when the connection is back.${waiting ? ` ${waiting}` : ''}`;
-    // The menu column starts under the top bar, which is taller while the line shows.
-    if (bar.hidden) document.documentElement.style.removeProperty('--top');
-    else document.documentElement.style.setProperty('--top', `${$('.topbar').offsetHeight}px`);
+    fitTop();
     siteStorage = connected ? `Connected. Changes are saved · ${who.device.label}` : `Not connected · ${who.device.label}`;
     const line = $('#storage-status');
-    if (line) line.textContent = siteStorage;
+    if (line && !core.practice) line.textContent = siteStorage;
     // A change whose answer was lost was found saved at the server (#192 point 3): say so, so it is not made twice.
     if (reason === 'saved-after-all') toast('Saved after all.');
     // A change kept on this device was turned down when it reached the site (#325).
@@ -574,7 +777,9 @@ async function boot() {
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
   const example = firstExample(window);
   // A plain new phone opens on the example's own first page (#324), not under the department sheet.
-  const opens = emptyStore && !unfinished && plainOpen(location.hash) ? FIRST_OPEN[example] : null;
+  // A device whose browser cleared its data gets the same first open, whatever page the reload was on
+  // (#433): the example's own department and job, never an app-wide default the site does not have.
+  const opens = emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null;
   // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
   // first visit before the example hospital's events are made; the log comes in right after (see
   // Core.beginHistory). A count that needs the log says it is still counting until then.
@@ -608,14 +813,19 @@ async function boot() {
     await core.setMeta('department', opens.department);
     await core.setMeta('role', opens.role);
     await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
-    history.replaceState(null, '', `#/${opens.page}`);
+    // A reload after a wipe stays on the page it was on (#433); a plain first open goes to the example's own page.
+    if (plainOpen(location.hash)) history.replaceState(null, '', `#/${opens.page}`);
   }
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
   // Not waited for: only the next open reads it (issue #87).
   if (adapter.kind === 'indexeddb') writeMarker(core.now());
   const [saved, savedDept] = await Promise.all([core.getMeta('role'), core.getMeta('department')]);
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
-    roleChosen: !!roleById(saved), department: departmentById(savedDept) ? savedDept : null };
+    roleChosen: !!roleById(saved) && !opens, department: departmentById(savedDept) ? savedDept : null };
+  // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this
+  // example site (the clinic receptionist's queue) lands there; every other job on Now, as before.
+  const cold = opens ? null : coldOpenHash(await siteShape(core), ctx.role, location.hash);
+  if (cold) history.replaceState(null, '', cold);
   // Now hands over a promise that settles once the counts it drew before the event log came in are
   // filled in from the whole log; "ready" waits for it (first open on a cheap phone, swarm 4 Dec).
   ctx.setCounted = (p) => { ctx.counted = p; };
@@ -683,19 +893,19 @@ async function boot() {
   const keeping = adapter.kind !== 'indexeddb' ? null : Promise.resolve().then(() => navigator.storage?.persist?.())
     .then((kept) => { if (kept) storageText = 'Saved on this device'; }, () => { /* not kept */ });
   ctx.storageText = () => storageText;
-  const lostShown = await showDataLost(core, { then: () => { if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx); } });
+  const lostShown = await showDataLost(core, { then: () => askDepartment(ctx, { first: !!opens }) });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
   mark('shell-drawn');
   await route(ctx);
   mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)
-  if (opens) toast(`${EXAMPLES[example].name}, ${departmentShort(departmentById(opens.department))}. Role set to ${roleById(opens.role).name}; change it under Me`);
-  // Navigation v2: a first open asks where the person works, not their job title.
+  // Navigation v2: a first open asks where the person works, not their job title. A new phone at
+  // Example Polyclinic is asked too, over its clinic queue, with no "Role set to" message (#431).
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();
   // Not over the Welcome page: it asks the same thing as its second question, and a person who
   // opened a setup link must see that page, not a sheet on top of it.
-  else if (!ctx.department && parseRoute(location.hash).id !== 'welcome') openDepartments(ctx);
+  else await askDepartment(ctx, { first: !!opens });
   // Then the event log, after the screen has been painted. "ready" once every count is drawn.
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   // The log and the commands together: the storage reads while the commands are read in.
@@ -722,7 +932,26 @@ async function boot() {
   }
 }
 
+// #449: in some browsers a module file that failed to arrive stays failed for the life of the page,
+// so reading it again (importCommands) cannot help; the test runner's browser is one. The app then
+// opens itself afresh once, which reads every file again. Never twice within a minute: a second
+// failure says so in plain words, as before. A real phone with no signal and the app not yet saved
+// lands on boot.js's own "did not open" line after the reload.
+const START_AGAIN_KEY = 'ospeli-start-again';
+function startAgainOnce(err) {
+  if (!(err instanceof TypeError) || !/module|import/i.test(String(err.message))) return false;
+  try {
+    const last = Number(sessionStorage.getItem(START_AGAIN_KEY) || 0);
+    const now = Date.now();
+    if (last && Math.abs(now - last) < 60000) return false;
+    sessionStorage.setItem(`${START_AGAIN_KEY}-tries`, String(commandsTriesFailed));
+    sessionStorage.setItem(START_AGAIN_KEY, String(now));
+  } catch { return false; }
+  location.reload();
+  return true;
+}
 boot().catch((err) => {
   console.error(err);
+  if (startAgainOnce(err)) return;
   main.innerHTML = '<div class="card notice"><h2>Ospeli could not start</h2><p>Reload the page. If this keeps happening, your browser may be blocking storage.</p></div>';
 });

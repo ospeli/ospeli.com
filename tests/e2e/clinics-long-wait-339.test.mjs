@@ -22,6 +22,10 @@ test('done_when (#339) at 390 x 844: a 45 min wait shows "Check in with them"; t
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '' });
   await setRole(page, 'clinic-receptionist');
   await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+  // setRole leaves the phone on #/clinics, whose queue is already on screen: wait until the queue
+  // opened at #/clinics/queue is the one drawn (its first read done and its redraws on), or the taps
+  // below can land while that read is still out and the open queue never shows them.
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics/queue');
   await page.waitForSelector('[data-test="queue"]');
   const q = await run(page, 'ospeli_clinics_queue', {}, 'clinic-receptionist');
   const [first, second] = q.patients.filter((p) => p.state === 'booked');

@@ -3,12 +3,15 @@
 //   #/pharmacy/queue       Dispensing queue (pharmacy technician, pharmacist; phone first)
 //   #/pharmacy/discharge   Discharge medicines (ward nurse, patient flow coordinator; phone first)
 //   #/pharmacy/summary     Turnaround (pharmacy manager): time by stage and ward, the guide, move to front
+//   #/pharmacy             at a site with no wards: the outpatient counter (Handed in, Handed over;
+//                          median and 90th percentile; a short stock-out list), pilot pack P20
 // A request is a ward, a bed, a kind, a count of items and times: no medicine names, no doses, no
 // typed text. Measures count requests and stages, never a technician or a pharmacist.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
+import { stockOutRows, P90_MIN, whenText } from './logic.js';
 import { SCREEN_TITLES, screensFor, shownOn, KINDS, PLANNED, MAX_ITEMS, UNDO_MINUTES, urgentText, URGENT_SHARE_FROM } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
@@ -28,6 +31,8 @@ const detailsBox = (label, test, key, ...kids) => h('details', { class: 'ph-more
 
 export async function render(el, ctx) {
   await moduleStyle('pharmacy');
+  // A site with no wards (Example Polyclinic) has the outpatient counter only (pilot pack P20, #357).
+  if (!(await ctx.core.listEntities('ward')).length) return renderCounter(el, ctx);
   const screens = screensFor(ctx.role);
   const screen = screens.includes(ctx.rest[0]) ? ctx.rest[0] : screens[0];
   const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Pharmacy operations'), h('h1', {}, SCREEN_TITLES[screen])));
@@ -559,4 +564,79 @@ function describeProposal(p) {
     case 'ospeli_pharmacy_request_collect': return `${who}: collected`;
     default: return p.command.replace(/^ospeli_/, '').replace(/_/g, ' ');
   }
+}
+
+// ---------------------------------------------------------------- Outpatient counter (P20, #357)
+// Two taps per prescription: Handed in (it gets a slip number) and Handed over. Beside them the time
+// between, today and over 7 days (median and 90th percentile), and a short stock-out list with the
+// item and the site. The site picked is a convenience on this device only, never access control.
+const SITE_KEY = 'ospeli-pharmacy-site';
+const COUNTER_TITLE = 'Outpatient dispensing';
+async function renderCounter(el, ctx) {
+  const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Pharmacy operations'), h('h1', {}, COUNTER_TITLE)));
+  const box = h('div', { class: 'ph-counter' });
+  const root = h('div', { class: 'mod-pharmacy ph', 'data-screen': 'counter', 'data-role': ctx.role }, head, box);
+  el.append(root);
+  const mayIn = can(ctx.role, 'ospeli_pharmacy_script_hand_in');
+  const mayOver = can(ctx.role, 'ospeli_pharmacy_script_hand_over');
+  let siteId = null; try { siteId = localStorage.getItem(SITE_KEY); } catch { /* none kept */ }
+  let data = null; let outs = []; let locked = new Map(); let timer = null;
+  const load = async () => {
+    try { data = await ctx.run('ospeli_pharmacy_counter', siteId ? { siteId } : {}); } catch { siteId = null; data = await ctx.run('ospeli_pharmacy_counter', {}); }
+    siteId = data.siteId;
+    try {
+      const [so, ents] = await Promise.all([ctx.run('ospeli_stock_outs', { limit: 200 }), ctx.core.listEntities()]);
+      outs = stockOutRows(so.stockOuts, ents, { nowMs: Date.parse(data.asOf) });
+    } catch { outs = null; }
+    draw();
+  };
+  const act = runner(ctx, load);
+  const isLocked = (k) => { const left = (locked.get(k) || 0) - Date.now(); if (left > 0) { clearTimeout(timer); timer = setTimeout(draw, Math.min(left + 20, 500)); } return left > 0; };
+  const lock = (k) => locked.set(k, Date.now() + LOCK_MS);
+  const pickSite = (id) => { siteId = id; try { localStorage.setItem(SITE_KEY, id); } catch { /* fine */ } load(); };
+  function draw() {
+    if (!data) return;
+    const sitePicks = data.sites.length > 1 ? h('div', { class: 'ph-choices', role: 'group', 'aria-label': 'Site', 'data-test': 'site-pick' },
+      data.sites.map((x) => h('button', { type: 'button', class: 'chip-btn', 'data-site': x.id, 'aria-pressed': String(x.id === siteId), onclick: () => pickSite(x.id) }, x.name))) : null;
+    const handIn = h('section', { class: 'card ph-in', 'aria-labelledby': 'ph-in-h' },
+      h('h2', { id: 'ph-in-h' }, `Counter: ${data.siteName}`),
+      mayIn ? [
+        h('button', { class: 'btn ph-big-btn', type: 'button', 'data-test': 'hand-in', 'data-cmd': 'ospeli_pharmacy_script_hand_in', disabled: offline() || isLocked('in'),
+          onclick: (e) => { e.currentTarget.disabled = true; lock('in'); act('ospeli_pharmacy_script_hand_in', { siteId }, null, { onDone: (o) => ctx.toast(`Handed in: write ${o.slip} on the patient's slip`) }); } }, 'Handed in'),
+        h('p', { class: 'ph-hint' }, 'Tap when a prescription is handed in. It gets a slip number; nothing about the medicines is recorded.'),
+      ] : h('p', { class: 'ph-hint', 'data-test': 'who-can' }, `${roleNames('ospeli_pharmacy_script_hand_in')} record Handed in and Handed over.`));
+    const waiting = h('section', { class: 'section', 'aria-labelledby': 'ph-wait-h' },
+      h('h2', { id: 'ph-wait-h' }, `Waiting to hand over (${data.waiting.length})`),
+      data.waiting.length ? h('ol', { class: 'ph-rows', 'data-test': 'waiting' }, data.waiting.map((w) => h('li', { class: 'ph-row st-started', 'data-script': w.id },
+        h('div', { class: 'ph-row-text' }, h('p', { class: 'ph-who' }, h('b', {}, w.slip), w.codeLabel ? h('span', {}, w.codeLabel) : null),
+          h('p', { class: 'ph-line' }, `Handed in ${w.handedInText}`)),
+        mayOver ? h('div', { class: 'ph-row-act' }, h('button', { class: 'btn ph-step-btn', type: 'button', 'data-test': 'hand-over', 'data-cmd': 'ospeli_pharmacy_script_hand_over', disabled: offline() || isLocked(w.id),
+          onclick: (e) => { e.currentTarget.disabled = true; lock(w.id); act('ospeli_pharmacy_script_hand_over', { scriptId: w.id }, `${w.slip}: handed over`); } }, 'Handed over')) : null)))
+        : h('p', { class: 'empty-state', 'data-test': 'waiting-empty' }, 'No prescription waiting at this counter.'));
+    const times = h('section', { class: 'card ph-times', 'data-test': 'times', 'aria-labelledby': 'ph-times-h' },
+      h('h2', { id: 'ph-times-h' }, 'Handed in to handed over'),
+      h('table', { class: 'ph-table' },
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, ''), h('th', { scope: 'col' }, 'Handed over'), h('th', { scope: 'col' }, 'Median'), h('th', { scope: 'col' }, '90th percentile'))),
+        h('tbody', {}, data.times.map((t) => h('tr', { 'data-period': t.period },
+          h('th', { scope: 'row' }, t.name), h('td', { 'data-test': `n-${t.period}` }, String(t.n)),
+          h('td', { 'data-test': `median-${t.period}` }, t.medianText), h('td', { 'data-test': `p90-${t.period}` }, t.p90 == null ? `Needs ${P90_MIN}+` : t.p90Text))))),
+      h('p', { class: 'ph-hint' }, `9 in 10 prescriptions were handed over within the 90th percentile time. ${data.siteName}, on the clock.`),
+      detailsBox('How it is counted', 'times-def', 'counter-def', h('p', {}, data.definition), h('p', {}, data.method)));
+    const stock = h('section', { class: 'card ph-outs', 'data-test': 'stock-outs', 'aria-labelledby': 'ph-outs-h' },
+      h('h2', { id: 'ph-outs-h' }, 'Stock-outs, both sites'),
+      outs == null ? h('p', { class: 'ph-hint' }, 'The stock-out list could not be read here.')
+        : outs.length ? h('ul', { class: 'ph-rows' }, outs.map((o) => h('li', { class: `ph-row ${o.open ? 'st-on-hold' : 'st-collected'}`, 'data-stock-out': o.id, 'data-site': o.siteId || '' },
+          h('div', { class: 'ph-row-text' }, h('p', { class: 'ph-who' }, h('b', { 'data-test': 'item' }, o.itemName), h('span', { 'data-test': 'site' }, o.siteName)),
+            h('p', { class: 'ph-line' }, `${o.placeName ? `${o.placeName} · ` : ''}${o.open ? `out since ${whenShort(o.startedAt)}` : `back since ${whenShort(o.endedAt)}`}`)))))
+          : h('p', { class: 'empty-state', 'data-test': 'no-stock-outs' }, 'No stock-out now or in the last 7 days.'),
+      h('p', { class: 'ph-hint' }, h('a', { href: '#/stores' }, 'Stores and supplies'), ' declares and ends stock-outs.'));
+    setKids(box, offlineNote(), sitePicks, handIn, waiting, times, stock, notFor(data.note));
+  }
+  const whenShort = (iso) => whenText(Date.parse(iso), Date.parse(data.asOf), data.offsetMinutes || 0); // site time
+  await load();
+  const off = redrawOnChange(ctx, () => load());
+  const watch = new MutationObserver(() => draw());
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-site'] });
+  const tick = setInterval(() => load(), 60e3);
+  return () => { off(); clearInterval(tick); clearTimeout(timer); watch.disconnect(); };
 }

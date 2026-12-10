@@ -129,10 +129,11 @@ test('the headline says where once: never "on both walks …, on 2 of 3 walks"',
 });
 
 test('rangeBasisWords says the real count of walks; hotWords says which walk a ring is for', () => {
-  const rg2 = { count: 2, aim: 3 };
-  assert.match(RANGE_BASIS.range, /3 walks are examples, not a sample/);
-  assert.match(rangeBasisWords(RANGE_BASIS.range, rg2), /No average is given: 2 walks are examples, not a sample\. The aim of 3 walks/);
-  assert.equal(rangeBasisWords(RANGE_BASIS.range, { count: 3, aim: 3 }), RANGE_BASIS.range);
+  // The aim rose from 3 to 8 to 10 walks (ospeli/ospeli#327).
+  const rg2 = { count: 2, aim: 8 };
+  assert.match(RANGE_BASIS.range, /8 walks are examples, not a sample/);
+  assert.match(rangeBasisWords(RANGE_BASIS.range, rg2), /No average is given: 2 walks are examples, not a sample\. The aim of 8 to 10 walks/);
+  assert.equal(rangeBasisWords(RANGE_BASIS.range, { count: 8, aim: 8 }), RANGE_BASIS.range);
   const rg = { longest: [{ stepId: 'a', walks: [1] }, { stepId: 'b', walks: [2] }], longestOf: 2 };
   assert.equal(hotWords(rg, 'a'), 'longest wait on walk 1');
   assert.equal(hotWords(rg, 'b'), 'longest wait on walk 2');
@@ -284,7 +285,8 @@ test('compareModel: walks 1 to N before, the rest after; a row per list step, th
   assert.equal(scan.beforeText, 'wait 10 to 13 min · 14 to 15 min');
   assert.equal(c.rows.find((r) => r.kind === 'again' && r.stepId === 'map-001-s3').beforeText, 'on walk 2: wait 5 min · 7 min');
   assert.equal(scan.afterText, 'wait 2 min · 10 min');
-  assert.deepEqual(scan.diff, { dir: 'shorter', text: 'shorter by 8 to 11 min (1 walk after)' });
+  // 2 walks before and 1 after: no direction on any row (#445), and how many more walks each side needs.
+  assert.deepEqual(scan.diff, { dir: 'too-few', text: 'too few walks to compare' });
   assert.equal(scan.againText, 'Done again on walk 2', 'the step done again is said on its row');
   const extra = c.rows.find((r) => r.kind === 'extra');
   assert.equal(extra.name, 'Contrast check');
@@ -292,7 +294,8 @@ test('compareModel: walks 1 to N before, the rest after; a row per list step, th
   assert.equal(extra.afterText, 'not on these walks');
   assert.deepEqual(extra.diff, { dir: 'none', text: 'only before the change' });
   assert.deepEqual(c.totals.map((t) => t.label), ['Start to finish', 'Waiting in all', 'Hands-on in all']);
-  assert.equal(c.totals[0].diff.dir, 'shorter');
+  assert.ok(c.totals.every((t) => t.diff.dir === 'too-few'), JSON.stringify(c.totals.map((t) => t.diff)));
+  assert.match(c.need, /^Too few walks to compare: 3 more before, 4 more after\./);
   assert.equal(c.caveat, 'Ospeli shows the difference. It does not say whether the change worked. 3 walks are examples, not a sample.');
   assert.ok(CHANGE_CAVEAT(2).endsWith('2 walks are examples, not a sample.'));
   // A step that did not happen on an "after" walk is counted on the walks where it happened.

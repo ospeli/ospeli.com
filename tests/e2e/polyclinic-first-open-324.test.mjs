@@ -1,6 +1,6 @@
 // Pilot pack P1 (ospeli/ospeli#324, after #271): Example Polyclinic is the default. A new phone, on a
 // Saturday, at 390x844, opens on Example Polyclinic's Clinics with a live clinic queue on the first
-// screen: no department sheet over it, the clinic receptionist's queue, people waiting or in with the
+// screen once the department sheet (#431) is answered "Not now": no sheet over it, the clinic receptionist's queue, people waiting or in with the
 // clinician, the counts above the fold. Example General Hospital stays one tap away on the Data page.
 // Fresh browser profile, clock pinned. Synthetic data only.
 import { test, before, after } from 'node:test';
@@ -19,8 +19,12 @@ const SATURDAY = '2026-11-21T14:00:00Z'; // Saturday 10:00 at the example site (
 for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
   test(`a new phone on a Saturday at ${width}x${height}: the first screen is Example Polyclinic's live clinic queue`, async () => {
     // example: null and department: null: the app's own first open, exactly as a new phone sees it.
-    const { context, page, errors } = await openPage(env, { width, height, touch: width < 1000, clock: SATURDAY, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
+    // ask: true leaves the first-open sheet as a person sees it. Since #431 the new phone is asked
+    // where it works, once, over the queue; "Not now" keeps Outpatients, and the queue is the first screen.
+    const { context, page, errors } = await openPage(env, { width, height, touch: width < 1000, clock: SATURDAY, example: null, department: null, ask: true, locale: 'en-GB', timezoneId: 'UTC' });
     assert.equal((await page.textContent('.hospital-name')).trim(), 'Example Polyclinic', 'the polyclinic is loaded');
+    assert.equal(await page.locator('#dept-sheet[open]').count(), 1, 'asked where it works, once (#431)');
+    await page.locator('#dept-sheet [data-test="dept-close"]').click();
     await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics' && document.querySelector('.cl [data-test="clinic"]'), null, { timeout: 15000 });
     assert.equal(await page.locator('#dept-sheet[open]').count(), 0, 'no sheet over the queue');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.role), 'clinic-receptionist');

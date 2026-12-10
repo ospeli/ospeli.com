@@ -59,22 +59,28 @@ test('fix 1: each line of the headline names the longest wait of its own side', 
 const shown = (sp) => [Math.round(sp.min / 60) * (sp.min >= 60 ? 1 : 0), (sp.maxAtLeast ? Math.floor(sp.max / 60) : Math.round(sp.max / 60)) * (sp.max >= 60 ? 1 : 0)];
 const words = (a, b) => (a === b ? minWords(a * 60) : `${a} to ${minWords(b * 60)}`);
 
-test('fix 2: every "shorter by / longer by" is worked out from the whole minutes shown in the same row', () => {
+test('fix 2: every "shorter by / longer by" is worked out from the whole minutes shown in the same row (diffWords); the table itself gives none under 5 walks a side (#445)', () => {
   const c = compareModel({ list, records: ALL, rg, afterWalk: 2 });
   const wait = c.totals.find((t) => t.label === 'Waiting in all');
   assert.equal(wait.beforeText, '26 to 30 min');
   assert.equal(wait.afterText, '16 min');
-  assert.equal(wait.diff.text, 'shorter by 10 to 14 min (1 walk after)');
+  assert.equal(wait.diff.text, 'too few walks to compare');
+  assert.match(c.need, /^Too few walks to compare: 3 more before, 4 more after\./);
+  assert.equal(diffWords(wait.before, wait.after).text, 'shorter by 10 to 14 min (1 walk after)', 'the spans the cells show still give the old reading through diffWords');
   let checked = 0;
   for (const r of [...c.rows, ...c.totals]) {
     const b = r.before?.wait || r.before; const a = r.after?.wait || r.after;
-    if (!(r.diff.dir === 'shorter' || r.diff.dir === 'longer')) {
-      if (r.diff.dir === 'overlap') { const [bl, bh] = shown(b); const [al, ah] = shown(a); assert.ok(!(ah < bl || al > bh), `${r.name || r.label}: overlap only where the shown ranges meet`); }
+    // The table gives no direction under 5 walks a side (#445); diffWords still reads the shown spans.
+    assert.ok(!['shorter', 'longer'].includes(r.diff.dir), `${r.name || r.label}: ${r.diff.text}`);
+    if (!b?.n || !a?.n) continue;
+    const d = diffWords(b, a);
+    if (!(d.dir === 'shorter' || d.dir === 'longer')) {
+      if (d.dir === 'overlap') { const [bl, bh] = shown(b); const [al, ah] = shown(a); assert.ok(!(ah < bl || al > bh), `${r.name || r.label}: overlap only where the shown ranges meet`); }
       continue;
     }
     const [bl, bh] = shown(b); const [al, ah] = shown(a);
-    const lo = r.diff.dir === 'shorter' ? bl - ah : al - bh; const hi = r.diff.dir === 'shorter' ? bh - al : ah - bl;
-    assert.ok(r.diff.text.startsWith(`${r.diff.dir} by ${words(lo, hi)}`), `${r.name || r.label}: ${r.diff.text} from ${bl}-${bh} and ${al}-${ah}`);
+    const lo = d.dir === 'shorter' ? bl - ah : al - bh; const hi = d.dir === 'shorter' ? bh - al : ah - bl;
+    assert.ok(d.text.startsWith(`${d.dir} by ${words(lo, hi)}`), `${r.name || r.label}: ${d.text} from ${bl}-${bh} and ${al}-${ah}`);
     checked += 1;
   }
   assert.ok(checked >= 3, `${checked} rows checked`);
