@@ -18,6 +18,10 @@ export const PRACTICE_REFUSED = 'Practice is on: export, import and reset wait u
 // (a ward, a bed) is allowed; a person-name key such as patientName is not.
 const IDENTIFIER_KEY = /(name|surname|nhs|mrn|dob|birth|address|postcode|zip|phone|mobile|email|staff|employee|ssn|passport|nationalid|insurance|medicare)/;
 const ENTITY_OWN_KEYS = new Set(['id', 'type', 'name', 'parentId', 'version', 'updatedAt']);
+// A clinic place of a site's own set-up (P23, own-setup.js ownEntities) keeps its clinics' typed names
+// under serviceNames (#406: its backup is read here). That one key, on a department only; the keys
+// inside it are still read by this check, and every name in it by the value check below.
+const DEPARTMENT_OWN_KEYS = new Set([...ENTITY_OWN_KEYS, 'serviceNames']);
 
 // The shared roster object (core/rosters.js) writes these keys at any depth of a roster.* event's
 // data: a staff role id and a count of the staff pool, never a person. They are exact names, so
@@ -34,7 +38,7 @@ export function findIdentifierFields(data) {
       walk(val, `${path}.${k}`, null, deepKeys);
     }
   };
-  (data.entities || []).forEach((e, i) => walk(e, `entities[${i}]`, ENTITY_OWN_KEYS));
+  (data.entities || []).forEach((e, i) => walk(e, `entities[${i}]`, e?.type === 'department' ? DEPARTMENT_OWN_KEYS : ENTITY_OWN_KEYS));
   (data.events || []).forEach((e, i) => walk(e?.data, `events[${i}].data`, null, typeof e?.type === 'string' && e.type.startsWith('roster.') ? ROSTER_OWN_KEYS : null));
   return hits;
 }
@@ -59,7 +63,9 @@ export function findIdentifierValues(data) {
     const nameRule = entityName === 'thing' ? thingNameReadsAsPerson(val) : entityName && personNameIn(val, { roleField: true });
     if (personalDetailIn(val) || personNameIn(val) || nameRule) hits.push(path);
   };
-  const walk = (v, path, top = false) => {
+  // `names`: every text under this key is a typed name of a thing (a department's serviceNames, its
+  // clinics' names from a site's own set-up, #406), so each is read by the place-name rule too.
+  const walk = (v, path, top = false, names = false) => {
     if (hits.length >= 10 || v == null) return;
     if (typeof v === 'string') return;
     if (typeof v !== 'object') return;
@@ -69,10 +75,10 @@ export function findIdentifierValues(data) {
       // where it is, never the name itself (deep pass, 23 Nov).
       if (!Array.isArray(v) && fieldNameCarriesDetail(k)) { hits.push(`${path} (a field name)`); continue; }
       const here = Array.isArray(v) ? `${path}[${k}]` : `${path}.${k}`;
-      if (typeof val === 'string') { if (Array.isArray(v) || !HASH_KEY.test(k)) check(val, here, k === 'name' && top); }
+      if (typeof val === 'string') { if (Array.isArray(v) || !HASH_KEY.test(k)) check(val, here, names || (k === 'name' && top)); }
       // A phone or record number written as a number, not as text, is the same number.
       else if (typeof val === 'number') { if (Number.isFinite(val) && personalDetailIn(String(val))) hits.push(here); }
-      else walk(val, here);
+      else walk(val, here, false, names || (top === 'thing' && k === 'serviceNames' ? 'thing' : false));
     }
   };
   (data.entities || []).forEach((e, i) => walk(e, `entities[${i}]`, PLACE_OR_ASSET.has(e?.type) ? 'thing' : true));
@@ -669,14 +675,26 @@ export class Core {
       // Same reading as kit.js isSynthetic (issue #178): only a device that marks its data synthetic
       // writes the mark the import gate checks.
       synthetic: (await this.getMeta('synthetic', false)) === true,
+      // A site's own set-up (P23) is never marked synthetic: its export carries its own mark instead,
+      // which the import gate reads under the founder's rule (#406, core/own-backup.js).
+      ...(await this._ownMark()),
       entities: await this.db.getAll('entities'),
       events: await this.db.getAll('events'),
       audit: await this.db.getAll('audit'),
     };
   }
 
+  async _ownMark() {
+    if (!(await this.getMeta('own-site', null))) return {};
+    const { ownMarkFor, OWN_MARK } = await import('./own-backup.js');
+    const mark = await ownMarkFor(this);
+    return mark ? { [OWN_MARK]: mark } : {};
+  }
+
   // Checks everything before touching storage; a bad file changes nothing.
-  async validateImport(data) {
+  // `replaceExample`: the person chose to replace the example on this phone with a site's own backup
+  // (#406). It opens nothing else: every check below still runs on every file.
+  async validateImport(data, { replaceExample = false } = {}) {
     const errs = [];
     if (!data || data.format !== EXPORT_FORMAT) return ['not an Ospeli export file'];
     // An older known version is brought up to this one first, step by step (core/migrate.js, #226);
@@ -684,7 +702,11 @@ export class Core {
     const up = upgradeExport(data, EXPORT_VERSION);
     if (up.error) return [up.error];
     data = up.data;
-    if (data.synthetic !== true) return ['This build accepts synthetic data only, and this file is not marked synthetic.'];
+    // Rule 1. The one other way in is a site's own backup (#406, founder decision 7 Dec 2026): a file
+    // not marked synthetic that carries a valid own set-up mark, on a phone that may take it. Its
+    // mark and the phone are checked after every check below has passed.
+    const own = data && typeof data === 'object' && Object.hasOwn(data, 'ownSetup');
+    if (data.synthetic !== true && !own) return ['This build accepts synthetic data only, and this file is not marked synthetic.'];
     for (const k of ['entities', 'events', 'audit']) if (!Array.isArray(data[k])) errs.push(`${k} must be a list`);
     if (errs.length) return errs;
     // Every entry is an object, and an event's data is an object or nothing. Checked first, so a
@@ -699,6 +721,8 @@ export class Core {
     if (ids.length) return [`This file has fields that look like personal details (${ids.slice(0, 3).join(', ')}). This build accepts synthetic data only.`];
     const vals = findIdentifierValues(data);
     if (vals.length) return [`This file has text that looks like personal details (a name with a title, a phone, record or ID number, an email address or a date) at ${vals.slice(0, 3).join(', ')}. This build accepts synthetic data only.`];
+    const ownBackup = own ? await import('./own-backup.js') : null;
+    if (own) { const p = await ownBackup.ownMarkProblem(data); if (p) return [p]; }
     const byId = new Map();
     for (const e of data.entities) {
       const v = validateEntity(e);
@@ -743,17 +767,22 @@ export class Core {
       if (!Number.isInteger(n) || n < 0 || n > data.events.length) errs.push(`the events do not match the export recorded at audit entry ${mark.seq}: events are missing`);
       else if (await eventsCheck(data.events.slice(0, n)) !== mark.detail.eventsCheck) errs.push(`the events do not match the export recorded at audit entry ${mark.seq}: an event was changed after export`);
     }
+    // Last, a site's own backup: only on a phone that may take it (#406).
+    if (own && !errs.length) { const p = await ownBackup.ownPhoneProblem(this, data, { replaceExample }); if (p) return [p]; }
     return errs.slice(0, 20);
   }
 
-  async importData(data, actorRole) {
+  async importData(data, actorRole, { replaceExample = false } = {}) {
     this._notInPractice();
     await this._afterStored();
     return this._serial(async () => {
       this._notInPractice();
       checkActor(actorRole);
-      const errs = await this.validateImport(data);
+      const errs = await this.validateImport(data, { replaceExample });
       if (errs.length) throw new Error(`import refused: ${errs.join('; ')}`);
+      // A site's own backup (#406) stays the site's own: not marked synthetic, its own set-up back.
+      const own = Object.hasOwn(data, 'ownSetup');
+      const replacedExample = own && (await this.getMeta('synthetic', false)) === true;
       const { data: file, from } = upgradeExport(data, EXPORT_VERSION); // the same object at this version
       data = file;
       const was = await this._agentAccessInUse();
@@ -765,17 +794,19 @@ export class Core {
       const eventsChecked = mark ? mark.detail.events : 0;
       // All or nothing (ospeli/ospeli#174): the old data stays if any part of this write fails.
       await this._replace({ entities: data.entities, events: data.events, audit: data.audit }, [
-        { id: 'synthetic', value: true },
+        { id: 'synthetic', value: own ? null : true },
         // The replaced data's seed and end time do not describe the new data (issue #178).
         { id: 'generator', value: null },
-        { id: 'own-site', value: null }, // nor does a clinic's own setup (P23, #360)
+        // Nor does a clinic's own setup (P23, #360), unless the file is that site's own backup (#406).
+        { id: 'own-site', value: own ? data.ownSetup.setup : null },
+        ...(own ? [{ id: 'setup', value: 'done' }] : []),
         { id: 'history-replaced', value: { at: this.now(), by: 'import', events: data.events.length, eventsChecked } },
       ]);
       await this._clearAgentAccess(actorRole, 'import', was);
       await this._audit(actorRole, 'data.imported', null, {
         entities: data.entities.length, events: data.events.length, eventsChecked, exportedAt: data.exportedAt ?? null,
         ...(from !== EXPORT_VERSION ? { upgradedFrom: from } : {}),
-        checks: { markedSynthetic: true, identifierFields: 0, identifierValues: 0 },
+        checks: { markedSynthetic: !own, ...(own ? { ownSetup: true, replacedExample } : {}), identifierFields: 0, identifierValues: 0 },
       });
       this._emit('reset', null);
       return { entities: data.entities.length, events: data.events.length };
