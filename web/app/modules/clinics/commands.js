@@ -147,7 +147,11 @@ async function state(core) {
   const places = new Map(ents.map((e) => [e.id, e]));
   // #365: every patient waiting now, from the one shared function (Arrived tap to now, whole seconds).
   const live = new Map(waitingNowIn(d, { now, entities: ents }).all.waiting.map((r) => [r.appointmentId, r]));
-  return { live, events, ents, now, offsetMinutes, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
+  // #456: a visit added on another phone and brought here by its weekly file (its booking carries the
+  // pooled id it came with, core/clinic-pool.js). Only the phone that added it closes it: a close here and
+  // a different close on that phone would both stand and the combine would keep one with no word.
+  const elsewhere = new Set(events.filter((e) => e.type === 'appointment.booked' && typeof e.data?.pool === 'string').map((e) => e.subject));
+  return { live, events, ents, now, offsetMinutes, elsewhere, today: localDate(now, offsetMinutes), d, codesD, index: appointmentsByCode(d), places, siteCount: ents.filter((e) => e.type === 'site').length,
     lateStarts: lateStartsOf(events, lateStartOn), lateStartsStart: lateStartOn,
     waitLimit: waitLimitOf(events, start), waitLimitStart: start, checks: checksByAppointment(events), words: serviceWordsOf(ents) };
 }
@@ -209,6 +213,7 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
   mayUndo: { type: 'boolean', description: 'true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet finished (session state held).' },
   late: { type: 'boolean', description: 'pastBookedMinutes is 15 or more (an example setting, not a standard): not arrived 15 minutes past the booked time, or waiting 15 minutes past the later of arrival and the booked time.' },
   mayMarkMissed: { type: 'boolean', description: 'true: still booked after the booked time plus the grace, so "Missed appointment" may be recorded.' },
+  elsewhere: { type: 'boolean', description: 'Day summary close-out (#456): true when the visit was added on another phone and brought here by its weekly file. Only that phone closes it.' },
   clocks: { type: 'object', description: 'The site\'s own clock (HH:MM) for arrived, called and finished; null until then.' },
   missedFrom: NULLABLE('string'), rebook: { type: 'boolean', description: 'This booking replaces a cancelled or missed one.' }, 
   checkIn: { type: 'object', required: ['due', 'lastCheckedMinutes', 'mayUndo'], description: 'The long-wait prompt (#339): due is true while the patient is waiting and the wait since arriving, or since the last check-in, has reached the site\'s limit (waitLimitMinutes); then "Check in with them" is shown. A courtesy check-in, not triage.',
@@ -217,6 +222,8 @@ const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 
   sessionId: { type: 'string' }, service: { type: 'string' }, serviceWord: { type: 'string' }, name: { type: 'string', description: 'The clinic: a service at a place, never a person.' },
   placeId: NULLABLE('string'), siteName: { ...NULLABLE('string'), description: 'The site the clinic runs at, when the record holds more than one site; null otherwise.' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
   runningNow: { type: 'boolean' }, counts: { type: 'object', description: 'toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting).' },
+  elsewhereCount: { type: 'integer', description: 'Day summary (#456): of the visits still open (openCount), those added on another phone and brought here by its weekly file. Only that phone closes them; this one says "ask that desk".' },
+  elsewhereNeverCount: { type: 'integer', description: 'Day summary (#456): of elsewhereCount, those never called in.' },
   neverCalledCount: { type: 'integer', description: 'Day summary (#455): of the visits still open (openCount), those that arrived and were never called in. On a clinic that has ended this is the same rule as the monthly report\'s "Never closed"; a patient called in and not finished keeps their wait and is not counted here.' },
   noTimes: { type: 'integer', description: 'Day summary: patients closed as "Seen, no times" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures.' },
   nobodyHereAtStart: { type: 'boolean', description: 'Day summary: true when no patient had arrived by the planned start (the first booked patients missed or came late), so the start figure alone would blame the clinic. Read firstCalledFromArrivalMinutes beside it.' },
@@ -404,7 +411,10 @@ export async function openPastDays(core, days = 28) {
     d = new Date(Date.parse(`${d}T00:00:00Z`) - DAY).toISOString().slice(0, 10);
     const ended = clinicsOn(st, d).filter((s) => nowMs >= s.endMs && (s.state === 'planned' || s.state === 'reduced')).map((s) => dayOf(st.d, s, st.now));
     // #455: of those, the ones never called in (Arrived only): the same rule as the report's "Never closed".
-    out.push({ date: d, n: ended.reduce((t, x) => t + x.open.length, 0), never: ended.reduce((t, x) => t + x.open.filter((a) => a.state === 'arrived').length, 0) });
+    const all = ended.flatMap((x) => x.open);
+    // #456: of those, the ones added on another phone (that phone closes them, never this one).
+    out.push({ date: d, n: all.length, never: all.filter((a) => a.state === 'arrived').length,
+      elsewhere: all.filter((a) => st.elsewhere.has(a.id)).length, elsewhereNever: all.filter((a) => st.elsewhere.has(a.id) && a.state === 'arrived').length });
   }
   return { today: st.today, days: out };
 }
@@ -424,12 +434,13 @@ async function daySummary(core, input) {
       attended: day.attended, leftBeforeSeen: day.leftBeforeSeen, firstCalledMinutes: day.firstCalledMinutes, firstCalledFromArrivalMinutes: day.firstCalledFromArrivalMinutes, nobodyHereAtStart: day.nobodyHereAtStart, overrunMinutes: day.overrunMinutes,
       noTimes: day.noTimes, firstCalledAtMost: day.firstCalledAtMost, overrunAtLeast: day.overrunAtLeast, corrections: day.corrections,
       ended: nowMs >= s.endMs, openCount: day.open.length, neverCalledCount: day.open.filter((a) => a.state === 'arrived').length,
+      elsewhereCount: day.open.filter((a) => st.elsewhere.has(a.id)).length, elsewhereNeverCount: day.open.filter((a) => st.elsewhere.has(a.id) && a.state === 'arrived').length,
       // Held only once nobody is still booked, waiting or in: each open one is closed first.
       mayMarkHeld: (s.state === 'planned' || s.state === 'reduced') && st.today >= s.date && nowMs >= s.startMs && !day.open.length };
     // #371: with late starts off, nothing about the start against the planned start.
     if (!st.lateStarts) for (const k of ['firstCalledMinutes', 'firstCalledFromArrivalMinutes', 'nobodyHereAtStart', 'firstCalledAtMost']) delete base[k];
     if (short) return base;
-    const open = day.open.map((a) => ({ appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, state: a.state, stateName: APPOINTMENT_STATES[a.state].name,
+    const open = day.open.map((a) => ({ appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, state: a.state, stateName: APPOINTMENT_STATES[a.state].name, elsewhere: st.elsewhere.has(a.id),
       mayMarkMissed: a.state === 'booked' && nowMs >= noShowFromMs(st.d, a) })).sort((x, y) => (x.slotTime < y.slotTime ? -1 : x.slotTime > y.slotTime ? 1 : 0));
     // The Move-or-Cancel list: each open booking, in booked-time order, with its own free slot of the
     // same service, never sooner than the notice and on or after the booking's own date.
