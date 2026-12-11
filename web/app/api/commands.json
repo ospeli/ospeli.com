@@ -36110,7 +36110,7 @@
                 },
                 "elsewhere": {
                   "type": "boolean",
-                  "description": "Queue and day summary close-out (#456): true when the visit was added on another phone and brought here by its weekly file. Only that phone marks its steps or closes it (ospeli_slots_step and ospeli_slots_cancel refuse it here)."
+                  "description": "Queue and day summary close-out (#456): true when the visit was added on another phone and brought here by its weekly file. Only that phone closes it: ospeli_slots_cancel and ospeli_slots_step seen-no-times or no-show refuse it here (Arrived, Call in and Finished stay allowed, #426)."
                 },
                 "clocks": {
                   "type": "object",

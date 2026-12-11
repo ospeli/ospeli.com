@@ -3,6 +3,8 @@
 // screen) could close the desk's visit on the combining phone and the two closes could differ again.
 // done_when 1 (commands part): ospeli_slots_cancel and ospeli_slots_step on that visit from that phone are
 // refused in plain words, and nothing changes; this phone's own visits still step and close as before.
+// Not refused (a lead's choice, named in the build log): Arrived, Call in and Finished on such a visit,
+// because tests/unit/week-combine-426.test.mjs pins that the lead's phone can tap a combined visit on.
 // Made-up site (the own set-up defaults), patient codes only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,7 +57,6 @@ test('#456 r11: a visit that came in another phone\'s weekly file is not stepped
   const before = (await C.core.events({})).length;
   const tries = [
     ['clinic-receptionist', 'ospeli_slots_cancel', { appointmentId: farId, by: 'patient', reason: 'Left before being seen' }],
-    ['clinic-receptionist', 'ospeli_slots_step', { appointmentId: farId, step: 'called' }],
     ['clinic-receptionist', 'ospeli_slots_step', { appointmentId: farId, step: 'seen-no-times' }],
     ['outpatient-manager', 'ospeli_slots_step', { appointmentId: farId, step: 'seen-no-times' }],
   ];

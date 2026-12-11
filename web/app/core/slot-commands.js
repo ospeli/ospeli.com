@@ -123,11 +123,12 @@ export function slotCommands(packs = []) {
   }
   // #456 r11: a visit added on another phone and brought here by its weekly file (its booking carries
   // the pooled id it came with, core/clinic-pool.js; a phone's own bookings never do, even when they
-  // come back in a file). Only the phone that added it marks its steps or closes it, so a close here
-  // and a different close there never both stand. Refused in plain words; nothing is written.
+  // come back in a file). Only the phone that added it closes it (left before being seen, seen with no
+  // times, missed), so a close here and a different close there never both stand. Refused in plain words;
+  // nothing is written.
   function notAddedHere(c, a) {
     if (!c.events.some((e) => e.type === 'appointment.booked' && e.subject === a.id && typeof e.data?.pool === 'string')) return;
-    throw conflict('This visit was added on another phone and came here in its weekly file. Only that phone marks its steps or closes it: ask that desk to do it on its phone, then add its next weekly file. If that phone is lost, restore its locked export on a new phone (Data page) and close it there.', { elsewhere: true });
+    throw conflict('This visit was added on another phone and came here in its weekly file. Only that phone closes it: ask that desk to close it on its phone, then add its next weekly file. If that phone is lost, restore its locked export on a new phone (Data page) and close it there.', { elsewhere: true });
   }
   // A session that can still take a booking or a move.
   function bookable(c, s) {
@@ -396,8 +397,11 @@ export function slotCommands(packs = []) {
       const a = appointmentOr404(c, input.appointmentId);
       const type = typeOf(a.sessionType);
       may(type, ['stepRoles'], role, 'mark a step in');
-      notAddedHere(c, a);
       const { step } = input;
+      // #456 r11: the closes that can differ between two phones (seen with no times, missed) are for the
+      // phone that added the visit. Arrived, Call in and Finished from another phone stay allowed: #426 pins
+      // that a patient arrived on one phone and called in on another reads one wait (a lead's choice to change).
+      if (step === 'seen-no-times' || step === 'no-show') notAddedHere(c, a);
       if (step === 'no-show' && !input.reason) throw invalid(`A no-show needs a reason: ${reasons.noShow.join(', ')}.`, { reasons: reasons.noShow });
       if (step !== 'no-show' && input.reason) throw invalid(`"${step}" takes no reason: leave it out.`);
       // The same step again answers done and writes nothing, even if the caller's view is old.
