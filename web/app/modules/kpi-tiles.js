@@ -73,6 +73,10 @@ function definitionDialog(kpi, res, kctx) {
 }
 
 // A diagnostic (issue #32) is never a tile: it has no target and is read in ospeli_kpi_list.
+// The target in a tile's words (ospeli/ospeli#465 item 1): "Off target · None late" read as a contradiction, so the
+// target is named as the target, in lower case after the colon ("Target: none late").
+const targetShort = (kpi) => { const t = kpi.targetText.replace(/ \(.*\)$/, ''); return /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; };
+
 export function kpiTiles(ids, kctx) {
   const tiles = ids.map(kpiById).filter((k) => k && !k.diagnostic).map((kpi) => {
     const res = computeKpi(kpi.id, kctx.events, kctx.opts);
@@ -82,7 +86,7 @@ export function kpiTiles(ids, kctx) {
       'aria-haspopup': 'dialog', onclick: () => dlg.showModal() },
       h('span', { class: 'kpi-name' }, kpi.name),
       h('b', { class: 'kpi-value' }, formatKpi(kpi, res.value)),
-      h('span', { class: 'kpi-target' }, ok == null ? kpi.targetText : `${ok ? 'On' : 'Off'} target · ${kpi.targetText.replace(/ \(.*\)$/, '')}`),
+      h('span', { class: 'kpi-target' }, ok == null ? kpi.targetText : `${ok ? 'On' : 'Off'} target · Target: ${targetShort(kpi)}`),
       h('span', { class: 'sr-only' }, '. Show definition'));
     return [btn, dlg];
   });

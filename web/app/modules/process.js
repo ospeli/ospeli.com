@@ -191,7 +191,8 @@ export async function render(el, ctx) {
     const measuredView = walked && ui.version === 'today';
     // The device's own date and time format (issue #41), like the rest of the app.
     const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-    const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    // 24-hour, as the top bar writes the time (ospeli/ospeli#465 item 4): one form on the walk's pages.
+    const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     // A walk's day and start time, or nothing when the record has no start time (an imported or older one, #242).
     const whenOf = (iso) => (Number.isFinite(Date.parse(iso)) ? `${day(iso)}, ${clock(iso)}` : '');
     const statsOf = (part) => (walked ? part.statsSec : part.stats);

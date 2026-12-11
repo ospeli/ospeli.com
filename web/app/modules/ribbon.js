@@ -145,7 +145,7 @@ export function installRibbon(ctx, { toast }) {
     band.hidden = !running;
     if (running) root.dataset.walkRunning = walk.state; else delete root.dataset.walkRunning;
     dockWalk.classList.toggle('is-running', running);
-    if (running) { dockWalk.setAttribute('aria-label', 'Walk, running'); dockWord.textContent = 'Running'; dockWalk.prepend(live); } else { dockWalk.removeAttribute('aria-label'); dockWord.textContent = 'Walk'; live.remove(); }
+    if (running) { dockWalk.setAttribute('aria-label', 'Running: walk'); dockWord.textContent = 'Running'; dockWalk.prepend(live); } else { dockWalk.removeAttribute('aria-label'); dockWord.textContent = 'Walk'; live.remove(); }
     if (!running) { clearInterval(timer); timer = null; model = null; lastWords = null; room(); return; }
     model = ribbonModel(walk);
     band.dataset.state = model.state;

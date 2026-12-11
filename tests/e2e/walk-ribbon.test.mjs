@@ -90,7 +90,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     const c1 = await page.textContent('[data-test="ribbon-clock"]');
     await page.clock.fastForward(3000);
     await page.waitForFunction((c) => document.querySelector('[data-test="ribbon-clock"]').textContent !== c, c1);
-    assert.equal(await page.getAttribute('#dock .dock-walk', 'aria-label'), 'Walk, running');
+    assert.equal(await page.getAttribute('#dock .dock-walk', 'aria-label'), 'Running: walk');
     assert.equal((await page.textContent('#dock .dock-walk .dock-word')).trim(), 'Running');
     assert.equal(await page.locator('#dock .dock-walk .dock-live').count(), 1);
     // The clock is not read out every second: only the status line is live.
