@@ -215,7 +215,7 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
 // Then the clinic queue opens, for the role the phone had before (#420): a receptionist's phone stays
 // the receptionist's, with Call in; the setup itself is in the trail as the Outpatient manager's (#394).
 // A phone whose role the clinic does not have (a ward role) opens as the Outpatient manager.
-async function applyOwnSetup(ctx, answers) {
+async function applyOwnSetup(ctx, answers, { phoneRole = null } = {}) {
   const own = await import('./core/own-setup.js');
   const problem = own.ownProblem(answers);
   if (problem) throw new Error(problem);
@@ -224,6 +224,8 @@ async function applyOwnSetup(ctx, answers) {
   const a = own.ownAnswers(answers);
   const role = 'outpatient-manager'; // who sets a clinic up: the role that plans clinics and sets the limit
   const keep = POLYCLINIC_ROLES.includes(ctx.role) ? ctx.role : role; // who uses this phone afterwards (#420)
+  // #420 (r12): the clinic lead's own phone, picked on the last step ("Who uses this phone?").
+  const after = POLYCLINIC_ROLES.includes(phoneRole) ? phoneRole : keep;
   const name = own.ownName(a.sites);
   main.replaceChildren(h('p', { class: 'loading', 'data-setup': '' }, `Setting up ${name}…`));
   await core.reset(role);
@@ -236,7 +238,7 @@ async function applyOwnSetup(ctx, answers) {
   await own.writeOwnSetup(core, a, { offsetMinutes, run: ctx.run });
   await core.setMeta('department', 'outpatients');
   await core.record(role, 'setup.finished', null, { own: true, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, ...(a.clinicTimes ? { clinicTimes: a.clinicTimes } : {}), waitLimit: a.waitLimit, firstPage: 'clinics' });
-  if (keep !== role) await core.setMeta('role', keep);
+  if (after !== role) await core.setMeta('role', after);
   history.replaceState(null, '', '#/clinics/queue');
   location.reload();
   return true;
@@ -497,7 +499,7 @@ async function route(ctx) {
     if (notHere) renderNotHere(page, mod, (await ctx.core.getMeta('generator', null))?.hospital || (await ctx.core.getMeta('own-site', null))?.name, notHere);
     else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
-      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setUpOwn: (answers) => applyOwnSetup(ctx, answers), setPractice: (on) => setPractice(ctx, on) });
+      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setUpOwn: (answers, opts) => applyOwnSetup(ctx, answers, opts), setPractice: (on) => setPractice(ctx, on) });
     } else {
       renderSoon(page, mod);
     }
