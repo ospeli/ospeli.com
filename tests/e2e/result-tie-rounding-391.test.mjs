@@ -42,7 +42,7 @@ async function walkTied(page) {
   await tick(page, 40); await run(page, 'ospeli_walks_step_start', { listStep: 8 });
   return run(page, 'ospeli_walks_finish', { namesConfirmed: true, leftover: 'did-not-happen' });
 }
-const RULE = /in minutes and seconds under 5 minutes .*rounded to the minute from 5 minutes/;
+const RULE = /in minutes and seconds under 10 minutes .*rounded to the minute from 10 minutes/;
 const WHOLE = /whole minutes/i;
 
 async function readAll(page) {
