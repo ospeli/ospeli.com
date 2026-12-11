@@ -213,7 +213,7 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
   mayUndo: { type: 'boolean', description: 'true: the last step (arrived, called, or a missed appointment) may be undone with ospeli_slots_step_correct while the clinic is not yet finished (session state held).' },
   late: { type: 'boolean', description: 'pastBookedMinutes is 15 or more (an example setting, not a standard): not arrived 15 minutes past the booked time, or waiting 15 minutes past the later of arrival and the booked time.' },
   mayMarkMissed: { type: 'boolean', description: 'true: still booked after the booked time plus the grace, so "Missed appointment" may be recorded.' },
-  elsewhere: { type: 'boolean', description: 'Day summary close-out (#456): true when the visit was added on another phone and brought here by its weekly file. Only that phone closes it.' },
+  elsewhere: { type: 'boolean', description: 'Queue and day summary close-out (#456): true when the visit was added on another phone and brought here by its weekly file. Only that phone marks its steps or closes it (ospeli_slots_step and ospeli_slots_cancel refuse it here).' },
   clocks: { type: 'object', description: 'The site\'s own clock (HH:MM) for arrived, called and finished; null until then.' },
   missedFrom: NULLABLE('string'), rebook: { type: 'boolean', description: 'This booking replaces a cancelled or missed one.' }, 
   checkIn: { type: 'object', required: ['due', 'lastCheckedMinutes', 'mayUndo'], description: 'The long-wait prompt (#339): due is true while the patient is waiting and the wait since arriving, or since the last check-in, has reached the site\'s limit (waitLimitMinutes); then "Check in with them" is shown. A courtesy check-in, not triage.',
@@ -260,7 +260,7 @@ function patientOut(st, { a }) {
     clocks: { arrived: siteClock(st, a.arrivedAt), called: siteClock(st, a.calledAt), finished: siteClock(st, a.finishedAt) },
     // #146: each step a person undid, from the corrections the appointment already keeps (display only).
     undone: (a.corrections || []).map((x) => ({ step: x.undo, stepClock: siteClock(st, x.stepAt), clock: siteClock(st, x.at), byRole: x.byRole ?? null, reason: x.reason })),
-    waitSec, waitMinutes: waitSec != null ? waitMinutesOf(waitSec) : waitMinutes(a, st.now), pastBookedMinutes: past, arrivedAfterBookedMinutes: arrivedAfterBookedMinutes(dueMs(st.d, a), arrivedMs(a)), late: past != null && past >= LATE_MINUTES, mayMarkMissed: a.state === 'booked' && from != null && Date.parse(st.now) >= from, missedFrom: from == null ? null : new Date(from).toISOString(), rebook: Boolean(a.rebookOf),
+    waitSec, waitMinutes: waitSec != null ? waitMinutesOf(waitSec) : waitMinutes(a, st.now), pastBookedMinutes: past, arrivedAfterBookedMinutes: arrivedAfterBookedMinutes(dueMs(st.d, a), arrivedMs(a)), late: past != null && past >= LATE_MINUTES, mayMarkMissed: a.state === 'booked' && from != null && Date.parse(st.now) >= from, missedFrom: from == null ? null : new Date(from).toISOString(), rebook: Boolean(a.rebookOf), elsewhere: st.elsewhere.has(a.id),
     checkIn: { due: ci.due, lastCheckedMinutes: ci.lastCheckedMinutes, mayUndo: ci.lastCheckedMinutes != null } };
 }
 
