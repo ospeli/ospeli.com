@@ -36,7 +36,7 @@ import { SqliteAdapter, StoreInUseError } from './store.mjs';
 import { buildOpenApi } from './openapi.mjs';
 import { siteCertExists } from './site-cert.mjs';
 import { startTrustPage } from './trust-page.mjs';
-import { saveLocked, open as openLocked, openExport as openLockedExport, passphraseProblem, recoverySheetText, makeAutoKey, saveToKey, NotLockedCopyError, AppExportError, ServerCopyError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
+import { saveLocked, open as openLocked, openExport as openLockedExport, passphraseProblem, recoverySheetText, makeAutoKey, saveToKey, NotLockedCopyError, AppExportError, ServerCopyError, DamagedCopyError, NotThisSiteError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 
 // What the console may say about the trail (issue #79): a self-check on a plain chain of check
 // codes catches accidental damage. It cannot show removed or rewritten entries, so say so, and
@@ -1244,6 +1244,7 @@ export async function startServer({
       plain = openLocked(readFileSync(from), passphrase);
     } catch (err) {
       if (err instanceof WrongPassphraseError) return 'Wrong passphrase. The file itself is whole. Nothing was written. To try again, type the open backup line again.';
+      if (err instanceof NotThisSiteError) return "This file was not written by this site's Ospeli: its signature does not match the key sealed with the site's passphrase, so someone may have changed it. Nothing was written. Try another copy, and tell whoever looks after the copies.";
       if (err instanceof DamagedCopyError) return 'This file is damaged: it has changed since Ospeli wrote it, or part of it is missing. It cannot be opened with any passphrase. Nothing was written. Try another copy.';
       if (err instanceof AppExportError) return `${from} is a locked export from the app, not a copy of this server's data. Nothing was written. To open it, type: open export ${from} NEWFILE`;
       if (err instanceof NotLockedCopyError) return `${from} is not a locked copy made by Ospeli. Nothing was written. (A copy made with backup FILE is not locked: start Ospeli with --data and its name.)`;
@@ -1624,6 +1625,9 @@ export async function startServer({
     const last = autoLast();
     return [`Automatic backup: ON, a locked copy every day into ${auto.folder}, the newest ${AUTO_KEEP} kept.`,
       last === null ? 'Last automatic backup: none yet. Next: within the hour.' : `Last automatic backup: ${utc(last)}. Next: about ${utc(last + AUTO_EVERY)}.`,
+      // A setting made before copies were signed (#458): its copies open, but opening one does not prove
+      // this site wrote it. Turning it on again makes a new key with a signing half.
+      ...(typeof auto.signKey === 'string' ? [] : [`Note: these automatic copies are not signed, so opening one does not prove this site's Ospeli wrote it. To have signed copies, type: auto backup ${auto.folder} (it asks for the passphrase again).`]),
       ...(autoFailed ? [`Warning: the last automatic backup could not be made (${autoFailed}). Ospeli tries again every hour. Check that ${auto.folder} is there (a USB stick plugged in).`] : [])];
   }
   function autoFolderProblem(folder) {
