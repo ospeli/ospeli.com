@@ -58,24 +58,24 @@ test('#430 one walk: one waiting total, the same figure in the totals, the bar, 
   const list = one.today.steps;
   const rec = data.recordFromSteps(stepsInSeconds(list), one.walk);
   const wt = data.walkWaiting(list, rec);
-  assert.deepEqual([wt.sec, wt.stoodSec, wt.notSeenSec, wt.words], [239, 61, 40, 'at least 3 min'], 'waits 178 s + stood still 61 s; paused during a wait');
+  assert.deepEqual([wt.sec, wt.stoodSec, wt.notSeenSec, wt.words], [239, 61, 40, 'at least 3 min 59 s'], 'waits 178 s + stood still 61 s; paused during a wait');
   assert.equal(one.today.statsSec.wait, wt.sec, 'the core\'s figure is the same seconds');
   // The totals line on the single-walk answer (process.js passes the wait not seen).
   const t = data.oneWalkTotals({ wait: wt.sec, work: one.today.statsSec.work, elapsed: one.today.statsSec.elapsed, notSeen: 40, waitNotSeen: wt.notSeenSec });
-  assert.equal(t.waiting, 'at least 3 min waiting', 'never "4 min" beside "at least 3 min"');
+  assert.equal(t.waiting, 'at least 3 min 59 s waiting', 'never "4 min" beside "at least 3 min 59 s"');
   // The bar and Copy as text read resultModel's walk.
   const model = resultModel({ m: one, rg: one.range, records: [rec], list, oneWalkTop: words.oneWalkTop(stepsInSeconds(list)).map((x) => x.id), day, clock });
-  assert.equal(model.walks[0].wait, 239); assert.equal(model.walks[0].waitWords, 'at least 3 min');
+  assert.equal(model.walks[0].wait, 239); assert.equal(model.walks[0].waitWords, 'at least 3 min 59 s');
   const text = summaryOf({ model, headLines: ['Day surgery visit'], headline: 'x', totals: [t.line], read: 'r' });
-  assert.match(text, /· waiting at least 3 min ·/, 'Copy as text, the walk\'s own line');
-  assert.match(text, /at least 3 min waiting/, 'Copy as text, the totals line');
+  assert.match(text, /· waiting at least 3 min 59 s ·/, 'Copy as text, the walk\'s own line');
+  assert.match(text, /at least 3 min 59 s waiting/, 'Copy as text, the totals line');
   assert.doesNotMatch(text, /\b4 min waiting|waiting 4 min/);
   // The CSV: every row of the walk carries the walk's one total, and the rows still add up to it.
   const rows = csvRows(data.csvOf({ title: 'Day surgery visit', department: 'Outpatients', list, records: [rec], dateOf: (iso) => iso.slice(0, 10) }));
   const col = (n) => rows[0].indexOf(n);
   assert.ok(col('walk waiting in all seconds (waits plus stood still)') > 0);
   assert.deepEqual([...new Set(rows.slice(1).map((r) => r[col('walk waiting in all seconds (waits plus stood still)')]))], ['239']);
-  assert.deepEqual([...new Set(rows.slice(1).map((r) => r[col('walk waiting in all as the Result says it')]))], ['at least 3 min']);
+  assert.deepEqual([...new Set(rows.slice(1).map((r) => r[col('walk waiting in all as the Result says it')]))], ['at least 3 min 59 s']);
   const sum = (c) => rows.slice(1).reduce((n, r) => n + Number(r[c] || 0), 0);
   assert.equal(sum(col('wait seconds')) + sum(col('stood still seconds (not in wait seconds)')), 239);
 });
@@ -102,8 +102,8 @@ test('#430: "No wait of 30 seconds or more" is never said beside 30 s or more of
   const small = { id: 'w1', steps: [{ stepId: 'a', waitSec: 20, workSec: 30 }, { stepId: 'b', waitSec: 25, workSec: 40 }, { stepId: 'c', waitSec: 20, workSec: 50 }] };
   const items = data.visitItems(list, small);
   const wt = data.walkWaiting(list, small);
-  assert.equal(wt.words, '1 min');
-  assert.equal(longestLine(items, [], { stood: [], total: wt }), 'No single wait of 30 seconds or more on this walk. Its waiting in all (1 min) is shorter waits added together.');
+  assert.equal(wt.words, '1 min 5 s');
+  assert.equal(longestLine(items, [], { stood: [], total: wt }), 'No single wait of 30 seconds or more on this walk. Its waiting in all (1 min 5 s) is shorter waits added together.');
   assert.doesNotMatch(longestLine(items, [], { stood: [], total: wt }), /^No wait of/);
   // Under 30 s in all: the old words stay.
   const tiny = { id: 'w2', steps: [{ stepId: 'a', waitSec: 5, workSec: 30 }, { stepId: 'b', waitSec: 9, workSec: 40 }] };
@@ -137,17 +137,17 @@ test('#430 two walks: each walk\'s figure is the same in its own line, the range
   const list = two.today.steps;
   const rg = two.range;
   const wts = records.map((r) => data.walkWaiting(list, r));
-  assert.deepEqual(wts.map((w) => [w.sec, w.words]), [[239, 'at least 3 min'], [38, '38 s']]);
+  assert.deepEqual(wts.map((w) => [w.sec, w.words]), [[239, 'at least 3 min 59 s'], [38, '38 s']]);
   assert.deepEqual(rg.walks.map((w) => w.waitSec), [239, 38], 'the core\'s range sums the same seconds');
   const range = words.rangeWords(words.totalSpan(rg, 'wait'));
-  assert.equal(range, '38 s to at least 3 min', 'the two-walk "Waiting" range; its ends are the walks\' own words');
+  assert.equal(range, '38 s to at least 3 min 59 s', 'the two-walk "Waiting" range; its ends are the walks\' own words');
   const model = resultModel({ m: two, rg, records, list, day, clock });
-  assert.deepEqual(model.walks.map((w) => w.waitWords), ['at least 3 min', '38 s']);
+  assert.deepEqual(model.walks.map((w) => w.waitWords), ['at least 3 min 59 s', '38 s']);
   const text = summaryOf({ model, headLines: ['Day surgery visit'], headline: 'x', totals: [], read: 'r' });
-  assert.match(text, /Walk 1, [^\n]*· waiting at least 3 min ·/); assert.match(text, /Walk 2, [^\n]*· waiting 38 s ·/);
+  assert.match(text, /Walk 1, [^\n]*· waiting at least 3 min 59 s ·/); assert.match(text, /Walk 2, [^\n]*· waiting 38 s ·/);
   const rows = csvRows(data.csvOf({ title: 'Day surgery visit', department: 'Outpatients', list, records, dateOf: (iso) => iso.slice(0, 10) }));
   const c = rows[0].indexOf('walk waiting in all as the Result says it');
-  assert.deepEqual([...new Set(rows.slice(1).map((r) => `${r[2]}:${r[c]}`))], ['1:at least 3 min', '2:38 s']);
+  assert.deepEqual([...new Set(rows.slice(1).map((r) => `${r[2]}:${r[c]}`))], ['1:at least 3 min 59 s', '2:38 s']);
   // Walk 1's line under its bar names the hold-up; walk 2 has no wait or hold-up of 30 s or more, and 38 s in all.
   assert.match(model.walks[0].longest, /^Longest hold-up: 1 min 1 s at “Admission checks” \(work stood still\)/);
   assert.equal(model.walks[1].longest, 'No single wait of 30 seconds or more on this walk. Its waiting in all (38 s) is shorter waits added together.');

@@ -104,7 +104,7 @@ test('item 4: the reason recorded on the walk is in the headline and in the step
   const items = walkItems(list, W3);
   assert.equal(longestLine(items, longestPositions(items, one.walks[0].longest)), 'Longest wait: 14 min before “Seen by a nurse”. Reason recorded on the walk: Room or equipment.');
   const cell = resultTable(list, [W3]).find((r) => r.stepId === 'map-001-s3').cells[0];
-  assert.match(cellWords(cell), /^1st: wait 14 min · 7 min; 2nd: wait 3 min 20 s · 4 min 10 s$/);
+  assert.match(cellWords(cell), /^1st: wait 14 min · 6 min 40 s; 2nd: wait 3 min 20 s · 4 min 10 s$/);
   assert.equal(cell.reason, 'Reason recorded on the walk: Room or equipment');
   const c = compareModel({ list, records: ALL, rg, afterWalk: 2 });
   assert.equal(c.rows.find((r) => r.stepId === 'map-001-s3').reasonText, 'Reason recorded on walk 3: Room or equipment');

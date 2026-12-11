@@ -46,7 +46,7 @@ test('the Result shows both totals: helps the patient and other work, from the m
   const split = handsOnSplit(itemsOf(m));
   assert.deepEqual(split, { recorded: true, helpsSec: 540, otherSec: 135, notMarkedSec: 0 });
   const words = handsOnWords(split);
-  assert.equal(words, 'Hands-on: helps the patient 9 min · other work (forms, searching) 2 min', 'whole minutes over a minute, as every Result time (result-data.js secWords)');
+  assert.equal(words, 'Hands-on: helps the patient 9 min · other work (forms, searching) 2 min 15 s', 'minutes and seconds under 10 minutes, as every Result time (result-data.js secWords, #430)');
   // The first walk's record (made again when the map is walked a second time) keeps the marks too.
   assert.deepEqual(recordFromMap(m).steps.map((s) => s.handsOn), ['helps', 'other', 'helps', 'other']);
 });

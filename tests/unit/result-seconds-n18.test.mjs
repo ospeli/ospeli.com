@@ -21,17 +21,17 @@ test('(a) the unseen part of a long wait is said by the one rule for a wait', ()
 test('(b) a range over two or more walks timed in seconds says the seconds', () => {
   assert.equal(rangeWords({ n: 2, min: 20, max: 45 }), '20 s to 45 s');
   assert.equal(rangeWords({ n: 2, min: 30, max: 59 }), '30 s to 59 s');
-  assert.equal(rangeWords({ n: 3, min: 20, max: 200 }), '20 s to 3 min');
+  assert.equal(rangeWords({ n: 3, min: 20, max: 200 }), '20 s to 3 min 20 s');
   assert.equal(rangeWords(spanOf([[25, false], [25, false]])), '25 s (the same on both walks)');
-  assert.equal(rangeWords({ n: 2, min: 40, max: 200, partly: true }), '40 s to 3 min · partly not seen');
+  assert.equal(rangeWords({ n: 2, min: 40, max: 200, partly: true }), '40 s to 3 min 20 s · partly not seen');
   // A paused walk under a minute: the least it can have been, in seconds.
   assert.equal(rangeWords({ n: 2, min: 20, max: 45, maxAtLeast: true }), '20 s to 45 s · partly not seen');
   for (const r of [{ n: 2, min: 20, max: 45 }, { n: 2, min: 5, max: 59 }, { n: 4, min: 1, max: 30, partly: true }]) assert.doesNotMatch(rangeWords(r), /under 1 min/);
 });
 
-test('(b) times of a minute or more stay in whole minutes (#189, #218)', () => {
+test('(b) times of 10 minutes or more stay in whole minutes (#189, #218); under 10 minutes, minutes and seconds (#430)', () => {
   assert.equal(rangeWords({ n: 3, min: 41 * 60, max: 58 * 60 }), '41 to 58 min');
-  assert.equal(rangeWords({ n: 2, min: 90, max: 142 }), 'about 2 min on both walks');
+  assert.equal(rangeWords({ n: 2, min: 90, max: 142 }), '1 min 30 s to 2 min 22 s');
   assert.equal(rangeWords({ n: 2, min: 54 * 60, max: 68 * 60 }), '54 min to 1 h 8 min');
   assert.equal(rangeWords({ n: 2, min: 3150, max: 3200 }), '53 min (the same on both walks)');
 });

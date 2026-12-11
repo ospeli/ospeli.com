@@ -70,8 +70,8 @@ test('item 4: the totals and a paused walk\'s own line give that walk the same w
   assert.deepEqual(lines, ['6 min', 'at least 10 min'], 'walk 2\'s own line says the minutes the total gives it');
   // The paused walk giving the low end: the same rounding down there too.
   const lo = { walks: [{ complete: true, waitSec: 590, waitNotSeenSec: 60 }, { complete: true, waitSec: 900 }] };
-  assert.equal(rangeWords(totalSpan(lo, 'wait')), '9 to 15 min · partly not seen');
-  assert.equal(walkWaitWords(590, 60), 'at least 9 min');
+  assert.equal(rangeWords(totalSpan(lo, 'wait')), '9 min 50 s to 15 min · partly not seen');
+  assert.equal(walkWaitWords(590, 60), 'at least 9 min 50 s');
 });
 
 test('item 5: names checked at Finish are said once; nothing when they were not', async () => {

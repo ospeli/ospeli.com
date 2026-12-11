@@ -22,8 +22,8 @@ function walkOf(steps, { start = 0, plan = null, id = 'walk-001' } = {}) {
 const ONE = [[0, 60], [75, 120], [91, 240], [30, 30]];
 const words91 = '1 min 31 s';
 
-test('#228: the rule itself: seconds under 5 minutes, whole minutes from 5 minutes up', () => {
-  assert.deepEqual([45, 91, 150, 299, 300, 330, 3700].map((s) => waitWords(s)), ['45 s', words91, '2 min 30 s', '4 min 59 s', '5 min', '6 min', '1 h 2 min']);
+test('#228: the rule itself: seconds under 10 minutes (#430, was 5), whole minutes from 10 minutes up', () => {
+  assert.deepEqual([45, 91, 150, 299, 300, 330, 599, 600, 630, 3700].map((s) => waitWords(s)), ['45 s', words91, '2 min 30 s', '4 min 59 s', '5 min', '5 min 30 s', '9 min 59 s', '10 min', '11 min', '1 h 2 min']);
 });
 
 test('#228: a 91 s wait reads the same in its row, the headline, the line under the bar and Copy as text', () => {
