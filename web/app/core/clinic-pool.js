@@ -234,6 +234,7 @@ async function plan(fresh, file) {
 
 // Add a clinic taps file's taps to this phone. Returns { ok, words, added, already, left }; a refused
 // file changes nothing.
+const AHEAD_MS = 12 * 3600e3;
 export async function addClinicFile(core, text, actor) {
   if (core.practice) return { ok: false, words: `${CLINIC_REFUSED} ${PRACTICE_REFUSED}` };
   const read = readClinicFile(text);
@@ -254,7 +255,13 @@ export async function addClinicFile(core, text, actor) {
   // Counted as taps: a clinic planned on the other phone and not here is added too, but is not a tap.
   const detail = { taps: read.file.events.filter((e) => !SETUP_TYPES.has(e.type)).length, events: recs.length, ...counts };
   await core.recordAs(actor, 'clinic.taps-added', null, detail);
-  return { ok: true, ...detail, words: addWords(detail) };
+  // #472 item 4: taps dated well after now on this phone (the saving phone's clock ran fast, by a day or
+  // more) are added, as every tap is, and said in one line, so the person can check that phone's clock.
+  // 12 hours are allowed: two phones a few minutes or hours apart on the same clinic day say nothing.
+  const nowMs = Date.parse(core.now());
+  const ahead = (recs || []).filter((r) => !SETUP_TYPES.has(r.type) && Date.parse(r.at) > nowMs + AHEAD_MS).length;
+  const clock = ahead ? ` ${ahead === 1 ? '1 tap in this file is' : `${ahead} taps in this file are`} dated more than 12 hours after now on this phone. Check the clock on the phone that saved it.` : '';
+  return { ok: true, ...detail, words: `${addWords(detail)}${clock}` };
 }
 
 // ---- "this phone only" (#398) ----
