@@ -102,7 +102,8 @@ test('#456 r11 hole 1 at 390x844: on today\'s Clinic queue a visit from another 
     assert.doesNotMatch(flat(await away.innerText()), /Yes, left before being seen|Call in/);
     const mine = page.locator(`li.cl-row[data-appointment="${ids.own}"]`);
     assert.equal(await mine.locator('[data-test="main-action"]').count(), 1, 'this phone\'s own visit keeps Call in');
-    assert.equal(await mine.locator('[data-cmd="ospeli_slots_cancel"]').count(), 1, 'and its left-before-being-seen');
+    assert.equal(await mine.locator('[data-cmd="ospeli_slots_cancel"]:not([data-test="walkin-mistake-btn"])').count(), 1, 'and its left-before-being-seen');
+    assert.equal(await mine.locator('[data-test="walkin-mistake-btn"]').count(), 1, 'and, as a walk-in, "Added by mistake" (#402)');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
