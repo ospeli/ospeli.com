@@ -102,6 +102,8 @@ test('the guide switches off and the map still works; the choice is audited', as
   await page.waitForSelector('[data-test="guide"] .sg');
   await page.click('[data-test="guide-switch"]');
   await page.waitForFunction(() => document.querySelector('[data-test="guide-switch"]').getAttribute('aria-pressed') === 'false');
+  // draw() sets the switch first and redraws the guide card after more reads: wait for the card (red 3 in 6 on main, 11 Dec).
+  await page.waitForFunction(() => /The guide is off/.test(document.querySelector('[data-test="guide"]')?.textContent || ''));
   assert.match(await page.textContent('[data-test="guide"]'), /The guide is off/);
   assert.equal(await page.locator('[data-test="guide"] .sg').count(), 0);
   assert.equal(await page.textContent('[data-test="guide-switch"]'), 'Guide: Off');
