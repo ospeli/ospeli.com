@@ -53,6 +53,10 @@ export function redrawOnChange(ctx, reload, { kinds = ['event', 'events', 'reset
   return () => { off(); clearTimeout(t); };
 }
 
+// #472 item 7: a calendar day (YYYY-MM-DD) in the app's own form, "9 Dec 2026", on every device,
+// so a line never mixes "Dec 9, 2026" (a US-English device) with the app's "9 Dec".
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const ymdDay = (ymd) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd || ''); return m ? `${Number(m[3])} ${SHORT_MONTHS[Number(m[2]) - 1]} ${m[1]}` : ''; };
 export const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 // A module's own stylesheet (modules/<id>/style.css), added to the page once, the first time the

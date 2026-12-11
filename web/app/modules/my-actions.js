@@ -2,12 +2,12 @@
 // Now and not only on a map's Result. An open action due today or before says so, with "Done" one tap
 // away; once a walk action's walk-again date has passed, "Walk again: <map>" starts the next walk on
 // that map in one tap. Roles only, never a person. Ospeli shows the dates; a person taps. No AI.
-import { h } from './ui.js';
+import { h, ymdDay } from './ui.js';
 import { localDate, OPEN_STATES as OPEN } from '../core/actions.js';
 import { stepIdOfSource } from '../core/walk-actions.js';
 
 export const MAX_SHOWN = 5;
-const dayWords = (ymd) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+const dayWords = ymdDay; // #472 item 7: the app's own day form on every device
 
 // The map a walk action came from: map-001-s3 → map-001. null for any other source.
 export function walkMapOf(a) {
