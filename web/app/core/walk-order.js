@@ -50,3 +50,17 @@ export function inDateOrder(map) {
   if (inOrder(map.walks) && (mark == null || mark === Math.min(map.changeAfterWalk, map.walks.length))) return map;
   return { ...map, walks: inStartOrder(map.walks), ...(mark == null ? {} : { changeAfterWalk: mark }) };
 }
+
+// One number per list step (ospeli/ospeli#293, design audit 10 Dec 2026): a step's number is its place
+// on the walked map's saved list, from 1, on every screen and file (the walk's rows and its "saved as"
+// line, the Result's bars, table and Copy as text, the CSV "step order"). A list step that did not
+// happen keeps its number, so the steps after it are never renumbered; a step not on the list has no
+// number (null, said "+"). step: a repeat walk's step as the walk shows it ({ listStep }, from 1) or a
+// walk record's step ({ stepId }); ids: the saved list's step ids in list order (for a record).
+export function listNumber(step, ids = null) {
+  if (Number.isInteger(step?.listStep) && step.listStep > 0) return step.listStep;
+  const i = ids && step?.stepId != null ? ids.indexOf(step.stepId) : -1;
+  return i >= 0 ? i + 1 : null;
+}
+// The number as it is written: "5", or "+" for a step not on the list.
+export const listNumberWord = (n) => (n == null ? '+' : String(n));

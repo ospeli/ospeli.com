@@ -5,6 +5,7 @@
 import { minWords, atLeastWords, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait, shareOfShown, shareShort, notedWords } from './result-words.js';
 import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName } from '../core/walk.js';
 import { endCount, SIDE_MIN, END_COUNT } from './result-run.js';
+import { listNumber, listNumberWord } from '../core/walk-order.js';
 
 // A time on one walk's result (#218): under a minute in seconds ("21 s"), the unit the walk screen
 // uses, otherwise whole minutes ("27 min", "1 h 49 min"). The same rule as the time a step stood
@@ -119,12 +120,13 @@ const interruptionsOf = (s) => s.interruptions || (s.interrupted ? 1 : 0);
 // list: the saved step list ({ id, name, role, plannedWait }); rec: one record.
 export function walkItems(list, rec) {
   const byId = new Map(list.map((s, i) => [s.id, { ...s, i }]));
+  const ids = list.map((s) => s.id);
   const seen = new Map();
   return rec.steps.map((s, p) => {
     const on = s.stepId != null && byId.has(s.stepId);
     const st = on ? byId.get(s.stepId) : null;
     const times = (seen.get(s.stepId) || 0) + 1; if (on) seen.set(s.stepId, times);
-    return { p, stepId: on ? s.stepId : null, num: on ? String(st.i + 1) : '+', name: on ? st.name : s.name || `Step ${p + 1}`, role: on ? st.role : s.role || 'Not set', onList: on, again: on && times > 1,
+    return { p, stepId: on ? s.stepId : null, num: listNumberWord(on ? listNumber(s, ids) : null), name: on ? st.name : s.name || `Step ${p + 1}`, role: on ? st.role : s.role || 'Not set', onList: on, again: on && times > 1,
       // Marked on the walk as done again (#189 item 2): a step with its own taps. On a first walk it is its own list step.
       marked: !!s.again,
       planned: !!(on && st.plannedWait), waitSec: s.waitSec || 0, workSec: s.workSec || 0, waitNotSeenSec: s.waitNotSeenSec || 0, workNotSeenSec: s.workNotSeenSec || 0,
@@ -773,8 +775,8 @@ export const CSV_HEAD = ['map', 'department', 'walk number', 'walk date', 'step 
 // Whether a walk's times can be used (#191 point 3), as the Result tab says it: a walk whose clock
 // moved back is left out of every range, a walk stopped early out of the totals.
 export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stoppedEarly ? 'stopped early' : 'yes');
-// One row per walk per step, in the order the steps happened; then, for that walk, each list step
-// that did not happen or was not timed (no seconds). dateOf: the walk's date as YYYY-MM-DD.
+// One row per walk per step, in the order the steps happened, with each list step that did not
+// happen or was not timed on that walk (no seconds) in its place by its list number (#293). dateOf: the walk's date as YYYY-MM-DD.
 // afterWalk: the change a person marked (ospeli_maps_change_set); each row says before or after it.
 // name from, role from (#170 point 2): chosen, list, typed or confirmed, as sourceOf says it; "not recorded" for a
 // timed step whose walk did not record it (a walk from before the fields existed, a repeat walk); empty for a step not timed.
@@ -799,11 +801,21 @@ export function csvOf({ title, department, list, records, dateOf, afterWalk = nu
     // The walk's one waiting total (#430, walkWaiting), on each of its rows: the figure the Result says.
     const wt = walkWaiting(list, r);
     const row = (o, tail) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, wt.sec, wt.words, ...tail].map(csvCell).join(','));
-    for (const x of items) row([x.p + 1, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', x.clockStart ? 'yes (the clock started here)' : x.moment ? 'yes' : 'no', x.noted, x.inWait ? 'yes (read as part of the wait it happened in)' : x.info ? 'yes' : 'no', ...(({ name, role }) => [name || NOT_RECORDED, role || NOT_RECORDED])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
-    for (const st of list) {
-      if (items.some((x) => x.stepId === st.id)) continue;
-      row(['', st.name, st.role, 'yes', '', '', '', '', '', 'no', (r.didNotHappen || []).includes(st.id) ? 'did not happen' : 'not timed'], [st.afterVisit ? 'yes' : 'no', st.moment ? 'yes' : 'no', '', st.msg ? 'yes' : 'no', '', '', '', '', st.typed ? 'yes' : 'no']);
+    // "step order" is the step's number on the list (core/walk-order.js listNumber, #293): the number the
+    // walk, the bars, the table and Copy as text give it; "not on the list" for a step that is not (the
+    // screens' "+", in words: a cell starting with + would need the formula guard's '). A list step
+    // that did not happen or was not timed on this walk keeps its number and its place: its row comes
+    // before the first step of the walk with a higher number.
+    const ids = list.map((st) => st.id);
+    const missing = list.map((st, i) => ({ st, n: i + 1 })).filter(({ st }) => !items.some((x) => x.stepId === st.id));
+    const untimedRow = ({ st, n }) => row([n, st.name, st.role, 'yes', '', '', '', '', '', 'no', (r.didNotHappen || []).includes(st.id) ? 'did not happen' : 'not timed'], [st.afterVisit ? 'yes' : 'no', st.moment ? 'yes' : 'no', '', st.msg ? 'yes' : 'no', '', '', '', '', st.typed ? 'yes' : 'no']);
+    const upTo = (n) => { while (missing.length && missing[0].n < n) untimedRow(missing.shift()); };
+    for (const x of items) {
+      const n = x.onList ? listNumber(x, ids) : null;
+      if (n != null) upTo(n);
+      row([n == null ? 'not on the list' : n, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', x.clockStart ? 'yes (the clock started here)' : x.moment ? 'yes' : 'no', x.noted, x.inWait ? 'yes (read as part of the wait it happened in)' : x.info ? 'yes' : 'no', ...(({ name, role }) => [name || NOT_RECORDED, role || NOT_RECORDED])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
     }
+    upTo(Infinity);
   });
   return `${lines.join('\r\n')}\r\n`;
 }
