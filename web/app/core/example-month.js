@@ -110,6 +110,13 @@ export async function buildExampleWalks({ r, endMs, offsetMinutes }) {
   const sites = new Map(SITE_WALKS.map((x, i) => [mapIds[i], x.siteId]));
   const stored = await core.getMeta('process-maps', null);
   for (const m of stored?.maps || []) if (sites.get(m.id)) m.siteId = sites.get(m.id);
+  // #472 item 3: marked as the example's own, so every example phone pools them under one tag
+  // (core/walk-pool.js) and a weekly combine of two example phones adds none of them twice.
+  for (const m of stored?.maps || []) {
+    m.example = true;
+    if (m.walk) m.walk.example = true;
+    for (const r of m.walks || []) r.example = true;
+  }
   return { maps: stored, walks: await core.getMeta('process-walks', null), mapIds };
 }
 

@@ -51,7 +51,13 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 const pooled = (id, tag) => (String(id).includes('@') ? String(id) : `${id}@${tag}`);
-const mapKey = (m, tag) => m.pool || pooled(m.id, tag);
+// #472 item 3: the example's own maps and walks (marked `example` by core/example-month.js) are made
+// the same on every phone, so they are pooled under one fixed tag, not the phone's: two example
+// phones then know each other's example walks as already here, and a walk a person walks is still new.
+const EXAMPLE_TAG = 'example';
+const tagOf = (x, tag) => (x?.example === true ? EXAMPLE_TAG : tag);
+const recKey = (r, tag) => pooled(r.id, tagOf(r, tag));
+const mapKey = (m, tag) => m.pool || pooled(m.id, tagOf(m, tag));
 // Every pooled id a map is known by: its own and those of maps a person joined to it (#387).
 const mapKeys = (m, tag) => [mapKey(m, tag), ...(Array.isArray(m.alsoPool) ? m.alsoPool : [])];
 const STEP_ID = /^map-\d{1,8}-s\d{1,6}$/;
@@ -105,7 +111,7 @@ export async function walkFileFrom(core, actor) {
       const step = a.sources.map((x) => (x.kind === 'walk' ? stepIdOfSource(x.id) : null)).find((x) => x && steps.has(x));
       if (step && actions.length < MAX_ACTIONS) actions.push({ step, ...Object.fromEntries(ACTION_KEYS.slice(1).filter((k) => a[k] != null).map((k) => [k, a[k]])) });
     }
-    return { ...rest, pool: mapKey(m, tag), walk: { ...m.walk, id: pooled(m.walk.id, tag) }, walks: walkRecords(m).map((r) => ({ ...r, id: pooled(r.id, tag) })), actions };
+    return { ...rest, pool: mapKey(m, tag), walk: { ...m.walk, id: recKey(m.walk, tag) }, walks: walkRecords(m).map((r) => ({ ...r, id: recKey(r, tag) })), actions };
   });
   const walks = out.reduce((n, m) => n + m.walks.length, 0);
   const file = { format: WALK_FILE_FORMAT, version: WALK_FILE_VERSION, exportedAt: core.now(), maps: out };
@@ -217,7 +223,7 @@ export async function addWalkFile(core, text, actor, { join = {} } = {}) {
         if (s.maps.some((m) => m.walk && known(fm, m)) || join[fm.pool] != null) continue;
         const like = s.maps.find((m) => m.walk && sameVisit(m, fm));
         if (like) {
-          const have = new Set(walkRecords(like).map((r) => pooled(r.id, s.poolTag)));
+          const have = new Set(walkRecords(like).map((r) => recKey(r, s.poolTag)));
           const walks = fm.walks.filter((r) => !have.has(r.id)).length;
           ask.push({ pool: fm.pool, mapId: like.id, title: like.title, walks, question: joinQuestion(walks, like.title) });
         }
@@ -252,7 +258,7 @@ export async function addWalkFile(core, text, actor, { join = {} } = {}) {
         const mv = stepMover(fm, here, byPosition);
         // Added after the walks already stored, never in between: the change mark keeps its moment (#444).
         const records = storedWalks(here);
-        const have = new Set(records.map((r) => pooled(r.id, s.poolTag)));
+        const have = new Set(records.map((r) => recKey(r, s.poolTag)));
         const fresh = [];
         for (const r of fm.walks) {
           if (have.has(r.id)) { already += 1; continue; }
