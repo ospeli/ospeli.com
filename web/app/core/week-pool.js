@@ -44,12 +44,13 @@ export function readWeekFile(text) {
   if (!isObj(f)) return { error: NOT_WEEK_FILE };
   const about = { savedAt: savedAtOf(f.exportedAt), phone: PHONE_TAG.test(f.phone || '') ? f.phone : null };
   if (f.format === WALK_FILE_FORMAT) { const r = readWalkFile(text); return r.error ? r : { ...about, file: { walks: r.file.maps.length ? r.file : null, clinic: null } }; }
-  if (f.format === CLINIC_FILE_FORMAT) { const r = readClinicFile(text); return r.error ? r : { ...about, file: { walks: null, clinic: tapsIn(r.file) ? r.file : null } }; }
+  if (f.format === CLINIC_FILE_FORMAT) { const r = readClinicFile(text); return r.error ? r : { ...about, setup: r.file.setup, file: { walks: null, clinic: tapsIn(r.file) ? r.file : null } }; }
   if (f.format === 'ospeli-export') return { error: 'This is a full data export, not a weekly file. Use Import above for it.' };
   if (f.format !== WEEK_FILE_FORMAT) return { error: NOT_WEEK_FILE };
   if (Number.isInteger(f.version) && f.version > WEEK_FILE_VERSION) return { error: 'This weekly file is from a newer Ospeli. Update this phone, then try again.' };
   if (f.version !== WEEK_FILE_VERSION) return { error: 'This weekly file\'s version cannot be read.' };
   const out = { walks: null, clinic: null };
+  let setup = null;
   if (f.walks != null) {
     const r = readWalkFile(JSON.stringify(f.walks));
     if (r.error) return r;
@@ -58,9 +59,12 @@ export function readWeekFile(text) {
   if (f.clinic != null) {
     const r = readClinicFile(JSON.stringify(f.clinic));
     if (r.error) return r;
+    setup = r.file.setup;
     if (tapsIn(r.file)) out.clinic = r.file;
   }
-  return { ...about, file: out };
+  // #466: the sending phone's set-up travels even when the file has no tap (#462's set-up-only file),
+  // so the combine can check it against this phone's set-up instead of saying nothing about it.
+  return { ...about, ...(setup ? { setup } : {}), file: out };
 }
 const savedAtOf = (v) => (typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
 
@@ -76,7 +80,16 @@ export async function addWeekFile(core, text, actor, { join = {} } = {}) {
   const read = readWeekFile(text);
   if (read.error) return { ok: false, words: `${WEEK_REFUSED} ${read.error}` };
   const { walks, clinic } = read.file;
-  if (!walks && !clinic) return { ok: true, walks: null, clinic: null, words: 'No walks and no clinic taps in this file. Nothing was changed.' };
+  if (!walks && !clinic) {
+    // #466: a set-up-only file (or a taps file with no tap) is checked against this phone's set-up, so
+    // the week 0 test combine shows a phone set up differently before the first real tap, not after it.
+    if (read.setup) {
+      const problem = setupProblem(read.setup, await core.listEntities());
+      if (problem) return { ok: false, walks: null, clinic: null, words: `${WEEK_REFUSED} ${problem}` };
+      return { ok: true, walks: null, clinic: null, setupMatches: true, words: 'No walks and no clinic taps in this file. Its set-up matches this phone\'s set-up. Nothing was changed.' };
+    }
+    return { ok: true, walks: null, clinic: null, words: 'No walks and no clinic taps in this file. Nothing was changed.' };
+  }
   if (clinic) {
     const problem = setupProblem(clinic.setup, await core.listEntities());
     if (problem) return { ok: false, words: `${WEEK_REFUSED} ${problem}` };
