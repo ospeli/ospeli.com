@@ -59,6 +59,10 @@ export function closeWords(o) {
 // a close here and a different close there never both stand. The line asks this phone to close only its
 // own, and says the others are for the desk that added them.
 export const ASK_DESK = 'ask that desk to close them on its phone, then add its next weekly file';
+// #456 r11: the desk to ask may be a lost phone; its visits are then closed on a new phone set up from
+// that desk's last locked export (Data page, #406), where they count as its own (RUNBOOK 6.2).
+export const IF_LOST = 'If that phone is lost, restore its last locked export on a new phone (Data page) and close them there.';
+export const ASK_DESK_ROW = 'Added on another phone: ask that desk to close it on its phone, then add its next weekly file. If that phone is lost, restore its last locked export on a new phone (Data page) and close it there.';
 export function stillOpenLine(o, where = 'now') {
   const when = o.yesterday === false ? ` from ${o.days === 1 ? 'an earlier clinic day' : `${o.days} earlier clinic days`}` : '';
   // #455 r10: the first number on the line is the never-called-in count; the whole count follows it.
@@ -67,8 +71,8 @@ export function stillOpenLine(o, where = 'now') {
   const mine = { n: o.n - away, never: (o.never || 0) - (o.elsewhereNever || 0) };
   const linkWords = !mine.n ? 'See them on Clinic day' : o.days > 1 ? 'Close the oldest on Clinic day' : 'Close them on Clinic day';
   const say = !away ? closeWords(o)
-    : !mine.n ? `${away === 1 ? 'It was' : 'All were'} added on another phone: ${ASK_DESK}.`
-    : `${closeWords(mine).replace(/^Close (each one|the ones never called in)/, (m) => `${m} added on this phone`)} ${away} added on another phone: ${ASK_DESK}.`;
+    : !mine.n ? `${away === 1 ? 'It was' : 'All were'} added on another phone: ${ASK_DESK}. ${IF_LOST}`
+    : `${closeWords(mine).replace(/^Close (each one|the ones never called in)/, (m) => `${m} added on this phone`)} ${away} added on another phone: ${ASK_DESK}. ${IF_LOST}`;
   return h('p', { class: 'now-still-open', 'data-test': `${where}-still-open`, 'data-never': String(o.never || 0), 'data-elsewhere': String(away) }, h('b', {}, lead),
     ` ${say} `, h('a', { href: o.href, 'data-test': `${where}-still-open-link` }, linkWords));
 }

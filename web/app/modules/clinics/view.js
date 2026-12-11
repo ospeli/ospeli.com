@@ -19,7 +19,7 @@ import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { isQueued, phoneOnItsOwn } from '../../core/site.js';
 import { minWords } from '../../core/durations.js';
-import { stillOpen, stillOpenLine } from './still-open.js';
+import { stillOpen, stillOpenLine, ASK_DESK_ROW } from './still-open.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
 import { CODE_KIND, nextFreeSlots, sessionsFromRead, slotWords, shortDate, addDays, firstAppointmentList, rowsFromList, waitedWords, LATE_MINUTES, CHECK_IN_WORDS } from './logic.js';
 
@@ -463,7 +463,9 @@ function queueScreen(ctx) {
       h('div', { class: 'cl-row-text' },
         h('p', { class: 'cl-who' }, h('b', { class: 'cl-time' }, p.slotTime || p.clocks.arrived), h('b', {}, p.label), h('span', { class: 'chip' }, p.slotTime ? p.slotTypeWord : 'Walk-in'), p.rebook ? h('span', { class: 'chip' }, 'Rebooked') : null),
         h('p', { class: 'cl-state' }, stateLine(p)), undoneLine(p)),
-      h('div', { class: 'cl-row-act' }, mainButton(p), extra));
+      // #456 r11: added on another phone (its weekly file): only that phone marks its steps or closes it,
+      // so no Call in, Finished, missed, left or undo here. The courtesy check-in stays (it closes nothing).
+      h('div', { class: 'cl-row-act' }, p.elsewhere && !done ? [h('p', { class: 'cl-hint', 'data-test': 'ask-desk' }, ASK_DESK_ROW), checkIn(p)] : [mainButton(p), extra]));
     const px = ui.keepHeight.get(p.appointmentId);
     if (px) li.style.minHeight = `${px}px`;
     return li;
@@ -837,7 +839,7 @@ function summaryScreen(ctx) {
         h('p', {}, h('b', {}, `${a.slotTime ?? 'Walk-in'} ${a.label}`), ` · ${a.stateName}`),
         // #456: added on another phone (its weekly file): only that phone closes it, so two different
         // closes never both stand. No close buttons here; nothing is closed for anyone.
-        a.elsewhere ? h('p', { class: 'cl-hint', 'data-test': 'ask-desk' }, 'Added on another phone: ask that desk to close it on its phone, then add its next weekly file.')
+        a.elsewhere ? h('p', { class: 'cl-hint', 'data-test': 'ask-desk' }, ASK_DESK_ROW)
         : mayStep ? h('div', { class: 'cl-reasons' },
           a.state === 'called' ? step(a, 'finished', 'Finished (recorded now, late)') : null,
           a.state === 'arrived' || a.state === 'called' ? step(a, 'seen-no-times', data.picks.noTimesName, { attrs: { 'data-test': 'seen-no-times' } }) : null,
