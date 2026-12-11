@@ -53,13 +53,15 @@ for (const locale of ['en-US', 'de-DE', 'en-GB']) {
     await page.waitForSelector('.walk-when');
     const when = await page.evaluate(() => {
       const d = new Date();
-      return { day: d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), time: d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) };
+      // The day follows the device (#41); the time is 24-hour on every device, as the top bar writes it
+      // (#465 item 4, design gate 10 Dec: one time form on the walk's pages).
+      return { day: d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), time: d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) };
     });
     const text = await page.textContent('.walk-when');
     assert.ok(text.includes(`Walked ${when.day}, started `), `${text} has ${when.day}`);
     assert.ok(text.includes(`started ${when.time}`), `${text} has ${when.time}`);
-    if (locale === 'en-US') assert.match(when.time, /[AP]M/);
-    else assert.match(when.time, /^\d\d[:.]\d\d$/);
+    assert.match(when.time, /^\d\d[:.]\d\d$/, 'the walk\'s start time is 24-hour on every device (#465 item 4)');
+    assert.doesNotMatch(text, /[AP]M/);
     assert.deepEqual(errors, []);
     await context.close();
   });
