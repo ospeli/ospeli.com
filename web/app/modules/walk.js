@@ -380,7 +380,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     return h('div', { class: 'walk-chips walk-reason', role: 'group', 'aria-label': `${label} You can leave this.`, 'data-test': 'walk-reason', 'data-of': of },
       h('span', { class: 'walk-row-word walk-reason-word', 'aria-hidden': 'true' }, of === 'stop' ? label : 'Seemed to wait for:'),
       (data.waitReasons || []).map((r) => h('button', { type: 'button', class: 'chip-btn walk-chip walk-reason-chip', 'data-reason': r.id, 'data-cmd': 'ospeli_walks_reason',
-        onclick: async () => { const out = await tap('ospeli_walks_reason', { of, reason: r.id }); if (out) { if (of !== 'open') ui.given = { of, n: of === 'stop' ? w.steps.length : w.steps.length + 1, text: r.text }; say(of === 'open' ? `Saved: ${r.text}. The wait carries on.` : `Saved: ${r.text}.`); } draw(); } }, r.text)));
+        onclick: async () => { const out = await tap('ospeli_walks_reason', { of, reason: r.id }); if (out) { if (of !== 'open') ui.given = { of, n: of === 'stop' ? w.steps.length : w.steps.length + 1, text: r.text }; say(of === 'open' ? `Saved: ${r.text}. The wait carries on.` : `Saved: ${r.text}.`); } draw(); } }, r.text)),
+      // Skippable (#463): nothing is kept, and the wait carries on as before.
+      of === 'open' ? h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-reason-skip', onclick: () => { ui.openAsk = false; say('No reason kept. The wait carries on.'); draw(); } }, 'Not now') : null);
   }
   // The reason given for the wait under way (#463), kept on the walk until the next step starts, with one way to change it.
   function openReasonLine(w) {
@@ -852,6 +854,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     // The wait under way, where "Note the time" is offered (#219), and so its reason row (#463). Closed once a step starts.
     const openWait = !step && w.state === 'waiting' && w.steps.length > 0 && !w.ready && !allDone && !resume;
     if (!openWait) ui.openAsk = false;
+    const openChips = openWait && ui.openAsk && !w.waitReason && !w.askReason && !ui.confirm && !showSheet;
+    // Below this height the seven reasons and "Not now" need the top row's and the saved line's room (360 by 740 and smaller).
+    const OPEN_CHIPS_TALL = 800;
     const fromList = !!ui.flash && !!ui.flash.name && (ui.flash.nameFrom === 'list' || ui.flash.roleFrom === 'list');
     box.replaceChildren(h('section', { class: `walk ${step ? 'is-step' : 'is-waiting'}${w.ready ? ' is-ready' : ''}${rp ? ' is-repeat' : ''}${listed ? ' has-list' : ''}${listed && ui.flash ? ' has-flash' : ''}${showSheet || ui.confirm ? ' has-sheet' : ''}`, 'data-test': 'walk', 'data-state': w.state, 'aria-labelledby': 'wk-h' },
       top(sub),
@@ -907,9 +912,11 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
         // The extra step's sheet fills a short screen (#246 point 4): the top row gives it its room until the sheet
         // closes ("Name it later" or "Save step", one tap). A step is running, so Finish was off anyway.
-        extraOpen && window.innerHeight <= 720 ? null : navRow(otherBtn, finishUp),
+        // The same for the reasons "Note the time" opens (#463): one tap on a reason, or "Not now", gives the row back.
+        (extraOpen && window.innerHeight <= 720) || (openChips && window.innerHeight <= OPEN_CHIPS_TALL) ? null : navRow(otherBtn, finishUp),
         ui.askAgain ? againBox() : ui.confirm ? confirmBox() : extraOpen ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
-          : ui.flash ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
+          // On a short phone the reasons "Note the time" opens take the saved line's place until answered or skipped (#463).
+          : ui.flash && !(openChips && window.innerHeight <= OPEN_CHIPS_TALL) ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
             // A list step: one short line (Adoption lead, 27 Nov), which says at the moment of saving what
             // was the list's and not the person's (#170). Any other step keeps the full line.
             fromList ? h('span', {}, h('b', {}, ui.flash.name), ' saved', h('span', { class: 'walk-from', 'data-test': 'walk-from' }, ui.flash.nameFrom === 'list' ? ' · from the list' : ' · role from the list'),
