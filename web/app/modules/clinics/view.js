@@ -828,10 +828,11 @@ function summaryScreen(ctx) {
         ? `Seen on ${shortDate(c.date)} but never marked Arrived? Do not record a missed appointment. Arrived is marked only on the clinic's own day, so this booking stays open: a way to close it on a later day is not built yet.`
         : 'Seen but never marked Arrived? Do not record a missed appointment: mark Arrived on the clinic queue, then come back here for "Seen, no times".') : null,
       rows.some((a) => a.state === 'booked') && !pastDay ? h('p', {}, h('a', { class: 'btn btn-ghost btn-small', href: '#/clinics/queue', 'data-test': 'to-queue' }, 'Open the clinic queue')) : null,
-      rows.some((a) => a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'late-finish' }, 'A Finished tapped now is recorded at this time, after the clinic\'s end, so the overrun figure will include it.') : null,
+      rows.some((a) => !a.elsewhere && a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'late-finish' }, 'A Finished tapped now is recorded at this time, after the clinic\'s end, so the overrun figure will include it.') : null,
+      // #456 r11: these hints are for rows closed here; a row added on another phone has no buttons to explain.
       // #455: a patient already called in keeps the call time when closed this way, so their wait stays in the
       // figures; only the finish is missing. The hint says so for called-in rows, never that the wait is left out.
-      rows.some((a) => a.state === 'arrived') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Seen but not tapped through? "${data.picks.noTimesName}" closes the visit as attended with no call or finish time. The start, wait and overrun figures leave it out and say how many.`,
+      rows.some((a) => !a.elsewhere && a.state === 'arrived') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Seen but not tapped through? "${data.picks.noTimesName}" closes the visit as attended with no call or finish time. The start, wait and overrun figures leave it out and say how many.`,
         rows.some((a) => a.state === 'called') ? ` For a patient already called in, the call time stays: their wait still counts, and only the overrun figure leaves the finish out.` : '')
         : rows.some((a) => a.state === 'called') ? h('p', { class: 'cl-hint', 'data-test': 'not-tapped' }, `Called in but Finished not tapped? "${data.picks.noTimesName}" closes the visit as attended. The call time stays, so their wait to be seen still counts; only the overrun figure leaves the finish out and says how many.`) : null,
       h('ul', { class: 'cl-moves' }, rows.map((a) => (!openIds.has(a.appointmentId) ? keepPx(h('li', { class: 'is-done', 'data-appointment': a.appointmentId, 'data-state': 'closed', 'data-test': 'closed-here' },
