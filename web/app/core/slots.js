@@ -65,6 +65,8 @@ export const UNDO_REASONS = [UNDO_REASON_DEFAULT, 'Patient arrived late'];
 export const SESSION_CHANGE_REASONS = ['Staff short', 'Room or vehicle not available', 'Weather or access', 'Other'];
 // Once a patient has arrived, the only cancel is this one, by the patient: they left before being seen.
 export const LEFT_REASON = 'Left before being seen';
+// #402: the site's reason for taking off a walk-in added by mistake (one of the cancel reasons below).
+export const BOOKED_IN_ERROR = 'Booked in error';
 export const APPOINTMENT_CANCEL_REASONS = ['Patient asked to cancel', 'Session cancelled or reduced', 'Not reached: round ran out of time', 'Booked in error', LEFT_REASON, 'Other'];
 export const NO_SHOW_REASONS = ['Did not arrive', 'No answer at the door', 'Other'];
 export const BOOKED_FROM = ['referral', 'recall', 'rebook', 'walk-in'];
@@ -293,7 +295,17 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
       case 'appointment.no-show': { const a = appointments.get(e.subject); if (a?.state === 'booked') Object.assign(a, { state: 'no-show', closedAt: e.at, noShowReason: d.reason ?? null }); break; }
       case 'appointment.cancelled': {
         const a = appointments.get(e.subject);
-        if (a && isOpenAppointment(a)) Object.assign(a, { state: 'cancelled', closedAt: e.at, cancelBy: d.by ?? null, cancelReason: d.reason ?? null });
+        if (a && isOpenAppointment(a)) {
+          // #402: a walk-in added here by mistake (arrived, never called, no booked time) is taken off
+          // by the site with "Booked in error": it was never a patient here, so it is a cancel, not a
+          // patient who left before being seen. Any other arrived cancel keeps its arrival.
+          const s = sessions.get(a.sessionId);
+          if (a.state === 'arrived' && d.by === 'site' && d.reason === BOOKED_IN_ERROR && s?.timed && !a.slotTime) {
+            a.corrections.push({ undo: 'arrived', reason: BOOKED_IN_ERROR, at: e.at, byRole: e.actorRole, stepAt: a.arrivedAt });
+            a.arrivedAt = null;
+          }
+          Object.assign(a, { state: 'cancelled', closedAt: e.at, cancelBy: d.by ?? null, cancelReason: d.reason ?? null });
+        }
         break;
       }
       case 'appointment.reminder-recorded': { const a = appointments.get(e.subject); if (a && REMINDER_REPLIES.includes(d.reply)) a.reminders.push({ at: e.at, reply: d.reply }); break; }
