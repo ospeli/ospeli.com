@@ -21,7 +21,7 @@
 // No AI: every figure is counted by fixed rules and the sentence is typed by a person, so the
 // report reads and prints the same with AI helpers off. Measures flows, never people: steps,
 // sites and roles only. Synthetic data only in this build.
-import { h, setKids, redrawOnChange } from './ui.js';
+import { h, setKids, redrawOnChange, ymdDay } from './ui.js';
 import { deriveActions, actionDates, localDate } from '../core/actions.js';
 import { minWords } from '../core/durations.js';
 import { roleById } from '../core/model.js';
@@ -348,7 +348,7 @@ export function pilotFirstWalk(maps, { from, to, today, offsetMinutes = 0 }) {
 }
 // (#423) "3 characters too long", or null when the sentence fits. The box never cuts what is typed.
 export const tooLongWords = (text) => { const n = String(text || '').trim().length - SENTENCE_MAX; return n > 0 ? `${n} ${n === 1 ? 'character' : 'characters'} too long` : null; };
-const ymdWords = (ymd) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+const ymdWords = ymdDay; // #472 item 7: the app's own day form on every device
 const NO_DRAFT = { month: null, text: '', due: null, again: null };
 let draft = NO_DRAFT; // what is typed and picked, kept while the page redraws
 
