@@ -32,6 +32,10 @@ import { handsOnRow, handsOnTarget } from './walk-hands-on.js';
 // why does not say the span again, so the note stays on the lines it had (the Result tab's height on
 // a 360 px phone).
 const aimSpan = (aim, upTo) => (upTo && upTo !== aim ? `${aim} to ${upTo}` : `${aim}`);
+// The words on a button that adds the next walk to a walked map.
+const addWords = (o) => `Add to ${o.title} (walk ${o.walkNo}${o.walkNo <= o.aimUpTo ? ` of ${aimSpan(o.aim, o.aimUpTo)}` : ''})`;
+// At most this many other departments' maps under "Or add to another map" (#464).
+const OTHER_MAPS_MAX = 3;
 export const aimShort = 'They show how the time varies.';
 export const aimWhy = (aim, upTo) => `Why ${aimSpan(aim, upTo)}: walks on different days or at different hours show how the time varies. ${aimSpan(aim, upTo)} is a suggestion, not a rule.`;
 
@@ -48,7 +52,7 @@ export async function renderWalk(box, ctx, againOf = null) {
   const ui = { busy: false, sheet: false, more: false, name: '', role: '', picked: { name: false, role: false }, msg: false, next: false, confirm: false, check: false, checkEdit: null, undoUntil: 0, question: null, error: '', flash: null, kept: null, rename: false, title: '', startError: null, typed: false, from: { name: null, role: null }, follow: false };
   const root = document.documentElement;
   root.dataset.walkFull = '1';
-  let data = null; let again = null; let offer = null; let offset = 0; let timer = null; let undoTimer = null; let lock = null; let stopped = false;
+  let data = null; let again = null; let offer = null; let others = []; let offset = 0; let timer = null; let undoTimer = null; let lock = null; let stopped = false;
 
   const keepAwake = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; } };
   const onVisible = () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); } };
@@ -133,20 +137,26 @@ export async function renderWalk(box, ctx, againOf = null) {
     } catch { again = null; } }
     // A first walk from the bottom bar (ospeli/ospeli#376): the map walked last in this department is
     // offered first, so the next visit goes onto the same map instead of making a new one each time.
-    offer = null;
-    if (!data.walk && !again) { try { offer = await latestWalked(); } catch { offer = null; } }
+    offer = null; others = [];
+    if (!data.walk && !again) { try { ({ offer, others } = await latestWalked()); } catch { offer = null; others = []; } }
   }
   // The walked map changed last that can take another walk, of this department (or one walked before
-  // departments were kept, or any when none is chosen on this device).
+  // departments were kept, or any when none is chosen on this device): the filled button.
+  // `others` (#464): other departments' walked maps, latest first, never the filled button: a CT
+  // walk must not land on the clinic's map with one hurried tap. They sit under "Or add to another map".
   async function latestWalked() {
     const list = await ctx.run('ospeli_maps_list', { limit: 200 });
     const walked = list.maps.filter((m) => m.walk && m.steps && (m.walkCount || 1) < MAX_WALKS_PER_MAP).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    let mine = null; const rest = [];
     for (const x of walked) {
+      if (mine && rest.length >= OTHER_MAPS_MAX) break;
       const m = await ctx.run('ospeli_maps_get', { mapId: x.id });
+      if (!m.range) continue;
       const dep = m.walk?.department || null;
-      if (m.range && (!dep || !ctx.department || dep === ctx.department)) return { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, aimUpTo: m.range.aimUpTo };
+      const it = { mapId: m.id, title: m.title, walkNo: m.range.count + 1, aim: m.range.aim, aimUpTo: m.range.aimUpTo };
+      if (!dep || !ctx.department || dep === ctx.department) { if (!mine) mine = it; } else if (rest.length < OTHER_MAPS_MAX) rest.push(it);
     }
-    return null;
+    return { offer: mine, others: rest };
   }
   async function tap(name, input = {}) {
     if (ui.busy) return null;
@@ -611,9 +621,12 @@ export async function renderWalk(box, ctx, againOf = null) {
       again ? [h('p', { class: 'walk-sub', 'data-test': 'walk-before-again' }, `${/^Walk \d+$/.test(again.title) ? '' : `${again.title} · `}Walk ${again.walkNo}${again.walkNo <= again.aim ? ` of ${again.aim} to ${again.aimUpTo}` : ''} · same step list`, again.times?.missing.length && again.walkNo <= again.aimUpTo ? h('span', { class: 'walk-times', 'data-test': 'walk-before-times' }, `. ${timesWords(again.times)}`) : null),
         again.walkNo <= again.aim ? h('p', { class: 'walk-sub', 'data-test': 'walk-before-why' }, aimWhy(again.aim, again.aimUpTo)) : null]
         : [offer ? h('div', { class: 'walk-add-box', 'data-test': 'walk-before-add' },
-          h('a', { class: 'btn walk-add', href: `#/process/walk/${encodeURIComponent(offer.mapId)}`, 'data-test': 'walk-add' },
-            `Add to ${offer.title} (walk ${offer.walkNo}${offer.walkNo <= offer.aimUpTo ? ` of ${aimSpan(offer.aim, offer.aimUpTo)}` : ''})`),
+          h('a', { class: 'btn walk-add', href: `#/process/walk/${encodeURIComponent(offer.mapId)}`, 'data-test': 'walk-add' }, addWords(offer)),
           h('p', { class: 'meta' }, 'The same steps, on the same map. Or say below what else you are walking, for a new map.')) : null,
+        others.length ? h('details', { class: 'walk-add-other', 'data-test': 'walk-add-other' },
+          h('summary', {}, `Or add to another map (${others.length})`),
+          h('p', { class: 'meta' }, 'Maps walked in another department, with that department\'s steps.'),
+          others.map((o) => h('a', { class: 'btn btn-ghost walk-add', href: `#/process/walk/${encodeURIComponent(o.mapId)}`, 'data-test': 'walk-add-another' }, addWords(o)))) : null,
         h('div', { class: 'field walk-title', 'data-test': 'walk-title' },
           h('label', { for: 'wk-title' }, 'What are you walking?'),
           h('input', { id: 'wk-title', maxlength: '80', autocomplete: 'off', enterkeyhint: 'done', placeholder: `For example, ${(data.titles || [])[0] || 'Clinic visit'}`, value: ui.title, oninput: (e) => { ui.title = e.target.value; ui.startError = null; } }),

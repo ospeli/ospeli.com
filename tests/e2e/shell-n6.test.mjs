@@ -113,12 +113,13 @@ test('360 px: after the department on a first open, the message says what happen
   await page.locator('#dept-sheet [data-dept="imaging"]').tap();
   await page.waitForFunction(() => document.documentElement.dataset.role === 'radiographer' && document.querySelector('#toast.show'));
   assert.equal(await page.textContent('#toast'), 'Imaging. Role set to Imaging staff; change it under Me');
-  // Later, from the chip, the role is the person's own now: the department alone is said.
+  // Later, from the chip: the role was given by the department, not chosen under Me, and Imaging staff
+  // is not a laboratory role, so the chip gives Laboratory's usual role with the same message (#464).
   await page.waitForFunction(() => !document.querySelector('#toast.show'), null, { timeout: 6000 });
   await chooseDepartment(page, 'laboratory');
   await page.waitForSelector('#toast.show');
-  assert.equal(await page.textContent('#toast'), 'Department: Laboratory');
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.role), 'radiographer');
+  assert.equal(await page.textContent('#toast'), 'Laboratory. Role set to Laboratory bench staff; change it under Me');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.role), 'lab-scientist');
   assert.deepEqual(errors, []);
   await context.close();
 });

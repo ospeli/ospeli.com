@@ -7,7 +7,7 @@ import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/regis
 import { renderSoon, renderNotHere } from './modules/soon.js';
 import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES, siteShape } from './core/example-site.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
-import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES } from './modules/departments.js';
+import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES, ROLE_GROUPS } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
 import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
@@ -120,7 +120,7 @@ async function showWaiting(ctx) {
 // changes nothing: no event, and the page is not drawn again under the person's hands (issue #95).
 async function setRole(ctx, to, { why = null, say = null } = {}) {
   // A role a person chose (not one a department gave) is theirs: a department chosen later keeps it (#177 item 6).
-  if (why !== 'department' && roleById(to)) ctx.roleChosen = true;
+  if (why !== 'department' && roleById(to)) { ctx.roleChosen = true; if (ctx.roleGiven && !ctx.site) { ctx.roleGiven = false; await ctx.core.setMeta(ROLE_GIVEN, false); } }
   if (!roleById(to) || to === ctx.role || ctx.site) return;
   const from = ctx.role;
   ctx.role = to;
@@ -146,9 +146,13 @@ async function setDepartment(ctx, id, { walk = false } = {}) {
   if (!d) return;
   if (walk && location.hash !== WALK_HASH) history.pushState(null, '', WALK_HASH);
   const from = ctx.department;
-  const firstRole = !ctx.site && !ctx.roleChosen;
+  // #464: a role a department or the example gave (nobody chose it under Me) follows the chip to a
+  // department it does not belong to, the same way the first-open sheet gives it: the two agree.
+  const firstRole = !ctx.site && (!ctx.roleChosen || (ctx.roleGiven && !(ROLE_GROUPS[d.id] || []).includes(ctx.role)));
   // On a first open one message says what happened, the role included (#166 item 4).
   const said = firstRole && roleById(d.role) ? `${departmentShort(d)}. Role set to ${roleById(d.role).name}; change it under Me` : `Department: ${departmentShort(d)}`;
+  // Chosen: the first-open sheet does not ask again on the next open (#464).
+  if (ctx.firstAsk) { ctx.firstAsk = false; firstAskDone(ctx); }
   if (id !== from) {
     ctx.department = id;
     showDepartment(ctx);
@@ -158,6 +162,7 @@ async function setDepartment(ctx, id, { walk = false } = {}) {
   // A device where nobody has chosen a role yet starts with the department's usual one, so an
   // imaging department does not open as a ward nurse (UX review 22 Nov, finding 1). It is changed under Me.
   ctx.roleChosen = true;
+  if (firstRole && !ctx.roleGiven) { ctx.roleGiven = true; await ctx.core.setMeta(ROLE_GIVEN, true); }
   if (firstRole && d.role !== ctx.role) { await setRole(ctx, d.role, { why: 'department', say: said }); return; }
   if (firstRole) await ctx.core.setMeta('role', ctx.role);
   if (id !== from || walk) route(ctx);
@@ -169,6 +174,7 @@ async function setDepartment(ctx, id, { walk = false } = {}) {
 async function applySetup(ctx, answers, { byLink = false } = {}) {
   const s = suggestSetup(answers);
   if (ctx.site || s.step !== 'ready') return false;
+  firstAskDone(ctx); // the three answers include where the person works (#464)
   const { core } = ctx;
   const place = s.place.id; const department = s.department.id; const role = s.role.id;
   // A clinic's own setup (P23) is neither example: choosing either loads it in place of the own setup.
@@ -188,7 +194,8 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
     return true;
   }
   const from = ctx.department; const was = ctx.role;
-  ctx.roleChosen = true;
+  ctx.roleChosen = true; ctx.roleGiven = false; ctx.firstAsk = false;
+  await core.setMeta(ROLE_GIVEN, false);
   if (department !== from) { ctx.department = department; showDepartment(ctx); await ctx.saveDepartment(department, from); }
   ctx.role = role;
   document.documentElement.dataset.role = role;
@@ -273,10 +280,20 @@ function openDepartments(ctx, { first = false } = {}) {
 // #431: a first-open sheet closed without an answer ("Not now", Escape, a tap outside it) is kept on
 // this device, so it does not open by itself again; the department chip still opens it.
 const NOT_NOW = 'department-not-now';
+// #464: a new phone's first-open sheet asks again on every open until it is answered: a department
+// chosen, or closed by a person ("Not now", Escape, a tap outside it). A reload is not an answer.
+// Kept in localStorage, written at once, so a reload straight after an answer never asks again.
+const FIRST_ASK = 'ospeli-department-first-ask';
+function firstAskSet() { try { localStorage.setItem(FIRST_ASK, '1'); } catch { /* blocked: asked once, as before */ } }
+// Not in practice: a department chosen there is thrown away with it.
+function firstAskDone(ctx) { if (ctx.core.practice) return; try { localStorage.removeItem(FIRST_ASK); } catch { /* blocked */ } }
+function firstAskPending() { try { return localStorage.getItem(FIRST_ASK) === '1'; } catch { return false; } }
+// #464: the role on this phone was given by a department or the example (true), not chosen under Me.
+const ROLE_GIVEN = 'role-given';
 // The sheet opens by itself only on a first open: a new phone's once, or a device with no department
 // whose person has not said "Not now". Never over the Welcome page, which asks the same thing.
 async function askDepartment(ctx, { first = false } = {}) {
-  if (first) { openDepartments(ctx, { first: true }); return; }
+  if (first && !(ctx.firstAsk === 'again' && parseRoute(location.hash).id === 'welcome')) { openDepartments(ctx, { first: true }); return; }
   if (ctx.department || parseRoute(location.hash).id === 'welcome') return;
   if ((await ctx.core.getMeta(NOT_NOW, null)) === true) return;
   openDepartments(ctx);
@@ -295,6 +312,8 @@ function buildShell(ctx) {
     // A new phone kept as it was given: its role is its own from here on, as after a reload.
     if (sheet.dataset.asking === 'first') ctx.roleChosen = true;
     delete sheet.dataset.asking;
+    ctx.firstAsk = false;
+    firstAskDone(ctx);
     // Marked on the page once it is kept, so a reload straight after cannot race the save (and a test can wait for it).
     Promise.resolve(ctx.core.setMeta(NOT_NOW, true)).then(() => { document.documentElement.dataset.deptNotNow = 'kept'; }, () => { /* asked again next time */ });
   });
@@ -374,7 +393,7 @@ function practiceIdle(ctx) {
 
 async function setPractice(ctx, on, endWords = 'Practice ended. Nothing from practice was kept.') {
   if (on) {
-    const from = { role: ctx.role, department: ctx.department };
+    const from = { role: ctx.role, department: ctx.department, roleGiven: ctx.roleGiven };
     await ctx.historyDone; // a first visit's own trail entries are real: written before practice begins
     if (!(await ctx.core.startPractice())) return;
     ctx.practiceFrom = from;
@@ -391,7 +410,7 @@ async function setPractice(ctx, on, endWords = 'Practice ended. Nothing from pra
     const from = ctx.practiceFrom;
     ctx.practiceFrom = null;
     if (from) {
-      ctx.role = from.role; ctx.department = from.department;
+      ctx.role = from.role; ctx.department = from.department; ctx.roleGiven = from.roleGiven;
       document.documentElement.dataset.role = ctx.role;
       showDepartment(ctx);
     }
@@ -812,6 +831,8 @@ async function boot() {
   if (opens) {
     await core.setMeta('department', opens.department);
     await core.setMeta('role', opens.role);
+    firstAskSet();
+    await core.setMeta(ROLE_GIVEN, true);
     await core.record(opens.role, 'department.changed', null, { from: null, to: opens.department, why: 'first-open' });
     // A reload after a wipe stays on the page it was on (#433); a plain first open goes to the example's own page.
     if (plainOpen(location.hash)) history.replaceState(null, '', `#/${opens.page}`);
@@ -819,9 +840,11 @@ async function boot() {
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
   // Not waited for: only the next open reads it (issue #87).
   if (adapter.kind === 'indexeddb') writeMarker(core.now());
-  const [saved, savedDept] = await Promise.all([core.getMeta('role'), core.getMeta('department')]);
+  const [saved, savedDept, given] = await Promise.all([core.getMeta('role'), core.getMeta('department'), core.getMeta(ROLE_GIVEN, null)]);
+  // #464: opened again before the first-open sheet was answered: it asks again, as on the first open.
+  const firstAsk = opens ? true : firstAskPending() && departmentById(savedDept) ? 'again' : false;
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
-    roleChosen: !!roleById(saved) && !opens, department: departmentById(savedDept) ? savedDept : null };
+    roleChosen: !!roleById(saved) && !firstAsk, roleGiven: given === true, firstAsk, department: departmentById(savedDept) ? savedDept : null };
   // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this
   // example site (the clinic receptionist's queue) lands there; every other job on Now, as before.
   const cold = opens ? null : coldOpenHash(await siteShape(core), ctx.role, location.hash);
@@ -893,7 +916,7 @@ async function boot() {
   const keeping = adapter.kind !== 'indexeddb' ? null : Promise.resolve().then(() => navigator.storage?.persist?.())
     .then((kept) => { if (kept) storageText = 'Saved on this device'; }, () => { /* not kept */ });
   ctx.storageText = () => storageText;
-  const lostShown = await showDataLost(core, { then: () => askDepartment(ctx, { first: !!opens }) });
+  const lostShown = await showDataLost(core, { then: () => askDepartment(ctx, { first: !!firstAsk }) });
   buildShell(ctx);
   window.addEventListener('hashchange', () => route(ctx));
   mark('shell-drawn');
@@ -905,7 +928,7 @@ async function boot() {
   if (lostShown) document.querySelector('[data-test="data-lost"]')?.focus();
   // Not over the Welcome page: it asks the same thing as its second question, and a person who
   // opened a setup link must see that page, not a sheet on top of it.
-  else await askDepartment(ctx, { first: !!opens });
+  else await askDepartment(ctx, { first: !!firstAsk });
   // Then the event log, after the screen has been painted. "ready" once every count is drawn.
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   // The log and the commands together: the storage reads while the commands are read in.
