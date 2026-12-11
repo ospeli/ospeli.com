@@ -231,6 +231,20 @@ function openAuto(h, passphrase) {
   try { return unseal(h, key); } catch { throw new DamagedCopyError('sealed with another key'); }
 }
 
+// A short code for the site's automatic-backup key (ospeli/ospeli#459 point 2): someone who can write
+// beside the data file could swap the whole key for one sealed under another passphrase, and the site
+// would learn it only at restore. The code is printed at `auto backup` for the recovery paper, shown by
+// `status`, and read from a copy's plain first line at restore, so a person can compare. Not a secret.
+export function autoKeyCode(publicKey) {
+  if (typeof publicKey !== 'string' || !publicKey) return null;
+  const h = sha256(Buffer.from(publicKey, 'base64')).toString('hex');
+  return `${h.slice(0, 4)}-${h.slice(4, 8)}-${h.slice(8, 12)}`;
+}
+// The key code of an automatic copy, read from its settings line (nothing secret); null for any other file.
+export function autoKeyCodeOf(file) {
+  try { const { s } = readHead(file); return s?.kdf === AUTO_KDF && typeof s.site === 'string' ? autoKeyCode(s.site) : null; } catch { return null; }
+}
+
 // Write an automatic copy and check it at once: read back from the disk and opened with the key it
 // was sealed with (held in memory for this check only), then compared with what went in. A copy
 // that does not pass is deleted and the call fails.

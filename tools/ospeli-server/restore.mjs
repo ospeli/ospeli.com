@@ -21,7 +21,7 @@ import { dirname, resolve, join, sep, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { open as openLocked, NotLockedCopyError, AppExportError, DamagedCopyError, NotThisSiteError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
+import { open as openLocked, NotLockedCopyError, AppExportError, DamagedCopyError, NotThisSiteError, autoKeyCodeOf, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 import { verifyChain, trailMark } from '../../web/app/core/audit.js';
 
 export const DATA_NAME = 'site.db'; // the name server.mjs uses in its own data folder
@@ -94,6 +94,7 @@ export async function restoreCopy({ from, folder = DEFAULT_FOLDER, passphrase = 
   // Open the copy in memory.
   let plain = readFileSync(from);
   let locked = false;
+  const keyCode = autoKeyCodeOf(plain); // an automatic copy's key code (#459), read before it is opened
   if (plain.subarray(0, LOCKED_MAGIC.length).equals(LOCKED_MAGIC)) {
     locked = true;
     if (!passphrase) refuse('This copy is locked and needs its passphrase. Nothing was written.');
@@ -149,11 +150,12 @@ export async function restoreCopy({ from, folder = DEFAULT_FOLDER, passphrase = 
       `Checked before it was written: the file is whole; ${d.entities.length} places and things; ${d.events.length} events${last ? ` (the newest is number ${last.seq}, ${String(last.at).slice(0, 16).replace('T', ' ')} UTC, ${last.type})` : ''}; ${d.audit.length} audit entries, and the self-check passed.`,
       `Mark for the audit trail in the restored data: ${mark}`,
       'Compare it with the mark written on the copy\'s label. If they are not the same, do not use this data; tell the person who decides about restores.',
+      ...(keyCode ? [`Key code of this automatic copy: ${keyCode}. Compare it with the key code on the recovery paper. If they are not the same, this copy was not made with the site's own setting; tell the person who decides about restores.`] : []),
       ...(movedAside ? [`The files that were in ${folder} were moved to ${movedAside}. Nothing was deleted.`] : []),
       `To run Ospeli on it: ${start}`,
       'At the start Ospeli says it found no record of the newest audit entry beside the data file. That is expected after a restore.',
     ].join('\n');
-    return { file: target, events: d.events.length, lastEvent: last, auditEntries: d.audit.length, mark, movedAside, locked, text };
+    return { file: target, events: d.events.length, lastEvent: last, auditEntries: d.audit.length, mark, movedAside, locked, keyCode, text };
   } finally {
     try { unlinkSync(staged); } catch { /* moved into the folder, or never made */ }
   }
