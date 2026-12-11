@@ -518,6 +518,10 @@ a.card h3 .pill { flex: none; align-self: flex-start; }
 .audit-check { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .audit-note { margin: 0; font-size: .95rem; color: var(--ink-soft); }
 .audit-what { margin-bottom: 12px; }
+/* #440: the one-kind combine cards, closed under the weekly card */
+.older-pools > summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; font-size: 1.05rem; cursor: pointer; color: var(--sea-ink, var(--navy)); }
+.older-pools[open] > summary { margin-bottom: 8px; }
+.older-pools > .card { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 12px 0 0; margin-top: 12px; background: transparent; }
 .audit-what > summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--sea-ink); }
 .audit-what p, .audit-what li { font-size: .95rem; color: var(--ink-soft); }
 .audit-what p { margin: 0 0 8px; }
