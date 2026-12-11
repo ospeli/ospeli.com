@@ -36,6 +36,7 @@ function watchFirstScreen() {
   window.__OSPELI_TEST__ = true;
   window.__clinicsAt = null;
   window.__firstClinic = null;
+  window.__firstClinicWall = null;
   const look = () => {
     if (window.__clinicsAt !== null) return;
     const c = document.querySelector('#main [data-test="clinic"], #main [data-test="no-clinic"]');
@@ -43,6 +44,7 @@ function watchFirstScreen() {
     if (c && (counts || c.dataset.test === 'no-clinic')) {
       window.__clinicsAt = Math.round(performance.now());
       window.__firstClinic = `${c.dataset.test}: ${c.textContent.replace(/\s+/g, ' ').trim()}`;
+      window.__firstClinicWall = Date.now();
     }
   };
   new MutationObserver(look).observe(document, { childList: true, subtree: true });
@@ -50,10 +52,10 @@ function watchFirstScreen() {
 
 const clinicNow = (page) => page.evaluate(() => {
   const c = document.querySelector('#main [data-test="clinic"], #main [data-test="no-clinic"]');
-  return c ? `${c.dataset.test}: ${c.textContent.replace(/\s+/g, ' ').trim()}` : null;
+  return { text: c ? `${c.dataset.test}: ${c.textContent.replace(/\s+/g, ' ').trim()}` : null, wall: Date.now() };
 });
 const seen = (page) => page.evaluate(() => ({
-  at: window.__clinicsAt, clinic: window.__firstClinic, route: document.documentElement.dataset.route,
+  at: window.__clinicsAt, clinic: window.__firstClinic, wall: window.__firstClinicWall, route: document.documentElement.dataset.route,
   nowDrawn: Math.round(performance.getEntriesByName('ospeli:now-drawn')[0]?.startTime ?? -1),
 }));
 
@@ -123,6 +125,22 @@ async function timed(label, opts) {
   return tries;
 }
 
+// "longest N min since arriving" is read against the real clock, so between the first screen and
+// the ready screen it moves on with the minutes that really passed (main red 11 Dec, run
+// 48851813260: 50 then 51 min, the two reads straddling a minute). Every other word must match
+// exactly; the wait may only go up, and by no more than the whole minutes begun between the reads.
+const WAIT = /longest (\d+) min since arriving/;
+function sameClinic(first, ready, msg) {
+  const a = WAIT.exec(first.clinic ?? '');
+  const b = WAIT.exec(ready.text ?? '');
+  if (!a || !b || a[1] === b[1]) { assert.equal(first.clinic, ready.text, msg); return; }
+  assert.equal(first.clinic.replace(WAIT, 'longest N min since arriving'), ready.text.replace(WAIT, 'longest N min since arriving'), msg);
+  const moved = Number(b[1]) - Number(a[1]);
+  const passed = Math.ceil((ready.wall - first.wall) / 60000);
+  assert.ok(Number.isFinite(passed) && moved > 0 && moved <= passed,
+    `${msg}: the longest wait moved from ${a[1]} to ${b[1]} min in ${ready.wall - first.wall} ms of real time`);
+}
+
 function checkTry(r) {
   assert.deepEqual(r.errors, [], 'no page errors');
   assert.equal(r.offlineServed, true, 'the warm open came from the offline cache');
@@ -131,8 +149,8 @@ function checkTry(r) {
     assert.ok(Number.isFinite(r[k].at) && r[k].at > 0, `${k}: Clinics was drawn with its content`);
   }
   // The first screen already says what the whole log says about today's clinic.
-  assert.equal(r.cold.clinic, r.coldReady, 'cold: the first screen shows the same clinic today as once ready');
-  assert.equal(r.warm.clinic, r.warmReady, 'warm: the first screen shows the same clinic today as once ready');
+  sameClinic(r.cold, r.coldReady, 'cold: the first screen shows the same clinic today as once ready');
+  sameClinic(r.warm, r.warmReady, 'warm: the first screen shows the same clinic today as once ready');
   assert.match(r.warm.clinic, /^clinic: /, 'a clinic runs today at the polyclinic (it opens every day)');
 }
 
