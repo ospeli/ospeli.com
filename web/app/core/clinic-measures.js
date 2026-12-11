@@ -186,13 +186,32 @@ export function measureWords(m) {
 // bySite, both }], each one clinicMeasures for its week, so a week reads the same as a day or a month.
 // maps (optional): the walk maps; each week then lists the changes marked on them in it (changeMarks).
 export const WEEK_MS = 7 * 864e5;
+// Weeks that end before this device's first clinic (the earliest clinic, not cancelled, with a
+// patient on it) are left out, so a phone that started on Mon 4 Jan shows no empty December weeks
+// (#411, lane B r8/r9): the first week kept holds the first clinic, and weeks are numbered from it.
+// With no clinic yet, all `weeks` are kept (nothing to count from).
 export function clinicWeeks(events, { end, weeks = 4, maps = null, ...opts } = {}) {
   const hi = typeof end === 'number' ? end : Date.parse(end);
   const marks = changeMarks(maps);
-  return Array.from({ length: weeks }, (_, i) => {
-    const from = hi - (weeks - i) * WEEK_MS; const to = from + WEEK_MS;
+  const first = firstClinicMs(events, opts);
+  const all = Array.from({ length: weeks }, (_, i) => hi - (weeks - i) * WEEK_MS);
+  const kept = first == null ? all : all.filter((from, i) => i === weeks - 1 || from + WEEK_MS > first);
+  return kept.map((from, i) => {
+    const to = from + WEEK_MS;
     return { n: i + 1, from, to, ...clinicMeasures(events, { ...opts, from, to }), changes: marks.filter((x) => x.at >= from && x.at < to) };
   });
+}
+// The planned start (ms) of the earliest clinic on this device that is not cancelled and has a
+// patient on it; null when there is none.
+export function firstClinicMs(events, { entities = [], offsetMinutes = null, catalogue = null } = {}) {
+  const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+  const d = deriveSlots(inTimeOrder(events || []), { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) });
+  let first = null;
+  for (const s of d.sessions.values()) {
+    if (s.sessionType !== SESSION_TYPE || s.state === 'cancelled' || !(s.appointments || []).length || !Number.isFinite(s.startMs)) continue;
+    if (first == null || s.startMs < first) first = s.startMs;
+  }
+  return first;
 }
 
 // The change a person marked on each walk map (ospeli_maps_change_set: walks 1 to N before it), dated
