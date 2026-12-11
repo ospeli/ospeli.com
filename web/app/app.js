@@ -303,11 +303,14 @@ function buildShell(ctx) {
   document.documentElement.dataset.role = ctx.role;
   $('#dept-btn').addEventListener('click', () => openDepartments(ctx));
   // A tap on the dimmed page behind the sheet closes it, as Escape does.
-  $('#dept-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+  // The answer is kept in the tap itself, before close(): the dialog's own "close" event comes a task
+  // later, and a reload in between asked again (main run 48806330020, first-open-431 at 360x740).
+  $('#dept-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) { notNow(e.currentTarget); e.currentTarget.close(); } });
   // The same, said in words (#294): a tap outside the sheet closed it, and nothing told you.
-  $('#dept-sheet [data-test="dept-close"]').addEventListener('click', () => $('#dept-sheet').close());
-  $('#dept-sheet').addEventListener('close', (e) => {
-    const sheet = e.currentTarget;
+  $('#dept-sheet [data-test="dept-close"]').addEventListener('click', () => { notNow($('#dept-sheet')); $('#dept-sheet').close(); });
+  // Escape closes it too: kept when its "close" event comes. Once only: asking is cleared on the first.
+  $('#dept-sheet').addEventListener('close', (e) => notNow(e.currentTarget));
+  function notNow(sheet) {
     if (sheet.dataset.picked || !sheet.dataset.asking) return;
     // A new phone kept as it was given: its role is its own from here on, as after a reload.
     if (sheet.dataset.asking === 'first') ctx.roleChosen = true;
@@ -316,7 +319,8 @@ function buildShell(ctx) {
     firstAskDone(ctx);
     // Marked on the page once it is kept, so a reload straight after cannot race the save (and a test can wait for it).
     Promise.resolve(ctx.core.setMeta(NOT_NOW, true)).then(() => { document.documentElement.dataset.deptNotNow = 'kept'; }, () => { /* asked again next time */ });
-  });
+ 
+  }
   // "Sun 22 Nov · 21:00" in the device's own date form; on a narrow phone the day's name gives way.
   const tick = () => {
     // The site's own clock, not the phone's time zone (#370; core/site-clock.js).
