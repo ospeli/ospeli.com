@@ -910,6 +910,12 @@ html[data-site="connect"] .dept-chip, html[data-site="connect"] .top-time, html[
 /* The full-screen walk (modules/walk.js sets data-walk-full on <html> while it shows): no dock, no ribbon. */
 html[data-walk-full] .dock, html[data-walk-full] .walk-ribbon { display: none; }
 html[data-walk-full] { --dock: 0px; }
+/* Setting up your own clinic (#470): on a phone the dock is hidden, as in the full-screen walk, so a
+   step's main button (Next, Finish setup, Add a clinic) is never under it. Not now and Back stay. */
+@media (max-width: 899px) {
+  html[data-route^="#/welcome/own"] .dock { display: none; }
+  html[data-route^="#/welcome/own"] { --dock: 0px; }
+}
 html[data-site="connect"] .layout { display: block; }
 @media (max-width: 760px) {
   .role-fixed { margin-left: auto; max-width: 46vw; white-space: normal; text-align: right; line-height: 1.2; padding: .375rem .625rem; }
