@@ -973,8 +973,8 @@ function siteWeeksCard(sw, late = true) {
   const anyGap = sw.weeks.some((w) => cols.some((c) => of(w, c.id)?.waitToBeSeenMedianSec == null));
   const changes = sw.weeks.flatMap((w) => w.changes.map((c) => `${c.title}, ${shortDate(c.day)} (week ${w.n})`));
   return h('section', { class: 'card cl-sw', 'data-test': 'site-weeks', 'aria-labelledby': 'cl-sw-h' },
-    h('h2', { id: 'cl-sw-h' }, 'Clinic measures, last 4 weeks'),
-    h('p', { class: 'cl-hint' }, `Each week is 7 days, back to now. Week 4 is the latest, from ${shortDate(sw.weeks.at(-1).fromDay)}.`),
+    h('h2', { id: 'cl-sw-h' }, sw.weeks.length === 1 ? 'Clinic measures, this week' : `Clinic measures, last ${sw.weeks.length} weeks`),
+    h('p', { class: 'cl-hint' }, `Each week is 7 days, back to now. Week ${sw.weeks.length} is the latest, from ${shortDate(sw.weeks.at(-1).fromDay)}.${sw.weeks.length < 4 ? ' Weeks before the first clinic on this phone are left out.' : ''}`),
     h('div', { class: 'cl-sw-grid' }, cols.map((c) => h('table', { class: 'cl-sw-table', 'data-site': c.id },
       h('caption', {}, c.name),
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Week'), h('th', { scope: 'col' }, h('abbr', { title: `${WAIT_TO_BE_SEEN}, median, minutes` }, 'Wait'), h('span', { class: 'cl-sw-day' }, 'min')), h('th', { scope: 'col' }, 'Missed'), h('th', { scope: 'col' }, 'Left unseen'), late ? h('th', { scope: 'col' }, 'Late starts') : null)),
