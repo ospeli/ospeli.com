@@ -595,7 +595,7 @@ export async function render(el, ctx) {
     h('div', { class: 'grid' },
       h('div', { class: 'card' },
         h('h2', {}, 'Export'),
-        h('p', { 'data-test': 'export-what' }, 'Download one JSON file: the hospital model, the event log and the audit trail. Walks are not in this export; use the walks file or Download CSV.'),
+        h('p', { 'data-test': 'export-what' }, 'Download one JSON file: the site’s set-up, the event log and the audit trail. Walks are not in this export; use the walks file or Download CSV.'),
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
         lastExport, storageKept),

@@ -128,6 +128,8 @@ export function weekCard(ctx, after = async () => {}) {
     h('p', {}, 'Each person keeps their own phone. Once a week, save a weekly file on each phone: it holds that phone’s walks and its clinic taps. On one phone, add each file with one tap.'),
     h('p', {}, 'The phones must be set up the same way. A file added twice adds nothing. If a map here has the same name and steps, Ospeli asks first. Clinic waits count from the Arrived tap, on whichever phone it was made. Nothing on this phone is removed.'),
     h('div', { class: 'actions' }, saveBtn, addBtn, file),
+    // #471: the file carries this phone's timings to wherever it is sent; say so beside the button.
+    h('p', { 'data-test': 'file-holds' }, 'This file holds this phone’s timings, with roles, not staff names. It goes wherever you send it. Ospeli sends nothing by itself.'),
     ask,
     status,
     where,
