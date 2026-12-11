@@ -183,13 +183,65 @@ async function plan(fresh, file) {
     if (fe.type === 'session.planned' && sess.has(sesKey(d))) fileSes.set(fe.subject, sess.get(sesKey(d)));
     if (fe.type === 'appointment.booked' && byKey(d) && fileSes.has(d.sessionId) && visits.has(visitKey(fileSes.get(d.sessionId), d))) sameCodes.add(d.code);
   }
+  // #474: a pooled id is made from the tap alone, and record ids are per phone, so two phones' taps on
+  // their own apt-00001 (or code P1) in the same millisecond make the same id at two sites. A tap is the
+  // same tap here only when it names the same visit here; otherwise it is another tap, known by a second
+  // id made from what it is on any phone (its clinic and booking), so adding the file again, or the same
+  // tap from another phone's file, still adds it once. What the file's own records are, by what they are:
+  // A log's records by what they are on any phone: its clinics (place, date, start, clinic) and its
+  // bookings (that clinic, code, slot, order, when booked), and each code's bookings.
+  const keysOf = (events, onlyOwn) => {
+    const ses = new Map(); const book = new Map(); const codes = new Map();
+    for (const e of events) {
+      const d = e.data || {};
+      if (e.type === 'session.planned' && !ses.has(e.subject)) ses.set(e.subject, sesKey(d));
+      if (e.type === 'appointment.booked' && !book.has(e.subject)) {
+        book.set(e.subject, canonical([ses.get(d.sessionId) ?? null, d.code ?? null, d.slotTime ?? null, d.visitOrder ?? null, new Date(e.at).toISOString()]));
+        if (d.code != null && (!onlyOwn || d.pool == null)) codes.set(d.code, [...(codes.get(d.code) || []), e.subject]);
+      }
+    }
+    return { ses, book, codes };
+  };
+  const hereKeys = keysOf(fresh.filter((e) => TAP_TYPES.has(e.type)), true);
+  const fileKeys = keysOf(file.events, false);
+  const bookHere = new Set();
+  for (const fe of file.events) {
+    const d = fe.data || {};
+    if (fe.type === 'appointment.booked' && (here.has(fe.pool) || (byKey(d) && fileSes.has(d.sessionId) && visits.has(visitKey(fileSes.get(d.sessionId), d))))) bookHere.add(fe.subject);
+  }
+  // The second id: the first one with what the tap names. A code's bookings here are this phone's own; in
+  // a file, those not here yet (the ones a clash is about).
+  const secondId = async (pool, e, keys, books) => {
+    const what = e.type.startsWith('code.') ? books.map((s) => keys.book.get(s)).sort()
+      : e.type.startsWith('session.') ? keys.ses.get(e.subject) ?? null : keys.book.get(e.subject) ?? null;
+    const hex = await sha256(canonical(['another visit', pool, what]));
+    return [...hex.slice(0, 16)].map((c) => 'abcdefghijklmnop'[parseInt(c, 16)]).join('');
+  };
+  const seconds = new Set(); // second ids of this phone's own taps: a match on one is the same tap
+  const SECOND = (t) => !SETUP_TYPES.has(t) && t !== 'appointment.booked';
+  // This phone's own taps are also known by their second id, so a file that holds one under it (from a
+  // phone that took both clashing taps) finds it here.
+  for (const e of fresh) {
+    if (!TAP_TYPES.has(e.type) || !SECOND(e.type) || e.data?.pool != null) continue;
+    const id = await secondId(await poolIdOf(e), e, hereKeys, hereKeys.codes.get(e.subject) || []);
+    if (!here.has(id)) { here.set(id, e); seconds.add(id); }
+  }
+  const sameTap = (fe, mine) => {
+    if (!SECOND(fe.type)) return true;
+    if (fe.type.startsWith('code.')) { const books = fileKeys.codes.get(fe.subject) || []; return books.every((s) => bookHere.has(s)); }
+    const want = fe.type.startsWith('session.') ? map.ses.get(fe.subject) : map.apt.get(fe.subject);
+    return !want || want === mine.subject;
+  };
+  const otherPool = (fe) => secondId(fe.pool, fe, fileKeys, (fileKeys.codes.get(fe.subject) || []).filter((s) => !bookHere.has(s)));
   const map = { tpl: new Map(), ses: new Map(), apt: new Map() };
   const KIND = { 'slot.template-set': 'tpl', 'session.planned': 'ses', 'appointment.booked': 'apt' };
   const matchedTpl = new Set(); // the file's templates that are this phone's own: their later versions are its too
   const out = []; let already = 0; let left = 0;
   for (const fe of file.events) {
     const k = KIND[fe.type];
-    const mine = here.get(fe.pool);
+    let pool = fe.pool;
+    let mine = here.get(pool);
+    if (mine && !seconds.has(pool) && !sameTap(fe, mine)) { pool = await otherPool(fe); mine = here.get(pool); } // #474
     if (mine) { if (k && !map[k].has(fe.subject)) map[k].set(fe.subject, mine.subject); if (!SETUP_TYPES.has(fe.type)) already += 1; continue; }
     const d = fe.data ? clone(fe.data) : {};
     let subject = fe.subject;
@@ -228,7 +280,7 @@ async function plan(fresh, file) {
     } else if (fe.type === 'code.stage' && d.appointmentId != null) {
       if (map.apt.has(d.appointmentId)) d.appointmentId = map.apt.get(d.appointmentId); else delete d.appointmentId;
     }
-    out.push({ type: fe.type, subject, actorRole: fe.actorRole, at: fe.at, data: { ...d, pool: fe.pool } });
+    out.push({ type: fe.type, subject, actorRole: fe.actorRole, at: fe.at, data: { ...d, pool } });
   }
   return { events: out, added: out.filter((e) => !SETUP_TYPES.has(e.type)).length, already, left };
 }
