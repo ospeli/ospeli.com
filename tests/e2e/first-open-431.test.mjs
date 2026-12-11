@@ -54,6 +54,9 @@ for (const [width, height] of SIZES) {
     assert.ok(notNow.height >= 44 && notNow.width >= 44, `Not now is a 44 px target (${notNow.width}x${notNow.height})`);
     await page.locator('#dept-sheet [data-test="dept-close"]').tap();
     await page.waitForFunction(() => !document.querySelector('#dept-sheet[open]'));
+    // "Not now" is kept (the sheet's close handler has run and saved it) before any reload below, as in the
+    // homepage test: the close event comes a task after the sheet shuts (main red on the runner, 11 Dec, 360x740).
+    await page.waitForFunction(() => document.documentElement.dataset.deptNotNow === 'kept');
     // P1: the first screen is then the live clinic queue, at the front desk.
     await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics' && document.querySelector('.cl [data-test="clinic"]'));
     assert.equal(await page.evaluate(() => document.documentElement.dataset.department), 'outpatients');

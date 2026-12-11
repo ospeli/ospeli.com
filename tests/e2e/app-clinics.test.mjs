@@ -121,8 +121,9 @@ test('the clinic receptionist\'s first five minutes on a 390 px touch screen: op
   const after = await run(page, 'ospeli_clinics_queue', {}, 'clinic-receptionist');
   assert.equal(after.patients.filter((p) => p.state === 'arrived').length, before.patients.filter((p) => p.state === 'arrived').length + 1, 'one more arrival, and no other row changed');
   assert.equal(after.clinic.counts.waiting, before.clinic.counts.waiting + 1, 'the waiting count changes');
-  const moved = await page.locator(`[data-appointment="${id}"]`).boundingBox();
-  assert.ok(Math.abs(moved.y - rowBox.y) < 2, 'the row did not move under the finger');
+  // Measured once the row is on the page: a redraw after the tap can swap the list for a moment (1 in 8 runs read no box).
+  const movedY = await (await page.waitForFunction((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.height > 0 ? r.y : null; }, `[data-appointment="${id}"]`)).jsonValue();
+  assert.ok(Math.abs(movedY - rowBox.y) < 2, 'the row did not move under the finger');
   assert.match(await page.locator(`[data-appointment="${id}"] [data-test="wait"]`).textContent(), /^Waiting under 1 min since arriving · booked \d\d:\d\d, arrived \d\d:\d\d/);
   // Patients already here are not folded away: "Left, or marked by mistake?" is one tap from their row.
   assert.match(await page.locator('.cl-sec').first().textContent(), /^Still to come \(\d+\)$/);
