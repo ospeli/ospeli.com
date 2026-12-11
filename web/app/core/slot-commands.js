@@ -121,6 +121,14 @@ export function slotCommands(packs = []) {
     if (!a) throw new CommandError('not-found', 'No appointment with that id. ospeli_slots_appointments lists a session\'s appointments with their ids.');
     return a;
   }
+  // #456 r11: a visit added on another phone and brought here by its weekly file (its booking carries
+  // the pooled id it came with, core/clinic-pool.js; a phone's own bookings never do, even when they
+  // come back in a file). Only the phone that added it marks its steps or closes it, so a close here
+  // and a different close there never both stand. Refused in plain words; nothing is written.
+  function notAddedHere(c, a) {
+    if (!c.events.some((e) => e.type === 'appointment.booked' && e.subject === a.id && typeof e.data?.pool === 'string')) return;
+    throw conflict('This visit was added on another phone and came here in its weekly file. Only that phone marks its steps or closes it: ask that desk to do it on its phone, then add its next weekly file. If that phone is lost, restore its locked export on a new phone (Data page) and close it there.', { elsewhere: true });
+  }
   // A session that can still take a booking or a move.
   function bookable(c, s) {
     if (s.state !== 'planned' && s.state !== 'reduced') throw conflict(`This session is ${SESSION_STATES[s.state].name.toLowerCase()} and takes no bookings.`, { state: s.state });
@@ -371,6 +379,7 @@ export function slotCommands(packs = []) {
       const type = typeOf(a.sessionType);
       // The desk that marks arrivals may also record that a patient left before being seen.
       may(type, input.reason === LEFT_REASON ? ['bookRoles', 'stepRoles'] : ['bookRoles'], role, 'cancel a booking in');
+      notAddedHere(c, a);
       if (a.state === 'cancelled') return { out: { appointmentId: a.id, state: 'cancelled' }, events: [] };
       if (input.expectedState && a.state !== input.expectedState) throw conflict('This appointment changed since you opened it.', { state: a.state });
       if (!isOpenAppointment(a)) throw conflict(`This appointment is ${APPOINTMENT_STATES[a.state].name.toLowerCase()} and cannot be cancelled.`, { state: a.state });
@@ -387,6 +396,7 @@ export function slotCommands(packs = []) {
       const a = appointmentOr404(c, input.appointmentId);
       const type = typeOf(a.sessionType);
       may(type, ['stepRoles'], role, 'mark a step in');
+      notAddedHere(c, a);
       const { step } = input;
       if (step === 'no-show' && !input.reason) throw invalid(`A no-show needs a reason: ${reasons.noShow.join(', ')}.`, { reasons: reasons.noShow });
       if (step !== 'no-show' && input.reason) throw invalid(`"${step}" takes no reason: leave it out.`);
