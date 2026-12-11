@@ -223,6 +223,8 @@ const CLINIC_OUT = { type: 'object', required: ['sessionId', 'service', 'name', 
   placeId: NULLABLE('string'), siteName: { ...NULLABLE('string'), description: 'The site the clinic runs at, when the record holds more than one site; null otherwise.' }, date: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, state: { type: 'string' }, stateName: { type: 'string' }, reason: NULLABLE('string'),
   runningNow: { type: 'boolean' }, counts: { type: 'object', description: 'toCome, waiting, withClinician, finished, missed, empty, longestWaitMinutes and longestWaitSec (the longest wait to be seen now, from the Arrived tap to now, as waitSec) and longestPastBookedMinutes: of the patients waiting, the most minutes past the later of arrival and the booked time (null: nobody waiting).' },
   elsewhereCount: { type: 'integer', description: 'Day summary (#456): of the visits still open (openCount), those added on another phone and brought here by its weekly file. Only that phone closes them; this one says "ask that desk".' },
+  twoCloses: { type: 'array', description: 'Day summary (#475): visits closed one way on this phone and another way on another phone (a found phone and its restored replacement). The earliest close is kept and counted; the other is shown, never counted.',
+    items: { type: 'object', required: ['appointmentId', 'label', 'kept', 'other'], properties: { appointmentId: { type: 'string' }, label: { type: 'string' }, kept: { type: 'string' }, keptClock: NULLABLE('string'), keptDate: NULLABLE('string'), other: { type: 'string' }, otherClock: NULLABLE('string'), otherDate: NULLABLE('string') } } },
   elsewhereNeverCount: { type: 'integer', description: 'Day summary (#456): of elsewhereCount, those never called in.' },
   neverCalledCount: { type: 'integer', description: 'Day summary (#455): of the visits still open (openCount), those that arrived and were never called in. On a clinic that has ended this is the same rule as the monthly report\'s "Never closed"; a patient called in and not finished keeps their wait and is not counted here.' },
   noTimes: { type: 'integer', description: 'Day summary: patients closed as "Seen, no times" (seen, but the call and finish were not tapped). They are left out of the start, wait and overrun figures.' },
@@ -434,6 +436,10 @@ async function daySummary(core, input) {
       attended: day.attended, leftBeforeSeen: day.leftBeforeSeen, firstCalledMinutes: day.firstCalledMinutes, firstCalledFromArrivalMinutes: day.firstCalledFromArrivalMinutes, nobodyHereAtStart: day.nobodyHereAtStart, overrunMinutes: day.overrunMinutes,
       noTimes: day.noTimes, firstCalledAtMost: day.firstCalledAtMost, overrunAtLeast: day.overrunAtLeast, corrections: day.corrections,
       ended: nowMs >= s.endMs, openCount: day.open.length, neverCalledCount: day.open.filter((a) => a.state === 'arrived').length,
+      // #475: visits closed one way here and another way on another phone (kept: the earliest close).
+      twoCloses: s.appointments.map((id) => st.d.appointments.get(id)).filter((a) => a?.otherCloses?.length)
+        .map((a) => ({ appointmentId: a.id, label: codeLabel(a.code), kept: a.otherCloses[0].kept, keptClock: siteClock(st, a.otherCloses[0].keptAt), keptDate: (a.otherCloses[0].keptAt ? localDate(a.otherCloses[0].keptAt, st.offsetMinutes) : null),
+          other: a.otherCloses[0].other, otherClock: siteClock(st, a.otherCloses[0].at), otherDate: (a.otherCloses[0].at ? localDate(a.otherCloses[0].at, st.offsetMinutes) : null) })),
       elsewhereCount: day.open.filter((a) => st.elsewhere.has(a.id)).length, elsewhereNeverCount: day.open.filter((a) => st.elsewhere.has(a.id) && a.state === 'arrived').length,
       // Held only once nobody is still booked, waiting or in: each open one is closed first.
       mayMarkHeld: (s.state === 'planned' || s.state === 'reduced') && st.today >= s.date && nowMs >= s.startMs && !day.open.length };

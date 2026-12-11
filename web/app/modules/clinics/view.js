@@ -14,7 +14,7 @@ import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES, serviceWordsOf } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { measureWords, allSitesName, LATE_STARTS_OFF } from '../../core/clinic-measures.js';
-import { scopeFor } from '../../core/clinic-pool.js';
+import { scopeFor, twoClosesWords } from '../../core/clinic-pool.js';
 import { BOOKED_IN_ERROR } from '../../core/slots.js';
 import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
@@ -890,6 +890,9 @@ function summaryScreen(ctx) {
         h('p', { class: 'cl-sum', 'data-test': 'day-sum' }, `Used ${c.used}${usedOf.length ? ` (of which ${usedOf.join(', ')})` : ''} + empty ${c.empty} = ${c.capacity} offered${c.templateSlots !== c.capacity ? ` (${c.templateSlots} in the template, reduced)` : ' (as in the template)'}.`),
         c.cancelled ? h('p', { class: 'cl-hint', 'data-test': 'day-cancelled' }, `Bookings cancelled: ${c.cancelled}. A cancelled booking's slot is either empty again or refilled by another booking, so it is counted there.`) : null,
         onDay,
+        // #475: a visit closed one way here and another way on another phone: say which close is kept.
+        (c.twoCloses || []).length ? h('p', { class: 'cl-hint', 'data-test': 'two-closes' }, h('b', {}, c.twoCloses.map((x) => twoClosesWords({ label: x.label, kept: x.kept, other: x.other,
+          keptWhen: x.keptDate && x.keptClock ? slotWords(x.keptDate, x.keptClock) : '', otherWhen: x.otherDate && x.otherClock ? slotWords(x.otherDate, x.otherClock) : '' })).join(' '))) : null,
         // #454: a past day is not a guest still waiting: say what was left open at the day's end.
         ui.offset < 0 ? h('p', { 'data-test': 'waiting-now' }, c.openCount ? h('b', {}, `Still open at the end of the day: ${c.openCount}: ${c.neverCalledCount === c.openCount ? `${c.neverCalledCount} never called in` : `${c.neverCalledCount || 'none'} never called in, ${c.openCount - (c.neverCalledCount || 0)} called in and not finished`}.`) : 'Nothing left open at the end of the day.')
           : h('p', { 'data-test': 'waiting-now' }, c.counts.waiting ? h('b', {}, `Waiting now: ${c.counts.waiting}, longest ${c.counts.longestWaitSec != null ? minWords(c.counts.longestWaitSec) : fmtWait(c.counts.longestWaitMinutes)} ${SINCE_ARRIVING}.`) : 'Nobody waiting now.', ` ${c.counts.toCome} still to come.`),

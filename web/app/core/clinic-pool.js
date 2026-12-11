@@ -21,11 +21,12 @@
 // Adding a file only ever adds: no tap, record or setting here is changed or removed. A file from a
 // phone set up differently (other sites, hours or clinics) is refused in plain words, and nothing is
 // changed. A phone's own settings (the long-wait limit, the guide) stay on that phone.
-import { SLOT_EVENT_TYPES, localInstant, addDays } from './slots.js';
-import { CODE_EVENT_TYPES } from './codes.js';
+import { SLOT_EVENT_TYPES, localInstant, addDays, deriveSlots } from './slots.js';
+import { CODE_EVENT_TYPES, codeLabel } from './codes.js';
+import { siteOffsetMinutes } from './site-clock.js';
 import { CHECKED_IN, CHECK_IN_UNDONE } from '../modules/clinics/logic.js';
 import { canonical, sha256 } from './audit.js';
-import { allSitesName } from './clinic-measures.js';
+import { allSitesName, inTimeOrder } from './clinic-measures.js';
 import { validateEntity, validateEvent, roleById } from './model.js';
 import { findIdentifierFields, findIdentifierValues, PRACTICE_REFUSED } from './core.js';
 
@@ -232,6 +233,28 @@ async function plan(fresh, file) {
   return { events: out, added: out.filter((e) => !SETUP_TYPES.has(e.type)).length, already, left };
 }
 
+// #475: the visits a log holds as closed two ways (a found desk phone and its restored replacement each
+// closed the same visit, differently). The earliest close is kept and counted, as the replay always
+// did; these words say so on the add and on Clinic day, so nobody is left believing the other close.
+const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const whenWords = (iso, offsetMinutes) => {
+  if (!iso) return '';
+  const t = new Date(Date.parse(iso) + offsetMinutes * 60e3);
+  return `${DAY[t.getUTCDay()]} ${t.getUTCDate()} ${MON[t.getUTCMonth()]}, ${t.toISOString().slice(11, 16)}`;
+};
+export function twoClosesWords({ label, kept, keptWhen, other, otherWhen }) {
+  return `${label} was closed on two phones: kept ${kept}${keptWhen ? ` (${keptWhen})` : ''}; the other phone said ${other}${otherWhen ? ` (${otherWhen})` : ''}. Only the kept close is counted. Ask the desk which is right.`;
+}
+function closedTwoWays(events, offsetMinutes) {
+  const out = new Map();
+  for (const a of deriveSlots(inTimeOrder(events), { offsetMinutes }).appointments.values()) {
+    const x = a.otherCloses?.[0];
+    if (x) out.set(a.id, { label: codeLabel(a.code), kept: x.kept, keptWhen: whenWords(x.keptAt, offsetMinutes), other: x.other, otherWhen: whenWords(x.at, offsetMinutes) });
+  }
+  return out;
+}
+
 // Add a clinic taps file's taps to this phone. Returns { ok, words, added, already, left }; a refused
 // file changes nothing.
 const AHEAD_MS = 12 * 3600e3;
@@ -243,10 +266,17 @@ export async function addClinicFile(core, text, actor) {
   if (problem) return { ok: false, words: `${CLINIC_REFUSED} ${problem}` };
   let counts = { added: 0, already: 0, left: 0 };
   let recs;
+  let twoWays = [];
+  const offsetMinutes = siteOffsetMinutes(await core.listEntities()) ?? 0;
   try {
     recs = await core.appendChecked(async (fresh) => {
       const p = await plan(fresh, read.file);
       counts = { added: p.added, already: p.already, left: p.left };
+      // #475: only a visit this file makes closed two ways is said (one said on an earlier add is on Clinic day).
+      if (p.events.some((e) => e.type.startsWith('appointment.'))) {
+        const before = closedTwoWays(fresh, offsetMinutes);
+        twoWays = [...closedTwoWays([...fresh, ...p.events], offsetMinutes)].filter(([id]) => !before.has(id)).map(([, x]) => x);
+      }
       return p.events;
     });
   } catch (err) {
@@ -261,7 +291,8 @@ export async function addClinicFile(core, text, actor) {
   const nowMs = Date.parse(core.now());
   const ahead = (recs || []).filter((r) => !SETUP_TYPES.has(r.type) && Date.parse(r.at) > nowMs + AHEAD_MS).length;
   const clock = ahead ? ` ${ahead === 1 ? '1 tap in this file is' : `${ahead} taps in this file are`} dated more than 12 hours after now on this phone. Check the clock on the phone that saved it.` : '';
-  return { ok: true, ...detail, words: `${addWords(detail)}${clock}` };
+  const two = twoWays.length ? ` ${twoWays.slice(0, 3).map(twoClosesWords).join(' ')}${twoWays.length > 3 ? ` And ${twoWays.length - 3} more: see Clinic day.` : ''}` : '';
+  return { ok: true, ...detail, ...(twoWays.length ? { closedTwoWays: twoWays.length } : {}), words: `${addWords(detail)}${clock}${two}` };
 }
 
 // ---- "this phone only" (#398) ----
