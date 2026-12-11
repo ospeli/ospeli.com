@@ -122,7 +122,10 @@ test('360x740: with the reason chips open after "Note the time", the main button
   assert.match(await page.getAttribute('[data-test="walk-wait-note"]', 'aria-label'), /The wait carries on\./);
   assert.equal(flat(await page.textContent('[data-test="walk-status"]')), 'Noted. The wait carries on.', 'the screen reader is told the wait carries on');
   await shot(page, 'wait-reason-463-chips-360');
-  // Skipped: the scan starts with no reason kept, as before.
+  // Skipped: "Not now" closes the reasons, and the scan starts with no reason kept, as before.
+  await page.tap('[data-test="walk-reason-skip"]');
+  await page.waitForFunction(() => !document.querySelector('[data-test="walk-reason"]'));
+  assert.equal(flat(await page.textContent('[data-test="walk-status"]')), 'No reason kept. The wait carries on.');
   await tick(page, 40);
   await page.tap('[data-test="walk-main"]');
   await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Scan done');
