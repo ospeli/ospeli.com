@@ -119,7 +119,7 @@ test('what each role may do: a role with no rights sees no action button and one
   assert.equal(await page.locator('[data-test="equipment"][data-asset="asset-analyser-1"] [data-test="mark-down"]').count(), 0, 'a radiographer marks scanners only');
   assert.equal(await page.locator('[data-test="equipment"][data-asset="asset-xray-1"] [data-test="mark-down"]').count(), 1);
   assert.match(await page.locator('[data-test="imaging-planned"]').textContent(), /planned, not built yet/);
-  assert.match(await page.locator('[data-test="fault-note"]').textContent(), /To report a fault, ask a facilities technician or the operations manager/);
+  assert.match(await page.locator('[data-test="fault-note"]').textContent(), /To report a fault, use the Engineering page, or ask a facilities technician or the operations manager/);
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -66,7 +66,8 @@ const PLANNED = [
   { id: 'reporting-backlog', name: 'Reporting backlog', status: 'planned', note: 'Planned, not built yet: it needs the imaging list (slice 2).' },
 ];
 export const IMAGING_PLANNED = 'Imaging list and scan slots: planned, not built yet.';
-export const FAULT_NOTE = 'To report a fault, ask a facilities technician or the operations manager.';
+// #463: imaging and laboratory staff report their own equipment's faults on the Engineering page now.
+export const FAULT_NOTE = 'To report a fault, use the Engineering page, or ask a facilities technician or the operations manager.';
 export const NOT_FOR = 'Operations only. Ospeli does not interpret results, hold result values or reference ranges, choose tests or set clinical priority: urgency is the requester\'s pick, recorded. A code on screen is not patient identification; labels are checked by the lab\'s own procedure. No patient names. Measures requests and steps, never a scientist, radiographer or clerk.';
 const WARD_FILTER_NOTE = 'The ward you pick is a filter on this device, not access control: anyone with this role can open any ward\'s list.';
 
@@ -741,7 +742,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_diagnostics_equipment_list',
-    summary: 'Equipment status: each analyser and scanner on this site, working, down or partly down (some test groups off), since when, the reason, the test groups it cannot run now, the linked work order and every open work order for it (read-only: faults are reported by a facilities technician or the operations manager, on the Engineering page), the estimate of when it is back with the time the estimate was set, and the backup route in plain words. Read-only.',
+    summary: 'Equipment status: each analyser and scanner on this site, working, down or partly down (some test groups off), since when, the reason, the test groups it cannot run now, the linked work order and every open work order for it (read-only: faults are reported on the Engineering page, ospeli_workorders_report_fault, which says who may), the estimate of when it is back with the time the estimate was set, and the backup route in plain words. Read-only.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: { limit: LIMIT(50, 200, 'analysers and scanners') } },
     output: { type: 'object', required: ['asOf', 'synthetic', 'equipment', 'total', 'truncated', 'note'], properties: {
@@ -752,7 +753,7 @@ export const COMMANDS = [
   },
   {
     name: 'ospeli_diagnostics_equipment_set',
-    summary: `Mark an analyser or scanner down, partly down (some test groups off; send testGroups) or back working ("up"). Down needs a reason and a backup route, both picked; it may link the open work order for it (workOrderId) and an estimate of when it is back (expectedBackHours: ${EXPECTED_HOURS.join(', ')}). Analysers are marked by laboratory bench staff or the diagnostics manager; scanners by imaging staff or the diagnostics manager. It writes no work order: a fault is reported by a facilities technician or the operations manager. Nothing is sent outside Ospeli. People only: the laboratory and imaging are departments, and a department cannot be given to an agent.`,
+    summary: `Mark an analyser or scanner down, partly down (some test groups off; send testGroups) or back working ("up"). Down needs a reason and a backup route, both picked; it may link the open work order for it (workOrderId) and an estimate of when it is back (expectedBackHours: ${EXPECTED_HOURS.join(', ')}). Analysers are marked by laboratory bench staff or the diagnostics manager; scanners by imaging staff or the diagnostics manager. It writes no work order: a fault is reported with ospeli_workorders_report_fault (Engineering). Nothing is sent outside Ospeli. People only: the laboratory and imaging are departments, and a department cannot be given to an agent.`,
     kind: 'write', roles: EQUIPMENT_ROLES, approval: true, agents: false, // a department cannot be given to an agent (23 Nov)
     input: { type: 'object', additionalProperties: false, required: ['assetId', 'state'], properties: {
       assetId: { ...ID, description: 'The analyser or scanner, for example asset-analyser-1 or asset-xray-1.' },

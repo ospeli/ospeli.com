@@ -484,7 +484,7 @@ export function summaryOf({ model, headLines, headline, totals, read }) {
     head: headLines, headline, totals, count: model.walks.length,
     walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${secWords(w.elapsed)} start to finish${w.note} · waiting ${w.waitWords} · hands-on ${secWords(w.work)}${w.notSeen ? ` · ${secWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}`),
     columns: model.walks.map((w) => `walk ${w.n}`),
-    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${roleInText(r.role)}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${roleInText(r.role)}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, ...(r.fromList ? { note: r.fromList.long } : {}), cells: r.cells.map((c) => cellOfRow(r, c)) })),
+    rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${roleInText(r.role)}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${roleInText(r.role)}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, ...(r.fromList ? { note: r.fromList.long } : {}), cells: r.cells.map((c) => `${cellOfRow(r, c)}${c.reason ? ` · ${c.reason.charAt(0).toLowerCase()}${c.reason.slice(1)}` : ''}`) })), // #463: the reason beside its wait, as the table shows it
     read,
     notes: [model.againAll, model.namesFrom, model.namesChecked],
     compare: compareLines(model),

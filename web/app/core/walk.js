@@ -364,6 +364,7 @@ export const stopReasonOf = (s) => (s.stopReason && (s.stopOf || 0) === (s.gaps 
 // was interrupted and has not carried on. seenWaitSec: that wait without any time not seen.
 export function reasonTarget(walk, of) {
   const last = walk.steps[walk.steps.length - 1] || null;
+  if (of === 'open') return openWaitNow(walk) ? walk : null;
   if (of === 'stop') return !walk.current && last?.interrupted ? last : null;
   return walk.current || last;
 }
@@ -378,11 +379,18 @@ export function waitBeforeSec(walk, step) {
   const from = n === 0 ? (step.moment ? step.startAt : walk.startedAt) : apart ? visitEnd : walk.steps[n - 1].endAt;
   return Math.max(0, secs(walk, from, step.startAt) - Math.min(secs(walk, from, step.startAt), pausedWhole(walk, from, step.startAt)));
 }
+// A wait under way now (#463): the clock has started, nothing runs or stands interrupted, the list's
+// last step has not ended and the walk is not paused. The same wait "Note the time" notes in.
+export const openWaitNow = (walk) => walk.status === 'walking' && !openPause(walk) && !walk.current && !walkReady(walk) && !canResume(walk) && !walkAllDone(walk);
 // Keep, change or (reason null) take away a reason. Never asked for: a walk works the same without one.
+// of 'open' (#463): the wait under way now, before any step starts. The reason is kept on the walk
+// (walk.waitReason) and goes with the step that starts next as that step's waitReason, as the times
+// noted in the wait do; an undone start gives it back to the wait.
 export function setReason(walk, { of = 'wait', reason = null }) {
   if (reason != null && !waitReasonText(reason)) throw new Error('That reason is not on the list.');
   const step = reasonTarget(walk, of);
-  if (!step) throw new Error(of === 'stop' ? 'No step is interrupted right now.' : 'No step has started yet, so no wait has ended.');
+  if (!step) throw new Error(of === 'stop' ? 'No step is interrupted right now.' : of === 'open' ? 'Nothing is waiting right now.' : 'No step has started yet, so no wait has ended.');
+  if (of === 'open') { if (reason == null) delete walk.waitReason; else walk.waitReason = reason; return walk; }
   const key = of === 'stop' ? 'stopReason' : 'waitReason';
   if (of !== 'stop') { if (reason == null) delete step.waitReason; else step.waitReason = reason; return step; }
   const n = (step.gaps || []).length;
@@ -483,10 +491,14 @@ export function noteWait(walk, at) {
 }
 // Start a step. Notes made during the wait before it go with it.
 export function stepStart(walk, at, opts = {}) {
-  const notes = walk.waitNotes;
+  const notes = walk.waitNotes; const said = walk.waitReason;
   stepStartInner(walk, at, opts);
-  if (notes?.length) (walk.current || walk.steps[walk.steps.length - 1]).waitNotes = notes;
-  delete walk.waitNotes;
+  const s = walk.current || walk.steps[walk.steps.length - 1];
+  if (notes?.length) s.waitNotes = notes;
+  // The reason given during the wait (#463) is the wait before this step. A step carrying on after an
+  // interruption keeps its own: no open-wait reason can be given then (openWaitNow).
+  if (said && !s.waitReason) s.waitReason = said;
+  delete walk.waitNotes; delete walk.waitReason;
   return walk;
 }
 function stepStartInner(walk, at, { listStep = null, picked = false, offList = false } = {}) {
@@ -667,7 +679,8 @@ export function undoLast(walk) {
     return 'step-resume';
   }
   // A start taken back: the notes made in the wait before it belong to that wait again (#219).
-  const backToWait = (s) => { if (s.waitNotes?.length && !(s.gaps || []).length) walk.waitNotes = s.waitNotes; };
+  // So does a reason given during that wait (#463): the step it went to is taken back with it.
+  const backToWait = (s) => { if (!(s.gaps || []).length) { if (s.waitNotes?.length) walk.waitNotes = s.waitNotes; if (s.waitReason) walk.waitReason = s.waitReason; } };
   if (walk.current) { if (walk.current.wasSkipped) walk.skipped.push(walk.current.planIndex); backToWait(walk.current); walk.current = null; return 'step-start'; }
   const last = walk.steps.pop();
   if (!last) throw new Error('There is nothing to undo.');
