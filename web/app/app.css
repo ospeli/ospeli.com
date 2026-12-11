@@ -1629,3 +1629,6 @@ div.walk-rowbtn.is-own { cursor: default; }
 .week-file-old { border-left-color: var(--mango); background: var(--mango-tint); }
 .week-file-note { display: block; color: var(--navy); }
 
+
+/* Journey: the one line for a department not used at this site (#463). Its link is a full 44 px target. */
+.j-dept-note a { display: inline-block; min-height: 44px; line-height: 44px; padding: 0 4px; font-weight: 700; }

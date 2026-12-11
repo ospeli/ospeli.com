@@ -33,7 +33,7 @@ import { suggestSetup, PLACES } from './setup.js';
 import { BED_STATES, OUT_OF_SERVICE_REASONS, deriveBoard, bedActions, actionEvents, countStates } from './beds.js';
 import { KPIS, kpiById, computeKpi, formatKpi, meetsTarget } from './kpi.js';
 import {
-  PRIORITIES, TEAMS, OUTCOMES, WO_STATES, ALL_FAULTS, faultsFor, teamFor, deriveWorkOrders, nextWorkOrderId, openDuplicate, agoText,
+  PRIORITIES, TEAMS, OUTCOMES, WO_STATES, ALL_FAULTS, faultsFor, teamFor, mayReportOn, deriveWorkOrders, nextWorkOrderId, openDuplicate, agoText,
   suggestNext, slaText, teamOfRole, SUGGEST_RULE,
 } from './workorders.js';
 import {
@@ -779,6 +779,7 @@ COMMAND_LIST.push(
 const WO_ID = { type: 'string', pattern: '^wo-[0-9]{5}$' };
 const WO_ID_IN = { ...WO_ID, description: 'The work order\'s id, wo- and five digits, for example wo-00001. ospeli_workorders_list gives the ids.' };
 const TEAM_IN = { type: 'string', enum: Object.keys(TEAMS), description: `The team that does the job: ${Object.entries(TEAMS).map(([k, v]) => `${k} (${v})`).join(', ')}.` };
+const OWN_EQUIPMENT_ONLY = 'Your role reports faults on its own department\'s equipment only. For anything else, ask a facilities technician or the operations manager.';
 const REPEAT_WORDS = 'Failed again after a fix: how many earlier work orders for the same fault on the same asset were closed as Fixed in the 30 days before this report. 1 or more is a repeat fault. Not counted: a work order closed as No fault found or Escalated, a different fault, "Other fault", and a second report while a work order is still open (a duplicate).';
 const WO_SCHEMA = {
   type: 'object', required: ['id', 'assetId', 'title', 'priority', 'state', 'reportedAt', 'dueAt', 'overdue', 'repeat'],
@@ -953,6 +954,7 @@ COMMAND_LIST.push(
     name: 'ospeli_workorders_report_fault',
     summary: 'Report a fault on an asset. Opens a work order with a priority and an SLA due time, and says if it is a repeat fault (failed again after a fix). If a work order is already open for the same fault on the same asset, nothing new is opened: the answer is a conflict that names it in detail.existing.',
     // #463: the departments that own equipment report their own (scanners, analysers): the roles that mark it down and back on Diagnostics.
+    // Those three roles are held to their own kind of equipment (core/workorders.js mayReportOn), in precheck and in run.
     kind: 'write', roles: ['ward-nurse', 'bed-manager', 'ae-nic', 'estates-tech', 'ops-manager', 'facilities-assistant', 'facilities-manager', 'driver', 'fleet-supervisor', 'radiographer', 'lab-scientist', 'diagnostics-manager'], approval: true,
     input: { type: 'object', additionalProperties: false, required: ['assetId', 'fault', 'priority'], properties: {
       assetId: { ...ID, description: 'The asset\'s id, for example asset-a1-sink-1. ospeli_assets_list gives the assets with their ids and the faults each can have.' }, fault: { type: 'string', enum: ALL_FAULTS, description: 'Pick from the asset\'s faults (ospeli_assets_list). No free text, so no personal details.' },
@@ -960,9 +962,10 @@ COMMAND_LIST.push(
     output: WO_WRITE_OUTPUT,
     wardOf: (core, input) => wardOfAsset(core, input.assetId),
     // The checks a person's report passes, before an agent's proposal is queued or a dry run answers.
-    async precheck(core, input) {
+    async precheck(core, input, { actor } = {}) {
       const a = await core.getEntity(input.assetId);
       if (!a || a.type !== 'asset') throw new CommandError('not-found', 'No such asset. ospeli_assets_list shows the assets.');
+      if (actor && !mayReportOn(actor.role, a.kind)) throw new CommandError('forbidden', OWN_EQUIPMENT_ONLY);
       if (!faultsFor(a.kind).includes(input.fault)) throw new CommandError('invalid-input', `"${input.fault}" is not a fault for ${currentWords(a.name)}.`, { faults: faultsFor(a.kind) });
     },
     // An agent gets the same answer before its proposal is queued, so a duplicate never waits for a person.
@@ -976,6 +979,7 @@ COMMAND_LIST.push(
       const recs = await core.appendChecked(async (events) => {
         const a = await core.getEntity(input.assetId);
         if (!a || a.type !== 'asset') throw new CommandError('not-found', `No asset ${input.assetId}.`);
+        if (!mayReportOn(actor.role, a.kind)) throw new CommandError('forbidden', OWN_EQUIPMENT_ONLY);
         if (!faultsFor(a.kind).includes(input.fault)) throw new CommandError('invalid-input', `"${input.fault}" is not a fault for ${currentWords(a.name)}.`, { faults: faultsFor(a.kind) });
         const dup = alreadyOpen(events, input, core.now());
         if (dup) throw dup;

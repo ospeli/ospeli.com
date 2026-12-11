@@ -56,7 +56,7 @@ test('point 1: an old walk (no source recorded) reads "not recorded" in the CSV;
   assert.deepEqual(cols([strip(rec)]), [['not recorded', 'not recorded'], ['not recorded', 'not recorded'], ['not recorded', 'not recorded'], ['not recorded', 'not recorded']]);
   // A list step not timed on a walk has no name source to give. It keeps its place on the list (#293): first.
   const short = { ...rec, steps: rec.steps.slice(1) };
-  assert.deepEqual(cols([short])[0], ['', '']);
+  assert.deepEqual(cols([short]), [['', ''], ['list', 'list'], ['chosen', 'list'], ['typed', 'chosen']]);
 });
 
 test('point 6: every walked result says what one walk cannot show, in Copy as text too', () => {

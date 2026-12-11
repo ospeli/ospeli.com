@@ -44,6 +44,11 @@ export const FAULT_TYPES = {
 export const OTHER_FAULT = 'Other fault (describe to the team in person)';
 export const ALL_FAULTS = [...new Set(Object.values(FAULT_TYPES).flat().map(([t]) => t)), OTHER_FAULT];
 export const faultsFor = (kind) => [...(FAULT_TYPES[kind] || []).map(([t]) => t), OTHER_FAULT];
+// Departments that own equipment report faults on their own kind only (#463): a radiographer on imaging
+// equipment, a laboratory scientist on analysers, their manager on both. Other reporting roles are
+// not limited here. Example setting, not a standard.
+export const OWN_EQUIPMENT_KINDS = { radiographer: ['imaging', 'ultrasound'], 'lab-scientist': ['lab'], 'diagnostics-manager': ['imaging', 'ultrasound', 'lab'] };
+export const mayReportOn = (role, kind) => !Object.hasOwn(OWN_EQUIPMENT_KINDS, role) || OWN_EQUIPMENT_KINDS[role].includes(kind);
 export const teamFor = (kind, title) => (FAULT_TYPES[kind] || []).find(([t]) => t === title)?.[1] ?? 'estates';
 
 export const REPEAT_WINDOW_DAYS = 30;

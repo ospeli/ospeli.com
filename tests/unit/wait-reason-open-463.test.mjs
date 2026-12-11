@@ -112,3 +112,25 @@ test('#463 role gate: imaging and laboratory roles may report a fault; a role th
   assert.equal(after.length, before + 1, 'refused reports made nothing; the radiographer\'s made one');
   assert.equal(after.at(-1).actorRole, 'radiographer');
 });
+
+// Independent attack pass, 10 Dec (module crew night 26): the widened gate let a radiographer report on
+// any asset in the hospital (asset-a1-ac-1, and the laboratory's analyser). Equipment roles are held to
+// their own kind; the roles that could report before are not narrowed.
+test('#463 role gate: an equipment role reports on its own kind of equipment only (attack)', async () => {
+  let t = Date.parse('2026-11-08T12:00:00.000Z');
+  const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t += 1000) });
+  await loadHospital(core, { end: '2026-11-08T12:00:00.000Z' });
+  const count = async () => (await core.events()).filter((e) => e.type === 'asset.fault-reported').length;
+  const ac = { assetId: 'asset-a1-ac-1', fault: 'AC filter blocked', priority: 'routine' };
+  const analyser = { assetId: 'asset-analyser-1', fault: faultsFor('lab')[0], priority: 'routine' };
+  const xray = { assetId: 'asset-xray-1', fault: faultsFor('imaging')[0], priority: 'routine' };
+  const before = await count();
+  for (const [role, input] of [['radiographer', ac], ['lab-scientist', ac], ['diagnostics-manager', ac], ['radiographer', analyser], ['lab-scientist', xray]]) {
+    await assert.rejects(runCommand(core, 'ospeli_workorders_report_fault', input, human(role)), code('forbidden'), `${role} on ${input.assetId} is refused`);
+  }
+  assert.equal(await count(), before, 'nothing was written by a refused report');
+  ok('ospeli_workorders_report_fault', await runCommand(core, 'ospeli_workorders_report_fault', { ...analyser, fault: faultsFor('lab').at(-1) }, human('lab-scientist')));
+  ok('ospeli_workorders_report_fault', await runCommand(core, 'ospeli_workorders_report_fault', { ...xray, fault: faultsFor('imaging').at(-1) }, human('diagnostics-manager')));
+  ok('ospeli_workorders_report_fault', await runCommand(core, 'ospeli_workorders_report_fault', { ...ac, fault: 'AC not cooling' }, human('ward-nurse')));
+  assert.equal(await count(), before + 3);
+});
