@@ -17,7 +17,7 @@ import {
 import { roleById, currentWords } from './model.js';
 import {
   TEMPLATE_ID_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, CODE_PATTERN, DATE_PATTERN, HHMM_PATTERN, AREA_PATTERN,
-  SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_STEPS, undoFinishedFor, undoCancelledFor, UNDO_REASONS, UNDO_REASON_DEFAULT, placedLate, localInstant, BOOKED_FROM, REMINDER_REPLIES, CANCEL_BY, MAX_SESSION_MINUTES, MAX_CAPACITY, SLOT_EVENT_TYPES,
+  SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, BOOKED_IN_ERROR, NO_TIMES_NAME, UNDO_STEPS, undoFinishedFor, undoCancelledFor, UNDO_REASONS, UNDO_REASON_DEFAULT, placedLate, localInstant, BOOKED_FROM, REMINDER_REPLIES, CANCEL_BY, MAX_SESSION_MINUTES, MAX_CAPACITY, SLOT_EVENT_TYPES,
   slotCatalogue, deriveSlots, validDate, weekdayOf, localDate, addDays, slotGrid, slotTimes, capacityOf, holdsPlace, isOpenAppointment, templateOn,
   nextTemplateId, nextSessionId, nextAppointmentId, codeState, appointmentsOf, placeTaken, sessionFill, dueMs, noShowFromMs, waitMinutes,
 } from './slots.js';
@@ -379,14 +379,20 @@ export function slotCommands(packs = []) {
       const a = appointmentOr404(c, input.appointmentId);
       const type = typeOf(a.sessionType);
       // The desk that marks arrivals may also record that a patient left before being seen.
-      may(type, input.reason === LEFT_REASON ? ['bookRoles', 'stepRoles'] : ['bookRoles'], role, 'cancel a booking in');
+      // #402: so may the desk take off a walk-in it added by mistake (arrived, not called, no booked time).
+      const s = c.d.sessions.get(a.sessionId);
+      const walkInMistake = a.state === 'arrived' && input.by === 'site' && input.reason === BOOKED_IN_ERROR && Boolean(s?.timed) && !a.slotTime;
+      may(type, input.reason === LEFT_REASON || walkInMistake ? ['bookRoles', 'stepRoles'] : ['bookRoles'], role, 'cancel a booking in');
       notAddedHere(c, a);
       if (a.state === 'cancelled') return { out: { appointmentId: a.id, state: 'cancelled' }, events: [] };
       if (input.expectedState && a.state !== input.expectedState) throw conflict('This appointment changed since you opened it.', { state: a.state });
       if (!isOpenAppointment(a)) throw conflict(`This appointment is ${APPOINTMENT_STATES[a.state].name.toLowerCase()} and cannot be cancelled.`, { state: a.state });
       if (a.state === 'booked') {
         if (input.reason === LEFT_REASON) throw conflict(`"${LEFT_REASON}" is for a patient who arrived. This one has not been marked arrived: pick another reason, or record no-show.`, { state: a.state });
+      } else if (walkInMistake) {
+        if (localDate(c.now, c.offsetMinutes) !== s.date) throw conflict('A walk-in added by mistake can be taken off on the same day only.', { date: s.date });
       } else if (input.by !== 'patient' || input.reason !== LEFT_REASON) {
+        if (a.state === 'arrived' && s?.timed && !a.slotTime) throw conflict(`This walk-in has arrived. If they left before being seen, cancel by the patient with the reason "${LEFT_REASON}". If they were added by mistake, cancel by the site with the reason "${BOOKED_IN_ERROR}".`, { state: a.state, walkIn: true, example: { by: 'site', reason: BOOKED_IN_ERROR } });
         throw conflict(`This patient has arrived. The only cancel now is by the patient, with the reason "${LEFT_REASON}".`, { state: a.state, example: { by: 'patient', reason: LEFT_REASON } });
       }
       return { out: { appointmentId: a.id, state: 'cancelled' }, events: [ev('appointment.cancelled', a.id, role, c.now, { by: input.by, reason: input.reason })],

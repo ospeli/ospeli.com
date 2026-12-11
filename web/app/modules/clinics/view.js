@@ -15,6 +15,7 @@ import { SERVICES, serviceWordsOf } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { measureWords, allSitesName, LATE_STARTS_OFF } from '../../core/clinic-measures.js';
 import { scopeFor } from '../../core/clinic-pool.js';
+import { BOOKED_IN_ERROR } from '../../core/slots.js';
 import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { isQueued, phoneOnItsOwn } from '../../core/site.js';
@@ -443,10 +444,14 @@ function queueScreen(ctx) {
           onclick: (e) => { hold(e, p); e.currentTarget.disabled = true; act('ospeli_slots_step', { appointmentId: p.appointmentId, step: 'no-show', reason, expectedState: 'booked' }, `${p.label}: missed appointment`); } }, reason)))));
     }
     if (desk && p.state === 'arrived') {
-      extra.push(detailsBox(p.slotTime ? 'Left, or marked by mistake?' : 'Left before being seen?', 'left', `left:${p.appointmentId}`,
+      extra.push(detailsBox(p.slotTime ? 'Left, or marked by mistake?' : 'Left, or added by mistake?', 'left', `left:${p.appointmentId}`,
         h('p', { class: 'cl-hint' }, `If ${p.label} has gone home without being called${p.slotTime ? ' (the slot stays counted as used)' : ''}:`),
         h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_cancel',
           onclick: (e) => { hold(e, p); e.currentTarget.disabled = true; act('ospeli_slots_cancel', { appointmentId: p.appointmentId, by: 'patient', reason: data.picks.leftReason, expectedState: 'arrived' }, `${p.label}: left before being seen`); } }, 'Yes, left before being seen'),
+        // #402: a walk-in added by mistake comes off the list as a cancel, never as "left before being seen".
+        !p.slotTime ? [h('p', { class: 'cl-hint', 'data-test': 'walkin-mistake' }, `Added by mistake? Take ${p.label} off today's list. It is counted as a cancel, not as a patient who left. The add and the cancel both stay in the record.`),
+          h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_cancel', 'data-test': 'walkin-mistake-btn',
+            onclick: (e) => { hold(e, p); e.currentTarget.disabled = true; act('ospeli_slots_cancel', { appointmentId: p.appointmentId, by: 'site', reason: BOOKED_IN_ERROR, expectedState: 'arrived' }, `${p.label}: taken off, added by mistake`); } }, 'Added by mistake: take off the list')] : null,
         mayCorrect && p.mayUndo && p.slotTime ? [h('p', { class: 'cl-hint', 'data-test': 'wrong-arrived' }, `Marked arrived by mistake? Undo it: ${p.label} goes back to not arrived yet. The mistake and the undo both stay in the record.`),
           undoBtn(p, 'arrived', 'Undo Arrived')] : null));
     }
