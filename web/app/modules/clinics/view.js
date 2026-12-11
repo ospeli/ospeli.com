@@ -405,7 +405,8 @@ function queueScreen(ctx) {
     if (p.state === 'arrived') {
       return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${waitWords(p)} ${SINCE_ARRIVING} · ${bookedWords(p)}, arrived ${p.clocks.arrived}`,
         p.arrivedAfterBookedMinutes ? h('span', { class: 'cl-arr-late', 'data-test': 'arrived-after' }, ` · arrived ${fmtWait(p.arrivedAfterBookedMinutes)} after the booked time`) : null,
-        p.pastBookedMinutes ? h('span', { class: 'cl-past', 'data-test': 'past-booked' }, ` · past booked time: ${fmtWait(p.pastBookedMinutes)}`) : null);
+        // #402: a walk-in has no booked time, so its one wait (from the Arrived tap) is not said twice.
+        p.slotTime && p.pastBookedMinutes ? h('span', { class: 'cl-past', 'data-test': 'past-booked' }, ` · past booked time: ${fmtWait(p.pastBookedMinutes)}`) : null);
     }
     if (p.state === 'called') return h('span', { class: 'cl-st st-in' }, `With the clinician since ${p.clocks.called} (waited ${waitWords(p)})`);
     if (p.state === 'finished' && p.noTimes) return h('span', { class: 'cl-st st-done', 'data-test': 'no-times' }, `${data.picks.noTimesName} (seen, call and finish not tapped)`);
