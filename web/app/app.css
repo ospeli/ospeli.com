@@ -964,6 +964,10 @@ html[data-site="connect"] .layout { display: block; }
 /* The map walked last, offered first on a first walk from the bottom bar (ospeli/ospeli#376): the next visit goes onto it. */
 .walk-add-box { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .walk-add-box .meta { margin: 0; font-size: .9375rem; color: var(--ink); }
+.walk-add-other { display: grid; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.walk-add-other > summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; color: var(--sea-ink); }
+.walk-add-other .meta { margin: 0; font-size: .9375rem; color: var(--ink); }
+.walk-add-other .walk-add { margin-top: 8px; }
 .btn.walk-add { display: flex; width: 100%; min-height: 52px; font-size: 1.05rem; font-weight: 800; justify-content: center; text-align: center; white-space: normal; overflow-wrap: anywhere; border-radius: 14px; }
 .walk-top h1 { margin: 0; font-size: 1.25rem; }
 .walk-sub { margin: 0; font-size: 1rem; color: var(--ink-soft); overflow-wrap: anywhere; }

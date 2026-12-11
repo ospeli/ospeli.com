@@ -84,7 +84,9 @@ export async function render(el, ctx) {
     h('div', { class: 'page-head' }, h('div', {},
       h('p', { class: 'eyebrow' }, 'Journey'),
       h('h1', {}, 'Every page, along the patient\'s journey'),
-      h('p', {}, dept ? `Your department: ${dept.name}. Change it at the top of the screen.` : 'Choose your department at the top of the screen.'))),
+      h('p', {}, dept ? `Your department: ${dept.name}. Change it at the top of the screen.` : 'Choose your department at the top of the screen.'),
+      // #464: the job, in words, whatever way it was set (the chip or Me); a job with its own pages says it there.
+      ctx.site || home ? null : h('p', { class: 'meta', 'data-test': 'journey-role' }, `Your job: ${roleById(ctx.role).name}. Change it under Me.`))),
     wrap);
   // Opened from Search in the top bar: the box is ready to type in.
   if (ctx.rest[0] === 'search') setTimeout(() => search.focus(), 0);
