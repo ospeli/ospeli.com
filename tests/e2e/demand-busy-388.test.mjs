@@ -56,9 +56,9 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
     // Only the tapped session's 2 h, never 4 h.
     assert.equal(flat(await page.textContent('[data-test="pace-line"]')), '8 patients arrived over 2 h of clinic: about 4 an hour, one every 15 min.');
     assert.equal(flat(await page.textContent('[data-test="pace-left-out"]')), '1 session had no “Arrived” taps, left out.');
-    assert.equal(flat(await page.textContent('[data-test="pace-busy"]')), 'Busiest hour: 8 patients arrived, one every 8 min.');
+    assert.equal(flat(await page.textContent('[data-test="pace-busy"]')), 'Busiest hour: 8 patients arrived, one every 7 min 30 s.');
     const flags = await page.locator('[data-test="pace-slower"]').evaluateAll((els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
-    assert.deepEqual(flags, ['2. Seen by a clinician (Doctor) Slower than the busiest hour: in the busiest hour patients arrived every 8 min; this step takes 9 min.']);
+    assert.deepEqual(flags, ['2. Seen by a clinician (Doctor) Slower than the busiest hour: in the busiest hour patients arrived every 7 min 30 s; this step takes 9 min.']);
     assert.match(flat(await page.textContent('[data-test="pace-keeps"]')), /Keeps up with the pace: 1\. Booked in\./);
     // A suggestion only: the card offers no button that acts on the clinic or the map.
     assert.equal(await page.locator('[data-test="pace-card"] button').count(), 0);
