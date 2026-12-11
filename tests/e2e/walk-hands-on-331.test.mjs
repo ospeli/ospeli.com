@@ -101,7 +101,7 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
     await page.waitForSelector('[data-test="bar-hands-on"]');
     const line = (await page.textContent('[data-test="bar-hands-on"]')).replace(/\s+/g, ' ').trim();
     // Both totals, in the Result's own minute words (result-data.js secWords); the seconds are in data-sec.
-    assert.match(line, /^Hands-on: helps the patient 4 min · other work \(forms, searching\) \d+ min$/);
+    assert.match(line, /^Hands-on: helps the patient 4 min · other work \(forms, searching\) \d+ min( \d+ s)?$/);
     // The page's clock runs on between the moves the test makes, so a slow machine adds a second or two to a tap.
     const [helps, other, unmarked] = (await page.getAttribute('[data-test="bar-hands-on"]', 'data-sec')).split(',').map(Number);
     assert.ok(helps >= 240 && helps < 250 && other >= 90 && other < 100 && unmarked === 0, `seconds: ${helps}, ${other}, ${unmarked}`);

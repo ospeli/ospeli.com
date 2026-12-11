@@ -393,9 +393,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     return h('div', { class: 'walk-chips walk-reason', role: 'group', 'aria-label': `${label} You can leave this.`, 'data-test': 'walk-reason', 'data-of': of },
       h('span', { class: 'walk-row-word walk-reason-word', 'aria-hidden': 'true' }, of === 'stop' ? label : 'Seemed to wait for:'),
       (data.waitReasons || []).map((r) => h('button', { type: 'button', class: 'chip-btn walk-chip walk-reason-chip', 'data-reason': r.id, 'data-cmd': 'ospeli_walks_reason',
-        onclick: async () => { const out = await tap('ospeli_walks_reason', { of, reason: r.id }); if (out) { if (of !== 'open') ui.given = { of, n: of === 'stop' ? w.steps.length : w.steps.length + 1, text: r.text }; say(of === 'open' ? `Saved: ${r.text}. The wait carries on.` : `Saved: ${r.text}.`); } draw(); } }, r.text)),
+        onclick: async () => { const out = await tap('ospeli_walks_reason', { of, reason: r.id }); if (out) { if (of === 'open') ui.openChange = false; if (of !== 'open') ui.given = { of, n: of === 'stop' ? w.steps.length : w.steps.length + 1, text: r.text }; say(of === 'open' ? `Saved: ${r.text}. The wait carries on.` : `Saved: ${r.text}.`); } draw(); } }, r.text)),
       // Skippable (#463): nothing is kept, and the wait carries on as before.
-      of === 'open' ? h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-reason-skip', onclick: () => { ui.openAsk = false; say('No reason kept. The wait carries on.'); draw(); } }, 'Not now') : null);
+      of === 'open' ? h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-reason-skip', onclick: () => { const kept = ui.openChange; ui.openAsk = false; ui.openChange = false; say(kept ? 'Reason kept. The wait carries on.' : 'No reason kept. The wait carries on.'); draw(); } }, 'Not now') : null);
   }
   // The reason given for the wait under way (#463), kept on the walk until the next step starts, with one way to change it.
   function openReasonLine(w) {
@@ -403,7 +403,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     return h('p', { class: 'walk-saved walk-reason-line', 'data-test': 'walk-reason-line', 'data-of': 'open' },
       h('span', {}, 'Waited for: ', h('b', {}, text)),
       h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-reason-change', 'data-cmd': 'ospeli_walks_reason',
-        onclick: async () => { const out = await tap('ospeli_walks_reason', { of: 'open', reason: null }); if (out) ui.openAsk = true; draw(); } }, 'Change reason'));
+        onclick: () => { ui.openAsk = true; ui.openChange = true; draw(); } }, 'Change reason'));
   }
   // The reason just given, with one way to take it back, while the step it belongs to is the present one.
   function reasonLine(w) {
@@ -869,8 +869,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     const extraOpen = !!(ui.extra && step && w.ownRunning);
     // The wait under way, where "Note the time" is offered (#219), and so its reason row (#463). Closed once a step starts.
     const openWait = !step && w.state === 'waiting' && w.steps.length > 0 && !w.ready && !allDone && !resume;
-    if (!openWait) ui.openAsk = false;
-    const openChips = openWait && ui.openAsk && !w.waitReason && !w.askReason && !ui.confirm && !showSheet;
+    if (!openWait) { ui.openAsk = false; ui.openChange = false; }
+    // Chips show for a first reason, or while a person changes the one given (it is kept until another is picked).
+    const openChips = openWait && ui.openAsk && (!w.waitReason || ui.openChange) && !w.askReason && !ui.confirm && !showSheet;
     // Below this height the seven reasons and "Not now" need the top row's and the saved line's room (360 by 740 and smaller).
     const OPEN_CHIPS_TALL = 800;
     const fromList = !!ui.flash && !!ui.flash.name && (ui.flash.nameFrom === 'list' || ui.flash.roleFrom === 'list');
@@ -946,7 +947,7 @@ export async function renderWalk(box, ctx, againOf = null) {
               onclick: () => { const f = ui.flash; resetSheet(); ui.sheet = true; ui.name = f.name || ''; ui.role = f.role || ''; ui.picked = { name: true, role: true }; ui.from = { name: f.nameFrom || null, role: f.roleFrom || null }; ui.typed = !!f.name && !data.stepChips.includes(f.name); ui.roleOnly = !!f.name && !f.role; ui.flash = null; draw(); } }, !ui.flash.name ? 'Name it' : !ui.flash.role ? 'Add role' : 'Change')) : null,
         // Never beside the naming sheet, the extra step's sheet or the finish question: those come first, and the
         // reasons for the wait are asked once the sheet closes (ospeli/ospeli#292: two panels squeezed the sheet).
-        !ui.confirm && !showSheet && !extraOpen ? (w.askReason ? reasonRow(w) : openWait && w.waitReason ? openReasonLine(w) : openWait && ui.openAsk ? reasonRow(w, 'open') : reasonLine(w)) : null,
+        !ui.confirm && !showSheet && !extraOpen ? (w.askReason ? reasonRow(w) : openWait && w.waitReason && !ui.openChange ? openReasonLine(w) : openWait && ui.openAsk ? reasonRow(w, 'open') : reasonLine(w)) : null,
         // What the hands-on time of the step that just ended was for (#331): one tap, never asked for, never guessed.
         // Where the list is the page it is asked in the list, under that step's row, so the bar keeps its height.
         !listed && !rp && !ui.confirm && !showSheet && !extraOpen && !ui.askAgain ? handsOnRow(w, { thing: data.thing, tap, say, draw }) : null,

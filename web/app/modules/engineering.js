@@ -8,7 +8,7 @@ import { h, fmtTime, setKids } from './ui.js';
 import { roleById } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import {
-  PRIORITIES, TEAMS, OUTCOMES, WO_STATES, WO_SORTS, slaText, lateMinutes, lateBar, sortWorkOrders, teamOfRole, repeatText, repeatBadge,
+  PRIORITIES, TEAMS, OUTCOMES, WO_STATES, WO_SORTS, slaText, lateMinutes, lateBar, sortWorkOrders, teamOfRole, repeatText, repeatBadge, mayReportOn,
 } from '../core/workorders.js';
 import { kpiContext, kpiTiles } from './kpi-tiles.js';
 import { proposalsCard } from './proposals.js';
@@ -49,8 +49,12 @@ export async function render(el, ctx) {
   const myWard = ctx.role === 'ward-nurse' ? await core.getMeta('my-ward') : null;
 
   // ---- report a fault ----
-  const canReport = can(ctx.role, 'ospeli_workorders_report_fault');
-  const locSel = h('select', { id: 'f-loc', 'data-test': 'f-loc' }, placeList.map((p) => new Option(p.name, p.id)));
+  // A department that owns equipment reports on its own kind only (#463, core mayReportOn): the form
+  // offers just those assets and the places that hold them.
+  const mine = (a) => mayReportOn(ctx.role, a.kind);
+  const reportPlaces = placeList.filter((p) => assetData.assets.some((a) => a.locationId === p.id && mine(a)));
+  const canReport = can(ctx.role, 'ospeli_workorders_report_fault') && reportPlaces.length > 0;
+  const locSel = h('select', { id: 'f-loc', 'data-test': 'f-loc' }, reportPlaces.map((p) => new Option(p.name, p.id)));
   const assetSel = h('select', { id: 'f-asset', 'data-test': 'f-asset' });
   const faultSel = h('select', { id: 'f-fault', 'data-test': 'f-fault' });
   const prioBox = h('div', { class: 'prio', role: 'radiogroup', 'aria-labelledby': 'f-prio-l' },
@@ -60,7 +64,7 @@ export async function render(el, ctx) {
   const reportStatus = h('p', { class: 'meta', role: 'status', 'data-test': 'report-status' });
   const reportMore = h('div', { class: 'actions', 'data-test': 'report-more' }); // a way on after "Already reported"
   const fillAssets = (keep) => {
-    const list = assetData.assets.filter((a) => a.locationId === locSel.value);
+    const list = assetData.assets.filter((a) => a.locationId === locSel.value && mine(a));
     // Assets of one kind are grouped with a count, e.g. "Infusion pump (4)" (issue #29).
     const kinds = new Map();
     for (const a of list) kinds.set(a.kind, [...(kinds.get(a.kind) || []), a]);
@@ -73,7 +77,7 @@ export async function render(el, ctx) {
   locSel.addEventListener('change', () => fillAssets());
   assetSel.addEventListener('change', fillFaults);
   if (deepAsset) locSel.value = assets.get(deepAsset).locationId;
-  else if (myWard && places.has(myWard)) locSel.value = myWard;
+  else if (myWard && reportPlaces.some((p) => p.id === myWard)) locSel.value = myWard;
   fillAssets(deepAsset);
 
   const reportBtn = h('button', { class: 'btn', type: 'submit', 'data-cmd': 'ospeli_workorders_report_fault' }, 'Report fault');

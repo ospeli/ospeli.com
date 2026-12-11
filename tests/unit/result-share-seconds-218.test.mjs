@@ -80,7 +80,7 @@ test('#218: a short walk that was never paused: the share from the seconds besid
   assert.equal(data.rowCellWords(model.rows[2], model.rows[2].cells[0]), 'wait 9 s · 3 s');
 });
 
-test('#218: a long paused walk is unchanged: whole minutes, "of the time seen", 13 min of 30 min is 43%', async () => {
+test('#218: a long paused walk: the one rounding rule (#430), "of the time seen", 13 min of 30 min is 43%', async () => {
   // Waiting 180 + 480 + 120 = 780 s (13 min; 2 min not seen during the second wait); hands-on 300 + 420 + 300 = 1020 s (17 min).
   const { s, notSeen, model } = await walkOf([[180, 300], [480, 420, [300, 120]], [120, 300]]);
   assert.deepEqual([s.wait, s.work, notSeen], [780, 1020, 120]);

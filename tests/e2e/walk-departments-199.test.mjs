@@ -203,7 +203,7 @@ test('360x640, pharmacy: after "Handed over" the clock stands, the main button i
   await page.tap('[data-test="walk-check-ok"]');
   await page.waitForSelector('[data-test="pm-stats"]');
   // 7 min 30 s from the first tap, said in whole minutes on the result (#189): never 13 min, the time to this tap.
-  assert.match(await text(page, '[data-test="pm-stats"]'), /8 min start to finish on this walk/);
+  assert.match(await text(page, '[data-test="pm-stats"]'), /7 min 30 s start to finish on this walk/);
   const [w] = await stored(page);
   assert.equal(Math.round((Date.parse(w.finishedAt) - Date.parse(w.steps[0].startAt)) / 1000 / 10) * 10, 450, 'the walk ended at the end of "Handed over", not 5 min later');
   // The next walk on the same list: its first step is the one-tap moment, and the screen says so.

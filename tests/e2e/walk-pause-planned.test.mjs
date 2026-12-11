@@ -96,14 +96,14 @@ test('Pause at 360 px: one tap out, one tap back, the paused time is "not seen" 
   const answer = (await page.textContent('[data-test="walk-answer"]')).replace(/\s+/g, ' ');
   assert.match(answer, /5 min( \d s)? not seen \(walk paused\): not counted as waiting or hands-on\./);
   assert.match(answer, /% of the time seen on this walk\)/);
-  assert.match(answer, /Longest wait: 6 min( \d+ s)? before “Seen by a doctor”/, 'the wait that was partly not seen is not the one named');
+  assert.match(answer, /Longest wait: 6 min 4[0-3] s before “Seen by a doctor”/, 'the wait that was partly not seen is not the one named');
   assert.match(await page.getAttribute('[data-test="walk-longest"]', 'data-sec'), /^4[0-4]\d$/, 'the exact seconds stay on the headline (6 min 4x s)');
   assert.match((await page.textContent('[data-test="read-this"]')).replace(/\s+/g, ' '), /Waiting is not always waste\. Some waits are planned or needed\./);
   assert.ok(await noSideways(page) <= 0);
   await toTab(page, 'edit');
   const list = (await page.textContent('[data-test="step-list"]')).replace(/\s+/g, ' ');
   // 150 s seen: one rule for a wait, seconds under 5 minutes (ospeli/ospeli#228).
-  assert.match(list, /Waits at least 2 min 30 s · 5 min( \d+ s)? more not seen/);
+  assert.match(list, /Waits at least 2 min 30 s · 5 min( \d s)? more not seen/);
   // The bar: four kinds would be three here, each named in words with its time.
   const legend = (await page.textContent('[data-test="bar-legend"]')).replace(/\s+/g, ' ');
   // #430: the walk was paused during a wait, so its one waiting total says "at least" here too, as on the Result.
