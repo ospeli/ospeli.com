@@ -80,12 +80,32 @@ export const DUE_DAYS = 7;
 export const AGAIN_DAYS = 14;
 export const PILOT_DAYS = 28;
 const plusDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
-export function actionDates({ today, firstWalk = null }) {
+// openDays (#423 r5): the site's open weekdays (1 = Monday) from its own set-up, or null (the
+// examples, every day). When known, both offered dates fall on open days: the walk again is the last
+// open day within AGAIN_DAYS, or the pilot's last open day when that comes first and is at least
+// DUE_DAYS away (a walk again sooner leaves no week for the action to work; then the offer is after
+// the pilot, and says so); due is the last open day within DUE_DAYS and before the walk again, never
+// before today. With openDays null the rule above is unchanged.
+const weekdayOf = (ymd) => new Date(`${ymd}T00:00:00Z`).getUTCDay() || 7;
+export function actionDates({ today, firstWalk = null, openDays = null }) {
+  const open = Array.isArray(openDays) ? openDays.filter((d) => Number.isInteger(d) && d >= 1 && d <= 7) : [];
+  if (open.length && open.length < 7) return openDayDates({ today, firstWalk, open });
   const pilotEnd = firstWalk ? plusDays(firstWalk, PILOT_DAYS - 1) : null;
   let again = plusDays(today, AGAIN_DAYS);
   if (pilotEnd && pilotEnd > today && pilotEnd < again) again = pilotEnd;
   const weekOn = plusDays(today, DUE_DAYS);
   const due = weekOn < again ? weekOn : plusDays(again, -1);
+  return { due, again, pilotEnd, afterPilot: !!pilotEnd && again > pilotEnd };
+}
+// The last open day on or before ymd (open is never empty, so a week back always finds one).
+const openOnOrBefore = (ymd, open) => { let d = ymd; for (let i = 0; i < 7 && !open.includes(weekdayOf(d)); i++) d = plusDays(d, -1); return d; };
+function openDayDates({ today, firstWalk, open }) {
+  const pilotEnd = firstWalk ? plusDays(firstWalk, PILOT_DAYS - 1) : null;
+  let again = openOnOrBefore(plusDays(today, AGAIN_DAYS), open);
+  const pilotLast = pilotEnd ? openOnOrBefore(pilotEnd, open) : null;
+  if (pilotLast && pilotLast >= plusDays(today, DUE_DAYS) && pilotLast < again) again = pilotLast;
+  let due = openOnOrBefore(plusDays(today, DUE_DAYS) < again ? plusDays(today, DUE_DAYS) : plusDays(again, -1), open);
+  if (due < today) due = today;
   return { due, again, pilotEnd, afterPilot: !!pilotEnd && again > pilotEnd };
 }
 
