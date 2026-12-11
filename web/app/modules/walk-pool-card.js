@@ -70,6 +70,8 @@ export function walksCard(ctx, after = async () => {}) {
     h('p', {}, 'Each phone keeps its own walks. To read 8 to 10 walks on one map, save a walks file on each phone and add the files on one phone. The file carries each map\'s actions too.'),
     h('p', {}, 'If a map here has the same name and steps, Ospeli asks before adding the walks to it. A walk or action already on this phone is not added twice. Nothing on this phone is removed.'),
     h('div', { class: 'actions' }, saveBtn, addBtn, file),
+    // #471: the file carries this phone's timings to wherever it is sent; say so beside the button.
+    h('p', { 'data-test': 'file-holds' }, 'This file holds this phone’s timings, with roles, not staff names. It goes wherever you send it. Ospeli sends nothing by itself.'),
     ask,
     status);
 }

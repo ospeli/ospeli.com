@@ -580,6 +580,21 @@ errors.extend(public_status.problems())
 import server_readme
 errors.extend(server_readme.problems())
 
+# Issue #471: under own phones the weekly file and the walks file carry a phone's timings to another
+# phone, so the front page must not say timings only ever live on the walk's phone. Ospeli itself
+# still sends nothing; the file wording must stand beside any "on the phone" line.
+_front = ROOT / "index.html"
+if _front.exists():
+    _ft = re.sub(r"\s+", " ", visible_text(_front.read_text(encoding="utf-8")))
+    for _said in ("Timings stay on the phone", "Send walk timings off the phone"):
+        if _said in _ft:
+            errors.append(f"index.html: says \"{_said}\", but the weekly and walks files carry timings to another phone; say Ospeli sends nothing by itself (issue #471)")
+    if "On the phone used for the walk" in _ft and "any file you choose to save" not in _ft:
+        errors.append("index.html: \"Where timings live\" names only the walk's phone; add \"and in any file you choose to save from it\" (issue #471)")
+    # Issue #472 item 1: no currency on a page read worldwide; isAccessibleForFree says it is free.
+    if "priceCurrency" in _front.read_text(encoding="utf-8"):
+        errors.append("index.html: the structured data names a currency (priceCurrency); drop the offers block and keep isAccessibleForFree (issue #472)")
+
 for e in errors:
     print("FAIL", e)
 print(f"Checked {len(pages)} pages, {len(errors)} problems")
