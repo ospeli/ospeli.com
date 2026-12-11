@@ -11,7 +11,7 @@
 // copy cannot be opened, by the site or by Ospeli.
 //
 // File layout:  "OSPELI-LOCKED-1\n"  one line of JSON settings "\n"  sealed bytes  16-byte tag  32-byte SHA-256
-import { scryptSync, pbkdf2, randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual, generateKeyPairSync, createPublicKey, createPrivateKey, diffieHellman, hkdfSync } from 'node:crypto';
+import { scryptSync, pbkdf2, randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual, generateKeyPairSync, createPublicKey, createPrivateKey, diffieHellman, hkdfSync, sign, verify } from 'node:crypto';
 import { promisify } from 'node:util';
 import { writeFileSync, readFileSync, unlinkSync } from 'node:fs';
 
@@ -25,6 +25,9 @@ export const MAX_COPY_BYTES = 1024 ** 3; // the copy is sealed in memory; a bigg
 export class NotLockedCopyError extends Error {}
 export class DamagedCopyError extends Error {}
 export class WrongPassphraseError extends Error {}
+// An automatic copy whose signature does not check against the key sealed with the site's passphrase:
+// someone who held a copy, but not the passphrase, wrote it (ospeli/ospeli#458). A kind of damaged.
+export class NotThisSiteError extends DamagedCopyError {}
 // A locked file of the other kind: an app export handed to `open backup`, or a server copy handed to
 // `open export`. Said plainly, never called damaged (4 Dec).
 export class AppExportError extends NotLockedCopyError {}
@@ -69,6 +72,12 @@ function readHead(file) {
   try { s = JSON.parse(sealed.subarray(MAGIC.length, lineEnd).toString('utf8')); } catch { throw new DamagedCopyError('settings line'); }
   const salt = typeof s?.salt === 'string' ? Buffer.from(s.salt, 'base64') : Buffer.alloc(0);
   const nonce = typeof s?.nonce === 'string' ? Buffer.from(s.nonce, 'base64') : Buffer.alloc(0);
+  // A signed automatic copy (#458) ends its sealed part with a 64-byte Ed25519 signature of everything
+  // before it; the settings line says so, and that line is covered by the seal and the signature.
+  if (s?.kdf === AUTO_KDF && s.sig === AUTO_SIG) {
+    if (sealed.length < lineEnd + 1 + TAG + SIG) throw new DamagedCopyError('cut short');
+    return { s, sealed: sealed.subarray(0, sealed.length - SIG), signature: sealed.subarray(sealed.length - SIG), lineEnd, salt, nonce };
+  }
   return { s, sealed, lineEnd, salt, nonce };
 }
 function unseal({ sealed, lineEnd, nonce }, key) {
@@ -143,23 +152,34 @@ export function saveLocked(plain, to, passphrase, { sealFn = seal } = {}) {
 // Someone who takes the laptop gets the public key, which opens nothing.
 const AUTO_KDF = 'x25519-hkdf-sha256';
 const AUTO_INFO = Buffer.from('ospeli automatic copy 1', 'utf8');
+const AUTO_SIG = 'ed25519'; const SIG = 64;
 const MAX_LOCKED_KEY = 1024;
 const spki = (key) => key.export({ type: 'spki', format: 'der' });
 const copyKey = (shared, ephDer, siteDer) => Buffer.from(hkdfSync('sha256', shared, Buffer.concat([ephDer, siteDer]), AUTO_INFO, 32));
 
-// makeAutoKey(passphrase) -> { publicKey, lockedKey } (base64), to keep beside the data file.
+// makeAutoKey(passphrase) -> { publicKey, lockedKey, signKey } (base64), to keep beside the data file.
 // The sealed private key is opened again at once, so a key that says "made" is one that opens.
+// Signing (ospeli/ospeli#458): the public half that locks is not secret, so locking alone proves
+// nothing about who wrote a copy. An Ed25519 pair is made as well: the half that signs (`signKey`)
+// stays beside the data file, for this account only; the half that checks is sealed with the
+// passphrase beside the half that opens, so only someone who knew the passphrase could have put it
+// there. Someone who holds copies but not the passphrase cannot sign a copy that checks. (Someone who
+// takes the server computer gets the signing half: that is the laptop-theft row, #93, not this one.)
 export function makeAutoKey(passphrase, { N = N_NEW } = {}) {
   const { publicKey, privateKey } = generateKeyPairSync('x25519');
+  const signer = generateKeyPairSync('ed25519');
   const priv = privateKey.export({ type: 'pkcs8', format: 'der' });
-  const lockedKey = seal(priv, passphrase, { N });
-  if (!timingSafeEqual(sha256(open(lockedKey, passphrase)), sha256(priv))) throw new Error('the key did not open again');
-  priv.fill(0);
-  return { publicKey: spki(publicKey).toString('base64'), lockedKey: lockedKey.toString('base64') };
+  const inner = Buffer.from(JSON.stringify({ v: 2, open: priv.toString('base64'), check: spki(signer.publicKey).toString('base64') }), 'utf8');
+  const lockedKey = seal(inner, passphrase, { N });
+  if (!timingSafeEqual(sha256(open(lockedKey, passphrase)), sha256(inner))) throw new Error('the key did not open again');
+  priv.fill(0); inner.fill(0);
+  return { publicKey: spki(publicKey).toString('base64'), lockedKey: lockedKey.toString('base64'), signKey: signer.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') };
 }
 
 // Lock bytes to the site's public key: no passphrase needed here, and none can be learned from it.
-export function sealToKey(plain, { publicKey, lockedKey }, { made = new Date().toISOString() } = {}) {
+// With `signKey` (every setting made since #458) the copy is signed; a setting made before has none,
+// and its copies are written as before (status asks the site to turn automatic backup on again).
+export function sealToKey(plain, { publicKey, lockedKey, signKey }, { made = new Date().toISOString() } = {}) {
   const siteDer = Buffer.from(publicKey, 'base64');
   const site = createPublicKey({ key: siteDer, format: 'der', type: 'spki' });
   if (site.asymmetricKeyType !== 'x25519') throw new Error('not an automatic-backup key');
@@ -167,10 +187,13 @@ export function sealToKey(plain, { publicKey, lockedKey }, { made = new Date().t
   const ephDer = spki(eph.publicKey);
   const key = copyKey(diffieHellman({ privateKey: eph.privateKey, publicKey: site }), ephDer, siteDer);
   const nonce = randomBytes(NONCE);
-  const head = Buffer.concat([MAGIC, Buffer.from(`${JSON.stringify({ kdf: AUTO_KDF, eph: ephDer.toString('base64'), site: publicKey, lockedKey, cipher: 'aes-256-gcm', nonce: nonce.toString('base64'), made })}\n`, 'utf8')]);
+  const signer = typeof signKey === 'string' ? createPrivateKey({ key: Buffer.from(signKey, 'base64'), format: 'der', type: 'pkcs8' }) : null;
+  if (signer && signer.asymmetricKeyType !== 'ed25519') throw new Error('not an automatic-backup signing key');
+  const head = Buffer.concat([MAGIC, Buffer.from(`${JSON.stringify({ kdf: AUTO_KDF, eph: ephDer.toString('base64'), site: publicKey, lockedKey, cipher: 'aes-256-gcm', nonce: nonce.toString('base64'), made, ...(signer ? { sig: AUTO_SIG } : {}) })}\n`, 'utf8')]);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
   cipher.setAAD(head);
-  const sealed = Buffer.concat([head, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+  let sealed = Buffer.concat([head, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+  if (signer) sealed = Buffer.concat([sealed, sign(null, sealed, signer)]);
   return { file: Buffer.concat([sealed, sha256(sealed)]), key };
 }
 
@@ -182,7 +205,21 @@ function openAuto(h, passphrase) {
   let inner;
   try { inner = readHead(locked); } catch { throw new DamagedCopyError('settings'); }
   if (inner.s?.kdf !== 'scrypt') throw new DamagedCopyError('settings');
-  const priv = openWithPassphrase(inner, passphrase); // WrongPassphraseError when the passphrase is not this site's
+  let priv = openWithPassphrase(inner, passphrase); // WrongPassphraseError when the passphrase is not this site's
+  // Since #458 the sealed part holds the half that opens AND the half that checks the signature
+  // (JSON); before, it held the half that opens only (DER, which starts with 0x30, never '{').
+  let check = null;
+  if (priv[0] === 0x7b) {
+    let k;
+    try { k = JSON.parse(priv.toString('utf8')); } catch { k = null; } finally { priv.fill(0); }
+    if (k?.v !== 2 || typeof k.open !== 'string' || typeof k.check !== 'string') throw new DamagedCopyError('settings');
+    priv = Buffer.from(k.open, 'base64');
+    try { check = createPublicKey({ key: Buffer.from(k.check, 'base64'), format: 'der', type: 'spki' }); } catch { throw new DamagedCopyError('settings'); }
+    if (check.asymmetricKeyType !== 'ed25519') throw new DamagedCopyError('settings');
+    // A key that says the copies are signed: a copy with no signature, or one that does not check, was
+    // not written by this site's Ospeli, whatever else about it holds.
+    if (s.sig !== AUTO_SIG || !h.signature || !verify(null, h.sealed, check, h.signature)) { priv.fill(0); throw new NotThisSiteError('signature'); }
+  }
   let key;
   try {
     const privateKey = createPrivateKey({ key: priv, format: 'der', type: 'pkcs8' });
@@ -202,7 +239,9 @@ export function saveToKey(plain, to, auto, { made } = {}) {
   const { file, key } = sealToKey(plain, auto, { made });
   writeFileSync(to, file, { flag: 'wx', mode: 0o600 });
   try {
-    const back = unseal(readHead(readFileSync(to)), key);
+    const h = readHead(readFileSync(to));
+    if (typeof auto.signKey === 'string' && !(h.signature && verify(null, h.sealed, createPublicKey(createPrivateKey({ key: Buffer.from(auto.signKey, 'base64'), format: 'der', type: 'pkcs8' })), h.signature))) throw new Error('the signature does not check');
+    const back = unseal(h, key);
     if (!timingSafeEqual(sha256(back), sha256(plain))) throw new Error('the copy does not match the data');
   } catch (err) {
     try { unlinkSync(to); } catch { /* nothing to remove */ }

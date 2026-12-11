@@ -21,7 +21,7 @@ import { dirname, resolve, join, sep, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { open as openLocked, NotLockedCopyError, AppExportError, DamagedCopyError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
+import { open as openLocked, NotLockedCopyError, AppExportError, DamagedCopyError, NotThisSiteError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 import { verifyChain, trailMark } from '../../web/app/core/audit.js';
 
 export const DATA_NAME = 'site.db'; // the name server.mjs uses in its own data folder
@@ -99,6 +99,7 @@ export async function restoreCopy({ from, folder = DEFAULT_FOLDER, passphrase = 
     if (!passphrase) refuse('This copy is locked and needs its passphrase. Nothing was written.');
     try { plain = openLocked(plain, passphrase); } catch (err) {
       if (err instanceof WrongPassphraseError) refuse('Wrong passphrase. The copy itself is whole. Nothing was written. Check the passphrase on the recovery sheet and try again.');
+      if (err instanceof NotThisSiteError) refuse("This copy was not written by this site's Ospeli: its signature does not match the key sealed with the site's passphrase, so someone may have changed it. Nothing was written. Try another copy, and tell whoever looks after the copies.");
       if (err instanceof DamagedCopyError) refuse('This copy is damaged: it has changed since Ospeli wrote it, or part of it is missing. It cannot be opened with any passphrase. Nothing was written. Try another copy.');
       if (err instanceof AppExportError) refuse(`${from} is a locked export from the app, not a copy of the server's data. Nothing was written. Open it at the server window with: open export FILE NEWFILE`);
       if (err instanceof NotLockedCopyError) refuse(`${from} is not a copy made by Ospeli. Nothing was written.`);
