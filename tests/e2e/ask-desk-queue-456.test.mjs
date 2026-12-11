@@ -126,6 +126,7 @@ test('#456 r11 hole 2 at 390x844: a replacement phone holding a lost desk\'s vis
     await page.click('[data-test="now-still-open-link"]');
     await page.waitForSelector('[data-test="close-out"] [data-test="ask-desk"]', { timeout: 30000 });
     assert.match(flat(await page.locator('[data-test="close-out"] [data-test="ask-desk"]').innerText()), /If that phone is lost, restore its last locked export/);
+    assert.equal(await page.locator('[data-test="close-out"] [data-test="not-tapped"]').count(), 0, 'no "Seen but not tapped through?" hint above a row with no buttons');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
