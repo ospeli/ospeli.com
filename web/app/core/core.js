@@ -828,6 +828,10 @@ export class Core {
         { id: 'own-site', value: own ? data.ownSetup.setup : null },
         ...(own ? [{ id: 'setup', value: 'done' }] : []),
         { id: 'history-replaced', value: { at: this.now(), by: 'import', events: data.events.length, eventsChecked } },
+        // A site's own backup over the example (#469): the example's walks, maps and change marks go
+        // with the rest of its made-up data, as the own set-up does (below), so a weekly file saved
+        // next carries none of them to the combining phone's report.
+        ...(replacedExample ? [{ id: 'process-maps', value: null }, { id: 'process-walks', value: null }] : []),
       ]);
       await this._clearAgentAccess(actorRole, 'import', was);
       await this._audit(actorRole, 'data.imported', null, {
