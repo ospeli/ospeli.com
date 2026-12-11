@@ -94,6 +94,6 @@ test('#218: a long paused walk is unchanged: whole minutes, "of the time seen", 
 
 test('#218: a long walk never paused keeps the share from the whole minutes shown (#189 night 5 item 6)', () => {
   const t = data.oneWalkTotals({ wait: 11 * 60 + 20, work: 3 * 60 + 5, elapsed: 14 * 60 + 25, notSeen: 0 });
-  assert.equal(t.line, '11 min waiting (79% of this walk) · 3 min hands-on');
+  assert.equal(t.line, '11 min waiting (79% of this walk) · 3 min 5 s hands-on');
   assert.equal(t.startToFinish, '14 min');
 });

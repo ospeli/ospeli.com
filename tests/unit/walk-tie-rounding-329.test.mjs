@@ -23,9 +23,9 @@ function walked() {
 }
 const TIED = '3 min 20 s before “Bloods” and “Seen by a doctor”';
 
-test('#329: the rounding rule: one step\'s time keeps its seconds under 5 minutes, whole minutes from 5', () => {
-  assert.equal(SECONDS_UNDER, 300);
-  assert.deepEqual([0, 45, 151, 240, 299, 300, 400, 3700].map((s) => stepTime(s)), ['0 s', '45 s', '2 min 31 s', '4 min', '4 min 59 s', '5 min', '7 min', '1 h 2 min']);
+test('#329: the rounding rule: one step\'s time keeps its seconds under 10 minutes (#430, was 5), whole minutes from 10', () => {
+  assert.equal(SECONDS_UNDER, 600);
+  assert.deepEqual([0, 45, 151, 240, 299, 300, 400, 599, 600, 630, 3700].map((s) => stepTime(s)), ['0 s', '45 s', '2 min 31 s', '4 min', '4 min 59 s', '5 min', '6 min 40 s', '9 min 59 s', '10 min', '11 min', '1 h 2 min']);
   assert.equal(stepTime(151.6, { floor: true }), '2 min 31 s');
   // The Result's names for it are the same functions (helper names kept for the other pilot branches).
   assert.equal(waitWords, stepTime);

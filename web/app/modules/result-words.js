@@ -12,28 +12,25 @@ export const SAME_RULE = `Two walks are called “the same” only when their ti
 
 // Whole minutes for a time on the result: "under 1 min", "27 min", "1 h 49 min", "2 h" (core/durations.js, #329).
 export { minWords };
-
-// A longest wait (Domain lead, 27 Nov): under 5 minutes it keeps its seconds, so 2 min 30 s is not
-// read as 3 min ("45 s", "2 min 30 s", "4 min"); from 5 minutes up, whole minutes as minWords.
 // floor: round down, for a time that is the least it can have been.
 // The one rounding rule for one step's time is core/durations.js stepTime (#329); the name stays.
 export { SECONDS_UNDER };
 export const waitWords = stepTime;
 // A longest wait the walk was paused during: the seen part is the least it can have been.
 export const atLeastWait = (seenSec) => `at least ${waitWords(seenSec, { floor: true })}`;
-// The longest wait before a step on one walk, with its seconds under 5 minutes.
+// The longest wait before a step on one walk, with its seconds under 10 minutes.
 export const longestAmount = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.wait) : waitWords(x.wait));
 
-// The time a step stood still once started (#180 point 2), said apart from its wait: under a
-// minute in seconds ("17 s"), so a short stop is not read as nothing; otherwise whole minutes.
+// The time a step stood still once started (#180 point 2), said apart from its wait, and a walk's own
+// totals (result-data.js secWords): by the one rounding rule (core/durations.js stepTime, #430):
+// "17 s", "1 min 37 s" under 10 minutes, so a short stop is not read as nothing; whole minutes from 10.
 export function stoodWords(sec) {
-  sec = Math.max(0, Math.round(+sec || 0));
-  return sec < 60 ? `${sec} s` : minWords(sec);
+  return stepTime(Math.max(0, Math.round(+sec || 0)));
 }
 
 // A share worked out from the whole minutes shown beside it (#189 night 5 item 6), so "11 min
 // waiting" and "14 min start to finish" read as 79%, never a percent from the seconds behind them.
-// Null when the whole is under a minute.
+// Used only while both are said in whole minutes (10 minutes or more, #430). Null when the whole is under a minute.
 export function shareOfShown(partSec, wholeSec) {
   const whole = Math.round(Math.max(0, +wholeSec || 0) / 60);
   if (!whole) return null;
@@ -52,17 +49,18 @@ export function shareShort(pct, partSec, wholeSec) {
 // A walk's own waiting in all, as the totals across the walks say it (audit, 28 Nov): a walk paused
 // during a wait reads "at least" its seen waiting, rounded down, so "Waiting 6 to at least 10 min"
 // and that walk's own line never give it two different minutes. notSeenSec: its wait not seen.
-export const walkWaitWords = (waitSec, notSeenSec = 0) => (notSeenSec > 0 ? atLeastWords(waitSec) : minWords(waitSec));
+export const walkWaitWords = (waitSec, notSeenSec = 0) => (notSeenSec > 0 ? atLeastWords(waitSec) : stepTime(waitSec));
 
 // A seen time that was partly not seen (the walk was paused during it): the seen part is the least
-// it can have been. Never "at least under 1 min": a seen part under a minute says what was seen.
+// it can have been, rounded down by the one rounding rule (#430: "at least 1 min 37 s"). Never "at least
+// under 1 min": a seen part under a minute says what was seen.
 export function atLeastWords(seenSec) {
-  return seenSec < 60 ? 'under 1 min seen' : `at least ${minWords(seenSec, { floor: true })}`;
+  return seenSec < 60 ? 'under 1 min seen' : `at least ${stepTime(seenSec, { floor: true })}`;
 }
-// A time across walks under a minute is said in seconds, as the walks timed it (crew night 18; the
-// #218 rule, result-words.js stoodWords); a minute or more stays in whole minutes (#189, #218).
-// floor: the least it can have been, rounded down.
-const minWordsOf = (sec, { floor = false } = {}) => { sec = Math.max(0, +sec || 0); const s = floor ? Math.floor(sec) : Math.round(sec); return s < 60 ? `${s} s` : minWords(Math.max(sec, 60), { floor }); };
+// A time across walks by the one rounding rule (core/durations.js stepTime; #430: the two-walk line
+// says each walk's total as that walk's own line does): minutes and seconds under 10 minutes, whole
+// minutes from 10. floor: the least it can have been, rounded down.
+const minWordsOf = (sec, { floor = false } = {}) => stepTime(Math.max(0, +sec || 0), { floor });
 const atLeastOf = (sec) => (Math.max(0, +sec || 0) < 60 ? `at least ${Math.floor(Math.max(0, +sec || 0))} s` : atLeastWords(sec));
 
 // The wait before a step on one walk, longest or not, by the one rule for a wait (#228): "1 min 31 s",
@@ -109,7 +107,7 @@ export function spanOf(vals) {
 //   "about 2 min on both walks" (the same whole minutes, but more than 10% apart),
 //   "41 to at least 58 min" (the walk that gave 58 was paused during it),
 //   "… · partly not seen" (another walk was paused during it). of: the walks it could have been timed on.
-// fine: a longest wait, with its seconds under 5 minutes (waitWords).
+// fine: a longest wait, with its seconds under 10 minutes (waitWords).
 export function rangeWords(r, { of = null, fine = false } = {}) {
   if (!r || !r.n) return 'not timed';
   const minWords = fine ? waitWords : minWordsOf; const atLeastWords = fine ? atLeastWait : atLeastOf;

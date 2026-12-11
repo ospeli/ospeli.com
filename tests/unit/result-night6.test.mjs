@@ -76,11 +76,12 @@ test('item 3: a longest wait under 5 minutes keeps its seconds; from 5 minutes, 
   assert.equal(waitWords(45), '45 s');
   assert.equal(waitWords(299), '4 min 59 s');
   assert.equal(waitWords(300), '5 min');
-  assert.equal(waitWords(330), '6 min');
+  assert.equal(waitWords(330), '5 min 30 s');
+  assert.equal(waitWords(630), '11 min');
   assert.equal(waitWords(150, { floor: true }), '2 min 30 s');
   assert.deepEqual(longestOneWalk([{ name: 'Scan', wait: 150 }]), { lead: 'Longest wait: ', text: '2 min 30 s before “Scan”' });
   assert.deepEqual(longestOneWalk([{ name: 'Scan', wait: 150, waitNotSeenSec: 60 }]), { lead: 'Longest wait: ', text: 'at least 2 min 30 s before “Scan” (1 min more of it not seen)' });
-  assert.deepEqual(longestOneWalk([{ name: 'Scan', wait: 400 }]), { lead: 'Longest wait: ', text: '7 min before “Scan”' });
+  assert.deepEqual(longestOneWalk([{ name: 'Scan', wait: 400 }]), { lead: 'Longest wait: ', text: '6 min 40 s before “Scan”' });
   const rg = { usable: 2, steps: [{ stepId: 's5', happened: 2 }], walks: [{ n: 1, usable: true, longest: [{ key: 's5', waitSec: 150 }] }, { n: 2, usable: true, longest: [{ key: 's5', waitSec: 200 }] }],
     longest: [{ stepId: 's5', name: 'Scan', walks: [1, 2] }] };
   assert.equal(longestWalks(rg).text, '2 min 30 s to 3 min 20 s before “Scan”, on both walks');
