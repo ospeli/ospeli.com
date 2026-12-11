@@ -23,6 +23,7 @@
 import { h } from './ui.js';
 import { fmtClock, walkStateLine, sameButtonTwice, timesWords, MAX_WALKS_PER_MAP, roleGiven, roleWords } from '../core/walk.js';
 import { stepTime } from '../core/durations.js';
+import { listNumber, listNumberWord } from '../core/walk-order.js';
 import { handsOnRow, handsOnTarget } from './walk-hands-on.js';
 
 // Why the walks aim at a number (#182 item 25), while the walk is one of that number: in short on the
@@ -224,7 +225,9 @@ export async function renderWalk(box, ctx, againOf = null) {
   }
 
   // The line that says what a step was saved as, from the saved step itself.
-  const flashOf = (st) => ({ n: st.n, name: st.named || !/^Step \d+$/.test(st.name) ? st.name : null, role: st.role && st.role !== 'Not set' ? st.role : null, nameFrom: st.nameFrom || null, roleFrom: st.roleFrom || null, again: !!st.again });
+  // On a repeat walk the number is the step's place on the saved list (core/walk-order.js listNumber, #293),
+  // so a step after one that did not happen is never renumbered; a step not on the list is "+".
+  const flashOf = (st) => ({ n: data?.walk?.repeat ? listNumberWord(listNumber(st)) : st.n, name: st.named || !/^Step \d+$/.test(st.name) ? st.name : null, role: st.role && st.role !== 'Not set' ? st.role : null, nameFrom: st.nameFrom || null, roleFrom: st.roleFrom || null, again: !!st.again });
 
   async function saveName() {
     const typedName = box.querySelector('#wk-name')?.value.trim() || ''; const typedRole = box.querySelector('#wk-role')?.value.trim() || '';
@@ -408,7 +411,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     }
     return h('p', { class: 'walk-saved', 'data-test': 'walk-saved' },
       // The number is the step's place on the saved list, the same number the list and "Next" use (#181 point 3).
-      h('span', {}, `Step ${last.listStep || last.n} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : stepTime(last.workSec))),
+      h('span', {}, `Step ${listNumberWord(listNumber(last))} saved as `, h('b', {}, last.name), last.again ? ' · done again' : '', ' · ', h('span', { class: 'nowrap' }, last.moment ? 'a moment' : stepTime(last.workSec))),
       h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-change', onclick: () => { ui.sheet = 'pick'; draw(); } }, 'Change'));
   }
   // Repeat walk: the list step that comes next (or is running), above the timer.
@@ -902,7 +905,7 @@ export async function renderWalk(box, ctx, againOf = null) {
             // was the list's and not the person's (#170). Any other step keeps the full line.
             fromList ? h('span', {}, h('b', {}, ui.flash.name), ' saved', h('span', { class: 'walk-from', 'data-test': 'walk-from' }, ui.flash.nameFrom === 'list' ? ' · from the list' : ' · role from the list'),
               ui.flash.again ? h('b', { class: 'walk-again-mark', 'data-test': 'walk-again-mark' }, ' · done again') : null)
-            : h('span', {}, `Step ${ui.flash.n} saved as `, h('b', {}, ui.flash.name || 'no name yet'), ui.flash.role ? ` · ${ui.flash.role}` : '',
+            : h('span', {}, ui.flash.n === '+' ? 'Step not on the list (+) saved as ' : `Step ${ui.flash.n} saved as `, h('b', {}, ui.flash.name || 'no name yet'), ui.flash.role ? ` · ${ui.flash.role}` : '',
               ui.flash.again ? h('b', { class: 'walk-again-mark', 'data-test': 'walk-again-mark' }, ' · done again') : null),
             // A second tap on a timed step may be a slip, or an ordinary second time: one tap takes the mark away.
             ui.flash.again ? h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-not-again', 'data-cmd': 'ospeli_walks_step_name',

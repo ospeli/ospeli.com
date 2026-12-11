@@ -168,8 +168,8 @@ test('csvOf: one row per walk per step, every field quoted, the formula attack d
   assert.deepEqual(CSV_HEAD.slice(0, 14), ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again']);
   assert.equal(lines.length, 1 + W1.steps.length + W2.steps.length);
   for (const l of lines) for (const f of l.match(/"(?:[^"]|"")*"/g)) assert.doesNotMatch(f, /^"[=+\-@\t\r]/, `field ${f} could run as a formula`);
-  assert.match(csv, /"'\+Outpatient CT","Imaging","2","2026-11-18","3","'=cmd\|""\/c calc""!A1","'@Porter","no","120","180"/);
-  assert.match(csv, /"'\+Outpatient CT","Imaging","2","2026-11-18","5","Scan","Imaging staff","yes","300","400","0","0","0","yes","timed"/);
+  assert.match(csv, /"'\+Outpatient CT","Imaging","2","2026-11-18","not on the list","'=cmd\|""\/c calc""!A1","'@Porter","no","120","180"/);
+  assert.match(csv, /"'\+Outpatient CT","Imaging","2","2026-11-18","3","Scan","Imaging staff","yes","300","400","0","0","0","yes","timed"/);
   assert.match(csv, /"'\+Outpatient CT","Imaging","1","2026-11-17","2","Registered","Reception","yes","240","180","0","1","120","no","timed"/);
 });
 

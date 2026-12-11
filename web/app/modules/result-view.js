@@ -177,7 +177,7 @@ export function barsCard(model, change = null, read = null) {
         const parts = [[x.planned ? 'p' : 'w', x.waitBeforeSec, hot || inner], ['n', x.waitNotSeenSec], ['k', x.workSec, inner, redo], ['w', x.stoppedSec, held, false, true], ['n', x.workNotSeenSec]].filter((s) => s[1] > 0);
         // data-w: the step's own width in seconds, so where two numbers would touch the wider step keeps its number.
         const wide = parts.reduce((n, p) => n + p[1], 0);
-        nums.append(h('span', { class: `rnum${hot ? ' is-longest' : ''}`, 'data-test': 'bar-num', 'data-w': String(wide), ...(hot ? { 'data-longest': 'true' } : {}), style: `left:${(100 * at) / total}%` }, x.num));
+        nums.append(h('span', { class: `rnum${hot ? ' is-longest' : ''}`, 'data-test': 'bar-num', 'data-step': x.stepId || `off:${x.name}`, 'data-w': String(wide), ...(hot ? { 'data-longest': 'true' } : {}), style: `left:${(100 * at) / total}%` }, x.num));
         // Only the first part of a step leaves the thin gap after the step before.
         parts.forEach(([cls, sec, isHot, isAgain, isStood], j) => bar.append(h('i', { class: `${cls}${isHot ? ' is-longest' : ''}${k && !j ? ' gap' : ''}`, style: `width:${(100 * sec) / total}%${isAgain ? `;${AGAIN_STYLE}` : ''}`,
           'data-step': x.stepId || `off:${x.name}`, ...(isStood ? { 'data-stood': 'true' } : {}), ...(isHot ? { [isStood ? 'data-holdup' : 'data-longest']: 'true' } : {}), ...(isAgain ? { 'data-again': 'true' } : {}) })));
