@@ -7,7 +7,7 @@
 import { h } from './ui.js';
 import { MODULES, moduleById, NOT_AT_EXAMPLE } from './registry.js';
 import { siteShape } from '../core/example-site.js';
-import { departmentById, JOURNEY, KEEPS_RUNNING, SEE_AND_IMPROVE, CHIP_NAMES } from './departments.js';
+import { departmentById, JOURNEY, KEEPS_RUNNING, SEE_AND_IMPROVE, CHIP_NAMES, notUsedLine } from './departments.js';
 import { readRoleHome } from './role-home.js';
 import { roleById } from '../core/model.js';
 
@@ -50,6 +50,11 @@ export async function render(el, ctx) {
     h('div', { class: 'j-chips' }, away.map((m) => h('a', { class: 'j-chip is-away', href: `#/${m.id}`, 'data-module': m.id, 'data-away': 'true', 'data-words': `${m.name} ${CHIP_NAMES[m.id] || ''} ${m.summary}`.toLowerCase() },
       h('span', { class: 'j-chip-name' }, CHIP_NAMES[m.id] || m.name), h('span', { class: 'soon-tag' }, 'Not used'))))) : null;
   const unusedBox = unused ? h('section', { class: 'card j-box', 'aria-label': `Not used at ${siteName}` }, unused) : null;
+  // #463: the chosen department's own page is not used at this site. One line says what it can do
+  // here and where its equipment faults go, so the department is not left without a place on Journey.
+  const deptLine = notUsedLine(dept, siteName, (id) => !!moduleById(id)?.load && !notHere[id]);
+  const deptNote = deptLine ? h('p', { class: 'card j-dept-note', 'data-test': 'journey-dept-note' }, deptLine.lead,
+    deptLine.to ? [' ', deptLine.faults, ' ', h('a', { href: `#/${deptLine.to}` }, moduleById(deptLine.to).name), '.'] : null) : null;
 
   // Pilot pack P15: a job with a short menu at this example site (role-home.js) sees its own pages
   // first, then every page under one row, "All pages (n)", closed (open for a manager). Search finds
@@ -64,8 +69,8 @@ export async function render(el, ctx) {
     h('summary', {}, `All pages (${allCount})`), spine, running, improve, unusedBox) : null;
 
   // The page's own box: `el` is emptied into the screen by the shell, so it cannot be searched later.
-  const wrap = home ? h('div', { class: 'journey', 'data-test': 'journey' }, search, none, mine, all)
-    : h('div', { class: 'journey', 'data-test': 'journey' }, search, none, spine, running, improve, unusedBox);
+  const wrap = home ? h('div', { class: 'journey', 'data-test': 'journey' }, search, none, deptNote, mine, all)
+    : h('div', { class: 'journey', 'data-test': 'journey' }, search, none, deptNote, spine, running, improve, unusedBox);
   const filter = () => {
     const q = search.value.trim().toLowerCase();
     let shown = 0;

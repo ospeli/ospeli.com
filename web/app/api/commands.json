@@ -4010,7 +4010,10 @@
         "facilities-assistant",
         "facilities-manager",
         "driver",
-        "fleet-supervisor"
+        "fleet-supervisor",
+        "radiographer",
+        "lab-scientist",
+        "diagnostics-manager"
       ],
       "humanApproval": true,
       "agentsMayCall": true,
@@ -8465,6 +8468,19 @@
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
               },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
+              },
               "sinceStoodSec": {
                 "type": "integer",
                 "minimum": 0,
@@ -9081,6 +9097,19 @@
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
               },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
+              },
               "sinceStoodSec": {
                 "type": "integer",
                 "minimum": 0,
@@ -9695,6 +9724,19 @@
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
               },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
+              },
               "sinceStoodSec": {
                 "type": "integer",
                 "minimum": 0,
@@ -10308,6 +10350,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+              },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
               },
               "sinceStoodSec": {
                 "type": "integer",
@@ -10941,6 +10996,19 @@
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
               },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
+              },
               "sinceStoodSec": {
                 "type": "integer",
                 "minimum": 0,
@@ -11556,6 +11624,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+              },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
               },
               "sinceStoodSec": {
                 "type": "integer",
@@ -12174,6 +12255,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+              },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
               },
               "sinceStoodSec": {
                 "type": "integer",
@@ -12860,6 +12954,19 @@
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
               },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
+              },
               "sinceStoodSec": {
                 "type": "integer",
                 "minimum": 0,
@@ -13345,7 +13452,7 @@
     },
     {
       "name": "ospeli_walks_reason",
-      "summary": "Say, with one word from a fixed list, what a wait was waiting for or what stopped a step, as the person walking saw it. Never needed: a walk is the same without it. of \"wait\": the wait that ended when the running step began (or, when no step runs, the wait before the step that ended last). of \"stop\": the step that was just interrupted. reason null takes the answer away. The list (ospeli_walks_get waitReasons) says what was missing, never who. Example setting, not a standard. People only: a walk is a person's own observation on site, so this command is for people, not for agents.",
+      "summary": "Say, with one word from a fixed list, what a wait was waiting for or what stopped a step, as the person walking saw it. Never needed: a walk is the same without it. of \"wait\": the wait that ended when the running step began (or, when no step runs, the wait before the step that ended last). of \"stop\": the step that was just interrupted. of \"open\": the wait under way now, while no step runs (the same wait ospeli_walks_wait_note notes in); the reason goes with the step that starts next, as its wait reason, and is refused when nothing is waiting. reason null takes the answer away. The list (ospeli_walks_get waitReasons) says what was missing, never who. Example setting, not a standard. People only: a walk is a person's own observation on site, so this command is for people, not for agents.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -13410,9 +13517,10 @@
             "type": "string",
             "enum": [
               "wait",
-              "stop"
+              "stop",
+              "open"
             ],
-            "description": "Which answer: the wait before the step, or what stopped the step."
+            "description": "Which answer: the wait before the step, what stopped the step, or the wait under way now."
           },
           "reason": {
             "type": [
@@ -13503,6 +13611,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+              },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
               },
               "sinceStoodSec": {
                 "type": "integer",
@@ -14141,6 +14262,19 @@
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
               },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
+              },
               "sinceStoodSec": {
                 "type": "integer",
                 "minimum": 0,
@@ -14756,6 +14890,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+              },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
               },
               "sinceStoodSec": {
                 "type": "integer",
@@ -15378,6 +15525,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+              },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
               },
               "sinceStoodSec": {
                 "type": "integer",
@@ -16007,6 +16167,19 @@
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
               },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
+              },
               "sinceStoodSec": {
                 "type": "integer",
                 "minimum": 0,
@@ -16622,6 +16795,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+              },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
               },
               "sinceStoodSec": {
                 "type": "integer",
@@ -17247,6 +17433,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+              },
+              "waitReason": {
+                "type": "string",
+                "enum": [
+                  "others-ahead",
+                  "staff-busy",
+                  "room-equipment",
+                  "information",
+                  "approval",
+                  "transport",
+                  "could-not-tell"
+                ],
+                "description": "Present while waiting when a reason was given for the present wait (ospeli_walks_reason of \"open\"). It goes with the step that starts next. One person's observation on one walk, not a cause."
               },
               "sinceStoodSec": {
                 "type": "integer",
@@ -38269,7 +38468,7 @@
     },
     {
       "name": "ospeli_diagnostics_equipment_list",
-      "summary": "Equipment status: each analyser and scanner on this site, working, down or partly down (some test groups off), since when, the reason, the test groups it cannot run now, the linked work order and every open work order for it (read-only: faults are reported by a facilities technician or the operations manager, on the Engineering page), the estimate of when it is back with the time the estimate was set, and the backup route in plain words. Read-only.",
+      "summary": "Equipment status: each analyser and scanner on this site, working, down or partly down (some test groups off), since when, the reason, the test groups it cannot run now, the linked work order and every open work order for it (read-only: faults are reported on the Engineering page, ospeli_workorders_report_fault, which says who may), the estimate of when it is back with the time the estimate was set, and the backup route in plain words. Read-only.",
       "kind": "read",
       "roles": [
         "ward-nurse",
@@ -38396,7 +38595,7 @@
     },
     {
       "name": "ospeli_diagnostics_equipment_set",
-      "summary": "Mark an analyser or scanner down, partly down (some test groups off; send testGroups) or back working (\"up\"). Down needs a reason and a backup route, both picked; it may link the open work order for it (workOrderId) and an estimate of when it is back (expectedBackHours: 1, 2, 4, 8, 24). Analysers are marked by laboratory bench staff or the diagnostics manager; scanners by imaging staff or the diagnostics manager. It writes no work order: a fault is reported by a facilities technician or the operations manager. Nothing is sent outside Ospeli. People only: the laboratory and imaging are departments, and a department cannot be given to an agent.",
+      "summary": "Mark an analyser or scanner down, partly down (some test groups off; send testGroups) or back working (\"up\"). Down needs a reason and a backup route, both picked; it may link the open work order for it (workOrderId) and an estimate of when it is back (expectedBackHours: 1, 2, 4, 8, 24). Analysers are marked by laboratory bench staff or the diagnostics manager; scanners by imaging staff or the diagnostics manager. It writes no work order: a fault is reported with ospeli_workorders_report_fault (Engineering). Nothing is sent outside Ospeli. People only: the laboratory and imaging are departments, and a department cannot be given to an agent.",
       "kind": "write",
       "roles": [
         "lab-scientist",
