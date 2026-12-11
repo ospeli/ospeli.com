@@ -952,7 +952,8 @@ COMMAND_LIST.push(
   {
     name: 'ospeli_workorders_report_fault',
     summary: 'Report a fault on an asset. Opens a work order with a priority and an SLA due time, and says if it is a repeat fault (failed again after a fix). If a work order is already open for the same fault on the same asset, nothing new is opened: the answer is a conflict that names it in detail.existing.',
-    kind: 'write', roles: ['ward-nurse', 'bed-manager', 'ae-nic', 'estates-tech', 'ops-manager', 'facilities-assistant', 'facilities-manager', 'driver', 'fleet-supervisor'], approval: true,
+    // #463: the departments that own equipment report their own (scanners, analysers): the roles that mark it down and back on Diagnostics.
+    kind: 'write', roles: ['ward-nurse', 'bed-manager', 'ae-nic', 'estates-tech', 'ops-manager', 'facilities-assistant', 'facilities-manager', 'driver', 'fleet-supervisor', 'radiographer', 'lab-scientist', 'diagnostics-manager'], approval: true,
     input: { type: 'object', additionalProperties: false, required: ['assetId', 'fault', 'priority'], properties: {
       assetId: { ...ID, description: 'The asset\'s id, for example asset-a1-sink-1. ospeli_assets_list gives the assets with their ids and the faults each can have.' }, fault: { type: 'string', enum: ALL_FAULTS, description: 'Pick from the asset\'s faults (ospeli_assets_list). No free text, so no personal details.' },
       priority: { type: 'string', enum: Object.keys(PRIORITIES), description: `How soon it must be answered: ${Object.keys(PRIORITIES).join(', ')}. Each has its own response time (ospeli_kpi_list, late work orders).` } } },
@@ -1631,6 +1632,7 @@ const WALK_VIEW = {
     under: { type: 'string', enum: ['waiting', 'step'], description: 'What is under way behind a pause, and what carries on when the person is back.' },
     sinceNotSeenSec: { type: 'integer', minimum: 0, description: 'Seconds of the present wait or step that were not seen (paused), so far.' },
     waitNotes: { type: 'integer', minimum: 1, description: 'Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times.' },
+    waitReason: { ...REASON_ID_WAIT, description: 'Present while waiting when a reason was given for the present wait (ospeli_walks_reason of "open"). It goes with the step that starts next. One person\'s observation on one walk, not a cause.' },
     sinceStoodSec: { type: 'integer', minimum: 0, description: 'Seconds the running step stood still between an interruption and carrying on (waiting inside the step; paused time is left out, as it is already in sinceNotSeenSec). The hands-on clock is now − presentSince − sinceNotSeenSec − sinceStoodSec.' },
     guidanceSeenAt: { type: ['string', 'null'], description: 'When the person confirmed the before-you-walk points (ospeli_walks_get lists them), or null. Only a time is kept: no name, no device.' },
     ready: { type: 'boolean', description: 'true before the first tap when the step offered first is an arrival moment: the visit\'s clock will start at that tap, so nothing is being counted yet (local definition).' },
@@ -1707,7 +1709,7 @@ function walkView(w, now) {
   const presentFrom = w.current ? w.current.startAt : (w.steps.length ? w.steps[w.steps.length - 1].endAt : w.startedAt);
   return { id: w.id, title: w.title, status: w.status, state: walkState(w), under: walkUnder(w), ready: walkReady(w), allDone: walkAllDone(w) && !openPauseOf(w), clockFrom: visitStartAt(w), startedAt: w.startedAt, finishedAt: w.finishedAt, since: sinceAt(w), presentSince: presentFrom,
     sinceNotSeenSec: w.status === 'walking' ? pausedSec(w, presentFrom, now, now) : 0,
-    sinceStoodSec: w.status === 'walking' ? stoodSoFar(w) : 0, ...(w.status === 'walking' && w.waitNotes?.length ? { waitNotes: w.waitNotes.length } : {}), guidanceSeenAt: w.guidanceSeenAt ?? null,
+    sinceStoodSec: w.status === 'walking' ? stoodSoFar(w) : 0, ...(w.status === 'walking' && w.waitNotes?.length ? { waitNotes: w.waitNotes.length } : {}), ...(w.status === 'walking' && w.waitReason ? { waitReason: w.waitReason } : {}), guidanceSeenAt: w.guidanceSeenAt ?? null,
     mapId: w.mapId, clockMoved: clockMoved(w), ...(w.department ? { department: w.department } : {}), canResume: w.status === 'walking' && !openPauseOf(w) && canResume(w),
     // The offer is for a step that ended with no name yet.
     suggest: w.status === 'walking' && steps.length && !steps[steps.length - 1].named ? suggestStep(w) : null,
@@ -1963,12 +1965,12 @@ COMMAND_LIST.push(
   }),
   walkWrite({
     name: 'ospeli_walks_reason', audit: 'walk.reason-given', required: ['of'],
-    summary: `Say, with one word from a fixed list, what a wait was waiting for or what stopped a step, as the person walking saw it. Never needed: a walk is the same without it. of "wait": the wait that ended when the running step began (or, when no step runs, the wait before the step that ended last). of "stop": the step that was just interrupted. reason null takes the answer away. The list (ospeli_walks_get waitReasons) says what was missing, never who. ${WAIT_REASONS_BASIS}`,
-    props: { of: { type: 'string', enum: ['wait', 'stop'], description: 'Which answer: the wait before the step, or what stopped the step.' },
+    summary: `Say, with one word from a fixed list, what a wait was waiting for or what stopped a step, as the person walking saw it. Never needed: a walk is the same without it. of "wait": the wait that ended when the running step began (or, when no step runs, the wait before the step that ended last). of "stop": the step that was just interrupted. of "open": the wait under way now, while no step runs (the same wait ospeli_walks_wait_note notes in); the reason goes with the step that starts next, as its wait reason, and is refused when nothing is waiting. reason null takes the answer away. The list (ospeli_walks_get waitReasons) says what was missing, never who. ${WAIT_REASONS_BASIS}`,
+    props: { of: { type: 'string', enum: ['wait', 'stop', 'open'], description: 'Which answer: the wait before the step, what stopped the step, or the wait under way now.' },
       reason: { type: ['string', 'null'], enum: [...REASON_IDS, null], description: 'A reason id from ospeli_walks_get waitReasons, or null to take the answer away.' } },
     mutate: (w, input) => {
       if (walkState(w) === 'paused') throw new CommandError('conflict', PAUSED_FIRST, { state: 'paused' });
-      setReason(w, { of: input.of, reason: input.reason ?? null });
+      if (input.of === 'open') { try { setReason(w, { of: 'open', reason: input.reason ?? null }); } catch (err) { throw new CommandError('conflict', err.message, { state: walkState(w) }); } } else setReason(w, { of: input.of, reason: input.reason ?? null });
       return { audit: { of: input.of, reason: input.reason ?? null } };
     },
     example: { of: 'wait', reason: 'room-equipment' },

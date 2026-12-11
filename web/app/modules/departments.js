@@ -78,10 +78,13 @@
 // `words` (#166): the department's own words on Now where a shared page or count would speak
 // another department's. `pages`: a page card's line, by module id, in place of the page's own
 // (Diagnostics' own line is the laboratory's); `device`: what "On this device" counts, ids from
-// DEVICE_COUNTS. No `words`: the page's own line, and the wards and beds, as before.
+// DEVICE_COUNTS. No `words`: the page's own line, and the wards and beds, as before. `faults` (#463):
+// the department's equipment faults in words, for Journey's line where its own page is not used at the
+// site ("Scanner faults go to Engineering"); example wording a site can edit here, not a standard.
+// The page they go to is the one that holds ospeli_workorders_report_fault (Engineering).
 export const DEPARTMENTS = [
   { id: 'imaging', place: 'dept-imaging', name: 'Imaging', hint: 'X-ray, CT, ultrasound and other scans', module: 'diagnostics', pinned: ['diagnostics', 'clinics', 'engineering', 'transfers'], role: 'radiographer',
-    words: { pages: { diagnostics: 'Mark each scanner or X-ray room down or back, with its backup route and open work order. The imaging list and scan slots are planned, not built yet.' }, device: ['scanners'] },
+    words: { pages: { diagnostics: 'Mark each scanner or X-ray room down or back, with its backup route and open work order. The imaging list and scan slots are planned, not built yet.' }, device: ['scanners'], faults: 'Scanner faults' },
     stages: [{ id: 'arrive', name: 'Arrive', pages: ['clinics'], unit: 'patient', wait: 'timed' }, { id: 'prep', name: 'Prep', pages: ['diagnostics'], wait: 'untimed' }, { id: 'scan', name: 'Scan', pages: ['engineering', 'diagnostics'], wait: 'untimed' }, { id: 'leave', name: 'Leave', pages: ['transfers'], unit: 'patient', wait: 'timed' }] },
   { id: 'outpatients', place: 'dept-outpatients', name: 'Outpatients and clinics', short: 'Outpatients', hint: 'Booked clinics and their queues', module: 'clinics', pinned: ['clinics', 'feedback', 'diagnostics'], role: 'clinic-receptionist',
     stages: [{ id: 'arrive', name: 'Arrive', tile: 'Booked, not arrived', pages: ['clinics'], unit: 'patient' }, { id: 'wait', name: 'Wait', tile: 'Arrived, waiting', pages: ['clinics'], unit: 'patient', wait: 'timed' }, { id: 'seen', name: 'Seen', tile: 'With clinician', pages: ['clinics', 'diagnostics'], unit: 'patient' }, { id: 'leave', name: 'Leave', pages: ['pharmacy', 'transfers'] }] },
@@ -89,7 +92,7 @@ export const DEPARTMENTS = [
     stages: [{ id: 'arrive', name: 'Arrive', noun: 'arrival', pages: ['transfers'], planned: true, wait: 'untimed' }, { id: 'assess', name: 'Assess', noun: 'assessment', pages: ['diagnostics'], planned: true, wait: 'untimed' }, { id: 'treat', name: 'Treat', noun: 'treatment', pages: ['diagnostics', 'pharmacy'], planned: true, wait: 'untimed' }, { id: 'leave', name: 'Leave', tile: 'Waiting for a ward bed', pages: ['beds', 'transfers'], unit: 'patient', wait: 'timed' }] },
   { id: 'pharmacy', place: null, name: 'Pharmacy', hint: 'Dispensing and discharge medicines', module: 'pharmacy', pinned: ['pharmacy', 'stores'], role: 'pharmacy-technician',
     stages: [{ id: 'received', name: 'Received', tile: 'Not started', pages: ['pharmacy'], unit: 'request' }, { id: 'prepared', name: 'Prepared', tile: 'Being prepared', pages: ['pharmacy', 'stores'], unit: 'request' }, { id: 'checked', name: 'Checked', tile: 'Checked, not ready', pages: ['pharmacy'], unit: 'request' }, { id: 'collected', name: 'Collected', tile: 'Ready to collect', pages: ['pharmacy'], unit: 'request' }] },
-  { id: 'laboratory', place: 'dept-laboratory', name: 'Laboratory', hint: 'Samples from asked to done', module: 'diagnostics', pinned: ['diagnostics', 'stores', 'engineering'], role: 'lab-scientist',
+  { id: 'laboratory', place: 'dept-laboratory', name: 'Laboratory', hint: 'Samples from asked to done', module: 'diagnostics', pinned: ['diagnostics', 'stores', 'engineering'], role: 'lab-scientist', words: { faults: 'Analyser faults' },
     stages: [{ id: 'asked', name: 'Asked', tile: 'Not collected', pages: ['diagnostics'], unit: 'request' }, { id: 'collected', name: 'Collected', tile: 'On the way', pages: ['diagnostics'], unit: 'request' }, { id: 'received', name: 'Received', tile: 'In the lab', pages: ['diagnostics', 'engineering'], unit: 'request' }, { id: 'done', name: 'Done', tile: 'Released', pages: ['diagnostics'], unit: 'request', apart: true }] },
   { id: 'wards', place: 'ward-*', name: 'Wards', hint: 'Beds, discharges and ward supplies', module: 'beds', pinned: ['beds', 'support', 'stores', 'pharmacy'], role: 'ward-nurse', keyNumbers: 'own',
     stages: [{ id: 'arrive', name: 'Arrive', tile: 'Waiting for a bed', pages: ['beds'], unit: 'patient', wait: 'timed' }, { id: 'stay', name: 'Stay', tile: 'Staying', pages: ['beds', 'stores'], unit: 'bed' }, { id: 'ready', name: 'Expected to leave', tile: 'Expected to leave', pages: ['pharmacy', 'beds'], unit: 'bed' }, { id: 'leave', name: 'Leave', tile: 'Awaiting vehicle', pages: ['transfers', 'support'], unit: 'journey', wait: 'timed' }] },
@@ -103,6 +106,16 @@ export const DEPARTMENTS = [
 ];
 export const departmentById = (id) => DEPARTMENTS.find((d) => d.id === id) || null;
 export const departmentShort = (d) => d.short || d.name;
+// Journey's one line for a department whose own page the site does not use (#463): what the
+// department can still do there, and where its equipment faults go. Null when its page is used, or
+// when no department is chosen. dept, siteName; built: (module id) => true when that page is used
+// here. Returns { lead, faults, to } so the page can make "Engineering" a link.
+export function notUsedLine(dept, siteName, built) {
+  if (!dept?.module || built(dept.module)) return null;
+  const walks = built('process');
+  const to = built('engineering') ? 'engineering' : null;
+  return { lead: `${dept.name} at ${siteName}: ${walks ? 'walks only.' : 'its own page is not used here.'}`, faults: to ? `${dept.words?.faults || 'Equipment faults'} go to` : null, to };
+}
 
 // What "On this device" can count (#166). `place: true`: only those in the department's own place.
 export const DEVICE_COUNTS = {

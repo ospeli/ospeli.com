@@ -64,7 +64,7 @@ test('the example hospital: thirty days of lab requests, one not arrived, a reco
   const eq = await run('ospeli_diagnostics_equipment_list', {}, 'ward-nurse');
   out('ospeli_diagnostics_equipment_list', eq);
   assert.deepEqual(eq.equipment.map((x) => [x.assetId, x.state]).sort(), [['asset-analyser-1', 'up'], ['asset-xray-1', 'up']]);
-  assert.equal(eq.faultNote, 'To report a fault, ask a facilities technician or the operations manager.');
+  assert.equal(eq.faultNote, 'To report a fault, use the Engineering page, or ask a facilities technician or the operations manager.');
 });
 
 test('the synthetic history is repeatable and has one analyser down episode', () => {
