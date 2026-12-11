@@ -64,6 +64,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
   test(`${width}x${height}: walks from 3 phone exports combine into one map, with no duplicates`, async () => {
     const files = await threeFiles(await mkdtemp(path.join(os.tmpdir(), 'walk-pool-')));
     const { context, page, errors } = await openPage(env, { path: '#/data', width, height, touch: width < 1000, timezoneId: 'UTC', locale: 'en-GB' });
+    await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
     await page.waitForSelector('[data-test="walks-pool"]');
     const card = page.locator('[data-test="walks-pool"]');
     assert.match(await card.innerText(), /Walks from other phones/);
@@ -116,6 +117,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
 
 test('save walks file on the phone: the file it saves is added back as already here', async () => {
   const { context, page, errors } = await openPage(env, { path: '#/data', width: 390, height: 844, timezoneId: 'UTC' });
+  await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
   await page.waitForSelector('[data-test="walks-pool"]');
   await page.click('[data-test="walks-save"]');
   await page.waitForFunction(() => document.querySelector('[data-test="walks-status"]').textContent.length > 0);

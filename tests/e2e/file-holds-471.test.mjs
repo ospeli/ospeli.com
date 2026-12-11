@@ -19,6 +19,7 @@ for (const [width, height, touch] of [[390, 844, true], [1280, 860, false]]) {
     const { page, context, errors } = await openPage(env, { width, height, touch, example: 'polyclinic', department: null });
     try {
       await page.evaluate(() => { location.hash = '#/data'; });
+      await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
       for (const [card, btn] of [['week-pool', 'week-save'], ['walks-pool', 'walks-save']]) {
         await page.waitForSelector(`#main [data-test="${card}"] [data-test="${btn}"]`, { timeout: 30000 });
         const line = page.locator(`#main [data-test="${card}"] [data-test="file-holds"]`);

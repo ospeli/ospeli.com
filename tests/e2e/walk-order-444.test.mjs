@@ -57,6 +57,7 @@ async function add(page, file) {
 }
 const toData = async (page) => {
   await page.goto(`${env.appUrl}#/data`);
+  await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
   await page.waitForSelector('[data-test="walks-pool"]');
 };
 const toMap = async (page, id) => {
@@ -73,6 +74,7 @@ test(`${width}x${height} (#444): walks from two phones read in date order; the p
   const dir = await mkdtemp(path.join(os.tmpdir(), 'walk-order-'));
   const fa = await phoneFile([4, 8], dir, 'a'); const fb = await phoneFile([5, 12], dir, 'b'); const fc = await phoneFile([6], dir, 'c');
   const { context, page, errors } = await openPage(env, { path: '#/data', width, height, touch: true, timezoneId: 'UTC', locale: 'en-GB', clock: '2027-01-13T09:00:00Z' });
+  await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
   await page.waitForSelector('[data-test="walks-pool"]');
   assert.equal(await add(page, fa), '2 new walks, 0 already here. 1 map added.');
   assert.equal(await add(page, fb), '2 new walks, 0 already here.');

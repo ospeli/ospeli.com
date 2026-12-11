@@ -83,6 +83,7 @@ const read = (page) => page.waitForTimeout(TAP_GUARD_MS + 100);
 const go = async (page, hash, sel) => {
   await page.evaluate((x) => { location.hash = x; }, hash);
   await page.waitForFunction((x) => document.documentElement.dataset.route === x.split('?')[0] && document.documentElement.dataset.ready === 'true', hash);
+  if (hash.startsWith('#/data')) { await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); } // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
   if (sel) await page.waitForSelector(sel, { timeout: 30000 });
 };
 async function add(page, file) {

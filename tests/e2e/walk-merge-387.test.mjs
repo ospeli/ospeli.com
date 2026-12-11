@@ -62,6 +62,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'walk-merge-'));
     const fileC = await otherPhone(dir, 'phone-c', '2026-12-01T12:00:00.000Z');
     const { context, page, errors } = await openPage(env, { width, height, touch: width < 1000, clock: '2026-12-01T08:00:00Z', path: '#/data', locale: 'en-GB', timezoneId: 'UTC', example: 'polyclinic', department: 'outpatients' });
+    await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
     await page.waitForSelector('[data-test="walks-pool"]');
     // This phone walks the visit twice from the outpatient list.
     const tap = (n, i = {}) => page.evaluate(async ([a, b, me]) => { const { runCommand: run } = await import('./core/commands.js'); return run(window.ospeli.core, a, b, me); }, [n, i, human]);
@@ -116,6 +117,7 @@ test('390x844: "Not now" adds nothing', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'walk-merge-'));
   const fileC = await otherPhone(dir, 'phone-c', '2026-12-01T12:00:00.000Z');
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: '2026-12-01T08:00:00Z', path: '#/data', timezoneId: 'UTC', example: 'polyclinic', department: 'outpatients' });
+  await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
   await page.waitForSelector('[data-test="walks-pool"]');
   const tap = (n, i = {}) => page.evaluate(async ([a, b, me]) => { const { runCommand: run } = await import('./core/commands.js'); return run(window.ospeli.core, a, b, me); }, [n, i, human]);
   await walkVisit(tap, (s) => page.clock.fastForward(s * 1000));
@@ -134,6 +136,7 @@ test('390x844: an action made on phone A shows on phone B\'s Result after B adds
   const dir = await mkdtemp(path.join(os.tmpdir(), 'walk-merge-'));
   const fileA = await otherPhone(dir, 'phone-a', '2026-12-01T09:00:00.000Z', { action: true });
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: '2026-12-02T08:00:00Z', path: '#/data', locale: 'en-GB', timezoneId: 'UTC', example: 'polyclinic', department: 'outpatients' });
+  await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
   await page.waitForSelector('[data-test="walks-pool"]');
   await addFile(page, fileA);
   await page.waitForFunction(() => document.querySelector('[data-test="walks-status"]').textContent.length > 0);

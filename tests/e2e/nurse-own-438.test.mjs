@@ -105,6 +105,7 @@ for (const [width, height] of [[390, 844], [360, 800]]) {
 test('#438 comment r6 at 390x844: the Data page card "Clinic taps from other phones" names only taps a phone can make (the desk phone\'s Arrived and Call in)', { timeout: 120000 }, async () => {
   const { context, page, errors } = await ownPhone('outpatient-manager', 390, 844);
   await page.evaluate(() => { location.hash = '#/data'; });
+  await page.waitForSelector('[data-test="older-pools"]', { state: 'attached', timeout: 30000 }); await page.evaluate(() => { document.querySelector('[data-test="older-pools"]').open = true; }); // #440: the one-kind cards sit in one closed group; open it, as a person taps it open
   await page.waitForSelector('#main [data-test="clinic-taps-pool"]', { timeout: 30000 });
   const card = flat(await page.locator('#main [data-test="clinic-taps-pool"]').innerText());
   assert.doesNotMatch(card, /nurse phone/i, card);

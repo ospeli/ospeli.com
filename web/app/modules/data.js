@@ -593,6 +593,14 @@ export async function render(el, ctx) {
           ? 'Everything is saved in this browser and works offline. Export a copy to move it or keep a backup.'
           : 'This browser is blocking storage, so changes will be lost when you close the page.'))),
     h('div', { class: 'grid' },
+      // #440: the Friday combine is the one weekly job, so its card comes first, and the two
+      // one-kind cards sit in one closed group (Add a phone's weekly file… takes their files too).
+      weekCard(ctx, () => refresh()),
+      h('details', { class: 'card older-pools', 'data-test': 'older-pools' },
+        h('summary', {}, 'Walks only, or clinic taps only'),
+        h('p', {}, 'The weekly file above holds both. Use these only for a file that holds one kind. Add a phone’s weekly file… takes these files too.'),
+        walksCard(ctx, () => refresh()),
+        clinicTapsCard(ctx, () => refresh())),
       h('div', { class: 'card' },
         h('h2', {}, 'Export'),
         h('p', { 'data-test': 'export-what' }, 'Download one JSON file: the site’s set-up, the event log and the audit trail. Walks are not in this export; use the walks file or Download CSV.'),
@@ -605,9 +613,6 @@ export async function render(el, ctx) {
         h('p', {}, 'Load an Ospeli export file. It is checked first, including the audit trail; a bad file changes nothing.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'import-choose', onclick: () => file.click() }, 'Choose file…'), file),
         openForm, status, replaceBox),
-      weekCard(ctx, () => refresh()),
-      walksCard(ctx, () => refresh()),
-      clinicTapsCard(ctx, () => refresh()),
       h('div', { class: 'card' },
         h('h2', {}, HOSPITAL_NAME),
         h('p', {}, 'A fictional hospital with 6 wards, 120 beds and 30 days of generated activity. Every name and number is synthetic.'),
