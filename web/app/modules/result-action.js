@@ -14,6 +14,7 @@ import { roleById, siteRoles } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
 import { CHECK_RESULTS, OPEN_STATES as OPEN, DUE_DAYS, AGAIN_DAYS, PILOT_DAYS, actionDates } from '../core/actions.js';
+import { openDaysOf } from '../core/backup-age.js';
 
 // The form's dates (#421) are the core's one rule (core/actions.js actionDates), shared with the
 // monthly report's sentence (#423): walk again in 14 days or by the pilot's last day, whichever is
@@ -162,6 +163,9 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
   // The owner picker lists the site's own roles (a clinic's own setup: the polyclinic's, #405 item 4).
   let roleEnts = [];
   try { roleEnts = await ctx.core.listEntities('role'); } catch { roleEnts = []; }
+  // The sites' open weekdays from an own set-up (null for the examples), so the offered dates fall on clinic days (#423 r5).
+  let openDays = null;
+  try { openDays = openDaysOf(await ctx.core.listEntities('site')); } catch { openDays = null; }
 
   const items = found.map(({ a, stepId }) => {
     const ba = beforeAfter(model, a, stepId);
@@ -261,7 +265,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
     const today = dateIn(0);
     const starts = (records || []).map((r) => new Date(r?.startedAt)).filter((d) => Number.isFinite(+d)).sort((a, b) => a - b);
     const firstWalk = starts.length ? ymdOf(starts[0]) : null;
-    const offered = actionDates({ today, firstWalk });
+    const offered = actionDates({ today, firstWalk, openDays });
     const due = h('input', { type: 'date', id: 'ra-due', 'data-test': 'ra-due', min: today, value: offered.due });
     const againNote = h('p', { class: 'ra-again-note', id: 'ra-again-note', 'data-test': 'ra-again-note', 'aria-live': 'polite' });
     const again = h('input', { type: 'date', id: 'ra-again', 'data-test': 'ra-again', min: today, value: offered.again, 'aria-describedby': 'ra-again-note' });

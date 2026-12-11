@@ -23,6 +23,7 @@
 // sites and roles only. Synthetic data only in this build.
 import { h, setKids, redrawOnChange, ymdDay } from './ui.js';
 import { deriveActions, actionDates, localDate } from '../core/actions.js';
+import { openDaysOf } from '../core/backup-age.js';
 import { minWords } from '../core/durations.js';
 import { roleById } from '../core/model.js';
 import { chartPoints, markAt } from './result-chart.js';
@@ -360,6 +361,7 @@ export async function render(el, ctx) {
   let busy = false;
   let editing = false;
   let maps = []; // the walk maps, for the pilot window of the sentence's dates (#421)
+  let openDays = null; // the sites' open weekdays from an own set-up, so the dates fall on clinic days (#423 r5)
 
   async function read() {
     const [events, entities, raw, gen, own] = await Promise.all([ctx.core.events(), ctx.core.listEntities(), ctx.core.getMeta('process-maps', null),
@@ -371,7 +373,7 @@ export async function render(el, ctx) {
     // What parts 3 and 4's all-sites figure is counted from on this device (#398).
     const linked = !!ctx.site || ctx.storage === 'site';
     const scope = clinicScope({ events, entities, linked, example: !!gen, from: r.from, to: r.to });
-    return { r, scope, maps: raw?.maps || [], place: gen?.hospital || own?.name || entities.find((e) => e.type === 'site')?.hospital || 'This site', now: ctx.core.now() };
+    return { r, scope, maps: raw?.maps || [], openDays: openDaysOf(entities.filter((e) => e.type === 'site')), place: gen?.hospital || own?.name || entities.find((e) => e.type === 'site')?.hospital || 'This site', now: ctx.core.now() };
   }
 
   // (#423) The sentence is an action like a walk's: saved with a due date and a walk-again date (the
@@ -406,6 +408,7 @@ export async function render(el, ctx) {
     try { x = await read(); } catch (err) { setKids(root, h('p', { class: 'notice', role: 'alert' }, `Could not read the report. ${err.message}`)); return; }
     const { r, place, now, scope } = x;
     maps = x.maps;
+    openDays = x.openDays;
     const go = (m) => { location.hash = `#/month-report?month=${m}`; };
     const head = h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Monthly report'), h('h1', {}, 'One page for the owner')));
     const nav = h('div', { class: 'mr-nav', role: 'group', 'aria-label': 'Month' },
@@ -490,7 +493,7 @@ export async function render(el, ctx) {
       // The walk action form's dates (core/actions.js actionDates, #421), from the site's today and the
       // pilot still running on a map walked this month (pilotFirstWalk).
       const today = localDate(now, off);
-      const dflt = actionDates({ today, firstWalk: pilotFirstWalk(maps, { from: r.from, to: r.to, today, offsetMinutes: off }) });
+      const dflt = actionDates({ today, firstWalk: pilotFirstWalk(maps, { from: r.from, to: r.to, today, offsetMinutes: off }), openDays });
       const count = h('p', { class: 'meta mr-count', id: 'mr-sentence-count', 'data-test': 'mr-count', 'aria-live': 'polite' });
       const tell = (v) => { const over = tooLongWords(v); count.textContent = over ? `${over}. Make it shorter to save it.` : `${SENTENCE_MAX - v.trim().length} characters left.`; count.classList.toggle('is-over', !!over); };
       // No maxlength: the box never cuts what is typed; the count says how many too many (#423).
