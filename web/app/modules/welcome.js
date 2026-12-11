@@ -5,6 +5,7 @@
 // goes back one question, and a link with all three answers (sent by a colleague) opens on Ready.
 // Only a person's tap on "Open my first page" sets anything (the shell's setUp).
 import { h } from './ui.js';
+import { roleById, POLYCLINIC_ROLES } from '../core/model.js';
 
 // The DOM's own append() writes a null as the word "null" (issue #28): leave nulls out.
 const put = (box, ...kids) => box.append(...kids.filter((k) => k != null && k !== false));
@@ -142,12 +143,36 @@ async function heldOnPhone(ctx) {
 // answers are kept on this page while the app is open. Nothing is written until "Finish setup".
 let own = null;
 let ownOpen = new Set(); // the clinics whose "Change days and times" is open (lower-case names)
+// #420 (r12): who uses this phone after setup. null: the role it has now (a desk phone keeps its own);
+// 'outpatient-manager': the clinic lead's own phone, one tap on the last step.
+let ownPhoneRole = null;
 const OWN_TITLE = {
   sites: 'What are your sites called?',
   hours: 'When are you open?',
   clinics: 'Which clinics do you run?',
   limit: 'When should the front desk check in with someone waiting?',
 };
+// #420 (r12): "Who uses this phone?" on the last step. The phone's role now is picked (a front desk or
+// nurse phone taps nothing); the clinic lead taps once to finish as the Outpatient manager, who writes the
+// monthly report's action sentence. Not asked when the phone is already the lead's, or has no clinic role
+// (it finishes as the Outpatient manager, as before). Any phone can change it later under Me.
+const LEAD = 'outpatient-manager';
+function phoneRole(ctx) {
+  const now = POLYCLINIC_ROLES.includes(ctx.role) ? ctx.role : LEAD;
+  if (now === LEAD) { ownPhoneRole = null; return null; }
+  if (ownPhoneRole !== LEAD) ownPhoneRole = null;
+  const pick = (role, label) => h('button', { type: 'button', class: 'own-chip', 'data-test': 'own-phone-role', 'data-role': role,
+    'aria-pressed': String((ownPhoneRole || now) === role), onclick: (e) => {
+      ownPhoneRole = role === now ? null : role;
+      for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+    } }, label);
+  return h('div', { class: 'own-phone', 'data-test': 'own-phone' },
+    h('h2', { class: 'own-h2', id: 'own-phone-h' }, 'Who uses this phone?'),
+    h('div', { class: 'own-chips', role: 'group', 'aria-labelledby': 'own-phone-h' },
+      pick(now, `${roleById(now).name}, as now`),
+      pick(LEAD, `The clinic lead (${roleById(LEAD).name})`)),
+    h('p', { class: 'meta' }, 'The lead writes the monthly report. Desk and nurse phones keep their role. Change it later under Me.'));
+}
 // `page`: the Welcome page's own box, which a step drawn again (a site added or removed) replaces.
 async function renderOwn(box, ctx, stepId, page = box) {
   const o = await import('../core/own-setup.js');
@@ -172,7 +197,7 @@ async function renderOwn(box, ctx, stepId, page = box) {
   const finish = async (btn) => {
     btn.disabled = true; btn.textContent = 'Setting up…';
     let done = false;
-    try { done = await ctx.setUpOwn(own); } catch (err2) { btn.disabled = false; btn.textContent = 'Finish setup'; refuse(err2.message); return; }
+    try { done = await ctx.setUpOwn(own, { phoneRole: ownPhoneRole }); } catch (err2) { btn.disabled = false; btn.textContent = 'Finish setup'; refuse(err2.message); return; }
     if (!done) { btn.disabled = false; btn.textContent = 'Finish setup'; refuse('Practice is on, so nothing can be set up. Leave practice under Me first.'); }
   };
   const back = n === 0 ? h('a', { class: 'btn btn-ghost welcome-back', href: '#/home', 'data-test': 'own-not-now' }, 'Not now')
@@ -316,6 +341,7 @@ async function renderOwn(box, ctx, stepId, page = box) {
           for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
           summary.querySelector('[data-test="own-summary-limit"]').textContent = limitWords(m);
         } }, limitWords(m)))),
+      phoneRole(ctx),
       h('h2', { class: 'own-h2' }, 'Your setup'),
       summary,
       h('p', { class: 'welcome-note', 'data-test': 'own-replaces' }, held ? `This replaces everything on this phone (${held}).` : 'This replaces the example data on this phone.'),
