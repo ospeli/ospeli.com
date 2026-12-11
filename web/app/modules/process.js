@@ -160,7 +160,7 @@ export async function render(el, ctx) {
         h('ul', { class: 'map-list' }, list.maps.map((m) => h('li', { class: m.walk && m.steps ? 'is-walked' : null },
           h('a', { href: `#/process/${m.id}`, 'data-test': 'map-link' }, h('b', {}, m.title),
             h('span', { class: 'meta' }, m.walk && m.walkCount > 1 ? `${m.steps} steps · ${m.walkCount} walks`
-              : m.walk ? `${m.steps} steps · ${minWords(m.elapsedSecToday)} start to finish · measured on one walk`
+              : m.walk ? `${m.steps} steps · ${stepTime(m.elapsedSecToday)} start to finish · measured on one walk`
               : `${m.steps} steps · ${fmtMinutes(m.elapsedToday)} start to finish${m.elapsedProposed !== m.elapsedToday ? ` · Proposed ${fmtMinutes(m.elapsedProposed)}` : ''}`)),
           m.walk && m.steps && !walkNow ? nextPatientBtn(m.id, `${m.title}: walk the next ${nextWord(deptOf.get(m.id))} on the same ${m.steps} steps`, deptOf.get(m.id)) : null)))) : null;
       const card = walkCard(here && !walkNow);
@@ -403,7 +403,7 @@ export async function render(el, ctx) {
       moved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ` The times on this map may be wrong. Walk the next ${nextWord(m.walk?.department)} to get times you can use.`) : null,
       moved ? null : headline(lw1, NO_LONG_WAIT(false, wt1, { planned: steps.some((x) => x.plannedWait && (x.wait || 0) >= 30) }), sec1, reason1),
       h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, tot.startToFinish), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),
-      vt ? h('p', { class: 'wa-line', 'data-test': 'walk-visit-times' }, h('b', {}, `${WAIT_TO_BE_SEEN} ${minWords(vt.waitToBeSeenSec)}`), ` · ${DOOR_TO_DOOR} ${minWords(vt.doorToDoorSec)}`) : null,
+      vt ? h('p', { class: 'wa-line', 'data-test': 'walk-visit-times' }, h('b', {}, `${WAIT_TO_BE_SEEN} ${stepTime(vt.waitToBeSeenSec)}`), ` · ${DOOR_TO_DOOR} ${stepTime(vt.doorToDoorSec)}`) : null,
       h('p', { class: 'wa-line', 'data-test': 'walk-totals', 'data-share': tot.share == null ? '' : String(tot.share) }, h('b', {}, tot.waiting), tot.shareText, tot.handsOn),
       tot.plannedLine ? h('p', { class: 'wa-line', 'data-test': 'walk-planned' }, tot.plannedLine) : null,
       tot.notSeenLine ? h('p', { class: 'wa-line', 'data-test': 'walk-not-seen' }, tot.notSeenLine) : null,

@@ -58,6 +58,8 @@ test('390x844: steps after a step that did not happen keep their list numbers on
   await page.tap('[data-test="walk-before-ok"]');
   await state(page, 'waiting');
   assert.deepEqual(await page.locator('[data-test="walk-list-row"] .wl-what b').allTextContents(), LIST);
+  // The clock stands still between the test's own moves, so a busy machine adds no second to a step (as walk-repeat-rows).
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const said = {};
   // 1 Arrived (a moment), 2 Registered, 3 Safety questions with the main button.
   await page.clock.fastForward(20 * 1000); await page.tap(main);
@@ -94,6 +96,7 @@ test('390x844: steps after a step that did not happen keep their list numbers on
   assert.match(said[5], /^Step 5 saved as Scan/, `saved line for Scan: ${said[5]}`);
   assert.match(said[7], /^Step 7 saved as Left/, `saved line for Left: ${said[7]}`);
 
+  await page.clock.resume();
   await page.tap(main); // Finish walk
   await page.tap('[data-test="walk-finish-yes"]');
   await page.waitForSelector('[data-test="walk-answer"]');
@@ -123,7 +126,7 @@ test('390x844: steps after a step that did not happen keep their list numbers on
   await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
   await page.tap('[data-test="result-copy"]');
   const copied = await page.waitForFunction(() => window.__copied).then((h) => h.jsonValue());
-  assert.match(copied, /\n5\. Scan \(Imaging staff\): [^\n]*\| wait 1 min 37 s · 8 min\n/);
+  assert.match(copied, /\n5\. Scan \(Imaging staff\): [^\n]*\| wait 1 min 37 s · 8 min 20 s\n/);
   assert.match(copied, /\n7\. Left \(Patient[^\n]*\| wait 30 s · a moment\n/);
   assert.match(copied, /\n4\. Cannula or prep \(Radiology nurse\): [^\n]*\| did not happen\n/);
   assert.match(copied, /\n6\. Recovery \(Radiology nurse\): [^\n]*\| did not happen\n/);

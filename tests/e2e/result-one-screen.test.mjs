@@ -139,7 +139,7 @@ test('Copy as text, Download CSV (with the formula attack) and Share; Share is a
   const copied = await page.waitForFunction(() => window.__copied).then((h) => h.jsonValue());
   assert.match(copied, /^Outpatient CT\n2 walks · Imaging · 17\s?[–-]\s?18 Nov 2026\n\nLongest wait: 10 to 13 min before “Scan”, on both walks\n/);
   assert.match(copied, /Walk 1, Tue,? 17 Nov, 09:00: \d+ min start to finish · waiting \d+ min · hands-on \d+ min\. Longest wait: 10 min before “Scan”/);
-  assert.match(copied, /\n5\. Scan \(Imaging staff\): wait 10 min · 15 min \| 1st: wait 13 min · 14 min; 2nd: wait 5 min · 7 min\n/);
+  assert.match(copied, /\n5\. Scan \(Imaging staff\): wait 10 min · 15 min \| 1st: wait 13 min · 14 min; 2nd: wait 5 min · 6 min 40 s\n/);
   assert.match(copied, /\n {2}\+ =1\+2 check \(-Porter, not on the list\): – \| wait 2 min · 3 min\n/);
   assert.match(copied, /How to read this: .+\nMeasured on 2 walks: examples, not a sample\.$/);
   // Download CSV.
@@ -149,7 +149,7 @@ test('Copy as text, Download CSV (with the formula attack) and Share; Share is a
   const lines = csv.trimEnd().split('\r\n');
   assert.equal(lines.length, 1 + WALK1.length + WALK2.length, 'one row per walk per step');
   assert.match(lines[0], /^"map","department","walk number","walk date","step order","step","role","on list","wait seconds","hands-on seconds","not-seen seconds","interrupted count","stood still seconds \(not in wait seconds\)","done again"/);
-  assert.match(csv, /"Outpatient CT","Imaging","2","2026-11-18","5","'=1\+2 check","'-Porter","no","120","180","0","0","0","no","timed"/);
+  assert.match(csv, /"Outpatient CT","Imaging","2","2026-11-18","not on the list","'=1\+2 check","'-Porter","no","120","180","0","0","0","no","timed"/);
   for (const l of lines) for (const f of l.match(/"(?:[^"]|"")*"/g)) assert.doesNotMatch(f, /^"[=+\-@\t\r]/, `field ${f} would run as a formula`);
   const recs = await records(page);
   assert.match(csv, new RegExp(`"Outpatient CT","Imaging","1","2026-11-17","4","Cannula or prep","Radiology nurse","yes","${recs[0].steps[3].waitSec - recs[0].steps[3].interruptedWaitSec}","${recs[0].steps[3].workSec}","0","1","${recs[0].steps[3].interruptedWaitSec}","no","timed"`));
