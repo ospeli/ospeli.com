@@ -951,7 +951,10 @@ html[data-site="connect"] .layout { display: block; }
 .walk-card h2 { margin-top: 0; }
 .walk-card .btn { min-height: 52px; font-size: 1.05rem; }
 .walk { display: grid; gap: 12px; max-width: 560px; margin: 0 auto; padding: 14px; border-radius: 16px; border: 2px solid var(--line); background: var(--surface); }
-.walk.is-waiting { background: #FDF0EC; border-color: #E0583E; }
+/* Waiting is ordinary, not an alarm (ospeli/ospeli#465 item 2): no coral frame or tint. The clock row says it, in a striped mango band with the word. */
+.walk.is-waiting { background: var(--surface); border-color: var(--line-strong); }
+.walk.is-waiting .walk-now:not(.is-ready) { background: repeating-linear-gradient(135deg, #FDF3DC 0 10px, #FBE7B8 10px 20px); outline: 1.5px solid #EE9B00; outline-offset: 2px; border-radius: 8px; }
+/* An outline, not a border or padding: the band adds no height to the bar (walk-bar-row-201 holds it to 300 px at 360 by 640). */
 .walk.is-step { background: #E6F4F3; border-color: #0A9396; }
 .walk.is-paused { background: var(--sand); border-color: #5B6B7A; border-style: dashed; }
 .walk-before { max-width: 560px; margin: 0 auto; display: grid; gap: 8px; }
@@ -1044,14 +1047,14 @@ html[data-site="connect"] .layout { display: block; }
 /* Only the naming sheet gives way when room is short (typing with the keyboard up): the clock, Pause and the main button stay. */
 .walk-bar > * { flex: none; }
 .walk-bar > .walk-sheet { flex: 0 1 auto; min-height: 96px; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
-.walk.is-waiting .walk-bar { background: #FDF0EC; border-top-color: #E0583E; }
+.walk.is-waiting .walk-bar { background: var(--surface); border-top-color: var(--line-strong); }
 .walk.is-step .walk-bar { background: #E6F4F3; border-top-color: #0A9396; }
 .walk.is-paused .walk-bar { background: var(--sand); border-top-color: #5B6B7A; }
 /* Wide screens: the bar is the foot of the walk card, and stays at the bottom of the window when the card is taller than it. */
 @media (min-width: 900px) {
   .walk { margin-bottom: 0; }
   .walk-bar { position: sticky; bottom: 12px; left: auto; right: auto; padding: 10px 12px 12px; border: 2px solid var(--line-strong); border-radius: 14px; box-shadow: 0 4px 14px rgba(11, 47, 78, .12); max-height: calc(100vh - 140px); }
-  .walk.is-waiting .walk-bar { border-color: #E0583E; } .walk.is-step .walk-bar { border-color: #0A9396; } .walk.is-paused .walk-bar { border-color: #5B6B7A; }
+  .walk.is-waiting .walk-bar { border-color: var(--line-strong); } .walk.is-step .walk-bar { border-color: #0A9396; } .walk.is-paused .walk-bar { border-color: #5B6B7A; }
 }
 .btn.walk-main.is-long { font-size: 1.2rem; line-height: 1.15; white-space: normal; padding-block: 8px; text-align: center; }
 .walk-top { display: grid; gap: 0; }
@@ -1106,6 +1109,13 @@ html[data-site="connect"] .layout { display: block; }
 .walk-bar > .walk-sheet .walk-sheet-foot { position: sticky; bottom: -8px; background: var(--surface); padding-block: 4px; z-index: 1; }
 .walk-reason-word { font-weight: 800; white-space: nowrap; flex: none; font-size: .9375rem; }
 .walk-reason-chip { background: var(--sand, #F6F1E7); border-color: #EE9B00; color: #0B2F4E; }
+/* The reasons "Note the time" opens: two columns, every one in sight, and the top row with Finish walk stays (ospeli/ospeli#467 item 1, #259). */
+/* Only where the phone is taller than 720 px: a shorter one keeps the one row that scrolls sideways and gives the top row's room to it (walk-note-counter-259 holds the bar to 300 px at 360 by 640). */
+@media (min-height: 721px) {
+  .walk-bar > .walk-reason[data-of="open"] { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; overflow: visible; }
+  .walk-reason[data-of="open"] .walk-reason-word { grid-column: 1 / -1; }
+  .walk-reason[data-of="open"] .walk-chip, .walk-reason[data-of="open"] .walk-change { min-height: 44px; white-space: normal; line-height: 1.15; padding: 4px 10px; text-align: left; justify-content: flex-start; font-size: .9375rem; margin: 0; }
+}
 .walk-own { border-style: dashed; }
 .walk-sheet .walk-error { margin: 0; font-weight: 700; }
 .walk-sheet-foot .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding-inline: 6px; font-size: .9375rem; justify-content: center; text-align: center; line-height: 1.15; white-space: normal; }

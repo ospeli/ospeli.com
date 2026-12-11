@@ -803,10 +803,13 @@ export async function renderWalk(box, ctx, againOf = null) {
         // The moment the step ended, as the record has it (the wait that follows began then), not when this tap's work was over.
         if (data.walk && data.walk.state !== 'step' && data.walk.steps.length > before) ui.mainEndedAt = Date.parse(data.walk.presentSince);
       } }, mainText);
+    // The visit's last list step has no "did not happen" button (ospeli/ospeli#465 item 5): beside "Patient left" it read as a second way
+    // to end. A last step that did not happen is said at Finish ("It did not happen. Finish").
+    const lastOnList = !!(rp && rp.next) && !rp.list.some((p) => !p.afterVisit && p.n > rp.next.n);
     const third = step ? h('button', { type: 'button', class: 'btn btn-ghost walk-stop', 'data-test': 'walk-stopped', 'data-cmd': 'ospeli_walks_step_done',
         onclick: async () => { const p = pending(); if (p) await tap('ospeli_walks_step_name', p); const out = await tap('ospeli_walks_step_done', { interrupted: true }); if (!out) return; const done = out.walk.steps[out.walk.steps.length - 1]; if (done.named) { resetSheet(); ui.flash = null; } else openSheet(out.walk); say('Step marked as interrupted. Waiting.'); showUndo(); draw(); } }, 'Step interrupted')
       : resume ? h('button', { type: 'button', class: 'btn btn-ghost walk-new', 'data-test': 'walk-new-step', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true }) }, 'No, new step')
-      : rp && rp.next ? h('button', { type: 'button', class: 'btn btn-ghost walk-skip', 'data-test': 'walk-skip', 'data-cmd': 'ospeli_walks_step_skip', 'aria-label': `Did not happen: ${rp.next.name}`,
+      : rp && rp.next && !lastOnList ? h('button', { type: 'button', class: 'btn btn-ghost walk-skip', 'data-test': 'walk-skip', 'data-cmd': 'ospeli_walks_step_skip', 'aria-label': `Step ${rp.next.n} did not happen: ${rp.next.name}`,
         onclick: async () => { const out = await tap('ospeli_walks_step_skip'); if (out) { if (ui.sheet !== true) ui.sheet = false; say(`Marked as did not happen: ${rp.next.name}.`); showUndo(); draw(); } } }, `Step ${rp.next.n} did not happen`) : null;
     const pauseBtn = h('button', { type: 'button', class: 'btn btn-ghost walk-pause', 'data-test': 'walk-pause', 'data-cmd': 'ospeli_walks_pause', 'aria-label': 'Pause: I have stepped out',
       onclick: async () => { const out = await tap('ospeli_walks_pause'); if (out) { say('Paused. Nothing is counted until you are back.'); showUndo(); draw(); box.querySelector('[data-test="walk-main"]')?.focus({ preventScroll: true }); } } }, 'Pause');
@@ -929,8 +932,9 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
         // The extra step's sheet fills a short screen (#246 point 4): the top row gives it its room until the sheet
         // closes ("Name it later" or "Save step", one tap). A step is running, so Finish was off anyway.
-        // The same for the reasons "Note the time" opens (#463): one tap on a reason, or "Not now", gives the row back.
-        (extraOpen && window.innerHeight <= 720) || (openChips && window.innerHeight <= OPEN_CHIPS_TALL) ? null : navRow(otherBtn, finishUp),
+        // The reasons "Note the time" opens sit in two columns on a phone taller than 720 px, so the top row (and Finish walk)
+        // stays (#467 item 1). A shorter phone keeps one row of reasons in the top row's place until one tap answers or leaves it.
+        (extraOpen || openChips) && window.innerHeight <= 720 ? null : navRow(otherBtn, finishUp),
         ui.askAgain ? againBox() : ui.confirm ? confirmBox() : extraOpen ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
           // On a short phone the reasons "Note the time" opens take the saved line's place until answered or skipped (#463).
           : ui.flash && !(openChips && window.innerHeight <= OPEN_CHIPS_TALL) ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
