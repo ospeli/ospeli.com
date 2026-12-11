@@ -125,7 +125,7 @@ test('the headline says where once: never "on both walks …, on 2 of 3 walks"',
   const b = walk([[30, 60], [600, 60], [100, 60], [30, 30]], { start: 86400, id: 'walk-002' });
   const text = longestWalks(walkRanges(list, [a, b, c]), [a, b, c]).text;
   assert.doesNotMatch(text, /both walks.*of 3 walks/);
-  assert.match(text, /^7 min before “Scan”, on 2 of 3 walks; walk 2, 10 min before “Registered”$/);
+  assert.match(text, /^6 min 40 s before “Scan”, on 2 of 3 walks; walk 2, 10 min before “Registered”$/);
 });
 
 test('rangeBasisWords says the real count of walks; hotWords says which walk a ring is for', () => {

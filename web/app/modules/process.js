@@ -635,11 +635,11 @@ export async function render(el, ctx) {
   // The wait and hands-on are read from the walks where the step happened, whatever came before it,
   // as the Result tab reads them (#182 item 22); "on 1 of 2 walks" is said once, after the hands-on.
   const spanAt = (s) => (spansOf ? spansOf.get(s.id) || null : null);
-  // A wait by the one rule for a wait (#228): seconds under 5 minutes, as the Result's headline says it.
+  // A wait by the one rule for a wait (#228): seconds under 10 minutes, as the Result's headline says it.
   // On a walk the wait is the wait before the step; the time it stood still is said apart (#430, as the Result's table).
   const before = (s) => ({ ...s, wait: Math.max(0, (s.wait || 0) - (s.interruptedWaitSec || 0)) });
   const waitOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.wait, { fine: true }); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.wait), { of: r.happened, fine: true }) : walkedNow ? waitAmount(before(s)) : T(s.wait); };
-  // A step's hands-on across walks keeps its seconds under 5 minutes, as each walk's own cell (P6; #430 point 4).
+  // A step's hands-on across walks keeps its seconds under 10 minutes, as each walk's own cell (P6; #430 point 4).
   const workOf = (s) => { const sp = spanAt(s); if (sp) return rangeWords(sp.work, { fine: true }); const r = stepRange(s); return r ? rangeWords(fromCoreSpan(r.work), { fine: true }) : walkedNow ? stepTime(s.work) : T(s.work); };
   const stoodOf = (s) => (walkedNow && !stepRange(s) && s.interruptedWaitSec > 0 ? ` · stood still ${stepTime(s.interruptedWaitSec)} after it started` : '');
   const walksNote = (s) => { const r = stepRange(s); if (!r) return ''; const sp = spanAt(s); const n = sp ? sp.happened : r.happened; const of = sp ? sp.of : r.of;

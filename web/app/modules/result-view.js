@@ -38,7 +38,7 @@ export async function recordsOf(core, m) {
 }
 
 // The wait before the step: the time the step stood still once started is not part of it (#180 point 2).
-// A longest wait under 5 minutes keeps its seconds ("2 min 30 s"), as the headline says it.
+// A longest wait under 10 minutes keeps its seconds ("2 min 30 s"), as the headline says it.
 // A wait read whole (#219 point 2) says the whole time, as the headline does.
 const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.wholeWaitSec ?? x.waitBeforeSec) : waitWords(x.wholeWaitSec ?? x.waitBeforeSec));
 // "Note the time" during that wait (#219): " (1 time noted during this wait)".
@@ -114,7 +114,7 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
   const marks = listMarks(list, records, deptId);
   // On the row the words are short ("From the list"); the names line above the table says what it means.
   for (const r of rows) if (r.kind === 'step' && marks.has(r.stepId)) { const long = marks.get(r.stepId); r.fromList = { long, name: /^Name/.test(long), role: /role from the list/i.test(long) }; }
-  // The longest wait's own cell says its time as the headline does (seconds under 5 minutes).
+  // The longest wait's own cell says its time as the headline does (seconds under 10 minutes).
   walks.forEach((w, k) => {
     for (const x of w.pos.map((p) => w.items[p])) {
       const row = rows.find((r) => (x.onList ? r.kind === 'step' && r.stepId === x.stepId : r.kind === 'extra' && r.walk === k + 1 && r.name === x.name));

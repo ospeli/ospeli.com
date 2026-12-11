@@ -3,13 +3,15 @@
 // Copy as text, Edit map, the guide, Now) says it through these functions, so one step never reads
 // "2 min 31 s" in one place and "3 min" in another, and a tie never names different steps.
 //
-// ROUNDING (local rule, an example setting and not a standard; it keeps #228's rule for a wait):
-//   one step's time on one walk (the wait before it, its hands-on time, a part of a wait):
-//     under 5 minutes, minutes and seconds: "45 s", "2 min 31 s", "4 min";
-//     from 5 minutes, whole minutes: "27 min", "1 h 2 min".
-//   A walk's totals (start to finish, waiting in all) and times across walks stay in whole minutes,
-//   or seconds under a minute (minWords; #189, #218).
+// ROUNDING (local rule, an example setting and not a standard; it extends #228's rule for a wait):
+//   a time on one walk: one step's time (the wait before it, its hands-on time, a part of a wait)
+//   and the walk's totals (start to finish, waiting in all, hands-on), and the lowest to highest of
+//   those across walks: under 10 minutes, minutes and seconds: "45 s", "1 min 37 s", "9 min 59 s";
+//   from 10 minutes, whole minutes: "27 min", "1 h 2 min". One rule for the wait and the start to
+//   finish beside it, so they reconcile on one line (#430, design audit 10 Dec 2026: "at least 1 min
+//   waiting" beside "3 min start to finish" for a walk that waited 1 min 37 s).
 //   floor: round down, for a time that is the least it can have been ("at least").
+//   minWords (whole minutes) stays for medians and times across visits outside a walk's result.
 //
 // TIE (local rule): when two or more steps tie for the longest wait, every tied step is named, in
 //   walk order (core/walk.js longestWaits keeps that order), joined by "and". When each is a plain
@@ -17,11 +19,11 @@
 //   otherwise each is said in full.
 // Pure functions, no imports.
 
-export const SECONDS_UNDER = 300;
+export const SECONDS_UNDER = 600;
 
 // The rounding rule above in a reader's words, said once in "How to read this" and Copy as text
 // (ospeli/ospeli#391: they said "whole minutes" beside figures like "2 min 31 s").
-export const ROUNDING_WORDS = 'One step\'s time on one walk (its wait, its hands-on) is in minutes and seconds under 5 minutes and rounded to the minute from 5 minutes. Totals and times across walks are rounded to the minute, or in seconds under a minute. Local rule, not a standard.';
+export const ROUNDING_WORDS = 'A time on one walk (a step\'s wait or hands-on, or the walk\'s start to finish, waiting and hands-on), and the range of those times across walks, is in minutes and seconds under 10 minutes and rounded to the minute from 10 minutes. Local rule, not a standard.';
 
 // Whole minutes: "under 1 min", "27 min", "1 h 49 min", "2 h".
 export function minWords(sec, { floor = false } = {}) {
@@ -33,7 +35,7 @@ export function minWords(sec, { floor = false } = {}) {
   return r ? `${h} h ${r} min` : `${h} h`;
 }
 
-// One step's time on one walk, by the one rounding rule above.
+// A time on one walk (a step's time or the walk's total), by the one rounding rule above.
 export function stepTime(sec, { floor = false } = {}) {
   sec = Math.max(0, +sec || 0);
   if (sec >= SECONDS_UNDER) return minWords(sec, { floor });

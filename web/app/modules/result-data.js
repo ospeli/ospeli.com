@@ -2,7 +2,7 @@
 // walk records (core/walk.js recordFromWalk) and the map's saved step list. Nothing here changes a
 // number; it lays the records out by step, walk by walk, for the table, the bars, the CSV and the
 // plain-text summary. Steps and roles only: no person is named, timed or ranked.
-import { minWords, atLeastWords, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait, shareOfShown, shareShort, notedWords } from './result-words.js';
+import { minWords, atLeastWords, SECONDS_UNDER, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait, shareOfShown, shareShort, notedWords } from './result-words.js';
 import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName } from '../core/walk.js';
 import { endCount, SIDE_MIN, END_COUNT } from './result-run.js';
 import { listNumber, listNumberWord } from '../core/walk-order.js';
@@ -60,11 +60,11 @@ export function walksHoldUps(list, records, lo) {
 // A paused walk: waiting over the time seen (start to finish less the time not seen: waiting plus
 // hands-on), from the seconds (core/walk.js waitShareOf), never from rounded minutes (#218).
 // A walk never paused: waiting over start to finish. From the whole minutes shown beside it while
-// both are said in whole minutes (#189 night 5 item 6: "11 min" of "14 min" reads 79%); from the
-// seconds once either is said in seconds (#218), so "21 s" of "36 s" reads 58%, never 1%.
+// both are said in whole minutes, 10 minutes or more (#189 night 5 item 6: "11 min" of "14 min" reads
+// 79%); from the seconds once either is said with its seconds (#218, #430), so "21 s" of "36 s" reads 58%.
 export function oneWalkShare({ wait, work, elapsed = wait + work, notSeen = 0 }) {
   if (notSeen > 0) { const pct = waitShareOf(wait, work); return pct == null ? null : shareShort(pct, wait, wait + work); }
-  if (Math.round(wait) >= 60 && Math.round(elapsed) >= 60) return shareOfShown(wait, elapsed);
+  if (Math.round(wait) >= SECONDS_UNDER && Math.round(elapsed) >= SECONDS_UNDER) return shareOfShown(wait, elapsed);
   return elapsed > 0 ? shareShort(Math.round((100 * wait) / elapsed), wait, elapsed) : null;
 }
 
@@ -587,12 +587,12 @@ function cellOf(at, rec, stepId) {
 // 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st, 22nd, 23rd (#192 point 4: not "21th").
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 // Every wait, the longest or not, by the one rule the headline uses (#228, result-words.js waitWords):
-// seconds under 5 minutes, whole minutes from 5 minutes up.
+// seconds under 10 minutes, whole minutes from 10 minutes up (#430).
 function onceWords(c) {
   if (c.clockStart) return CLOCK_START;
   const wait = c.waitNotSeenSec > 0 ? atLeastWait(c.waitSec) : waitWords(c.waitSec);
   // Hands-on and the time a step stood still follow the rule a wait follows (#228; #168; one rule, #329:
-  // core/durations.js stepTime): seconds under 5 minutes, so rows of 2 min 30 s add up to the total beside them.
+  // core/durations.js stepTime): seconds under 10 minutes, so rows of 2 min 30 s add up to the total beside them.
   const work = c.moment && !c.workSec ? MOMENT_WORD : c.workNotSeenSec > 0 ? atLeastWait(c.workSec) : waitWords(c.workSec);
   const times = c.interruptions ? `interrupted ${c.interruptions} ${c.interruptions === 1 ? 'time' : 'times'}` : '';
   const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${waitWords(c.stoppedSec)}, ` : ''}${times}` : '';

@@ -465,7 +465,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     for (const x of w.steps) { const n = rowOf(x); if (n != null && rows.some((p) => p.n === n)) anchor = n; else if (n == null) ownAfter.set(anchor, [...(ownAfter.get(anchor) || []), x]); }
     // The row of the step the walk began with: it has no wait before it, and says so.
     const firstRow = (p) => !!w.steps[0]?.moment && (rp ? w.steps[0].listStep === p.n : w.steps[0].listN === p.n - 1);
-    // Every row gives its times as the saved line beside it and the Result do: with seconds under 5 min,
+    // Every row gives its times as the saved line beside it and the Result do: with seconds under 10 min,
     // so one step never reads "2 min 30 s" in one place and "3 min" in another (Domain lead, 30 Nov 2026; #329).
     const dur = stepTime;
     const row = (p) => {
