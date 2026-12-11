@@ -201,6 +201,26 @@ export function templateOn(template, date) {
 //                 cancelReason, moves, reminders, corrections: [{ undo, reason, at, byRole, stepAt }] }
 // placedAt: when the booking was put in the place it has now (booked, or last moved). noTimes: seen, but the
 // call and finish were not tapped, so finishedAt is null. attendedAt: the finish, or for noTimes the arrival.
+// #475: a visit closed one way on one phone and another way on another (a found desk phone and its
+// restored replacement both hold it as their own). The replay keeps the earliest close, as before; a
+// later close that says a different outcome is not applied but kept here, so the combining phone can
+// say the visit was closed two ways instead of keeping one in silence. Only a close a person taps on an
+// arrived or booked patient counts (seen, finished, missed, left before being seen); a clinic cancelled
+// or reduced never does. Display only: nothing is counted from it.
+const CLOSE_OUTCOME = (a) => (a.state === 'finished' ? ['seen', a.noTimes ? NO_TIMES_NAME : 'Finished']
+  : a.state === 'no-show' ? ['missed', 'Missed appointment']
+    : a.state === 'cancelled' ? (a.arrivedAt ? ['left', LEFT_REASON] : ['cancelled', 'Cancelled']) : null);
+const OTHER_CLOSE = (e) => (e.type === 'appointment.seen-no-times' ? ['seen', NO_TIMES_NAME]
+  : e.type === 'appointment.finished' ? ['seen', 'Finished']
+    : e.type === 'appointment.no-show' ? ['missed', 'Missed appointment']
+      : e.type === 'appointment.cancelled' && e.data?.reason === LEFT_REASON ? ['left', LEFT_REASON] : null);
+function noteOtherClose(a, e) {
+  const kept = CLOSE_OUTCOME(a); const other = OTHER_CLOSE(e);
+  if (!kept || !other || kept[0] === other[0]) return;
+  if (!a.otherCloses) a.otherCloses = [];
+  if (a.otherCloses.length < 5) a.otherCloses.push({ kept: kept[1], keptAt: a.closedAt, other: other[1], at: e.at, byRole: e.actorRole ?? null });
+}
+
 export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue = null } = {}) {
   const { sessionTypes } = catalogue || slotCatalogue(packs, null);
   const templates = new Map();
@@ -211,6 +231,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
   const openSession = (id) => { const s = sessions.get(id); return s && (s.state === 'planned' || s.state === 'reduced') ? s : null; };
   for (const e of events) {
     const d = e.data || {};
+    if (e.subject && OTHER_CLOSE(e)) { const a = appointments.get(e.subject); if (a && !isOpenAppointment(a)) noteOtherClose(a, e); }
     switch (e.type) {
       case 'code.opened': if (!codes.has(e.subject)) codes.set(e.subject, { code: e.subject, openedAt: e.at, closedAt: null }); break;
       case 'code.closed': { const c = codes.get(e.subject); if (c && !c.closedAt) c.closedAt = e.at; break; }

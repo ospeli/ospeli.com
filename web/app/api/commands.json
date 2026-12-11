@@ -35897,6 +35897,57 @@
                   "type": "integer",
                   "description": "Day summary (#456): of the visits still open (openCount), those added on another phone and brought here by its weekly file. Only that phone closes them; this one says \"ask that desk\"."
                 },
+                "twoCloses": {
+                  "type": "array",
+                  "description": "Day summary (#475): visits closed one way on this phone and another way on another phone (a found phone and its restored replacement). The earliest close is kept and counted; the other is shown, never counted.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "appointmentId",
+                      "label",
+                      "kept",
+                      "other"
+                    ],
+                    "properties": {
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "kept": {
+                        "type": "string"
+                      },
+                      "keptClock": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "keptDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "other": {
+                        "type": "string"
+                      },
+                      "otherClock": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "otherDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
                 "elsewhereNeverCount": {
                   "type": "integer",
                   "description": "Day summary (#456): of elsewhereCount, those never called in."
@@ -36407,6 +36458,57 @@
                 "elsewhereCount": {
                   "type": "integer",
                   "description": "Day summary (#456): of the visits still open (openCount), those added on another phone and brought here by its weekly file. Only that phone closes them; this one says \"ask that desk\"."
+                },
+                "twoCloses": {
+                  "type": "array",
+                  "description": "Day summary (#475): visits closed one way on this phone and another way on another phone (a found phone and its restored replacement). The earliest close is kept and counted; the other is shown, never counted.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "appointmentId",
+                      "label",
+                      "kept",
+                      "other"
+                    ],
+                    "properties": {
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "kept": {
+                        "type": "string"
+                      },
+                      "keptClock": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "keptDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "other": {
+                        "type": "string"
+                      },
+                      "otherClock": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "otherDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
                 },
                 "elsewhereNeverCount": {
                   "type": "integer",
