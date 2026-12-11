@@ -36,7 +36,7 @@ import { SqliteAdapter, StoreInUseError } from './store.mjs';
 import { buildOpenApi } from './openapi.mjs';
 import { siteCertExists } from './site-cert.mjs';
 import { startTrustPage } from './trust-page.mjs';
-import { saveLocked, open as openLocked, openExport as openLockedExport, passphraseProblem, recoverySheetText, makeAutoKey, saveToKey, NotLockedCopyError, AppExportError, ServerCopyError, DamagedCopyError, NotThisSiteError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
+import { saveLocked, open as openLocked, openExport as openLockedExport, passphraseProblem, recoverySheetText, makeAutoKey, saveToKey, autoKeyCode, autoKeyCodeOf, NotLockedCopyError, AppExportError, ServerCopyError, DamagedCopyError, NotThisSiteError, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 
 // What the console may say about the trail (issue #79): a self-check on a plain chain of check
 // codes catches accidental damage. It cannot show removed or rewritten entries, so say so, and
@@ -1239,9 +1239,11 @@ export async function startServer({
     ].join('\n');
   }
   async function openBackup(from, to, passphrase) {
-    let plain;
+    let plain; let keyCode = null;
     try {
-      plain = openLocked(readFileSync(from), passphrase);
+      const raw = readFileSync(from);
+      keyCode = autoKeyCodeOf(raw); // an automatic copy's key code (#459)
+      plain = openLocked(raw, passphrase);
     } catch (err) {
       if (err instanceof WrongPassphraseError) return 'Wrong passphrase. The file itself is whole. Nothing was written. To try again, type the open backup line again.';
       if (err instanceof NotThisSiteError) return "This file was not written by this site's Ospeli: its signature does not match the key sealed with the site's passphrase, so someone may have changed it. Nothing was written. Try another copy, and tell whoever looks after the copies.";
@@ -1256,7 +1258,7 @@ export async function startServer({
       return `The opened copy could not be written to ${to} (${err.code === 'EEXIST' ? 'a file with that name is already there; give a new name' : err.code || 'the file could not be written'}). Nothing was written.`;
     }
     await core.recordAs(person(CONSOLE_ADMIN), 'data.backup-opened', null, null);
-    return [`Opened. The data is in ${to}, which is NOT locked: anyone who gets that file can read it.`, 'The data Ospeli is running on now was not changed.', `To run Ospeli on the opened copy: stop Ospeli, then start it with: --data ${to}`].join('\n');
+    return [`Opened. The data is in ${to}, which is NOT locked: anyone who gets that file can read it.`, 'The data Ospeli is running on now was not changed.', ...(keyCode ? [`Key code of this automatic copy: ${keyCode}. Compare it with the key code on the recovery paper.`] : []), `To run Ospeli on the opened copy: stop Ospeli, then start it with: --data ${to}`].join('\n');
   }
   // The app's locked export, opened here (#93, 4 Dec): for a site whose browsers cannot open it
   // (plain http, #92), or whose browser copy is gone. The export comes out unlocked into a NEW file
@@ -1624,6 +1626,7 @@ export async function startServer({
     if (!auto) return ['Automatic backup: OFF. A copy is made only when someone types backup. To have a locked copy made every day with nobody typing (a passphrase is asked once), type: auto backup FOLDER'];
     const last = autoLast();
     return [`Automatic backup: ON, a locked copy every day into ${auto.folder}, the newest ${AUTO_KEEP} kept.`,
+      `Key code: ${autoKeyCode(auto.publicKey)}. It should match the recovery paper; if it changed and nobody typed auto backup, someone changed the setting beside the data file.`,
       last === null ? 'Last automatic backup: none yet. Next: within the hour.' : `Last automatic backup: ${utc(last)}. Next: about ${utc(last + AUTO_EVERY)}.`,
       // A setting made before copies were signed (#458): its copies open, but opening one does not prove
       // this site wrote it. Turning it on again makes a new key with a signing half.
@@ -1695,6 +1698,7 @@ export async function startServer({
       first && /^Automatic backup saved/.test(first) ? `First copy: ${first.replace(/^Automatic backup saved: /, '')}` : `The first copy could not be made yet: ${first}`,
       'Every copy opens with the passphrase you typed, and only with it: not without it, not by Ospeli. There is no reset. Ospeli does not keep it.',
       'Write the passphrase on paper now, with "Ospeli automatic backups" and today\'s date, and keep the paper locked away, apart from the copies.',
+      `Write this key code on the same paper: ${autoKeyCode(next.publicKey)}. Every automatic copy and status show it; restore.mjs shows the code of the copy it opens.`,
       `For a copy that survives this computer, the folder should be on a USB stick or another disk that stays plugged in. To put a copy back: node tools/ospeli-server/restore.mjs COPY FOLDER`,
       'To see the last and next copy, type: status. To stop it, type: auto backup off',
     ].join('\n');
