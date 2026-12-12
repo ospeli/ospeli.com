@@ -6,6 +6,7 @@ import { SERVICES, OWN_SERVICES } from '../modules/clinics/commands.js';
 import { WAIT_LIMIT_PICKS, WAIT_LIMIT_MINUTES, SESSION_TYPE } from '../modules/clinics/logic.js';
 import { addDays, localDate, weekdayOf } from './slots.js';
 import { checkTypedText } from './kit.js';
+import { thingNameReadsAsPerson } from './processmap.js';
 
 export { SESSION_TYPE };
 // The clinic queue's own default limit (P9) on the example sites. A site's own setup always writes its
@@ -81,12 +82,31 @@ function clinicTimesProblem(d, name) {
 // (there is no "it is not a name" here: name the service or the place). `label` is the box's own
 // label ("Site 2", "Clinic 1"). null when the name passes.
 export const OWN_NAME_ADVICE = 'Name the service or the place; never who. Ospeli holds no personal details.';
-function nameProblem(label, name) {
-  try { checkTypedText({ [label]: clean(name) }, [label], { advice: OWN_NAME_ADVICE }); return null; } catch (err) {
-    return err.detail?.confirm === 'notAName' ? `${label} may hold a person's name ("${err.detail.looksLike}"). ${OWN_NAME_ADVICE}` : err.message;
+// #478 (critic 12 Dec): an ordinary place name ("Central Polyclinic", "Blue Kite Clinic") can read as a
+// person's to that check, and a list of words cannot tell the two apart. So where the check is only
+// unsure (no title, no number, no date), the person may answer once that the name is a place, not a
+// person (`places` in the answers: the names so answered). The answer is kept with the set-up
+// (meta 'own-site' and the 'setup.finished' entry), so it is in the trail. The hard refusals stay.
+const placeKey = (name) => clean(name).toLowerCase();
+const saidPlace = (d, name) => Array.isArray(d?.places) && d.places.some((x) => placeKey(x) === placeKey(name)) && !thingNameReadsAsPerson(clean(name));
+function nameCheck(label, name, place) {
+  try { checkTypedText({ [label]: clean(name), ...(place ? { notAName: true } : {}) }, [label], { advice: OWN_NAME_ADVICE }); return null; } catch (err) {
+    return err.detail?.confirm === 'notAName' ? { unsure: true, words: `${label} may hold a person's name ("${err.detail.looksLike}"). ${OWN_NAME_ADVICE}` } : { words: err.message };
   }
 }
-const namesProblem = (what, names) => names.map((x, i) => nameProblem(`${what} ${i + 1}`, x)).find(Boolean) || null;
+const namesCheck = (d, what, names) => names.map((x, i) => { const c = nameCheck(`${what} ${i + 1}`, x, saidPlace(d, x)); return c && { ...c, name: clean(x) }; }).find(Boolean) || null;
+const namesProblem = (d, what, names) => namesCheck(d, what, names)?.words || null;
+// The name on this step that the person may answer is a place (#478): the first name the check is unsure
+// of, when that is what holds the step back. null otherwise.
+export function ownUnsureName(d, step) {
+  const c = step === 'sites' ? namesCheck(d, 'Site', d?.sites || []) : step === 'clinics' ? namesCheck(d, 'Clinic', d?.clinics || []) : null;
+  // Only a name the files' own place-name rule also takes as a place (processmap.js thingNameReadsAsPerson):
+  // a name it reads as a person's would be set up here and then refused in this phone's weekly file and
+  // backup, so the step keeps saying no ("Blue Kite Clinic": name the place another way).
+  return c?.unsure && ownProblem(d, step) === c.words && !thingNameReadsAsPerson(c.name) ? c.name : null;
+}
+// The answers with `name` kept as a place, not a person (#478): a person's own tap on the step.
+export const ownSayPlace = (d, name) => ({ ...d, places: [...(Array.isArray(d.places) ? d.places : []).filter((x) => placeKey(x) !== placeKey(name)), clean(name)] });
 // What is wrong with the answers up to this step, in plain words; null when nothing is.
 export function ownProblem(d, upTo = 'limit') {
   const n = OWN_STEPS.indexOf(upTo);
@@ -95,7 +115,7 @@ export function ownProblem(d, upTo = 'limit') {
     if (d.sites.some((x) => !clean(x))) return 'Give every site a name, or remove it.';
     if (d.sites.length > OWN_MAX_SITES) return `At most ${OWN_MAX_SITES} sites.`;
     if (new Set(d.sites.map((x) => clean(x).toLowerCase())).size !== d.sites.length) return 'Two sites have the same name. Give each its own.';
-    const named = namesProblem('Site', d.sites);
+    const named = namesProblem(d, 'Site', d.sites);
     if (named) return named;
   }
   if (n >= 1) {
@@ -109,7 +129,7 @@ export function ownProblem(d, upTo = 'limit') {
     if (d.clinics.some((x) => !clean(x))) return 'Give every clinic a name, or remove it.';
     if (d.clinics.length > OWN_MAX_CLINICS) return `At most ${OWN_MAX_CLINICS} clinics.`;
     if (new Set(d.clinics.map((x) => clean(x).toLowerCase())).size !== d.clinics.length) return 'Two clinics have the same name. Give each its own.';
-    const named = namesProblem('Clinic', d.clinics);
+    const named = namesProblem(d, 'Clinic', d.clinics);
     if (named) return named;
     for (const c of d.clinics) { const p = clinicTimesProblem(d, c); if (p) return p; }
   }
@@ -123,6 +143,9 @@ export function ownAnswers(d) {
     clinics: d.clinics.map(clean), waitLimit: d.waitLimit };
   const times = a.clinics.map((c) => [c, keptTimes({ ...d, ...a }, c)]).filter(([, t]) => t);
   if (times.length) a.clinicTimes = Object.fromEntries(times);
+  // #478: only the names still in the set-up that the check is unsure of, in the order typed.
+  const places = [...new Set([...a.sites, ...a.clinics])].filter((x) => saidPlace(d, x) && nameCheck('name', x, false)?.unsure);
+  if (places.length) a.places = places;
   return a;
 }
 // When one clinic runs, in words: "Same as opening hours, at every site" or "Tue, 13:00 to 16:00, Second site".

@@ -182,6 +182,14 @@ async function renderOwn(box, ctx, stepId, page = box) {
   const go = (to) => { location.hash = `#/welcome/own/${to}`; };
   const err = h('p', { class: 'welcome-note welcome-warn', role: 'alert', 'data-test': 'own-error', hidden: true });
   const refuse = (words) => { err.hidden = false; err.textContent = words; };
+  // #478: where the name check is only unsure, one tap answers "it is a place, not a person" (kept with
+  // the set-up, so it is in the trail) and the step goes on. A titled name, a number or a date has no button.
+  // The button's own box carries `hidden` (a .btn's display would show a hidden button).
+  const place = h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'own-is-place', onclick: () => {
+    own = o.ownSayPlace(own, place.dataset.name); placeBox.hidden = true; err.hidden = true; next.click();
+  } });
+  const placeBox = h('p', { class: 'own-place', hidden: true }, place);
+  const offerPlace = (name) => { placeBox.hidden = !name; if (name) { place.dataset.name = name; place.textContent = `"${name}" is a place, not a person`; place.scrollIntoView({ block: 'nearest' }); } };
   // Drawn afresh off the page, then swapped in, so the page never shows empty between the two.
   const redraw = async () => { const fresh = h('div'); await renderOwn(fresh, ctx, step, page); page.replaceChildren(...fresh.childNodes); };
   // An earlier step's answer that no longer fits (the address typed by hand): back to that step.
@@ -189,7 +197,8 @@ async function renderOwn(box, ctx, stepId, page = box) {
   if (earlier) { go(earlier); return; }
   const next = h('button', { type: 'button', class: 'btn welcome-go', 'data-test': step === 'limit' ? 'own-finish' : 'own-next', onclick: async (e) => {
     const problem = o.ownProblem(own, step);
-    if (problem) { refuse(problem); return; }
+    if (problem) { refuse(problem); offerPlace(o.ownUnsureName(own, step)); return; }
+    offerPlace(null);
     if (step !== 'limit') { go(o.OWN_STEPS[n + 1]); return; }
     if (ask && ask.hidden) { ask.hidden = false; e.currentTarget.hidden = true; ask.querySelector('button').focus(); return; }
     finish(e.currentTarget);
@@ -352,6 +361,7 @@ async function renderOwn(box, ctx, stepId, page = box) {
     h('h1', { 'data-test': 'own-step', 'data-step': step }, OWN_TITLE[step]),
     ...body,
     err,
+    placeBox,
     h('p', { class: 'welcome-actions' }, next),
     ask,
     n === 0 ? h('p', { class: 'own-try' }, h('span', { class: 'meta' }, 'Just looking? '), h('a', { class: 'btn btn-ghost', href: '#/welcome', 'data-test': 'own-try-example' }, 'Try the example instead')) : null,
