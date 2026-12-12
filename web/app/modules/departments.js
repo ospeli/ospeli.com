@@ -80,11 +80,11 @@
 // (Diagnostics' own line is the laboratory's); `device`: what "On this device" counts, ids from
 // DEVICE_COUNTS. No `words`: the page's own line, and the wards and beds, as before. `faults` (#463):
 // the department's equipment faults in words, for Journey's line where its own page is not used at the
-// site ("Scanner faults go to Engineering"); example wording a site can edit here, not a standard.
+// site ("Imaging equipment faults go to Engineering", true whatever the site's imaging equipment is, #467); example wording a site can edit here, not a standard.
 // The page they go to is the one that holds ospeli_workorders_report_fault (Engineering).
 export const DEPARTMENTS = [
   { id: 'imaging', place: 'dept-imaging', name: 'Imaging', hint: 'X-ray, CT, ultrasound and other scans', module: 'diagnostics', pinned: ['diagnostics', 'clinics', 'engineering', 'transfers'], role: 'radiographer',
-    words: { pages: { diagnostics: 'Mark each scanner or X-ray room down or back, with its backup route and open work order. The imaging list and scan slots are planned, not built yet.' }, device: ['scanners'], faults: 'Scanner faults' },
+    words: { pages: { diagnostics: 'Mark each scanner or X-ray room down or back, with its backup route and open work order. The imaging list and scan slots are planned, not built yet.' }, device: ['scanners'], faults: 'Imaging equipment faults' },
     stages: [{ id: 'arrive', name: 'Arrive', pages: ['clinics'], unit: 'patient', wait: 'timed' }, { id: 'prep', name: 'Prep', pages: ['diagnostics'], wait: 'untimed' }, { id: 'scan', name: 'Scan', pages: ['engineering', 'diagnostics'], wait: 'untimed' }, { id: 'leave', name: 'Leave', pages: ['transfers'], unit: 'patient', wait: 'timed' }] },
   { id: 'outpatients', place: 'dept-outpatients', name: 'Outpatients and clinics', short: 'Outpatients', hint: 'Booked clinics and their queues', module: 'clinics', pinned: ['clinics', 'feedback', 'diagnostics'], role: 'clinic-receptionist',
     stages: [{ id: 'arrive', name: 'Arrive', tile: 'Booked, not arrived', pages: ['clinics'], unit: 'patient' }, { id: 'wait', name: 'Wait', tile: 'Arrived, waiting', pages: ['clinics'], unit: 'patient', wait: 'timed' }, { id: 'seen', name: 'Seen', tile: 'With clinician', pages: ['clinics', 'diagnostics'], unit: 'patient' }, { id: 'leave', name: 'Leave', pages: ['pharmacy', 'transfers'] }] },
