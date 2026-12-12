@@ -10,7 +10,9 @@ import { h } from './ui.js';
 import { waitWords, atLeastWait } from './result-words.js';
 import { tiedWords } from '../core/durations.js';
 import { endCount, SIDE_MIN, END_COUNT } from './result-run.js';
-import { roleById, siteRoles } from '../core/model.js';
+import { roleById, siteRoles, ROLES } from '../core/model.js';
+import { departmentById, departmentShort, ROLE_GROUPS } from './departments.js';
+import { WALK_VOCAB } from '../core/walk.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
 import { CHECK_RESULTS, OPEN_STATES as OPEN, DUE_DAYS, AGAIN_DAYS, PILOT_DAYS, actionDates } from '../core/actions.js';
@@ -20,6 +22,28 @@ import { CHECK_RESULTS, OPEN_STATES as OPEN, DUE_DAYS, AGAIN_DAYS, PILOT_DAYS, a
 // earlier, and due a week on, always before the walk-again date. Example settings, not a standard.
 export { DUE_DAYS, AGAIN_DAYS, PILOT_DAYS, actionDates };
 const TITLE_MAX = 80;
+
+// The walk's department's own roles, from its settings (#429): its usual role, its role group
+// (departments.js) and the roles of its walk words that are on the role list by name ("Transport
+// assistant"). Owners stay roles on the role list; a walk word with no such role is not offered.
+export function departmentOwnerRoles(deptId) {
+  const d = departmentById(deptId);
+  if (!d) return [];
+  const words = new Set((WALK_VOCAB[d.id]?.roles || []).map((w) => w.toLowerCase()));
+  const ids = [d.role, ...(ROLE_GROUPS[d.id] || []), ...ROLES.filter((r) => words.has(r.name.toLowerCase())).map((r) => r.id)];
+  return [...new Set(ids)].filter((id) => roleById(id));
+}
+// The owner picker's options: the department's roles first, under its short name, then the site's
+// other roles (the role chosen now is always there). No department: the site's roles, as before.
+function ownerOptions(roleEnts, current, deptId) {
+  const opt = (r) => h('option', { value: r.id, ...(r.id === current ? { selected: true } : {}) }, r.name);
+  const site = siteRoles(roleEnts, current);
+  const own = departmentOwnerRoles(deptId);
+  if (!own.length) return site.map(opt);
+  const rest = site.filter((r) => !own.includes(r.id));
+  return [h('optgroup', { label: departmentShort(departmentById(deptId)) }, own.map((id) => opt(roleById(id)))),
+    rest.length ? h('optgroup', { label: 'Other roles' }, rest.map(opt)) : null];
+}
 
 // A step's wait on one walk of the Result model: its first time on that walk. null when it was not on the walk.
 export function stepWait(walk, stepId) {
@@ -257,7 +281,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
         if (!title.value.trim() || title.value === was) title.value = titleFor(o.name);
         msg.textContent = '';
       } }), `“${o.name}” (${o.wait.words})`))) : null;
-    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
+    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, ownerOptions(roleEnts, ctx.role, m.walk?.department || ctx.department));
     const today = dateIn(0);
     const starts = (records || []).map((r) => new Date(r?.startedAt)).filter((d) => Number.isFinite(+d)).sort((a, b) => a - b);
     const firstWalk = starts.length ? ymdOf(starts[0]) : null;
