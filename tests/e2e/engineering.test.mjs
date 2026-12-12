@@ -365,6 +365,12 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
   // Tap 2: Close job. Tap 3: the outcome, from the same list as before.
   await close.tap(); taps += 1;
   assert.deepEqual(await card.locator('[data-cmd="ospeli_workorders_complete"]').allTextContents(), ['Fixed', 'Escalated', 'No fault found']);
+  // Measured once the card has settled (main run 48954075015 read all three mid-redraw; 6 Dec too).
+  // The check below is unchanged: each outcome must be a full tap target on the first screen.
+  await page.waitForFunction(() => {
+    const els = [...document.querySelectorAll('[data-test="next-card"] [data-cmd="ospeli_workorders_complete"]')];
+    return els.length === 3 && els.every((e) => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.bottom <= 780; });
+  }, null, { timeout: 5000 }).catch(() => {});
   const outcomes = await card.locator('[data-cmd="ospeli_workorders_complete"]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.bottom <= 780; }));
   assert.deepEqual(outcomes, [true, true, true], 'each outcome is a full tap target on the first screen');
   await card.locator('[data-cmd="ospeli_workorders_complete"][data-outcome="fixed"]').tap(); taps += 1;
