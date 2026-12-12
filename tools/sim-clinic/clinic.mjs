@@ -5,8 +5,14 @@
 // weekly files, as on the Data page; then the lead's numbers are compared with the stream's truth.
 // Same seed, same result. Synthetic data only: patient codes from the app, "P" numbers in the stream.
 //
-// Not in stage 1 (planned): taps through the real screens at 390x844, a separate clinician phone,
-// the lost phone in week 2, the phone set up differently, the late combine, first-open time.
+// Stage 2 (this file, opt-in per week, see planFor): one desk phone set up differently (a waiting
+// limit instead of Off), the lost phone (a desk saves its backup at every clinic-day close, as the
+// RUNBOOK says; the phone is lost before a clinic day and a new phone takes back the last backup
+// with "Replace the example with this backup"), the late combine (one desk's weekly file added on
+// the next Monday), and one weekly file added twice. The backup is a plain export: a locked export
+// is the same file sealed with a passphrase (core/locked-file.js), left out here for speed.
+// Not yet (planned): taps through the real screens at 390x844, a separate clinician phone,
+// first-open time.
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { runCommand } from '../../web/app/core/commands.js';
@@ -23,12 +29,21 @@ const lead = { type: 'human', role: 'outpatient-manager' };
 const dayOf = (week, i) => new Date(Date.parse(`${FIRST_MONDAY}T00:00:00Z`) + ((week - 1) * 7 + i) * 864e5).toISOString().slice(0, 10);
 const at = (date, min) => Date.parse(`${date}T${hhmm(min)}:00.000Z`);
 
-async function phone(start) {
+async function phone(start, { waitLimit, setUp = true } = {}) {
   const clock = { t: start };
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(clock.t) });
   const as = (role) => (name, input = {}) => runCommand(core, name, input, { type: 'human', role });
-  await writeOwnSetup(core, ownDefaults(), { offsetMinutes: 0, run: as('outpatient-manager') });
+  if (setUp) await writeOwnSetup(core, { ...ownDefaults(), ...(waitLimit != null ? { waitLimit } : {}) }, { offsetMinutes: 0, run: as('outpatient-manager') });
   return { core, clock, as };
+}
+
+// The plan for each week of SIM-1 (founder decision 12 Dec 2026): week 0 and 1 plain apart from the
+// phone set up differently, the lost phone in week 2, the late combine and a file added twice in week 3.
+export function planFor(week) {
+  const plan = { differentSetup: { site: 2, waitLimit: 30 } };
+  if (week === 2) plan.lostPhone = { site: 2, day: 2 };
+  if (week === 3) { plan.lateFile = { site: 1 }; plan.fileTwice = { site: 2 }; }
+  return plan;
 }
 
 // One site's morning on its desk phone. Returns problems met (a tap the app refused), which the
@@ -75,35 +90,67 @@ const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
 
 // One simulated week: Mon to Fri, both sites, then the lead adds both desks' weekly files on Friday
 // at 16:30. Returns { week, seed, days: [{ date, site, truth }], truth, app, combine, stuck }.
-export async function runWeek({ seed = 1, week = 1 } = {}) {
+// `plan`: the stage 2 events for this week (planFor); none by default, a plain week as in stage 1.
+export async function runWeek({ seed = 1, week = 1, plan = {} } = {}) {
   const mon = dayOf(week, 0);
   const desks = [];
-  for (const site of SITES) desks.push({ site, p: await phone(at(mon, 6 * 60)) });
+  const diff = plan.differentSetup;
+  for (const site of SITES) desks.push({ site, p: await phone(at(mon, 6 * 60), { waitLimit: diff && diff.site === site.n ? diff.waitLimit : undefined }) });
   const L = await phone(at(mon, 6 * 60));
-  const days = []; const stuck = []; const all = [];
+  const days = []; const stuck = []; const all = []; const events = [];
+  if (diff) events.push(`${SITES[diff.site - 1].name}'s desk phone was set up differently: a waiting limit of ${diff.waitLimit} min (the others Off).`);
   for (let i = 0; i < 5; i += 1) {
     const date = dayOf(week, i);
-    for (const { site, p } of desks) {
+    for (const d of desks) {
+      const { site } = d;
+      const lost = plan.lostPhone && plan.lostPhone.site === site.n && plan.lostPhone.day === i;
+      if (lost) {
+        // The phone is lost before today's clinic. A new phone (it opens empty here) takes back the
+        // backup saved at the last clinic-day close.
+        const np = await phone(at(date, 5 * 60 + 30), { setUp: false });
+        if (!d.backup) { stuck.push(`${DAYS[i]} ${site.name}: the phone was lost and there was no backup`); events.push(`${DAYS[i]}: ${site.name}'s desk phone was lost; no backup to restore.`); }
+        else {
+          const errs = await np.core.validateImport(d.backup, { replaceExample: true });
+          if (errs.length) stuck.push(`${DAYS[i]} ${site.name}: the backup was refused on the new phone: ${errs.join('; ')}`);
+          else await np.core.importData(d.backup, 'outpatient-manager', { replaceExample: true });
+          events.push(`${DAYS[i]}: ${site.name}'s desk phone was lost before clinic; a new phone took back the backup saved ${d.backupAt}${errs.length ? ' (**refused**)' : ''}.`);
+        }
+        d.p = np;
+      }
       const stream = dayStream(seedFor(seed, week, i, site.n));
       all.push(...stream);
-      const r = await tapDay(p, date, site, stream);
+      const r = await tapDay(d.p, date, site, stream);
       stuck.push(...r.stuck.map((s) => `${DAYS[i]} ${site.name}: ${s}`));
       days.push({ date, day: DAYS[i], site: site.name, truth: truthOf(stream) });
+      if (plan.lostPhone && plan.lostPhone.site === site.n) {
+        // The clinic-day close: the desk saves its backup (RUNBOOK: a locked export at every close).
+        d.p.clock.t = at(date, 16 * 60 + 30);
+        d.backup = JSON.parse(JSON.stringify(await d.p.core.exportData()));
+        d.backupAt = `${DAYS[i]} 16:30`;
+      }
     }
   }
   const fri = dayOf(week, 4);
+  const nextMon = dayOf(week, 7);
   const combine = [];
+  const add = async (site, file, when, note = '') => {
+    L.clock.t = when;
+    const r = await addWeekFile(L.core, file, lead);
+    combine.push({ site: site.name + note, ok: r.ok, words: r.words });
+  };
+  const late = [];
   for (const { site, p } of desks) {
     p.clock.t = at(fri, 16 * 60 + 30);
     const file = JSON.stringify((await weekFileFrom(p.core, lead)).file);
-    L.clock.t = at(fri, 16 * 60 + 35);
-    const r = await addWeekFile(L.core, file, lead);
-    combine.push({ site: site.name, ok: r.ok, words: r.words });
+    if (plan.lateFile && plan.lateFile.site === site.n) { late.push({ site, file }); continue; }
+    await add(site, file, at(fri, 16 * 60 + 35));
+    if (plan.fileTwice && plan.fileTwice.site === site.n) { await add(site, file, at(fri, 16 * 60 + 40), ' (the same file again)'); events.push(`Friday: ${site.name}'s weekly file was added twice.`); }
   }
+  for (const { site, file } of late) { await add(site, file, at(nextMon, 9 * 60), ' (late, next Monday 09:00)'); events.push(`${site.name}'s weekly file came late: added on the next Monday at 09:00.`); }
   const m = clinicMeasures(await L.core.events(), { from: `${mon}T00:00:00.000Z`, to: `${dayOf(week, 5)}T00:00:00.000Z`, entities: await L.core.listEntities(), offsetMinutes: 0, now: at(fri, 17 * 60) }).both;
   const truth = { ...truthOf(all), medianWaitMin: median(all.filter((x) => x.outcome === 'seen').map((x) => x.called - x.arrive)) };
   const app = { seen: m.seen, missed: m.missed, left: m.leftUnseen, openAtClose: m.neverClosed, medianWaitMin: m.waitToBeSeenMedianSec == null ? null : m.waitToBeSeenMedianSec / 60 };
-  return { week, seed, days, truth, app, combine, stuck };
+  return { week, seed, days, truth, app, combine, stuck, events };
 }
 
 // The results file for one week, in plain words.
@@ -124,6 +171,7 @@ export function weekWords(r) {
     '',
     `Patients: ${r.truth.patients}, of whom ${r.truth.walkIns} walked in.`,
     '',
+    ...(r.events && r.events.length ? ['## What happened this week', ...r.events.map((e) => `- ${e}`), ''] : []),
     '## Weekly combine',
     ...r.combine.map((c) => `- ${c.site}: ${c.ok ? 'added' : '**refused**'}. ${String(c.words || '').replace(/\s+/g, ' ').trim()}`),
     '',
