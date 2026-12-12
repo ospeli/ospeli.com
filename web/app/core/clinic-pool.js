@@ -28,7 +28,7 @@ import { CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, waitLimitOf, defaultWaitLi
 import { canonical, sha256 } from './audit.js';
 import { allSitesName, inTimeOrder } from './clinic-measures.js';
 import { validateEntity, validateEvent, roleById } from './model.js';
-import { findIdentifierFields, findIdentifierValues, PRACTICE_REFUSED } from './core.js';
+import { findIdentifierFields, findIdentifierValues, placeAnswerKey, PRACTICE_REFUSED } from './core.js';
 
 export const CLINIC_FILE_FORMAT = 'ospeli-clinic-taps';
 export const CLINIC_FILE_VERSION = 1;
@@ -100,7 +100,10 @@ export async function clinicFileFrom(core, actor) {
   // null for Off) with its set-up, so a phone that takes its set-up from this file starts with the same
   // pick. Older phones ignore the key; a combine never sets a limit from it.
   const limit = own ? { waitLimit: waitLimitOf(events, defaultWaitLimit({ ownSite: true })) } : {};
-  const file = { format: CLINIC_FILE_FORMAT, version: CLINIC_FILE_VERSION, exportedAt: core.now(), setup: placeSetup(entities), ...limit, events: out };
+  // #478: the names a person on this phone answered "a place, not a person" at set-up travel with it,
+  // so the phone that reads the file takes the same answer (never one it was not given).
+  const answered = own && Array.isArray(ownSite?.places) && ownSite.places.length ? { places: ownSite.places.filter((x) => typeof x === 'string') } : {};
+  const file = { format: CLINIC_FILE_FORMAT, version: CLINIC_FILE_VERSION, exportedAt: core.now(), setup: placeSetup(entities), ...limit, ...answered, events: out };
   await core.recordAs(actor, 'clinic.taps-saved', null, { taps });
   return { file, taps };
 }
@@ -136,6 +139,12 @@ export function readClinicFile(text) {
     ids.add(e.id);
   }
   if (Object.hasOwn(f, 'waitLimit') && !isFileLimit(f.waitLimit)) return damaged('its long-wait limit');
+  // #478: each answered name is a site's or a clinic's own name in this file's set-up, and nothing else.
+  if (Object.hasOwn(f, 'places')) {
+    const own = new Set(f.setup.flatMap((e) => [e.type === 'site' ? e.name : null, ...Object.values(isObj(e.serviceNames) ? e.serviceNames : {})])
+      .filter((x) => typeof x === 'string').map(placeAnswerKey));
+    if (!Array.isArray(f.places) || !f.places.length || f.places.length > MAX_PLACES || f.places.some((x) => typeof x !== 'string' || !own.has(placeAnswerKey(x)))) return damaged('its place answers');
+  }
   if (!Array.isArray(f.events) || f.events.length > MAX_EVENTS) return damaged('the list of taps');
   const pools = new Set();
   for (const [i, e] of f.events.entries()) {
@@ -152,7 +161,7 @@ export function readClinicFile(text) {
   // set-up's own key, not a person's name: its field name is set aside here, its values are still read.
   const probe = { entities: f.setup.map(({ serviceNames, ...e }) => (serviceNames === undefined ? e : { ...e, clinicWords: serviceNames })),
     events: f.events.map(({ pool: _p, ...e }) => e) };
-  if (findIdentifierFields(probe).length || findIdentifierValues(probe).length) return { error: 'This clinic taps file has text that looks like personal details (a name with a title, a phone, record or ID number, an email address or a date). Clinic taps carry patient codes, picks and times only.' };
+  if (findIdentifierFields(probe).length || findIdentifierValues(probe, { places: f.places }).length) return { error: 'This clinic taps file has text that looks like personal details (a name with a title, a phone, record or ID number, an email address or a date). Clinic taps carry patient codes, picks and times only.' };
   return { file: f };
 }
 
