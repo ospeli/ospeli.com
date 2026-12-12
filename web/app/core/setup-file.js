@@ -72,9 +72,9 @@ export function setupFromFile(text) {
     const to = t ? hhmm(mins(t.data.start) + t.data.minutes) : d.closes;
     clinicTimes[d.clinics[k]] = { days: days.length ? days : [...d.days], from, to, sites: at };
   });
-  // #478: a name the check is unsure of was answered "a place, not a person" on the phone that made
-  // the file (its set-up could not finish otherwise), so the answer comes with the names.
-  const answers = ownAnswers({ ...d, clinicTimes, places: [...d.sites, ...d.clinics] });
+  // #478: the names a person on the phone that made the file answered "a place, not a person" come with
+  // it (`places`, checked by readClinicFile); no other name is taken as answered.
+  const answers = ownAnswers({ ...d, clinicTimes, ...(Array.isArray(read.file.places) ? { places: read.file.places } : {}) });
   if (ownProblem(answers)) return { error: UNREAD };
   const again = placeSetup(ownEntities(answers, { offsetMinutes }));
   if (canonical(again) !== canonical(places)) return { error: UNREAD };

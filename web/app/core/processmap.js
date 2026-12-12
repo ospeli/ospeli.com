@@ -167,10 +167,7 @@ const PLACE_OR_THING = new Set(`tablet tablets phone phones laptop laptops pc co
   water air gas power light lights lighting fan fans heating cooling ventilation alarm alarms panel cabinet cupboard locker
   steriliser sterilizer autoclave washer dryer utility macerator wheelchair wheelchairs hoist stretcher ultrasound radiology
   physiotherapy physio dental eye maternity paediatric pediatric surgical medical day upper lower ground first second
-  third annex annexe wing tower house cottage lodge court yard depot workshop garage bay
-  polyclinic polyclinics health post street road lane avenue mill st saint`.split(/\s+/));
-// The last line above (#478, critic 12 Dec): a site's own name such as "Central Polyclinic", "Market Street
-// Clinic", "Old Mill Health Post" or "St Mary Clinic" read as a person's and its weekly file was refused.
+  third annex annexe wing tower house cottage lodge court yard depot workshop garage bay`.split(/\s+/));
 export function thingNameReadsAsPerson(name) {
   const s = String(name);
   if (personNameIn(s)) return true;

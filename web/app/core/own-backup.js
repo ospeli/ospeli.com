@@ -56,7 +56,7 @@ export async function ownMarkProblem(data) {
   const s = m.setup;
   if (Object.keys(s).some((k) => !SETUP_KEYS.has(k))) return BAD_MARK;
   // The mark's names are text from the file like any other: the same personal-detail check first.
-  const hits = findIdentifierValues({ entities: [], events: [{ data: s }] });
+  const hits = findIdentifierValues({ entities: [], events: [{ data: s }] }, { places: s.places });
   if (hits.length) return 'This file\'s own set-up has text that looks like personal details (a name with a title, a phone, record or ID number, an email address or a date). This build accepts no personal details.';
   if (!Array.isArray(s.sites) || !Array.isArray(s.days) || !Array.isArray(s.clinics)) return BAD_MARK;
   const problem = ownProblem(s);

@@ -6,7 +6,6 @@ import { SERVICES, OWN_SERVICES } from '../modules/clinics/commands.js';
 import { WAIT_LIMIT_PICKS, WAIT_LIMIT_MINUTES, SESSION_TYPE } from '../modules/clinics/logic.js';
 import { addDays, localDate, weekdayOf } from './slots.js';
 import { checkTypedText } from './kit.js';
-import { thingNameReadsAsPerson } from './processmap.js';
 
 export { SESSION_TYPE };
 // The clinic queue's own default limit (P9) on the example sites. A site's own setup always writes its
@@ -88,7 +87,7 @@ export const OWN_NAME_ADVICE = 'Name the service or the place; never who. Ospeli
 // person (`places` in the answers: the names so answered). The answer is kept with the set-up
 // (meta 'own-site' and the 'setup.finished' entry), so it is in the trail. The hard refusals stay.
 const placeKey = (name) => clean(name).toLowerCase();
-const saidPlace = (d, name) => Array.isArray(d?.places) && d.places.some((x) => placeKey(x) === placeKey(name)) && !thingNameReadsAsPerson(clean(name));
+const saidPlace = (d, name) => Array.isArray(d?.places) && d.places.some((x) => placeKey(x) === placeKey(name));
 function nameCheck(label, name, place) {
   try { checkTypedText({ [label]: clean(name), ...(place ? { notAName: true } : {}) }, [label], { advice: OWN_NAME_ADVICE }); return null; } catch (err) {
     return err.detail?.confirm === 'notAName' ? { unsure: true, words: `${label} may hold a person's name ("${err.detail.looksLike}"). ${OWN_NAME_ADVICE}` } : { words: err.message };
@@ -100,10 +99,9 @@ const namesProblem = (d, what, names) => namesCheck(d, what, names)?.words || nu
 // of, when that is what holds the step back. null otherwise.
 export function ownUnsureName(d, step) {
   const c = step === 'sites' ? namesCheck(d, 'Site', d?.sites || []) : step === 'clinics' ? namesCheck(d, 'Clinic', d?.clinics || []) : null;
-  // Only a name the files' own place-name rule also takes as a place (processmap.js thingNameReadsAsPerson):
-  // a name it reads as a person's would be set up here and then refused in this phone's weekly file and
-  // backup, so the step keeps saying no ("Blue Kite Clinic": name the place another way).
-  return c?.unsure && ownProblem(d, step) === c.words && !thingNameReadsAsPerson(c.name) ? c.name : null;
+  // The files' checks (core.js findIdentifierValues `places`) let the same answered names through, so
+  // the weekly file and the backup made from this set-up are read too.
+  return c?.unsure && ownProblem(d, step) === c.words ? c.name : null;
 }
 // The answers with `name` kept as a place, not a person (#478): a person's own tap on the step.
 export const ownSayPlace = (d, name) => ({ ...d, places: [...(Array.isArray(d.places) ? d.places : []).filter((x) => placeKey(x) !== placeKey(name)), clean(name)] });

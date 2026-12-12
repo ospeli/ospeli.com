@@ -10,15 +10,13 @@ import { runCommand } from '../../web/app/core/commands.js';
 import { ownDefaults, ownProblem, ownUnsureName, ownSayPlace, ownAnswers, writeOwnSetup, OWN_SITE_KEY } from '../../web/app/core/own-setup.js';
 import { setupFromFile } from '../../web/app/core/setup-file.js';
 
-// Four of the critic's six pass with one answer each. "Blue Kite Clinic" and "Green Kite Annex" are left with no
-// answer: the files' own place-name rule (processmap.js thingNameReadsAsPerson) reads "Blue Kite" as a person,
-// so the set-up would pass and its weekly file and backup be refused. Changing that rule is a lead decision.
-const SIX = ['Central Polyclinic', 'Market Street Clinic', 'Old Mill Health Post', 'St Mary Clinic'];
-const STILL_HELD = ['Blue Kite Clinic', 'Green Kite Annex'];
+// All six of the critic's names pass with one answer each (r2: the answer, not a longer word list, lets a
+// name through; the files' checks take the same answered names, so the weekly file and backup are read too).
+const SIX = ['Central Polyclinic', 'Market Street Clinic', 'Old Mill Health Post', 'St Mary Clinic', 'Blue Kite Clinic', 'Green Kite Annex'];
 const NOW = '2026-11-10T14:00:00.000Z';
 const open = () => Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(NOW) });
 
-test('#478: four of the critic\'s six site names pass ownProblem once each is answered "a place, not a person"', () => {
+test('#478: the critic\'s six site names pass ownProblem once each is answered "a place, not a person"', () => {
   for (const name of SIX) {
     let d = { ...ownDefaults(), sites: [name] };
     // Without the answer the step is still held, and the name to answer is offered.
@@ -46,13 +44,15 @@ test('done_when (#478): "Dr Smith clinic" and "Mary Jones" are still refused; th
   assert.match(ownProblem(ownSayPlace(phone, 'Hilltop 0868 123 4567'), 'sites'), /phone or ID number/);
 });
 
-test('#478 not met for two names: "Blue Kite Clinic" and "Green Kite Annex" get no place answer and stay refused', () => {
-  for (const name of STILL_HELD) {
-    const d = { ...ownDefaults(), sites: [name] };
-    assert.match(ownProblem(d, 'sites'), /may hold a person's name/);
-    assert.equal(ownUnsureName(d, 'sites'), null, `${name}: no answer offered`);
-    assert.match(ownProblem(ownSayPlace(d, name), 'sites'), /may hold a person's name/, `${name}: an answer typed in does not let it through`);
-  }
+test('r2 (claude-review 12 Dec): the shared place-name rule is unchanged; person-like names with a street word still read as a person', async () => {
+  const { thingNameReadsAsPerson } = await import('../../web/app/core/processmap.js');
+  for (const n of ['Mary Lane', 'John Mill', 'Rajesh Post', 'Jane Street', 'Blue Kite Clinic', 'Market Street Clinic']) assert.equal(thingNameReadsAsPerson(n), true, n);
+  const { findIdentifierValues } = await import('../../web/app/core/core.js');
+  const site = (name) => ({ entities: [{ id: 'site-own-1', type: 'site', name }], events: [] });
+  assert.equal(findIdentifierValues(site('Mary Lane')).length, 1, 'no answer: refused');
+  assert.equal(findIdentifierValues(site('Mary Lane'), { places: ['Hilltop'] }).length, 1, 'another name answered: still refused');
+  assert.equal(findIdentifierValues(site('Blue Kite Clinic'), { places: ['blue kite  clinic'] }).length, 0, 'the answered name only');
+  assert.equal(findIdentifierValues(site('Dr Kite Clinic'), { places: ['Dr Kite Clinic'] }).length, 1, 'a titled name is refused even if listed');
 });
 
 test('the answer is per name: a second unsure name is asked about on its own; clinics the same', () => {
@@ -85,7 +85,7 @@ test('without the answer, the write still refuses (the #407 rule is unchanged)',
 // A desk phone takes its set-up from the lead's weekly file (#439): the lead's answer comes with the names,
 // so "Central Polyclinic" is not refused there ("could not be read") and both phones combine.
 import { weekFileFrom } from '../../web/app/core/week-pool.js';
-import { setupProblem } from '../../web/app/core/clinic-pool.js';
+import { setupProblem, readClinicFile } from '../../web/app/core/clinic-pool.js';
 test('#478 with #439: a set-up taken from a weekly file keeps the "place" answer and builds the same places', async () => {
   const lead = { type: 'human', role: 'outpatient-manager' };
   const phone = async (answers) => {
@@ -93,12 +93,29 @@ test('#478 with #439: a set-up taken from a weekly file keeps the "place" answer
     if (answers) await writeOwnSetup(core, answers, { run: (name, input = {}) => runCommand(core, name, input, lead) });
     return core;
   };
-  const lead2 = await phone(ownSayPlace(ownSayPlace({ ...ownDefaults(), sites: ['Central Polyclinic', 'Hilltop'], clinics: ['Diabetes', 'Old Mill Eye'] }, 'Central Polyclinic'), 'Old Mill Eye'));
+  const lead2 = await phone(ownSayPlace(ownSayPlace({ ...ownDefaults(), sites: ['Blue Kite Clinic', 'Hilltop'], clinics: ['Diabetes', 'Old Mill Eye'] }, 'Blue Kite Clinic'), 'Old Mill Eye'));
   const { file } = await weekFileFrom(lead2, lead);
+  assert.deepEqual(file.clinic.places, ['Blue Kite Clinic', 'Old Mill Eye'], 'the lead\'s answers travel in the file');
   const got = setupFromFile(JSON.stringify(file));
   assert.equal(got.error, undefined, got.error);
-  assert.deepEqual(got.answers.sites, ['Central Polyclinic', 'Hilltop']);
-  assert.deepEqual(got.answers.places, ['Central Polyclinic', 'Old Mill Eye']);
+  assert.deepEqual(got.answers.sites, ['Blue Kite Clinic', 'Hilltop']);
+  assert.deepEqual(got.answers.places, ['Blue Kite Clinic', 'Old Mill Eye']);
   const desk = await phone(got.answers);
   assert.equal(setupProblem(file.clinic.setup, await desk.listEntities()), null);
+  // r2 (claude-review 12 Dec): the reader never answers for anyone. Without the file's answers the set-up is not taken,
+  const bare = structuredClone(file); delete bare.clinic.places;
+  assert.ok(setupFromFile(JSON.stringify(bare)).error, 'no answers in the file: not read');
+  // and an answer naming anything but the file's own site or clinic names is a damaged file.
+  const odd = structuredClone(file); odd.clinic.places = ['Blue Kite Clinic', 'Mary Lane'];
+  assert.match(readClinicFile(JSON.stringify(odd.clinic)).error, /damaged \(its place answers\)/);
+});
+
+test('r2: the own backup of a set-up with an answered name is restored on a new phone', async () => {
+  const lead = { type: 'human', role: 'outpatient-manager' };
+  const core = await open();
+  await writeOwnSetup(core, ownSayPlace({ ...ownDefaults(), sites: ['Green Kite Annex'] }, 'Green Kite Annex'), { run: (name, input = {}) => runCommand(core, name, input, lead) });
+  const data = await core.exportData();
+  const fresh = await open();
+  const errs = await fresh.validateImport(data);
+  assert.deepEqual(errs, [], 'the backup is read');
 });

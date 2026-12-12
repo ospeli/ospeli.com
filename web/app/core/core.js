@@ -58,11 +58,20 @@ const AUDIT_TEXT_KEYS = ['at', 'actorRole', 'actorType', 'agent', 'via', 'device
 const PLACE_OR_ASSET = new Set(['site', 'building', 'department', 'ward', 'bed', 'asset', 'store']);
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 const fieldNameCarriesDetail = (k) => !!(personalDetailIn(k) || personNameIn(k));
-export function findIdentifierValues(data) {
+// `places` (#478): the site's own names that a person answered at set-up are "a place, not a person"
+// (own-setup.js ownSayPlace, kept with the set-up). Only those names, and only inside a place's name,
+// are let past the plain two-or-three-capitalised-words rule; a title, a number or a date is still refused.
+export const placeAnswerKey = (name) => String(name).trim().replace(/\s+/g, ' ').toLowerCase();
+export function findIdentifierValues(data, { places = null } = {}) {
   const hits = [];
+  // The set-up's own place names carry the site's name ("Blue Kite Clinic building"), so an answered name
+  // is set aside inside a place's name and what is left is judged by the same rule.
+  const answered = (Array.isArray(places) ? places : []).filter((x) => typeof x === 'string' && x.trim())
+    .map((x) => placeAnswerKey(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
+  const setAside = answered.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${answered.join('|')})(?![\\p{L}\\p{N}])`, 'giu') : null;
   const check = (val, path, entityName) => {
     if (ISO_TIME.test(val)) return;
-    const nameRule = entityName === 'thing' ? thingNameReadsAsPerson(val) : entityName && personNameIn(val, { roleField: true });
+    const nameRule = entityName === 'thing' ? thingNameReadsAsPerson(setAside ? val.replace(setAside, ' ') : val) : entityName && personNameIn(val, { roleField: true });
     if (personalDetailIn(val) || personNameIn(val) || nameRule) hits.push(path);
   };
   // `names`: every text under this key is a typed name of a thing (a department's serviceNames, its
@@ -745,7 +754,7 @@ export class Core {
     if (errs.length) return errs;
     const ids = findIdentifierFields(data);
     if (ids.length) return [`This file has fields that look like personal details (${ids.slice(0, 3).join(', ')}). This build accepts synthetic data only.`];
-    const vals = findIdentifierValues(data);
+    const vals = findIdentifierValues(data, { places: own ? data.ownSetup?.setup?.places : null });
     if (vals.length) return [`This file has text that looks like personal details (a name with a title, a phone, record or ID number, an email address or a date) at ${vals.slice(0, 3).join(', ')}. This build accepts synthetic data only.`];
     const ownBackup = own ? await import('./own-backup.js') : null;
     if (own) { const p = await ownBackup.ownMarkProblem(data); if (p) return [p]; }
