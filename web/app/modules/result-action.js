@@ -9,7 +9,7 @@
 import { h } from './ui.js';
 import { waitWords, atLeastWait } from './result-words.js';
 import { tiedWords } from '../core/durations.js';
-import { endCount, SIDE_MIN, END_COUNT } from './result-run.js';
+import { endCount, SIDE_MIN, END_COUNT, NEITHER_APART } from './result-run.js';
 import { roleById, siteRoles } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
@@ -82,6 +82,7 @@ export function beforeAfter(model, action, stepId) {
       const e = endCount(before.secs, after.secs);
       diff = e.count >= END_COUNT
         ? `A signal worth a closer look: ${e.count} of the ${nb + na} walks sit outside the other side's range; the waits after the change were ${e.dir === 'down' ? 'shorter' : 'longer'}.`
+        : !e.dir ? `No clear difference: ${NEITHER_APART}.` // #481 item 2
         : `No clear difference: ${e.count} of the ${nb + na} walks sit outside the other side's range; a signal needs ${END_COUNT}.`;
     }
   }
