@@ -197,6 +197,17 @@ else:
             errors.append(f"overview.html: the roadmap's \"now\" entry links to {_h}; a built module opens in app/, never in a preview under demo/")
     if re.search(r"live previews? of", _now_text):
         errors.append("overview.html: the roadmap's \"now\" entry calls built modules \"live previews\"")
+    # ospeli/ospeli#481 item 12: the "now" entry's month is this month. A month that ended more than
+    # 7 days ago fails (the week's grace lets a new month start without turning main red at midnight).
+    import datetime as _dt
+    _MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+    _wk = re.search(r'<span class="wk">([^<]*)</span>', _now_html).group(1).lower()
+    _m = re.search(r"\b(" + "|".join(_MONTHS) + r")\b\D*(\d{4})", _wk)
+    if _m:
+        _y, _mo = int(_m.group(2)), _MONTHS.index(_m.group(1)) + 1
+        _ends = _dt.date(_y + (_mo == 12), _mo % 12 + 1, 1)
+        if _dt.date.today() > _ends + _dt.timedelta(days=7):
+            errors.append(f"overview.html: the roadmap's \"now\" entry says {_m.group(1).title()} {_y}; that month has ended (#481)")
 # Issue #118: the public words follow the build. Every operational module the app loads (a `load`
 # with a `week` or its own `commands` in modules/registry.js) has a Built row on the front page
 # that opens it in the app, is never also tagged Preview there or called "planned" in the
