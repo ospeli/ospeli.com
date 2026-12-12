@@ -77,7 +77,9 @@ test('#481 item 5 at 390: people 0, -2 or 999999 is refused in words and the sav
   // An empty box still clears the number, with no words: that is a person's choice.
   await page.fill(box, '');
   await page.locator(box).dispatchEvent('change');
-  await page.waitForFunction(async () => (await window.ospeli.core.getMeta('pace-staff', null))?.['map-001']?.Doctor === undefined);
+  // (waitForFunction with an async function never waits, #133: read the saved number until it is gone.)
+  for (let i = 0; i < 50 && (await saved()) !== null; i++) await page.waitForTimeout(100);
+  assert.equal(await saved(), null);
   assert.equal(await page.locator('[data-test="pace-people-refused"]').count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, 'no sideways scroll');
   assert.deepEqual(errors, []);
