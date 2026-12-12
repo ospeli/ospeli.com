@@ -253,7 +253,8 @@ export function changeMarks(maps, { before = Infinity } = {}) {
 // Patients, never taps: two check-ins with one patient count once. Never by a person or a role:
 // the result holds only these two numbers per site, whoever tapped.
 //   off        the prompt was Off (no limit) for the whole period up to now: nothing is counted.
-//   offPart    Off during part of some patient's wait: the count covers the time it was on.
+//   offPart    Off during part of some patient's wait: the count covers the time it was on. Also when
+//              a wait's Arrived was tapped on a phone whose prompt was Off then (#479, `limitOff`).
 //   limitMinutes the limit in force at the end (now, within the period); null: Off.
 // limitStart: the limit before any entry in the log (clinics/logic.js defaultWaitLimit: the
 // example's 30 minutes, or Off for a site set up as its own, #394). Pure: the caller passes `now`.
@@ -291,6 +292,10 @@ export function longWaitCount(events, { from, to, now = null, entities = [], off
     if (e.type === CHECKED_IN) { if (!checks.has(e.subject)) checks.set(e.subject, []); checks.get(e.subject).push(ms(e.at)); }
     else if (e.type === CHECK_IN_UNDONE) checks.get(e.subject)?.pop();
   }
+  // #479 point 3: an Arrived tapped on a phone whose long-wait prompt was Off then (`limitOff`, set in
+  // its clinic taps file): that wait is not counted as past the limit, as no prompt was shown there.
+  const offArrival = new Map();
+  for (const e of list) if (e.type === 'appointment.arrived') offArrival.set(e.subject, e.data?.limitOff === true);
   const onAt = [limitAt(lo === -Infinity ? (sets[0]?.t ?? 0) - 1 : lo), ...sets.filter((x) => x.t > lo && x.t <= end).map((x) => x.v)];
   const off = onAt.every((v) => v == null);
   // Off at some moment of a wait (the arrival up to its end): said beside the count, so a count made
@@ -312,8 +317,9 @@ export function longWaitCount(events, { from, to, now = null, entities = [], off
         const arrived = ms(a.arrivedAt);
         const until = a.calledAt ? ms(a.calledAt) : a.state === 'arrived' ? end : a.state === 'cancelled' ? ms(a.closedAt) : null;
         const spoken = (checks.get(id) || []).some((t) => t >= arrived && (until == null ? t <= ms(a.closedAt ?? end) : t <= until));
-        const past = spoken || (until != null && until > arrived && reached(arrived, until));
-        if (offDuring(arrived, until ?? ms(a.closedAt ?? end))) offPart = true;
+        const offThere = offArrival.get(id) === true;
+        const past = spoken || (!offThere && until != null && until > arrived && reached(arrived, until));
+        if (offThere || offDuring(arrived, until ?? ms(a.closedAt ?? end))) offPart = true;
         if (past) { m.pastLimit += 1; both.pastLimit += 1; }
         if (spoken) { m.spokenTo += 1; both.spokenTo += 1; }
       }
