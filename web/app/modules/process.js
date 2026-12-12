@@ -222,7 +222,8 @@ export async function render(el, ctx) {
 
     const seg = (id, label, on, onclick, extra = {}) => h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(on), 'data-test': id, onclick, ...extra }, label);
     // The walks' own records, for the Result tab's bars, table, CSV and the "at" in the headline.
-    const records = walked ? (multi ? await recordsOf(core, m) : null) || (multi ? null : [recordFromSteps(stepsInSeconds(m.today.steps), m.walk)]) : null;
+    // One walk: its stored record too, for what only it holds (the reason for the wait under way at Finish, #467 item 4).
+    const records = walked ? (multi ? await recordsOf(core, m) : null) || (multi ? null : [recordFromSteps(stepsInSeconds(m.today.steps), m.walk, (await recordsOf(core, m))?.[0])]) : null;
     // A step done again, on its own line on the first result of one walk (night 6 item 1). With two or
     // more walks the line is under the bars (result-view.js), so the first bar stays on the first screen.
     const againLine = records && !multi ? againLines(m.today.steps, records) : null;

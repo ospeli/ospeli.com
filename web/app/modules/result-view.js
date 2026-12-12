@@ -4,7 +4,7 @@
 // own records; every typed name goes on screen as text, never as HTML.
 import { h } from './ui.js';
 import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart, withHoldUp } from './result-words.js';
-import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaiting, stoodTop } from './result-data.js';
+import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, finishWaitReasonOf, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaiting, stoodTop } from './result-data.js';
 import { waitReasonText, infoWords, MIN_LONGEST_WAIT_SEC, roleGiven, roleInText } from '../core/walk.js';
 import { runChartCard } from './result-chart.js';
 import { inStartOrder } from '../core/walk-order.js';
@@ -105,7 +105,9 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
       stoodPos: stood.map((x) => x.p),
       when: r.startedAt ? `${day(r.startedAt)}, ${clock(r.startedAt)}` : '', date: r.startedAt ? day(r.startedAt) : '', note: r.clockMoved ? ' (may be wrong)' : r.stoppedEarly ? ' (stopped early)' : '',
       longest: longestLine(items, pos, { usable, stood, total: wt }), again: againLines(list, [r]),
-      after: later.length ? `After the visit: ${later.map((x) => `${x.name} started ${waitWords(x.waitSec)} after the visit ended and took ${waitWords(x.workSec)}`).join('; ')}. Not in the bar or the totals.` : '' };
+      after: later.length ? `After the visit: ${later.map((x) => `${x.name} started ${waitWords(x.waitSec)} after the visit ended and took ${waitWords(x.workSec)}`).join('; ')}. Not in the bar or the totals.` : '',
+      // The reason given for the wait under way when the walk was finished (#467 item 4): that wait was not timed.
+      endReason: finishWaitReasonOf(r) || '' };
   });
   const compare = afterWalk ? compareModel({ list, records, rg, afterWalk }) : null;
   const deptId = m.walk?.department || null;
@@ -193,7 +195,8 @@ export function barsCard(model, change = null, read = null) {
         h('span', { class: 'bar-label' }, `Walk ${w.n} · ${w.when} · ${secWords(w.elapsed)}${w.note}`), bar, nums,
         h('p', { class: 'bar-longest', 'data-test': 'bar-longest' }, w.longest),
         handsOnLine(w, model, read),
-        w.after ? h('p', { class: 'bar-after', 'data-test': 'bar-after' }, w.after) : null);
+        w.after ? h('p', { class: 'bar-after', 'data-test': 'bar-after' }, w.after) : null,
+        w.endReason ? h('p', { class: 'bar-after', 'data-test': 'bar-end-reason' }, `${w.endReason}.`) : null);
       // Where a person marked the change: one line in words between the last "before" bar and the first "after" bar.
       return model.compare?.both && w.n === model.afterWalk + 1
         ? [h('p', { class: 'bar-change', 'data-test': 'bar-change' }, `Change made after walk ${model.afterWalk}: walks above it are before, below it after.`), row] : row;
@@ -482,7 +485,7 @@ export function actionsRow({ ctx, model, list, records, department, again, text 
 export function summaryOf({ model, headLines, headline, totals, read }) {
   return summaryText({
     head: headLines, headline, totals, count: model.walks.length,
-    walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${secWords(w.elapsed)} start to finish${w.note} · waiting ${w.waitWords} · hands-on ${secWords(w.work)}${w.notSeen ? ` · ${secWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}`),
+    walks: model.walks.map((w) => `Walk ${w.n}${model.compare?.both ? (w.n > model.afterWalk ? ' (after the change)' : ' (before the change)') : ''}, ${w.when}: ${secWords(w.elapsed)} start to finish${w.note} · waiting ${w.waitWords} · hands-on ${secWords(w.work)}${w.notSeen ? ` · ${secWords(w.notSeen)} not seen` : ''}. ${w.longest}${w.after ? `. ${w.after}` : ''}${w.endReason ? ` ${w.endReason}.` : ''}`),
     columns: model.walks.map((w) => `walk ${w.n}`),
     rows: model.rows.map((r) => ({ extra: r.kind === 'extra', name: r.kind === 'extra' ? `${r.name} (${roleInText(r.role)}, not on the list${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})` : `${r.order}. ${r.name} (${roleInText(r.role)}${r.moment ? ', a moment' : ''}${r.afterVisit ? ', after the visit, not in the totals' : ''})`, ...(r.fromList ? { note: r.fromList.long } : {}), cells: r.cells.map((c) => `${cellOfRow(r, c)}${c.reason ? ` · ${c.reason.charAt(0).toLowerCase()}${c.reason.slice(1)}` : ''}`) })), // #463: the reason beside its wait, as the table shows it
     read,
