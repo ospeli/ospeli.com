@@ -24,7 +24,7 @@
 import { SLOT_EVENT_TYPES, localInstant, addDays, deriveSlots } from './slots.js';
 import { CODE_EVENT_TYPES, codeLabel } from './codes.js';
 import { siteOffsetMinutes } from './site-clock.js';
-import { CHECKED_IN, CHECK_IN_UNDONE } from '../modules/clinics/logic.js';
+import { CHECKED_IN, CHECK_IN_UNDONE, waitLimitOf, defaultWaitLimit, isOwnSite } from '../modules/clinics/logic.js';
 import { canonical, sha256 } from './audit.js';
 import { allSitesName, inTimeOrder } from './clinic-measures.js';
 import { validateEntity, validateEvent, roleById } from './model.js';
@@ -82,17 +82,25 @@ export function setupProblem(fileSetup, localEntities) {
 
 // This phone's clinic taps as one file. Records the save in the audit trail by role, with a count.
 export async function clinicFileFrom(core, actor) {
-  const [events, entities] = await Promise.all([core.events(), core.listEntities()]);
+  const [events, entities, generator, ownSite] = await Promise.all([core.events(), core.listEntities(), core.getMeta('generator', null), core.getMeta('own-site', null)]);
   const out = [];
   for (const e of events) {
     if (!TAP_TYPES.has(e.type)) continue;
     out.push({ pool: await poolIdOf(e), type: e.type, subject: e.subject, actorRole: e.actorRole, at: e.at, data: withoutPool(e.data) });
   }
   const taps = out.filter((e) => !SETUP_TYPES.has(e.type)).length;
-  const file = { format: CLINIC_FILE_FORMAT, version: CLINIC_FILE_VERSION, exportedAt: core.now(), setup: placeSetup(entities), events: out };
+  // #479: one site, one long-wait limit. A phone set up as its own site carries its limit (minutes, or
+  // null for Off) with its set-up, so a phone that takes its set-up from this file starts with the same
+  // pick. Older phones ignore the key; a combine never sets a limit from it.
+  const own = isOwnSite({ generator, ownSite });
+  const limit = own ? { waitLimit: waitLimitOf(events, defaultWaitLimit({ ownSite: true })) } : {};
+  const file = { format: CLINIC_FILE_FORMAT, version: CLINIC_FILE_VERSION, exportedAt: core.now(), setup: placeSetup(entities), ...limit, events: out };
   await core.recordAs(actor, 'clinic.taps-saved', null, { taps });
   return { file, taps };
 }
+
+// #479: the set-up's long-wait limit in a file: null (Off) or whole minutes, 5 to 240 (as own-setup.js allows).
+export const isFileLimit = (v) => v === null || (Number.isInteger(v) && v >= 5 && v <= 240);
 
 // The plain-words reason a file is refused, or the file. Never the parser's own words.
 const NOT_CLINIC_FILE = 'This is not an Ospeli clinic taps file.';
@@ -113,6 +121,7 @@ export function readClinicFile(text) {
     if (!isObj(e) || !PLACE_TYPES.has(e.type) || validateEntity(e).length || ids.has(e.id)) return damaged(`its set-up, place ${i + 1}`);
     ids.add(e.id);
   }
+  if (Object.hasOwn(f, 'waitLimit') && !isFileLimit(f.waitLimit)) return damaged('its long-wait limit');
   if (!Array.isArray(f.events) || f.events.length > MAX_EVENTS) return damaged('the list of taps');
   const pools = new Set();
   for (const [i, e] of f.events.entries()) {
