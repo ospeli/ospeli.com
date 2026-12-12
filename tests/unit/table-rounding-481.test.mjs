@@ -43,3 +43,9 @@ test('an "at least" end and the counts keep their words', () => {
   assert.equal(sideWords(sp), '3 min 20 s to at least 6 min 20 s');
   assert.equal(sideWords(span(330, 400), 3), '5 min 30 s to 6 min 40 s (on 2 of 3 walks)');
 });
+
+test('the monthly report keeps its whole minutes (it prints no rounding rule and stays one A4 page)', () => {
+  assert.equal(sideWords(span(330, 400), null, { whole: true }), '6 to 7 min');
+  assert.equal(sideWords(span(20, 30), null, { whole: true }), 'under 1 min');
+  assert.equal(sideWords(span(30, 150), null, { whole: true }), 'up to 3 min');
+});

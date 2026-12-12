@@ -395,19 +395,24 @@ export function totalDiff(before, after) {
 
 // A span's ends by the one rounding rule (core/durations.js stepTime, #430; #481 item 1: the table
 // keeps the rule printed on its page): "5 min 30 s to 6 min 40 s", "20 s to 30 s", "6 to 11 min",
-// "9 min 59 s to 12 min", "1 h 13 min to 1 h 47 min".
-function gapWords(lo, hi) {
-  const a = stepTime(lo); const b = stepTime(hi);
+// "9 min 59 s to 12 min", "1 h 13 min to 1 h 47 min". whole: whole minutes, as the monthly report
+// says every time ("6 to 11 min", "up to 2 min" from under a minute); it prints no rounding rule.
+function gapWords(lo, hi, whole = false) {
+  const t = whole ? minWords : stepTime;
+  const a = t(lo); const b = t(hi);
   if (a === b) return a;
+  if (a === 'under 1 min') return `up to ${b}`;
   return /^\d+ min$/.test(a) && /^\d+ min$/.test(b) ? `${a.replace(' min', '')} to ${b}` : `${a} to ${b}`;
 }
 // One side's span in a cell, kept short: "10 to 13 min", "3 min 20 s" (when every walk gives the same
 // time by the rule), "at least 8 min", "… · partly not seen", "(on 1 of 2 walks)".
-export function sideWords(sp, of = null) {
+// whole: the monthly report's whole minutes (above).
+export function sideWords(sp, of = null, { whole = false } = {}) {
   if (!sp?.n) return 'not timed';
+  const t = whole ? minWords : stepTime;
   const count = of && sp.n < of ? ` (on ${sp.n} of ${of} walks)` : '';
-  const hi = sp.maxAtLeast ? atLeastWords(sp.max) : stepTime(sp.max);
-  const text = stepTime(sp.min) === stepTime(sp.max) ? hi : sp.maxAtLeast ? `${stepTime(sp.min)} to ${hi}` : gapWords(sp.min, sp.max);
+  const hi = sp.maxAtLeast ? atLeastWords(sp.max) : t(sp.max);
+  const text = t(sp.min) === t(sp.max) ? hi : sp.maxAtLeast ? `${t(sp.min)} to ${hi}` : gapWords(sp.min, sp.max, whole);
   return `${text}${count}${sp.partly ? ' · partly not seen' : ''}`;
 }
 const walkNos = (ns) => (ns.length === 1 ? `walk ${ns[0]}` : `walks ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`);
