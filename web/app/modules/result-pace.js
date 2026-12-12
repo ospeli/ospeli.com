@@ -212,7 +212,14 @@ async function fill({ ctx, core, m, records, list, card }) {
       return h('div', { class: 'pace-field', style: 'display:grid;gap:4px;font-weight:700' },
         h('label', { for: id }, `People working as ${role}`),
         h('input', { id, type: 'number', inputmode: 'numeric', min: '1', max: '50', step: '1', placeholder: 'Not set', 'data-test': 'pace-people', style: FIELD, 'data-role': role, value: staff[role] ? String(staff[role]) : '',
-          onchange: (e) => { const v = Math.round(Number(e.target.value)); save({ [role]: Number.isInteger(v) && v > 0 && v <= 50 ? v : null }); } }));
+          onchange: (e) => {
+            // An empty box clears the number; anything else must be a whole number from 1 to 50, or it is
+            // refused in words and the saved number stays (#481 item 5: 0, -2 or 999999 were cleared silently).
+            const raw = String(e.target.value ?? '').trim(); const v = Number(raw);
+            if (raw && !(Number.isInteger(v) && v > 0 && v <= 50)) { ui.refused = { role, text: `“${raw}” is not taken: enter how many people, a whole number from 1 to 50.` }; draw(); return; }
+            ui.refused = null; save({ [role]: raw ? v : null });
+          } }),
+        ui.refused?.role === role ? h('p', { class: 'meta', role: 'alert', 'data-test': 'pace-people-refused', style: `${META};color:var(--ink);font-weight:700;margin:0` }, ui.refused.text) : null);
     };
     const flagged = p.slower.map((s) => h('li', { 'data-test': 'pace-slower', 'data-step': s.stepId }, h('b', {}, `${s.order}. ${s.name} (${s.role})`), ` ${s.words}`));
     const together = p.rolesSlower.map((r) => h('li', { 'data-test': 'pace-role-slower', 'data-role': r.role }, r.words));

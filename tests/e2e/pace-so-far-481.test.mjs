@@ -51,3 +51,35 @@ test('done_when (#481 item 4) at 390: a clinic still running is paced over its t
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// #481 item 5 (the pace part): a number of people of 0, below 0 or 999999 was cleared with no words.
+test('#481 item 5 at 390: people 0, -2 or 999999 is refused in words and the saved number stays', async () => {
+  const { context, page, errors } = await openPage(env, { path: '#/process', touch: true, width: 390, height: 844, locale: 'en-GB', timezoneId: 'UTC', clock: CLOCK, department: 'outpatients' });
+  await runningClinic(page);
+  await walkIt(page, VISIT, { title: 'Clinic visit', department: 'outpatients' });
+  await page.evaluate(async () => window.ospeli.core.setMeta('pace-staff', { 'map-001': { Doctor: 2 } }));
+  await page.goto(`${env.appUrl}#/process/map-001`);
+  await page.waitForSelector('[data-test="pace-card"][data-state="ready"]');
+  const box = '[data-test="pace-people"][data-role="Doctor"]';
+  const saved = () => page.evaluate(async () => (await window.ospeli.core.getMeta('pace-staff', null))?.['map-001']?.Doctor ?? null);
+  for (const typed of ['0', '-2', '999999']) {
+    await page.fill(box, typed);
+    await page.locator(box).dispatchEvent('change');
+    await page.waitForSelector('[data-test="pace-people-refused"]');
+    assert.equal(flat(await page.textContent('[data-test="pace-people-refused"]')), `“${typed}” is not taken: enter how many people, a whole number from 1 to 50.`);
+    assert.equal(await saved(), 2, `the saved number stays after ${typed}`);
+    assert.equal(await page.inputValue(box), '2');
+  }
+  await page.fill(box, '3');
+  await page.locator(box).dispatchEvent('change');
+  await page.waitForFunction(() => !document.querySelector('[data-test="pace-people-refused"]'));
+  assert.equal(await saved(), 3);
+  // An empty box still clears the number, with no words: that is a person's choice.
+  await page.fill(box, '');
+  await page.locator(box).dispatchEvent('change');
+  await page.waitForFunction(async () => (await window.ospeli.core.getMeta('pace-staff', null))?.['map-001']?.Doctor === undefined);
+  assert.equal(await page.locator('[data-test="pace-people-refused"]').count(), 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, 'no sideways scroll');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
