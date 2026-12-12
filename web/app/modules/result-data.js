@@ -229,8 +229,10 @@ export function walksLongest(list, records, rg, only = null) {
   // The reason a person recorded for that wait, walk by walk; never a count of reasons.
   let reason = null;
   if (longest.length) {
-    const key = longest[0].stepId || `off:${longest[0].name}`;
-    const said = longest[0].walks.map((n) => [n, walks[n - 1].longest.find((l) => l.key === key)?.reason]).filter((x) => x[1]);
+    // Every wait the headline names (longestWalks names each of longest), each walk's own reason
+    // for it, in walk order (#467 item 2); a walk with no reason for its named wait gets none.
+    const said = [];
+    for (const w of walks) for (const l of w.longest) if (l.reason && !said.some((x) => x[0] === w.n && x[1] === l.reason)) said.push([w.n, l.reason]);
     if (said.length) {
       reason = records.length === 1 ? `Reason recorded on the walk: ${said[0][1]}.`
         : said.every((x) => x[1] === said[0][1]) ? `Reason recorded on ${walkNos(said.map((x) => x[0]))}: ${said[0][1]}.`
