@@ -29,6 +29,9 @@ import { roleById } from '../core/model.js';
 import { chartPoints, markAt } from './result-chart.js';
 import { runChart, runWords, median } from './result-run.js';
 import { walksLongest, walkItems, waitBeforeOf, compareModel, sideWords, namedStepDiff } from './result-data.js';
+// The report says a step's waits in whole minutes, as every other time on it (#481 item 1 kept the
+// Result's table to its own printed rule; the report prints no rounding rule and stays one A4 page).
+const WHOLE = { whole: true };
 import { stepIdOfSource } from '../core/walk-actions.js';
 import { inDateOrder } from '../core/walk-order.js';
 import { clinicMeasures, measureWords, changeMarks, longWaitCount, longWaitWords } from '../core/clinic-measures.js';
@@ -170,7 +173,7 @@ function actionSteps(m, records, afterWalk, stepIds) {
   // The step an action names is read with the end count, as the action card reads it (#445).
   return mine.map((st) => cm.rows.find((r) => r.kind === 'step' && r.stepId === st.id)).filter(Boolean).map((r) => ({ r, d: namedStepDiff(r) })).map(({ r, d }) => ({
     stepId: r.stepId, step: r.name, before: r.before?.wait || null, after: r.after?.wait || null, diff: d.text, dir: d.dir,
-    words: `“${r.name}”: wait ${r.before ? sideWords(r.before.wait) : 'did not happen'} before, ${r.after ? sideWords(r.after.wait) : 'did not happen'} after; ${d.text}`,
+    words: `“${r.name}”: wait ${r.before ? sideWords(r.before.wait, null, WHOLE) : 'did not happen'} before, ${r.after ? sideWords(r.after.wait, null, WHOLE) : 'did not happen'} after; ${d.text}`,
   }));
 }
 
