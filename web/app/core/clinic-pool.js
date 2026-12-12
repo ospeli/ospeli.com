@@ -21,7 +21,7 @@
 // Adding a file only ever adds: no tap, record or setting here is changed or removed. A file from a
 // phone set up differently (other sites, hours or clinics) is refused in plain words, and nothing is
 // changed. A phone's own settings (the long-wait limit, the guide) stay on that phone.
-import { SLOT_EVENT_TYPES, localInstant, addDays, deriveSlots } from './slots.js';
+import { SLOT_EVENT_TYPES, localInstant, addDays, deriveSlots, CALL_IN_NAME } from './slots.js';
 import { CODE_EVENT_TYPES, codeLabel } from './codes.js';
 import { siteOffsetMinutes } from './site-clock.js';
 import { CHECKED_IN, CHECK_IN_UNDONE } from '../modules/clinics/logic.js';
@@ -296,6 +296,8 @@ const whenWords = (iso, offsetMinutes) => {
   return `${DAY[t.getUTCDay()]} ${t.getUTCDate()} ${MON[t.getUTCMonth()]}, ${t.toISOString().slice(11, 16)}`;
 };
 export function twoClosesWords({ label, kept, keptWhen, other, otherWhen }) {
+  // #481 item 6: a call-in is not a close; it is said as one.
+  if (other === CALL_IN_NAME) return `${label} was closed on one phone as ${kept}${keptWhen ? ` (${keptWhen})` : ''} and called in on another${otherWhen ? ` (${otherWhen})` : ''}. Only the close is counted. Ask the desk which is right.`;
   return `${label} was closed on two phones: kept ${kept}${keptWhen ? ` (${keptWhen})` : ''}; the other phone said ${other}${otherWhen ? ` (${otherWhen})` : ''}. Only the kept close is counted. Ask the desk which is right.`;
 }
 function closedTwoWays(events, offsetMinutes) {

@@ -210,13 +210,19 @@ export function templateOn(template, date) {
 const CLOSE_OUTCOME = (a) => (a.state === 'finished' ? ['seen', a.noTimes ? NO_TIMES_NAME : 'Finished']
   : a.state === 'no-show' ? ['missed', 'Missed appointment']
     : a.state === 'cancelled' ? (a.arrivedAt ? ['left', LEFT_REASON] : ['cancelled', 'Cancelled']) : null);
+// #481 item 6: a "Call in" on another phone after this visit was closed as left or missed is noted
+// too (the found phone still held it open), so the combine names it at once, not only after a Finished
+// the receptionist has no button for. Display only, as above.
+export const CALL_IN_NAME = 'Call in';
 const OTHER_CLOSE = (e) => (e.type === 'appointment.seen-no-times' ? ['seen', NO_TIMES_NAME]
   : e.type === 'appointment.finished' ? ['seen', 'Finished']
     : e.type === 'appointment.no-show' ? ['missed', 'Missed appointment']
-      : e.type === 'appointment.cancelled' && e.data?.reason === LEFT_REASON ? ['left', LEFT_REASON] : null);
+      : e.type === 'appointment.cancelled' && e.data?.reason === LEFT_REASON ? ['left', LEFT_REASON]
+        : e.type === 'appointment.called' ? ['called', CALL_IN_NAME] : null);
 function noteOtherClose(a, e) {
   const kept = CLOSE_OUTCOME(a); const other = OTHER_CLOSE(e);
   if (!kept || !other || kept[0] === other[0]) return;
+  if (other[0] === 'called' && kept[0] !== 'left' && kept[0] !== 'missed') return;
   if (!a.otherCloses) a.otherCloses = [];
   if (a.otherCloses.length < 5) a.otherCloses.push({ kept: kept[1], keptAt: a.closedAt, other: other[1], at: e.at, byRole: e.actorRole ?? null });
 }
