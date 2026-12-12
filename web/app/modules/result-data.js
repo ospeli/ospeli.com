@@ -4,7 +4,7 @@
 // plain-text summary. Steps and roles only: no person is named, timed or ranked.
 import { minWords, atLeastWords, SECONDS_UNDER, spanOf, stoodWords, longestWalks, longestTimeOf, waitWords, atLeastWait, shareOfShown, shareShort, notedWords } from './result-words.js';
 import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName } from '../core/walk.js';
-import { endCount, SIDE_MIN, END_COUNT } from './result-run.js';
+import { endCount, SIDE_MIN, END_COUNT, NEITHER_APART } from './result-run.js';
 import { listNumber, listNumberWord } from '../core/walk-order.js';
 
 // A time on one walk's result (#218): under a minute in seconds ("21 s"), the unit the walk screen
@@ -388,6 +388,7 @@ export function totalDiff(before, after) {
     const way = e.dir === 'down' ? 'shorter' : 'longer';
     return { dir: 'signal', way, count: e.count, text: `a signal worth a closer look: ${e.count} of the ${n} walks sit outside the other side's range; the walks after the change took ${way === 'shorter' ? 'less' : 'more'} time` };
   }
+  if (!e.dir) return { dir: 'no-signal', count: 0, text: `no clear difference: ${NEITHER_APART}` }; // #481 item 2
   return { dir: 'no-signal', count: e.count, text: `no clear difference: ${e.count} of the ${n} walks sit outside the other side's range; a signal needs ${END_COUNT}` };
 }
 

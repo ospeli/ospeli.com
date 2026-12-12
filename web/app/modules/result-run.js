@@ -79,6 +79,10 @@ export function runChart(points, markerAt = null) {
 }
 
 const walksN = (n) => `${n} ${n === 1 ? 'walk' : 'walks'}`;
+// One side has both the longest and the shortest walk: no walk counts as outside, and "0 of the n walks
+// sit outside the other side's range" would not be true as written (#481 item 2). The chart, the
+// before-and-after table and an action's before and after all say this.
+export const NEITHER_APART = `one side has both the longest and the shortest walk, so neither side sits apart; a signal needs ${END_COUNT} walks outside the other side's range`;
 export const RULE_WORDS = `From ${SIDE_MIN} walks on each side of the mark, ${END_COUNT} or more walks outside the other side's range is a signal worth a closer look.`;
 // The middle line, said once: "the middle line (31 min, the median of the 4 walks before the mark)".
 export const middleWords = (c) => `the middle line (${minWords(c.median)}, the median of the ${walksN(c.before)} ${c.verdict === 'no-mark' ? 'so far' : 'before the mark'})`;
@@ -103,6 +107,6 @@ function verdictWords(c) {
   if (c.verdict === 'no-before') return 'There is no walk before the mark, so there is nothing to read the later walks against.';
   if (c.verdict === 'too-few') return `Too few walks to compare: ${needWords(c)}. ${RULE_WORDS}`;
   if (c.verdict === 'signal') return `A signal worth a closer look: ${c.count} of the ${n} walks sit outside the other side's range; the walks after the mark took ${c.dir === 'down' ? 'less' : 'more'} time. ${CAUTION}`;
-  if (!c.dir) return `No clear difference: one side has both the longest and the shortest walk, so neither side sits apart; a signal needs ${END_COUNT} walks outside the other side's range.`;
+  if (!c.dir) return `No clear difference: ${NEITHER_APART}.`;
   return `No clear difference: ${c.count} of the ${n} walks sit outside the other side's range; a signal needs ${END_COUNT}.`;
 }
