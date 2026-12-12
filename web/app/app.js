@@ -800,7 +800,8 @@ async function boot() {
   // An empty database with a marker left behind: the browser cleared it (issue #87). A reset a
   // person chose keeps "firstRunDone", so it never lands here.
   const marker = adapter.kind === 'indexeddb' && emptyStore && !unfinished ? await readMarker() : null;
-  const example = firstExample(window);
+  // #480: a first open by a link to a hospital page (a device with nothing on it) opens on the hospital.
+  const example = emptyStore && !unfinished ? firstExample(window, NOT_AT_EXAMPLE) : firstExample(window);
   // A plain new phone opens on the example's own first page (#324), not under the department sheet.
   // A device whose browser cleared its data gets the same first open, whatever page the reload was on
   // (#433): the example's own department and job, never an app-wide default the site does not have.
