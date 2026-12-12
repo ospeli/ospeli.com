@@ -27,7 +27,7 @@
 // a walk source on the map's step): title, owner role, state and dates, never a name. An action
 // already here (same title, same step) is not added twice; one moved on further elsewhere (in
 // progress, done, checked) is moved on here too.
-import { walkRecords, storedWalks, MAX_WALKS_PER_MAP, waitReasonText } from './walk.js';
+import { walkRecords, storedWalks, MAX_WALKS_PER_MAP } from './walk.js';
 import { inDateOrder, markInStartOrder, addedBeforeMark } from './walk-order.js';
 import { personalDetailIn, personNameIn } from './processmap.js';
 import { PRACTICE_REFUSED } from './core.js';
@@ -165,7 +165,6 @@ export function readWalkFile(text) {
       if (!Array.isArray(r.steps) || r.steps.length > 200) return damaged(`${w}, its steps`);
       const secs = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
       if (!r.steps.every((s) => isObj(s) && secs(s.waitSec) && secs(s.workSec) && (s.stepId == null || typeof s.stepId === 'string'))) return damaged(`${w}, its steps`);
-      if (r.finishWaitReason != null && !waitReasonText(r.finishWaitReason)) return damaged(`${w}, its reason`);
     }
   }
   // Step names and roles are free text: the same check as a map's own text.

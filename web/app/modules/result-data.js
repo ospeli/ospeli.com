@@ -89,14 +89,6 @@ export function waitReasonOf(recordStep) {
   return text ? `reason recorded on the walk: ${text.charAt(0).toLowerCase()}${text.slice(1)}` : null;
 }
 
-// A reason given for the wait under way when the walk was finished, still waiting (#467 item 4;
-// record field finishWaitReason): that last wait was never timed, so it is said apart, never as a
-// step's own wait. Null when none was given.
-export function finishWaitReasonOf(record) {
-  const text = waitReasonText(record?.finishWaitReason);
-  return text ? `Reason noted on the wait when the walk was finished: ${text}` : null;
-}
-
 // The wait before a step (#180 point 2): the record's wait less the time the step itself stood still
 // after it started (interrupted, then carried on; core/walk.js keeps that inside waitSec). The
 // longest wait is picked by it, and the time stood still is said apart, on the step's row.
@@ -104,9 +96,8 @@ export const waitBeforeOf = (s) => Math.max(0, (s?.waitSec || 0) - (s?.interrupt
 
 // The records a one-walk map shows: its own steps in seconds, so a time changed by hand on the map
 // is the time the result shows. A step added by hand was not timed on the walk.
-// list: the map's steps with times in seconds (core/walk.js stepsInSeconds). stored: the walk's own
-// stored record, for what only it holds (the reason for the wait under way at Finish, #467 item 4).
-export function recordFromSteps(list, walk, stored = null) {
+// list: the map's steps with times in seconds (core/walk.js stepsInSeconds).
+export function recordFromSteps(list, walk) {
   const timed = list.filter((s) => !(s.waitSec == null && s.workSec == null && !s.edited));
   return { id: walk?.id || 'walk-1', startedAt: walk?.startedAt, finishedAt: walk?.finishedAt, ...(walk?.clockMoved ? { clockMoved: true } : {}), ...(walk?.namesConfirmedAt ? { namesConfirmed: true } : {}),
     steps: timed.map((s) => ({ stepId: s.id, waitSec: s.wait, workSec: s.work,
@@ -120,8 +111,7 @@ export function recordFromSteps(list, walk, stored = null) {
       ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
       // What its hands-on time was for (#331): absent when nobody marked it.
       ...(s.handsOn ? { handsOn: s.handsOn } : {}) })),
-    notTimed: list.filter((s) => !timed.includes(s)).map((s) => s.id),
-    ...(stored && stored.id === walk?.id && waitReasonText(stored.finishWaitReason) ? { finishWaitReason: stored.finishWaitReason } : {}) };
+    notTimed: list.filter((s) => !timed.includes(s)).map((s) => s.id) };
 }
 
 const interruptionsOf = (s) => s.interruptions || (s.interrupted ? 1 : 0);
@@ -239,10 +229,8 @@ export function walksLongest(list, records, rg, only = null) {
   // The reason a person recorded for that wait, walk by walk; never a count of reasons.
   let reason = null;
   if (longest.length) {
-    // Every wait the headline names (longestWalks names each of longest), each walk's own reason
-    // for it, in walk order (#467 item 2); a walk with no reason for its named wait gets none.
-    const said = [];
-    for (const w of walks) for (const l of w.longest) if (l.reason && !said.some((x) => x[0] === w.n && x[1] === l.reason)) said.push([w.n, l.reason]);
+    const key = longest[0].stepId || `off:${longest[0].name}`;
+    const said = longest[0].walks.map((n) => [n, walks[n - 1].longest.find((l) => l.key === key)?.reason]).filter((x) => x[1]);
     if (said.length) {
       reason = records.length === 1 ? `Reason recorded on the walk: ${said[0][1]}.`
         : said.every((x) => x[1] === said[0][1]) ? `Reason recorded on ${walkNos(said.map((x) => x[0]))}: ${said[0][1]}.`
@@ -828,9 +816,6 @@ export function csvOf({ title, department, list, records, dateOf, afterWalk = nu
       row([n == null ? 'not on the list' : n, x.name, x.role, x.onList ? 'yes' : 'no', x.waitBeforeSec, x.workSec, x.waitNotSeenSec + x.workNotSeenSec, x.interruptions, x.stoppedSec, x.again || x.marked ? 'yes' : 'no', 'timed'], [x.afterVisit ? 'yes' : 'no', x.clockStart ? 'yes (the clock started here)' : x.moment ? 'yes' : 'no', x.noted, x.inWait ? 'yes (read as part of the wait it happened in)' : x.info ? 'yes' : 'no', ...(({ name, role }) => [name || NOT_RECORDED, role || NOT_RECORDED])(sourceOf(x, deptId || department)), waitReasonText(x.rec.waitReason) || '', waitReasonText(x.rec.stopReason) || '', x.rec.typed || (list.find((st) => st.id === x.stepId)?.typed) ? 'yes' : 'no']);
     }
     upTo(Infinity);
-    // The wait under way when the walk was finished, with the reason given for it (#467 item 4): not timed, no seconds.
-    const fin = waitReasonText(r.finishWaitReason);
-    if (fin) row(['', 'Wait under way when the walk was finished', '', 'no', '', '', '', '', '', 'no', 'not timed (the walk was finished during this wait)'], ['no', 'no', '', 'no', '', '', fin, '', 'no']);
   });
   return `${lines.join('\r\n')}\r\n`;
 }

@@ -142,7 +142,7 @@ test('390x844, Imaging at Example Polyclinic: Journey says where a scanner hold-
   await page.waitForSelector('[data-test="journey"]');
   const chip = await page.locator('[data-test="journey-spine"] .j-chip[data-module="diagnostics"]').count();
   const note = await page.locator('[data-test="journey-dept-note"]').count() ? flat(await page.textContent('[data-test="journey-dept-note"]')) : '';
-  assert.ok(chip > 0 || note === 'Imaging at Example Polyclinic: walks only. Imaging equipment faults go to Engineering.', `an imaging chip or the one-line note (${note || 'none'})`);
+  assert.ok(chip > 0 || note === 'Imaging at Example Polyclinic: walks only. Scanner faults go to Engineering.', `an imaging chip or the one-line note (${note || 'none'})`);
   if (note) {
     const box = await page.locator('[data-test="journey-dept-note"]').boundingBox();
     assert.ok(box.y + box.height <= 844, 'the line is on the first screen');

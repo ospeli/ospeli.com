@@ -86,19 +86,11 @@ export function handoverCommands() {
         }
         // The id is worked out from the log as it stands at the write, so two handovers given at the same
         // moment (two departments at a shift change) never share one and neither is dropped (audit, 10 Dec).
-        // The same-tap check is made again on the log as it stands at the write (#459 point 4): two taps
-        // by one role at the same moment both read "no handover yet" above, and the second writes nothing.
         let id = null;
-        let same = null;
         const [rec] = await core.appendChecked((events) => {
-          const list = deriveHandovers(events.filter((e) => e.type === HANDOVER_EVENT));
-          const now = lastHandover(list, input.department || null);
-          if (now && now.byRole === actor.role && Date.parse(r.now) - Date.parse(now.at) < SAME_TAP_MS && now.open.join() === keys.join()) { same = now; return []; }
-          same = null;
-          id = nextHandoverId(list);
+          id = nextHandoverId(deriveHandovers(events));
           return [{ type: HANDOVER_EVENT, subject: id, actorRole: actor.role, at: r.now, data: { department: input.department || null, open: keys, counts } }];
         });
-        if (same) return { status: 'done', id: same.id, at: same.at, open: same.open.length, again: true, events: [] };
         await core.recordAs(actor, 'handover.given', id, { open: keys.length });
         return { status: 'done', id, at: r.now, open: keys.length, events: [rec.seq] };
       },

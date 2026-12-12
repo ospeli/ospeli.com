@@ -14,23 +14,11 @@
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
-import { mayReportOn } from '../../core/workorders.js';
 import { proposalsCard } from '../proposals.js';
 import { TEST_GROUPS, URGENCIES, URGENCY_LABEL, REJECT_REASONS, REJECT_HEADING, CANCEL_REASONS, AGO_MINUTES, agoText, EXPECTED_HOURS, EQUIPMENT_STATES, LATE_ENTRY_MINUTES, STAGES } from './logic.js';
 
 const can = (role, cmd) => !!commandByName(cmd)?.roles.includes(role);
 const roleNames = (ids) => ids.map((r) => roleById(r)?.name || r).join(', ');
-// The fault note is true for the reader (#467): a role the report command takes, on this kind of
-// equipment (core mayReportOn, unchanged), is sent to the Engineering page; any other role is told
-// who can, from the equipment's own roles that the report command takes. No name is written here.
-const mayFault = (role, kinds) => can(role, 'ospeli_workorders_report_fault') && kinds.some((k) => mayReportOn(role, k));
-function faultNoteFor(role, kinds, picks, route) {
-  if (mayFault(role, kinds)) return route;
-  const own = [...new Set(kinds.flatMap((k) => picks[k]?.roles || []))].filter((r) => r !== role && mayFault(r, kinds.filter((k) => picks[k]?.roles.includes(r))));
-  const who = own.length ? own : (commandByName('ospeli_workorders_report_fault')?.roles || []).filter((r) => mayFault(r, kinds));
-  const names = who.map((r) => roleById(r)?.name || r);
-  return `Tell ${names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0]}: they report it on Engineering.`;
-}
 const RECEPTION = ['lab-reception', 'lab-scientist'];
 const WARD = ['unit-clerk', 'ward-nurse', 'ae-nic'];
 const UNDO_SECONDS = 10;
@@ -525,7 +513,7 @@ export async function render(el, ctx) {
       q('Reason', `eq-r-${x.assetId}`), choices('eq-reason', Object.entries(k.reasons), p.reason, (v) => { p.reason = v; draw(); }, `eq-r-${x.assetId}`),
       q('Backup route', `eq-b-${x.assetId}`), choices('eq-backup', Object.entries(k.backups), p.backup, (v) => { p.backup = v; draw(); }, `eq-b-${x.assetId}`),
       x.openWorkOrders.length ? [q('Link the open work order', `eq-w-${x.assetId}`), choices('eq-wo', [...x.openWorkOrders.map((w) => [w.id, `${w.id.toUpperCase()}: ${w.title}`, w.stateName]), ['', 'None']], p.wo === undefined ? '\u0000' : (p.wo || ''), (v) => { p.wo = v || null; draw(); }, `eq-w-${x.assetId}`)]
-        : h('p', { class: 'meta', 'data-test': 'no-open-wo' }, `No open work order for it. ${faultNoteFor(role, [x.kind], data.eq.picks, data.eq.faultNote)}`),
+        : h('p', { class: 'meta', 'data-test': 'no-open-wo' }, `No open work order for it. ${data.eq.faultNote}`),
       q('Expected back (an estimate, optional)', `eq-e-${x.assetId}`), choices('eq-expected', [['', 'Not known'], ...EXPECTED_HOURS.map((n) => [String(n), n === 1 ? 'About 1 hour' : `About ${n} hours`])], p.hours == null ? '' : String(p.hours), (v) => { p.hours = v ? Number(v) : null; draw(); }, `eq-e-${x.assetId}`),
       h('div', { class: 'dx-panel-actions' }, h('button', { class: 'btn btn-big dx-save is-coral', type: 'button', 'data-cmd': 'ospeli_diagnostics_equipment_set', 'data-test': 'eq-save', disabled: !!need, 'aria-disabled': String(!!need),
         onclick: () => act('ospeli_diagnostics_equipment_set', { assetId: x.assetId, state: p.state, reason: p.reason, backup: p.backup, ...(groupsNeeded ? { testGroups: p.groups } : {}), ...(p.wo ? { workOrderId: p.wo } : {}), ...(p.hours ? { expectedBackHours: p.hours } : {}) },
@@ -538,7 +526,7 @@ export async function render(el, ctx) {
       h('h2', { id: 'dx-eq-h', tabindex: '-1' }, 'Equipment status'),
       role === 'radiographer' || manager ? savedCard() : null,
       list.length ? h('ul', { class: 'dx-list' }, list.map(eqCard)) : h('p', { class: 'empty-state', 'data-test': 'equipment-empty' }, 'No analyser or scanner on this site yet. Each one shows here with its status once it is set up.'),
-      h('p', { class: 'meta', 'data-test': 'fault-note' }, faultNoteFor(role, list.length ? [...new Set(list.map((x) => x.kind))] : Object.keys(data.eq.picks), data.eq.picks, data.eq.faultNote)),
+      h('p', { class: 'meta', 'data-test': 'fault-note' }, data.eq.faultNote),
       anyRights ? null : h('p', { class: 'meta', 'data-test': 'eq-read-only' }, `Analysers are marked down and back by ${roleNames(['lab-scientist', 'diagnostics-manager'])}; scanners by ${roleNames(['radiographer', 'diagnostics-manager'])}.`));
   }
 

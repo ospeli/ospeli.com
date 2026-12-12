@@ -85,12 +85,8 @@ export async function render(el, ctx) {
   const wanted = ctx.rest[0] === 'record' && /^fb-\d{5}$/.test(ctx.rest[1] || '') ? 'record' : parts.find(([id]) => id === ctx.rest[0])?.[0];
   const part = wanted === 'record' && !can(ctx.role, C.get) ? parts[0][0] : wanted || (parts.some(([id]) => id === FIRST[ctx.role]) ? FIRST[ctx.role] : parts[0][0]);
   const tabs = h('nav', { class: 'fb-tabs', 'aria-label': 'Patient feedback' }, parts.map(([id, label]) => h('a', { href: `#/feedback/${id}`, 'aria-current': id === part || (part === 'record' && id === 'queue') ? 'page' : null, 'data-tab': id }, label)));
-  // #405 r5: a phone set up for the site's own clinics holds no example hospital, so its empty card says so plainly.
-  const ownHere = base.hasHistory ? false : await Promise.all(['generator', 'own-site'].map((k) => Promise.resolve(ctx.core?.getMeta?.(k, null)).catch(() => null)))
-    .then(([gen, own]) => gen?.example === 'own' || Boolean(own)).catch(() => false);
-  const empty = base.hasHistory ? null : h('p', { class: 'card notice fb-empty', 'data-test': 'no-history' }, ownHere
-    ? 'No feedback is recorded on this device yet. New feedback is counted from the first one logged here.'
-    : 'No feedback is recorded on this device yet. The example hospital on this device may have been made before this module; a fresh copy from Data and audit includes a month of example feedback. Everything here still works: new feedback is counted from now.');
+  const empty = base.hasHistory ? null : h('p', { class: 'card notice fb-empty', 'data-test': 'no-history' },
+    'No feedback is recorded on this device yet. The example hospital on this device may have been made before this module; a fresh copy from Data and audit includes a month of example feedback. Everything here still works: new feedback is counted from now.');
 
   const props = proposalsCard(ctx, {
     match: (p) => p.command.startsWith('ospeli_experience_'),

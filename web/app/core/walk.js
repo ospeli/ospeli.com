@@ -1097,8 +1097,6 @@ export function recordFromWalk(walk, { finishedAt, mapId = null, leftover = 'not
     ...(walk.plan ? { didNotHappen: [...(walk.skipped || []).map((i) => ids[i]), ...(leftover === 'did-not-happen' ? left : [])] } : {}),
     // List steps left when the walk was finished and not said to be missing: the person stopped early.
     ...(walk.plan && left.length && leftover !== 'did-not-happen' ? { stoppedEarly: true, notTimed: left } : {}),
-    // A reason given for the wait under way when the walk was finished, waiting (#467 item 4): that wait's own.
-    ...(waitReasonText(walk.waitReason) ? { finishWaitReason: walk.waitReason } : {}),
   };
 }
 // The record of a first walk made before records were kept, from the map's own measured steps.
