@@ -57,7 +57,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.match(flat(await page.textContent('[data-test="change-need"]')), /^Too few walks to compare: 3 more before, 4 more after\./);
     assert.match(flat(await page.textContent('[data-test="result-table"] tr[data-row="map-001-s5"] th')), /Done again on walk 2/);
     const redo = await page.evaluate(() => [...document.querySelectorAll('[data-test="result-table"] tr[data-row="again-map-001-s5"] td')].map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
-    assert.deepEqual(redo, ['on walk 2: wait 5 min · 7 min', 'not on these walks', 'only before the change']);
+    assert.deepEqual(redo, ['on walk 2: wait 5 min · 6 min 40 s', 'not on these walks', 'only before the change']);
     // The step not on the list is kept, said as before only.
     assert.match(flat(await page.innerText('[data-test="result-table"]')), /\+ Contrast check · Radiology nurse Not on the list on walk 2: wait 2 min · 3 min not on these walks only before the change/);
     // Totals, then the caveat under the table.
@@ -157,7 +157,7 @@ test('Copy as text and CSV carry before, after and the difference; typed names s
   assert.match(copied, /\n\nBefore and after \(change marked after walk 2\): Before \(2 walks\) \| After \(1 walk\) \| Difference in the wait\n/);
   assert.match(copied, /\n5\. Scan \(Imaging staff, done again on walk 2\): wait 10 to 13 min · 14 to 15 min \| wait 3 min · 15 min \| too few walks to compare\n/); // #445
   assert.match(copied, /\nToo few walks to compare: 3 more before, 4 more after\. /);
-  assert.match(copied, /\n {2}5\. Scan, done again \(Imaging staff, its later times on the same walk\): on walk 2: wait 5 min · 7 min \| not on these walks \| only before the change\n/);
+  assert.match(copied, /\n {2}5\. Scan, done again \(Imaging staff, its later times on the same walk\): on walk 2: wait 5 min · 6 min 40 s \| not on these walks \| only before the change\n/);
   assert.match(copied, new RegExp(`\\n${CAVEAT(3).replace(/\./g, '\\.')}\\n`));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.tap('[data-test="result-csv"]')]);
   const csv = (await readFile(await dl.path(), 'utf8')).replace(/^﻿/, '');

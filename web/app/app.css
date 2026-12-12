@@ -1482,10 +1482,13 @@ div.walk-rowbtn.is-own { cursor: default; }
   .result-foot, .result-bars .rb-foot { display: block; border: 0; padding: 0; margin-top: 2px; }
   .rc-caveat, .bar-change { font-size: 8.5pt; margin: 1px 0; padding-top: 1px; }
   .rc-need { display: none; }
-  .rcompare th, .rcompare td { font-size: 8pt; line-height: 1.15; padding: 1px 3px; }
-  .rcompare thead th:first-child { width: 27%; }
-  .rcompare thead th:nth-child(2) { width: 24%; }
-  .rcompare thead th:nth-child(3) { width: 19%; }
+  /* #481 item 1: a side's cell keeps its seconds under 10 minutes ("1 min 40 s to 2 min · 2 min 5 s to 2 min 20 s"),
+     so Before and After take the width the Difference column's short words leave, at 7.5 pt (the bar
+     numbers' size), and a 3-walk, 9-step change still prints on one A4 page. */
+  .rcompare th, .rcompare td { font-size: 7.5pt; line-height: 1.15; padding: 1px 3px; }
+  .rcompare thead th:first-child { width: 23%; }
+  .rcompare thead th:nth-child(2) { width: 36%; }
+  .rcompare thead th:nth-child(3) { width: 21%; }
   .walk-answer .wa-same { display: none; }
   .rbar { height: 13px; }
   .result-bars .bar-row { gap: 1px; margin-bottom: 2px; }

@@ -84,8 +84,8 @@ test('A: before and after: a moment never has hands-on words; the clock start is
   assert.equal(arrived.diff.dir, 'none');
   assert.doesNotMatch(arrived.diff.text, /shorter|longer|same|wait/);
   const left = c.rows.find((r) => r.name === 'Left department');
-  assert.equal(left.beforeText, 'wait 3 min · a moment');
-  assert.equal(left.afterText, 'wait 2 min · a moment');
+  assert.equal(left.beforeText, 'wait 3 min 20 s · a moment');
+  assert.equal(left.afterText, 'wait 1 min 30 s · a moment');
   // 1 walk a side: too few for a direction (#445); the wait before a moment is still a row with both sides.
   assert.equal(left.diff.dir, 'too-few', 'the wait before a moment is still a row, and too few walks to compare');
   assert.equal(left.diff.text, 'too few walks to compare');
