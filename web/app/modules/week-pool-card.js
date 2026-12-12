@@ -80,7 +80,11 @@ export function weekCard(ctx, after = async () => {}) {
     if (res.ok) ctx.toast(res.added || res.walks?.actions ? 'Weekly file added' : 'Nothing new in this file');
     await showFiles();
     await after();
+    seen();
   }
+  // #440 r13: the answer to an add or a save is read where it is said. Below the buttons it can fall
+  // under the bottom bar; bring it up (html's scroll-padding-bottom keeps it above the dock).
+  const seen = () => { if (status.isConnected && status.textContent) status.scrollIntoView?.({ block: 'nearest' }); };
   const ask = h('div', { class: 'walks-ask', role: 'group', 'aria-label': 'Add walks to a map on this phone?', 'data-test': 'week-ask', hidden: true });
   const saveBtn = h('button', { class: 'btn', type: 'button', 'data-test': 'week-save', onclick: async () => {
     if (core.practice) { status.textContent = PRACTICE_REFUSED; return; }
@@ -98,6 +102,7 @@ export function weekCard(ctx, after = async () => {}) {
       : `Saved ${n(res.walks, 'walk')} and ${n(res.taps, 'clinic tap')}. Send the file to the phone that combines the week.`;
     ctx.toast('Weekly file saved');
     await after();
+    seen();
   } }, 'Save weekly file');
   const addBtn = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'week-add', onclick: () => file.click() }, 'Add a phone’s weekly file…');
   // #439: a slip in a site's name is corrected here, on the phone that made it, without running set-up
