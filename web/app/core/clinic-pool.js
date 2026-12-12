@@ -24,7 +24,7 @@
 import { SLOT_EVENT_TYPES, localInstant, addDays, deriveSlots } from './slots.js';
 import { CODE_EVENT_TYPES, codeLabel } from './codes.js';
 import { siteOffsetMinutes } from './site-clock.js';
-import { CHECKED_IN, CHECK_IN_UNDONE, waitLimitOf, defaultWaitLimit, isOwnSite } from '../modules/clinics/logic.js';
+import { CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, waitLimitOf, defaultWaitLimit, isOwnSite } from '../modules/clinics/logic.js';
 import { canonical, sha256 } from './audit.js';
 import { allSitesName, inTimeOrder } from './clinic-measures.js';
 import { validateEntity, validateEvent, roleById } from './model.js';
@@ -83,20 +83,34 @@ export function setupProblem(fileSetup, localEntities) {
 // This phone's clinic taps as one file. Records the save in the audit trail by role, with a count.
 export async function clinicFileFrom(core, actor) {
   const [events, entities, generator, ownSite] = await Promise.all([core.events(), core.listEntities(), core.getMeta('generator', null), core.getMeta('own-site', null)]);
+  const own = isOwnSite({ generator, ownSite });
+  // #479 point 3: an Arrived tapped here while this phone's long-wait prompt was Off says so in the file
+  // (`limitOff`), so the phone that combines it never counts that wait as "past the limit, not spoken
+  // to": the desk was never shown the prompt. Its pooled id is made from the tap as it is here, as before.
+  const offAt = limitOffAt(events, defaultWaitLimit({ ownSite: own }));
   const out = [];
   for (const e of events) {
     if (!TAP_TYPES.has(e.type)) continue;
-    out.push({ pool: await poolIdOf(e), type: e.type, subject: e.subject, actorRole: e.actorRole, at: e.at, data: withoutPool(e.data) });
+    let data = withoutPool(e.data);
+    if (e.type === 'appointment.arrived' && e.data?.pool == null && offAt(e.at)) data = { ...(data || {}), limitOff: true };
+    out.push({ pool: await poolIdOf(e), type: e.type, subject: e.subject, actorRole: e.actorRole, at: e.at, data });
   }
   const taps = out.filter((e) => !SETUP_TYPES.has(e.type)).length;
   // #479: one site, one long-wait limit. A phone set up as its own site carries its limit (minutes, or
   // null for Off) with its set-up, so a phone that takes its set-up from this file starts with the same
   // pick. Older phones ignore the key; a combine never sets a limit from it.
-  const own = isOwnSite({ generator, ownSite });
   const limit = own ? { waitLimit: waitLimitOf(events, defaultWaitLimit({ ownSite: true })) } : {};
   const file = { format: CLINIC_FILE_FORMAT, version: CLINIC_FILE_VERSION, exportedAt: core.now(), setup: placeSetup(entities), ...limit, events: out };
   await core.recordAs(actor, 'clinic.taps-saved', null, { taps });
   return { file, taps };
+}
+
+// #479 point 3: was this phone's long-wait prompt Off at time `at`? From its own limit entries, in time
+// order; `start` is the limit before any entry (defaultWaitLimit).
+function limitOffAt(events, start) {
+  const sets = (events || []).filter((e) => e.type === WAIT_LIMIT_SET && e.data?.pool == null && (e.data?.off === true || Number.isInteger(e.data?.minutes)))
+    .map((e, i) => ({ t: Date.parse(e.at), off: e.data.off === true, i })).filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t || a.i - b.i);
+  return (at) => { const t = Date.parse(at); let off = start == null; for (const x of sets) { if (x.t > t) break; off = x.off; } return off; };
 }
 
 // #479: the set-up's long-wait limit in a file: null (Off) or whole minutes, 5 to 240 (as own-setup.js allows).
@@ -316,6 +330,20 @@ function closedTwoWays(events, offsetMinutes) {
   return out;
 }
 
+// #479 point 2: one site, one limit. When the file's phone checked in after a different limit than this
+// phone does now, say so in one line; nothing is changed (each phone keeps its own setting). Only a
+// file that carries a limit (an own site's, #479 point 1) and an own-site phone; null: nothing to say.
+const limitText = (m) => (m == null ? 'had it Off' : `checked in after ${m} min`);
+async function limitDiffWords(core, file) {
+  if (!Object.hasOwn(file, 'waitLimit')) return null;
+  const [generator, ownSite] = await Promise.all([core.getMeta('generator', null), core.getMeta('own-site', null)]);
+  if (!isOwnSite({ generator, ownSite })) return null;
+  const here = waitLimitOf(await core.events(), defaultWaitLimit({ ownSite: true }));
+  if (here === file.waitLimit) return null;
+  const mine = here == null ? 'This phone has the long-wait check-in Off' : `This phone checks in after ${here} min`;
+  return `${mine}; the other phone ${limitText(file.waitLimit)} when it saved this file.${file.waitLimit == null ? ' Waits that phone took in while Off are not counted as past the limit.' : ''}`;
+}
+
 // Add a clinic taps file's taps to this phone. Returns { ok, words, added, already, left }; a refused
 // file changes nothing.
 const AHEAD_MS = 12 * 3600e3;
@@ -353,7 +381,8 @@ export async function addClinicFile(core, text, actor) {
   const ahead = (recs || []).filter((r) => !SETUP_TYPES.has(r.type) && Date.parse(r.at) > nowMs + AHEAD_MS).length;
   const clock = ahead ? ` ${ahead === 1 ? '1 tap in this file is' : `${ahead} taps in this file are`} dated more than 12 hours after now on this phone. Check the clock on the phone that saved it.` : '';
   const two = twoWays.length ? ` ${twoWays.slice(0, 3).map(twoClosesWords).join(' ')}${twoWays.length > 3 ? ` And ${twoWays.length - 3} more: see Clinic day.` : ''}` : '';
-  return { ok: true, ...detail, ...(twoWays.length ? { closedTwoWays: twoWays.length } : {}), words: `${addWords(detail)}${clock}${two}` };
+  const limit = await limitDiffWords(core, read.file);
+  return { ok: true, ...detail, ...(twoWays.length ? { closedTwoWays: twoWays.length } : {}), ...(limit ? { limitDiffers: true } : {}), words: `${addWords(detail)}${clock}${two}${limit ? ` ${limit}` : ''}` };
 }
 
 // ---- "this phone only" (#398) ----
