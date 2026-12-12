@@ -719,7 +719,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       box.replaceChildren(h('section', { class: `walk is-paused${rp ? ' is-repeat' : ''}`, 'data-test': 'walk', 'data-state': 'paused', 'aria-labelledby': 'wk-h' },
         top(sub),
         h('p', { class: 'walk-def', 'data-test': 'walk-def' }, `Paused: nothing is counted. This time shows on the map as “not seen”. ${w.under === 'step' ? 'The step carries on when you are back.' : 'The wait carries on when you are back.'}`),
-        h('p', { class: 'meta walk-foot' }, 'Time the steps, never the people. People decide; Ospeli suggests.'),
+        h('p', { class: 'meta walk-foot' }, 'Time the steps, not the people. People decide; Ospeli suggests.'),
         h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
           navRow(null, null),
           now('Paused', w),
@@ -893,7 +893,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       step ? h('p', { class: 'meta walk-foot walk-which', 'data-test': 'walk-which' }, 'Step interrupted: the work stopped. Pause: you stepped out.') : null,
       h('div', { class: 'walk-end' },
         !w.steps.length || step ? h('p', { class: 'meta' }, step ? 'Mark the step done before you finish.' : 'Time one step before you finish.') : null),
-      h('p', { class: 'meta walk-foot' }, 'Time the steps, never the people. People decide; Ospeli suggests.'),
+      h('p', { class: 'meta walk-foot' }, 'Time the steps, not the people. People decide; Ospeli suggests.'),
       // What the walk follows can be said or changed at any time (a repeat walk carries its map's title).
       rp ? null : ui.rename
         ? h('form', { class: 'walk-rename', 'data-test': 'walk-rename-form', onsubmit: async (e) => {

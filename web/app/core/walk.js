@@ -923,7 +923,7 @@ export function suggestWalk(list, { clockMoved: moved = false } = {}) {
       text: 'Tap the step and say what happened and which role did it, while you still remember.', why: 'Steps saved with “Name it later”.', basis: WALK_BASIS.unnamed });
   }
   out.push({ id: 'walk-limits', kind: 'ask', title: 'What one walk can and cannot show',
-    text: 'This is what happened once. People may work differently when someone is watching, and work that ran at the same time as another step is not recorded. Tell staff what you are doing: the steps are timed, never the people.',
+    text: 'This is what happened once. People may work differently when someone is watching, and work that ran at the same time as another step is not recorded. Tell staff what you are doing: the steps are timed, not the people.',
     why: 'A single observation is not a measurement of the process.', basis: WALK_BASIS.limits });
   return out;
 }
