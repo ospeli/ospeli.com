@@ -94,7 +94,8 @@ export function weekCard(ctx, after = async () => {}) {
     // holds the set-up only (site, clinic and opening-hour names, days and times): no tap, no walk.
     const setupOnly = !res.walks && !res.taps && !!(await Promise.resolve(core.getMeta('own-site', null)).catch(() => null))?.sites?.length;
     if (!res.walks && !res.taps && !setupOnly) { status.textContent = 'No walks and no clinic taps on this phone yet.'; await after(); return; }
-    download(`ospeli-week-${res.file.exportedAt.slice(0, 10)}.json`, JSON.stringify(res.file));
+    // #481 item 9: the phone's role in the name, so the lead's chat does not hold three files of one name.
+    download(`ospeli-week-${res.file.exportedAt.slice(0, 10)}-${String(ctx.role || 'phone').replace(/[^a-z0-9-]/g, '')}.json`, JSON.stringify(res.file));
     status.dataset.ok = 'true';
     status.dataset.setupOnly = String(setupOnly);
     status.textContent = setupOnly
