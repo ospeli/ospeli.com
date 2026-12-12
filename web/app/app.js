@@ -846,7 +846,15 @@ async function boot() {
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
   // Not waited for: only the next open reads it (issue #87).
   if (adapter.kind === 'indexeddb') writeMarker(core.now());
-  const [saved, savedDept, given] = await Promise.all([core.getMeta('role'), core.getMeta('department'), core.getMeta(ROLE_GIVEN, null)]);
+  const [saved, savedDept, givenMark] = await Promise.all([core.getMeta('role'), core.getMeta('department'), core.getMeta(ROLE_GIVEN, null)]);
+  // #467 (about #464): a phone set up before the mark has none either way. Settled once, with no guess
+  // past this: its role counts as given (follows the chip) only if it IS the usual role of the
+  // department it was last on; any other role counts as the person's own choice and is kept.
+  let given = givenMark;
+  if (givenMark === null && !opens && roleById(saved) && departmentById(savedDept)) {
+    given = departmentById(savedDept).role === saved;
+    await core.setMeta(ROLE_GIVEN, given);
+  }
   // #464: opened again before the first-open sheet was answered: it asks again, as on the first open.
   const firstAsk = opens ? true : firstAskPending() && departmentById(savedDept) ? 'again' : false;
   const ctx = { core, role: roleById(saved) ? saved : 'ward-nurse', storage: adapter.kind, routed: false,
