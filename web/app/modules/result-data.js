@@ -6,6 +6,7 @@ import { minWords, atLeastWords, SECONDS_UNDER, spanOf, stoodWords, longestWalks
 import { waitReasonText, MIN_LONGEST_WAIT_SEC, walkVocab, waitShareOf, wholeWaits, isInfoInWait, afterName } from '../core/walk.js';
 import { endCount, SIDE_MIN, END_COUNT, NEITHER_APART } from './result-run.js';
 import { listNumber, listNumberWord } from '../core/walk-order.js';
+import { stepTime } from '../core/durations.js';
 
 // A time on one walk's result (#218): under a minute in seconds ("21 s"), the unit the walk screen
 // uses, otherwise whole minutes ("27 min", "1 h 49 min"). The same rule as the time a step stood
@@ -392,20 +393,21 @@ export function totalDiff(before, after) {
   return { dir: 'no-signal', count: e.count, text: `no clear difference: ${e.count} of the ${n} walks sit outside the other side's range; a signal needs ${END_COUNT}` };
 }
 
-// A span's ends in seconds: "6 to 11 min", "1 h 13 min to 1 h 47 min", "up to 2 min".
+// A span's ends by the one rounding rule (core/durations.js stepTime, #430; #481 item 1: the table
+// keeps the rule printed on its page): "5 min 30 s to 6 min 40 s", "20 s to 30 s", "6 to 11 min",
+// "9 min 59 s to 12 min", "1 h 13 min to 1 h 47 min".
 function gapWords(lo, hi) {
-  const a = minWords(lo); const b = minWords(hi);
+  const a = stepTime(lo); const b = stepTime(hi);
   if (a === b) return a;
-  if (a === 'under 1 min') return `up to ${b}`;
   return /^\d+ min$/.test(a) && /^\d+ min$/.test(b) ? `${a.replace(' min', '')} to ${b}` : `${a} to ${b}`;
 }
-// One side's span in a cell, kept short: "10 to 13 min", "3 min" (when every walk gives the same
-// whole minutes), "at least 8 min", "… · partly not seen", "(on 1 of 2 walks)".
+// One side's span in a cell, kept short: "10 to 13 min", "3 min 20 s" (when every walk gives the same
+// time by the rule), "at least 8 min", "… · partly not seen", "(on 1 of 2 walks)".
 export function sideWords(sp, of = null) {
   if (!sp?.n) return 'not timed';
   const count = of && sp.n < of ? ` (on ${sp.n} of ${of} walks)` : '';
-  const hi = sp.maxAtLeast ? atLeastWords(sp.max) : minWords(sp.max);
-  const text = minWords(sp.min) === minWords(sp.max) ? hi : sp.maxAtLeast ? `${minWords(sp.min)} to ${hi}` : gapWords(sp.min, sp.max);
+  const hi = sp.maxAtLeast ? atLeastWords(sp.max) : stepTime(sp.max);
+  const text = stepTime(sp.min) === stepTime(sp.max) ? hi : sp.maxAtLeast ? `${stepTime(sp.min)} to ${hi}` : gapWords(sp.min, sp.max);
   return `${text}${count}${sp.partly ? ' · partly not seen' : ''}`;
 }
 const walkNos = (ns) => (ns.length === 1 ? `walk ${ns[0]}` : `walks ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`);

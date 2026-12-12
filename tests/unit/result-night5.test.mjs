@@ -51,7 +51,7 @@ test('item 2: on every walk, each side\'s rows add up to that walk\'s waiting an
   const again = c.rows.filter((r) => r.kind === 'again');
   assert.equal(again.length, 1, 'one row for the nurse step done again');
   assert.equal(again[0].beforeText, 'on walk 2: wait 7 min · 5 min');
-  assert.equal(again[0].afterText, 'on walk 3: wait 3 min · 4 min');
+  assert.equal(again[0].afterText, 'on walk 3: wait 3 min 20 s · 4 min 10 s');
   assert.ok(c.rows.some((r) => r.kind === 'extra' && r.name === 'Blood test'), 'the off-list step is listed');
   // The step's own row holds its first time on each walk, never the redo's.
   const nurse = c.rows.find((r) => r.stepId === 'map-001-s3');
@@ -72,7 +72,7 @@ test('item 5: the wait before a step leaves out the time it stood still; the row
   const nurse = c.rows.find((r) => r.stepId === 'map-001-s3');
   assert.equal(nurse.walks[1].waitSec, 1500);
   assert.equal(nurse.walks[1].stoodSec, 240);
-  assert.match(nurse.beforeText, /^wait 25 to 40 min · 8 to 10 min · stood still 4 min, interrupted 1 time on walk 1$/);
+  assert.match(nurse.beforeText, /^wait 25 to 40 min · 8 min 20 s to 10 min · stood still 4 min, interrupted 1 time on walk 1$/);
   // The longest wait is picked by the wait before the step: walk 1's nurse step (25 min) not a
   // 29 min that holds 4 min stood still.
   const lo = walksLongest(list, [W1], walkRanges(list, [W1]));

@@ -283,7 +283,7 @@ test('compareModel: walks 1 to N before, the rest after; a row per list step, th
   const scan = c.rows.find((r) => r.stepId === 'map-001-s3');
   // The scan's first time on each walk; its second time on walk 2 is its own row (#189 night 5 item 2).
   assert.equal(scan.beforeText, 'wait 10 to 13 min · 14 to 15 min');
-  assert.equal(c.rows.find((r) => r.kind === 'again' && r.stepId === 'map-001-s3').beforeText, 'on walk 2: wait 5 min · 7 min');
+  assert.equal(c.rows.find((r) => r.kind === 'again' && r.stepId === 'map-001-s3').beforeText, 'on walk 2: wait 5 min · 6 min 40 s');
   assert.equal(scan.afterText, 'wait 2 min · 10 min');
   // 2 walks before and 1 after: no direction on any row (#445), and how many more walks each side needs.
   assert.deepEqual(scan.diff, { dir: 'too-few', text: 'too few walks to compare' });
