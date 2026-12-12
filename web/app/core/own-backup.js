@@ -32,7 +32,7 @@ const BAD_MARK = 'The own set-up mark in this file is not one Ospeli writes, so 
 const MARK_PLACES = 'The own set-up mark in this file does not match its places, so the file was not read. It may have been edited.';
 const KEY = /^[0-9a-f]{64}$/;
 const MARK_KEYS = ['key', 'setup'];
-const SETUP_KEYS = new Set(['shape', 'name', 'sites', 'days', 'opens', 'closes', 'clinics', 'waitLimit', 'clinicTimes', 'at']);
+const SETUP_KEYS = new Set(['shape', 'name', 'sites', 'days', 'opens', 'closes', 'clinics', 'waitLimit', 'clinicTimes', 'places', 'at']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // The site key of these places.
