@@ -40,7 +40,11 @@ async function walkOne(page) {
     await tick(wait); await run(page, 'ospeli_walks_step_start', { listStep: n, picked: n === 5 }); await tick(work); await run(page, 'ospeli_walks_step_done');
   }
   await tick(40); await run(page, 'ospeli_walks_step_start', { listStep: 8 });
-  await run(page, 'ospeli_walks_finish', { namesConfirmed: true });
+  const { mapId } = await run(page, 'ospeli_walks_finish', { namesConfirmed: true });
+  // Since #467 item 6 a list step walk 1 never tapped stays on the map ("did not happen"); a person
+  // removes it in Edit map here, so the map's list has the seven steps this test walks.
+  const map = await run(page, 'ospeli_maps_get', { mapId });
+  await run(page, 'ospeli_maps_step_remove', { mapId, stepId: map.today.steps.find((s) => s.name === 'Changed into gown').id, expectedRevision: map.revision });
 }
 
 test('390x844: steps after a step that did not happen keep their list numbers on the walk, the Result, Copy as text and the CSV', async () => {

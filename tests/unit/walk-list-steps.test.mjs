@@ -84,7 +84,8 @@ test('a list step timed a second time is its own step, marked done again, and th
   x.tick(5);
   const { mapId } = await x.tap('ospeli_walks_finish');
   const m = await x.tap('ospeli_maps_get', { mapId });
-  assert.deepEqual(m.today.steps.map((s) => !!s.again), [false, false, true]);
+  // List step 1 ("Arrived"), never tapped, stays first on the map since #467 item 6 (#293).
+  assert.deepEqual(m.today.steps.map((s) => !!s.again), [false, false, false, true]);
 });
 
 test('a step not on the list starts with no name, and listStep is refused where there is no list', async () => {
@@ -107,15 +108,17 @@ test('repeat walk: a list step can be started out of order, a "did not happen" m
   for (const n of [2, 3, 4]) { x.tick(10); await x.tap('ospeli_walks_step_start', { listStep: n }); x.tick(20); await x.tap('ospeli_walks_step_done'); }
   x.tick(5); const { mapId } = await x.tap('ospeli_walks_finish');
   x.tick(60); await x.tap('ospeli_walks_start', { guidanceSeen: true, mapId });
+  // Walk 1 never tapped "Arrived": since #467 item 6 (#293) it stays on the saved list as step 1, a one-tap moment.
+  x.tick(5); await x.tap('ospeli_walks_step_start', { listStep: 1 });
   x.tick(10); await x.tap('ospeli_walks_step_skip');
-  const s = (await x.tap('ospeli_walks_step_start', { listStep: 1 })).walk;
-  assert.equal(s.repeat.list[0].state, 'running');
+  const s = (await x.tap('ospeli_walks_step_start', { listStep: 2 })).walk;
+  assert.equal(s.repeat.list[1].state, 'running');
   const u = (await x.tap('ospeli_walks_undo')).walk;
-  assert.equal(u.repeat.list[0].state, 'did-not-happen');
-  x.tick(10); await x.tap('ospeli_walks_step_start', { listStep: 3 }); x.tick(20);
+  assert.equal(u.repeat.list[1].state, 'did-not-happen');
+  x.tick(10); await x.tap('ospeli_walks_step_start', { listStep: 4 }); x.tick(20);
   const d = (await x.tap('ospeli_walks_step_done')).walk;
-  assert.deepEqual([d.steps[0].listStep, d.steps[0].name], [3, 'Changed into gown']);
-  x.tick(10); await x.tap('ospeli_walks_step_start', { listStep: 3 }); x.tick(20);
+  assert.deepEqual([d.steps[1].listStep, d.steps[1].name], [4, 'Changed into gown']);
+  x.tick(10); await x.tap('ospeli_walks_step_start', { listStep: 4 }); x.tick(20);
   const d2 = (await x.tap('ospeli_walks_step_done')).walk;
-  assert.deepEqual([d2.steps[1].listStep, d2.steps[1].again], [3, true]);
+  assert.deepEqual([d2.steps[2].listStep, d2.steps[2].again], [4, true]);
 });

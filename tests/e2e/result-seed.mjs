@@ -137,9 +137,10 @@ export async function edWalks(page, { second = false } = {}) {
     await tick(26 * 3600);
     await run(page, 'ospeli_walks_start', { mapId: 'map-001', guidanceSeen: true });
     await tick(75); await run(page, 'ospeli_walks_step_start'); // Arrived: one tap
-    for (const [wait, work] of [[60, 60], [600, 100], [1200, 240], [120, 200]]) await step(wait, work);
-    await tick(90); await run(page, 'ospeli_walks_step_start', { listStep: 6 }); // Left department: one tap, by its place on the list (#211 item 2)
-    await tick(5); await run(page, 'ospeli_walks_finish');
+    // By list place: walk 1's untapped list steps 5 and 6 stay on the map since #467 item 6 (#293), and did not happen here either.
+    for (const [n, wait, work] of [[2, 60, 60], [3, 600, 100], [4, 1200, 240], [7, 120, 200]]) await step(wait, work, { listStep: n });
+    await tick(90); await run(page, 'ospeli_walks_step_start', { listStep: 8 }); // Left department: one tap, by its place on the list (#211 item 2)
+    await tick(5); await run(page, 'ospeli_walks_finish', { leftover: 'did-not-happen' });
   }
   return 'map-001';
 }

@@ -121,6 +121,8 @@ export function recordFromSteps(list, walk, stored = null) {
       // What its hands-on time was for (#331): absent when nobody marked it.
       ...(s.handsOn ? { handsOn: s.handsOn } : {}) })),
     notTimed: list.filter((s) => !timed.includes(s)).map((s) => s.id),
+    // A list step a first walk never tapped (#293): "did not happen", as the stored record says, while it has no time on the map.
+    ...((ids) => (ids.length ? { didNotHappen: ids } : {}))(stored && stored.id === walk?.id ? (stored.didNotHappen || []).filter((id) => list.some((s) => s.id === id && !timed.includes(s))) : []),
     ...(stored && stored.id === walk?.id && waitReasonText(stored.finishWaitReason) ? { finishWaitReason: stored.finishWaitReason } : {}) };
 }
 

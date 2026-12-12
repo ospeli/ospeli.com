@@ -51,8 +51,9 @@ async function phone() {
     await tap('ospeli_walks_start', mapId ? { mapId, guidanceSeen: true } : { title: TITLE, guidanceSeen: true, department: 'outpatients' });
     t += 30e3; await tap('ospeli_walks_step_start', { listStep: 1 });
     for (const n of [2, 3, 4]) { t += 90e3; await tap('ospeli_walks_step_start', { listStep: n }); t += 150e3; await tap('ospeli_walks_step_done'); }
-    t += 30e3; await tap('ospeli_walks_step_start', { listStep: mapId ? 5 : 8 });
-    return (await tap('ospeli_walks_finish')).mapId;
+    // "Left" is the list's 8 on every walk: walk 1's untapped list steps 5 to 7 stay on the map since #467 item 6 (#293), and do not happen on a repeat walk either.
+    t += 30e3; await tap('ospeli_walks_step_start', { listStep: 8 });
+    return (await tap('ospeli_walks_finish', mapId ? { leftover: 'did-not-happen' } : {})).mapId;
   };
   return { core, as, apt, walk, at: (hhmm) => { t = Date.parse(T(hhmm)); } };
 }

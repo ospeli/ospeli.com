@@ -47,6 +47,8 @@ export async function render(el, ctx) {
   // On a map made from a walk: the step or steps with the longest wait, when it reaches the floor
   // and the clock did not move. Null on other maps, which ring the biggest wait as before.
   let hotIds = null; let walkedNow = false;
+  // One walk: the list steps its record says did not happen (a first walk's list step never tapped, #293).
+  let didNotNow = new Set();
   // On a map with two or more walks, in its walks version: each step's range across the walks, by step id.
   let rangeOf = null; let rangeNow = null;
   // The same, from the walks' own records (#182 item 22): counted on the walks where the step happened.
@@ -186,8 +188,9 @@ export async function render(el, ctx) {
     T = walked ? minWords : fmtMinutes;
     NOW = multi ? 'The walks' : walked ? 'This walk' : 'Today';
     // A walked map says "measured" only where that is true: on the walk version, and only while
-    // no time was changed by hand and no step was added by hand.
-    const byHand = walked && m.today.steps.some((x) => x.edited || (x.waitSec == null && x.workSec == null));
+    // no time was changed by hand and no step was added by hand (a list step the walk says did not
+    // happen was not added by hand, #293: set once the walk's record is read, below).
+    let byHand = walked && m.today.steps.some((x) => x.edited || (x.waitSec == null && x.workSec == null));
     const measuredView = walked && ui.version === 'today';
     // The device's own date and time format (issue #41), like the rest of the app.
     const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -224,6 +227,8 @@ export async function render(el, ctx) {
     // The walks' own records, for the Result tab's bars, table, CSV and the "at" in the headline.
     // One walk: its stored record too, for what only it holds (the reason for the wait under way at Finish, #467 item 4).
     const records = walked ? (multi ? await recordsOf(core, m) : null) || (multi ? null : [recordFromSteps(stepsInSeconds(m.today.steps), m.walk, (await recordsOf(core, m))?.[0])]) : null;
+    didNotNow = new Set(records && !multi ? records[0].didNotHappen || [] : []);
+    byHand = walked && m.today.steps.some((x) => x.edited || (x.waitSec == null && x.workSec == null && !didNotNow.has(x.id)));
     // A step done again, on its own line on the first result of one walk (night 6 item 1). With two or
     // more walks the line is under the bars (result-view.js), so the first bar stays on the first screen.
     const againLine = records && !multi ? againLines(m.today.steps, records) : null;
@@ -294,9 +299,11 @@ export async function render(el, ctx) {
     const stepFacts = (list) => {
       const unnamed = list.filter((x) => x.role === 'Not set' || /^Step \d+$/.test(x.name)).length;
       const stopped = rangeView ? 0 : list.filter((x) => x.interrupted || x.interruptions).length;
-      const edited = list.filter((x) => x.edited).length; const added = list.filter((x) => x.waitSec == null && x.workSec == null).length;
+      const edited = list.filter((x) => x.edited).length; const added = list.filter((x) => x.waitSec == null && x.workSec == null && !didNotNow.has(x.id)).length;
+      const didNot = list.filter((x) => didNotNow.has(x.id)).length;
       const bits = [unnamed ? `${unnamed} ${unnamed === 1 ? 'step has' : 'steps have'} no name or role yet` : null, stopped ? `${stopped} ${stopped === 1 ? 'step was' : 'steps were'} interrupted` : null,
-        edited ? `${edited} ${edited === 1 ? 'step\'s time was' : 'steps\' times were'} changed by hand` : null, added ? `${added} ${added === 1 ? 'step was' : 'steps were'} added by hand, not timed` : null].filter(Boolean);
+        edited ? `${edited} ${edited === 1 ? 'step\'s time was' : 'steps\' times were'} changed by hand` : null, added ? `${added} ${added === 1 ? 'step was' : 'steps were'} added by hand, not timed` : null,
+        didNot ? `${didNot} list ${didNot === 1 ? 'step' : 'steps'} did not happen on the walk` : null].filter(Boolean);
       return bits.length ? `${bits.join('; ')}. Each is marked on its step below.` : null;
     };
     const anyPartly = (sp) => sp && (sp.partly || sp.maxAtLeast);
@@ -626,10 +633,11 @@ export async function render(el, ctx) {
   }
   function stepCard(s, i, a, colour, m) {
     const hot = isHot(a, s); const note = changedNote(s, m);
+    const didNot = didNotNow.has(s.id) && s.waitSec == null && s.workSec == null && !s.edited;
     return h('button', { type: 'button', class: `pm-step${hot ? ' hot' : ''}${s.par ? ' par' : ''}${note ? ' changed' : ''}`, style: `border-left-color:${colour(s.role)}`, 'data-step': s.id,
-      'aria-label': `Step ${i + 1}: ${s.name}, ${roleGiven(s.role) ? s.role : NO_ROLE_YET.toLowerCase()}, waits ${waitOf(s)}, work ${workOf(s)}. Change it.`, onclick: () => edit(s.id) },
+      'aria-label': `Step ${i + 1}: ${s.name}, ${roleGiven(s.role) ? s.role : NO_ROLE_YET.toLowerCase()}, ${didNot ? 'did not happen on the walk' : `waits ${waitOf(s)}, work ${workOf(s)}`}. Change it.`, onclick: () => edit(s.id) },
       h('span', { class: 'n' }, `Step ${i + 1}`), s.name, note,
-      h('span', { class: 't' }, s.wait || rangeOf ? h('span', { class: `wt${s.plannedWait ? ' planned' : ''}` }, `waits ${waitOf(s)}${s.plannedWait ? ' (planned)' : ''}`) : null, h('span', {}, `work ${workOf(s)}`)));
+      h('span', { class: 't' }, s.wait || rangeOf ? h('span', { class: `wt${s.plannedWait ? ' planned' : ''}` }, `waits ${waitOf(s)}${s.plannedWait ? ' (planned)' : ''}`) : null, h('span', {}, didNot ? 'did not happen on the walk' : `work ${workOf(s)}`)));
   }
   // How a step's wait and hands-on time read: one time, or the range across the walks with the
   // number of walks it rests on when that is not all of them.
@@ -679,7 +687,7 @@ export async function render(el, ctx) {
           h('span', { class: 'num' }, String(i + 1)),
           h('div', { class: 'what' }, h('div', { class: 'name-line' }, h('b', {}, s.name),
             h('button', { type: 'button', class: 'step-change', 'data-test': 'step-change', 'aria-label': `Change step ${i + 1}`, 'aria-expanded': String(ui.editing === s.id), onclick: () => edit(s.id) }, '✎ Change')),
-            h('span', {}, h('span', { class: 'role-dot', style: `background:${colour(s.role)}` }), `${roleWords(s.role)} · ${walkedNow ? 'hands-on' : 'work'} ${workOf(s)}${walksNote(s)}${s.msg ? ' · passes on information' : ''}${rangeOf ? '' : s.interrupted ? ' · interrupted' : s.interruptions ? ` · interrupted ${s.interruptions === 1 ? 'once' : `${s.interruptions} times`}, then carried on` : ''}${s.workNotSeenSec ? ` · ${T(s.workNotSeenSec)} more not seen` : ''}${s.edited ? ' · time changed by hand' : ''}${walkedNow && s.waitSec == null && s.workSec == null && !s.edited ? ' · added by hand' : ''}`)),
+            h('span', {}, h('span', { class: 'role-dot', style: `background:${colour(s.role)}` }), didNotNow.has(s.id) && s.waitSec == null && s.workSec == null && !s.edited ? `${roleWords(s.role)} · did not happen on the walk` : `${roleWords(s.role)} · ${walkedNow ? 'hands-on' : 'work'} ${workOf(s)}${walksNote(s)}${s.msg ? ' · passes on information' : ''}${rangeOf ? '' : s.interrupted ? ' · interrupted' : s.interruptions ? ` · interrupted ${s.interruptions === 1 ? 'once' : `${s.interruptions} times`}, then carried on` : ''}${s.workNotSeenSec ? ` · ${T(s.workNotSeenSec)} more not seen` : ''}${s.edited ? ' · time changed by hand' : ''}${walkedNow && s.waitSec == null && s.workSec == null && !s.edited ? ' · added by hand' : ''}`)),
           h('div', { class: 'ctl' },
             h('button', { type: 'button', class: 'icon', 'data-cmd': 'ospeli_maps_step_move', 'aria-label': `Move step ${i + 1} up`, disabled: i === 0 ? true : null, onclick: mv('up') }, '↑'),
             h('button', { type: 'button', class: 'icon', 'data-cmd': 'ospeli_maps_step_move', 'aria-label': `Move step ${i + 1} down`, disabled: i === steps.length - 1 ? true : null, onclick: mv('down') }, '↓'),

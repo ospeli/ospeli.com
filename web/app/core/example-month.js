@@ -99,6 +99,8 @@ export async function buildExampleWalks({ r, endMs, offsetMinutes }) {
         if (!s.moment) { t += s.work * 1000; await tap('ospeli_walks_step_done'); }
       }
       const out = await tap('ospeli_walks_finish', mapId ? {} : { namesConfirmed: true });
+      // The list steps the first walk never reached in its place (#293) are taken off the map, as a person would in Edit map.
+      if (!mapId) for (const stepId of (await tap('ospeli_maps_get', { mapId: out.mapId })).today.steps.filter((x) => x.waitSec == null).map((x) => x.id)) await tap('ospeli_maps_step_remove', { mapId: out.mapId, stepId });
       mapId = out.mapId;
       if (!w.after) before += 1;
     }

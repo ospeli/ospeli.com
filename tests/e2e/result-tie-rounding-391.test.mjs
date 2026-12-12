@@ -124,11 +124,12 @@ test('#391: How to read this, its print, Copy as text and the CSV say the one ro
   await tick(page, 600);
   await run(page, 'ospeli_walks_start', { mapId: fin.mapId, guidanceSeen: true, department: 'imaging' });
   await tick(page, 10); await run(page, 'ospeli_walks_step_start', { listStep: 1 });
-  // The map's list holds the six steps walk 1 did (the two that did not happen are not on it).
-  for (const [n, wait, work] of [[2, 45, 151], [3, 151, 60], [4, 90, 120], [5, 400, 240]]) {
+  // The map's list holds the eight list steps: the two walk 1 never tapped stay on it in their place
+  // since #467 item 6 (#293), and did not happen on this walk either.
+  for (const [n, wait, work] of [[2, 45, 151], [3, 151, 60], [5, 90, 120], [6, 400, 240]]) {
     await tick(page, wait); await run(page, 'ospeli_walks_step_start', { listStep: n }); await tick(page, work); await run(page, 'ospeli_walks_step_done');
   }
-  await tick(page, 40); await run(page, 'ospeli_walks_step_start', { listStep: 6 });
+  await tick(page, 40); await run(page, 'ospeli_walks_step_start', { listStep: 8 });
   await run(page, 'ospeli_walks_finish', { namesConfirmed: true, leftover: 'did-not-happen' });
   await page.goto(`${env.appUrl}#/process`); await page.waitForFunction(() => !document.querySelector('[data-test="result-panel"]'));
   await page.goto(`${env.appUrl}#/process/${fin.mapId}`); await page.waitForSelector('[data-test="result-table"]');

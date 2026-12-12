@@ -48,7 +48,8 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
     await page.click('[data-test="result-copy"]');
     const copied = await page.waitForFunction(() => window.__copied).then((x) => x.jsonValue());
     assert.match(copied, /\n1\. Arrived \(Patient, a moment\): The clock started here\n/);
-    assert.match(copied, /\n6\. Left department \(Patient, a moment\): wait 3 min 20 s · a moment\n/);
+    // The list's own number (#467 item 6, #293): walk 1's untapped list steps 5 and 6 stay on the map, "did not happen".
+    assert.match(copied, /\n8\. Left department \(Patient, a moment\): wait 3 min 20 s · a moment\n/);
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-test="result-csv"]')]);
     const lines = (await readFile(await dl.path(), 'utf8')).replace(/^﻿/, '').trimEnd().split('\r\n').map((l) => l.split(',').map((f) => f.replace(/^"|"$/g, '')));
     const col = lines[0].indexOf('moment');
