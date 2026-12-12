@@ -22,14 +22,16 @@ const flat = (s) => s.replace(/\s+/g, ' ').trim();
 // A made-up clinic visit: booked in (4 min hands-on), seen (9 min hands-on).
 const VISIT = [{ name: 'Booked in', role: 'Reception', wait: 60, work: 240 }, { name: 'Seen by a clinician', role: 'Doctor', wait: 300, work: 540 }];
 
-// A two-hour General medicine clinic in Outpatients, from 30 minutes before now, with `n` patients
-// arriving one every 6 minutes from its start (10 an hour). Written straight into the event log.
+// A two-hour General medicine clinic in Outpatients, from 110 minutes before now (so it has run its
+// whole two hours by the time the 19-minute walk is done, #481 item 4: a running clinic counts only its
+// minutes so far), with `n` patients arriving one every 6 minutes from its start (10 an hour).
+// Written straight into the event log.
 async function clinicWithArrivals(page, n) {
   await page.evaluate(async (count) => {
     const core = window.ospeli.core;
     const ents = await core.listEntities();
     const off = ents.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-    const startMs = Date.now() - 30 * 60000;
+    const startMs = Date.now() - 110 * 60000;
     const local = new Date(startMs + off * 60000).toISOString();
     const date = local.slice(0, 10); const start = local.slice(11, 16);
     const iso = (ms) => new Date(ms).toISOString();

@@ -62,13 +62,25 @@ export function busiestHour(arrivals = []) {
 // A session with no "Arrived" taps is left out (ospeli/ospeli#388): its open minutes would make the
 // demand look lighter than it was, and the page says how many were left out.
 // staff: { role: people } as a person entered them; steps: paceSteps().
-export function paceOf({ sessions = null, arrivals = [], openMinutes = 0, staff = {}, steps = [] }) {
-  let openAll = openMinutes; let leftOut = 0;
+// now (ms, optional): a session still running counts only its minutes so far (ospeli/ospeli#481
+// item 4): at 11:32 in an 08:30 to 12:30 clinic, 6 arrivals are over 3 h 2 min, not over 4 h.
+// Left out (the pure tests), every session counts its planned minutes, as before.
+export const PACE_MIN_SO_FAR = 30; // example setting: a running clinic sets no pace before this many minutes
+export function minutesSoFar(s, now = null) {
+  const planned = s.minutes || 0; const a = Date.parse(s.startsAt);
+  if (now == null || !Number.isFinite(a)) return planned;
+  // Never less than the time to its latest "Arrived" tap, never more than planned.
+  const last = Math.max(a, ...(s.arrivals || []).map((t) => Date.parse(t)).filter(Number.isFinite));
+  return Math.max(0, Math.min(planned, Math.floor((Math.max(now, last) - a) / 60000)));
+}
+export function paceOf({ sessions = null, arrivals = [], openMinutes = 0, staff = {}, steps = [], now = null }) {
+  let openAll = openMinutes; let leftOut = 0; let running = false;
   if (Array.isArray(sessions)) {
     const tapped = sessions.filter((s) => (s.arrivals || []).some((t) => Number.isFinite(Date.parse(t))));
     leftOut = sessions.length - tapped.length;
     openAll = sessions.reduce((t, s) => t + (s.minutes || 0), 0);
-    openMinutes = tapped.reduce((t, s) => t + (s.minutes || 0), 0);
+    openMinutes = tapped.reduce((t, s) => t + minutesSoFar(s, now), 0);
+    running = tapped.some((s) => minutesSoFar(s, now) < (s.minutes || 0));
     arrivals = tapped.flatMap((s) => s.arrivals);
   }
   const leftOutLine = leftOut ? `${leftOut} ${leftOut === 1 ? 'session' : 'sessions'} had no “Arrived” taps, left out.` : null;
@@ -84,10 +96,15 @@ export function paceOf({ sessions = null, arrivals = [], openMinutes = 0, staff 
     const why = !(openAll > 0) ? 'no clinic in Clinics was open during these walks.' : `${n === 0 ? 'no' : n} “Arrived” ${n === 1 ? 'tap' : 'taps'} in Clinics during these walks' clinic sessions (at least ${PACE_MIN_ARRIVALS} are needed).`;
     return { enough: false, arrivals: n, openMinutes, perHour: null, everySec: null, line: `${NOT_ENOUGH}: ${why}`, leftOut, leftOutLine, busyArrivals: null, busyEverySec: null, busyLine: null, steps: [], slower: [], roles: [], rolesSlower: [], notSet, prompt };
   }
+  if (running && openMinutes < PACE_MIN_SO_FAR) {
+    // A clinic just started: a few early arrivals over a few minutes would read as a rush that is not there.
+    const line = `${NOT_ENOUGH} yet: the clinic has run ${minWords(openMinutes * 60)} so far (at least ${PACE_MIN_SO_FAR} min are needed).`;
+    return { enough: false, arrivals: n, openMinutes, running, perHour: null, everySec: null, line, leftOut, leftOutLine, busyArrivals: null, busyEverySec: null, busyLine: null, steps: [], slower: [], roles: [], rolesSlower: [], notSet, prompt };
+  }
   const perHour = Math.round((n * 600) / openMinutes) / 10;
   const everySec = Math.round((openMinutes * 60) / n);
   const every = waitWords(everySec);
-  const line = `${n} patients arrived over ${minWords(openMinutes * 60)} of clinic: about ${perHour} an hour, one every ${every}.`;
+  const line = `${n} patients arrived over ${minWords(openMinutes * 60)} of clinic${running ? ' so far' : ''}: about ${perHour} an hour, one every ${every}.`;
   // The busiest hour beside the average: lean plans for the peak, not the day's mean.
   const busy = busiestHour(arrivals);
   const busyLine = `Busiest hour: ${busy.arrivals} ${busy.arrivals === 1 ? 'patient' : 'patients'} arrived, one every ${waitWords(busy.everySec)}.`;
@@ -112,7 +129,7 @@ export function paceOf({ sessions = null, arrivals = [], openMinutes = 0, staff 
     return { role, people: k, availableSec: k * everySec, totalSec, slower,
       words: `Together the ${role} steps take ${waitWords(totalSec)} a patient${k > 1 ? ` (${k} people)` : ''}: slower than the pace of one every ${every}.` };
   });
-  return { enough: true, arrivals: n, openMinutes, perHour, everySec, line, leftOut, leftOutLine,
+  return { enough: true, arrivals: n, openMinutes, running, perHour, everySec, line, leftOut, leftOutLine,
     busyArrivals: busy.arrivals, busyEverySec: busy.everySec, busyLine, steps: out,
     slower: out.filter((s) => s.slower).sort((a, b) => a.busySlower - b.busySlower || b.over - a.over || a.order - b.order),
     roles, rolesSlower: roles.filter((r) => r.slower), notSet, prompt };
@@ -184,7 +201,7 @@ async function fill({ ctx, core, m, records, list, card }) {
     const g = groups.find((x) => x.key === ui.pick) || null;
     const staff = {};
     for (const [k, v] of Object.entries(st.mine)) if (!k.startsWith('@') && Number.isInteger(v)) staff[k] = v;
-    const p = paceOf({ sessions: g?.sessions || [], staff, steps });
+    const p = paceOf({ sessions: g?.sessions || [], staff, steps, now: Date.now() });
     const roles = [...new Set(steps.map((s) => s.role))];
     const pick = groups.length > 1 ? h('div', { class: 'pace-pick', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;font-weight:700' },
       h('label', { for: 'pace-clinic' }, 'Clinic walked'),
