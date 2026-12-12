@@ -5,7 +5,7 @@
 // (own-setup.js ownEntities) and comparing them with the file's: when they are not the same, nothing
 // is offered, because that phone's weekly file would then be refused at the combine.
 // Only site, clinic and opening-hour names, days and times are read: never a tap, a patient code or a role.
-import { readClinicFile, placeSetup } from './clinic-pool.js';
+import { readClinicFile, placeSetup, isFileLimit } from './clinic-pool.js';
 import { canonical } from './audit.js';
 import { ownEntities, ownAnswers, ownProblem, ownName, OWN_LIMIT_OFF, OWN_SITE_KEY } from './own-setup.js';
 import { WEEK_FILE_FORMAT } from './week-pool.js';
@@ -35,7 +35,10 @@ function clinicOrder(depts) {
   return out;
 }
 
-// { answers, offsetMinutes } read from a weekly file's (or a clinic taps file's) set-up, or { error }.
+// { answers, offsetMinutes, waitLimit } read from a weekly file's (or a clinic taps file's) set-up, or { error }.
+// waitLimit (#479): the other phone's long-wait limit (minutes, or null for Off; null from an older file
+// that carries none), offered as this phone's pick on the last step, where the person may still change it.
+// It is kept apart from the answers, which are the places only.
 export function setupFromFile(text) {
   let f;
   try { f = JSON.parse(text); } catch { return { error: NOT_FILE }; }
@@ -73,7 +76,8 @@ export function setupFromFile(text) {
   if (ownProblem(answers)) return { error: UNREAD };
   const again = placeSetup(ownEntities(answers, { offsetMinutes }));
   if (canonical(again) !== canonical(places)) return { error: UNREAD };
-  return { answers, offsetMinutes };
+  const waitLimit = isFileLimit(read.file.waitLimit) ? read.file.waitLimit : OWN_LIMIT_OFF;
+  return { answers, offsetMinutes, waitLimit };
 }
 
 // #439 done_when 2: a slip in a site's name ("Lake side" for "Lakeside") is corrected on that phone

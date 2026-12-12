@@ -255,7 +255,8 @@ async function renderOwn(box, ctx, stepId, page = box) {
         try { text = await f.text(); } catch { refuse(`${SETUP_FILE_REFUSED} The file could not be read.`); return; }
         const got = setupFromFile(text);
         if (got.error) { refuse(`${SETUP_FILE_REFUSED} ${got.error}`); return; }
-        own = { ...got.answers, offsetMinutes: got.offsetMinutes };
+        // #479: the other phone's long-wait limit is picked here too (one site, one limit); the person may change it.
+        own = { ...got.answers, waitLimit: got.waitLimit ?? got.answers.waitLimit, offsetMinutes: got.offsetMinutes, limitFromFile: true };
         ownOpen = new Set();
         go('limit');
       } });
@@ -335,7 +336,8 @@ async function renderOwn(box, ctx, stepId, page = box) {
         h('a', { class: 'btn btn-ghost', href: '#/home', 'data-test': 'own-keep' }, 'Keep this phone as it is'))) : null;
     body = [
       h('p', {}, 'Off: no reminder on the clinic queue. Or pick minutes: "Check in with them" then shows beside a patient waiting this long. An example setting, not a standard: the clinic manager can change it on Clinic day.'),
-      h('div', { class: 'own-chips', role: 'group', 'aria-label': 'Check in after' }, o.OWN_LIMIT_PICKS.map((m) => h('button', { type: 'button', class: 'own-chip', 'data-test': 'own-limit', 'data-minutes': m == null ? 'off' : String(m),
+      own.limitFromFile ? h('p', { class: 'welcome-note', 'data-test': 'own-limit-from-file' }, `Picked from the other phone's weekly file: ${limitWords(own.waitLimit)}. One site, one limit; change it only if this phone is for another site.`) : null,
+      h('div', { class: 'own-chips', role: 'group', 'aria-label': 'Check in after' }, [o.OWN_LIMIT_OFF, ...[...o.OWN_LIMIT_PICKS.filter((m) => m != null), ...(o.OWN_LIMIT_PICKS.includes(own.waitLimit) ? [] : [own.waitLimit])].sort((x, y) => x - y)].map((m) => h('button', { type: 'button', class: 'own-chip', 'data-test': 'own-limit', 'data-minutes': m == null ? 'off' : String(m),
         'aria-pressed': String(m === own.waitLimit), onclick: (e) => {
           own.waitLimit = m;
           for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
