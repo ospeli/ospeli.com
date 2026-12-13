@@ -68,19 +68,35 @@ export async function render(el, ctx) {
     // Assets of one kind are grouped with a count, e.g. "Infusion pump (4)" (issue #29).
     const kinds = new Map();
     for (const a of list) kinds.set(a.kind, [...(kinds.get(a.kind) || []), a]);
-    assetSel.replaceChildren(...[...kinds.values()].map((same) => same.length === 1 ? new Option(same[0].name, same[0].id)
+    // #434: What starts on "Choose…", so one tap on an untouched form cannot report the list's first asset.
+    assetSel.replaceChildren(new Option('Choose…', ''), ...[...kinds.values()].map((same) => same.length === 1 ? new Option(same[0].name, same[0].id)
       : h('optgroup', { label: `${same[0].name.replace(/\s+\d+$/, '')} (${same.length})` }, same.map((a) => new Option(a.name, a.id)))));
     if (keep && list.some((a) => a.id === keep)) assetSel.value = keep;
     fillFaults();
   };
-  const fillFaults = () => { faultSel.replaceChildren(...(assets.get(assetSel.value)?.faults || []).map((f) => new Option(f, f))); };
+  // #434: Fault starts on "Choose…" too, and a new What always clears it.
+  const fillFaults = () => { faultSel.replaceChildren(new Option('Choose…', ''), ...(assets.get(assetSel.value)?.faults || []).map((f) => new Option(f, f))); readyCheck(); };
+  // "Report fault" stays inactive, with the reason in words under it, until What and Fault are both chosen (#434).
+  const reportWhy = h('p', { class: 'meta', 'data-test': 'report-why', id: 'report-why' });
+  const missing = () => (!assetSel.value ? 'Choose what is broken.' : !faultSel.value ? 'Choose the fault.' : '');
+  const readyCheck = () => {
+    if (!reportBtn) return;
+    const why = missing();
+    reportWhy.textContent = why;
+    reportWhy.hidden = !why;
+    reportBtn.disabled = ui.busy || !!why;
+    reportBtn.setAttribute('aria-disabled', String(!!why));
+  };
+  let reportBtn = null;
   locSel.addEventListener('change', () => fillAssets());
   assetSel.addEventListener('change', fillFaults);
+  faultSel.addEventListener('change', readyCheck);
   if (deepAsset) locSel.value = assets.get(deepAsset).locationId;
   else if (myWard && reportPlaces.some((p) => p.id === myWard)) locSel.value = myWard;
   fillAssets(deepAsset);
 
-  const reportBtn = h('button', { class: 'btn', type: 'submit', 'data-cmd': 'ospeli_workorders_report_fault' }, 'Report fault');
+  reportBtn = h('button', { class: 'btn', type: 'submit', 'data-cmd': 'ospeli_workorders_report_fault', 'aria-describedby': 'report-why' }, 'Report fault');
+  readyCheck();
   const form = h('form', { class: 'card report-form', 'aria-labelledby': 'report-h', 'data-test': 'report-form' },
     h('h2', { id: 'report-h' }, 'Report a fault'),
     deepAsset ? h('p', { class: 'meta' }, `From the label on ${assets.get(deepAsset).name}.`) : null,
@@ -90,12 +106,13 @@ export async function render(el, ctx) {
     h('div', { class: 'field' }, h('label', { for: 'f-fault' }, 'Fault'), faultSel),
     h('div', { class: 'field' }, h('span', { id: 'f-prio-l', class: 'label' }, 'How urgent'), prioBox),
     h('div', { class: 'actions' }, reportBtn),
+    reportWhy,
     reportStatus,
     reportMore,
     h('p', { class: 'meta' }, 'Pick from the lists; there is no free text, so no personal details go in the log. If it is unsafe, make the area safe and call the team as well.'));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (ui.busy) return;
+    if (ui.busy || missing()) { readyCheck(); return; }
     ui.busy = true;
     reportBtn.disabled = true;
     reportMore.replaceChildren();
@@ -118,7 +135,7 @@ export async function render(el, ctx) {
       } else reportStatus.textContent = `Not saved. ${err.message}`;
     } finally {
       ui.busy = false;
-      reportBtn.disabled = false;
+      readyCheck();
     }
   });
 
