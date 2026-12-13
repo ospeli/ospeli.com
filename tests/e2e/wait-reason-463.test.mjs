@@ -162,6 +162,8 @@ test('390x844, Imaging at Example Polyclinic: Journey says where a scanner hold-
   // Night 26 attack pass: imaging staff are offered their own equipment only, never the consulting rooms' sinks, lights or AC.
   const offered = await page.evaluate(() => [...document.querySelectorAll('#f-loc option')].map((o) => o.value));
   assert.deepEqual(offered, ['dept-central-ultrasound'], 'only places that hold imaging equipment are offered');
+  // #434: Fault starts on "Choose…"; the radiographer picks one, as a person must before Report fault is live.
+  await page.selectOption('#f-fault', { index: 1 });
   await page.tap('[data-cmd="ospeli_workorders_report_fault"]');
   await page.waitForFunction(() => /WO-|reported|Reported/i.test(document.querySelector('[data-test="report-status"]')?.textContent || ''));
   const made = await faults();
