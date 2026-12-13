@@ -20,9 +20,12 @@ The app exposes one small object, `window.ospeli`:
 ```js
 window.ospeli.commands();                      // every command: schemas, roles, approval rule, example
 window.ospeli.describe('ospeli_beds_allocate');        // one command
-await window.ospeli.run('ospeli_clinics_day_summary', { format: 'short' }, { agent: 'flow-helper', role: 'outpatient-manager' }); // Example Polyclinic
+await window.ospeli.run('ospeli_maps_list', { limit: 5 }, { agent: 'flow-helper', role: 'outpatient-manager' });   // Example Polyclinic
+await window.ospeli.run('ospeli_slots_sessions', {}, { agent: 'flow-helper', role: 'outpatient-manager' });      // Example Polyclinic
 await window.ospeli.run('ospeli_beds_board', { wardId: 'ward-a1' }, { agent: 'flow-helper', role: 'bed-manager' });        // Example General Hospital only
 ```
+
+At Example Polyclinic, and at any site with no wards, clinic reads are not open to agents yet: the clinic queue, the clinic day summary and the appointments sit outside a ward, so they answer `agents-off`, and no setting switches them on there today. Process maps and clinic sessions can be read.
 
 - Reads (for example `ospeli_beds_board`, `ospeli_workorders_list`, `ospeli_maps_list`, `ospeli_kpi_get`, `ospeli_agents_access`, `ospeli_proposals_list`) return plain JSON with stable ids, a `synthetic` flag and, for numbers, the KPI definition beside the value.
 - Writes (for example `ospeli_beds_allocate`, `ospeli_workorders_report_fault`, `ospeli_maps_step_add`) return `{ status: "proposed", proposal: { id } }`. A person sees it in the app under "Suggested changes" and accepts or declines it. Check the outcome with `ospeli_proposals_list`: `accepted`, `declined` (with a reason) or `expired` (the bed changed before anyone accepted, so nothing was done).
