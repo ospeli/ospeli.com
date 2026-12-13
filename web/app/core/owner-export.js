@@ -27,7 +27,7 @@
 // Measures come from the one calculation (core/clinic-measures.js clinicMeasures), per site and for
 // both sites. Walks are listed by map and walk code; actions by their code, with the owner as a role.
 // No patient names (there are none in these records) and no person: flows by role and site only.
-import { clinicMeasures, clinicWeeks, NO_SITE, allSitesName, lateStartsOf, LATE_STARTS_OFF } from './clinic-measures.js';
+import { clinicMeasures, clinicWeeks, NO_SITE, allSitesName, lateStartsOf, LATE_STARTS_OFF, LATE_TAP_WORDS } from './clinic-measures.js';
 // The report's parts 1 and 2 (longest wait, before and after the change), read from the report's own
 // data so the file says the same figures and words (#403). The report reads monthMeasures from here:
 // the two modules import each other, and each uses the other only inside functions.
@@ -257,6 +257,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ['Same as', `The one-page monthly report for ${p.label}.`],
     ['Times', 'Dates and times at the site. Durations in whole minutes.'],
     ['Kept', 'Made on this device. Nothing was sent anywhere.'],
+    ['Wait to be seen', LATE_TAP_WORDS], // #490
     ['Weeks', `The last ${weeks.length} weeks of 7 days back to ${weekEnd === nowMs ? `${localDay(nowMs, off)} ${localHm(nowMs, off)}` : `the end of ${localDay(to - 1, off)}`}; week 1 may start before the month. A change marked on a walk map is shown in its week.`],
     ...(scope?.words && sites.length > 1 ? [[sites.length === 2 ? 'Both sites' : 'All sites', scope.words]] : []),
     ...(late ? [] : [[LATE_STARTS_OFF]]),
