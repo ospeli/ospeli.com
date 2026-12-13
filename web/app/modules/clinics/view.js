@@ -1073,7 +1073,7 @@ function lateStartsCard(ctx, picks, act) {
 
 function kpiSection(d) {
   const sub = (k) => {
-    if (k.id === 'referral-to-first-appointment') return `Median of ${k.n} referrals first seen in the period. Still waiting counts every open referral not seen yet, booked or not.`;
+    if (k.id === 'referral-to-first-appointment') return `Median of ${k.n} referrals first seen in the period. Still waiting counts every open referral not seen yet, booked or not. A walk-in who left before being seen is not counted.`;
     if (k.id === 'clinic-wait') return `Median of ${k.n} patients, arrived to called.${k.leftOut ? ` ${k.leftOut} seen with no times (${d.picks.noTimesName}) left out.` : ''}`;
     if (k.id === 'clinic-start-punctuality') return `${k.numerator} of ${k.denominator} clinics held started on time (window ${d.picks.onTimeMinutes} min, example setting).${k.lateMaybe ? ` ${k.lateMaybe} counted late may have started on time: a patient seen with no times arrived before the first recorded call.` : ''}${k.nobodyCalled ? ` ${k.nobodyCalled} held with nobody called left out.` : ''}${k.noCallTimes ? ` ${k.noCallTimes} held with patients seen but no call time left out.` : ''}`;
     if (k.id === 'slot-utilisation') return `${k.numerator} of ${k.denominator} released slots used in clinics held.`;
