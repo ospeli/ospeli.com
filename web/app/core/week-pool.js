@@ -32,7 +32,28 @@ export async function weekFileFrom(core, actor) {
   // device), so the combining phone can list each phone's file once. Older readers ignore it.
   const phone = (await core.getMeta(MAPS_KEY, null))?.poolTag;
   const file = { format: WEEK_FILE_FORMAT, version: WEEK_FILE_VERSION, exportedAt: core.now(), ...(PHONE_TAG.test(phone || '') ? { phone } : {}), walks: w.file, clinic: c.file };
-  return { file, maps: w.maps, walks: w.walks, taps: c.taps };
+  return { file, maps: w.maps, walks: w.walks, taps: c.taps, sites: await ownTapSites(core) };
+}
+
+// #493 (SIM-1 layer 2 week 3): one desk covering two sites saved two files of one name
+// (ospeli-week-<date>-clinic-receptionist.json), so on one USB stick the Second site's file overwrote
+// the Main site's. On a phone with its own set-up, the sites this phone's own clinic taps are from
+// (taps added from other phones' files do not count), in set-up order; [] when none, or no own set-up.
+async function ownTapSites(core) {
+  const own = await Promise.resolve(core.getMeta('own-site', null)).catch(() => null);
+  if (!own?.sites?.length) return [];
+  const [events, entities] = await Promise.all([core.events(), core.listEntities()]);
+  const mine = events.filter((e) => !(typeof e.data?.pool === 'string'));
+  return clinicScope({ events: mine, entities })?.withTaps || [];
+}
+
+// A weekly file's name: the day, the site when this phone's own taps are from one site only (#493), and
+// the phone's role (#481 item 9): ospeli-week-2027-01-18-second-site-clinic-receptionist.json. Letters,
+// digits and hyphens only, so every phone, chat app and USB stick keeps it as it is.
+const slug = (v) => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+export function weekFileName({ exportedAt, role, sites = [] }) {
+  const site = Array.isArray(sites) && sites.length === 1 ? slug(sites[0]) : '';
+  return `ospeli-week-${String(exportedAt).slice(0, 10)}-${site ? `${site}-` : ''}${String(role || 'phone').replace(/[^a-z0-9-]/g, '')}.json`;
 }
 
 // { file: { walks, clinic } } (each part a checked file, or null when it holds nothing), or { error }.

@@ -4,6 +4,7 @@
 // walked on two phones is asked about first (#387), as on the walks card. The words come from
 // core/week-pool.js, core/walk-pool.js and core/clinic-pool.js.
 import { h } from './ui.js';
+import { weekFileName } from '../core/week-pool.js';
 import { weekFileFrom, addWeekFile, weekFilesFor, WEEK_REFUSED } from '../core/week-pool.js';
 import { PRACTICE_REFUSED } from '../core/core.js';
 
@@ -95,7 +96,8 @@ export function weekCard(ctx, after = async () => {}) {
     const setupOnly = !res.walks && !res.taps && !!(await Promise.resolve(core.getMeta('own-site', null)).catch(() => null))?.sites?.length;
     if (!res.walks && !res.taps && !setupOnly) { status.textContent = 'No walks and no clinic taps on this phone yet.'; await after(); return; }
     // #481 item 9: the phone's role in the name, so the lead's chat does not hold three files of one name.
-    download(`ospeli-week-${res.file.exportedAt.slice(0, 10)}-${String(ctx.role || 'phone').replace(/[^a-z0-9-]/g, '')}.json`, JSON.stringify(res.file));
+    // #493: and the site, when this phone's own taps are from one site, so two desk phones differ.
+    download(weekFileName({ exportedAt: res.file.exportedAt, role: ctx.role, sites: res.sites }), JSON.stringify(res.file));
     status.dataset.ok = 'true';
     status.dataset.setupOnly = String(setupOnly);
     status.textContent = setupOnly
