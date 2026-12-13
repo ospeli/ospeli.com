@@ -155,7 +155,17 @@ export function usedSlots(d, { since, until, service = null }) {
 }
 // 3. Referral to first appointment: days from referral accepted to the first finished visit,
 //    median, by service; with the referrals still waiting beside it. Helper stageToFirstAttended.
-export const referralToFirst = (codesD, index, { since, until, minGroup = MIN_GROUP }) => stageToFirstAttended(codesD, index, { stage: ACCEPTED, since, until, kind: CODE_KIND, minGroup });
+//    #496: a walk-in whose every visit ended with the patient leaving before being seen is left out:
+//    the code exists only because they walked in, so nobody waits for a first appointment. A booked
+//    referral who left is still waiting, and a walk-in booked again is counted.
+const walkedInAndLeft = (c, index) => {
+  if (c.source !== 'walk-in') return false;
+  const visits = index?.get(c.code) || [];
+  return visits.length > 0 && visits.every((a) => a.state === 'cancelled' && a.arrivedAt);
+};
+export const referralToFirst = (codesD, index, { since, until, minGroup = MIN_GROUP }) => stageToFirstAttended(
+  { ...codesD, codes: new Map([...codesD.codes].filter(([, c]) => !walkedInAndLeft(c, index))) }, index,
+  { stage: ACCEPTED, since, until, kind: CODE_KIND, minGroup });
 // 4. Wait to be seen (core/visit-words.js): arrived to called, median minutes. Helper waitInClinic.
 export const clinicWait = (d, { since, until, service = null }) => waitInClinic(clinicView(d, service), { since, until, sessionType: SESSION_TYPE });
 //    Beside it (#185): called against the later of arrival and the booked time. Helper waitPastBooked.
