@@ -503,7 +503,7 @@ function siteMeasuresOut(st, date, month = null) {
     both: sites.length > 1 ? { ...m.both, ...longWait(lw.both) } : null };
 }
 
-// #411: the same four measures for each of the last 4 weeks of 7 days back to now, per site and for all
+// #411: the same four measures for each of the last 4 clinic weeks (from Monday; the latest to now, #486), per site and for all
 // sites together, each week with the changes marked on walk maps in it (core/clinic-measures.js clinicWeeks).
 function siteWeeksOut(st, maps) {
   const sites = st.ents.filter((e) => e.type === 'site');
@@ -600,7 +600,7 @@ export const COMMANDS = [
       asOf: TIME, synthetic: SYNTHETIC, date: { type: 'string' }, period: { type: 'object' }, clinics: { type: 'array', items: CLINIC_OUT }, counts: { type: 'object' },
       kpis: { type: 'array', items: KPI_OUT }, guide: { type: 'object', required: ['on', 'rules', 'suggestions'], properties: { on: { type: 'boolean' }, rules: { type: 'array' }, suggestions: { type: 'array', items: SUGGESTION } } },
       siteMeasures: { type: 'object', description: 'Full format only (P18): for the day asked (or the month asked: month, label), per site and for all sites together (both; null with one site): waitToBeSeenMedianSec (median, Arrived tap to first call, seconds; null: not enough data yet), seen, noTimes, missed, leftUnseen, lateStarts (sessions whose first call came more than the site\'s margin after the planned start; never a person); longWait (#395): { pastLimit, spokenTo, words }, patients who waited past the long-wait limit and of those how many were checked in with, a clinic count, never by a person or a role (longWaitOff: the prompt was Off all day, words "not counted: long-wait prompt is Off").' },
-      siteWeeks: { type: 'object', description: 'Full format only (#411): the same four measures for each of the last 4 weeks of 7 days back to now, leaving out weeks that end before the first clinic on this device (weeks, oldest first: n, from, to, fromDay, toDay, bySite, both, changes: the changes a person marked on a walk map in that week). Counts clinics, never a person.' },
+      siteWeeks: { type: 'object', description: 'Full format only (#411): the same four measures for each of the last 4 clinic weeks (each from Monday 00:00 on the site calendar; the latest to now), leaving out weeks that end before the first clinic on this device (weeks, oldest first: n, from, to, fromDay, toDay, bySite, both, changes: the changes a person marked on a walk map in that week). Counts clinics, never a person.' },
       templates: { type: 'array' }, planned: { type: 'array' }, picks: { type: 'object' }, total: TOTAL, truncated: TRUNCATED, note: { type: 'string' } } },
     wardOf: everyWard,
     async run(core, input) { return daySummary(core, input); },

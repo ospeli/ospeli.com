@@ -169,7 +169,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ...(sites.length > 1 ? [['both', allSitesName(sites.length, scope), m.both]] : []),
   ].map(([, name, x]) => [name, seenOf(x), wholeMin(x.waitToBeSeenMedianSec), x.waitToBeSeenMedianSec, x.seen, x.noTimes, x.missed, x.leftUnseen, ...lateCols([x.lateStarts, x.lateStartsMaybe]), x.sessions, x.neverClosed ?? 0]);
 
-  // #411: the same measures week by week: the last 4 weeks of 7 days back to the file's To (now while
+  // #411: the same measures week by week: the last 4 clinic weeks (from Monday, #486) up to the file's To (now while
   // the month is running, else the month's end), one row per week per site and one for both, each
   // week saying whether a change was marked on a walk map in it. Its own section: the month rows above
   // stay as they were.
@@ -257,7 +257,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ['Same as', `The one-page monthly report for ${p.label}.`],
     ['Times', 'Dates and times at the site. Durations in whole minutes.'],
     ['Kept', 'Made on this device. Nothing was sent anywhere.'],
-    ['Weeks', `The last ${weeks.length} weeks of 7 days back to ${weekEnd === nowMs ? `${localDay(nowMs, off)} ${localHm(nowMs, off)}` : `the end of ${localDay(to - 1, off)}`}; week 1 may start before the month. A change marked on a walk map is shown in its week.`],
+    ['Weeks', `The last ${weeks.length} clinic weeks, each from Monday, up to ${weekEnd === nowMs ? `${localDay(nowMs, off)} ${localHm(nowMs, off)}` : `the end of ${localDay(to - 1, off)}`}; week 1 may start before the month. A change marked on a walk map is shown in its week.`],
     ...(scope?.words && sites.length > 1 ? [[sites.length === 2 ? 'Both sites' : 'All sites', scope.words]] : []),
     ...(late ? [] : [[LATE_STARTS_OFF]]),
     [],

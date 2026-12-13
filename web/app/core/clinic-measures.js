@@ -181,8 +181,9 @@ export function measureWords(m) {
   };
 }
 
-// #411: the four measures week by week. `weeks` blocks of 7 days back from `end` (ISO or ms; the
-// device clock for "the last 4 weeks"), oldest first: [{ n: 1..weeks, from, to (ms, to not included),
+// #411: the four measures week by week. `weeks` clinic weeks (Monday 00:00 to Monday 00:00 on the site's
+// calendar, #486) up to `end` (ISO or ms; the device clock for "the last 4 weeks"; the latest week ends
+// at `end`), oldest first: [{ n: 1..weeks, from, to (ms, to not included),
 // bySite, both }], each one clinicMeasures for its week, so a week reads the same as a day or a month.
 // maps (optional): the walk maps; each week then lists the changes marked on them in it (changeMarks).
 export const WEEK_MS = 7 * 864e5;
@@ -194,10 +195,16 @@ export function clinicWeeks(events, { end, weeks = 4, maps = null, ...opts } = {
   const hi = typeof end === 'number' ? end : Date.parse(end);
   const marks = changeMarks(maps);
   const first = firstClinicMs(events, opts);
-  const all = Array.from({ length: weeks }, (_, i) => hi - (weeks - i) * WEEK_MS);
+  // #486 (SIM-1 layer 2 week 2): clinic weeks, not 7 days back to now. Each week starts Monday 00:00
+  // on the site's calendar; the latest runs from this week's Monday to `end`, so a Friday read never
+  // takes in the Friday before.
+  const off = opts.offsetMinutes ?? ((opts.entities || []).find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
+  const local = new Date(hi - 1 + off * 60e3);
+  const monday = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - ((local.getUTCDay() + 6) % 7) * 864e5 - off * 60e3;
+  const all = Array.from({ length: weeks }, (_, i) => monday - (weeks - 1 - i) * WEEK_MS);
   const kept = first == null ? all : all.filter((from, i) => i === weeks - 1 || from + WEEK_MS > first);
   return kept.map((from, i) => {
-    const to = from + WEEK_MS;
+    const to = Math.min(from + WEEK_MS, hi);
     return { n: i + 1, from, to, ...clinicMeasures(events, { ...opts, from, to }), changes: marks.filter((x) => x.at >= from && x.at < to) };
   });
 }
