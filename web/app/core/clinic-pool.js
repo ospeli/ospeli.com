@@ -355,6 +355,20 @@ async function limitDiffWords(core, file) {
   return `${mine}; the other phone ${limitText(file.waitLimit)} when it saved this file.${file.waitLimit == null ? ' Waits that phone took in while Off are not counted as past the limit.' : ''}`;
 }
 
+// SIM-1 layer 2 item 2: the week 0 set-up check (a set-up-only weekly file) also compares the long-wait
+// check-in, so a desk phone set to 30 min while the lead's is Off is caught before the first clinic day.
+// Words only, as a setting (never "checked in after", which reads as something that happened); nothing is
+// changed. Only a file that carries a limit and an own-site phone; null: the same, or nothing to compare.
+const limitSetting = (m) => (m == null ? 'Off' : `at ${m} min`);
+export async function limitSetupWords(core, waitLimit) {
+  if (waitLimit === undefined) return null;
+  const [generator, ownSite] = await Promise.all([core.getMeta('generator', null), core.getMeta('own-site', null)]);
+  if (!isOwnSite({ generator, ownSite })) return null;
+  const here = waitLimitOf(await core.events(), defaultWaitLimit({ ownSite: true }));
+  if (here === waitLimit) return null;
+  return `this phone has it ${limitSetting(here)}, the phone that saved this file has it ${limitSetting(waitLimit)}`;
+}
+
 // Add a clinic taps file's taps to this phone. Returns { ok, words, added, already, left }; a refused
 // file changes nothing.
 const AHEAD_MS = 12 * 3600e3;
