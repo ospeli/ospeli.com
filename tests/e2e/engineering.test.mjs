@@ -372,7 +372,16 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
     return els.length === 3 && els.every((e) => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.bottom <= 780; });
   }, null, { timeout: 5000 }).catch(() => {});
   const outcomes = await card.locator('[data-cmd="ospeli_workorders_complete"]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.bottom <= 780; }));
-  assert.deepEqual(outcomes, [true, true, true], 'each outcome is a full tap target on the first screen');
+  // #492 point 1: a red names the cause (each button's top, height and bottom, the scroll and what sits above). Assertion unchanged.
+  const why = outcomes.every(Boolean) ? '' : await page.evaluate(() => {
+    const c = document.querySelector('[data-test="next-card"]');
+    const btns = [...document.querySelectorAll('[data-test="next-card"] [data-cmd="ospeli_workorders_complete"]')]
+      .map((e) => { const r = e.getBoundingClientRect(); return `${e.textContent.trim()} top ${Math.round(r.top)} h ${Math.round(r.height)} bottom ${Math.round(r.bottom)}`; });
+    const cr = c?.getBoundingClientRect();
+    const above = c ? [...c.children].map((e) => `${e.tagName.toLowerCase()}${e.dataset.test ? `[${e.dataset.test}]` : ''} ${Math.round(e.getBoundingClientRect().height)}`).join(', ') : 'no card';
+    return ` | ${btns.join('; ')} | scrollY ${Math.round(scrollY)}, innerHeight ${innerHeight}, card top ${Math.round(cr?.top ?? -1)} h ${Math.round(cr?.height ?? -1)}, mode ${c?.dataset.mode} | card children: ${above} | fonts ${document.fonts?.status}`;
+  });
+  assert.deepEqual(outcomes, [true, true, true], `each outcome is a full tap target on the first screen${why}`);
   await card.locator('[data-cmd="ospeli_workorders_complete"][data-outcome="fixed"]').tap(); taps += 1;
   assert.ok(taps <= 4, `${taps} taps`);
 
