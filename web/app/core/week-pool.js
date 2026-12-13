@@ -167,11 +167,21 @@ export function weekFilesModel({ rows = [], events = [], entities = [], now = Da
   const today = localDay(nowMs, off);
   const dow = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday 0
   const monday = localDay(Date.parse(`${today}T12:00:00Z`) - dow * DAY_MS, 0);
+  // #494 (SIM-1 layer 2 week 3): today is a clinic day here only once a clinic planned today has ended
+  // (its start plus its minutes, at the site). A Friday file added on Monday morning, with Monday's
+  // clinic still running, covers the whole last week: it is not "before the last clinic day".
+  const nowMin = (() => { const hm = new Date(nowMs + off * 60e3).toISOString().slice(11, 16); return Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)); })();
+  const endsBy = (d) => { const m = /^(\d{2}):(\d{2})$/.exec(String(d?.start || '')); return m && Number.isFinite(d?.minutes) ? Number(m[1]) * 60 + Number(m[2]) + d.minutes : null; };
   let lastClinicDay = null;
   for (const e of events || []) {
     let day = null;
-    if (e.type === 'session.planned' && typeof e.data?.date === 'string') day = e.data.date.slice(0, 10);
-    else if (VISIT_TAPS.has(e.type)) day = localDay(Date.parse(e.at), off);
+    if (e.type === 'session.planned' && typeof e.data?.date === 'string') {
+      day = e.data.date.slice(0, 10);
+      if (day === today) { const end = endsBy(e.data); if (end == null || nowMin < end) day = null; }
+    } else if (VISIT_TAPS.has(e.type)) {
+      day = localDay(Date.parse(e.at), off);
+      if (day === today) day = null; // a tap today counts once today's clinic has ended (above)
+    }
     if (day && day <= today && (!lastClinicDay || day > lastClinicDay)) lastClinicDay = day;
   }
   const out = [];
