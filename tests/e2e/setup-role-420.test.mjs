@@ -2,7 +2,8 @@
 // receptionist (or the Clinic nurse) goes Me > Set up your own clinic > defaults > Finish. Before,
 // it landed on the clinic queue as the Outpatient manager, with no Call in, and nothing said so.
 // done_when 1: after Finish the phone keeps the role it had before setup (a polyclinic role).
-// done_when 2: the long-wait setting is still in the log as set by the Outpatient manager (#394).
+// done_when 2: the long-wait setting is still in the log as set by the Outpatient manager (#394); since
+// #495 the setup.finished row is the phone's own role, with the manager's settings named in it.
 // Synthetic data only: the default site names ("Main site", "Second site").
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,14 +45,14 @@ for (const [width, height, role, name] of [[390, 844, 'clinic-receptionist', 'Cl
     await page.waitForSelector('html[data-ready="true"]');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.role), role, 'still the same role after a reload');
 
-    // 2. The long-wait setting is in the log as the Outpatient manager's (#394), and so is the setup.
+    // 2. The long-wait setting is in the log as the Outpatient manager's (#394); the setup row is the phone's (#495).
     const log = await page.evaluate(async () => {
       const c = window.ospeli.core;
       return { limit: (await c.events({ type: 'clinics.wait-limit-set' })).map((e) => [e.actorRole, e.data]),
-        setup: (await c.auditLog()).filter((a) => a.action === 'setup.finished').map((a) => a.actorRole) };
+        setup: (await c.auditLog()).filter((a) => a.action === 'setup.finished').map((a) => [a.actorRole, a.detail?.settingsAs]) };
     });
     assert.deepEqual(log.limit, [['outpatient-manager', { off: true }]], 'the long-wait setting, set by the Outpatient manager');
-    assert.deepEqual(log.setup, ['outpatient-manager'], 'the setup itself, in the trail as the Outpatient manager');
+    assert.deepEqual(log.setup, [[role, 'outpatient-manager']], 'the setup row is the phone\'s own role, done with the Outpatient manager\'s settings (#495)');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no sideways scroll');
     assert.deepEqual(errors, []);
     await context.close();
