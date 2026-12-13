@@ -9,7 +9,7 @@
 // The same control takes a plain walks file or clinic taps file. A file with a damaged part, or with
 // clinic taps from a phone set up differently, is refused whole: nothing is changed.
 import { walkFileFrom, addWalkFile, readWalkFile, WALK_FILE_FORMAT } from './walk-pool.js';
-import { clinicFileFrom, addClinicFile, readClinicFile, setupProblem, limitSetupWords, clinicScope, dayWords, CLINIC_FILE_FORMAT, TAP_TYPES } from './clinic-pool.js';
+import { clinicFileFrom, addClinicFile, readClinicFile, setupProblem, clinicScope, dayWords, CLINIC_FILE_FORMAT, TAP_TYPES } from './clinic-pool.js';
 import { PRACTICE_REFUSED } from './core.js';
 import { canonical, sha256 } from './audit.js';
 import { roleById } from './model.js';
@@ -44,13 +44,13 @@ export function readWeekFile(text) {
   if (!isObj(f)) return { error: NOT_WEEK_FILE };
   const about = { savedAt: savedAtOf(f.exportedAt), phone: PHONE_TAG.test(f.phone || '') ? f.phone : null };
   if (f.format === WALK_FILE_FORMAT) { const r = readWalkFile(text); return r.error ? r : { ...about, file: { walks: r.file.maps.length ? r.file : null, clinic: null } }; }
-  if (f.format === CLINIC_FILE_FORMAT) { const r = readClinicFile(text); return r.error ? r : { ...about, setup: r.file.setup, ...limitOf(r.file), file: { walks: null, clinic: tapsIn(r.file) ? r.file : null } }; }
+  if (f.format === CLINIC_FILE_FORMAT) { const r = readClinicFile(text); return r.error ? r : { ...about, setup: r.file.setup, file: { walks: null, clinic: tapsIn(r.file) ? r.file : null } }; }
   if (f.format === 'ospeli-export') return { error: 'This is a full data export, not a weekly file. Use Import above for it.' };
   if (f.format !== WEEK_FILE_FORMAT) return { error: NOT_WEEK_FILE };
   if (Number.isInteger(f.version) && f.version > WEEK_FILE_VERSION) return { error: 'This weekly file is from a newer Ospeli. Update this phone, then try again.' };
   if (f.version !== WEEK_FILE_VERSION) return { error: 'This weekly file\'s version cannot be read.' };
   const out = { walks: null, clinic: null };
-  let setup = null; let limit = {};
+  let setup = null;
   if (f.walks != null) {
     const r = readWalkFile(JSON.stringify(f.walks));
     if (r.error) return r;
@@ -60,15 +60,12 @@ export function readWeekFile(text) {
     const r = readClinicFile(JSON.stringify(f.clinic));
     if (r.error) return r;
     setup = r.file.setup;
-    limit = limitOf(r.file);
     if (tapsIn(r.file)) out.clinic = r.file;
   }
   // #466: the sending phone's set-up travels even when the file has no tap (#462's set-up-only file),
   // so the combine can check it against this phone's set-up instead of saying nothing about it.
-  return { ...about, ...(setup ? { setup } : {}), ...limit, file: out };
+  return { ...about, ...(setup ? { setup } : {}), file: out };
 }
-// The sending phone's long-wait setting (minutes, or null for Off), when its file carries one (#479).
-const limitOf = (clinic) => (Object.hasOwn(clinic, 'waitLimit') ? { waitLimit: clinic.waitLimit } : {});
 const savedAtOf = (v) => (typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
 
 // A part's own "Nothing was changed." can sit mid-sentence (a clinic file whose limit differs says the
@@ -92,8 +89,6 @@ export async function addWeekFile(core, text, actor, { join = {} } = {}) {
     if (read.setup) {
       const problem = setupProblem(read.setup, await core.listEntities());
       if (problem) return { ok: false, walks: null, clinic: null, words: `${WEEK_REFUSED} ${problem}` };
-      const limit = await limitSetupWords(core, read.waitLimit);
-      if (limit) return { ok: true, walks: null, clinic: null, setupMatches: false, words: `No walks and no clinic taps in this file. Its sites, hours and clinics match this phone's, but its long-wait check-in does not: ${limit}. The site lead sets both phones the same (Long-wait check-in, on each phone), then adds this file again. Nothing was changed.` };
       return { ok: true, walks: null, clinic: null, setupMatches: true, words: 'No walks and no clinic taps in this file. Its set-up matches this phone\'s set-up. Nothing was changed.' };
     }
     return { ok: true, walks: null, clinic: null, words: 'No walks and no clinic taps in this file. Nothing was changed.' };
