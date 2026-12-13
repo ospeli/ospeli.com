@@ -251,10 +251,45 @@ export async function render(el, ctx) {
       return walksDatesText(rg.walks);
     })();
     const tabs = walked ? tabList(m.id) : null;
+    // A finished walk's map can be renamed here (SIM-1, ospeli/ospeli#484): the walk's own "Rename this walk"
+    // is gone once it is finished, and the site lead names each map after its site (for example
+    // "Morning clinic visit, Main site") so two sites' maps stay apart when the week is combined (#444).
+    const renameBit = () => {
+      const word = walked ? 'walk' : 'map';
+      // Beside "← All maps", on the line it already takes: the Result keeps its first screen (#484).
+      if (!ui.renaming) return h('button', { type: 'button', class: 'linkish map-rename-line', 'data-test': 'map-rename', onclick: async () => { ui.renaming = { text: m.title, looks: null }; await drawMap(); document.getElementById('map-rename-in')?.focus(); } }, `Rename this ${word}`);
+      const save = async (form, extra = {}) => {
+        const title = (form.querySelector('input')?.value || '').trim();
+        if (!title || title === m.title) { ui.renaming = null; drawMap(); return; }
+        ui.renaming = { text: title, looks: null };
+        try {
+          await ctx.run('ospeli_maps_rename', { mapId: m.id, title, ...extra });
+          ui.renaming = null; ctx.toast(`Named ${title}.`);
+        } catch (err) {
+          if (err.detail?.confirm === 'notAName') ui.renaming = { text: title, looks: err.detail.looksLike };
+          else ctx.toast(`Not saved. ${err.message}`);
+        }
+        await drawMap();
+      };
+      const r = ui.renaming;
+      return h('form', { class: 'map-rename', 'data-test': 'map-rename-form', onsubmit: (e) => { e.preventDefault(); save(e.currentTarget); } },
+        h('label', { for: 'map-rename-in' }, `What is this ${word} of?`),
+        h('input', { id: 'map-rename-in', maxlength: '80', autocomplete: 'off', value: r.text, oninput: (e) => { ui.renaming.text = e.target.value; } }),
+        r.looks ? h('div', { class: 'name-question', role: 'alert', 'data-test': 'name-question' },
+          h('p', {}, h('b', {}, `Is “${r.looks}” a person's name?`)),
+          h('p', {}, 'Name the place or service instead, for example Outpatient CT.'),
+          h('div', { class: 'form-actions' },
+            h('button', { type: 'button', class: 'btn', onclick: async () => { ui.renaming.looks = null; await drawMap(); document.getElementById('map-rename-in')?.focus(); } }, 'Change it'),
+            h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: (e) => save(e.currentTarget.closest('form'), { notAName: true }) }, 'Not a name. Save it'))) : null,
+        h('div', { class: 'form-actions' },
+          r.looks ? null : h('button', { type: 'submit', class: 'btn', 'data-cmd': 'ospeli_maps_rename', 'data-test': 'map-rename-save' }, 'Save name'),
+          h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { ui.renaming = null; drawMap(); } }, 'Cancel')));
+    };
     const head = tab === 'result' ? h('div', { class: 'map-head result-head' },
       h('div', {},
-        h('a', { href: '#/process', class: 'back' }, '← All maps'),
+        h('a', { href: '#/process', class: 'back' }, '← All maps'), ui.renaming ? null : ' ', ui.renaming ? null : renameBit(),
         h('h2', { id: 'map-h', 'data-test': 'map-title' }, m.title),
+        ui.renaming ? renameBit() : null,
         h('p', { class: 'walk-when', 'data-test': 'result-header' },
           h('span', { class: 'chip walk-badge', 'data-test': 'walk-badge' }, multi ? `${rg.count} walks` : byHand ? 'One walk, changed by hand' : 'Measured on one walk'),
           dept ? h('span', { class: 'rh-bit', 'data-test': 'result-dept' }, ` ${dept}${dates ? ' ·' : ''}`) : null, dates ? ` ${dates}` : null)),

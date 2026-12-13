@@ -1370,6 +1370,9 @@ div.walk-rowbtn.is-own { cursor: default; }
 .result-extras h3 { margin: 0 0 6px; }
 /* Actions: "Walk the next patient" first and widest, then Print, Copy as text, Download CSV, Share. */
 .result-actions { display: grid; gap: 8px; }
+/* Rename a finished walk's map (#484): beside "All maps", never on paper. */
+.map-rename { display: grid; gap: 8px; margin-bottom: 8px; }
+.map-head .map-rename-line { margin-left: 12px; font-weight: 700; }
 .result-actions .walk-again-box { display: grid; gap: 4px; }
 .result-actions .walk-again-box p { margin: 0; }
 .ra-row { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
@@ -1435,7 +1438,7 @@ div.walk-rowbtn.is-own { cursor: default; }
   @page { size: A4 portrait; margin: 7mm 10mm; }
   body:has(.result) { background: #fff; font-size: 10pt; line-height: 1.3; }
   body:has(.result) .topbar, body:has(.result) .dock, body:has(.result) .walk-ribbon, body:has(.result) .skip, body:has(.result) .page-head,
-  body:has(.result) .proposals, body:has(.result) .toast, .result-head .back, .result-head .map-tabs, .result-actions, .note-phone { display: none !important; }
+  body:has(.result) .proposals, body:has(.result) .toast, .result-head .back, .result-head .map-tabs, .result-actions, .map-rename-line, .map-rename, .note-phone { display: none !important; }
   body:has(.result) main { padding: 0; max-width: none; }
   body:has(.result) .layout { min-height: 0; display: block; }
   .result { gap: 6px; }

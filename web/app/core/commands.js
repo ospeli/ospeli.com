@@ -1557,6 +1557,17 @@ COMMAND_LIST.push(
     example: {},
     mutate(map) { map.proposed = JSON.parse(JSON.stringify(map.today)); map.tried = []; map.hidden = []; return {}; },
   }),
+  // A map's name after the walk is finished (SIM-1, ospeli/ospeli#484): the site lead adds the site
+  // ("Morning clinic visit, Main site") so two sites' maps of the same visit stay apart (#444).
+  // Checked like a walk's name: never a person's name. The audit keeps the map id only, not the words.
+  mapWrite({
+    name: 'ospeli_maps_rename', audit: 'map.renamed', agents: false,
+    summary: 'Rename a process map, for example to add the site: "Morning clinic visit, Main site". Never a person\'s name. Steps and times are not touched. A repeat walk of this map takes the new name. People only.',
+    required: ['title'],
+    props: { title: { ...STEP_TEXT, maxLength: 80, description: 'What the map follows, e.g. "Morning clinic visit, Main site". Never a person\'s name.' }, notAName: NOT_A_NAME },
+    example: { title: 'Morning clinic visit, Main site' },
+    mutate(map, input) { map.title = input.title.trim(); return {}; },
+  }),
   // Before and after a change (#189 item 6): a person says "we changed how this works after walk N".
   // Walks 1 to N are before, later walks after; N may be the walk count (the next walk is the first
   // after). 0 clears it. Only the number is stored: no free text.
