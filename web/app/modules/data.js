@@ -10,7 +10,7 @@ import { SELF_CHECK_CASES, trailMark, checkTrailMark } from '../core/audit.js';
 import { walksCard } from './walk-pool-card.js';
 import { weekCard } from './week-pool-card.js';
 import { clinicTapsCard } from './clinic-pool-card.js';
-import { clinicScope } from '../core/clinic-pool.js';
+import { clinicScope, combinesFiles } from '../core/clinic-pool.js';
 import { moduleById } from './registry.js';
 import { ownerExport, monthPeriod } from '../core/owner-export.js';
 import { lateStartsAt } from '../core/clinic-measures.js';
@@ -517,7 +517,7 @@ export async function render(el, ctx) {
       // What "Both sites" is counted from on this phone (#398): a phone on its own says so in the file.
       const off = entities.find((x) => x.type === 'site' && x.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
       const mp = monthPeriod(core.now(), off, monthPick.value || null);
-      const scope = clinicScope({ events, entities, example: !!gen, from: mp.from, to: mp.to });
+      const scope = clinicScope({ events, entities, example: !!gen, from: mp.from, to: mp.to, combines: combinesFiles(ctx.role) });
       const res = ownerExport({ events, entities, maps: maps?.maps || [], now: core.now(), month: monthPick.value || null, scope, lateStarts: await lateStartsAt(core) });
       download(res.fileName, res.text, 'text/csv;charset=utf-8');
       await core.record(ctx.role, 'month.exported', null, { from: res.period.fromDay, to: res.period.toDay, walks: res.walks, actions: res.actions });

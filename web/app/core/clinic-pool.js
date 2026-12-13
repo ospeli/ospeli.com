@@ -418,7 +418,10 @@ export async function addClinicFile(core, text, actor) {
 // sites it holds visit taps from, and those it holds none from. from, to: only taps in that period.
 // period: the period's name in words ('Fri 15 Jan'); when it has no taps but the phone holds taps for
 // other days, the words say so instead of "no clinic taps yet" (#448: right after a weekly combine).
-export function clinicScope({ events = [], entities = [], linked = false, example = false, from = null, to = null, period = null } = {}) {
+// #487: a role that never combines (the clinic nurse: TRAINING card 2 item 6, "only the site lead's
+// phone" adds the other phones' weekly files) is not invited to; it is told whose phone does.
+export const combinesFiles = (role) => role !== 'clinic-nurse';
+export function clinicScope({ events = [], entities = [], linked = false, example = false, from = null, to = null, period = null, combines = true } = {}) {
   if (linked) return null;
   const sites = (entities || []).filter((e) => e.type === 'site');
   if (sites.length < 2) return null;
@@ -454,9 +457,10 @@ export function clinicScope({ events = [], entities = [], linked = false, exampl
       words: otherDays ? `This phone and the clinic taps added from other phones. ${otherDays} A phone whose file was not added is not counted.`
         : `This phone and the clinic taps added from other phones: ${withTaps.length ? `taps from ${andList(withTaps)}${none}` : 'no clinic taps yet'}. A phone whose file was not added is not counted.` };
   }
+  const addWords = combines ? `To count ${both}, add the other phones’ clinic taps on the Data page.` : `Only the site lead’s phone adds the other phones’ files, to count ${both}.`;
   return { kind: 'phone', label: 'this phone only', withTaps, without,
-    words: otherDays ? `This phone only. ${otherDays} To count ${both}, add the other phones’ clinic taps on the Data page.`
-      : `This phone only: ${withTaps.length ? `it holds clinic taps from ${andList(withTaps)}${none}` : 'it holds no clinic taps yet'}. To count ${both}, add the other phones’ clinic taps on the Data page.` };
+    words: otherDays ? `This phone only. ${otherDays} ${addWords}`
+      : `This phone only: ${withTaps.length ? `it holds clinic taps from ${andList(withTaps)}${none}` : 'it holds no clinic taps yet'}. ${addWords}` };
 }
 export { allSitesName };
 
@@ -479,5 +483,5 @@ export async function scopeFor(ctx, { day = null, from = null, to = null } = {})
     from = localInstant(day, '00:00', off); to = localInstant(addDays(day, 1), '00:00', off);
   }
   const period = day ? dayWords(day) : null;
-  return clinicScope({ events, entities, example: !!gen, from, to, period });
+  return clinicScope({ events, entities, example: !!gen, from, to, period, combines: combinesFiles(ctx.role) });
 }
