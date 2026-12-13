@@ -213,7 +213,9 @@ async function applySetup(ctx, answers, { byLink = false } = {}) {
 // manager uses: the weekly clinic pattern in opening hours, this week's clinics from it, and the
 // long-wait limit of the clinic queue (P9). The data is the site's own, so it is not marked synthetic.
 // Then the clinic queue opens, for the role the phone had before (#420): a receptionist's phone stays
-// the receptionist's, with Call in; the setup itself is in the trail as the Outpatient manager's (#394).
+// the receptionist's, with Call in. The long-wait setting and the clinics stay the Outpatient manager's
+// (#394); the setup.finished row is the role the phone keeps, with `settingsAs` naming the manager (#495:
+// a trail that named the manager on a receptionist's or nurse's phone was a wrong record).
 // A phone whose role the clinic does not have (a ward role) opens as the Outpatient manager.
 async function applyOwnSetup(ctx, answers, { phoneRole = null } = {}) {
   const own = await import('./core/own-setup.js');
@@ -237,7 +239,7 @@ async function applyOwnSetup(ctx, answers, { phoneRole = null } = {}) {
   await core.setMeta('role', role);
   await own.writeOwnSetup(core, a, { offsetMinutes, run: ctx.run });
   await core.setMeta('department', 'outpatients');
-  await core.record(role, 'setup.finished', null, { own: true, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, ...(a.clinicTimes ? { clinicTimes: a.clinicTimes } : {}), ...(a.places ? { places: a.places } : {}), waitLimit: a.waitLimit, firstPage: 'clinics' });
+  await core.record(after, 'setup.finished', null, { own: true, settingsAs: role, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, ...(a.clinicTimes ? { clinicTimes: a.clinicTimes } : {}), ...(a.places ? { places: a.places } : {}), waitLimit: a.waitLimit, firstPage: 'clinics' });
   if (after !== role) await core.setMeta('role', after);
   history.replaceState(null, '', '#/clinics/queue');
   location.reload();
