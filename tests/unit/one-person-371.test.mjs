@@ -15,7 +15,7 @@ import { MemoryAdapter } from '../../web/app/core/db.js';
 import { loadSyntheticHospital } from '../../web/app/core/generator.js';
 import { runCommand, CommandError, commandByName } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
-import { clinicMeasures, measureWords, LATE_STARTS_SET, LATE_STARTS_OFF, lateStartsOf, lateStartsDefault } from '../../web/app/core/clinic-measures.js';
+import { clinicMeasures, measureWords, LATE_STARTS_SET, LATE_STARTS_OFF, lateStartsOf, lateStartsDefault, LATE_TAP_WORDS } from '../../web/app/core/clinic-measures.js';
 import { ownerExport } from '../../web/app/core/owner-export.js';
 import { monthReportData } from '../../web/app/modules/monthly-report.js';
 import { onePersonIn, ONE_PERSON_ASK } from '../../web/app/modules/feedback/logic.js';
@@ -179,8 +179,9 @@ test('done_when (2) #371: the owner CSV and the monthly report say nothing about
   let x = await read();
   const off = ownerExport({ ...x, now: core.now(), lateStarts: lateStartsOf(x.events, false) });
   // "later" in the walk chart's verdict words (#367: "...to read the later walks against"), which the CSV
-  // carries since #403, is not about late starts; every other "late" still fails.
-  assert.doesNotMatch(off.text.replace('Late starts: off at this site', '').replace(/\blater\b/gi, ''), /late/i, 'the CSV says nothing else about late starts');
+  // carries since #403, is not about late starts, nor is the late-tap note (#490: a desk's Arrived tap,
+  // a clinic-wide caveat, never a person); every other "late" still fails.
+  assert.doesNotMatch(off.text.replace('Late starts: off at this site', '').replace(LATE_TAP_WORDS, '').replace(/\blater\b/gi, ''), /late/i, 'the CSV says nothing else about late starts');
   assert.match(off.text, /Late starts: off at this site/);
   const report = monthReportData(x.events, { month: '2026-11', entities: x.entities, maps: x.maps, now: core.now() });
   assert.doesNotMatch(JSON.stringify(report), /late ?start/i, 'the monthly report has no late-start figure');

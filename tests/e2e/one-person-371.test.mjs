@@ -117,8 +117,8 @@ test('done_when (2) #371: the month\'s CSV on the Data page has no late-start co
   assert.match(text, /Late starts: off at this site/);
   assert.match(text, /Clinic measures/);
   // "later" in the walk chart's verdict words (#367), which the CSV carries since #403, is not about late
-  // starts; every other "late" still fails.
-  assert.doesNotMatch(text.replace('Late starts: off at this site', '').replace(/\blater\b/gi, ''), /late/i, 'no late-start column or figure');
+  // starts, nor is the late-tap note (#490: the desk's Arrived tap, a clinic-wide caveat); every other "late" still fails.
+  assert.doesNotMatch(text.replace('Late starts: off at this site', '').replace('A late tap makes the wait look shorter.', '').replace(/\blater\b/gi, ''), /late/i, 'no late-start column or figure');
   assert.deepEqual(errors, []);
   await context.close();
 });
