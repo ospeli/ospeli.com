@@ -10,7 +10,7 @@ import { h, setKids } from './ui.js';
 import { fmtWait, CLINICS_TODAY } from './home.js';
 import { waitingNow, waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
 import { SITE_DEVICES } from '../core/site.js';
-import { clinicScope } from '../core/clinic-pool.js';
+import { clinicScope, combinesFiles } from '../core/clinic-pool.js';
 import { siteHHMM } from '../core/site-clock.js';
 
 export const QUIET_MINUTES = 30; // example setting, not a standard
@@ -159,7 +159,7 @@ export function mountSitesNow(box, ctx) {
       const ex = ctx.site ? null : await ctx.core.getMeta('generator', null);
       const day = new Date(Date.parse(at) + (sites[0]?.utcOffsetMinutes || 0) * 60000).toISOString().slice(0, 10);
       const off = (sites[0]?.utcOffsetMinutes || 0) * 60000;
-      const scope = clinicScope({ events: data.events, entities: data.entities, linked: !!ctx.site, example: !!ex, from: Date.parse(`${day}T00:00:00.000Z`) - off, to: Date.parse(`${day}T00:00:00.000Z`) - off + 864e5 });
+      const scope = clinicScope({ events: data.events, entities: data.entities, linked: !!ctx.site, example: !!ex, combines: combinesFiles(ctx.role), from: Date.parse(`${day}T00:00:00.000Z`) - off, to: Date.parse(`${day}T00:00:00.000Z`) - off + 864e5 });
       if (stopped || mine !== drawing) return;
       setKids(box, card(sitesNowModel({ sites, ...data, nowIso: at, scope }), { nowIso: at, linked: !!ctx.site, devices, offline: document.documentElement.dataset.site === 'offline', lastAt: ctx.site?.lastAt }));
     } finally { if (mine === drawing) settle(); }

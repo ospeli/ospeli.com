@@ -763,6 +763,8 @@ function summaryScreen(ctx) {
   const props = proposals(ctx, 'summary');
   const mayPlan = can(ctx.role, 'ospeli_slots_session_change');
   const mayBook = can(ctx.role, 'ospeli_slots_book');
+  // #487: "Fill N empty" leads to the waiting list; a role without that screen (the clinic nurse) is not offered it.
+  const mayFill = mayBook && screensFor(ctx.role).includes('referrals');
   const mayStep = can(ctx.role, 'ospeli_slots_step');
   const load = async () => {
     if (!ui.today) ui.today = (await ctx.run('ospeli_clinics_day_summary', { format: 'short', limit: 1 })).date;
@@ -900,7 +902,7 @@ function summaryScreen(ctx) {
         trust.length ? h('p', { class: 'cl-hint', 'data-test': 'no-times-count' }, trust.join(' ')) : null,
         closeOut(c),
         h('div', { class: 'cl-reasons' },
-          c.empty && mayBook && open && !c.ended && !openPanels.has(`cancel:${c.sessionId}`) ? h('a', { class: 'btn btn-small', href: `#/clinics/referrals/${c.service}`, 'data-test': 'fill-empty' }, `Fill ${c.empty} empty from the waiting list`) : null,
+          c.empty && mayFill && open && !c.ended && !openPanels.has(`cancel:${c.sessionId}`) ? h('a', { class: 'btn btn-small', href: `#/clinics/referrals/${c.service}`, 'data-test': 'fill-empty' }, `Fill ${c.empty} empty from the waiting list`) : null,
           mayPlan && c.mayMarkHeld ? h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_session_change', 'data-test': 'mark-held',
             onclick: () => act('ospeli_slots_session_change', { sessionId: c.sessionId, change: 'held', expectedState: c.state }, `${c.name}: clinic finished`) }, 'Finish clinic') : null),
         mayPlan && open && !c.ended ? cancelFlow(c) : null,

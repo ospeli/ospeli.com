@@ -6,6 +6,7 @@
 import { h } from './ui.js';
 import { weekFileFrom, addWeekFile, weekFilesFor, WEEK_REFUSED } from '../core/week-pool.js';
 import { PRACTICE_REFUSED } from '../core/core.js';
+import { combinesFiles } from '../core/clinic-pool.js';
 
 function download(name, content) {
   const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
@@ -18,6 +19,7 @@ const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 export function weekCard(ctx, after = async () => {}) {
   const { core } = ctx;
   const actor = { type: 'human', role: ctx.role };
+  const combines = combinesFiles(ctx.role);
   const status = h('p', { class: 'walks-pool-status', role: 'status', 'data-test': 'week-status' });
   // #448: after clinic taps come in, say where the week's figures are read (Clinic day counts one day).
   const month = () => { const d = new Date(typeof core.clock === 'function' ? core.clock() : Date.now()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -99,7 +101,8 @@ export function weekCard(ctx, after = async () => {}) {
     status.dataset.ok = 'true';
     status.dataset.setupOnly = String(setupOnly);
     status.textContent = setupOnly
-      ? 'Saved the set-up only: no walks and no clinic taps yet. Send it to the other phones: each one taps "Take the set-up from a weekly file" when it is set up.'
+      ? (combines ? 'Saved the set-up only: no walks and no clinic taps yet. Send it to the other phones: each one taps "Take the set-up from a weekly file" when it is set up.'
+        : 'Saved the set-up only: no walks and no clinic taps yet. Give it to the site lead for the set-up check.')
       : `Saved ${n(res.walks, 'walk')} and ${n(res.taps, 'clinic tap')}. Send the file to the phone that combines the week.`;
     ctx.toast('Weekly file saved');
     await after();
@@ -133,7 +136,9 @@ export function weekCard(ctx, after = async () => {}) {
     h('h2', {}, 'Combine the week'),
     h('p', {}, 'Each person keeps their own phone. Once a week, save a weekly file on each phone: it holds that phone’s walks and its clinic taps. On one phone, add each file with one tap.'),
     h('p', {}, 'The phones must be set up the same way. A file added twice adds nothing. If a map here has the same name and steps, Ospeli asks first. Clinic waits count from the Arrived tap, on whichever phone it was made. Nothing on this phone is removed.'),
-    h('div', { class: 'actions' }, saveBtn, addBtn, file),
+    // #487: a nurse's phone never adds another phone's file (TRAINING card 2 item 6): no button, one line.
+    h('div', { class: 'actions' }, saveBtn, combines ? addBtn : null, file),
+    combines ? null : h('p', { 'data-test': 'week-add-lead' }, 'Only the site lead’s phone adds the other phones’ weekly files. Send yours to the site lead.'),
     // #471: the file carries this phone's timings to wherever it is sent; say so beside the button.
     h('p', { 'data-test': 'file-holds' }, 'This file holds this phone’s timings, with roles, not staff names. It goes wherever you send it. Ospeli sends nothing by itself.'),
     ask,
