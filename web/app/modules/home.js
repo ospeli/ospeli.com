@@ -164,7 +164,11 @@ export async function flowCounts(run, dept, opts = {}) {
     // Counted by site, never a person; each wait from its Handed in.
     if (opts.counter) {
       const reads = await counter;
-      if (reads) {
+      // #496: a site with no wards is taken to have the counter, so a clinic's own set-up with no
+      // pharmacy read "0 prescriptions waiting". Count it only once a counter is in use: something
+      // waiting now, or handed in today or in the last 7 days at any site.
+      const inUse = reads && reads.some((r) => r.waiting.length || (r.times || []).some((t) => t.n > 0));
+      if (inUse) {
         const all = reads.flatMap((r) => r.waiting.map((w) => ({ ...w, siteName: r.siteName })));
         put('leave', all.length, `prescriptions ${COUNTER_WORDS}`, 'waiting at the counter');
         c.leave.unit = 'prescription';
