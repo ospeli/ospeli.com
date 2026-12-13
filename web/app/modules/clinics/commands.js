@@ -442,7 +442,10 @@ async function daySummary(core, input) {
           other: a.otherCloses[0].other, otherClock: siteClock(st, a.otherCloses[0].at), otherDate: (a.otherCloses[0].at ? localDate(a.otherCloses[0].at, st.offsetMinutes) : null) })),
       elsewhereCount: day.open.filter((a) => st.elsewhere.has(a.id)).length, elsewhereNeverCount: day.open.filter((a) => st.elsewhere.has(a.id) && a.state === 'arrived').length,
       // Held only once nobody is still booked, waiting or in: each open one is closed first.
-      mayMarkHeld: (s.state === 'planned' || s.state === 'reduced') && st.today >= s.date && nowMs >= s.startMs && !day.open.length };
+      // #496 item 4: not on a clinic this phone holds only from other phones' weekly files (every visit
+      // came with a pooled id): the phone that added the visits finishes it (RUNBOOK 4.3), not the lead's.
+      mayMarkHeld: (s.state === 'planned' || s.state === 'reduced') && st.today >= s.date && nowMs >= s.startMs && !day.open.length
+        && !(s.appointments.length && s.appointments.every((id) => st.elsewhere.has(id))) };
     // #371: with late starts off, nothing about the start against the planned start.
     if (!st.lateStarts) for (const k of ['firstCalledMinutes', 'firstCalledFromArrivalMinutes', 'nobodyHereAtStart', 'firstCalledAtMost']) delete base[k];
     if (short) return base;
