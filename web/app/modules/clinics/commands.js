@@ -21,7 +21,7 @@ import {
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { siteOffsetMinutes } from '../../core/site-clock.js';
-import { clinicMeasures, clinicWeeks, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf, inTimeOrder, LATE_STARTS_SET, LATE_STARTS_OFF, lateStartsOf, lateStartsDefault, longWaitCount, longWaitWords } from '../../core/clinic-measures.js';
+import { clinicMeasures, clinicWeeks, LATE_TAP_WORDS, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf, inTimeOrder, LATE_STARTS_SET, LATE_STARTS_OFF, lateStartsOf, lateStartsDefault, longWaitCount, longWaitWords } from '../../core/clinic-measures.js';
 import { monthBounds } from '../../core/month-report-actions.js';
 import {
   SLOT_EVENT_TYPES, SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, NO_TIMES_NAME, UNDO_REASONS, DATE_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, slotCatalogue, deriveSlots, validDate, localDate, addDays,
@@ -94,7 +94,7 @@ export const KPIS = [
     leavesOut: `Referrals with no finished visit yet: they are counted as "still waiting" beside the median, never hidden. A service with fewer than ${MIN_GROUP} codes shows no median (small-number rule, an example setting).`,
     source: 'local definition (shared helpers firstAttendedAfter and stageToFirstAttended, core/codes.js)', target: null, targetText: NO_TARGET },
   { id: 'clinic-wait', name: WAIT_TO_BE_SEEN, unit: 'minutes', // core/visit-words.js: the same words as a walk's Result
-    definition: 'Minutes between "Arrived" and "Called in", median, in all and by clinic, for patients called in the period. This is the headline: the time patients spend in the clinic. Beside it, the wait past the booked time: minutes from the later of "Arrived" and the booked time to "Called in", median, for the same patients, so an early arrival does not count as the clinic running late.',
+    definition: `Minutes between "Arrived" and "Called in", median, in all and by clinic, for patients called in the period. This is the headline: the time patients spend in the clinic. Beside it, the wait past the booked time: minutes from the later of "Arrived" and the booked time to "Called in", median, for the same patients, so an early arrival does not count as the clinic running late. ${LATE_TAP_WORDS} Beside the median, how many waits were under 1 minute (both taps within 60 seconds), a likely late Arrived tap.`,
     counts: 'Clinic appointments called in the period that were marked arrived first.',
     outOf: 'None (a median).', leavesOut: `Patients not called yet (shown live on the queue), and patients closed as "Seen, no times" with no call time (their number is shown beside it). A clinic with fewer than ${MIN_GROUP} patients called shows no median (small-number rule, an example setting).`,
     source: 'local definition (shared helper waitInClinic, core/slots.js)', target: null, targetText: NO_TARGET },
@@ -188,6 +188,7 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   numerator: NULLABLE('number'), denominator: NULLABLE('number'), n: NULLABLE('integer'), waiting: { type: ['integer', 'null'], description: 'Referral to first appointment only: open referrals with no finished visit yet, shown beside the median.' },
   byService: { type: 'array', description: 'The same figure for each clinic (service at a place). A clinic with too few cases shows null (small-number rule).' },
   leftOut: { type: 'integer', description: 'Wait to be seen only: patients closed as "Seen, no times" with no call time, left out of the median.' },
+  underMinute: { type: 'integer', description: `Wait to be seen only: of the n waits, those under 1 minute (Arrived and Called in within 60 seconds). ${LATE_TAP_WORDS} Quote it with the median.` },
   pastBooked: { type: 'object', required: ['n', 'medianMinutes'], properties: { n: { type: 'integer' }, medianMinutes: NULLABLE('number') },
     description: 'Wait to be seen only: the wait past the booked time (from the later of arrival and the booked time to called), median minutes, for the same patients. Shown beside the headline, never instead of it.' },
   nobodyCalled: { type: 'integer', description: 'Start punctuality only: sessions held in which nobody was called.' },
@@ -376,7 +377,7 @@ function kpisOut(st, { since, until }, short) {
     'referral-to-first-appointment': { value: ref.medianDays, n: ref.n, waiting: ref.waiting, numerator: null, denominator: null,
       byService: services.map((s) => ({ service: s, name: st.words[s], value: ref.byService[s]?.medianDays ?? null, n: ref.byService[s]?.n ?? 0,
         waiting: referralToFirst({ ...st.codesD, codes: new Map([...st.codesD.codes].filter(([, c]) => c.service === s)) }, st.index, { since, until }).waiting })) },
-    'clinic-wait': { value: wait.medianMinutes, n: wait.n, leftOut: wait.leftOut, pastBooked: clinicWaitPastBooked(st.d, { since, until }), numerator: null, denominator: null,
+    'clinic-wait': { value: wait.medianMinutes, n: wait.n, leftOut: wait.leftOut, underMinute: wait.underMinute, pastBooked: clinicWaitPastBooked(st.d, { since, until }), numerator: null, denominator: null,
       byService: services.map((s) => { const w = clinicWait(st.d, { since, until, service: s }); return { service: s, name: st.words[s], value: w.n >= MIN_GROUP ? w.medianMinutes : null, n: w.n, tooFew: w.n < MIN_GROUP }; }) },
     'clinic-start-punctuality': !st.lateStarts ? null : (() => { const r = ratio((o) => startPunctuality(st.d, o)); const all = startPunctuality(st.d, { since, until }); return { ...r, nobodyCalled: all.nobodyCalled, noCallTimes: all.noCallTimes, lateMaybe: all.lateMaybe }; })(),
   };
@@ -386,7 +387,7 @@ function kpisOut(st, { since, until }, short) {
     const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, waiting: v.waiting ?? null, targetText: k.targetText };
     if (short) return base;
     return { ...base, byService: v.byService, ...(v.nobodyCalled != null ? { nobodyCalled: v.nobodyCalled, noCallTimes: v.noCallTimes, lateMaybe: v.lateMaybe } : {}),
-      ...(v.leftOut != null ? { leftOut: v.leftOut } : {}), ...(v.pastBooked ? { pastBooked: v.pastBooked } : {}), ...(v.attended != null ? { attended: v.attended, missed: v.missed } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
+      ...(v.leftOut != null ? { leftOut: v.leftOut } : {}), ...(v.underMinute != null ? { underMinute: v.underMinute } : {}), ...(v.pastBooked ? { pastBooked: v.pastBooked } : {}), ...(v.attended != null ? { attended: v.attended, missed: v.missed } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
 }
 function templatesOut(st) {

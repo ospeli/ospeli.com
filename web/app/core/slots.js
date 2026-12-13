@@ -447,7 +447,8 @@ export function waitInClinic(d, { since, until, sessionType = null } = {}) {
   const waits = mine.filter((a) => a.calledAt && a.arrivedAt && inPeriod(Date.parse(a.calledAt)))
     .map((a) => Math.max(0, Date.parse(a.calledAt) - Date.parse(a.arrivedAt)) / MIN);
   const leftOut = mine.filter((a) => a.noTimes && !a.calledAt && inPeriod(Date.parse(a.closedAt))).length;
-  return { n: waits.length, medianMinutes: median(waits), leftOut };
+  // #490: waits under 1 minute (Arrived and Called in within 60 seconds), a count beside the median.
+  return { n: waits.length, medianMinutes: median(waits), leftOut, underMinute: waits.filter((w) => w < 1).length };
 }
 // Called against the later of arrival and the booked time, for the same patients as waitInClinic:
 // { n, medianMinutes }. An early arrival's wait before the booked time is not counted, so this is the

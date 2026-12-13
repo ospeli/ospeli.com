@@ -13,7 +13,7 @@ import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES, serviceWordsOf } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
-import { measureWords, allSitesName, LATE_STARTS_OFF } from '../../core/clinic-measures.js';
+import { measureWords, allSitesName, LATE_STARTS_OFF, LATE_TAP_WORDS, underMinuteWords } from '../../core/clinic-measures.js';
 import { scopeFor, twoClosesWords } from '../../core/clinic-pool.js';
 import { BOOKED_IN_ERROR } from '../../core/slots.js';
 import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
@@ -980,13 +980,13 @@ function siteMeasuresCard(m, scope = null, pick = null) {
       return h('div', { class: 'cl-sm-col', 'data-site': c.id },
         h('h3', {}, c.name),
         h('dl', {},
-          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ...(late ? [['Late clinic starts', w.lateStarts, 'late']] : []), ...(month ? [['Patients seen', String((c.seen || 0) + (c.noTimes || 0)), 'seen']] : []),
+          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.${c.underMinute ? ` ${underMinuteWords(c.underMinute, c.seen)}` : ''}` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ...(late ? [['Late clinic starts', w.lateStarts, 'late']] : []), ...(month ? [['Patients seen', String((c.seen || 0) + (c.noTimes || 0)), 'seen']] : []),
             ...(c.longWait ? [['Long-wait check-in', c.longWait.words, 'long-wait']] : [])]
             .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k, sub ? h('span', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null), h('dd', {}, v)))),
         c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);
     })),
     late ? null : h('p', { class: 'cl-hint', 'data-test': 'sm-late-off' }, LATE_STARTS_OFF),
-    h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time.${late ? ` Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own).` : ''} Long-wait check-in: patients who waited past the site's long-wait limit, and of them how many were spoken to ("${CHECK_IN_WORDS}" tapped while they waited). Counts clinics, never a person.`));
+    h('p', { class: 'cl-hint', 'data-test': 'sm-how' }, `${WAIT_TO_BE_SEEN}: from arriving to first being called in, the same as on a walk; not from the booked time. ${LATE_TAP_WORDS}${late ? ` Late clinic start: the first patient called more than ${margins.length === 1 ? `${margins[0]} min` : 'the site\'s set minutes'} after the clinic's planned start (an example setting; each site can set its own).` : ''} Long-wait check-in: patients who waited past the site's long-wait limit, and of them how many were spoken to ("${CHECK_IN_WORDS}" tapped while they waited). Counts clinics, never a person.`));
 }
 
 // #411: the same four measures for each of the last 4 weeks, one small table per site and one for both,
@@ -1074,7 +1074,7 @@ function lateStartsCard(ctx, picks, act) {
 function kpiSection(d) {
   const sub = (k) => {
     if (k.id === 'referral-to-first-appointment') return `Median of ${k.n} referrals first seen in the period. Still waiting counts every open referral not seen yet, booked or not. A walk-in who left before being seen is not counted.`;
-    if (k.id === 'clinic-wait') return `Median of ${k.n} patients, arrived to called.${k.leftOut ? ` ${k.leftOut} seen with no times (${d.picks.noTimesName}) left out.` : ''}`;
+    if (k.id === 'clinic-wait') return `Median of ${k.n} patients, arrived to called.${k.underMinute ? ` ${underMinuteWords(k.underMinute, k.n)}` : ''}${k.leftOut ? ` ${k.leftOut} seen with no times (${d.picks.noTimesName}) left out.` : ''} ${LATE_TAP_WORDS}`;
     if (k.id === 'clinic-start-punctuality') return `${k.numerator} of ${k.denominator} clinics held started on time (window ${d.picks.onTimeMinutes} min, example setting).${k.lateMaybe ? ` ${k.lateMaybe} counted late may have started on time: a patient seen with no times arrived before the first recorded call.` : ''}${k.nobodyCalled ? ` ${k.nobodyCalled} held with nobody called left out.` : ''}${k.noCallTimes ? ` ${k.noCallTimes} held with patients seen but no call time left out.` : ''}`;
     if (k.id === 'slot-utilisation') return `${k.numerator} of ${k.denominator} released slots used in clinics held.`;
     return `${k.numerator} of ${k.denominator} appointments due were missed.`;
