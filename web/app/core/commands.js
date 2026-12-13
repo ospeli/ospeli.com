@@ -2219,6 +2219,7 @@ const EXAMPLE_NEEDS = {
   ospeli_maps_try_suggestion: NEED_SUGGESTION,
   ospeli_maps_hide_suggestion: NEED_SUGGESTION,
   ospeli_maps_reset_proposed: NEED_MAP,
+  ospeli_maps_rename: NEED_MAP,
   ospeli_maps_agree: `${NEED_MAP} The version must have at least one step.`,
   ospeli_maps_change_set: `${NEED_MAP} The example (0) removes a mark. To mark a change after walk N (1 or more), the map must be made from walks: ospeli_walks_finish makes one, and ospeli_walks_start with its mapId adds a walk.`,
   ospeli_walks_step_start: `${NEED_WALK} No step may be running.`,

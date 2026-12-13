@@ -7878,7 +7878,8 @@
         "input": {
           "mapId": "map-001",
           "title": "Morning clinic visit, Main site"
-        }
+        },
+        "needs": "A map on this device; a new site has none. map-001 is an example id: ospeli_maps_list shows the maps, and ospeli_maps_create starts one and returns its id."
       }
     },
     {
