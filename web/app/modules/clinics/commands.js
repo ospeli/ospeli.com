@@ -540,7 +540,9 @@ function checkInTarget(events, input, now, offsetMinutes, start) {
 }
 
 // #419: the clinic session a patient here now is added to, refused in plain words before any code is made.
+const MISSED_HERE_REASON = 'Did not arrive';
 async function addHereSession(core, input) {
+  if (input.didNotCome === true && !input.slotTime) throw new CommandError('invalid-input', 'A booked patient who did not come needs slotTime: the time on the site\'s own list.');
   const st = await state(core);
   const s = st.d.sessions.get(input.sessionId);
   if (!s || s.sessionType !== SESSION_TYPE) throw new CommandError('not-found', 'No clinic session with that id. ospeli_clinics_queue lists today\'s clinics.');
@@ -654,23 +656,26 @@ export const COMMANDS = [
     // outbox (#362) as one tap and the site gives the new code when it arrives: two phones adding at
     // the same time with no signal can never be given the same code.
     name: 'ospeli_clinics_add_here',
-    summary: 'Put a patient who is at the desk now on a clinic\'s list for today, marked Arrived at the tap: Ospeli opens a new patient code (ospeli_codes_open, hereNow) and books it (ospeli_slots_book, arrivedNow) in one go. With slotTime, the time the patient was booked for on the site\'s own list; without it, a walk-in, given no slot time. No name is kept. If the booking is refused after the code was made, the code stays on the waiting list and the answer says so. People only: a person at the desk records it.',
+    summary: 'Put a patient who is at the desk now on a clinic\'s list for today, marked Arrived at the tap: Ospeli opens a new patient code (ospeli_codes_open, hereNow) and books it (ospeli_slots_book, arrivedNow) in one go. With slotTime, the time the patient was booked for on the site\'s own list; without it, a walk-in, given no slot time. With slotTime and didNotCome, a patient booked for that time who did not come: the missed appointment is recorded at the tap instead (once the booked time plus the grace has passed). No name is kept. If the booking is refused after the code was made, the code stays on the waiting list and the answer says so. People only: a person at the desk records it.',
     kind: 'write', roles: ['booking-clerk', 'outpatient-manager', 'clinic-receptionist'], approval: true, agents: false,
     input: { type: 'object', additionalProperties: false, required: ['sessionId'], properties: {
       sessionId: { ...SESSION, description: 'Today\'s clinic session the patient is here for. ospeli_clinics_queue lists today\'s clinics with their ids.' },
-      slotTime: { type: 'string', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', maxLength: 5, description: 'The time the patient was booked for, from the site\'s own list for the day, for example "09:00". Leave out for a walk-in.' } } },
+      slotTime: { type: 'string', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', maxLength: 5, description: 'The time the patient was booked for, from the site\'s own list for the day, for example "09:00". Leave out for a walk-in.' },
+      didNotCome: { type: 'boolean', enum: [true], description: 'SIM-1: the patient booked for slotTime on the site\'s own list did not come. Ospeli gives a new code and records the missed appointment ("Did not arrive") at the tap, once the booked time plus the grace has passed. Needs slotTime.' } } },
     output: { type: 'object', required: ['status', 'code', 'label', 'appointmentId', 'sessionId'], properties: { status: WRITE_STATUS, code: { type: 'string' }, label: { type: 'string', description: 'The code as the desk writes it, for example "Patient P12".' },
-      appointmentId: { type: 'string' }, sessionId: { type: 'string' }, slotTime: NULLABLE('string') } },
+      appointmentId: { type: 'string' }, sessionId: { type: 'string' }, slotTime: NULLABLE('string'), didNotCome: { type: 'boolean' } } },
     wardOf: everyWard,
     async precheck(core, input) { await addHereSession(core, input); },
     // `run` from the command layer runs a shared command as this same person (core/commands.js).
     async run(core, input, { run }) {
       const s = await addHereSession(core, input);
       const from = input.slotTime ? 'referral' : 'walk-in';
+      const missed = input.didNotCome === true;
       const open = await run('ospeli_codes_open', { kind: CODE_KIND, service: s.service, source: from, hereNow: true });
       try {
-        const b = await run('ospeli_slots_book', { sessionId: s.id, code: open.code, slotType: 'new', bookedFrom: from, ...(input.slotTime ? { slotTime: input.slotTime } : {}), arrivedNow: true });
-        return { status: 'done', code: open.code, label: open.label, appointmentId: b.appointmentId, sessionId: s.id, slotTime: input.slotTime ?? null };
+        const b = await run('ospeli_slots_book', { sessionId: s.id, code: open.code, slotType: 'new', bookedFrom: from, ...(input.slotTime ? { slotTime: input.slotTime } : {}),
+          ...(missed ? { missedNow: true, missedReason: MISSED_HERE_REASON } : { arrivedNow: true }) });
+        return { status: 'done', code: open.code, label: open.label, appointmentId: b.appointmentId, sessionId: s.id, slotTime: input.slotTime ?? null, ...(missed ? { didNotCome: true } : {}) };
       } catch (err) {
         if (!(err instanceof CommandError)) throw err;
         throw new CommandError(err.code, `Not added to the queue: ${err.message} ${open.label} was made and is on the waiting list.`, { ...(err.detail && typeof err.detail === 'object' ? err.detail : {}), code: open.code, label: open.label });
