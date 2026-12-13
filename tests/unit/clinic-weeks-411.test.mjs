@@ -1,8 +1,8 @@
 // ospeli/ospeli#411 (bullets 1 and 3): the four clinic measures week by week, not only today or a
 // month total. On the synthetic month (core/example-month.js, the P21 Example Polyclinic seed) with
-// the clock at Fri 29 Jan 2027 15:00 at the site (19:00 UTC), the last four weeks of 7 days back
-// from now give, for both sites, a median wait to be seen of 30, 33, 17 and 18 min (the figures the
-// issue found by running clinicMeasures on each week). Clinic day's summary carries the four
+// the clock at Fri 29 Jan 2027 15:00 at the site (19:00 UTC), the last four clinic weeks (each from
+// Monday 00:00 at the site, the latest to now: #486, re-pinned 13 Dec; before it, 7 days back from now
+// gave 30, 33, 17 and 18 min) give, for both sites, a median wait to be seen of 24, 26, 16 and 22 min. Clinic day's summary carries the four
 // measures per week, per site and for both, with the week of the change marked (the change set on a
 // walk map); the owner's CSV has one row per week per site in its own section, the month totals left
 // as they were. Synthetic data only: fictional sites, patient codes only.
@@ -19,7 +19,8 @@ import { runCommand } from '../../web/app/core/commands.js';
 
 const END = '2027-01-29T19:00:00.000Z'; // Friday 15:00 at the example site (UTC-4)
 const WEEK = 7 * 864e5;
-const WANT_BOTH_MIN = [30, 33, 17, 18];
+const WANT_BOTH_MIN = [24, 26, 16, 22]; // #486: clinic weeks from Monday (7 days back from now gave 30, 33, 17, 18)
+const MON_25 = Date.parse('2027-01-25T04:00:00.000Z'); // Mon 25 Jan 00:00 at the site
 const mins = (sec) => Math.round(sec / 60);
 
 async function monthCore() {
@@ -28,15 +29,15 @@ async function monthCore() {
   return core;
 }
 
-test('done_when (#411): clinicWeeks gives the last 4 weeks; both sites wait to be seen 30, 33, 17, 18 min', () => {
+test('done_when (#411, #486): clinicWeeks gives the last 4 clinic weeks; both sites wait to be seen 24, 26, 16, 22 min', () => {
   const { events, entities } = generateHospital({ end: END, example: 'polyclinic' });
   const weeks = clinicWeeks(events, { end: END, entities, catalogue: slotCatalogue(MODULE_PACKS, null) });
   assert.equal(weeks.length, 4);
   assert.deepEqual(weeks.map((w) => w.n), [1, 2, 3, 4]);
-  assert.deepEqual(weeks.map((w) => w.to - w.from), [WEEK, WEEK, WEEK, WEEK]);
+  assert.deepEqual(weeks.map((w) => w.to - w.from), [WEEK, WEEK, WEEK, Date.parse(END) - MON_25], 'three whole Monday weeks, then Monday to now');
   assert.equal(weeks[3].to, Date.parse(END), 'the last week ends now');
   assert.deepEqual(weeks.map((w) => mins(w.both.waitToBeSeenMedianSec)), WANT_BOTH_MIN);
-  assert.deepEqual(weeks.map((w) => w.both.seen), [101, 106, 177, 160], 'patients in each median (the issue: 101, 106, 177, 160)');
+  assert.deepEqual(weeks.map((w) => w.both.seen), [100, 113, 173, 146], 'patients in each median (#486; 7 days back from now gave 101, 106, 177, 160)');
   // Each week is exactly the one calculation for that week; per site, and the sites add up to both.
   for (const w of weeks) {
     const m = clinicMeasures(events, { from: w.from, to: w.to, entities, catalogue: slotCatalogue(MODULE_PACKS, null) });
@@ -76,8 +77,8 @@ test('done_when (#411): Clinic day summary carries the four measures per week, p
     for (const s of sw.sites) for (const k of ['waitToBeSeenMedianSec', 'missed', 'leftUnseen', 'lateStarts']) assert.ok(k in w.bySite[s.id], `week ${w.n} ${s.id} ${k}`);
     for (const k of ['waitToBeSeenMedianSec', 'missed', 'leftUnseen', 'lateStarts']) assert.ok(k in w.both, `week ${w.n} both ${k}`);
   }
-  assert.deepEqual(sw.weeks.map((w) => w.changes.length > 0), [false, false, true, false], 'the change is marked in week 3 only');
-  assert.deepEqual(sw.weeks[2].changes.map((c) => c.title), ['Clinic visit (Central)', 'Clinic visit (Riverside)']);
+  assert.deepEqual(sw.weeks.map((w) => w.changes.length > 0), [false, true, false, false], 'the change (Sat 16 Jan) is marked in week 2 only, Mon 11 to Mon 18 (#486)');
+  assert.deepEqual(sw.weeks[1].changes.map((c) => c.title), ['Clinic visit (Central)', 'Clinic visit (Riverside)']);
   const short = await runCommand(core, 'ospeli_clinics_day_summary', { format: 'short' }, { type: 'human', role: 'outpatient-manager' });
   assert.equal(short.siteWeeks, undefined, 'full format only');
 });
@@ -114,9 +115,9 @@ test('done_when (#411): the owner CSV has one row per week per site for the four
       assert.equal(Number(r['Missed appointments']), m.missed);
       assert.equal(Number(r['Left before being seen']), m.leftUnseen);
       assert.equal(Number(r['Late clinic starts']), m.lateStarts);
-      assert.equal(r['Change marked'], w.n === 3 ? 'Yes' : 'No');
+      assert.equal(r['Change marked'], w.n === 2 ? 'Yes' : 'No'); // #486: the change (Sat 16 Jan) is in the week from Mon 11
     }
   }
   assert.deepEqual(wk.rows.filter((r) => r.Site === 'Both sites').map((r) => Number(r['Median wait to be seen (min)'])), WANT_BOTH_MIN);
-  assert.deepEqual(wk.rows.filter((r) => r.Site === 'Both sites').map((r) => r.From), ['2027-01-01', '2027-01-08', '2027-01-15', '2027-01-22']);
+  assert.deepEqual(wk.rows.filter((r) => r.Site === 'Both sites').map((r) => r.From), ['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25']);
 });
