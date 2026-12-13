@@ -313,7 +313,16 @@ export function slotCommands(packs = []) {
       // ospeli/ospeli#400, #402: the desk that marks arrivals may also put a patient who is here now
       // on the session's list (arrivedNow): the booking and Arrived are written together, at the tap.
       const here = input.arrivedNow === true;
-      may(type, here ? ['bookRoles', 'stepRoles'] : ['bookRoles'], role, here ? 'add a patient here now to' : 'book into');
+      // SIM-1 layer 2 item 1: on a site's own set-up the desk's list is on paper, so a booked patient
+      // who never came has no row to mark. missedNow books that time and marks it missed in one change,
+      // from the desk, only once the booked time plus the grace has passed (the grace counts from the
+      // booked time here: the patient was given that time on the site's own list, not by this tap).
+      const missed = input.missedNow === true;
+      if (missed && here) throw invalid('Send arrivedNow or missedNow, not both.');
+      if (missed && !input.missedReason) throw invalid(`A booked patient who did not come needs a reason: ${reasons.noShow.join(', ')}.`, { reasons: reasons.noShow });
+      if (!missed && input.missedReason) throw invalid('missedReason goes with missedNow only: leave it out.');
+      if (missed && (!s.timed || input.slotTime == null || input.bookedFrom === 'walk-in')) throw invalid('missedNow is for a patient booked for a time on a clinic with timed slots: send slotTime, the time on the list, and a booked-from that is not walk-in.');
+      may(type, here || missed ? ['bookRoles', 'stepRoles'] : ['bookRoles'], role, here ? 'add a patient here now to' : missed ? 'record a booked patient who did not come in' : 'book into');
       // A walk-in here now in a session with timed slots takes no slot: no booked time is made up.
       const walkIn = here && s.timed && input.bookedFrom === 'walk-in' && input.slotTime == null;
       if (here && s.timed && input.slotTime == null && !walkIn) throw invalid('Send slotTime: the time the patient was booked for. Only a walk-in (bookedFrom "walk-in") here now is added with no slot time.', { free: freeSlots(s).slice(0, 12) });
@@ -326,7 +335,7 @@ export function slotCommands(packs = []) {
       const state = codeState(c.d, input.code);
       if (!state) throw new CommandError('not-found', 'No patient code with that id is open. Ospeli makes the code when the visit is opened; it is never typed in from another system.');
       // The same booking again (a double tap, a resend after a lost answer): the first one is the answer.
-      const mine = appointmentsOf(c.d, s.id).find((a) => a.state === (here ? 'arrived' : 'booked') && a.code === input.code && a.slotTime === want.slotTime && a.visitOrder === want.visitOrder && a.slotType === input.slotType && (a.rebookOf ?? null) === (input.rebookOf ?? null));
+      const mine = appointmentsOf(c.d, s.id).find((a) => a.state === (here ? 'arrived' : missed ? 'no-show' : 'booked') && a.code === input.code && a.slotTime === want.slotTime && a.visitOrder === want.visitOrder && a.slotType === input.slotType && (a.rebookOf ?? null) === (input.rebookOf ?? null));
       if (mine) return { out: { appointmentId: mine.id, sessionId: s.id, state: 'booked' }, events: [] };
       if (state === 'closed') throw conflict('This patient code is closed. A new visit gets a new code.');
       bookable(c, s);
@@ -335,6 +344,13 @@ export function slotCommands(packs = []) {
         const today = localDate(c.now, c.offsetMinutes);
         if (today !== s.date) throw conflict(`This ${type.word.toLowerCase()} is on ${s.date} and today is ${today}. A patient here now is added on its own day only.`, { date: s.date, today });
         if (input.rebookOf) throw invalid('A patient here now is a new booking: leave rebookOf out, or book the rebook first and mark Arrived.');
+      }
+      if (missed) {
+        const today = localDate(c.now, c.offsetMinutes);
+        if (today !== s.date) throw conflict(`This ${type.word.toLowerCase()} is on ${s.date} and today is ${today}. A booked patient who did not come is recorded on its own day only.`, { date: s.date, today });
+        if (input.rebookOf) throw invalid('A booked patient who did not come is a new booking here: leave rebookOf out.');
+        const from = dueMs(c.d, { sessionId: s.id, slotTime: want.slotTime }) + type.graceMinutes * MIN;
+        if (Date.parse(c.now) < from) throw conflict(`A missed appointment can be recorded from ${type.graceMinutes} minutes after the booked time (example setting, not a standard): from ${siteClock(c, from)} for ${want.slotTime}. Before then the patient may still arrive.`, { from: new Date(from).toISOString() });
       }
       if (!walkIn && s.timed && !slotTimes(s).includes(want.slotTime)) throw invalid('That time is not a slot in this session.', { free: freeSlots(s).slice(0, 12) });
       codeOpenElsewhere(c, s, input.code);
@@ -352,8 +368,9 @@ export function slotCommands(packs = []) {
         code: input.code, slotType: input.slotType, bookedFrom: input.bookedFrom, ...(input.rebookOf ? { rebookOf: input.rebookOf } : {}), ...(input.requestRef ? { requestRef: { module: input.requestRef.module, id: input.requestRef.id } } : {}) };
       const events = [ev('appointment.booked', id, role, c.now, data)];
       if (here) events.push(ev('appointment.arrived', id, role, c.now, null));
-      return { out: { appointmentId: id, sessionId: s.id, state: here ? 'arrived' : 'booked' }, events,
-        audit: ['appointment.booked', id, { sessionId: s.id, sessionType: s.sessionType, slotType: input.slotType, bookedFrom: input.bookedFrom, ...(here ? { arrivedNow: true } : {}) }] };
+      if (missed) events.push(ev('appointment.no-show', id, role, c.now, { reason: input.missedReason }));
+      return { out: { appointmentId: id, sessionId: s.id, state: here ? 'arrived' : missed ? 'no-show' : 'booked' }, events,
+        audit: ['appointment.booked', id, { sessionId: s.id, sessionType: s.sessionType, slotType: input.slotType, bookedFrom: input.bookedFrom, ...(here ? { arrivedNow: true } : {}), ...(missed ? { missedNow: true } : {}) }] };
     },
 
     move(c, input, role) {
@@ -520,6 +537,13 @@ export function slotCommands(packs = []) {
     events: { ...EVENT_SEQS, description: 'Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice.' }, proposal: PROPOSAL_OUT } };
   // Sessions are site-wide: an agent may propose only if it is allowed on every ward of the site.
   const everyWard = everyWardOrOutside;
+  // A booked patient who did not come (book with missedNow) is a fact a person at the desk saw, like a
+  // no-show step (witness rule #227): refused to an agent here, at precheck and run, so nothing is queued.
+  function peopleOnlyMissed(verb, input, actor) {
+    if (verb === 'book' && input?.missedNow === true && actor?.type === 'agent') {
+      throw new CommandError('forbidden', 'People only: a person who was there records this. An agent cannot have seen that a patient did not come, so ospeli_slots_book with missedNow is refused and nothing is queued. A person records it on screen.', { peopleOnly: true, witness: true });
+    }
+  }
   function write({ verb, summary, roles, required, properties, target, people = false, witness, example }) {
     return {
       name: `ospeli_slots_${verb}`, summary, kind: 'write', roles, approval: true, ...(people ? { agents: false } : {}), ...(witness ? { witness } : {}),
@@ -539,8 +563,9 @@ export function slotCommands(packs = []) {
         const c = await ctx(core);
         return { seenState: input.expectedState ?? c.d.appointments.get(input.appointmentId)?.state ?? c.d.sessions.get(input.sessionId)?.state ?? null };
       },
-      async precheck(core, input, { actor } = {}) { decide(verb, await ctx(core), input, actor?.role); },
+      async precheck(core, input, { actor } = {}) { peopleOnlyMissed(verb, input, actor); decide(verb, await ctx(core), input, actor?.role); },
       async run(core, input, { actor }) {
+        peopleOnlyMissed(verb, input, actor);
         let res = null;
         const recs = await core.appendChecked(async (evs) => { res = decide(verb, await ctx(core, evs), input, actor.role); return res.events; });
         if (res.audit && recs.length) await core.recordAs(actor, ...res.audit);
@@ -731,7 +756,9 @@ export function slotCommands(packs = []) {
         code: CODE, slotType: SLOT_TYPE, bookedFrom: { type: 'string', enum: BOOKED_FROM, description: `How the booking came about: ${BOOKED_FROM.join(', ')}.` },
         rebookOf: { ...APPOINTMENT_ID, description: 'Only when this booking replaces a cancelled or missed appointment of the same code: that appointment\'s id. One rebook per appointment.' },
         requestRef: REF,
-        arrivedNow: { type: 'boolean', enum: [true], description: 'Send true only when the patient is here now, at the desk: Arrived is marked at the same moment. A walk-in (bookedFrom "walk-in") in a session with timed slots then takes no slot time. Only on the session\'s own day.' } },
+        arrivedNow: { type: 'boolean', enum: [true], description: 'Send true only when the patient is here now, at the desk: Arrived is marked at the same moment. A walk-in (bookedFrom "walk-in") in a session with timed slots then takes no slot time. Only on the session\'s own day.' },
+        missedNow: { type: 'boolean', enum: [true], description: 'Send true only for a patient booked for slotTime on the site\'s own list who did not come: the booking and the missed appointment are written together, on the session\'s own day, once the booked time plus the grace has passed (example setting, not a standard). Needs missedReason. People only: an agent\'s call is refused.' },
+        missedReason: { type: 'string', enum: reasons.noShow, description: `Only with missedNow, and needed then: ${reasons.noShow.join(', ')}.` } },
       example: { input: { sessionId: 'ses-00001', ...(first.timed ? { slotTime: '09:00' } : { visitOrder: 1, ...(first.areas ? { area: first.areas[0] } : {}) }), code: 'pc-00001', slotType: slotTypeIds[0] ?? 'none', bookedFrom: BOOKED_FROM[0] },
         needs: `${NEED_SESSION} And an open patient code: pc-00001 is an example.` },
     }),
