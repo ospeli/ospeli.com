@@ -366,7 +366,7 @@ export function codeCommands(packs = []) {
       required: ['kind', 'service', 'source'],
       properties: { kind: KIND, service: SERVICE, source: SOURCE, placeId: PLACE,
         again: { type: 'boolean', description: 'Send true only after the command asked whether this is really another patient (the same kind, service and source was opened a moment ago), and it is.' },
-        hereNow: { type: 'boolean', enum: [true], description: 'Send true only for a patient at the desk now, who is then booked with ospeli_slots_book arrivedNow. A kind\'s desk roles (deskRoles) may open a code only so.' } },
+        hereNow: { type: 'boolean', enum: [true], description: 'Send true only for a patient the desk records now: at the desk now, then booked with ospeli_slots_book arrivedNow; or booked on the site\'s own list for a time already past and did not come, then booked with missedNow (ospeli_clinics_add_here didNotCome). A kind\'s desk roles (deskRoles) may open a code only so.' } },
       // The example is for the command's first role, so it names a kind that role may open.
       example: (({ id, services, sources }) => ({ input: { kind: id, service: Object.keys(services)[0], source: sources[0] } }))(all.find((k) => k.openRoles.includes(union('openRoles')[0]))),
     }),

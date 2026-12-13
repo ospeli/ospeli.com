@@ -22913,6 +22913,22 @@
               true
             ],
             "description": "Send true only when the patient is here now, at the desk: Arrived is marked at the same moment. A walk-in (bookedFrom \"walk-in\") in a session with timed slots then takes no slot time. Only on the session's own day."
+          },
+          "missedNow": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Send true only for a patient booked for slotTime on the site's own list who did not come: the booking and the missed appointment are written together, on the session's own day, once the booked time plus the grace has passed (example setting, not a standard). Needs missedReason. People only: an agent's call is refused."
+          },
+          "missedReason": {
+            "type": "string",
+            "enum": [
+              "Did not arrive",
+              "No answer at the door",
+              "Other"
+            ],
+            "description": "Only with missedNow, and needed then: Did not arrive, No answer at the door, Other."
           }
         }
       },
@@ -24770,7 +24786,7 @@
             "enum": [
               true
             ],
-            "description": "Send true only for a patient at the desk now, who is then booked with ospeli_slots_book arrivedNow. A kind's desk roles (deskRoles) may open a code only so."
+            "description": "Send true only for a patient the desk records now: at the desk now, then booked with ospeli_slots_book arrivedNow; or booked on the site's own list for a time already past and did not come, then booked with missedNow (ospeli_clinics_add_here didNotCome). A kind's desk roles (deskRoles) may open a code only so."
           }
         }
       },
@@ -36911,7 +36927,7 @@
     },
     {
       "name": "ospeli_clinics_add_here",
-      "summary": "Put a patient who is at the desk now on a clinic's list for today, marked Arrived at the tap: Ospeli opens a new patient code (ospeli_codes_open, hereNow) and books it (ospeli_slots_book, arrivedNow) in one go. With slotTime, the time the patient was booked for on the site's own list; without it, a walk-in, given no slot time. No name is kept. If the booking is refused after the code was made, the code stays on the waiting list and the answer says so. People only: a person at the desk records it.",
+      "summary": "Put a patient who is at the desk now on a clinic's list for today, marked Arrived at the tap: Ospeli opens a new patient code (ospeli_codes_open, hereNow) and books it (ospeli_slots_book, arrivedNow) in one go. With slotTime, the time the patient was booked for on the site's own list; without it, a walk-in, given no slot time. With slotTime and didNotCome, a patient booked for that time who did not come: the missed appointment is recorded at the tap instead (once the booked time plus the grace has passed). No name is kept. If the booking is refused after the code was made, the code stays on the waiting list and the answer says so. People only: a person at the desk records it.",
       "kind": "write",
       "roles": [
         "booking-clerk",
@@ -36939,6 +36955,13 @@
             "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
             "maxLength": 5,
             "description": "The time the patient was booked for, from the site's own list for the day, for example \"09:00\". Leave out for a walk-in."
+          },
+          "didNotCome": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "SIM-1: the patient booked for slotTime on the site's own list did not come. Ospeli gives a new code and records the missed appointment (\"Did not arrive\") at the tap, once the booked time plus the grace has passed. Needs slotTime."
           }
         }
       },
@@ -36977,6 +37000,9 @@
               "string",
               "null"
             ]
+          },
+          "didNotCome": {
+            "type": "boolean"
           }
         }
       },

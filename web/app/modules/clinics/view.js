@@ -311,12 +311,15 @@ function queueScreen(ctx) {
       const nowMs = Date.parse(r.asOf);
       // A time already kept on this phone to send (#419) is not offered a second time.
       const kept = new Set(ui.adds.filter((c) => c.input.sessionId === x.sessionId && c.input.slotTime).map((c) => c.input.slotTime));
-      add.slots = (s?.slots || []).filter((y) => !y.appointmentId && !kept.has(y.time)).map((y) => ({ time: y.time, near: Math.abs(Date.parse(s.startsAt) + (toMin(y.time) - toMin(s.start)) * 60e3 - nowMs) <= 60 * 60e3 }));
+      const at = (t) => Date.parse(s.startsAt) + (toMin(t) - toMin(s.start)) * 60e3;
+      // SIM-1 item 1: a free time whose grace has passed may be recorded as "did not come" from here.
+      add.slots = (s?.slots || []).filter((y) => !y.appointmentId && !kept.has(y.time)).map((y) => ({ time: y.time, near: Math.abs(at(y.time) - nowMs) <= 60 * 60e3,
+        past: at(y.time) + (data.graceMinutes ?? 15) * 60e3 <= nowMs }));
     } catch { add.slots = []; }
     if (add.sessionId === x.sessionId) draw();
   }
   function pickClinic(x) { add.sessionId = x.sessionId; loadSlots(x); draw(); }
-  async function addHere(x, slotTime, e) {
+  async function addHere(x, slotTime, e, missed = false) {
     if (add.busy) return;
     add.busy = true;
     e.currentTarget.disabled = true;
@@ -324,13 +327,14 @@ function queueScreen(ctx) {
     try {
       // Each tap here is a new patient at the desk (the button is held while it runs): one change that
       // opens a new code and books it, Arrived at the tap (#419), so with no signal it is kept as one.
-      const r = await ctx.run('ospeli_clinics_add_here', { sessionId: x.sessionId, ...(slotTime ? { slotTime } : {}) });
-      ctx.toast(`${r.label} is here${slotTime ? ` (booked ${slotTime})` : ''}: arrived now. Write ${r.label} on your own list.`);
+      const r = await ctx.run('ospeli_clinics_add_here', { sessionId: x.sessionId, ...(slotTime ? { slotTime } : {}), ...(missed ? { didNotCome: true } : {}) });
+      ctx.toast(missed ? `${r.label}, booked ${slotTime}: did not come, recorded as missed. Write ${r.label} beside ${slotTime} on your own list.`
+        : `${r.label} is here${slotTime ? ` (booked ${slotTime})` : ''}: arrived now. Write ${r.label} on your own list.`);
       done();
     } catch (err) {
       // No signal on a linked phone: kept with the time of the tap and sent when the signal is back.
       if (isQueued(err)) {
-        ctx.toast(`${slotTime ? `Booked ${slotTime}` : 'Walk-in'}, arrived now: kept on this phone, waiting to send. The patient number shows on the queue once it is sent.`);
+        ctx.toast(`${slotTime ? `Booked ${slotTime}` : 'Walk-in'}, ${missed ? 'did not come' : 'arrived now'}: kept on this phone, waiting to send. The patient number shows on the queue once it is sent.`);
         done();
       } else ctx.toast(/^Not added/.test(err.message) ? err.message : `Not added. ${err.message}`);
     } finally {
@@ -349,6 +353,9 @@ function queueScreen(ctx) {
       `Added here now, ${ui.adds.length} waiting to send: ${ui.adds.map((c) => `${c.input.slotTime ? `booked ${c.input.slotTime}` : 'walk-in'} at ${tapClock(c.at)}`).join(', ')}. Each gets its patient number when it is sent.`) : null;
     const slotBtn = (t) => h('button', { class: 'btn btn-ghost btn-small cl-slot', type: 'button', 'data-test': 'add-booked', 'data-slot': t.time, 'data-cmd': 'ospeli_clinics_add_here',
       onclick: (e) => addHere(x, t.time, e) }, t.time);
+    const missedBtn = (t) => h('button', { class: 'btn btn-ghost btn-small cl-slot', type: 'button', 'data-test': 'add-missed', 'data-slot': t.time, 'data-cmd': 'ospeli_clinics_add_here',
+      'aria-label': `${t.time}: booked, did not come`, onclick: (e) => addHere(x, t.time, e, true) }, t.time);
+    const past = (add.slots || []).filter((t) => t.past);
     const near = (add.slots || []).filter((t) => t.near);
     const other = (add.slots || []).filter((t) => !t.near);
     return h('div', { class: 'cl-add-here' },
@@ -368,6 +375,11 @@ function queueScreen(ctx) {
             : !add.slots.length ? h('p', { class: 'cl-hint', 'data-test': 'add-no-slots' }, 'No free booked time left today in this clinic. Add the patient as a walk-in.')
               : [near.length ? h('div', { class: 'cl-reasons', 'data-test': 'add-near' }, near.map(slotBtn)) : null,
                 other.length ? detailsBox(near.length ? 'Other times today' : 'Times today', 'add-other', `add-other:${x.sessionId}`, h('div', { class: 'cl-reasons' }, other.map(slotBtn))) : null],
+          // SIM-1 layer 2 item 1: a patient on the site's own list who never came gets a row too, so
+          // "Never came" is counted from the desk's taps, not from paper.
+          past.length ? detailsBox('Booked but did not come?', 'add-missed-box', `add-missed:${x.sessionId}`,
+            h('p', { class: 'cl-hint' }, `Tap the time on your list of a patient who did not come. Ospeli gives a new patient number and records the missed appointment. Times show ${data.graceMinutes ?? 15} minutes after they pass (an example setting, not a standard).`),
+            h('div', { class: 'cl-reasons', 'data-test': 'add-missed-list' }, past.map(missedBtn))) : null,
         ] : null,
         offlineNote(data.offlineNote)) : null);
   }
