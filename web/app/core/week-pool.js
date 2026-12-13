@@ -68,8 +68,11 @@ export function readWeekFile(text) {
 }
 const savedAtOf = (v) => (typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
 
-const NOTHING = / ?Nothing was changed\.$/;
-const quiet = (s) => String(s || '').replace(NOTHING, '');
+// A part's own "Nothing was changed." can sit mid-sentence (a clinic file whose limit differs says the
+// limit line after it), so it is taken out wherever it is and the combine says it once, at the end
+// (SIM-1 week 3 finding, 12 Dec).
+const NOTHING = / ?Nothing was changed\./g;
+const quiet = (s) => String(s || '').replace(NOTHING, '').trim();
 
 // Add another phone's weekly file (or walks file, or clinic taps file) to this phone. Returns
 // { ok, words, walks, clinic } (walks, clinic: each part's own answer, or null when the file has none),
