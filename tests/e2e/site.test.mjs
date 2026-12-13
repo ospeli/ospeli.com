@@ -51,14 +51,18 @@ for (const width of [360, 390]) {
       screens: document.documentElement.scrollHeight / innerHeight,
       mail: (() => { const a = document.querySelector('.contact .mail'); const r = a.getBoundingClientRect(); return { href: a.getAttribute('href'), h: r.height }; })(),
       addrShown: document.getElementById('addr').getBoundingClientRect().height > 0,
-      steps: [...document.querySelectorAll('#pilot .timeline li')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()),
+      steps: document.querySelectorAll('#pilot .timeline li').length,
+      pilotLine: document.getElementById('pilot-h').innerText.trim(),
+      pilotLineShown: document.getElementById('pilot-h').getBoundingClientRect().height > 0,
       summaries: [...document.querySelectorAll('details.acc > summary')].filter((x) => x.getBoundingClientRect().height > 0).map((x) => Math.round(x.getBoundingClientRect().height)),
     }));
     assert.ok(m.screens < 7, `page is ${m.screens.toFixed(2)} screens`);
     assert.match(m.mail.href, /^mailto:/);
     assert.ok(m.mail.h >= 44 && m.addrShown, 'the address is shown and Email us is a full-size button');
-    assert.equal(m.steps.length, 3);
-    assert.ok(m.steps.every((t) => /^WEEKS \d/i.test(t)), m.steps.join(' | '));
+    // #472 item 2 (founder, 12 Dec): the three ward-pilot week steps are replaced by one line, no date, no site.
+    assert.equal(m.steps, 0);
+    assert.equal(m.pilotLine, 'Ospeli is being tested on made-up clinic weeks before any real site.');
+    assert.ok(m.pilotLineShown, 'the pilot line is shown');
     assert.ok(m.summaries.length >= 6 && m.summaries.every((x) => x >= 44), `accordion rows ${m.summaries.join(',')}`);
     assert.deepEqual(errors, []);
     await context.close();
