@@ -18,7 +18,9 @@ test('#472 item 5: agents.md names both examples and which one a new visit loads
 test('#472 item 5: the call examples include one that fits Example Polyclinic, and ward-a1 is marked as the hospital\'s', () => {
   const block = md.match(/```js\n([\s\S]*?)```/)[1];
   const calls = [...block.matchAll(/window\.ospeli\.run\('([a-z_]+)'/g)].map((m) => m[1]);
-  assert.ok(calls.some((c) => /^ospeli_clinics_/.test(c)), `a clinic call: ${calls}`);
+  // 13 Dec (Critic re-test 12 Dec): the clinic call given here was refused (`agents-off`) for every listed agent
+  // at the polyclinic. The polyclinic lines now give reads that run there; e2e agents-md-polyclinic-472 runs them.
+  assert.ok(block.split('\n').some((l) => /Example Polyclinic/.test(l) && /window\.ospeli\.run\(/.test(l)), `a call marked Example Polyclinic: ${calls}`);
   for (const c of calls) assert.ok(commands.some((x) => x.name === c), `${c} is a real command`);
   for (const line of block.split('\n').filter((l) => /ward-a1/.test(l))) assert.match(line, /Example General Hospital/, `ward-a1 line says where it works: ${line}`);
 });
