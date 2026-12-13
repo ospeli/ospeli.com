@@ -36771,6 +36771,10 @@
                   "type": "integer",
                   "description": "Wait to be seen only: patients closed as \"Seen, no times\" with no call time, left out of the median."
                 },
+                "underMinute": {
+                  "type": "integer",
+                  "description": "Wait to be seen only: of the n waits, those under 1 minute (Arrived and Called in within 60 seconds). Counted from the Arrived tap. A late tap makes the wait look shorter. Quote it with the median."
+                },
                 "pastBooked": {
                   "type": "object",
                   "required": [

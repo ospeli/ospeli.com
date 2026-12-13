@@ -122,8 +122,8 @@ test('the five measures, recomputed from a hand-built log through the shared hel
   assert.deepEqual(r.byService, { 'general-medicine': { n: 2, medianDays: 8.5 }, diabetes: { n: 1, medianDays: 4 }, eye: { n: 1, medianDays: 6 } });
   assert.equal(referralToFirst(cd, index, p).medianDays, null, 'four referrals are fewer than the small-number rule of five: no median');
   // 4. Wait in clinic: 10, 15, 40, 12 and 15 (today's patient called, not yet finished) -> median 15.
-  assert.deepEqual(clinicWait(d, p), { n: 5, medianMinutes: 15, leftOut: 0 }, 'nobody closed as "Seen, no times" in this log');
-  assert.deepEqual(clinicWait(d, { ...p, service: 'diabetes' }), { n: 1, medianMinutes: 40, leftOut: 0 });
+  assert.deepEqual(clinicWait(d, p), { n: 5, medianMinutes: 15, leftOut: 0, underMinute: 0 }, 'nobody closed as "Seen, no times" in this log');
+  assert.deepEqual(clinicWait(d, { ...p, service: 'diabetes' }), { n: 1, medianMinutes: 40, leftOut: 0, underMinute: 0 });
   // 5. Start punctuality: first call 5 min (on time), 30 min (late), 10 min (on time) -> 2 of 3 held.
   assert.deepEqual(startPunctuality(d, p), { value: 2 / 3, numerator: 2, denominator: 3, nobodyCalled: 0, noCallTimes: 0, lateMaybe: 0 });
 });
@@ -710,7 +710,7 @@ test('#144 on the module: a wrong Call in is undone, a patient seen but not tapp
   const E = handLog();
   E.push(ev('appointment.step-undone', 'apt-00008', at('2026-11-06', '13:50'), { undo: 'called', reason: 'Marked by mistake' }, 'clinic-nurse'),
     ev('appointment.seen-no-times', 'apt-00008', at('2026-11-06', '13:55'), null, 'outpatient-manager'));
-  assert.deepEqual(clinicWait(derive(E), { since: SINCE, until: NOW }), { n: 4, medianMinutes: 13.5, leftOut: 1 }, 'waits 10, 12, 15, 40: median 13.5; one left out');
+  assert.deepEqual(clinicWait(derive(E), { since: SINCE, until: NOW }), { n: 4, medianMinutes: 13.5, leftOut: 1, underMinute: 0 }, 'waits 10, 12, 15, 40: median 13.5; one left out');
   assert.equal(s.kpis.find((k) => k.id === 'clinic-wait').n, 4, 'four waits (10, 15, 40, 12) once the undone call is gone');
   assert.equal(s.kpis.find((k) => k.id === 'clinic-wait').leftOut, 1, 'the wait measure says how many it left out');
   assert.match(s.kpis.find((k) => k.id === 'clinic-wait').leavesOut, /"Seen, no times"/);
