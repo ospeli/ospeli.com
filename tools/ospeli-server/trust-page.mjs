@@ -139,7 +139,7 @@ ${logo}
 
 // Start the door. hostAllowed(req): the same check of the Host header the main server makes.
 // Returns { port, close }.
-export async function startTrustPage({ host, port, ca, name, appUrl, httpsUrl, hostAllowed = () => true, maxConnections = 50 }) {
+export async function startTrustPage({ host, port, ca, name, appUrl, httpsUrl, hostAllowed = () => true, maxConnections = 50, maxPerAddress = 40 }) {
   const page = Buffer.from(trustPageHtml({ name, appUrl }));
   const cert = Buffer.from(ca);
   const server = createServer((req, res) => {
@@ -153,7 +153,17 @@ export async function startTrustPage({ host, port, ca, name, appUrl, httpsUrl, h
     if (path === CERT_PATH) { res.writeHead(200, { 'Content-Type': 'application/x-x509-ca-cert', 'Content-Length': cert.length, ...HEADERS }); return res.end(req.method === 'HEAD' ? undefined : cert); }
     return plain(404, `Only the steps to set up a device are here. Ospeli itself is at ${httpsUrl}/app/`);
   });
+  // #418 item 2: the same per-address cap as the main server (issue #96), so one computer on the network
+  // cannot hold every connection and keep other devices from being set up.
   server.maxConnections = maxConnections;
+  const openFrom = new Map();
+  server.on('connection', (socket) => {
+    const a = socket.remoteAddress || 'unknown';
+    const n = (openFrom.get(a) || 0) + 1;
+    if (n > maxPerAddress) { socket.destroy(); return; }
+    openFrom.set(a, n);
+    socket.once('close', () => { const left = (openFrom.get(a) || 1) - 1; if (left > 0) openFrom.set(a, left); else openFrom.delete(a); });
+  });
   server.requestTimeout = 15000;
   server.headersTimeout = 10000;
   await new Promise((ok, bad) => { server.once('error', bad); server.listen(port, host, ok); });
