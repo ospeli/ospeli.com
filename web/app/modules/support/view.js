@@ -85,7 +85,7 @@ function placeNames(places) {
 function placeSelect(id, places, { blank }) {
   return h('select', { id, 'data-test': id },
     h('option', { value: '' }, blank),
-    h('optgroup', { label: 'Wards' }, places.wards.map((w) => new Option(w.name, w.id))),
+    places.wards.length ? h('optgroup', { label: 'Wards' }, places.wards.map((w) => new Option(w.name, w.id))) : null,
     h('optgroup', { label: 'Departments' }, places.departments.map((d) => new Option(d.name, d.id))));
 }
 
@@ -454,6 +454,8 @@ function describeProposal(p, data, names) {
 }
 
 // ---------------------------------------------------------------- Ask for help
+// #379: a pick's words at a site with no wards. The stored detail stays as it is; only the button's words change.
+const detailWords = (d) => d.replace(/ asked for by the ward$/, ' asked for by the area');
 // The words of each kind's pick list, so the question reads as a person would ask it.
 const DETAIL_QUESTION = { 'patient-move': 'How will they travel?', 'room-clean': 'What kind of clean?' };
 function askScreen(ctx, { places, names, alone = false }) {
@@ -468,7 +470,9 @@ function askScreen(ctx, { places, names, alone = false }) {
   let data = null;
   let busy = false;
 
-  const where = placeSelect('ask-where', places, { blank: 'Choose a ward or department' });
+  // #379: a site with no wards (a polyclinic, an own set-up) never says "ward" on this form.
+  const noWards = !places.wards.length;
+  const where = placeSelect('ask-where', places, { blank: noWards ? 'Choose a place' : 'Choose a ward or department' });
   const bed = h('select', { id: 'ask-bed', 'data-test': 'ask-bed' });
   const to = placeSelect('ask-to', places, { blank: 'Choose where to' });
   const whereLabel = h('label', { for: 'ask-where' }, 'Where');
@@ -507,7 +511,7 @@ function askScreen(ctx, { places, names, alone = false }) {
     if (!pick.kind && askable.length === 1) pick.kind = askable[0].id; // one kind to ask for (the front desk: a clean): chosen already
     const k = data.kindById.get(pick.kind);
     kindBox.replaceChildren(...askable.map((x) => choice(x.name, pick.kind === x.id, () => { pick.kind = x.id; pick.detail = null; if (pick.prioBy === 'default') { pick.priority = 'routine'; pick.prioBy = null; } drawForm(); kindBox.querySelector(`[data-kind="${x.id}"]`)?.focus(); }, { 'data-kind': x.id })));
-    detailBox.replaceChildren(...(k?.details || []).map((d) => choice(d, pick.detail === d, () => { pickDetail(k, d); drawForm(); detailBox.querySelector(`[data-detail="${d}"]`)?.focus(); }, { 'data-detail': d })));
+    detailBox.replaceChildren(...(k?.details || []).map((d) => choice(noWards ? detailWords(d) : d, pick.detail === d, () => { pickDetail(k, d); drawForm(); detailBox.querySelector(`[data-detail="${d}"]`)?.focus(); }, { 'data-detail': d })));
     prioBox.replaceChildren(...[['routine', 'Normal'], ['urgent', 'Urgent']].map(([id, label]) => choice(label, pick.priority === id, () => { pick.priority = id; pick.prioBy = 'person'; drawForm(); prioBox.querySelector(`[data-prio="${id}"]`)?.focus(); }, { 'data-prio': id })));
     whereLabel.textContent = k?.needsTo ? 'From' : 'Where';
     toField.hidden = !k?.needsTo;
@@ -600,7 +604,7 @@ function askScreen(ctx, { places, names, alone = false }) {
       h('div', { class: 'field' }, whereLabel, where),
       bedField, toField, detailField, prioNote,
       send, status,
-      h('p', { class: 'meta' }, 'Pick from the lists; nothing is typed, so no personal details go in. Ospeli does not set isolation, infection or diet decisions: the ward decides what it needs.'));
+      h('p', { class: 'meta' }, `Pick from the lists; nothing is typed, so no personal details go in. Ospeli does not set isolation, infection or diet decisions: ${noWards ? 'the area asking' : 'the ward'} decides what it needs.`));
     return true;
   }
   box.append(form, openBox);
