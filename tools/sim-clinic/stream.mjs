@@ -45,7 +45,10 @@ export const BUSY = Object.freeze({ seeMinutes: [12, 24], longTail: true, booked
 export const TAP_MODELS = Object.freeze({
   'late-in-rush': 'Arrived late in the rush: in the morning rush (before 09:30) the desk taps Arrived 2 to 10 min after the patient came in (never after the call-in or the leaving); after the rush, on time.',
   'at-call-in': 'Arrived only at call-in: for one patient in five who is seen, the desk taps Arrived at the moment the patient is called in (their wait reads 0); the rest on time.',
+  'leavers-at-call-in': 'Leavers found at call-in: the desk learns a patient has gone only when it next calls a name after they left, and taps Left before being seen then; one who left after the last call-in is found at the 12:30 close. Arrived on time.',
 });
+
+export const CLOSE = 12 * 60 + 30; // the desk's close-out minute (no-shows and leftovers are tapped then)
 
 const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 export const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
@@ -142,6 +145,29 @@ export function tapTimes(stream, model, seed = 1, opts = {}) {
   return out;
 }
 
+// When the desk taps Left before being seen for each patient who left (Map n -> minute). On time, or by
+// 'leavers-at-call-in': the first call-in of anyone at or after the leaving, else the close (#488 item 6).
+export function leftTimes(stream, model) {
+  const calls = stream.filter((p) => p.called != null).map((p) => p.called).sort((a, b) => a - b);
+  const out = new Map();
+  for (const p of stream) {
+    if (p.outcome !== 'left') continue;
+    out.set(p.n, model === 'leavers-at-call-in' ? calls.find((c) => c >= p.left) ?? CLOSE : p.left);
+  }
+  return out;
+}
+
+// Leavers as the desk saw them: how many, how many were found only at the close, and the middle minutes
+// a leaver stayed on the list as waiting after they had gone.
+export function leaversOf(stream, leftAt) {
+  const l = stream.filter((p) => p.outcome === 'left');
+  return {
+    left: l.length,
+    foundAtClose: l.filter((p) => (leftAt.get(p.n) ?? p.left) >= CLOSE).length,
+    onListMin: l.map((p) => (leftAt.get(p.n) ?? p.left) - p.left),
+  };
+}
+
 // What happened (#488): every patient called in counts as seen, forgotten row or not, and each wait runs
 // from walking in to being called. Rows left open at close are a tapping slip, so none here.
 export function happenedOf(stream) {
@@ -175,14 +201,14 @@ export function tappedOf(stream, taps) {
 // A phone that dies at minute `stopAt` (#488 item 8): what its desk managed to tap. A row arrived before
 // the stop but not called in stays open; anything first tapped at or after it is not on the phone
 // ('untapped', counted in no measure); the no-show taps at 12:30 are lost if the phone died before.
-export function cutAt(stream, taps, stopAt) {
+export function cutAt(stream, taps, stopAt, leftAt = new Map()) {
   if (!Number.isFinite(stopAt)) return stream;
   return stream.map((p) => {
     const a = p.arrive == null ? null : taps.get(p.n) ?? p.arrive;
-    if (p.outcome === 'no-show') return 12 * 60 + 30 >= stopAt ? { ...p, outcome: 'untapped' } : p;
+    if (p.outcome === 'no-show') return CLOSE >= stopAt ? { ...p, outcome: 'untapped' } : p;
     if (a == null || a >= stopAt) return { ...p, outcome: 'untapped' };
     if (p.outcome === 'seen' && p.called >= stopAt) return { ...p, outcome: 'open' }; // called in before the stop: seen, as the app counts it
-    if (p.outcome === 'left' && p.left >= stopAt) return { ...p, outcome: 'open' };
+    if (p.outcome === 'left' && (leftAt.get(p.n) ?? p.left) >= stopAt) return { ...p, outcome: 'open' };
     return p;
   });
 }
