@@ -170,7 +170,7 @@ export async function renderHandover(el, ctx) {
       h('h2', { id: 'ho-open-h' }, `All open items (${total})`, h('span', { class: 'meta' }, ' · patients are on Now')),
       // One line per kind: its count, which shows the rows in place, and its page (#380).
       h('div', { class: 'card' }, r.groups.map((g) => h('div', { class: 'ho-group', 'data-kind': g.kind },
-        g.hidden ? [h('h3', {}, `${g.name} (–)`), h('p', { class: 'meta' }, g.kind === 'feedback' && mine ? 'The queue is not shown for your role; your own concerns are under First.' : g.why)]
+        g.hidden ? [h('h3', {}, `${g.name} (–)`), h('p', { class: 'meta' }, g.kind === 'feedback' && mine ? 'Not shown for your role. The concerns your role logged today are under First.' : g.why)]
           : !g.items.length ? h('h3', {}, `${g.name}: none open`)
             : h('div', { class: 'ho-fold', 'data-fold': String(g.items.length), 'data-page': kindByName(g.kind)?.page || '' },
               h('details', {}, h('summary', {}, h('h3', {}, `${g.name} (${g.total})`)), h('ul', { class: 'ho-list' }, g.items.map(itemRow))), pageLink(g.kind, true)),
