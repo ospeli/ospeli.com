@@ -21,6 +21,7 @@
 // No AI: every figure is counted by fixed rules and the sentence is typed by a person, so the
 // report reads and prints the same with AI helpers off. Measures flows, never people: steps,
 // sites and roles only. Synthetic data only in this build.
+import { daySignal, daySignalWords } from '../core/day-signal.js';
 import { h, setKids, redrawOnChange, ymdDay } from './ui.js';
 import { deriveActions, actionDates, localDate } from '../core/actions.js';
 import { openDaysOf } from '../core/backup-age.js';
@@ -222,6 +223,18 @@ function clinicWaitOf(events, entities, offset, lo, hi, ba, month) {
     const b = of(lo, msOf(w.beforeTo)); const a = of(msOf(w.afterFrom), hi);
     if (id === 'both') { before.both = b.both; after.both = a.both; } else { before.bySite[id] = b.bySite[id]; after.bySite[id] = a.bySite[id]; }
   }
+  // #446 point 4: each split row's clinic days, one median wait each, read by core/day-signal.js. The
+  // days between the two sides are left out; a day with nobody called in has no value.
+  const days = [];
+  for (let d = dayStart(lo, offset); d < hi; d += DAY) days.push({ from: d, m: of(d, d + DAY) });
+  for (const [id, w] of Object.entries(windows)) {
+    if (!w.split) continue;
+    const bt = msOf(w.beforeTo); const af = msOf(w.afterFrom);
+    const val = (m) => (id === 'both' ? m.both : m.bySite[id])?.waitToBeSeenMedianSec ?? null;
+    const side = (keep) => days.filter((x) => keep(x.from)).map((x) => val(x.m)).filter((v) => v != null);
+    const b = side((t) => t < bt); const a = side((t) => t >= af);
+    w.days = daySignal([...b, ...a], b.length);
+  }
   // beforeTo, afterFrom: the "Both sites" window when it is split (as before #422).
   return { split: true, month, windows, beforeTo: windows.both.split ? windows.both.beforeTo : null, afterFrom: windows.both.split ? windows.both.afterFrom : null, before, after };
 }
@@ -322,7 +335,8 @@ export function clinicWaitWords(r) {
     if (x.split) {
       const differ = id === 'both' && new Set(r.sites.map((s) => win(s.id).afterFrom)).size > 1;
       const [any, all] = r.sites.length === 2 ? ['either site\'s change', 'once both had changed'] : ['any site\'s change', 'once all had changed'];
-      return `${name} ${w(pick(cw.before, id))} → ${w(pick(cw.after, id))} (before: up to ${upTo(x)}${differ ? `, before ${any}` : ''}; after: from ${from(x)}${differ ? `, ${all}` : ''})`;
+      const sig = daySignalWords(x.days);
+      return `${name} ${w(pick(cw.before, id))} → ${w(pick(cw.after, id))} (before: up to ${upTo(x)}${differ ? `, before ${any}` : ''}; after: from ${from(x)}${differ ? `, ${all}` : ''}${sig ? `; ${sig}` : ''})`;
     }
     const why = id === 'both' ? `not split: ${x.sites.map(nameOf).join(' and ')} ${x.sites.length === 1 ? 'has' : 'have'} no change this month` : WHY_NOT[x.reason] || WHY_NOT.none;
     return `${name} ${w(pick(cw.month, id))} this month (${why})`;
