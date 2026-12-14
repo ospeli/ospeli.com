@@ -16,6 +16,11 @@ test('with no mark, the walks started after the action was marked done count', (
   assert.equal(walksSinceChange({ afterWalk: null, walks }, done), 1);
   assert.equal(walksSinceChange({ afterWalk: null, walks: walks.slice(0, 2) }, done), 0);
 });
+test('a mark from an earlier change: only its walks started after this action was raised count', () => {
+  const late = { ...done, createdAt: '2026-11-12T09:00:00.000Z' };
+  assert.equal(walksSinceChange({ afterWalk: 1, walks }, late), 1);
+  assert.equal(walksSinceChange({ afterWalk: 1, walks: walks.slice(0, 2) }, late), 0);
+});
 test('with no done time it cannot tell, so the date alone decides', () => {
   assert.equal(walksSinceChange({ afterWalk: null, walks }, { status: 'done' }), null);
 });
