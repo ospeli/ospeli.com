@@ -14,7 +14,8 @@ import { KPIS } from '../core/kpi.js';
 import { stepsInSeconds } from '../core/walk.js';
 import { waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
 import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
-import { readBackupAge } from '../core/backup-age.js';
+import { readBackupAge, holdsOwnData } from '../core/backup-age.js';
+import { TAP_TYPES } from '../core/clinic-pool.js';
 import { screensFor, NOT_RECEIVED_ON_NOW } from './stores/screens.js';
 import { stillOpen as stillOpenOf, stillOpenLine, neverWords, STILL_OPEN_ROLES } from './clinics/still-open.js';
 import { aiChangeWords, readAiChange } from './ai-change.js';
@@ -711,6 +712,8 @@ export async function render(el, ctx) {
     .catch(() => {})
     .finally(() => { delete sitesBox.dataset.counting; });
   const backupWanted = !ctx.site && BACKUP_ON_NOW.includes(ctx.role);
+  // #399 r5: any role's phone with its own set-up that holds walks or clinic taps shows it too.
+  const ownBackup = () => (ctx.site ? null : holdsOwnData(ctx.core, TAP_TYPES).then((yes) => (yes ? backupLine(ctx) : null)).catch(() => null));
   await Promise.all([drawStrip(), counting ? drawNeeds() : null])
     .catch((err) => { gone = true; stopSharing(); throw err; });
   // #415: AI helpers turned on or off, by which role and when, whichever phone of the site did it.
@@ -750,7 +753,7 @@ export async function render(el, ctx) {
   const cardsDrawn = later.then(async () => {
     if (gone) return;
     const [walkLine, , , backup, still] = await Promise.all([anyWalk ? latestWalk(run, ctx.core) : null, counting ? null : drawNeeds(),
-      counting ? null : sitesDrawn, backupWanted ? backupLine(ctx).catch(() => null) : null,
+      counting ? null : sitesDrawn, backupWanted ? backupLine(ctx).catch(() => null) : ownBackup(),
       notHere.clinics ? null : stillOpen(ctx, { past: true }).catch(() => null)]);
     if (gone) return;
     if (anyWalk) { const w = walksOf(walkLine); if (w) walksSpot.replaceWith(w); }
