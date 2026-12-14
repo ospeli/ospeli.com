@@ -59,6 +59,8 @@ export const NO_SITE = 'no-site';
 // is, with the count of waits under 1 minute (both taps within 60 seconds): a clinic count, never a person.
 //   underMinute            of `seen`, the waits under 60 seconds.
 export const LATE_TAP_WORDS = 'Counted from the Arrived tap. A late tap makes the wait look shorter.';
+// The monthly report's one A4 page has room for the first sentence only (#490; batch 20's browser run).
+export const LATE_TAP_SHORT = 'Counted from the Arrived tap.';
 export const underMinuteWords = (n, of) => `${n} of ${of} ${of === 1 ? 'wait was' : 'waits were'} under 1 minute.`;
 const SESSION_TYPE = 'clinic';
 

@@ -34,7 +34,7 @@ import { walksLongest, walkItems, waitBeforeOf, compareModel, sideWords, namedSt
 const WHOLE = { whole: true };
 import { stepIdOfSource } from '../core/walk-actions.js';
 import { inDateOrder } from '../core/walk-order.js';
-import { clinicMeasures, measureWords, changeMarks, longWaitCount, longWaitWords, LATE_TAP_WORDS } from '../core/clinic-measures.js';
+import { clinicMeasures, measureWords, changeMarks, longWaitCount, longWaitWords, LATE_TAP_SHORT } from '../core/clinic-measures.js';
 import { defaultWaitLimit, isOwnSite, WAIT_LIMIT_MINUTES } from './clinics/logic.js';
 import { slotCatalogue } from '../core/slots.js';
 import { MODULE_PACKS } from '../core/modules.js';
@@ -312,7 +312,7 @@ export function clinicWaitWords(r) {
   if (!cw.split) {
     const reasons = r.sites.map((s) => win(s.id).reason);
     const why = !r.beforeAfter.length ? 'No change marked, so' : reasons.length && reasons.every((x) => x === 'before-month') ? 'The change was before this month, so' : 'No walk after the change yet, so';
-    return `${CLINIC_WAIT_HEAD} (arriving to called in, median), this month: ${rows.map(([id, name]) => `${name} ${w(pick(cw.month, id))}`).join(' · ')}. ${why} not split. ${LATE_TAP_WORDS}`;
+    return `${CLINIC_WAIT_HEAD} (arriving to called in, median), this month: ${rows.map(([id, name]) => `${name} ${w(pick(cw.month, id))}`).join(' · ')}. ${why} not split. ${LATE_TAP_SHORT}`;
   }
   const upTo = (x) => dayWords(new Date(msOf(x.beforeTo) - DAY).toISOString(), off);
   const from = (x) => dayWords(x.afterFrom, off);
@@ -331,7 +331,7 @@ export function clinicWaitWords(r) {
   const seen = bw.split ? ` Patients called in, ${both.toLowerCase()}: ${pick(cw.before, 'both').seen} before, ${pick(cw.after, 'both').seen} after.` : '';
   const gap = Object.values(cw.windows).some((x) => x.split && msOf(x.afterFrom) > msOf(x.beforeTo))
     ? ' The days between the last walk before a change and the first walk after it are left out.' : '';
-  return `${CLINIC_WAIT_HEAD} (arriving to called in, median), before → after the change: ${rows.map(row).join(' · ')}.${seen}${gap} ${LATE_TAP_WORDS}`;
+  return `${CLINIC_WAIT_HEAD} (arriving to called in, median), before → after the change: ${rows.map(row).join(' · ')}.${seen}${gap} ${LATE_TAP_SHORT}`;
 }
 const sentence = (s) => String(s || '').replace(/^\s*([a-z])/, (_, c) => c.toUpperCase());
 // (#423, with #421) The pilot whose window the report sentence's dates keep inside. #421 decides a
