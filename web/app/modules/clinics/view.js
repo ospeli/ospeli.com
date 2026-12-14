@@ -51,6 +51,19 @@ const openPanels = new Set();
 const detailsBox = (label, test, key, ...kids) => h('details', { class: 'cl-more', 'data-test': test, open: openPanels.has(key),
   ontoggle: (e) => { if (e.currentTarget.open) openPanels.add(key); else openPanels.delete(key); } }, h('summary', {}, label), ...kids);
 
+// #379: "Report a spill" opens the form with the waiting area of the clinic shown picked, so a spill
+// is three taps: Report a spill, Spill, Ask Cleaning. Set once the queue knows which clinic it shows.
+let spillLink = null;
+async function setSpillPlace(ctx, data) {
+  const link = spillLink;
+  if (!link) return;
+  const room = data?.clinics?.find((x) => x.sessionId === data.sessionId)?.placeId;
+  const ents = room ? await ctx.core.listEntities().catch(() => []) : [];
+  const parent = ents.find((e) => e.id === room)?.parentId;
+  const wait = parent ? ents.find((e) => e.type === 'department' && e.kind === 'waiting-area' && e.parentId === parent) : null;
+  link.setAttribute('href', wait ? `#/support/ask/${wait.id}` : '#/support/ask');
+}
+
 export async function render(el, ctx) {
   await moduleStyle('clinics');
   const screens = screensFor(ctx.role);
@@ -60,7 +73,7 @@ export async function render(el, ctx) {
     screens.map((s) => h('a', { href: `#/clinics/${s}`, 'data-screen': s, 'aria-current': s === screen ? 'page' : null }, TITLES[s])),
     // A spill in the waiting area is seen from the queue: one tap to the cleaning team's Ask for
     // help, where Spill starts as urgent (ospeli/ospeli#379, P17). Only for a role that may ask.
-    screen === 'queue' && askClean(ctx.role) ? h('a', { class: 'cl-ask-clean', href: '#/support/ask', 'data-test': 'ask-clean' }, 'Report a spill') : null);
+    spillLink = screen === 'queue' && askClean(ctx.role) ? h('a', { class: 'cl-ask-clean', href: '#/support/ask', 'data-test': 'ask-clean' }, 'Report a spill') : null);
   const view = { queue: queueScreen, referrals: referralsScreen, summary: summaryScreen, templates: templatesScreen }[screen](ctx);
   // The shell moves the page's children into <main>, so the module's class goes on its own wrapper.
   const root = h('div', { class: 'mod-clinics cl', 'data-screen': screen, 'data-role': ctx.role }, head, tabs, view.el);
@@ -219,6 +232,7 @@ function queueScreen(ctx) {
       ui.queued = await queuedByAppointment(ctx);
       ui.adds = await queuedAdds(ctx);
       if (ui.alone === undefined) ui.alone = await onItsOwn(ctx).catch(() => false);
+      await setSpillPlace(ctx, data);
     } catch (err) {
       // A clinic picked earlier that is no longer listed (another day, a reset): back to the one running now.
       if (ui.sessionId && err.code === 'not-found') { ui.sessionId = null; return load(); }

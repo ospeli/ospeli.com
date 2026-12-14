@@ -68,7 +68,12 @@ for (const role of ['clinic-receptionist', 'clinic-nurse']) {
     assert.equal(await page.locator('[data-kind="room-clean"]').getAttribute('aria-pressed'), 'true', 'the clean is chosen already');
     await page.tap('[data-detail="Spill"]');
     assert.equal(await page.locator('[data-prio="urgent"]').getAttribute('aria-pressed'), 'true', 'Spill: urgent is chosen (P17)');
-    if (await page.locator('[data-test="ask-where"]').inputValue() !== WAITING) await page.selectOption('[data-test="ask-where"]', WAITING);
+    // #379 r4/r5: the clinic's waiting area is picked already (three taps in all), and no visible word on the form is "ward".
+    const picked = await page.locator('[data-test="ask-where"]').inputValue();
+    assert.match(picked, /^dept-[a-z0-9-]+-waiting$/, 'the waiting area of the clinic shown is picked already');
+    if (picked !== WAITING) await page.selectOption('[data-test="ask-where"]', WAITING); // the rest of the test reports at Central
+    const shownWords = await page.locator('.sup-ask').evaluate((el) => el.innerText);
+    assert.doesNotMatch(shownWords, /\bwards?\b/i, `no "ward" on the form at the polyclinic: ${shownWords}`);
     for (const loc of [page.locator('[data-detail="Spill"]'), page.locator('[data-test="ask-send"]'), page.locator('[data-test="ask-where"]')]) {
       const z = await sizeOf(loc);
       assert.ok(z.h >= 44 && z.font >= 15, `tap target 44 px and text 15 px: ${JSON.stringify(z)}`);
