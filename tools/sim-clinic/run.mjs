@@ -1,5 +1,5 @@
 // SIM-1 layer 1, stage 1: run simulated clinic weeks and write one results file per week.
-//   node tools/sim-clinic/run.mjs --seed 1 --weeks 0-3 --out <dir> [--plain] [--tap-model <name>] [--busy]
+//   node tools/sim-clinic/run.mjs --seed 1 --weeks 0-4 --out <dir> [--plain] [--tap-model <name>] [--busy]
 // --tap-model (late-in-rush, at-call-in; stream.mjs TAP_MODELS) and --busy apply to every week run (#488).
 // Each week runs its SIM-1 plan (clinic.mjs planFor: the lost phone in week 2, the late combine in
 // week 3 ...); --plain runs every week with none of it, as stage 1 did.

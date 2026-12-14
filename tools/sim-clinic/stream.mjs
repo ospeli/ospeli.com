@@ -171,3 +171,18 @@ export function tappedOf(stream, taps) {
     medianWaitMin: median(seen.map((p) => p.called - (taps.get(p.n) ?? p.arrive))),
   };
 }
+
+// A phone that dies at minute `stopAt` (#488 item 8): what its desk managed to tap. A row arrived before
+// the stop but not called in stays open; anything first tapped at or after it is not on the phone
+// ('untapped', counted in no measure); the no-show taps at 12:30 are lost if the phone died before.
+export function cutAt(stream, taps, stopAt) {
+  if (!Number.isFinite(stopAt)) return stream;
+  return stream.map((p) => {
+    const a = p.arrive == null ? null : taps.get(p.n) ?? p.arrive;
+    if (p.outcome === 'no-show') return 12 * 60 + 30 >= stopAt ? { ...p, outcome: 'untapped' } : p;
+    if (a == null || a >= stopAt) return { ...p, outcome: 'untapped' };
+    if (p.outcome === 'seen' && p.called >= stopAt) return { ...p, outcome: 'open' }; // called in before the stop: seen, as the app counts it
+    if (p.outcome === 'left' && p.left >= stopAt) return { ...p, outcome: 'open' };
+    return p;
+  });
+}
