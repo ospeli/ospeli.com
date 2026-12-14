@@ -3,7 +3,7 @@
 //   - Words typed or a role chosen in an open naming sheet, not yet saved, are back in the same sheet after
 //     a reload (a phone that locked), marked "not saved yet". Nothing is written to the walk until the person
 //     saves, and no time on the walk changes.
-//   - "Undo last tap" is offered after a reload for a minute (was 10 seconds), and goes with the next tap.
+//   - "Undo tap" is offered after a reload for a minute (was 10 seconds), and goes with the next tap.
 //   - A step that is not on the list starts in one tap from the bar, with no scroll (Domain lead, 8 Dec).
 //   - "Finish walk" while a step runs finishes nothing and says why (Adoption lead and marketer, 8 Dec).
 import { test, before, after } from 'node:test';

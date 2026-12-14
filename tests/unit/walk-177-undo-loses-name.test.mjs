@@ -1,6 +1,6 @@
 // Issue ospeli/ospeli#177 (security and audit review, 23 Nov), test written by that review; fixed by the Builder 25 Nov.
 // Review finding: a step named when it was interrupted keeps that name when it carries on and is
-// marked done. "Undo last tap" on that done tap and then "Step done" again saves the same step
+// marked done. "Undo tap" on that done tap and then "Step done" again saves the same step
 // with no name and no role: undoLast rebuilds the running step without the name it carried.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

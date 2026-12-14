@@ -236,7 +236,9 @@ export async function renderWalk(box, ctx, againOf = null) {
     return true;
   }
 
-  // The line that says what a step was saved as, from the saved step itself.
+  // #436 item 4: the saved line leaves out a role that says the same as the step's name (display only).
+const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g, ' ') === String(b || '').trim().toLowerCase().replace(/\s+/g, ' ');
+// The line that says what a step was saved as, from the saved step itself.
   // On a repeat walk the number is the step's place on the saved list (core/walk-order.js listNumber, #293),
   // so a step after one that did not happen is never renumbered; a step not on the list is "+".
   const flashOf = (st) => ({ n: data?.walk?.repeat ? listNumberWord(listNumber(st)) : st.n, name: st.named || !/^Step \d+$/.test(st.name) ? st.name : null, role: st.role && st.role !== 'Not set' ? st.role : null, nameFrom: st.nameFrom || null, roleFrom: st.roleFrom || null, again: !!st.again });
@@ -381,7 +383,7 @@ export async function renderWalk(box, ctx, againOf = null) {
       h('div', { class: 'walk-sheet-foot' },
         h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'walk-extra-later', onclick: () => { resetSheet(); draw(); } }, 'Name it later'),
         // Outlined: "Step done" stays the one dark button in the bar (the 1 Dec rule; #246 point 5).
-        h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-extra-save', onclick: () => saveExtra() }, 'Save step')));
+        h('button', { type: 'button', class: 'btn btn-ghost', 'data-cmd': 'ospeli_walks_step_name', 'data-test': 'walk-extra-save', onclick: () => saveExtra() }, 'Save name')));
   }
 
   // "Waiting for what?" (#180 point 1): after a wait of two minutes or more, and after "Step
@@ -715,7 +717,7 @@ export async function renderWalk(box, ctx, againOf = null) {
     // A walk nobody named is called "Walk 1": on a repeat walk that would read as a walk number, so it is left out.
     const walkOf = rp ? `Walk ${rp.walkNo}${rp.walkNo <= rp.aim ? ` of ${rp.aim}` : ''}` : '';
     const sub = rp ? (/^Walk \d+$/.test(w.title) ? `${walkOf} · same step list` : `${w.title} · ${walkOf.toLowerCase()}`) : (/^Walk \d+$/.test(w.title) ? (data.thing && data.thing !== 'patient' ? `One ${data.thing}, step by step` : 'One visit, step by step') : `${w.title} · step by step`);
-    const undoBtn = (onclick) => h('button', { type: 'button', class: 'btn btn-ghost walk-undo', 'data-test': 'walk-undo', 'data-cmd': 'ospeli_walks_undo', onclick }, 'Undo last tap');
+    const undoBtn = (onclick) => h('button', { type: 'button', class: 'btn btn-ghost walk-undo', 'data-test': 'walk-undo', 'data-cmd': 'ospeli_walks_undo', onclick }, 'Undo tap');
     if (paused) {
       // The person has stepped out: one state word, one button, nothing counted.
       box.replaceChildren(h('section', { class: `walk is-paused${rp ? ' is-repeat' : ''}`, 'data-test': 'walk', 'data-state': 'paused', 'aria-labelledby': 'wk-h' },
@@ -944,7 +946,7 @@ export async function renderWalk(box, ctx, againOf = null) {
             // was the list's and not the person's (#170). Any other step keeps the full line.
             fromList ? h('span', {}, h('b', {}, ui.flash.name), ' saved', h('span', { class: 'walk-from', 'data-test': 'walk-from' }, ui.flash.nameFrom === 'list' ? ' · from the list' : ' · role from the list'),
               ui.flash.again ? h('b', { class: 'walk-again-mark', 'data-test': 'walk-again-mark' }, ' · done again') : null)
-            : h('span', {}, ui.flash.n === '+' ? 'Step not on the list (+) saved as ' : `Step ${ui.flash.n} saved as `, h('b', {}, ui.flash.name || 'no name yet'), ui.flash.role ? ` · ${ui.flash.role}` : '',
+            : h('span', {}, ui.flash.n === '+' ? 'Step not on the list (+) saved as ' : `Step ${ui.flash.n} saved as `, h('b', {}, ui.flash.name || 'no name yet'), ui.flash.role && !sameWords(ui.flash.role, ui.flash.name) ? ` · ${ui.flash.role}` : '',
               ui.flash.again ? h('b', { class: 'walk-again-mark', 'data-test': 'walk-again-mark' }, ' · done again') : null),
             // A second tap on a timed step may be a slip, or an ordinary second time: one tap takes the mark away.
             ui.flash.again ? h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-not-again', 'data-cmd': 'ospeli_walks_step_name',

@@ -37,7 +37,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(await page.locator(note).count(), 0, 'no note before the clock starts');
     await page.clock.fastForward(20 * 1000); await page.tap(main); await drawnAs(page, 'Entered starts');
     assert.equal(await page.locator(note).count(), 1, 'offered as soon as the prescription waits');
-    assert.equal(await text(page, '[data-test="walk-undo"]'), 'Undo last tap', 'a tap can be taken back straight after it');
+    assert.equal(await text(page, '[data-test="walk-undo"]'), 'Undo tap', 'a tap can be taken back straight after it');
     await page.clock.fastForward(100 * 1000); await page.tap(main); await drawnAs(page, 'Entered done');
     assert.equal(await page.locator(note).count(), 0, 'not while a step runs: "Step interrupted" is the control there');
     await page.clock.fastForward(60 * 1000); await page.tap(main); await drawnAs(page, 'Picked starts');
