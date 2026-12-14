@@ -23520,6 +23520,113 @@
       }
     },
     {
+      "name": "ospeli_slots_arrived_earlier",
+      "summary": "Say the patient arrived earlier than the Arrived tap (#490): 5, 10 or 15 minutes. People only, while the patient waits (before Call in), on the session's own day, once. The tap's own time stays in the record; the wait to be seen runs from the earlier time, and the clinic measures count how many arrivals were said to be earlier.",
+      "kind": "write",
+      "roles": [
+        "clinic-receptionist",
+        "clinic-nurse",
+        "outpatient-manager",
+        "community-nurse",
+        "clinic-coordinator",
+        "outreach-worker"
+      ],
+      "humanApproval": true,
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "appointmentId",
+          "minutes"
+        ],
+        "properties": {
+          "appointmentId": {
+            "type": "string",
+            "pattern": "^apt-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
+          },
+          "minutes": {
+            "type": "integer",
+            "enum": [
+              5,
+              10,
+              15
+            ],
+            "description": "How many minutes before the Arrived tap the patient came: 5, 10 or 15."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "proposed"
+            ]
+          },
+          "templateId": {
+            "type": "string",
+            "pattern": "^tpl-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A template id, for example tpl-00001. ospeli_slots_template_set answers with it."
+          },
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "A session id from ospeli_slots_sessions, for example ses-00001."
+          },
+          "appointmentId": {
+            "type": "string",
+            "pattern": "^apt-[0-9]{5,}$",
+            "maxLength": 20,
+            "description": "An appointment id from ospeli_slots_appointments, for example apt-00001."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "reduced",
+              "held",
+              "cancelled",
+              "booked",
+              "arrived",
+              "called",
+              "finished",
+              "no-show"
+            ],
+            "description": "The state the session or appointment is left in."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Sequence numbers of the events written. Empty when the same thing was already done: nothing was written twice."
+          },
+          "proposal": {
+            "type": "object",
+            "description": "When an agent asked: the proposal waiting for a person."
+          }
+        }
+      },
+      "example": {
+        "input": {
+          "appointmentId": "apt-00001",
+          "minutes": 10
+        },
+        "needs": "An appointment marked arrived today and not yet called in (a session on today's date, the site's own day). apt-00001 is an example id: ospeli_slots_appointments with a sessionId lists a session's appointments."
+      }
+    },
+    {
       "name": "ospeli_slots_step_correct",
       "summary": "Undo a step marked by mistake. Undo \"arrived\": back to booked, only before the patient is called in. Undo \"called\": back to arrived, keeping the arrival time, only before finished. Undo \"finished\": back to called, keeping the earlier times, only for a type of session set up to allow it (an operating list: \"out of theatre\" tapped on the wrong case; a clinic visit stays final). Undo \"no-show\" (a missed appointment): back to booked, only on the same day and before the session is marked held. Undo \"cancelled\": back to booked, only for a type of session set up to allow it (a home-visit round: \"could not visit\" tapped on the wrong stop), only for a cancel made before the patient arrived, on the same day, while its place is free; elsewhere book again. Nothing is erased: the wrong step and the undo both stay in the log with the time and the role, and every figure is worked out again. Once the session is held, steps can no longer be corrected. People only.",
       "kind": "write",
@@ -36244,6 +36351,13 @@
                     "null"
                   ],
                   "description": "Arrived, called or finished: minutes the patient arrived after the booked time (0 when early or on time); null before arrival. About the patient's arrival, not the clinic running late."
+                },
+                "arrivedEarlierMin": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "#490: minutes a person at the desk said the patient came before the Arrived tap (5, 10 or 15); arrivedAt and the wait already use the earlier time. null when not said."
                 },
                 "undone": {
                   "type": "array",

@@ -308,7 +308,7 @@ export function timelineOf(d, code, { index = null, events = [] } = {}) {
   for (const a of index?.get(code) || []) {
     const step = (at, what, word, more = {}) => { if (at) out.push({ at, source: 'appointment', what, word, appointmentId: a.id, ...more }); };
     step(a.bookedAt, 'booked', 'Booked');
-    step(a.arrivedAt, 'arrived', 'Arrived');
+    step(a.arrivedAt, 'arrived', a.arrivedEarlierMin ? `Arrived (said ${a.arrivedEarlierMin} min before the tap)` : 'Arrived', a.arrivedEarlierMin ? { tappedAt: a.arrivedTapAt } : {});
     step(a.calledAt, 'called', 'Called');
     step(a.finishedAt, 'finished', 'Finished');
     if (a.noTimes) step(a.closedAt, 'seen-no-times', 'Seen, no times');

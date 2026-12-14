@@ -58,11 +58,13 @@ export const NO_SITE = 'no-site';
 // made late (a busy desk, or one made only at call-in) makes the wait look shorter. Said where the number
 // is, with the count of waits under 1 minute (both taps within 60 seconds): a clinic count, never a person.
 //   underMinute            of `seen`, the waits under 60 seconds.
+//   arrivedEarlier         of `seen`, the arrivals a person at the desk said were earlier than the tap (#490).
 export const LATE_TAP_WORDS = 'Counted from the Arrived tap. A late tap makes the wait look shorter.';
+export const arrivedEarlierWords = (n, of) => `${n} of ${of} ${of === 1 ? 'arrival' : 'arrivals'} ${n === 1 ? 'was' : 'were'} said by the desk to be earlier than the tap.`;
 export const underMinuteWords = (n, of) => `${n} of ${of} ${of === 1 ? 'wait was' : 'waits were'} under 1 minute.`;
 const SESSION_TYPE = 'clinic';
 
-const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, sessions: 0, waits: [] });
+const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, arrivedEarlier: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, sessions: 0, waits: [] });
 const median = (xs) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -128,7 +130,7 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
     for (const id of s.appointments) {
       const a = d.appointments.get(id);
       if (!a) continue;
-      if (a.arrivedAt && a.calledAt) { const w = visitWaitSec(a); m.waits.push(w); both.waits.push(w); add('seen'); if (w < 60) add('underMinute'); }
+      if (a.arrivedAt && a.calledAt) { const w = visitWaitSec(a); m.waits.push(w); both.waits.push(w); add('seen'); if (w < 60) add('underMinute'); if (a.arrivedEarlierMin) add('arrivedEarlier'); }
       else if (a.noTimes) add('noTimes');
       if (a.state === 'no-show') add('missed');
       if (a.state === 'cancelled' && a.arrivedAt) add('leftUnseen');
