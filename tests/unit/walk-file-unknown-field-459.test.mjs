@@ -63,3 +63,15 @@ test('every field Ospeli writes survives the trip, and the next file this phone 
   assert.equal(JSON.stringify(again).includes('patientName'), false);
   assert.equal(again.maps[0].walks.length, f.maps[0].walks.length);
 });
+
+test('batch 23 (#459 with #445): a walk file keeps the change mark and its moved date', async () => {
+  const A = await phone('2026-12-01T09:00:00.000Z');
+  await A.walk();
+  const f = (await walkFileFrom(A.core, human)).file;
+  Object.assign(f.maps[0], { changeAfterWalk: 1, changeMovedAt: '2026-12-02T10:00:00.000Z', changeCleared: { afterWalk: 1, at: '2026-12-02T09:00:00.000Z' } });
+  const back = readWalkFile(JSON.stringify(f));
+  const m = (back.file || back).maps[0];
+  assert.equal(m.changeAfterWalk, 1);
+  assert.equal(m.changeMovedAt, '2026-12-02T10:00:00.000Z');
+  assert.deepEqual(m.changeCleared, { afterWalk: 1, at: '2026-12-02T09:00:00.000Z' });
+});

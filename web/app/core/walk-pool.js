@@ -189,7 +189,7 @@ export function readWalkFile(text) {
   return { file: { ...f, maps } };
 }
 export const MAP_FILE_KEYS = new Set(['title', 'start', 'from', 'today', 'proposed', 'tried', 'hidden', 'revision', 'nextStep', 'createdAt', 'createdByRole', 'updatedAt',
-  'agreed', 'walk', 'walks', 'changeAfterWalk', 'siteId', 'example', 'pool', 'alsoPool', 'actions']);
+  'agreed', 'walk', 'walks', 'changeAfterWalk', 'changeMovedAt', 'changeCleared', 'siteId', 'example', 'pool', 'alsoPool', 'actions']);
 
 const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 export function poolWords({ added = 0, already = 0, newMaps = 0, full = 0, declined = 0, actions = 0, beforeMark = 0 }) {
