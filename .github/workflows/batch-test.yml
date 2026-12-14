@@ -35,7 +35,7 @@ jobs:
         run: |
           fail=0
           for i in $(seq 1 20); do
-            if taskset -c 0 node --test --test-concurrency=1 --test-name-pattern="first-time user at 360 px" tests/e2e/engineering.test.mjs > /tmp/e-$i.log 2>&1; then echo "PASS $i"; else echo "FAIL $i"; grep -E "not ok|error:|top|bottom|scroll" /tmp/e-$i.log | head -20; fail=$((fail+1)); fi
+            if taskset -c 0 node --test --test-concurrency=1 --test-name-pattern="first-time user at 360 px" tests/e2e/engineering.test.mjs > /tmp/e-$i.log 2>&1; then echo "PASS $i $(grep -E "^# (pass|skipped)" /tmp/e-$i.log | tr "\n" " ")"; else echo "FAIL $i"; grep -E "not ok|error:|top|bottom|scroll" /tmp/e-$i.log | head -20; fail=$((fail+1)); fi
           done
           echo "failures: $fail"
           test $fail -eq 0
