@@ -1,4 +1,4 @@
-name: Batch test (no deploy)
+name: Proof run (no deploy)
 
 # A merger with no test browser of its own (Duet) pushes a batch to a test/* branch with this file
 # added; GitHub runs it from that branch. It has the check job of "Test and deploy" and nothing
@@ -27,11 +27,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Unit tests
-        run: npm test
-      - name: Install Playwright and axe-core (tests only)
+      - name: Install Playwright (tests only)
         run: |
           npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
           npx playwright install --with-deps chromium
-      - name: End-to-end tests (includes the pre-merge checklist)
-        run: npm run test:e2e
+      - name: Proof run, 20 times each (#499 walk-pause-planned, #477 first-open-5s)
+        run: |
+          fail=0
+          for t in walk-pause-planned first-open-5s-359; do
+            for i in $(seq 1 20); do
+              if node --test --test-concurrency=1 tests/e2e/$t.test.mjs > /tmp/$t-$i.log 2>&1; then echo "PASS $t $i"; else echo "FAIL $t $i"; grep -E "not ok|error:|expected|actual" /tmp/$t-$i.log | head -8; fail=$((fail+1)); fi
+            done
+          done
+          echo "failures: $fail"
+          test $fail -eq 0
