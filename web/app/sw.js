@@ -13,6 +13,7 @@ const PRECACHE = [
   'manifest.webmanifest',
   'core/visit-words.js',
   'core/clinic-measures.js',
+  'core/day-signal.js',
   'core/owner-export.js',
   'core/month-feedback.js',
   'core/audit.js',
