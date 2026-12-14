@@ -2,7 +2,7 @@
 // on synthetic phones with no screen, each running the app's own core and commands (the same code the
 // phone runs), on clocks moved by hand. Two desk phones (one per site of the made-up two-site
 // polyclinic, the own set-up's default names) tap the seeded stream; the site lead's phone adds both
-// weekly files, as on the Data page; then the lead's numbers are compared with the stream's truth.
+// weekly files, as on the Data page; then the lead's numbers are compared with what was tapped and what happened (#488).
 // Same seed, same result. Synthetic data only: patient codes from the app, "P" numbers in the stream.
 //
 // Stage 2 (this file, opt-in per week, see planFor): one desk phone set up differently (a waiting
@@ -20,7 +20,7 @@ import { ownDefaults, writeOwnSetup } from '../../web/app/core/own-setup.js';
 import { weekFileFrom, addWeekFile } from '../../web/app/core/week-pool.js';
 import { clinicMeasures } from '../../web/app/core/clinic-measures.js';
 import { LEFT_REASON } from '../../web/app/core/slots.js';
-import { dayStream, truthOf, seedFor, hhmm } from './stream.mjs';
+import { dayStream, happenedOf, tappedOf, tapTimes, seedFor, hhmm, median, BUSY, TAP_MODELS } from './stream.mjs';
 
 export const FIRST_MONDAY = '2027-01-04'; // week 1's Monday on the simulated calendar (week 0 is the week before)
 export const SITES = [{ n: 1, place: 'dept-own-1-consulting', name: 'Main site' }, { n: 2, place: 'dept-own-2-consulting', name: 'Second site' }];
@@ -37,10 +37,13 @@ async function phone(start, { waitLimit, setUp = true } = {}) {
   return { core, clock, as };
 }
 
-// The plan for each week of SIM-1 (founder decision 12 Dec 2026): week 0 and 1 plain apart from the
-// phone set up differently, the lost phone in week 2, the late combine and a file added twice in week 3.
+// The plan for each week of SIM-1 (founder decision 12 Dec 2026): week 0 plain apart from the phone set
+// up differently, the lost phone in week 2, the late combine and a file added twice in week 3. Week 1
+// (#488) is a busy clinic where the desk taps Arrived late in the rush, so its file shows how far the
+// lead's phone is from what happened.
 export function planFor(week) {
   const plan = { differentSetup: { site: 2, waitLimit: 30 } };
+  if (week === 1) { plan.busy = true; plan.tapModel = 'late-in-rush'; }
   if (week === 2) plan.lostPhone = { site: 2, day: 2 };
   if (week === 3) { plan.lateFile = { site: 1 }; plan.fileTwice = { site: 2 }; }
   return plan;
@@ -48,7 +51,7 @@ export function planFor(week) {
 
 // One site's morning on its desk phone. Returns problems met (a tap the app refused), which the
 // results file lists: each is a place a real desk would have got stuck.
-async function tapDay(p, date, site, stream) {
+async function tapDay(p, date, site, stream, arrivedAt) {
   const stuck = [];
   const try_ = async (what, f) => { try { return await f(); } catch (e) { stuck.push(`${what}: ${e.message}`); return null; } };
   p.clock.t = at(date, 6 * 60);
@@ -65,7 +68,7 @@ async function tapDay(p, date, site, stream) {
   // Every tap of the morning, in time order (a tie: the patient's number).
   const taps = [];
   for (const x of stream) {
-    if (x.arrive != null) taps.push({ t: x.arrive, k: 0, x, what: 'arrived' });
+    if (x.arrive != null) taps.push({ t: arrivedAt.get(x.n) ?? x.arrive, k: 0, x, what: 'arrived' });
     if (x.outcome === 'seen') { taps.push({ t: x.called, k: 1, x, what: 'called' }); taps.push({ t: x.finished, k: 2, x, what: 'finished' }); }
     if (x.outcome === 'left') taps.push({ t: x.left, k: 3, x, what: 'left' });
     if (x.outcome === 'no-show') taps.push({ t: 12 * 60 + 30, k: 4, x, what: 'no-show' });
@@ -86,18 +89,19 @@ async function tapDay(p, date, site, stream) {
   return { stuck };
 }
 
-const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
-
 // One simulated week: Mon to Fri, both sites, then the lead adds both desks' weekly files on Friday
-// at 16:30. Returns { week, seed, days: [{ date, site, truth }], truth, app, combine, stuck }.
-// `plan`: the stage 2 events for this week (planFor); none by default, a plain week as in stage 1.
+// at 16:30. Returns { week, seed, days: [{ date, site, happened, tapped }], happened, tapped, app, gap,
+// combine, stuck, events, tapModel, busy }. `gap` is the lead's phone minus what happened (#488).
+// `plan`: the events for this week (planFor); none by default, a plain week as in stage 1.
 export async function runWeek({ seed = 1, week = 1, plan = {} } = {}) {
   const mon = dayOf(week, 0);
   const desks = [];
   const diff = plan.differentSetup;
   for (const site of SITES) desks.push({ site, p: await phone(at(mon, 6 * 60), { waitLimit: diff && diff.site === site.n ? diff.waitLimit : undefined }) });
   const L = await phone(at(mon, 6 * 60));
-  const days = []; const stuck = []; const all = []; const events = [];
+  const days = []; const stuck = []; const all = []; const events = []; const allTaps = new Map();
+  if (plan.busy) events.push(`A busy clinic: each visit takes ${BUSY.seeMinutes[0]} to ${BUSY.seeMinutes[1]} min against a 15-min slot (an assumption, not a measure).`);
+  if (plan.tapModel) events.push(`Tap model: ${TAP_MODELS[plan.tapModel]}`);
   if (diff) events.push(`${SITES[diff.site - 1].name}'s desk phone was set up differently: a waiting limit of ${diff.waitLimit} min (the others Off).`);
   for (let i = 0; i < 5; i += 1) {
     const date = dayOf(week, i);
@@ -117,11 +121,14 @@ export async function runWeek({ seed = 1, week = 1, plan = {} } = {}) {
         }
         d.p = np;
       }
-      const stream = dayStream(seedFor(seed, week, i, site.n));
-      all.push(...stream);
-      const r = await tapDay(d.p, date, site, stream);
+      const daySeed = seedFor(seed, week, i, site.n);
+      const stream = dayStream(daySeed, plan.busy ? BUSY : {});
+      const arrivedAt = tapTimes(stream, plan.tapModel || null, daySeed ^ 0x5bd1e995);
+      // Week-wide numbers need one key per patient: day and site in front of the stream's number.
+      for (const x of stream) { all.push({ ...x, n: `${i}-${site.n}-${x.n}` }); if (arrivedAt.has(x.n)) allTaps.set(`${i}-${site.n}-${x.n}`, arrivedAt.get(x.n)); }
+      const r = await tapDay(d.p, date, site, stream, arrivedAt);
       stuck.push(...r.stuck.map((s) => `${DAYS[i]} ${site.name}: ${s}`));
-      days.push({ date, day: DAYS[i], site: site.name, truth: truthOf(stream) });
+      days.push({ date, day: DAYS[i], site: site.name, happened: happenedOf(stream), tapped: tappedOf(stream, arrivedAt) });
       if (plan.lostPhone && plan.lostPhone.site === site.n) {
         // The clinic-day close: the desk saves its backup (RUNBOOK: a locked export at every close).
         d.p.clock.t = at(date, 16 * 60 + 30);
@@ -148,28 +155,36 @@ export async function runWeek({ seed = 1, week = 1, plan = {} } = {}) {
   }
   for (const { site, file } of late) { await add(site, file, at(nextMon, 9 * 60), ' (late, next Monday 09:00)'); events.push(`${site.name}'s weekly file came late: added on the next Monday at 09:00.`); }
   const m = clinicMeasures(await L.core.events(), { from: `${mon}T00:00:00.000Z`, to: `${dayOf(week, 5)}T00:00:00.000Z`, entities: await L.core.listEntities(), offsetMinutes: 0, now: at(fri, 17 * 60) }).both;
-  const truth = { ...truthOf(all), medianWaitMin: median(all.filter((x) => x.outcome === 'seen').map((x) => x.called - x.arrive)) };
+  const happened = happenedOf(all);
+  const tapped = tappedOf(all, allTaps);
   const app = { seen: m.seen, missed: m.missed, left: m.leftUnseen, openAtClose: m.neverClosed, medianWaitMin: m.waitToBeSeenMedianSec == null ? null : m.waitToBeSeenMedianSec / 60 };
-  return { week, seed, days, truth, app, combine, stuck, events };
+  const gap = {};
+  for (const k of ['seen', 'missed', 'left', 'openAtClose', 'medianWaitMin']) gap[k] = app[k] == null || happened[k] == null ? null : app[k] - happened[k];
+  return { week, seed, days, happened, tapped, app, gap, combine, stuck, events, tapModel: plan.tapModel || null, busy: !!plan.busy };
 }
 
 // The results file for one week, in plain words.
 export function weekWords(r) {
-  const row = (name, t, a) => `| ${name} | ${t ?? 'none'} | ${a ?? 'none'} | ${t === a ? 'yes' : '**no**'} |`;
+  const signed = (g) => (g == null ? 'none' : g === 0 ? '0' : `${g > 0 ? '+' : ''}${g}`);
+  const row = (name, k) => `| ${name} | ${r.happened[k] ?? 'none'} | ${r.tapped[k] ?? 'none'} | ${r.app[k] ?? 'none'} | ${r.tapped[k] === r.app[k] ? 'yes' : '**no**'} | ${signed(r.gap[k])} |`;
+  const gapWait = r.gap.medianWaitMin;
   const lines = [
     `# SIM-1 week ${r.week} (seed ${r.seed})`,
     '',
-    'Made-up two-site polyclinic (the app\'s own set-up defaults), general medicine mornings, Mon to Fri. Synthetic phones running the app\'s own code; the lead adds both desks\' weekly files on Friday at 16:30. Stage 1 of the clinic machine: no screen taps yet.',
+    'Made-up two-site polyclinic (the app\'s own set-up defaults), general medicine mornings, Mon to Fri. Synthetic phones running the app\'s own code; the lead adds both desks\' weekly files on Friday at 16:30. The clinic machine taps commands, not screens.',
     '',
-    '| Measure (the week, both sites) | Truth | The lead\'s phone says | Same |',
-    '|---|---|---|---|',
-    row('Patients seen (tapped through)', r.truth.seen, r.app.seen),
-    row('Never came (missed)', r.truth.missed, r.app.missed),
-    row('Left before being called', r.truth.left, r.app.left),
-    row('Rows still open at close', r.truth.openAtClose, r.app.openAtClose),
-    row('Middle wait from the Arrived tap (min)', r.truth.medianWaitMin, r.app.medianWaitMin),
+    `${r.busy ? 'A busy clinic' : 'A quiet clinic'}; ${r.tapModel ? `tap model: ${r.tapModel}` : 'every tap on the minute it happened'}. A simulated week tests the app\'s arithmetic and the desk\'s taps; it is not a measure of any real clinic.`,
     '',
-    `Patients: ${r.truth.patients}, of whom ${r.truth.walkIns} walked in.`,
+    '| Measure (the week, both sites) | What happened | What was tapped | The lead\'s phone says | Phone = taps | Phone minus what happened |',
+    '|---|---|---|---|---|---|',
+    row('Patients seen', 'seen'),
+    row('Never came (missed)', 'missed'),
+    row('Left before being called', 'left'),
+    row('Rows still open at close', 'openAtClose'),
+    row('Middle wait to be seen (min)', 'medianWaitMin'),
+    '',
+    `Patients: ${r.happened.patients}, of whom ${r.happened.walkIns} walked in. ${r.happened.seen - r.tapped.seen === 1 ? '1 patient who was seen was' : `${r.happened.seen - r.tapped.seen} patients who were seen were`} never tapped through by the desk (the row stayed open).`,
+    `The lead's phone puts the middle wait ${gapWait == null ? 'nowhere (no waits)' : gapWait === 0 ? 'where it happened' : `${Math.abs(gapWait)} min ${gapWait < 0 ? 'shorter' : 'longer'} than what happened`}.`,
     '',
     ...(r.events && r.events.length ? ['## What happened this week', ...r.events.map((e) => `- ${e}`), ''] : []),
     '## Weekly combine',
@@ -179,9 +194,9 @@ export function weekWords(r) {
     ...(r.stuck.length ? r.stuck.map((s) => `- ${s}`) : ['- Nowhere: every tap was taken.']),
     '',
     '## Each day',
-    '| Day | Site | Patients | Walk-ins | Seen | Missed | Left | Open at close | Middle wait (min) |',
+    '| Day | Site | Patients | Walk-ins | Seen (happened / tapped) | Missed | Left | Open at close | Middle wait, min (happened / tapped) |',
     '|---|---|---|---|---|---|---|---|---|',
-    ...r.days.map((d) => `| ${d.day} ${d.date} | ${d.site} | ${d.truth.patients} | ${d.truth.walkIns} | ${d.truth.seen} | ${d.truth.missed} | ${d.truth.left} | ${d.truth.openAtClose} | ${d.truth.medianWaitMin ?? 'none'} |`),
+    ...r.days.map((d) => `| ${d.day} ${d.date} | ${d.site} | ${d.happened.patients} | ${d.happened.walkIns} | ${d.happened.seen} / ${d.tapped.seen} | ${d.happened.missed} | ${d.happened.left} | ${d.tapped.openAtClose} | ${d.happened.medianWaitMin ?? 'none'} / ${d.tapped.medianWaitMin ?? 'none'} |`),
     '',
   ];
   return lines.join('\n');

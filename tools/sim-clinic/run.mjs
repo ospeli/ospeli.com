@@ -22,6 +22,6 @@ for (let w = w0; w <= w1; w += 1) {
   const f = path.join(out, `sim-week-${w}.md`);
   await writeFile(f, weekWords(r));
   await writeFile(path.join(out, `sim-week-${w}.json`), `${JSON.stringify(r, null, 2)}\n`);
-  const same = ['seen', 'missed', 'left', 'openAtClose', 'medianWaitMin'].every((k) => r.truth[k] === r.app[k]);
-  console.log(`week ${w}: ${f} (${same ? 'the lead\'s phone matches the truth' : 'the lead\'s phone DIFFERS from the truth'}; ${r.stuck.length} stuck)`);
+  const same = ['seen', 'missed', 'left', 'openAtClose', 'medianWaitMin'].every((k) => r.tapped[k] === r.app[k]);
+  console.log(`week ${w}: ${f} (the lead's phone ${same ? 'shows what was tapped' : 'DIFFERS from what was tapped'}; middle wait ${r.gap.medianWaitMin ?? 'none'} min from what happened; ${r.stuck.length} stuck)`);
 }
