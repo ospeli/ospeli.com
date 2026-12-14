@@ -30,5 +30,10 @@ test('own set-up and walks or clinic taps: the line shows on Now; no own set-up 
   assert.equal(await holdsOwnData(fakeCore({ own, maps: [], taps: [{ type: 'appointment.arrived' }] }), T), true);
   assert.equal(await holdsOwnData(fakeCore({ own, maps: [{ walks: [{}] }], taps: [] }), T), true);
   assert.equal(await holdsOwnData(fakeCore({ own, maps: [], taps: [] }), T), false);
+  // The set-up's planning and taps copied in from other phones' files are not this phone's taps.
+  const T2 = new Set(['appointment.arrived', 'session.planned']);
+  const only = (taps) => ({ getMeta: async (k) => (k === 'own-site' ? own : { maps: [] }), events: async ({ type }) => taps.filter((e) => type.includes(e.type)) });
+  assert.equal(await holdsOwnData(only([{ type: 'session.planned' }]), T2), false);
+  assert.equal(await holdsOwnData(only([{ type: 'appointment.arrived', data: { pool: 'ab12cd34' } }]), T2), false);
   assert.equal(await holdsOwnData(fakeCore({ own: null, maps: [{ walks: [{}] }], taps: [{}] }), T), false);
 });

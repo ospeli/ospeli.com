@@ -52,6 +52,7 @@ export function restoreWords(a) {
     : ` The weekly file of ${dayOf(a.on)} puts back this phone's walks and clinic taps.`;
 }
 
+const SETUP_TYPES = new Set(['slot.template-set', 'session.planned']);
 // Whether this phone has its own set-up and holds walks or clinic taps (#399 r5): such a phone shows
 // its last backup on Now, whatever its role, because its storage is the only copy until a backup.
 export async function holdsOwnData(core, tapTypes) {
@@ -59,8 +60,10 @@ export async function holdsOwnData(core, tapTypes) {
   if (!own?.sites?.length) return false;
   const maps = (await core.getMeta('process-maps', null))?.maps || [];
   if (maps.some((m) => (m.walks || []).length || m.walk)) return true;
-  const taps = await core.events({ type: [...tapTypes] });
-  return taps.length > 0;
+  // The set-up's own planning (templates, planned sessions) is not a tap, and taps added from other
+  // phones' files are copies held elsewhere too: only this phone's own taps count.
+  const taps = await core.events({ type: [...tapTypes].filter((t) => !SETUP_TYPES.has(t)) });
+  return taps.some((e) => typeof e.data?.pool !== 'string');
 }
 
 // The line in plain words.
