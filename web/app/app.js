@@ -14,7 +14,7 @@ import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
 import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
-import { clockJumpWatch, clockJumpWords } from './core/clock-jump.js';
+import { clockJumpWatch, clockJumpWords, CLOCK_JUMP_ACTION, clockJumpDetail } from './core/clock-jump.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -345,6 +345,8 @@ function buildShell(ctx) {
   setInterval(() => {
     const min = jumped();
     if (!min) return;
+    // Written to this phone's log with the last tap on it, so Clinic day can mark a wait that ran across it.
+    if (roleById(ctx.role)) ctx.core.recordAs({ type: 'human', role: ctx.role }, CLOCK_JUMP_ACTION, null, clockJumpDetail(min, ctx.core.lastEvent?.seq)).catch(() => {});
     let bar = document.querySelector('[data-test="clock-jump"]');
     if (!bar) {
       bar = h('div', { class: 'site-bar clock-jump', 'data-test': 'clock-jump' }, h('span', { role: 'status' }),

@@ -112,7 +112,7 @@ function deviceLabel(e) {
 // cell as data-action and title.
 export function actionLabel(e, places = new Map()) {
   if (e.action === 'data.exported' && e.detail?.locked === true) return 'Data exported, locked with a passphrase';
-  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved', 'month.exported': 'Month saved as a spreadsheet file (CSV)' }[e.action];
+  const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved', 'clock.went-back': 'Phone clock went back', 'month.exported': 'Month saved as a spreadsheet file (CSV)' }[e.action];
   if (plain) return plain;
   // A walks file added (#327): counts only, read as numbers so nothing typed in a file is shown.
   if (e.action === 'walks.imported') { const d = e.detail || {}; return `Walks file added: ${Number(d.added) || 0} new, ${Number(d.already) || 0} already here`; }
