@@ -75,3 +75,11 @@ test('#493: a site name is written with letters, digits and hyphens only', () =>
     'ospeli-week-2027-01-18-st-example-s-annex-2-clinic-receptionist.json');
   assert.equal(weekFileName({ exportedAt: `${DAY}T16:05:00.000Z`, role: null, sites: [] }), 'ospeli-week-2027-01-18-phone.json');
 });
+
+test('#500 item 1: the day in the name is the site\'s day, not UTC\'s', () => {
+  const at = '2027-01-16T00:30:00.000Z'; // Friday 15 Jan, 20:30 at a site four hours behind UTC
+  assert.equal(weekFileName({ exportedAt: at, role: 'clinic-receptionist', sites: ['Main site'], offsetMinutes: -240 }), 'ospeli-week-2027-01-15-main-site-clinic-receptionist.json');
+  assert.equal(weekFileName({ exportedAt: at, role: 'clinic-receptionist', sites: ['Main site'] }), 'ospeli-week-2027-01-16-main-site-clinic-receptionist.json', 'no offset: as before');
+  assert.equal(weekFileName({ exportedAt: '2027-01-17T22:00:00.000Z', role: 'site-lead', sites: [], offsetMinutes: 600 }), 'ospeli-week-2027-01-18-site-lead.json', 'ten hours ahead: Monday 08:00');
+  assert.equal(weekFileName({ exportedAt: 'nonsense', role: null }), 'ospeli-week-nonsense-phone.json');
+});

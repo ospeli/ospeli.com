@@ -51,9 +51,12 @@ async function ownTapSites(core) {
 // the phone's role (#481 item 9): ospeli-week-2027-01-18-second-site-clinic-receptionist.json. Letters,
 // digits and hyphens only, so every phone, chat app and USB stick keeps it as it is.
 const slug = (v) => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
-export function weekFileName({ exportedAt, role, sites = [] }) {
+// #500 item 1: the day in the name is the site's day (offsetMinutes, the site clock), not UTC's.
+export function weekFileName({ exportedAt, role, sites = [], offsetMinutes = 0 }) {
   const site = Array.isArray(sites) && sites.length === 1 ? slug(sites[0]) : '';
-  return `ospeli-week-${String(exportedAt).slice(0, 10)}-${site ? `${site}-` : ''}${String(role || 'phone').replace(/[^a-z0-9-]/g, '')}.json`;
+  const t = Date.parse(exportedAt);
+  const day = Number.isFinite(t) ? new Date(t + (Number(offsetMinutes) || 0) * 60e3).toISOString().slice(0, 10) : String(exportedAt).slice(0, 10);
+  return `ospeli-week-${day}-${site ? `${site}-` : ''}${String(role || 'phone').replace(/[^a-z0-9-]/g, '')}.json`;
 }
 
 // { file: { walks, clinic } } (each part a checked file, or null when it holds nothing), or { error }.
