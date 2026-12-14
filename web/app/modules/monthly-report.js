@@ -265,7 +265,7 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
   // #371: the report shows no late-start figure, so none is counted for it.
   // #453: with `now`, also the visits still Arrived at a clinic that has ended (never closed).
   const ms = monthMeasures(events || [], { month: b.month, entities, offsetMinutes: offset, lateStarts: false, ...(now == null ? {} : { now: msOf(now) }) });
-  const count = (m) => ({ seen: seenOf(m), leftUnseen: m?.leftUnseen || 0, neverClosed: m?.neverClosed || 0 });
+  const count = (m) => ({ seen: seenOf(m), leftUnseen: m?.leftUnseen || 0, neverClosed: m?.neverClosed || 0, corrections: m?.corrections || 0 });
   const plain = ({ neverClosed, ...rest }) => rest; // eslint-disable-line no-unused-vars
   const sites = entities.filter((e) => e.type === 'site').map((s) => ({ id: s.id, name: s.name, ...count(ms.bySite[s.id]) }));
   const action = actionOf(events || [], b.month);
@@ -286,6 +286,8 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
   };
 }
 
+// #501: the label of the month's undone-step count (part 4), the same words as Clinic day's line.
+export const MISTAKES = 'Steps undone as marked by mistake (walk-ins added by mistake, Undo Arrived, Undo Call in)';
 // ---- the screen ----
 const monthOfHash = () => { const q = /\?(.*)$/.exec(location.hash)?.[1] || ''; const m = new URLSearchParams(q).get('month'); return MONTH.test(m || '') ? m : null; };
 const dayWords = (iso, offset) => { const d = siteDate(iso, offset); return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()].slice(0, 3)}`; };
@@ -481,6 +483,10 @@ export async function render(el, ctx) {
     const ncRows = [...r.sites.map((s) => [s.id, s.name, s.neverClosed || 0]), ['both', allSitesName(r.sites.length, scope), r.both.neverClosed || 0]];
     left.append(h('p', { class: 'meta mr-never', 'data-test': 'mr-never-closed' }, ncRows.map(([sid, name, n], i) => h('span', { 'data-site': sid }, `${i ? '; ' : ''}${name}: ${NEVER_CLOSED}: ${n}`))));
     if (r.both.neverClosed > 0) left.append(h('p', { class: 'mr-never-line', 'data-test': 'mr-never-line' }, neverClosedWords(r.both.neverClosed)));
+    // #501: the month's "steps undone as marked by mistake" (Clinic day's count, which reaches only
+    // Yesterday to Tomorrow), per site and for all: walk-ins added by mistake, Undo Arrived, Undo Call in.
+    const mkRows = [...r.sites.map((s) => [s.id, s.name, s.corrections || 0]), ['both', allSitesName(r.sites.length, scope), r.both.corrections || 0]];
+    left.append(h('p', { class: 'meta mr-mistakes', 'data-test': 'mr-mistakes' }, `${MISTAKES}: `, mkRows.map(([sid, name, n], i) => h('span', { 'data-site': sid }, `${i ? '; ' : ''}${name}: ${n}`))));
     left.append(feelings(r));
     left.append(longWaitLine(r));
 
