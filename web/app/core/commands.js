@@ -2444,6 +2444,17 @@ export async function auditRefusal(core, name, input, actor, err) {
   if (write !== null) await core.recordAs({ type: 'agent', role, agent, ...(actor?.via === 'api' ? { via: 'api' } : {}) }, 'agent.refused', null, write ? { ...detail, repeats: write } : detail);
 }
 
+// #418 item 1: what an agent's proposal writes into the audit trail. Typed text (a string field with no
+// pattern, list of picks or format) is kept as "(text)", as a person's own command keeps ids and picks
+// only; the whole input stays with the proposal in the queue, where the person deciding reads it.
+export function trailInput(cmd, input) {
+  const props = cmd?.input?.properties || {};
+  const picked = (p) => !!(p && (p.pattern || p.enum || p.const !== undefined || p.format));
+  const out = {};
+  for (const [k, v] of Object.entries(input || {})) out[k] = typeof v === 'string' && !picked(props[k]) ? '(text)' : v;
+  return out;
+}
+
 // What an agent read stores about its input. An id is kept only when it names something real
 // (a ward, bed, asset or other place; a waiting patient the read just found); anything else is
 // recorded as "(unknown)", so text an agent typed into an id field never reaches the trail.
@@ -2452,7 +2463,7 @@ async function auditInput(core, cmd, input, succeeded) {
   const out = {};
   for (const [k, v] of Object.entries(input || {})) {
     const idField = typeof v === 'string' && cmd.input.properties[k]?.pattern === ID.pattern;
-    if (!idField) { out[k] = v; continue; }
+    if (!idField) { out[k] = trailInput(cmd, { [k]: v })[k]; continue; } // typed text as "(text)" (#418 item 1)
     const real = k === 'forEncounter' ? succeeded : !!(await core.getEntity(v));
     out[k] = real ? v : '(unknown)';
   }
@@ -2685,6 +2696,6 @@ async function runChecked(core, name, input, actor, opts = {}) {
     try { place = await cmd.placeOf(core, input); } catch { place = null; }
     where = { wardId: place && (await core.getEntity(place))?.type === 'ward' ? place : null, placeId: place ?? null };
   }
-  const proposal = await core.propose(who, name, input, { ...where, ...extra, ...calledAs, ...request }, { reason: why.why, source: why.source, notAName: opts.reasonNotAName === true });
+  const proposal = await core.propose(who, name, input, { ...where, ...extra, ...calledAs, ...request, trailInput: trailInput(cmd, input) }, { reason: why.why, source: why.source, notAName: opts.reasonNotAName === true });
   return { status: 'proposed', ...ids, proposal };
 }
