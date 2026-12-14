@@ -131,6 +131,10 @@ test('done_when 1 and 2 (#426) at 390x844: one tap per weekly file; the same fil
   await setRole(page, 'outpatient-manager');
   await go(page, '#/home', '#main [data-test="sites-now"] [data-site="site-own-1"]');
   seen.sites = await text(page, '#main [data-site="site-own-1"] [data-test="site-state"]');
+  // #398 (r5): Second site, with no taps on this phone or in the file added, says so and is not flagged Quiet.
+  assert.equal(await text(page, '#main [data-site="site-own-2"] [data-test="site-state"]'), 'No taps from this site on this phone or in the files added');
+  assert.equal(await page.getAttribute('#main [data-site="site-own-2"]', 'data-quiet'), 'false');
+  assert.equal(await page.locator('#main [data-site="site-own-2"] [data-test="site-quiet"]').count(), 0);
   await page.waitForSelector('#main [data-test="flow-wait"]', { timeout: 30000 });
   seen.now = await text(page, '#main [data-test="flow-wait"]');
   assert.deepEqual(Object.keys(seen), ['queue', 'sites', 'now'], 'no screen blank');

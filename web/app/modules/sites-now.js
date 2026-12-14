@@ -75,6 +75,8 @@ export function quietDevices(list, nowIso) {
     .map((d) => ({ label: d.label, heardAt: d.heardAt || null, heard: d.heardAt ? heardWords(d.heardAt, nowIso) : 'nothing heard yet' }));
 }
 
+export const NO_TAPS_HERE = 'No taps from this site on this phone';
+export const NO_TAPS_ADDED = 'No taps from this site on this phone or in the files added';
 // The card's words. clinics: ospeli_clinics_queue's answer, today's clinics (null: not read); waits: the longest
 // wait to be seen per site, in whole minutes, from the Arrived tap (#365: core/clinic-measures.js waitingNow).
 // scope: what this device holds (core/clinic-pool.js clinicScope, #398); on a phone on its own the
@@ -88,6 +90,12 @@ export function sitesNowModel({ sites, entities, events, clinics, waits = {}, no
     scope: scope?.words || '', scopeStrong: !!scope?.label,
     sites: sites.map((s) => {
       const at = last.get(s.id) || null;
+      // #398 (r5): a phone on its own that holds no clinic taps from a site today cannot say no one is
+      // waiting there, or that the site is quiet: it says so, and raises no Quiet flag.
+      if (scope && (scope.without || []).includes(s.name)) {
+        return { id: s.id, name: s.name, noTaps: true, heardAt: at, heard: heardWords(at, nowIso), quiet: false, quietWords: '',
+          state: scope.kind === 'combined' ? NO_TAPS_ADDED : NO_TAPS_HERE };
+      }
       const quiet = quietAfter(at, nowIso);
       let state = 'Clinics not counted on this device';
       if (today) {
@@ -122,7 +130,7 @@ function card(model, { nowIso, linked, devices, offline, lastAt }) {
     h('h2', { id: 'sites-now-h' }, model.title),
     model.scope ? h('p', { 'data-test': 'sites-scope', style: `${TEXT};${model.scopeStrong ? 'font-weight:700' : 'color:var(--ink-soft)'}` }, model.scope) : null,
     h('ul', { style: 'list-style:none;margin:0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))' },
-      model.sites.map((s) => h('li', { class: 'card', 'data-site': s.id, 'data-quiet': String(s.quiet), style: s.quiet ? 'border-left:6px solid var(--coral)' : null },
+      model.sites.map((s) => h('li', { class: 'card', 'data-site': s.id, 'data-quiet': String(s.quiet), 'data-no-taps': s.noTaps ? 'true' : null, style: s.quiet ? 'border-left:6px solid var(--coral)' : null },
         h('h3', { style: 'margin:0 0 6px' }, s.name),
         h('p', { 'data-test': 'site-state', style: `${TEXT};font-weight:700` }, s.state),
         h('p', { 'data-test': 'site-heard', style: TEXT }, s.heard),
