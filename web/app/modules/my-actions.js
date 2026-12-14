@@ -79,8 +79,10 @@ export async function myActionsSection(ctx, redraw) {
   const since = (a, mapId) => {
     const m = byId[mapId]; const walks = m?.walks || [];
     const mark = Number.isInteger(m?.changeAfterWalk) && m.changeAfterWalk > 0 ? m.changeAfterWalk : null;
-    if (mark) return Math.max(0, walks.length - mark);
-    return a.doneAt ? walks.filter((w) => w?.startedAt && w.startedAt > a.doneAt).length : null;
+    const after = (t) => (w) => !t || (w?.startedAt && w.startedAt > t);
+    // A mark from an earlier change: only its walks started after this action was raised count.
+    if (mark) return walks.slice(mark).filter(after(a.createdAt)).length;
+    return a.doneAt ? walks.filter(after(a.doneAt)).length : null;
   };
   const rows = myActionRows(out?.actions || [], ctx.role, localDate(now, offset), titles, since);
   if (!rows.length) return null;
