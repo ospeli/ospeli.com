@@ -14,6 +14,7 @@ import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
 import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
+import { clockJumpWatch, clockJumpWords } from './core/clock-jump.js';
 
 const $ = (sel) => document.querySelector(sel);
 // The commands (core/commands.js and every module's own) are most of the app's code. They load
@@ -335,6 +336,21 @@ function buildShell(ctx) {
   tick();
   setInterval(tick, 20000);
   redrawClock = tick;
+  // #501 item 4: the phone's clock put back by 5 min or more: one line in the top bar until tapped away.
+  const jumped = clockJumpWatch();
+  setInterval(() => {
+    const min = jumped();
+    if (!min) return;
+    let bar = document.querySelector('[data-test="clock-jump"]');
+    if (!bar) {
+      bar = h('div', { class: 'site-bar clock-jump', 'data-test': 'clock-jump' }, h('span', { role: 'status' }),
+        ' ', h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'clock-jump-ok', onclick: () => { bar.hidden = true; fitTop(); } }, 'Got it'));
+      $('.topbar').append(bar);
+    }
+    bar.firstChild.textContent = clockJumpWords(min, siteHHMM(Date.now()));
+    bar.hidden = false;
+    fitTop();
+  }, 20000);
   // The walk ribbon (issue #179): a running walk shows on every page but the walk itself.
   ctx.ribbon = installRibbon(ctx, { toast });
   showPractice(ctx);
