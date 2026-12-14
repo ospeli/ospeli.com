@@ -246,6 +246,7 @@ export function codeCommands(packs = []) {
     openAppointments: { type: 'array', items: { type: 'string' }, description: 'The ids of its appointments that are booked, arrived or called.' },
     booked: { type: 'boolean', description: 'true: it has an appointment open now.' },
     lastAttendedAt: { type: ['string', 'null'], description: 'When the patient last arrived for an appointment. null: never yet.' },
+    addedByMistake: { type: 'boolean', description: 'true: every appointment it had was a walk-in the desk took off as added by mistake (booked in error), so it was never a patient here (#496).' },
     linkedCodes: { type: 'array', items: { type: 'string' }, description: 'Codes that move with this one.' },
     clash: { type: 'boolean', description: 'true: this code was opened twice, on devices that were not connected, and may be two people. The first opening is shown; a person checks both against the site\'s own list.' },
     nextStages: { type: 'array', items: { type: 'string' }, description: 'The stages that may be marked next.' },
@@ -257,7 +258,7 @@ export function codeCommands(packs = []) {
       placeId: code.placeId, placeName: placeName(c, code.placeId), source: code.source, state: code.state, stateName: CODE_STATES[code.state].name,
       stage: code.stage, stageWord: kind?.stages.get(code.stage)?.word ?? null, stageAt: code.stageAt, openedAt: code.openedAt, closedAt: code.closedAt, closeReason: code.closeReason,
       waitingDays: waitingDays(code, c.now), dueBy: code.dueBy, overdue: isOverdue(code, c.today),
-      appointments: att.count, openAppointments: att.open.map((x) => x.id), booked: att.open.length > 0, lastAttendedAt: att.lastAttendedAt,
+      appointments: att.count, openAppointments: att.open.map((x) => x.id), booked: att.open.length > 0, lastAttendedAt: att.lastAttendedAt, addedByMistake: att.addedByMistake,
       linkedCodes: code.links.map((l) => l.otherCode), clash: code.clash === true, nextStages: code.state === 'open' ? nextStages(kind, code).map((s) => s.id) : [] };
   }
   const TIMELINE_ITEM = { type: 'object', required: ['at', 'source', 'what', 'word'], properties: {
@@ -353,7 +354,7 @@ export function codeCommands(packs = []) {
           const closed = last.what === 'patient.discharged';
           out = { code: input.code, label: codeLabel(input.code), kind: null, kindWord: 'Stay on the bed board', service: null, serviceWord: null, placeId: null, placeName: null, source: null,
             state: closed ? 'closed' : 'open', stateName: CODE_STATES[closed ? 'closed' : 'open'].name, stage: last.what, stageWord: last.word, stageAt: last.at, openedAt: tl[0].at, closedAt: closed ? last.at : null, closeReason: null,
-            waitingDays: Math.max(0, Math.floor((Date.parse(closed ? last.at : c.now) - Date.parse(tl[0].at)) / 864e5)), dueBy: null, overdue: false, appointments: 0, openAppointments: [], booked: false, lastAttendedAt: null, linkedCodes: [], clash: false, nextStages: [] };
+            waitingDays: Math.max(0, Math.floor((Date.parse(closed ? last.at : c.now) - Date.parse(tl[0].at)) / 864e5)), dueBy: null, overdue: false, appointments: 0, openAppointments: [], booked: false, lastAttendedAt: null, addedByMistake: false, linkedCodes: [], clash: false, nextStages: [] };
         } else out = codeOut(c, codeOr404(c, input.code));
         return { asOf: c.now, synthetic: await isSynthetic(core), code: out, timeline: tl,
           note: [out.clash ? CLASH_WORDS : null, 'A code is one episode. Ospeli cannot and must not know that two codes are the same person.', SITE_LIST_WORDS].filter(Boolean).join(' ') };

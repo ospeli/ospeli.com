@@ -702,7 +702,7 @@ function referralsScreen(ctx) {
     const head = h('div', { class: 'cl-row-text' },
       h('p', { class: 'cl-who' }, h('b', {}, r.label), h('span', {}, r.serviceWord), r.clash ? h('span', { class: 'chip cl-long', 'data-test': 'clash', title: 'Opened twice, on two devices that were not connected: it may be two people. Check both against your site\'s own list.' }, 'Opened twice: check your list') : null),
       h('p', { class: 'cl-state' }, h('b', { 'data-test': 'waited' }, cap(waitedWords(r.waitingDays))), long && !done && !removed ? h('span', { class: 'chip cl-long' }, 'Long wait') : null,
-        r.appointments && !done ? h('span', { class: 'chip' }, r.lastAttendedAt ? 'Seen before' : 'Missed or cancelled before') : null));
+        r.appointments && !done ? h('span', { class: 'chip', ...(r.addedByMistake ? { 'data-test': 'added-by-mistake' } : {}) }, r.addedByMistake ? 'Added by mistake at the desk' : r.lastAttendedAt ? 'Seen before' : 'Missed or cancelled before') : null));
     const keep = (el) => { const px = ui.keepHeight.get(r.code); if (px) el.style.minHeight = `${px}px`; return el; };
     if (removed) return keep(h('li', { class: 'cl-ref is-done', 'data-code': r.code, 'data-service': r.service, 'data-state': 'removed' }, head, h('p', { class: 'cl-booked' }, 'Removed: added by mistake')));
     if (done) {
