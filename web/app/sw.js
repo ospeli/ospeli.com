@@ -60,6 +60,7 @@ const PRECACHE = [
   'core/setup-file.js',
   'core/own-backup.js',
   'core/site-clock.js',
+  'core/clock-jump.js',
   'core/site.js',
   'modules/registry.js',
   'modules/ui.js',
