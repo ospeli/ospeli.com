@@ -2,7 +2,7 @@
 // appointments, left before being seen, late clinic starts) for each of the last 4 weeks, per site and
 // for both sites, with the week of the change marked. On a fresh Example Polyclinic install (the P21
 // month seed) with the clock at Fri 29 Jan 2027 15:00 at the site, both sites' wait to be seen reads
-// 24, 26, 16, 22 min in week order (clinic weeks from Monday, #486; 7 days back from now gave 30, 33, 17, 18). A small table per site, no sideways scroll at 360, 390 or 1280 px.
+// 24, 26, 16, 25 min (#378: today runs a little behind; was 22) in week order (clinic weeks from Monday, #486; 7 days back from now gave 30, 33, 17, 18). A small table per site, no sideways scroll at 360, 390 or 1280 px.
 // Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
