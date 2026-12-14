@@ -56,7 +56,7 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 860]]) {
     }
     // The issue's figures, both sites, in week order.
     const both = await box.locator('table[data-site="both"] tbody [data-measure="wait"]').allInnerTexts();
-    assert.deepEqual(both.map((x) => x.trim()), ['24', '26', '16', '22']); // #486: clinic weeks from Monday
+    assert.deepEqual(both.map((x) => x.trim()), ['24', '26', '16', '25']); // #486: clinic weeks from Monday; #378: week 4 is 25 (was 22)
     assert.deepEqual(want.both.map((w) => w.change), [false, true, false, false], 'the change (Sat 16 Jan) is in week 2, from Mon 11 (#486)');
     assert.match(await box.locator('caption').first().innerText(), /Central site/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no sideways scroll');
