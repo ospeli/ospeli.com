@@ -44,7 +44,7 @@ async function clinicSwitch(page) {
   assert.match(await page.textContent('[data-test="now-ai-change"]'), /^AI helpers turned on by Outpatient manager at \d\d:\d\d/);
   await go(page, '#/home/handover', '[data-test="handover-ai"]');
   assert.match(await page.textContent('[data-test="handover-ai"]'), /^AI helpers turned on by Outpatient manager at \d\d:\d\d/);
-  await page.screenshot({ path: '/home/claude/wt/shots/ai-switch-role/handover-390.png', fullPage: true });
+  if (process.env.OSPELI_SHOTS) await page.screenshot({ path: `${process.env.OSPELI_SHOTS}/ai-switch-handover-390.png`, fullPage: true });
 
   await setRole(page, 'outpatient-manager');
   await go(page, '#/agents', '[data-dial="off"]:not([disabled])');
