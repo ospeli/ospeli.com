@@ -216,3 +216,27 @@ export function weekWords(r) {
   ];
   return lines.join('\n');
 }
+
+// Many seeds through the app (#488 fix item 4, the smaller set): one line per seed and week, so a
+// difference between the lead's phone and the taps shows wherever it happens. `results`: runWeek's
+// returns. Week 4 is expected to differ (a weekly file never comes); every other week should not.
+export const MEASURES = ['seen', 'missed', 'left', 'openAtClose', 'medianWaitMin'];
+export function seedsSummary(results) {
+  const words = { seen: 'seen', missed: 'missed', left: 'left', openAtClose: 'open at close', medianWaitMin: 'middle wait' };
+  const lines = [
+    `# SIM-1 layer 1 through the app: ${new Set(results.map((r) => r.seed)).size} seeds`,
+    '',
+    'Made-up two-site polyclinic, synthetic phones running the app\'s own code. One line per seed and week. "Phone = taps" lists any measure where the lead\'s phone differs from what the desks tapped. A simulated week is not a measure of any real clinic; no figure here is to be quoted (#489).',
+    '',
+    '| Seed | Week | Clinic and taps | Phone = taps | Middle wait, min (happened / phone) | Phone minus what happened, seen | Desk stuck |',
+    '|---|---|---|---|---|---|---|',
+  ];
+  let differ = 0;
+  for (const r of results) {
+    const off = MEASURES.filter((k) => r.tapped[k] !== r.app[k]);
+    if (off.length) differ += 1;
+    lines.push(`| ${r.seed} | ${r.week} | ${r.busy ? 'busy' : 'quiet'}, ${r.tapModel || 'taps on time'} | ${off.length ? `**no**: ${off.map((k) => words[k]).join(', ')}` : 'yes'} | ${r.happened.medianWaitMin ?? 'none'} / ${r.app.medianWaitMin ?? 'none'} | ${r.gap.seen ?? 'none'} | ${r.stuck.length} |`);
+  }
+  lines.push('', `${results.length - differ} of ${results.length} weeks: the lead's phone shows exactly what was tapped.`, '');
+  return lines.join('\n');
+}
