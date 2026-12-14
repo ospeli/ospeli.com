@@ -88,7 +88,8 @@ test('done_when (#368) at 390x844, Example Polyclinic: the Outpatient manager\'s
   // Long waits name the clinic's site.
   const waits = await page.$$eval(`${main} [data-test="handover-waits"] li`, (els) => els.map((e) => e.textContent));
   assert.ok(waits.length >= 1, 'the Tuesday has long waits');
-  assert.deepEqual(waits.filter((w) => !/\((Central|Riverside)\)/.test(w)), [], `every clinic wait names its site: ${JSON.stringify(waits)}`);
+  // #378's live day adds pharmacy counter waits, which name their site as "Central site".
+  assert.deepEqual(waits.filter((w) => !/\((Central|Riverside)\)|, (Central|Riverside) site\b/.test(w)), [], `every wait names its site: ${JSON.stringify(waits)}`);
 
   // Not linked to a site server: no outbox and no other phones, so neither line shows.
   assert.equal(await page.locator(`${main} [data-test="handover-waiting-send"]`).count(), 0);
