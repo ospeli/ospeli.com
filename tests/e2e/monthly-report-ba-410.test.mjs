@@ -63,7 +63,10 @@ test('done_when (#410, #411 report bullet): before and after, never mixed; first
   // Changed by #422: each row now says its own dates (each site splits at its own map's change), so the
   // one shared "Before: up to 13 Jan; after: from 16 Jan" sentence became one per row; each date is
   // still checked exactly (Central's last walk before the mark 13 Jan, Riverside's 12 Jan, both first after 16 Jan).
-  assert.match(cw, /Central site \d+ min → \d+ min \(before: up to 13 Jan; after: from 16 Jan\) · Riverside site \d+ min → \d+ min \(before: up to 12 Jan; after: from 16 Jan\) · Both sites \d+ min → \d+ min \(before: up to 12 Jan; after: from 16 Jan\)\./);
+  // #446 adds what the clinic days say, inside the same brackets, once a side has 10 or more clinic days
+  // ("; no signal over 27 clinic days"); the dates are still checked exactly.
+  const sig = '(?:; [^)]*clinic days)?';
+  assert.match(cw, new RegExp(`Central site \\d+ min → \\d+ min \\(before: up to 13 Jan; after: from 16 Jan${sig}\\) · Riverside site \\d+ min → \\d+ min \\(before: up to 12 Jan; after: from 16 Jan${sig}\\) · Both sites \\d+ min → \\d+ min \\(before: up to 12 Jan; after: from 16 Jan${sig}\\)\\.`));
   assert.match(cw, /The days between the last walk before a change and the first walk after it are left out\./);
 
   // AI helpers off (the default); the report needs none of them.
