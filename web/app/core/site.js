@@ -71,7 +71,10 @@ export class MirrorAdapter {
   async setDevices(answer, at) {
     if (!Array.isArray(answer?.devices)) return;
     const list = answer.devices.filter((d) => d && typeof d.label === 'string').map((d) => ({ label: d.label, heardAt: typeof d.heardAt === 'string' ? d.heardAt : null }));
-    await this.inner.put('meta', { id: SITE_DEVICES, value: { at, tag: typeof answer.devicesTag === 'string' ? answer.devicesTag : null, list } });
+    const b = answer.backup;
+    const backup = b && ['on', 'off', 'lost'].includes(b.auto)
+      ? { auto: b.auto, lastAt: typeof b.lastAt === 'string' && Number.isFinite(Date.parse(b.lastAt)) ? b.lastAt : null, failing: b.failing === true } : null;
+    await this.inner.put('meta', { id: SITE_DEVICES, value: { at, tag: typeof answer.devicesTag === 'string' ? answer.devicesTag : null, list, backup } });
   }
   // The site's data goes. With { all: true } (the server says this device is not connected,
   // issue #109) everything goes: the device's name and role and its own settings too. A server

@@ -403,6 +403,10 @@ export async function startServer({
   // device that asks for it (sync with ?devices=<tag it holds>, or none) and only when it differs from
   // what that device holds, so Now can show phones gone quiet by label (#344). Never a role or a person.
   const heard = new Map();
+  // #372 (r4): what linked phones are told about this server's automatic backup: on (with the time of
+  // the newest copy), off, or turned on and its setting lost. Set once the backup part below has read
+  // its setting; until then (the first moments after a start) nothing is said.
+  const backupState = { now: () => null };
   const heardList = async () => (await liveDevices()).map((d) => {
     const at = [heard.get(d.id), d.lastSeenAt].filter((x) => typeof x === 'string').sort().at(-1) || null;
     return { label: d.label, heardAt: at ? `${at.slice(0, 16)}:00.000Z` : null };
@@ -855,8 +859,9 @@ export async function startServer({
         let answer = await syncAnswer(query);
         if (query.has('devices')) {
           const list = await heardList();
-          const tag = sha(JSON.stringify(list)).slice(0, 16);
-          if (query.get('devices') !== tag) answer = { ...answer, devices: list, devicesTag: tag };
+          const backup = backupState.now();
+          const tag = sha(JSON.stringify({ list, backup })).slice(0, 16);
+          if (query.get('devices') !== tag) answer = { ...answer, devices: list, devicesTag: tag, ...(backup ? { backup } : {}) };
         }
         return send(res, 200, unsure === null ? answer : { ...answer, unsure: keyAnswered(d, unsure) ? 'saved' : 'unknown' });
       }
@@ -1621,6 +1626,11 @@ export async function startServer({
     return listed === null ? autoLastAt : autoLastAt === null ? listed : Math.max(listed, autoLastAt);
   };
   const utc = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  backupState.now = () => {
+    if (!auto) return { auto: autoLost ? 'lost' : 'off' };
+    const last = autoLast();
+    return { auto: 'on', lastAt: last === null ? null : new Date(last).toISOString(), failing: !!autoFailed };
+  };
   function autoLines() {
     if (!auto && autoLost) return [AUTO_LOST_WORDS];
     if (!auto) return ['Automatic backup: OFF. A copy is made only when someone types backup. To have a locked copy made every day with nobody typing (a passphrase is asked once), type: auto backup FOLDER'];
