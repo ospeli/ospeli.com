@@ -256,3 +256,18 @@ test('#394 at 390 px: with the long-wait prompt Off, the receptionist\'s practic
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('#381 (B37) at 390 px: practice gives a patient who did not come, so "Did not come?" can be tried at once', async () => {
+  const { context, page, errors } = await openReceptionist(390, 844);
+  await startPractice(page);
+  await page.waitForSelector('[data-test="practice-list"][open]');
+  const codes = await practiceCodes(page);
+  await page.locator('[data-test="practice-item"][data-item="arrive"] a').tap();
+  await queueReady(page);
+  // Within a minute of starting practice, one practice patient's row offers "Did not come?".
+  const shown = await page.waitForFunction((cs) => cs.some((c) => document.querySelector(`.cl-row[data-code="${c}"] [data-test="missed"]`)), codes, { timeout: 60000 }).then(() => true).catch(() => false);
+  assert.ok(shown, `a practice patient (${codes.join(', ')}) offers "Did not come?"`);
+  assert.ok(await sideways(page) <= 0, 'no sideways scroll');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -357,8 +357,14 @@ export async function practicePatients(core) {
   };
   const w = book(0, pick(waitIdx < 0 ? 0 : waitIdx), 'follow-up');
   events.push({ type: 'appointment.arrived', subject: w, actorRole: 'clinic-receptionist', at: at(arrivedAt), data: null });
-  book(1, pick(nowIdx), 'new');
-  book(2, pick(nowIdx + 1), 'follow-up');
+  // #381 (B37): one patient booked at least the grace before now who has not come, so "Did not come?"
+  // can be tried at once; with no slot that far back (a clinic not started yet), booked now as before.
+  const waitSlot = pick(waitIdx < 0 ? 0 : waitIdx);
+  // A slot of its own where there is one; else it shares the waiting patient's slot (two booked at one time).
+  const past = slots.map((t, i) => [t, i]).filter(([t]) => slotMs(t) + NO_SHOW_GRACE_MINUTES * MIN <= nowMs);
+  const missIdx = (past.filter(([t]) => t !== waitSlot).at(-1) || past.at(-1))?.[1];
+  book(1, missIdx != null ? slots[missIdx] : pick(nowIdx), 'new');
+  book(2, pick(missIdx != null ? nowIdx : nowIdx + 1), 'follow-up');
   return events;
 }
 
