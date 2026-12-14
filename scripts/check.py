@@ -303,6 +303,12 @@ for name in AGENT_FILES:
             if rx.search(sentence) and not ABSOLUTE_OK.search(sentence):
                 errors.append(f"{name}: states \"{what}\" as fact; in the browser demo say \"designed to\" or name the site server (issue #64): {sentence.strip()[:120]}")
 
+# The site server's README says what is built (#373): changes made with no connection wait in the
+# outbox and are sent later, so it may never again say they are "not kept for later".
+_readme = ROOT.parent / "tools" / "ospeli-server" / "README.md"
+if _readme.exists() and re.search(r"not kept for later", re.sub(r"\s+", " ", _readme.read_text(encoding="utf-8")), re.I):
+    errors.append("tools/ospeli-server/README.md: says offline changes are \"not kept for later\"; the outbox keeps them (issue #373)")
+
 # Honest public claims (issue #79): the audit trail is a plain chain of check codes with no secret
 # key, no signature and no copy kept off the device. It catches accidental damage. It does not
 # show a history that was rewritten or shortened on purpose, and it does not cover the event log.
