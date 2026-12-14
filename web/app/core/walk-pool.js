@@ -181,8 +181,15 @@ export function readWalkFile(text) {
   look(f.maps.map(({ actions, ...m }) => m));
   for (const m of f.maps) for (const a of m.actions || []) look(a.title);
   if (hit != null) return { error: 'This walk file has text that looks like personal details (a name with a title, a phone, record or ID number, an email address or a date). Walk files carry step names, roles and times only.' };
-  return { file: f };
+  // #459 point 1: a map keeps only the fields Ospeli writes (core/processmap.js newMap and the walk,
+  // pooling and change-mark fields), so a field added to a file by hand (say, patientName) is neither
+  // stored on this phone nor sent on in its next walks file. Left out, not refused: a phone on another
+  // build may not write every field, and no walk or time is lost by leaving one out.
+  const maps = f.maps.map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => MAP_FILE_KEYS.has(k))));
+  return { file: { ...f, maps } };
 }
+export const MAP_FILE_KEYS = new Set(['title', 'start', 'from', 'today', 'proposed', 'tried', 'hidden', 'revision', 'nextStep', 'createdAt', 'createdByRole', 'updatedAt',
+  'agreed', 'walk', 'walks', 'changeAfterWalk', 'siteId', 'example', 'pool', 'alsoPool', 'actions']);
 
 const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 export function poolWords({ added = 0, already = 0, newMaps = 0, full = 0, declined = 0, actions = 0, beforeMark = 0 }) {
