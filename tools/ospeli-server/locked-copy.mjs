@@ -91,12 +91,22 @@ function unseal({ sealed, lineEnd, nonce }, key) {
 // changed since it was written, or was cut short) or WrongPassphraseError. Returns the bytes
 // only when the seal holds: nothing half-opened ever comes back.
 // An app export (#93, 4 Dec) throws AppExportError, a kind of NotLockedCopyError.
-export function open(file, passphrase) {
+export function open(file, passphrase) { return openChecked(file, passphrase).plain; }
+// The same, and whether a signature was checked (security read, 14 Dec): { plain, signed }.
+//   signed true:  an automatic copy whose signature checked against the key sealed with the passphrase.
+//   signed false: an automatic copy in the layout from before signing (#458). It opens with the
+//                 passphrase, but anyone who has held one such copy could have written it, whatever the
+//                 site's setting is today; a "sig" it claims was checked by no key, so it counts for nothing.
+//   signed null:  a locked backup a person made with the passphrase (nothing to sign).
+// The callers that put a copy back (`open backup`, restore.mjs) say `false` in plain words.
+export function openChecked(file, passphrase) {
   const h = readHead(file); const { s } = h;
   if (s?.kdf === 'pbkdf2-sha256') throw new AppExportError('a locked export from the app');
   if (s?.kdf === AUTO_KDF) return openAuto(h, passphrase);
-  return openWithPassphrase(h, passphrase);
+  return { plain: openWithPassphrase(h, passphrase), signed: null };
 }
+// What `open backup` and restore.mjs say for an automatic copy that carries no checked signature.
+export const NOT_SIGNED_WORDS = 'This automatic copy is not signed: it is in the layout from before Ospeli signed its copies, so opening it with the passphrase does not prove this site\'s Ospeli wrote it. Someone who once held an old copy could have made it. Before using this data, compare the mark for the audit trail with the mark written down for this copy, and the key code with the recovery paper.';
 function openWithPassphrase(h, passphrase) {
   const { s, salt, nonce } = h;
   // The settings are read from the file, so they are held to what this version writes: a file
@@ -228,7 +238,7 @@ function openAuto(h, passphrase) {
     const ephDer = Buffer.from(s.eph, 'base64');
     key = copyKey(diffieHellman({ privateKey, publicKey: createPublicKey({ key: ephDer, format: 'der', type: 'spki' }) }), ephDer, siteDer);
   } catch { throw new DamagedCopyError('settings'); } finally { priv.fill(0); }
-  try { return unseal(h, key); } catch { throw new DamagedCopyError('sealed with another key'); }
+  try { return { plain: unseal(h, key), signed: check !== null }; } catch { throw new DamagedCopyError('sealed with another key'); }
 }
 
 // A short code for the site's automatic-backup key (ospeli/ospeli#459 point 2): someone who can write
