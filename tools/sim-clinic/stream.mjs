@@ -42,6 +42,7 @@ export const BUSY = Object.freeze({ seeMinutes: [12, 24] });
 // assumptions, switched on per week (clinic.mjs planFor). null = every tap on the true minute.
 export const TAP_MODELS = Object.freeze({
   'late-in-rush': 'Arrived late in the rush: in the morning rush (before 09:30) the desk taps Arrived 2 to 10 min after the patient came in (never after the call-in or the leaving); after the rush, on time.',
+  'at-call-in': 'Arrived only at call-in: for one patient in five who is seen, the desk taps Arrived at the moment the patient is called in (their wait reads 0); the rest on time.',
 });
 
 const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -104,6 +105,7 @@ export function tapTimes(stream, model, seed = 1, opts = {}) {
     if (p.arrive == null) continue;
     let t = p.arrive;
     if (model === 'late-in-rush' && p.arrive < rush) t = p.arrive + Math.round(2 + r() * 8);
+    else if (model === 'at-call-in') { if (p.called != null && r() < 0.2) t = p.called; }
     else if (model && !TAP_MODELS[model]) throw new Error(`unknown tap model: ${model}`);
     const cap = p.called ?? p.left;
     out.set(p.n, cap == null ? t : Math.min(t, cap));
