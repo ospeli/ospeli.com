@@ -12,6 +12,16 @@ const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00.000Z`) + n * 
 // The last export in an audit trail, or null.
 export const lastExportAt = (audit) => (Array.isArray(audit) ? audit.filter((e) => e?.action === 'data.exported').at(-1)?.at : null) || null;
 
+// #399 r5: a weekly file (its walks part and its clinic taps part each record their own save) is a
+// backup of this phone's walks and taps too. The last backup of either kind: { at, kind } or null.
+// kind 'export': the full export, which restores the whole phone; 'week': the weekly file (or a walks
+// or clinic taps file), which puts this phone's walks and clinic taps back.
+const BACKUP_ACTIONS = { 'data.exported': 'export', 'walks.exported': 'week', 'clinic.taps-saved': 'week' };
+export function lastBackupOf(audit) {
+  const e = Array.isArray(audit) ? audit.filter((x) => BACKUP_ACTIONS[x?.action] && x.at).at(-1) : null;
+  return e ? { at: e.at, kind: BACKUP_ACTIONS[e.action] } : null;
+}
+
 // The sites' open weekdays (1 = Monday), from a clinic's own setup; null when none are known.
 export function openDaysOf(sites) {
   const days = new Set((sites || []).flatMap((s) => (Array.isArray(s.openDays) ? s.openDays : [])));
@@ -33,17 +43,39 @@ export function backupAge({ lastAt, now, offsetMinutes = 0, openDays = null }) {
   return { never: false, days, missed, flagged: missed > 0 };
 }
 
+// Which file puts this phone back (#399 r5), when the kind of the last backup is known.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (date) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+export function restoreWords(a) {
+  if (!a?.kind || !a.on) return '';
+  return a.kind === 'export' ? ` The full export of ${dayOf(a.on)} restores this phone.`
+    : ` The weekly file of ${dayOf(a.on)} puts back this phone's walks and clinic taps.`;
+}
+
+// Whether this phone has its own set-up and holds walks or clinic taps (#399 r5): such a phone shows
+// its last backup on Now, whatever its role, because its storage is the only copy until a backup.
+export async function holdsOwnData(core, tapTypes) {
+  const own = await Promise.resolve(core.getMeta('own-site', null)).catch(() => null);
+  if (!own?.sites?.length) return false;
+  const maps = (await core.getMeta('process-maps', null))?.maps || [];
+  if (maps.some((m) => (m.walks || []).length || m.walk)) return true;
+  const taps = await core.events({ type: [...tapTypes] });
+  return taps.length > 0;
+}
+
 // The line in plain words.
 export function backupWords(a) {
   if (a.never) return 'Last backup of this phone: none yet. Export a copy on the Data page today.';
   const when = a.days === 0 ? 'today' : a.days === 1 ? '1 day ago' : `${a.days} days ago`;
-  return `Last backup of this phone: ${when}.${a.flagged ? ' Export a copy on the Data page before the day ends.' : ''}`;
+  return `Last backup of this phone: ${when}.${restoreWords(a)}${a.flagged ? ' Export a copy on the Data page before the day ends.' : ''}`;
 }
 
 // Everything a screen needs, read from the core: { flagged, text, never, days }.
 export async function readBackupAge(core) {
   const [audit, sites] = await Promise.all([core.auditLog(), core.listEntities('site')]);
   const offsetMinutes = sites.find((s) => s.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
-  const a = backupAge({ lastAt: lastExportAt(audit), now: core.now(), offsetMinutes, openDays: openDaysOf(sites) });
+  const last = lastBackupOf(audit);
+  const a = { ...backupAge({ lastAt: last?.at || null, now: core.now(), offsetMinutes, openDays: openDaysOf(sites) }),
+    ...(last ? { kind: last.kind, on: localDate(last.at, offsetMinutes) } : {}) };
   return { ...a, text: backupWords(a) };
 }
