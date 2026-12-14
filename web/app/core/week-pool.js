@@ -114,7 +114,7 @@ export async function addWeekFile(core, text, actor, { join = {} } = {}) {
       const problem = setupProblem(read.setup, await core.listEntities());
       if (problem) return { ok: false, walks: null, clinic: null, words: `${WEEK_REFUSED} ${problem}` };
       const limit = await limitSetupWords(core, read.waitLimit);
-      if (limit) return { ok: true, walks: null, clinic: null, setupMatches: false, words: `No walks and no clinic taps in this file. Its sites, hours and clinics match this phone's, but its long-wait check-in does not: ${limit}. The site lead sets both phones the same (Long-wait check-in, on each phone), then adds this file again. Nothing was changed.` };
+      if (limit) return { ok: true, walks: null, clinic: null, setupMatches: false, words: `No walks and no clinic taps in this file. Its sites, hours and clinics match this phone's, but its long-wait check-in does not: ${limit}. Set that phone up again from the site lead's file, with the long-wait step on Off, then add its file again (only the Outpatient manager can change the setting on a phone). Nothing was changed.` };
       return { ok: true, walks: null, clinic: null, setupMatches: true, words: 'No walks and no clinic taps in this file. Its set-up matches this phone\'s set-up. Nothing was changed.' };
     }
     return { ok: true, walks: null, clinic: null, words: 'No walks and no clinic taps in this file. Nothing was changed.' };

@@ -36,6 +36,9 @@ test('SIM-1 L2 item 2: a desk phone set to 30 min is caught by the week 0 set-up
   assert.match(r.words, /30 min/);
   assert.match(r.words, /site lead/);
   assert.match(r.words, /Nothing was changed\.$/);
+  // #483 point 2: the words send the lead to set the phone up again, not to a card a desk phone cannot use.
+  assert.match(r.words, /Set that phone up again from the site lead's file, with the long-wait step on Off/);
+  assert.doesNotMatch(r.words, /on each phone/);
   assert.equal((r.words.match(/Nothing was changed\./g) || []).length, 1, r.words);
   assert.equal(await limitSets(leadPhone), before, 'the check never sets a limit');
 });
