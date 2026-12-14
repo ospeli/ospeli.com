@@ -24446,6 +24446,10 @@
                   ],
                   "description": "When the patient last arrived for an appointment. null: never yet."
                 },
+                "addedByMistake": {
+                  "type": "boolean",
+                  "description": "true: every appointment it had was a walk-in the desk took off as added by mistake (booked in error), so it was never a patient here (#496)."
+                },
                 "linkedCodes": {
                   "type": "array",
                   "items": {
@@ -24707,6 +24711,10 @@
                   "null"
                 ],
                 "description": "When the patient last arrived for an appointment. null: never yet."
+              },
+              "addedByMistake": {
+                "type": "boolean",
+                "description": "true: every appointment it had was a walk-in the desk took off as added by mistake (booked in error), so it was never a patient here (#496)."
               },
               "linkedCodes": {
                 "type": "array",

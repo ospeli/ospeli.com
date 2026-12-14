@@ -279,7 +279,7 @@ t('referral to first appointment is hand-checked, by service, and the still-wait
   // A period that ends before the 10-day visit, and a small-group rule of two.
   const early = codes.stageToFirstAttended(d, index, { stage: 'referral.accepted', since: day(1), until: day(10), minGroup: 2 });
   assert.deepEqual([early.n, early.medianDays, early.byService['test-eyes'].medianDays, early.byService['test-skin'].medianDays], [2, 5, null, null]);
-  assert.deepEqual(codes.attendanceOf(index, 'pc-00002'), { count: 2, open: [], lastAttendedAt: day(14), everAttended: true });
+  assert.deepEqual(codes.attendanceOf(index, 'pc-00002'), { count: 2, open: [], lastAttendedAt: day(14), everAttended: true, addedByMistake: false });
   assert.equal(codes.attendanceOf(index, 'pc-00004').open.length, 1);
 });
 

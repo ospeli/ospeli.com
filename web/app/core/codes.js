@@ -249,14 +249,16 @@ export function appointmentsByCode(slots) {
 }
 const OPEN_APPOINTMENT = ['booked', 'arrived', 'called'];
 // What a list needs to know about a code's appointments.
-//   { count, open: [appointment], lastAttendedAt, everAttended }
+//   { count, open: [appointment], lastAttendedAt, everAttended, addedByMistake }
+// addedByMistake (#496): every appointment it had was a walk-in the desk took off as booked in error.
 // "Attended" means the patient arrived: a visit that was called or finished, or one where the
 // patient arrived and then left, still shows they came.
 export function attendanceOf(index, code) {
   const mine = index?.get(code) || [];
   let last = null;
   for (const a of mine) if (a.arrivedAt && (!last || a.arrivedAt > last)) last = a.arrivedAt;
-  return { count: mine.length, open: mine.filter((a) => OPEN_APPOINTMENT.includes(a.state)), lastAttendedAt: last, everAttended: last != null };
+  const addedByMistake = mine.length > 0 && mine.every((a) => a.state === 'cancelled' && (a.corrections || []).some((x) => x.undo === 'arrived' && x.reason === 'Booked in error'));
+  return { count: mine.length, open: mine.filter((a) => OPEN_APPOINTMENT.includes(a.state)), lastAttendedAt: last, everAttended: last != null, addedByMistake };
 }
 
 // The first visit of this code that finished at or after the code reached `stage`:
