@@ -2,10 +2,10 @@
 // in ospeli/ospeli): the seeded, made-up patient stream for one clinic morning at one site. Pure: the
 // same seed gives the same stream, on any machine. No real data: patients are "P" numbers only.
 //
-// The truth is decided here, before any phone is tapped: who was booked, who walked in, who never came,
-// who left before being called, when each was really called in, and which rows the desk forgot to close.
-// The clinic machine (clinic.mjs) then taps the app with this stream and compares what the app says
-// with this truth.
+// What happened is decided here, before any phone is tapped: who was booked, who walked in, who never
+// came, who left before being called, when each was really called in, and which rows the desk forgot to
+// close. The clinic machine (clinic.mjs) then taps the app with this stream (on time, or by a tap model)
+// and compares what the app says with both what was tapped and what happened (#488).
 
 // mulberry32: a small seeded generator (public domain). Returns numbers in [0, 1).
 export function rng(seed) {
@@ -34,13 +34,23 @@ export const DEFAULTS = Object.freeze({
   leaveShare: 0.08,
 });
 
+// A busy clinic (#488): visits longer than the 15-minute slot, so the queue grows through the morning.
+// An assumption written down, not a measure of any real clinic.
+export const BUSY = Object.freeze({ seeMinutes: [12, 24] });
+
+// Tap models (#488): when the desk taps, against when things happened. Fixed, written-down
+// assumptions, switched on per week (clinic.mjs planFor). null = every tap on the true minute.
+export const TAP_MODELS = Object.freeze({
+  'late-in-rush': 'Arrived late in the rush: in the morning rush (before 09:30) the desk taps Arrived 2 to 10 min after the patient came in (never after the call-in or the leaving); after the rush, on time.',
+});
+
 const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 export const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
 
 // The stream for one site's morning. Times are minutes after midnight, site clock (whole minutes).
 // Each patient: { n, kind: 'booked' | 'walk-in', slot (booked only, 'HH:MM'), outcome: 'seen' | 'no-show'
 // | 'left' | 'open', arrive, called, finished, left } (null where it did not happen).
-// 'open' = seen in truth, but the desk never tapped past Arrived (counts as a row open at close).
+// 'open' = seen in fact, but the desk never tapped past Arrived (counts as a row open at close).
 export function dayStream(seed, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
   const r = rng(seed);
@@ -82,17 +92,51 @@ export function dayStream(seed, opts = {}) {
   }));
 }
 
-// The truth for a stream, as the measures the pilot would read.
-export function truthOf(stream) {
-  const waits = stream.filter((p) => p.outcome === 'seen').map((p) => p.called - p.arrive).sort((a, b) => a - b);
-  const mid = waits.length ? (waits.length % 2 ? waits[(waits.length - 1) / 2] : (waits[waits.length / 2 - 1] + waits[waits.length / 2]) / 2) : null;
+export const median = (xs) => { const w = [...xs].sort((a, b) => a - b); return w.length ? (w.length % 2 ? w[(w.length - 1) / 2] : (w[w.length / 2 - 1] + w[w.length / 2]) / 2) : null; };
+
+// When the desk taps Arrived for each patient who came (Map n -> minute), by a tap model (TAP_MODELS)
+// or on time (null). Seeded apart from the stream, so a model never changes what happened.
+export function tapTimes(stream, model, seed = 1, opts = {}) {
+  const o = { ...DEFAULTS, ...opts };
+  const r = rng(seed); const rush = toMin(o.rushUntil);
+  const out = new Map();
+  for (const p of stream) {
+    if (p.arrive == null) continue;
+    let t = p.arrive;
+    if (model === 'late-in-rush' && p.arrive < rush) t = p.arrive + Math.round(2 + r() * 8);
+    else if (model && !TAP_MODELS[model]) throw new Error(`unknown tap model: ${model}`);
+    const cap = p.called ?? p.left;
+    out.set(p.n, cap == null ? t : Math.min(t, cap));
+  }
+  return out;
+}
+
+// What happened (#488): every patient called in counts as seen, forgotten row or not, and each wait runs
+// from walking in to being called. Rows left open at close are a tapping slip, so none here.
+export function happenedOf(stream) {
+  const seen = stream.filter((p) => p.outcome === 'seen' || p.outcome === 'open');
   return {
     patients: stream.length,
     walkIns: stream.filter((p) => p.kind === 'walk-in').length,
-    seen: stream.filter((p) => p.outcome === 'seen').length,
+    seen: seen.length,
+    missed: stream.filter((p) => p.outcome === 'no-show').length,
+    left: stream.filter((p) => p.outcome === 'left').length,
+    openAtClose: 0,
+    medianWaitMin: median(seen.map((p) => p.called - p.arrive)),
+  };
+}
+
+// What was tapped: the rows the desk tapped through, and each wait from its Arrived tap (`taps`, from
+// tapTimes) to the call-in. Forgotten rows stay open at close.
+export function tappedOf(stream, taps) {
+  const seen = stream.filter((p) => p.outcome === 'seen');
+  return {
+    patients: stream.length,
+    walkIns: stream.filter((p) => p.kind === 'walk-in').length,
+    seen: seen.length,
     missed: stream.filter((p) => p.outcome === 'no-show').length,
     left: stream.filter((p) => p.outcome === 'left').length,
     openAtClose: stream.filter((p) => p.outcome === 'open').length,
-    medianWaitMin: mid,
+    medianWaitMin: median(seen.map((p) => p.called - (taps.get(p.n) ?? p.arrive))),
   };
 }
