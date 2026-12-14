@@ -21,7 +21,7 @@ import { dirname, resolve, join, sep, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { open as openLocked, NotLockedCopyError, AppExportError, DamagedCopyError, NotThisSiteError, autoKeyCodeOf, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
+import { openChecked as openLocked, NOT_SIGNED_WORDS, NotLockedCopyError, AppExportError, DamagedCopyError, NotThisSiteError, autoKeyCodeOf, WrongPassphraseError, MAX_COPY_BYTES } from './locked-copy.mjs';
 import { verifyChain, trailMark } from '../../web/app/core/audit.js';
 
 export const DATA_NAME = 'site.db'; // the name server.mjs uses in its own data folder
@@ -94,11 +94,12 @@ export async function restoreCopy({ from, folder = DEFAULT_FOLDER, passphrase = 
   // Open the copy in memory.
   let plain = readFileSync(from);
   let locked = false;
+  let signed = null; // an automatic copy: was its signature checked? (null: not an automatic copy)
   const keyCode = autoKeyCodeOf(plain); // an automatic copy's key code (#459), read before it is opened
   if (plain.subarray(0, LOCKED_MAGIC.length).equals(LOCKED_MAGIC)) {
     locked = true;
     if (!passphrase) refuse('This copy is locked and needs its passphrase. Nothing was written.');
-    try { plain = openLocked(plain, passphrase); } catch (err) {
+    try { ({ plain, signed } = openLocked(plain, passphrase)); } catch (err) {
       if (err instanceof WrongPassphraseError) refuse('Wrong passphrase. The copy itself is whole. Nothing was written. Check the passphrase on the recovery sheet and try again.');
       if (err instanceof NotThisSiteError) refuse("This copy was not written by this site's Ospeli: its signature does not match the key sealed with the site's passphrase, so someone may have changed it. Nothing was written. Try another copy, and tell whoever looks after the copies.");
       if (err instanceof DamagedCopyError) refuse('This copy is damaged: it has changed since Ospeli wrote it, or part of it is missing. It cannot be opened with any passphrase. Nothing was written. Try another copy.');
@@ -151,11 +152,12 @@ export async function restoreCopy({ from, folder = DEFAULT_FOLDER, passphrase = 
       `Mark for the audit trail in the restored data: ${mark}`,
       'Compare it with the mark written on the copy\'s label. If they are not the same, do not use this data; tell the person who decides about restores.',
       ...(keyCode ? [`Key code of this automatic copy: ${keyCode}. Compare it with the key code on the recovery paper. If they are not the same, this copy was not made with the site's own setting; tell the person who decides about restores.`] : []),
+      ...(signed === false ? [NOT_SIGNED_WORDS] : []),
       ...(movedAside ? [`The files that were in ${folder} were moved to ${movedAside}. Nothing was deleted.`] : []),
       `To run Ospeli on it: ${start}`,
       'At the start Ospeli says it found no record of the newest audit entry beside the data file. That is expected after a restore.',
     ].join('\n');
-    return { file: target, events: d.events.length, lastEvent: last, auditEntries: d.audit.length, mark, movedAside, locked, keyCode, text };
+    return { file: target, events: d.events.length, lastEvent: last, auditEntries: d.audit.length, mark, movedAside, locked, keyCode, signed, text };
   } finally {
     try { unlinkSync(staged); } catch { /* moved into the folder, or never made */ }
   }
