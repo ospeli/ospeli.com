@@ -13,7 +13,7 @@ import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES, serviceWordsOf } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
-import { measureWords, allSitesName, LATE_STARTS_OFF, LATE_TAP_WORDS, underMinuteWords } from '../../core/clinic-measures.js';
+import { measureWords, allSitesName, LATE_STARTS_OFF, LATE_TAP_WORDS, underMinuteWords, arrivedEarlierWords } from '../../core/clinic-measures.js';
 import { scopeFor, twoClosesWords } from '../../core/clinic-pool.js';
 import { BOOKED_IN_ERROR } from '../../core/slots.js';
 import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
@@ -103,6 +103,7 @@ const QUEUED_WORDS = {
   ospeli_slots_cancel: () => 'Left before being seen',
   ospeli_slots_step_correct: (i) => `Undo ${({ arrived: 'Arrived', called: 'Call in', 'no-show': 'missed appointment' })[i.undo] || i.undo}`,
   ospeli_clinics_check_in: (i) => (i.undo ? 'Check-in undone' : 'Checked in'),
+  ospeli_slots_arrived_earlier: (i) => `Arrived ${i.minutes} min before the tap`,
 };
 const tapClock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 // The changes waiting to send, by appointment: the newest one for each.
@@ -416,7 +417,7 @@ function queueScreen(ctx) {
     // slot (#193), so neither an early arrival's long wait nor a late arrival reads as the clinic running late.
     // A late arrival is said in words, as the patient's arrival, not the clinic's lateness.
     if (p.state === 'arrived') {
-      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${waitWords(p)} ${SINCE_ARRIVING} · ${bookedWords(p)}, arrived ${p.clocks.arrived}`,
+      return h('span', { class: `cl-st ${p.late ? 'st-late' : 'st-wait'}`, 'data-test': 'wait' }, `Waiting ${waitWords(p)} ${SINCE_ARRIVING} · ${bookedWords(p)}, arrived ${p.clocks.arrived}${p.arrivedEarlierMin ? ` (said ${p.arrivedEarlierMin} min before the tap)` : ''}`,
         p.arrivedAfterBookedMinutes ? h('span', { class: 'cl-arr-late', 'data-test': 'arrived-after' }, ` · arrived ${fmtWait(p.arrivedAfterBookedMinutes)} after the booked time`) : null,
         // #402: a walk-in has no booked time, so its one wait (from the Arrived tap) is not said twice.
         p.slotTime && p.pastBookedMinutes ? h('span', { class: 'cl-past', 'data-test': 'past-booked' }, ` · past booked time: ${fmtWait(p.pastBookedMinutes)}`) : null);
@@ -454,6 +455,13 @@ function queueScreen(ctx) {
         h('p', { class: 'cl-hint' }, `Record a missed appointment only if ${p.label} has not arrived. Pick why:`),
         h('div', { class: 'cl-reasons' }, data.picks.missedReasons.map((reason) => h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_step', 'data-step': 'no-show', 'data-reason': reason,
           onclick: (e) => { hold(e, p); e.currentTarget.disabled = true; act('ospeli_slots_step', { appointmentId: p.appointmentId, step: 'no-show', reason, expectedState: 'booked' }, `${p.label}: missed appointment`); } }, reason)))));
+    }
+    // #490 item 3: the desk says the Arrived tap was late, by a pick; a person only, once, before Call in.
+    if (desk && p.state === 'arrived' && !p.arrivedEarlierMin) {
+      extra.push(detailsBox('Arrived a while ago?', 'arrived-earlier', `earlier:${p.appointmentId}`,
+        h('p', { class: 'cl-hint' }, `If ${p.label} came before you tapped Arrived, say about how long before. The wait then counts from then; your tap's time stays in the record.`),
+        h('div', { class: 'cl-reasons', 'data-test': 'arrived-earlier' }, [5, 10, 15].map((minutes) => h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-cmd': 'ospeli_slots_arrived_earlier', 'data-minutes': String(minutes),
+          onclick: (e) => { hold(e, p); e.currentTarget.disabled = true; act('ospeli_slots_arrived_earlier', { appointmentId: p.appointmentId, minutes }, `${p.label}: arrived ${minutes} min before the tap`); } }, `${minutes} min ago`)))));
     }
     if (desk && p.state === 'arrived') {
       extra.push(detailsBox(p.slotTime ? 'Left, or marked by mistake?' : 'Left, or added by mistake?', 'left', `left:${p.appointmentId}`,
@@ -980,7 +988,7 @@ function siteMeasuresCard(m, scope = null, pick = null) {
       return h('div', { class: 'cl-sm-col', 'data-site': c.id },
         h('h3', {}, c.name),
         h('dl', {},
-          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.${c.underMinute ? ` ${underMinuteWords(c.underMinute, c.seen)}` : ''}` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ...(late ? [['Late clinic starts', w.lateStarts, 'late']] : []), ...(month ? [['Patients seen', String((c.seen || 0) + (c.noTimes || 0)), 'seen']] : []),
+          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.${c.underMinute ? ` ${underMinuteWords(c.underMinute, c.seen)}` : ''}${c.arrivedEarlier ? ` ${arrivedEarlierWords(c.arrivedEarlier, c.seen)}` : ''}` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ...(late ? [['Late clinic starts', w.lateStarts, 'late']] : []), ...(month ? [['Patients seen', String((c.seen || 0) + (c.noTimes || 0)), 'seen']] : []),
             ...(c.longWait ? [['Long-wait check-in', c.longWait.words, 'long-wait']] : [])]
             .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k, sub ? h('span', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null), h('dd', {}, v)))),
         c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);

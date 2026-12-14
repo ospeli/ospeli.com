@@ -197,7 +197,7 @@ async function prepare(core, c) {
     const plan = cmd('ospeli_slots_session_plan');
     // Issue #192: Arrived is marked on the session's own day only, as the step examples' needs lines
     // say, so for those the session is planned on the site's today.
-    const onToday = name === 'ospeli_slots_step' || name === 'ospeli_slots_step_correct';
+    const onToday = name === 'ospeli_slots_step' || name === 'ospeli_slots_step_correct' || name === 'ospeli_slots_arrived_earlier';
     const today = onToday ? (await as('ospeli_slots_sessions', { format: 'short', limit: 1 })).from : null;
     const sessionId = (await as(plan.name, { ...structuredClone(plan.example.input), ...(onToday ? { date: today } : {}) })).sessionId;
     if (name === 'ospeli_slots_appointments' || name === 'ospeli_slots_session_change') return { sessionId };
@@ -206,6 +206,7 @@ async function prepare(core, c) {
     if (name === 'ospeli_slots_book') return { sessionId, code };
     const appointmentId = (await as(book.name, { ...structuredClone(book.example.input), sessionId, code })).appointmentId;
     if (name === 'ospeli_slots_step_correct') await as('ospeli_slots_step', { appointmentId, step: c.example.input.undo });
+    if (name === 'ospeli_slots_arrived_earlier') await as('ospeli_slots_step', { appointmentId, step: 'arrived' });
     return name === 'ospeli_slots_move' ? { appointmentId, sessionId } : { appointmentId };
   }
   // The shared action object (offered once a module declares ACTION_SOURCES, first by D3 IT): raise one

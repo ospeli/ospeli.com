@@ -74,13 +74,15 @@ export const REMINDER_REPLIES = ['confirmed', 'cancelled', 'no-reply'];
 export const CANCEL_BY = ['site', 'patient'];
 // Minutes after the booked time before a no-show may be recorded. Example setting, not a standard.
 export const NO_SHOW_GRACE_DEFAULT = 15;
+// #490 item 3: how much earlier than the Arrived tap a person may say the patient came. Picks only, no free time.
+export const ARRIVED_EARLIER_MINUTES = [5, 10, 15];
 export const MAX_SESSION_MINUTES = 24 * 60;
 export const MAX_CAPACITY = 200;
 export const SLOT_PLACE_TYPES = ['site', 'building', 'department', 'ward', 'bed', 'asset'];
 export const SLOT_EVENT_TYPES = [
   'slot.template-set', 'session.planned', 'session.held', 'session.cancelled', 'session.reduced', 'session.released',
   'appointment.booked', 'appointment.moved', 'appointment.cancelled', 'appointment.arrived', 'appointment.called', 'appointment.finished',
-  'appointment.no-show', 'appointment.reminder-recorded', 'appointment.seen-no-times', 'appointment.step-undone',
+  'appointment.no-show', 'appointment.reminder-recorded', 'appointment.seen-no-times', 'appointment.step-undone', 'appointment.arrived-earlier',
   // Read only, never written here: the patient code object's own events (its stages, so a finished
   // visit is not undone under a stage marked after it).
   'code.opened', 'code.closed', 'code.stage', 'code.stage-undone',
@@ -278,7 +280,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
         appointments.set(e.subject, {
           id: e.subject, sessionId: s.id, sessionType: d.sessionType ?? s.sessionType, slotTime: d.slotTime ?? null, visitOrder: d.visitOrder ?? null, area: d.area ?? null,
           code: d.code, slotType: d.slotType, bookedFrom: d.bookedFrom ?? null, rebookOf: d.rebookOf ?? null, rebookedBy: null, requestRef: d.requestRef ?? null,
-          state: 'booked', bookedAt: e.at, placedAt: e.at, bookedByRole: e.actorRole, arrivedAt: null, calledAt: null, finishedAt: null, closedAt: null,
+          state: 'booked', bookedAt: e.at, placedAt: e.at, bookedByRole: e.actorRole, arrivedAt: null, arrivedTapAt: null, arrivedEarlierMin: null, calledAt: null, finishedAt: null, closedAt: null,
           noTimes: false, attendedAt: null, noShowReason: null, cancelBy: null, cancelReason: null, moves: 0, reminders: [], corrections: [],
         });
         s.appointments.push(e.subject);
@@ -294,7 +296,15 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
         Object.assign(a, { sessionId: s.id, slotTime: d.slotTime ?? null, visitOrder: d.visitOrder ?? null, moves: a.moves + 1, placedAt: e.at });
         break;
       }
-      case 'appointment.arrived': { const a = appointments.get(e.subject); if (a?.state === 'booked') Object.assign(a, { state: 'arrived', arrivedAt: e.at }); break; }
+      case 'appointment.arrived': { const a = appointments.get(e.subject); if (a?.state === 'booked') Object.assign(a, { state: 'arrived', arrivedAt: e.at, arrivedTapAt: e.at, arrivedEarlierMin: null }); break; }
+      // #490 item 3: a person at the desk said the Arrived tap was late (5, 10 or 15 min). The wait runs
+      // from the earlier time; the tap's own time is kept beside it. Only while waiting, once.
+      case 'appointment.arrived-earlier': {
+        const a = appointments.get(e.subject);
+        if (a?.state !== 'arrived' || a.arrivedEarlierMin || !ARRIVED_EARLIER_MINUTES.includes(d.minutes)) break;
+        Object.assign(a, { arrivedEarlierMin: d.minutes, arrivedAt: new Date(Date.parse(a.arrivedTapAt || a.arrivedAt) - d.minutes * 60e3).toISOString() });
+        break;
+      }
       case 'appointment.called': { const a = appointments.get(e.subject); if (a?.state === 'arrived') Object.assign(a, { state: 'called', calledAt: e.at }); break; }
       case 'appointment.finished': { const a = appointments.get(e.subject); if (a?.state === 'called') Object.assign(a, { state: 'finished', finishedAt: e.at, closedAt: e.at, attendedAt: e.at }); break; }
       // Seen, but not tapped through: attended and finished, with no call or finish time made up.
@@ -310,9 +320,9 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
         if (d.undo === 'no-show' && !openSession(a.sessionId)) break;
         if (d.undo === 'finished' && (a.noTimes || !undoFinishedFor(sessionTypes.get(a.sessionType)) || !openSession(a.sessionId))) break;
         if (d.undo === 'cancelled' && (a.arrivedAt || a.rebookedBy || !undoCancelledFor(sessionTypes.get(a.sessionType)) || !openSession(a.sessionId))) break;
-        const stepAt = d.undo === 'arrived' ? a.arrivedAt : d.undo === 'called' ? a.calledAt : d.undo === 'finished' ? a.finishedAt : a.closedAt;
+        const stepAt = d.undo === 'arrived' ? (a.arrivedTapAt || a.arrivedAt) : d.undo === 'called' ? a.calledAt : d.undo === 'finished' ? a.finishedAt : a.closedAt;
         a.corrections.push({ undo: d.undo, reason: UNDO_REASONS.includes(d.reason) ? d.reason : UNDO_REASON_DEFAULT, at: e.at, byRole: e.actorRole, stepAt });
-        if (d.undo === 'arrived') Object.assign(a, { state: 'booked', arrivedAt: null });
+        if (d.undo === 'arrived') Object.assign(a, { state: 'booked', arrivedAt: null, arrivedTapAt: null, arrivedEarlierMin: null });
         else if (d.undo === 'called') Object.assign(a, { state: 'arrived', calledAt: null });
         else if (d.undo === 'finished') Object.assign(a, { state: 'called', finishedAt: null, closedAt: null, attendedAt: null });
         else if (d.undo === 'cancelled') Object.assign(a, { state: 'booked', closedAt: null, cancelBy: null, cancelReason: null });
@@ -328,7 +338,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
           // patient who left before being seen. Any other arrived cancel keeps its arrival.
           const s = sessions.get(a.sessionId);
           if (a.state === 'arrived' && d.by === 'site' && d.reason === BOOKED_IN_ERROR && s?.timed && !a.slotTime) {
-            a.corrections.push({ undo: 'arrived', reason: BOOKED_IN_ERROR, at: e.at, byRole: e.actorRole, stepAt: a.arrivedAt });
+            a.corrections.push({ undo: 'arrived', reason: BOOKED_IN_ERROR, at: e.at, byRole: e.actorRole, stepAt: a.arrivedTapAt || a.arrivedAt });
             a.arrivedAt = null;
           }
           Object.assign(a, { state: 'cancelled', closedAt: e.at, cancelBy: d.by ?? null, cancelReason: d.reason ?? null });

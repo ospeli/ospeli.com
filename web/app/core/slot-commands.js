@@ -17,7 +17,7 @@ import {
 import { roleById, currentWords } from './model.js';
 import {
   TEMPLATE_ID_PATTERN, SESSION_ID_PATTERN, APPOINTMENT_ID_PATTERN, CODE_PATTERN, DATE_PATTERN, HHMM_PATTERN, AREA_PATTERN,
-  SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, BOOKED_IN_ERROR, NO_TIMES_NAME, UNDO_STEPS, undoFinishedFor, undoCancelledFor, UNDO_REASONS, UNDO_REASON_DEFAULT, placedLate, localInstant, BOOKED_FROM, REMINDER_REPLIES, CANCEL_BY, MAX_SESSION_MINUTES, MAX_CAPACITY, SLOT_EVENT_TYPES,
+  SESSION_STATES, APPOINTMENT_STATES, LEFT_REASON, BOOKED_IN_ERROR, NO_TIMES_NAME, UNDO_STEPS, undoFinishedFor, undoCancelledFor, UNDO_REASONS, UNDO_REASON_DEFAULT, ARRIVED_EARLIER_MINUTES, placedLate, localInstant, BOOKED_FROM, REMINDER_REPLIES, CANCEL_BY, MAX_SESSION_MINUTES, MAX_CAPACITY, SLOT_EVENT_TYPES,
   slotCatalogue, deriveSlots, validDate, weekdayOf, localDate, addDays, slotGrid, slotTimes, capacityOf, holdsPlace, isOpenAppointment, templateOn,
   nextTemplateId, nextSessionId, nextAppointmentId, codeState, appointmentsOf, placeTaken, sessionFill, dueMs, noShowFromMs, waitMinutes,
 } from './slots.js';
@@ -470,6 +470,23 @@ export function slotCommands(packs = []) {
     },
 
     // A step marked by mistake, undone by a person at the desk. The wrong step stays in the log.
+    // #490 item 3: the desk says the Arrived tap was late, by a pick (5, 10 or 15 min). A person who was
+    // there, never an agent (people only); only while the patient waits, on the session's own day, once.
+    arrived_earlier(c, input, role) {
+      const a = appointmentOr404(c, input.appointmentId);
+      const type = typeOf(a.sessionType);
+      may(type, ['stepRoles'], role, 'correct a step in');
+      const { minutes } = input;
+      if (!ARRIVED_EARLIER_MINUTES.includes(minutes)) throw invalid(`Pick ${ARRIVED_EARLIER_MINUTES.join(', ')} minutes.`, { minutes: ARRIVED_EARLIER_MINUTES });
+      if (a.state === 'arrived' && a.arrivedEarlierMin === minutes) return { out: { appointmentId: a.id, state: a.state }, events: [] };
+      if (a.state !== 'arrived') throw conflict(a.state === 'booked' ? 'This patient has not been marked arrived. Tap Arrived first.' : 'This patient has been called in, so the arrival time can no longer be changed.', { state: a.state });
+      if (a.arrivedEarlierMin) throw conflict(`The desk already said ${a.arrivedEarlierMin} minutes before the tap. To change it, undo Arrived and tap it again.`, { arrivedEarlierMin: a.arrivedEarlierMin });
+      const s = c.d.sessions.get(a.sessionId);
+      const today = localDate(c.now, c.offsetMinutes);
+      if (s && today !== s.date) throw conflict(`This ${type.word.toLowerCase()} is on ${s.date} and today is ${today}. The arrival time is said on its own day only.`, { date: s.date, today });
+      return { out: { appointmentId: a.id, state: a.state }, events: [ev('appointment.arrived-earlier', a.id, role, c.now, { minutes })],
+        audit: ['appointment.arrived-earlier', a.id, { sessionId: a.sessionId, minutes }] };
+    },
     step_correct(c, input, role) {
       const a = appointmentOr404(c, input.appointmentId);
       const type = typeOf(a.sessionType);
@@ -789,6 +806,13 @@ export function slotCommands(packs = []) {
       properties: { appointmentId: APPOINTMENT_ID, step: { type: 'string', enum: ['arrived', 'called', 'finished', 'no-show', 'seen-no-times'], description: `arrived: the patient is here. called: called in from the wait. finished: the visit is over, tapped at the time it ended. no-show: never arrived. seen-no-times: "${NO_TIMES_NAME}", for a patient who was seen but not tapped through.` },
         reason: { type: 'string', enum: reasons.noShow, description: `Only for no-show, and needed then: ${reasons.noShow.join(', ')}.` }, expectedState: EXPECTED(APPOINTMENT_STATE, 'appointment') },
       example: { input: { appointmentId: 'apt-00001', step: 'arrived' }, needs: `${NEED_APPOINTMENT} For arrived, in a session on today's date (the site's own day).` },
+    }),
+    write({
+      verb: 'arrived_earlier', roles: union('stepRoles'), people: true, target: (input) => ({ id: input.appointmentId, word: 'appointment' }),
+      summary: `Say the patient arrived earlier than the Arrived tap (#490): 5, 10 or 15 minutes. People only, while the patient waits (before Call in), on the session's own day, once. The tap's own time stays in the record; the wait to be seen runs from the earlier time, and the clinic measures count how many arrivals were said to be earlier.`,
+      required: ['appointmentId', 'minutes'],
+      properties: { appointmentId: APPOINTMENT_ID, minutes: { type: 'integer', enum: ARRIVED_EARLIER_MINUTES, description: 'How many minutes before the Arrived tap the patient came: 5, 10 or 15.' } },
+      example: { input: { appointmentId: 'apt-00001', minutes: 10 }, needs: 'An appointment marked arrived today and not yet called in (a session on today\'s date, the site\'s own day). apt-00001 is an example id: ospeli_slots_appointments with a sessionId lists a session\'s appointments.' },
     }),
     write({
       verb: 'step_correct', roles: union('stepRoles'), people: true, target: (input) => ({ id: input.appointmentId, word: 'appointment' }),
