@@ -23,12 +23,23 @@ export function walkMapOf(a) {
 //   due:   open, due today or before (overdue or due today)
 //   again: a walk action, not yet checked, whose walk-again date has passed (open or done)
 //   open:  open, due later or with no date
-export function myActionRows(actions, role, today, titles = {}) {
+//   check: done, its walk-again date passed and the visit walked again since the change (#385 r4):
+//          "Look at the walks and say whether it worked", to the owner and to the role that raised it.
+// since(a, mapId): the walks since the change (result-action.js walksSinceChange's rule), or null.
+export function myActionRows(actions, role, today, titles = {}, since = () => null) {
   const rows = [];
   for (const a of actions) {
-    if (a.ownerRole !== role || a.status === 'dropped') continue;
-    const open = OPEN.includes(a.status);
+    if (a.status === 'dropped') continue;
     const mapId = walkMapOf(a);
+    const dueCheck = !!(mapId && a.status === 'done' && a.checkBy && a.checkBy <= today && !a.checkResult && since(a, mapId) > 0);
+    if (a.ownerRole !== role && !(dueCheck && a.createdByRole === role)) continue;
+    const open = OPEN.includes(a.status);
+    if (dueCheck) {
+      rows.push({ id: a.id, title: a.title, status: a.status, open: false, dueDate: null, checkBy: a.checkBy, what: 'Done', rank: 1,
+        again: null, check: { mapId, title: titles[mapId] || 'this map' } });
+      continue;
+    }
+    if (a.ownerRole !== role) continue;
     const again = !!(mapId && a.checkBy && a.checkBy <= today && !a.checkResult && (open || a.status === 'done'));
     if (!open && !again) continue;
     const due = open && a.dueDate && a.dueDate <= today;
@@ -56,13 +67,22 @@ function ensureStyle() {
 // The section, or null when this role owns nothing to show (or the build has no actions).
 export async function myActionsSection(ctx, redraw) {
   let out;
-  try { out = await ctx.run('ospeli_actions_list', { status: 'all', ownerRole: ctx.role, format: 'detailed', limit: 500 }); } catch { return null; }
+  // Every action, not only this role's: the role that raised a walk action is told when to say whether it worked (#385).
+  try { out = await ctx.run('ospeli_actions_list', { status: 'all', format: 'detailed', limit: 500 }); } catch { return null; }
   const sites = await ctx.core.listEntities('site').catch(() => []);
   const offset = sites.find((s) => s.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
   const now = typeof ctx.core.now === 'function' ? ctx.core.now() : new Date().toISOString();
   const maps = ((await ctx.core.getMeta('process-maps', null))?.maps || []);
   const titles = Object.fromEntries(maps.map((m) => [m.id, m.title]));
-  const rows = myActionRows(out?.actions || [], ctx.role, localDate(now, offset), titles);
+  // Walks since the change, per action (#385 r4): after the map's change mark, or after Done with no mark.
+  const byId = Object.fromEntries(maps.map((m) => [m.id, m]));
+  const since = (a, mapId) => {
+    const m = byId[mapId]; const walks = m?.walks || [];
+    const mark = Number.isInteger(m?.changeAfterWalk) && m.changeAfterWalk > 0 ? m.changeAfterWalk : null;
+    if (mark) return Math.max(0, walks.length - mark);
+    return a.doneAt ? walks.filter((w) => w?.startedAt && w.startedAt > a.doneAt).length : null;
+  };
+  const rows = myActionRows(out?.actions || [], ctx.role, localDate(now, offset), titles, since);
   if (!rows.length) return null;
   ensureStyle();
   const item = (r) => {
@@ -73,10 +93,11 @@ export async function myActionsSection(ctx, redraw) {
         try { await ctx.run('ospeli_actions_status', { actionId: r.id, status: 'done', expectedState: r.status }); ctx.toast?.('Marked done. Walk again by the date, then say whether it worked.'); await redraw(); } catch (err) { msg.textContent = `Not saved. ${err?.message || ''}`; done.disabled = false; }
       } }, 'Done') : null;
     const again = r.again ? h('a', { class: 'btn', href: `#/process/walk/${r.again.mapId}`, 'data-test': 'my-action-walk-again', 'data-action': r.id }, `Walk again: ${r.again.title}`) : null;
-    const meta = [r.what, r.checkBy ? `walk again by ${dayWords(r.checkBy)}` : null].filter(Boolean).join(' · ');
+    const check = r.check ? h('a', { class: 'btn', href: `#/process/${r.check.mapId}`, 'data-test': 'my-action-check', 'data-action': r.id }, 'Look at the walks and say whether it worked') : null;
+    const meta = [r.what, r.check ? `walked again since the change: ${r.check.title}` : r.checkBy ? `walk again by ${dayWords(r.checkBy)}` : null].filter(Boolean).join(' · ');
     return h('li', { class: `ma-item${r.rank === 0 && r.what.startsWith('Overdue') ? ' is-late' : ''}`, 'data-test': 'my-action', 'data-action': r.id },
       h('b', {}, r.title), h('span', { class: 'meta' }, meta),
-      done || again ? h('div', { class: 'ma-btns' }, again, done) : null, msg);
+      done || again || check ? h('div', { class: 'ma-btns' }, check, again, done) : null, msg);
   };
   return h('section', { class: 'section my-actions', 'aria-labelledby': 'my-actions-h', 'data-test': 'now-my-actions' },
     h('h2', { id: 'my-actions-h' }, 'Your actions'),
