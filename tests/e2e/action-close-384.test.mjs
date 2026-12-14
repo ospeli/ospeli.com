@@ -1,5 +1,6 @@
 // A walk action closed by its owner role (pilot blocker, ospeli/ospeli#384). On a walk's Result the
-// owner role opens the action and taps "Done"; once the walk-again date has come it taps "Worked",
+// owner role opens the action and taps "Done"; once the walk-again date has come and the visit has
+// been walked again (#384 r5), it taps "Worked",
 // "Partly" or "Did not work". Both are a person's taps (ospeli_actions_status, ospeli_actions_check),
 // logged with the role. With AI off (the agents dial at Off, as on a new device) it all works.
 // Example Polyclinic, a made-up clinic visit (synthetic data only); the page's clock is pinned.
@@ -70,6 +71,16 @@ for (const result of [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'D
 
     // Step 2: after the walk-again date (move the page clock), "did it work?" on the screen.
     await page.clock.setSystemTime(new Date('2026-12-09T14:00:00Z'));
+    await goMap(page);
+    // #384 r5: the date alone is not enough. No walk since the action was done: walk again first.
+    await page.waitForSelector(`${R}[data-test="ra-check-first"]`);
+    assert.equal(flat(await page.textContent(`${R}[data-test="ra-check-first"]`)), 'Walk again first: no walk since the change yet. Then say whether it worked.');
+    assert.equal(await page.locator(`${R}[data-result]`).count(), 0, 'no Worked / Partly / Did not work before a walk since the change');
+    // One walk again of the same visit, then the buttons show.
+    const tick = (sec) => page.clock.fastForward(sec * 1000);
+    await cmd(page, 'ospeli_walks_start', { mapId: 'map-001', guidanceSeen: true }, 'clinic-nurse');
+    for (const [, , wait, work] of VISIT) { await tick(wait || 30); await cmd(page, 'ospeli_walks_step_start', {}, 'clinic-nurse'); await tick(work); await cmd(page, 'ospeli_walks_step_done', {}, 'clinic-nurse'); }
+    await cmd(page, 'ospeli_walks_finish', {}, 'clinic-nurse');
     await goMap(page);
     await page.waitForSelector(`${R}[data-test="ra-check"]`);
     for (const [, label] of [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'Did not work']]) {
