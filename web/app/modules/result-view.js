@@ -109,7 +109,10 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
       // The reason given for the wait under way when the walk was finished (#467 item 4): that wait was not timed.
       endReason: finishWaitReasonOf(r) || '' };
   });
-  const compare = afterWalk ? compareModel({ list, records, rg, afterWalk }) : null;
+  // #445 point 5: the day the mark was moved after a walk after it existed (ospeli_maps_change_set).
+  const movedAt = afterWalk && typeof m.changeMovedAt === 'string' ? m.changeMovedAt : null;
+  const movedOn = movedAt ? day(movedAt) : '';
+  const compare = afterWalk ? compareModel({ list, records, rg, afterWalk, movedOn }) : null;
   const deptId = m.walk?.department || null;
   const rows = resultTable(list, records);
   // Each step that kept the list's name or role says so on its own row (#170 point 2).
@@ -125,7 +128,7 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
       if (c.times > 1 && c.each) { const e = c.each.find((y) => y.waitSec === x.waitBeforeSec); if (e) e.longest = true; } else c.longest = true;
     }
   });
-  return { walks, rows, extras: extrasOf(list, records), title: m.title, afterWalk, compare, mapId: m.id, deptId,
+  return { walks, rows, extras: extrasOf(list, records), title: m.title, afterWalk, movedAt, movedOn, compare, mapId: m.id, deptId,
     // Where the step names and roles came from (#170 point 2), said once.
     namesFrom: records.length ? sourceLine(list, records, deptId) : null,
     // Step names checked at Finish (Builder, 28 Nov), said once beside it.
@@ -397,10 +400,10 @@ function nameLink(model, r) {
 // (ospeli_maps_change_set, people only). set(n) saves it; 0 removes it. No typed text is kept.
 // dates: each walk's date in words, walks in date order (#444), so "walk 3, Fri 8 Jan" names one walk
 // (with its time too when two walks share a day).
-export function changeBox({ count, afterWalk, set, dates = [] }) {
+export function changeBox({ count, afterWalk, set, dates = [], movedOn = '' }) {
   if (afterWalk) {
     return h('section', { class: 'result-change is-marked', 'aria-label': 'Before and after a change', 'data-test': 'change-box' },
-      h('p', { 'data-test': 'change-line' }, changeLine(afterWalk, count)),
+      h('p', { 'data-test': 'change-line' }, changeLine(afterWalk, count, movedOn)),
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'change-remove', 'data-cmd': 'ospeli_maps_change_set', onclick: () => set(0) }, 'Remove the mark'));
   }
   // A plain button beside the bars (#189 night 5 item 3). The latest walk is offered first
@@ -461,7 +464,7 @@ export function actionsRow({ ctx, model, list, records, department, again, text 
     } catch { ctx.toast('Could not copy here. Use Print or Download CSV instead.'); }
   };
   const csv = () => {
-    const body = csvOf({ title: model.title, department, deptId: model.deptId, list, records, dateOf: localDate, afterWalk: model.afterWalk });
+    const body = csvOf({ title: model.title, department, deptId: model.deptId, list, records, dateOf: localDate, afterWalk: model.afterWalk, movedAt: model.movedAt });
     const url = URL.createObjectURL(new Blob(['﻿', body], { type: 'text/csv;charset=utf-8' }));
     const a = h('a', { href: url, download: fileNameOf(model.title), hidden: true });
     document.body.append(a); a.click(); a.remove();
@@ -500,7 +503,7 @@ function compareLines(model) {
   if (!c) return null;
   if (!c.both) return [c.line];
   const line = (name, r) => `${name}: ${r.beforeText} | ${r.afterText} | ${r.diff.text}`;
-  return [`Before and after (change marked after walk ${c.afterWalk}): ${c.heads.join(' | ')}`,
+  return [`Before and after (change marked after walk ${c.afterWalk}${c.movedOn ? `; mark moved on ${c.movedOn}` : ''}): ${c.heads.join(' | ')}`,
     ...c.rows.map((r) => line(r.kind === 'extra' ? `  + ${r.name} (${roleInText(r.role)}, not on the list)` : r.kind === 'again' ? `  ${r.order}. ${r.name}, done again (${roleInText(r.role)}, its later times on the same walk)`
       : `${r.order}. ${r.name} (${roleInText(r.role)}${r.againText ? `, ${r.againText.toLowerCase()}` : ''})`, r)),
     ...c.totals.map((t) => line(t.label, t)), ...(c.need ? [c.need] : []), c.caveat];
