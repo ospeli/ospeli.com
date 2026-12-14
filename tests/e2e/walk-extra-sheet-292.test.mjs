@@ -12,7 +12,7 @@ before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
 
 const state = (page, want) => page.waitForFunction((w) => document.querySelector('[data-test="walk"]')?.dataset.state === w, want);
-// Each control of the sheet: whole box on the screen, above the top of "Save step" (or the button row
+// Each control of the sheet: whole box on the screen, above the top of "Save name" (or the button row
 // itself), 44 px, and the thing a tap at its centre lands on.
 const look = (page) => page.evaluate(() => {
   const s = document.querySelector('[data-test="walk-extra"]');

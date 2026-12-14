@@ -78,12 +78,12 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
 }
 
 // #246 point 5 (the 1 Dec rule, Adoption lead): no second dark button beside the main one. While the
-// extra step's sheet is open the bar has one filled button, "Step done"; "Save step" is outlined.
+// extra step's sheet is open the bar has one filled button, "Step done"; "Save name" is outlined.
 test('#246 point 5: 360x640, one filled button in the bar while the extra step\'s sheet is open', async () => {
   const { context, page, errors } = await openExtra(360, 640);
   const filled = () => page.evaluate(() => [...document.querySelectorAll('.walk-bar button:not([aria-pressed])')].filter((b) => b.getClientRects().length && getComputedStyle(b).backgroundColor === 'rgb(11, 47, 78)').map((b) => b.textContent.trim()));
   assert.deepEqual(await filled(), ['Step done']);
-  assert.equal(await page.textContent('[data-test="walk-extra-save"]'), 'Save step', 'Save is still there, in words');
+  assert.equal(await page.textContent('[data-test="walk-extra-save"]'), 'Save name', 'Save is still there, in words (#436 item 1)');
   await page.tap('[data-test="walk-extra-roles"] [data-chip="xrole"]');
   assert.deepEqual(await filled(), ['Step done'], 'a chosen role is marked (a choice, not an action), and still one filled button');
   assert.deepEqual(errors, []);
