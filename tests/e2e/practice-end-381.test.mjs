@@ -238,3 +238,21 @@ for (const [width, height] of [[360, 800], [1280, 800]]) {
     await context.close();
   });
 }
+
+test('#394 at 390 px: with the long-wait prompt Off, the receptionist\'s practice list does not ask for a long-wait check-in', async () => {
+  const { context, page, errors } = await openReceptionist(390, 844);
+  const set = await page.evaluate(async () => {
+    const { runCommand } = await import('/app/core/commands.js');
+    try { return await runCommand(window.ospeli.core, 'ospeli_clinics_wait_limit_set', { off: true }, { type: 'human', role: 'outpatient-manager' }); } catch (err) { return { error: err.code, message: err.message }; }
+  });
+  assert.ok(!set?.error, `the prompt switched Off: ${set?.message || ''}`);
+  await startPractice(page);
+  await page.waitForSelector('[data-test="practice-list"][open]');
+  const list = await items(page);
+  assert.deepEqual(list.map((i) => i.id), ['arrive', 'undo', 'concern']);
+  assert.ok(list.every((i) => !/waited long/i.test(i.text)), 'no long-wait item');
+  assert.match(await page.locator('[data-test="practice-list"] summary').textContent(), /0 of 3/);
+  assert.ok(await sideways(page) <= 0, 'no sideways scroll');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

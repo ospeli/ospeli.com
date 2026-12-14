@@ -12,11 +12,24 @@ export const PRACTICE_LISTS = {
   'clinic-receptionist': [
     { id: 'arrive', words: 'Mark a patient as arrived', href: CLINIC_QUEUE, done: (e) => e.type === 'appointment.arrived' },
     { id: 'undo', words: 'Undo that arrival', href: CLINIC_QUEUE, done: (e) => e.type === 'appointment.step-undone' && e.data?.undo === 'arrived' },
-    { id: 'check-in', words: 'Check in with a patient who has waited long', href: CLINIC_QUEUE, done: (e) => e.type === 'clinics.checked-in-with' },
+    { id: 'check-in', words: 'Check in with a patient who has waited long', href: CLINIC_QUEUE, longWait: true, done: (e) => e.type === 'clinics.checked-in-with' },
     { id: 'concern', words: 'Log a concern sorted out on the spot', href: '#/feedback/quick', done: (e) => e.type === 'feedback.closed' && e.data?.onTheSpot === true },
   ],
 };
 export const practiceListFor = (role) => PRACTICE_LISTS[role] || null;
+// #394: with the long-wait prompt Off at this site no patient shows "Check in with them", so the list
+// leaves that item out rather than ask for something practice cannot show.
+export const practiceItemsFor = (role, { longWaitOff = false } = {}) => {
+  const list = practiceListFor(role);
+  return list ? list.filter((it) => !(longWaitOff && it.longWait)) : null;
+};
+// Whether the long-wait prompt is Off here: the site's own setting, or the own-site default (#394).
+export async function longWaitOffHere(core) {
+  const { waitLimitOf, defaultWaitLimit, isOwnSite, WAIT_LIMIT_SET } = await import('./clinics/logic.js');
+  const meta = (key) => Promise.resolve(core.getMeta?.(key, null)).catch(() => null);
+  const [events, generator, ownSite] = await Promise.all([core.events({ type: [WAIT_LIMIT_SET] }), meta('generator'), meta('own-site')]);
+  return waitLimitOf(events, defaultWaitLimit({ ownSite: isOwnSite({ generator, ownSite }) })) === null;
+}
 
 // Practice patients for the role's list, added to the practice log. Practice must be on.
 export async function addPracticePatients(core, role) {
@@ -29,7 +42,7 @@ export async function addPracticePatients(core, role) {
 
 // The list, drawn into `box` (a <details>), ticking as practice events come in. Returns stop().
 export function practiceList(core, role, box, { onChange = () => {} } = {}) {
-  const list = practiceListFor(role);
+  let list = practiceListFor(role);
   if (!list) { box.hidden = true; return () => {}; }
   const done = new Set();
   const summary = h('summary', { 'data-test': 'practice-list-summary' });
@@ -43,15 +56,23 @@ export function practiceList(core, role, box, { onChange = () => {} } = {}) {
         h('span', { class: 'practice-tick', 'aria-hidden': 'true' }, done.has(it.id) ? '✓' : ''),
         h('span', {}, it.words), done.has(it.id) ? h('span', { class: 'sr-only' }, ' (done)') : null))));
   };
-  box.hidden = false;
-  box.open = true;
+  box.hidden = true;
   box.replaceChildren(summary, ol);
-  draw();
+  let stopped = false;
+  // Shown once the site's long-wait setting is read, so a list with an item the site has Off never shows.
+  longWaitOffHere(core).catch(() => false).then((off) => {
+    if (stopped) return;
+    list = practiceItemsFor(role, { longWaitOff: off });
+    box.hidden = false;
+    box.open = true;
+    draw();
+    onChange();
+  });
   box.addEventListener('toggle', onChange);
   const off = core.onChange(({ kind, detail }) => {
     if (kind !== 'event' || !core.practice || !detail) return;
     const hit = list.find((it) => !done.has(it.id) && it.done(detail));
     if (hit) { done.add(hit.id); draw(); onChange(); }
   });
-  return () => { off(); box.removeEventListener('toggle', onChange); };
+  return () => { stopped = true; off(); box.removeEventListener('toggle', onChange); };
 }

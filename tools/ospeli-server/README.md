@@ -37,7 +37,7 @@ In the server window type `setup site` and answer four questions, the same four 
 1. your sites' names, with commas between them (up to 4), for example `Hilltop, Lakeside`;
 2. the days and hours you are open, for example `Mon-Fri 08:00-16:00`;
 3. the clinics you run: numbers from the list shown, or the clinics' names;
-4. after how many minutes of waiting staff check in with someone (5 to 240).
+4. after how many minutes of waiting staff check in with someone (5 to 240), or `off` for no reminder (a new site starts Off).
 
 Press Enter at any question to keep the answer shown. Ospeli then shows what it will set up and asks for `yes`; anything else changes nothing. The answers are checked and written by the same code as on a phone (`web/app/core/own-setup.js`), through the same commands a clinic manager uses, recorded as a person at this window.
 What `yes` does: everything on this server is replaced, as on a phone: the example data, the audit trail (the start screen says the history was replaced) and the bots' access. Connected phones and laptops stay connected and show the new setup within a few seconds; one connected for a clinic role opens on the clinic queue with your sites' names, no example bookings. To keep a copy first, type `backup FILE` before `setup site`.
