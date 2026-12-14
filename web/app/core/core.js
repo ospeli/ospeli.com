@@ -633,14 +633,14 @@ export class Core {
       checkActor(actor.role);
       const given = checkProposalWhy(why, { required: actor.type === 'agent' && REASON_REQUIRED });
       const list = await this.getMeta('agent-proposals', []) || [];
-      const { why: _w, source: _s, ...rest } = extra;
+      const { why: _w, source: _s, trailInput, ...rest } = extra;
       const proposal = {
         id: `prop-${String(list.length + 1).padStart(4, '0')}`, command, input, agent: actor.agent, role: actor.role,
         // Only what was sent is kept: a proposal without a reason has no why, like an older one (#81).
         at: this.now(), status: 'pending', ...rest, ...given,
       };
       await this.setMeta('agent-proposals', [...list, proposal]);
-      await this._audit(actor, 'agent.proposed', proposal.id, { command, input, reasonGiven: !!given.why, ...(given.source ? { source: given.source } : {}) });
+      await this._audit(actor, 'agent.proposed', proposal.id, { command, input: trailInput ?? input, reasonGiven: !!given.why, ...(given.source ? { source: given.source } : {}) });
       this._emit('proposals', proposal);
       return proposal;
     });
