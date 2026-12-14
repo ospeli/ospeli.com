@@ -797,6 +797,17 @@ export function fmtSeconds(sec) {
 }
 
 // A clock for the walk screen: 0:07, 12:40, 1:02:05.
+// How far this phone's clock is from the clock that answered (#499). Only a real difference counts,
+// to the whole second: on one phone the two clocks are the same, and the time the answer took to come
+// back (a slow phone, the storage check) used to make the timer lag the core's own stamps, so a wait
+// of 100 s read 1:39 after a paused reload. A site server's clock that is out by seconds is kept.
+export function clockOffsetMs(beforeMs, afterMs, coreIso) {
+  const at = Date.parse(coreIso);
+  if (!Number.isFinite(at)) return 0;
+  const diff = (beforeMs + afterMs) / 2 - at;
+  return Math.abs(diff) <= Math.max(1000, (afterMs - beforeMs) / 2 + 500) ? 0 : Math.round(diff / 1000) * 1000;
+}
+
 export function fmtClock(sec) {
   sec = Math.max(0, Math.floor(+sec || 0));
   const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = sec % 60;

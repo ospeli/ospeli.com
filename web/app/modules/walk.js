@@ -21,7 +21,7 @@
 // record keeps where each name and role came from (#170): a tapped row is "chosen", the main
 // button's step is "from the list", and the list's role is "from the list" until a person picks one.
 import { h } from './ui.js';
-import { fmtClock, walkStateLine, sameButtonTwice, timesWords, MAX_WALKS_PER_MAP, roleGiven, roleWords } from '../core/walk.js';
+import { fmtClock, clockOffsetMs, walkStateLine, sameButtonTwice, timesWords, MAX_WALKS_PER_MAP, roleGiven, roleWords } from '../core/walk.js';
 import { stepTime } from '../core/durations.js';
 import { listNumber, listNumberWord } from '../core/walk-order.js';
 import { handsOnRow, handsOnTarget } from './walk-hands-on.js';
@@ -125,10 +125,12 @@ export async function renderWalk(box, ctx, againOf = null) {
   const shown = (w) => (w.state === 'paused' ? secsSince(w.since) : w.ready ? 0 : Math.max(0, secsSince(w.presentSince || w.since) - (w.sinceNotSeenSec || 0) - (w.sinceStoodSec || 0)));
 
   async function load() {
+    const askedAt = Date.now();
     data = await ctx.run('ospeli_walks_get', ctx.department ? { department: ctx.department } : {});
+    // The clocks are compared the moment the answer is back, not after the storage check (#499).
+    offset = clockOffsetMs(askedAt, Date.now(), data.now);
     // Whether this phone has agreed to keep the app's data (asked for when a walk starts).
     try { ui.kept = (await navigator.storage?.persisted?.()) ?? null; } catch { ui.kept = null; }
-    offset = Date.now() - Date.parse(data.now);
     // Before a repeat walk starts: which walk of the map this will be. A map that is gone or was
     // not made from a walk falls back to a first walk.
     again = null;
