@@ -1648,6 +1648,11 @@ div.walk-rowbtn.is-own { cursor: default; }
   .mr-feelings { margin-top: 4pt; }
   .mr-feel { gap: 1pt; }
   .mr-n { background: none; color: #000; border: 1pt solid #000; }
+  /* #501, #446: the mistakes line and the split rows' extra words must not push the report to a second
+     page. A month with no mistakes leaves the line off paper (it stays on screen); the small per-site
+     lines print smaller. */
+  .mr-mistakes[data-none="true"] { display: none; }
+  .mr-sheet .meta:is(.mr-never, .mr-mistakes) { font-size: 8.5pt; line-height: 1.2; margin: 0; }
 }
 /* #442: the weekly files added on the combining phone; a file older than the last clinic day in mango. */
 .week-files { list-style: none; margin: 8px 0; padding: 0; }

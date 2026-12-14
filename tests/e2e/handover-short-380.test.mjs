@@ -38,10 +38,12 @@ const bottom = (page, sel) => page.$eval(sel, (e) => Math.round(e.getBoundingCli
 // The Tuesday, with what the review saw: two patients waiting the same 35 min at Riverside's general
 // medicine clinic, an urgent spill (the example's own) and a safety hazard asked for by the desk.
 async function tuesday(page) {
-  await page.clock.fastForward(40 * 60e3); // 10:40: the 10:10 and 10:30 patients are past their booked time
+  await page.clock.fastForward(40 * 60e3); // 10:40: the first two still booked (10:30 and 10:50 since the #378 live day)
   const q = await run(page, 'ospeli_clinics_queue', { sessionId: 'ses-50930' }, 'clinic-receptionist');
-  const late = q.patients.filter((p) => p.state === 'booked' && p.slotTime <= '10:30');
-  assert.equal(late.length, 2, 'two booked patients past their time at Riverside');
+  // #378's live day moved the early arrivals; take the first two still booked, both due by 10:50.
+  const late = q.patients.filter((p) => p.state === 'booked').sort((a, b) => a.slotTime.localeCompare(b.slotTime)).slice(0, 2);
+  assert.ok(late.every((p) => p.slotTime <= '10:50'), `two booked patients due by 10:50: ${JSON.stringify(late.map((p) => p.slotTime))}`);
+  assert.equal(late.length, 2, 'two booked patients at Riverside');
   for (const p of late) assert.equal((await run(page, 'ospeli_slots_step', { appointmentId: p.appointmentId, step: 'arrived' }, 'clinic-receptionist')).status, 'done');
   const hazard = await run(page, 'ospeli_tasks_request', { kind: 'room-clean', locationId: 'dept-central-waiting', detail: 'Safety hazard, such as broken glass' }, 'clinic-receptionist');
   assert.equal(hazard.status, 'done', JSON.stringify(hazard));
