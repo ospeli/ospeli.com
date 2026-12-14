@@ -95,9 +95,11 @@ export function beforeAfter(model, action, stepId) {
 // (no done time), so the date alone decides, as before.
 export function walksSinceChange(model, action) {
   const mark = Number.isInteger(model.afterWalk) && model.afterWalk > 0 ? model.afterWalk : null;
-  if (mark) return model.walks.filter((w) => w.n > mark).length;
+  const after = (t) => (w) => !t || (w.rec?.startedAt && w.rec.startedAt > t);
+  // A mark made before this action was raised (an earlier change) does not count its old walks.
+  if (mark) return model.walks.filter((w) => w.n > mark).filter(after(action?.createdAt)).length;
   if (!action?.doneAt) return null;
-  return model.walks.filter((w) => w.rec?.startedAt && w.rec.startedAt > action.doneAt).length;
+  return model.walks.filter(after(action.doneAt)).length;
 }
 
 // "walk 3", "walks 1 to 5" (one run), or "walks 2, 3 and 6".
