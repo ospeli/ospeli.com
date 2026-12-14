@@ -66,7 +66,7 @@ export const arrivedEarlierWords = (n, of) => `${n} of ${of} ${of === 1 ? 'arriv
 export const underMinuteWords = (n, of) => `${n} of ${of} ${of === 1 ? 'wait was' : 'waits were'} under 1 minute.`;
 const SESSION_TYPE = 'clinic';
 
-const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, arrivedEarlier: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, sessions: 0, waits: [] });
+const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, arrivedEarlier: 0, corrections: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, sessions: 0, waits: [] });
 const median = (xs) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -134,6 +134,7 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
       if (!a) continue;
       if (a.arrivedAt && a.calledAt) { const w = visitWaitSec(a); m.waits.push(w); both.waits.push(w); add('seen'); if (w < 60) add('underMinute'); if (a.arrivedEarlierMin) add('arrivedEarlier'); }
       else if (a.noTimes) add('noTimes');
+      if (a.corrections?.length) add('corrections', a.corrections.length); // #501: Clinic day's "steps undone as marked by mistake"
       if (a.state === 'no-show') add('missed');
       if (a.state === 'cancelled' && a.arrivedAt) add('leftUnseen');
       if (ended && a.state === 'arrived') add('neverClosed');
