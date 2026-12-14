@@ -208,6 +208,17 @@ else:
         _ends = _dt.date(_y + (_mo == 12), _mo % 12 + 1, 1)
         if _dt.date.today() > _ends + _dt.timedelta(days=7):
             errors.append(f"overview.html: the roadmap's \"now\" entry says {_m.group(1).title()} {_y}; that month has ended (#481)")
+    # ospeli/ospeli#500 item 2: the "now" entry is labelled "In the app now", with no month, so the check
+    # above never ran. Every dated roadmap entry is checked instead: a roadmap lists no month that ended
+    # more than 7 days ago (the first dated entry says what is in the app this month).
+    for _wk in re.findall(r'<li><span class="wk">([^<]*)</span>', home):
+        _m = re.search(r"\b(" + "|".join(_MONTHS) + r")\b\D*(\d{4})", _wk.lower())
+        if not _m:
+            continue
+        _y, _mo = int(_m.group(2)), _MONTHS.index(_m.group(1)) + 1
+        _ends = _dt.date(_y + (_mo == 12), _mo % 12 + 1, 1)
+        if _dt.date.today() > _ends + _dt.timedelta(days=7):
+            errors.append(f"overview.html: the roadmap's entry \"{_wk.strip()}\" names a month that has ended; say what is in the app now (#500)")
 # Issue #118: the public words follow the build. Every operational module the app loads (a `load`
 # with a `week` or its own `commands` in modules/registry.js) has a Built row on the front page
 # that opens it in the app, is never also tagged Preview there or called "planned" in the
