@@ -79,7 +79,9 @@ for (const result of [['worked', 'Worked'], ['partly', 'Partly'], ['did-not', 'D
     // One walk again of the same visit, then the buttons show.
     const tick = (sec) => page.clock.fastForward(sec * 1000);
     await cmd(page, 'ospeli_walks_start', { mapId: 'map-001', guidanceSeen: true }, 'clinic-nurse');
-    for (const [, , wait, work] of VISIT) { await tick(wait || 30); await cmd(page, 'ospeli_walks_step_start', {}, 'clinic-nurse'); await tick(work); await cmd(page, 'ospeli_walks_step_done', {}, 'clinic-nurse'); }
+    // A one-tap moment ("Arrived", "Left") has no step running to finish; every other step is finished.
+    const done = () => cmd(page, 'ospeli_walks_step_done', {}, 'clinic-nurse').catch((e) => { if (!/No step is running/.test(String(e))) throw e; });
+    for (const [, , wait, work] of VISIT) { await tick(wait || 30); await cmd(page, 'ospeli_walks_step_start', {}, 'clinic-nurse'); await tick(work); await done(); }
     await cmd(page, 'ospeli_walks_finish', {}, 'clinic-nurse');
     await goMap(page);
     await page.waitForSelector(`${R}[data-test="ra-check"]`);
