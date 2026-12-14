@@ -36,7 +36,9 @@ export const DEFAULTS = Object.freeze({
 
 // A busy clinic (#488): visits longer than the 15-minute slot, so the queue grows through the morning.
 // An assumption written down, not a measure of any real clinic.
-export const BUSY = Object.freeze({ seeMinutes: [12, 24] });
+// #491 item 7: in the busy clinic visit lengths have a long tail (most near the short end, a few far
+// past the slot) and a booked patient whose slot has come is called before a walk-in who came earlier.
+export const BUSY = Object.freeze({ seeMinutes: [12, 24], longTail: true, bookedFirst: true });
 
 // Tap models (#488): when the desk taps, against when things happened. Fixed, written-down
 // assumptions, switched on per week (clinic.mjs planFor). null = every tap on the true minute.
@@ -76,13 +78,40 @@ export function dayStream(seed, opts = {}) {
   // One clinician per site, first come first called (by Arrived), from the opening time.
   const arrived = patients.filter((p) => !p.noShow).sort((a, b) => a.arrive - b.arrive || (a.slot || '').localeCompare(b.slot || ''));
   let free = open;
-  for (const p of arrived) {
-    const could = Math.max(free, p.arrive);
-    if (could - p.arrive > p.patience) { p.outcome = 'left'; p.left = p.arrive + p.patience; continue; }
-    p.called = could;
-    p.finished = could + Math.round(between(o.seeMinutes[0], o.seeMinutes[1]));
-    free = p.finished;
-    p.outcome = r() < o.forgetShare ? 'open' : 'seen';
+  if (!o.longTail && !o.bookedFirst) {
+    for (const p of arrived) {
+      const could = Math.max(free, p.arrive);
+      if (could - p.arrive > p.patience) { p.outcome = 'left'; p.left = p.arrive + p.patience; continue; }
+      p.called = could;
+      p.finished = could + Math.round(between(o.seeMinutes[0], o.seeMinutes[1]));
+      free = p.finished;
+      p.outcome = r() < o.forgetShare ? 'open' : 'seen';
+    }
+  } else {
+    // A long tail: an exponential spread from the shortest visit, its mean at the middle of the range,
+    // capped at three times the longest. Booked first: when the clinician is free, a booked patient who
+    // is in and whose slot has come is called before any walk-in; otherwise first come, first called.
+    const visit = () => {
+      const [lo, hi] = o.seeMinutes;
+      return o.longTail ? Math.min(3 * hi, lo + ((hi - lo) / 2) * -Math.log(1 - r() * 0.999)) : between(lo, hi);
+    };
+    const queue = [...arrived];
+    while (queue.length) {
+      const t = Math.max(free, queue[0].arrive);
+      for (let i = 0; i < queue.length; ) {
+        const p = queue[i];
+        if (p.arrive <= t && t - p.arrive > p.patience) { p.outcome = 'left'; p.left = p.arrive + p.patience; queue.splice(i, 1); } else i += 1;
+      }
+      if (!queue.length) break;
+      const now = Math.max(t, queue[0].arrive);
+      const inRoom = queue.filter((p) => p.arrive <= now);
+      const pick = (o.bookedFirst && inRoom.find((p) => p.kind === 'booked' && toMin(p.slot) <= now)) || inRoom[0];
+      queue.splice(queue.indexOf(pick), 1);
+      pick.called = now;
+      pick.finished = now + Math.round(visit());
+      free = pick.finished;
+      pick.outcome = r() < o.forgetShare ? 'open' : 'seen';
+    }
   }
   for (const p of patients) if (p.noShow) p.outcome = 'no-show';
   // Number in arrival order (no-shows last, by slot), so P1 is the first through the door.

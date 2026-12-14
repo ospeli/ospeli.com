@@ -183,6 +183,8 @@ export function weekWords(r) {
     row('Rows still open at close', 'openAtClose'),
     row('Middle wait to be seen (min)', 'medianWaitMin'),
     '',
+    // #491 item 6: the week's middle wait is across both sites; the days can range far from it.
+    ...(() => { const ws = r.days.map((d) => d.happened.medianWaitMin).filter((x) => x != null); return ws.length ? [`The middle wait is for the week across both sites. By day and site (what happened) it ranged from ${Math.min(...ws)} to ${Math.max(...ws)} min.`, ''] : []; })(),
     `Patients: ${r.happened.patients}, of whom ${r.happened.walkIns} walked in. ${r.happened.seen - r.tapped.seen === 1 ? '1 patient who was seen was' : `${r.happened.seen - r.tapped.seen} patients who were seen were`} never tapped through by the desk (the row stayed open).`,
     `The lead's phone puts the middle wait ${gapWait == null ? 'nowhere (no waits)' : gapWait === 0 ? 'where it happened' : `${Math.abs(gapWait)} min ${gapWait < 0 ? 'shorter' : 'longer'} than what happened`}.`,
     '',
