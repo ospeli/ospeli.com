@@ -13,6 +13,7 @@ import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES, serviceWordsOf } from './commands.js';
 import { visitWordsBlock, WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
+import { clockCrossedWords } from '../../core/clock-jump.js';
 import { measureWords, allSitesName, LATE_STARTS_OFF, LATE_TAP_WORDS, underMinuteWords, arrivedEarlierWords } from '../../core/clinic-measures.js';
 import { scopeFor, twoClosesWords } from '../../core/clinic-pool.js';
 import { BOOKED_IN_ERROR } from '../../core/slots.js';
@@ -988,7 +989,7 @@ function siteMeasuresCard(m, scope = null, pick = null) {
       return h('div', { class: 'cl-sm-col', 'data-site': c.id },
         h('h3', {}, c.name),
         h('dl', {},
-          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.${c.underMinute ? ` ${underMinuteWords(c.underMinute, c.seen)}` : ''}${c.arrivedEarlier ? ` ${arrivedEarlierWords(c.arrivedEarlier, c.seen)}` : ''}` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ...(late ? [['Late clinic starts', w.lateStarts, 'late']] : []), ...(month ? [['Patients seen', String((c.seen || 0) + (c.noTimes || 0)), 'seen']] : []),
+          [[WAIT_TO_BE_SEEN, w.wait, 'wait', c.seen ? `Median of ${c.seen} ${c.seen === 1 ? 'patient' : 'patients'} called in.${c.underMinute ? ` ${underMinuteWords(c.underMinute, c.seen)}` : ''}${c.arrivedEarlier ? ` ${arrivedEarlierWords(c.arrivedEarlier, c.seen)}` : ''}${c.clockCrossed ? ` ${clockCrossedWords(c.clockCrossed, c.seen)}` : ''}` : null], ['Missed appointments', w.missed, 'missed'], ['Left before being seen', w.leftUnseen, 'left'], ...(late ? [['Late clinic starts', w.lateStarts, 'late']] : []), ...(month ? [['Patients seen', String((c.seen || 0) + (c.noTimes || 0)), 'seen']] : []),
             ...(c.longWait ? [['Long-wait check-in', c.longWait.words, 'long-wait']] : [])]
             .map(([k, v, id, sub]) => h('div', { 'data-measure': id }, h('dt', {}, k, sub ? h('span', { class: 'cl-hint cl-sm-sub', 'data-test': 'sm-sub' }, sub) : null), h('dd', {}, v)))),
         c.noTimes ? h('p', { class: 'cl-hint', 'data-test': 'sm-no-times' }, `${c.noTimes} seen with no times, left out of the wait.`) : null);

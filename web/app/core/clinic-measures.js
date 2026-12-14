@@ -31,6 +31,7 @@
 import { deriveSlots, firstCalledVsStart } from './slots.js';
 import { minWords } from './durations.js';
 import { inDateOrder } from './walk-order.js';
+import { crossesJump } from './clock-jump.js';
 import { CHECKED_IN, CHECK_IN_UNDONE, WAIT_LIMIT_SET, WAIT_LIMIT_MINUTES } from '../modules/clinics/logic.js';
 
 export const LATE_START_MARGIN_MINUTES = 10; // example setting, not a standard: a site sets its own
@@ -59,6 +60,8 @@ export const NO_SITE = 'no-site';
 // is, with the count of waits under 1 minute (both taps within 60 seconds): a clinic count, never a person.
 //   underMinute            of `seen`, the waits under 60 seconds.
 //   arrivedEarlier         of `seen`, the arrivals a person at the desk said were earlier than the tap (#490).
+//   clockCrossed           of `seen`, the waits on this phone whose Arrived tap came before the phone's clock
+//                          went back and whose Call in came after (#501 item 4; `clockJumps`, event places).
 export const LATE_TAP_WORDS = 'Counted from the Arrived tap. A late tap makes the wait look shorter.';
 // The monthly report's one A4 page has room for the first sentence only (#490; batch 20's browser run).
 export const LATE_TAP_SHORT = 'Counted from the Arrived tap.';
@@ -66,7 +69,7 @@ export const arrivedEarlierWords = (n, of) => `${n} of ${of} ${of === 1 ? 'arriv
 export const underMinuteWords = (n, of) => `${n} of ${of} ${of === 1 ? 'wait was' : 'waits were'} under 1 minute.`;
 const SESSION_TYPE = 'clinic';
 
-const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, arrivedEarlier: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, sessions: 0, waits: [] });
+const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, arrivedEarlier: 0, clockCrossed: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, sessions: 0, waits: [] });
 const median = (xs) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -111,7 +114,7 @@ function siteFinder(entities) {
 // events: the event log (slot events are read; others are ignored). from, to: ISO times or ms.
 // entities: places and sites. offsetMinutes: the site clock (default: the first site's). catalogue:
 // the slot catalogue, so undo rules follow the module's own types (optional).
-export function clinicMeasures(events, { from, to, entities = [], offsetMinutes = null, catalogue = null, lateMarginMinutes = LATE_START_MARGIN_MINUTES, lateStarts = true, now = null } = {}) {
+export function clinicMeasures(events, { from, to, entities = [], offsetMinutes = null, catalogue = null, lateMarginMinutes = LATE_START_MARGIN_MINUTES, lateStarts = true, now = null, clockJumps = [] } = {}) {
   const nowMs = now == null ? null : ms(now);
   const counting = Number.isFinite(nowMs);
   const lo = typeof from === 'number' ? from : from == null ? -Infinity : Date.parse(from);
@@ -119,6 +122,15 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
   const offset = offsetMinutes ?? (entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0);
   const d = deriveSlots(inTimeOrder(events || []), { offsetMinutes: offset, ...(catalogue ? { catalogue } : {}) });
   const siteOf = siteFinder(entities);
+  // #501 item 4: each appointment's last own Arrived and Call in, by their place on this phone.
+  const seqs = new Map();
+  if (clockJumps.length) {
+    for (const e of events || []) {
+      if (!Number.isInteger(e?.seq) || typeof e.data?.pool === 'string') continue;
+      if (e.type === 'appointment.arrived') (seqs.get(e.subject) || seqs.set(e.subject, {}).get(e.subject)).arrived = e.seq;
+      if (e.type === 'appointment.called') (seqs.get(e.subject) || seqs.set(e.subject, {}).get(e.subject)).called = e.seq;
+    }
+  }
   const bySite = {};
   const fresh = () => (counting ? { ...blank(), neverClosed: 0 } : blank());
   const both = fresh();
@@ -132,7 +144,7 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
     for (const id of s.appointments) {
       const a = d.appointments.get(id);
       if (!a) continue;
-      if (a.arrivedAt && a.calledAt) { const w = visitWaitSec(a); m.waits.push(w); both.waits.push(w); add('seen'); if (w < 60) add('underMinute'); if (a.arrivedEarlierMin) add('arrivedEarlier'); }
+      if (a.arrivedAt && a.calledAt) { const w = visitWaitSec(a); m.waits.push(w); both.waits.push(w); add('seen'); if (w < 60) add('underMinute'); if (a.arrivedEarlierMin) add('arrivedEarlier'); if (clockJumps.length && crossesJump(seqs.get(id)?.arrived, seqs.get(id)?.called, clockJumps)) add('clockCrossed'); }
       else if (a.noTimes) add('noTimes');
       if (a.state === 'no-show') add('missed');
       if (a.state === 'cancelled' && a.arrivedAt) add('leftUnseen');

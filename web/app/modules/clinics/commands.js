@@ -21,6 +21,7 @@ import {
 import { currentWords } from '../../core/model.js';
 import { WAIT_TO_BE_SEEN } from '../../core/visit-words.js';
 import { siteOffsetMinutes } from '../../core/site-clock.js';
+import { clockJumpsIn } from '../../core/clock-jump.js';
 import { clinicMeasures, clinicWeeks, LATE_TAP_WORDS, LATE_START_MARGIN_MINUTES, waitingNowIn, visitWaitSec, waitMinutesOf, inTimeOrder, LATE_STARTS_SET, LATE_STARTS_OFF, lateStartsOf, lateStartsDefault, longWaitCount, longWaitWords } from '../../core/clinic-measures.js';
 import { monthBounds } from '../../core/month-report-actions.js';
 import {
@@ -478,7 +479,7 @@ async function daySummary(core, input) {
       longestReferralWaitDays: waiting.length ? waiting[0].waitingDays : null },
     kpis: kpisOut(st, { since, until: st.now }, short),
     guide: { on, rules: GUIDE_RULES.map((r) => ({ ...r })), suggestions },
-    ...(short ? {} : { siteMeasures: siteMeasuresOut(st, date, input.month), siteWeeks: siteWeeksOut(st, (await core.getMeta('process-maps', null))?.maps), templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
+    ...(short ? {} : { siteMeasures: siteMeasuresOut(st, date, input.month, clockJumpsIn(await core.auditLog().catch(() => []))), siteWeeks: siteWeeksOut(st, (await core.getMeta('process-maps', null))?.maps), templates: templatesOut(st), planned: PLANNED.map((x) => ({ ...x })),
       picks: { sessionChange: [...catalogue().reasons.sessionChange], cancelForSession: 'Session cancelled or reduced', bookedInError: 'Booked in error', openedInError: 'Opened in error',
         missedReasons: noShowPicks(), leftReason: LEFT_REASON, noTimesName: NO_TIMES_NAME, moveNoticeHours: MOVE_NOTICE_HOURS, lateMinutes: LATE_MINUTES, onTimeMinutes: ON_TIME_MINUTES, minGroup: MIN_GROUP,
         waitLimitMinutes: st.waitLimit, waitLimitOff: st.waitLimit == null, waitLimitWords: waitLimitWords(st.waitLimit), waitLimitPicks: [...WAIT_LIMIT_PICKS], waitLimitNote: waitNote(st.waitLimit), checkInWords: CHECK_IN_WORDS,
@@ -492,11 +493,11 @@ async function daySummary(core, input) {
 // With a month (#403): the same four measures for that calendar month on the site's clock, the dates
 // the monthly report and the owner's CSV use (core/month-report-actions.js monthBounds), so the screen
 // and the file can be checked row for row.
-function siteMeasuresOut(st, date, month = null) {
+function siteMeasuresOut(st, date, month = null, clockJumps = []) {
   const on = st.lateStarts;
   const b = month ? monthBounds(month, st.offsetMinutes) : null;
   const from = b ? b.from : localInstant(date, '00:00', st.offsetMinutes); const to = b ? b.to : localInstant(addDays(date, 1), '00:00', st.offsetMinutes);
-  const m = clinicMeasures(st.events, { from, to, entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), lateStarts: on });
+  const m = clinicMeasures(st.events, { from, to, entities: st.ents, offsetMinutes: st.offsetMinutes, catalogue: catalogue(), lateStarts: on, clockJumps });
   const sites = st.ents.filter((e) => e.type === 'site');
   const margin = (s) => (on ? { lateMarginMinutes: Number.isFinite(s.lateStartMarginMinutes) ? s.lateStartMarginMinutes : LATE_START_MARGIN_MINUTES } : {});
   // #395: the long-wait check-in counted for the clinic (patients past the limit, and of those spoken
