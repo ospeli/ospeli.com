@@ -7,7 +7,8 @@ import { shortcutsFor, moduleById, ROLE_MODULES, NOT_AT_EXAMPLE } from './regist
 import { readRoleHome } from './role-home.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
-import { siteHHMM } from '../core/site-clock.js';
+import { siteHHMM, siteDate } from '../core/site-clock.js';
+import { SITE_DEVICES } from '../core/site.js';
 import { currentHour, siteShape } from '../core/example-site.js';
 import { kpiContext, kpiTiles, kpiTilesCounting } from './kpi-tiles.js';
 import { KPIS } from '../core/kpi.js';
@@ -33,10 +34,25 @@ export async function stillOpen(ctx, opts) {
   if (!moduleById('clinics')?.load) return null;
   return stillOpenOf(ctx, opts);
 }
+// #372 (r4): a linked phone says what the site's computer told it about its automatic backup, never
+// that backups are made there when none are. Flagged when there is no copy, none in the last 26 hours
+// (a day and a little), the last one failed, or the phone has not been told.
+export const SITE_BACKUP_STALE_HOURS = 26;
+export function siteBackupWords(backup, nowIso) {
+  const lead = 'This device keeps its data on your site\'s computer.';
+  if (!backup) return { flagged: true, text: `${lead} It has not been told when that computer last made a backup: ask the site lead.` };
+  if (backup.auto !== 'on') return { flagged: true, text: `${lead} Automatic backup is off there: a copy is made only when someone types backup at that computer.` };
+  if (!backup.lastAt) return { flagged: true, text: `${lead} Automatic backup is on there, but no copy has been made yet.` };
+  const hours = (Date.parse(nowIso) - Date.parse(backup.lastAt)) / 3600e3;
+  const when = `${siteDate(backup.lastAt, { weekday: 'short', day: 'numeric', month: 'short' })} ${siteHHMM(backup.lastAt)}`;
+  if (backup.failing) return { flagged: true, text: `${lead} Its last automatic backup was ${when}, and the next one could not be made: tell the site lead.` };
+  if (hours > SITE_BACKUP_STALE_HOURS) return { flagged: true, text: `${lead} Its last automatic backup was ${when}, more than a day ago: tell the site lead.` };
+  return { flagged: false, text: `${lead} Its last automatic backup was ${when}.` };
+}
 export async function backupLine(ctx) {
   if (ctx.site) {
-    return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': 'false', 'data-backup': 'site' },
-      'This device keeps its data on your site\'s computer. Backups are made there.');
+    const said = siteBackupWords((await ctx.core.getMeta(SITE_DEVICES, null).catch(() => null))?.backup, ctx.core.now());
+    return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': String(said.flagged), 'data-backup': 'site', role: said.flagged ? 'status' : null }, said.text);
   }
   const a = await readBackupAge(ctx.core);
   return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': String(a.flagged), role: a.flagged ? 'status' : null },
