@@ -228,6 +228,10 @@ async function applyOwnSetup(ctx, answers, { phoneRole = null } = {}) {
   const keep = POLYCLINIC_ROLES.includes(ctx.role) ? ctx.role : role; // who uses this phone afterwards (#420)
   // #420 (r12): the clinic lead's own phone, picked on the last step ("Who uses this phone?").
   const after = POLYCLINIC_ROLES.includes(phoneRole) ? phoneRole : keep;
+  // #383 r5: the phone opens where its role starts, as a cold open does: a cleaner's on My team's
+  // jobs, a stores assistant's on Stores; the clinic roles on the clinic queue, as before.
+  const home = roleById(after)?.home;
+  const landing = home && roleById(after).startsOnHome && home !== 'clinics' ? home : 'clinics';
   const name = own.ownName(a.sites);
   main.replaceChildren(h('p', { class: 'loading', 'data-setup': '' }, `Setting up ${name}…`));
   await core.reset(role);
@@ -239,9 +243,9 @@ async function applyOwnSetup(ctx, answers, { phoneRole = null } = {}) {
   await core.setMeta('role', role);
   await own.writeOwnSetup(core, a, { offsetMinutes, run: ctx.run });
   await core.setMeta('department', 'outpatients');
-  await core.record(after, 'setup.finished', null, { own: true, settingsAs: role, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, ...(a.clinicTimes ? { clinicTimes: a.clinicTimes } : {}), ...(a.places ? { places: a.places } : {}), waitLimit: a.waitLimit, firstPage: 'clinics' });
+  await core.record(after, 'setup.finished', null, { own: true, settingsAs: role, sites: a.sites.length, days: a.days, opens: a.opens, closes: a.closes, clinics: a.clinics, ...(a.clinicTimes ? { clinicTimes: a.clinicTimes } : {}), ...(a.places ? { places: a.places } : {}), waitLimit: a.waitLimit, firstPage: landing });
   if (after !== role) await core.setMeta('role', after);
-  history.replaceState(null, '', '#/clinics/queue');
+  history.replaceState(null, '', landing === 'clinics' ? '#/clinics/queue' : `#/${landing}`);
   location.reload();
   return true;
 }
