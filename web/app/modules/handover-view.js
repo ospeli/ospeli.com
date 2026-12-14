@@ -121,8 +121,17 @@ export async function renderHandover(el, ctx) {
           : h('p', {}, 'No spill or safety hazard waiting.'));
     const fb = group('feedback');
     const late = fb && !fb.hidden ? fb.items.filter((i) => i.flag === 'Overdue') : [];
+    // #368, desk side: a role that may log feedback but not read the queue (the receptionist) still sees
+    // the concerns its role logged today, by record number and reply-due date, never the note.
+    const mine = fb?.hidden ? await ctx.run('ospeli_experience_logged_today', {}).catch(() => null) : null;
+    const mineBox = mine ? [
+      h('p', { 'data-test': 'handover-logged-today' }, h('b', {}, `Concerns logged ${ctx.site ? 'by your role' : 'on this phone'} today: `), String(mine.total || 'none')),
+      mine.records.length ? h('ul', { class: 'ho-list', 'data-test': 'handover-logged-list' }, mine.records.map((x) => h('li', { class: 'ho-item', 'data-test': 'handover-logged-item' },
+        h('b', {}, x.id.toUpperCase()), ` ${x.kindName.toLowerCase()}, ${x.serviceName}${x.replyDueAt ? `, reply due ${day(x.replyDueAt)}` : ''}`))) : null,
+      h('p', { class: 'meta', 'data-test': 'handover-logged-note' }, ctx.site ? 'The site lead\'s phone has them and replies.' : 'This phone only: concerns logged on other phones are not shown. The site lead\'s phone does not get these.'),
+    ] : null;
     const complaintsBox = fb ? sub('handover-complaints', fb.hidden ? 'Complaints and concerns' : `Complaints: ${fb.total} open, ${late.length} overdue`, !fb.hidden && fb.total ? pageLink('feedback', true) : null,
-      fb.hidden ? h('p', { class: 'meta' }, fb.why)
+      fb.hidden ? (mineBox || h('p', { class: 'meta' }, fb.why))
         : late.length ? foldList(late.map(shortRow), { page: 'feedback' }) : null) : null;
     const sp = r.spot;
     const spotBox = sp ? sub('handover-spot', `Sorted on the spot ${r.last ? 'since the last handover' : 'today'}${sp.hidden ? '' : `: ${sp.items.length || 'none'}`}`, sp.items.length > FOLD_AT ? pageLink('feedback', true) : null,
@@ -161,7 +170,7 @@ export async function renderHandover(el, ctx) {
       h('h2', { id: 'ho-open-h' }, `All open items (${total})`, h('span', { class: 'meta' }, ' · patients are on Now')),
       // One line per kind: its count, which shows the rows in place, and its page (#380).
       h('div', { class: 'card' }, r.groups.map((g) => h('div', { class: 'ho-group', 'data-kind': g.kind },
-        g.hidden ? [h('h3', {}, `${g.name} (–)`), h('p', { class: 'meta' }, g.why)]
+        g.hidden ? [h('h3', {}, `${g.name} (–)`), h('p', { class: 'meta' }, g.kind === 'feedback' && mine ? 'The queue is not shown for your role; your own concerns are under First.' : g.why)]
           : !g.items.length ? h('h3', {}, `${g.name}: none open`)
             : h('div', { class: 'ho-fold', 'data-fold': String(g.items.length), 'data-page': kindByName(g.kind)?.page || '' },
               h('details', {}, h('summary', {}, h('h3', {}, `${g.name} (${g.total})`)), h('ul', { class: 'ho-list' }, g.items.map(itemRow))), pageLink(g.kind, true)),
