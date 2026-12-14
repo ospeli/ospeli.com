@@ -7,6 +7,7 @@ import { h } from './ui.js';
 import { weekFileName } from '../core/week-pool.js';
 import { weekFileFrom, addWeekFile, weekFilesFor, WEEK_REFUSED } from '../core/week-pool.js';
 import { PRACTICE_REFUSED } from '../core/core.js';
+import { siteClock } from '../core/site-clock.js';
 import { combinesFiles } from '../core/clinic-pool.js';
 
 function download(name, content) {
@@ -99,7 +100,7 @@ export function weekCard(ctx, after = async () => {}) {
     if (!res.walks && !res.taps && !setupOnly) { status.textContent = 'No walks and no clinic taps on this phone yet.'; await after(); return; }
     // #481 item 9: the phone's role in the name, so the lead's chat does not hold three files of one name.
     // #493: and the site, when this phone's own taps are from one site, so two desk phones differ.
-    download(weekFileName({ exportedAt: res.file.exportedAt, role: ctx.role, sites: res.sites }), JSON.stringify(res.file));
+    download(weekFileName({ exportedAt: res.file.exportedAt, role: ctx.role, sites: res.sites, offsetMinutes: siteClock() }), JSON.stringify(res.file));
     status.dataset.ok = 'true';
     status.dataset.setupOnly = String(setupOnly);
     status.textContent = setupOnly
