@@ -5101,6 +5101,10 @@
             "minimum": 1,
             "description": "Set by a person (ospeli_maps_change_set): the way this process works was changed after this walk, so walks 1 to N are before and later walks after. null when no change is marked. A difference between before and after is shown, never judged: a few walks are examples, not a sample."
           },
+          "changeMovedAt": {
+            "type": "string",
+            "description": "When the change mark was last moved after a walk after it already existed (#445): the Result says \"Mark moved on\" that day. Absent when the mark was never moved that way."
+          },
           "tried": {
             "type": "array",
             "items": {

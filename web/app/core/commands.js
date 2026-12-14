@@ -1292,6 +1292,7 @@ COMMAND_LIST.push(
     output: { type: 'object', required: ['id', 'title', 'revision', 'today', 'proposed', 'changed', 'changeAfterWalk', 'agreed'], properties: {
       id: MAP_ID, title: { type: 'string' }, start: { type: 'string' }, revision: { type: 'integer' }, changed: { type: 'boolean', description: 'Proposed differs from Today.' },
       changeAfterWalk: { type: ['integer', 'null'], minimum: 1, description: 'Set by a person (ospeli_maps_change_set): the way this process works was changed after this walk, so walks 1 to N are before and later walks after. null when no change is marked. A difference between before and after is shown, never judged: a few walks are examples, not a sample.' },
+      changeMovedAt: { type: 'string', description: 'When the change mark was last moved after a walk after it already existed (#445): the Result says "Mark moved on" that day. Absent when the mark was never moved that way.' },
       tried: { type: 'array', items: { type: 'string' } },
       agreed: { type: ['object', 'null'], description: 'Our way now (ospeli_maps_agree, people only): the version a person agreed as the way the team works now, with the role that owns it and the date. A copy of the steps at that moment; later edits do not move it. null when none is agreed.',
         required: ['version', 'ownerRole', 'ownerRoleName', 'at', 'stepCount'], properties: {
@@ -1339,6 +1340,7 @@ COMMAND_LIST.push(
         changed: JSON.stringify(map.today) !== JSON.stringify(map.proposed), tried: [...map.tried],
         // Counted with the walks in date order, as the range is (core/walk-order.js, #444).
         changeAfterWalk: Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? markInStartOrder(storedWalks(map), map.changeAfterWalk) || null : null,
+        ...(Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 && map.changeMovedAt ? { changeMovedAt: map.changeMovedAt } : {}),
         agreed: agreedOf(map, input.format !== 'short'),
         today: part(map.today), proposed: part(map.proposed) };
     },
@@ -1578,7 +1580,7 @@ COMMAND_LIST.push(
     required: ['afterWalk'],
     props: { afterWalk: { type: 'integer', minimum: 0, maximum: MAX_WALKS_PER_MAP, description: 'The last walk before the change, from 1 to the number of walks on the map (ospeli_maps_get range.count); the same number as the walk count means the next walk is the first after the change. 0 removes the mark.' } },
     example: { afterWalk: 0 },
-    mutate(map, input) {
+    mutate(map, input, core) {
       const walks = walkRecords(map).length;
       if (input.afterWalk > walks) {
         throw new CommandError('invalid-input', walks ? `This map has ${walks} ${walks === 1 ? 'walk' : 'walks'}: a change can be marked after walk 1 to ${walks}, or 0 to remove the mark.` : 'This map was not made from a walk, so there is no walk to mark a change after. Only 0 (no mark) is accepted.', { walks });
@@ -1586,7 +1588,20 @@ COMMAND_LIST.push(
       // N is counted with the walks in date order, as the Result lists them (#444). The walks are saved
       // in that order with it, so walk N's start is the mark's moment (core/walk-order.js).
       if (input.afterWalk && map.walks?.length) map.walks = inStartOrder(map.walks);
-      if (input.afterWalk) map.changeAfterWalk = input.afterWalk; else delete map.changeAfterWalk;
+      // #445 point 5 (a mark is a record): moving the mark once a walk after it exists is said on the
+      // Result, in Copy as text and in the CSV ("Mark moved on 14 Dec"). Only the date is kept, the
+      // latest move. The screen moves a mark as "Remove the mark" then a new mark, so a removal with a
+      // walk after the mark keeps the old walk number (changeCleared, no text) until the next mark.
+      // A move or removal before any after walk is a correction: nothing is kept.
+      const old = Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? map.changeAfterWalk : 0;
+      const was = old && walks > old ? old : !old && Number.isInteger(map.changeCleared?.afterWalk) ? map.changeCleared.afterWalk : 0;
+      if (input.afterWalk) {
+        if (was && input.afterWalk !== was) map.changeMovedAt = core.now();
+        map.changeAfterWalk = input.afterWalk; delete map.changeCleared;
+      } else {
+        delete map.changeAfterWalk; delete map.changeMovedAt; delete map.changeCleared;
+        if (old && walks > old) map.changeCleared = { afterWalk: old, at: core.now() };
+      }
       return {};
     },
   }),

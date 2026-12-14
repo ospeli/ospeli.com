@@ -420,10 +420,12 @@ const countWalks = (n) => `${n} ${n === 1 ? 'walk' : 'walks'}`;
 // "walk 3", "walks 1 and 2", "walks 1 to 4".
 const walksFromTo = (a, b) => (a === b ? `walk ${a}` : b === a + 1 ? `walks ${a} and ${b}` : `walks ${a} to ${b}`);
 // The line beside "Remove the mark": what counts as before and after. count: the walks on the map.
-export function changeLine(afterWalk, count) {
+// movedOn (#445 point 5): the day the mark was moved once a walk after it existed, in words; said after.
+export function changeLine(afterWalk, count, movedOn = '') {
   const n = Math.min(afterWalk, count);
   const before = `${walksFromTo(1, n)} ${n === 1 ? 'is' : 'are'} before it`;
-  return n < count ? `Change marked after walk ${n}: ${before}, ${walksFromTo(n + 1, count)} after.` : `Change marked after walk ${n}: ${before}. The next walk will be the first after the change.`;
+  const moved = movedOn ? ` Mark moved on ${movedOn}, after a walk after it had been made.` : '';
+  return `${n < count ? `Change marked after walk ${n}: ${before}, ${walksFromTo(n + 1, count)} after.` : `Change marked after walk ${n}: ${before}. The next walk will be the first after the change.`}${moved}`;
 }
 
 // The before-and-after table. list: the saved step list; records: one per walk, in walk order;
@@ -431,7 +433,7 @@ export function changeLine(afterWalk, count) {
 // Returns { both: false, line } while one side has no walk, else { both: true, before, after,
 // heads, rows, totals, caveat }. Each row: { kind, stepId?, order?, name, role, beforeText,
 // afterText, diff, before, after } (spans in seconds, for data-sec and the CSV).
-export function compareModel({ list, records, rg, afterWalk }) {
+export function compareModel({ list, records, rg, afterWalk, movedOn = '' }) {
   const usable = records.map((r, k) => rg.walks[k]?.usable !== false && !r.clockMoved);
   const side = (after) => records.map((_, k) => k).filter((k) => usable[k] && ((k + 1 > afterWalk) === after));
   const bk = side(false); const ak = side(true);
@@ -440,7 +442,7 @@ export function compareModel({ list, records, rg, afterWalk }) {
   // Each cell says it briefly; how many more walks each side needs is said once under the table.
   const tooFew = { dir: 'too-few', text: TOO_FEW };
   if (!bk.length || !ak.length) {
-    return { both: false, line: ak.length ? `${changeLine(afterWalk, records.length)} No walk before the change can be compared.` : changeLine(afterWalk, records.length) };
+    return { both: false, line: ak.length ? `${changeLine(afterWalk, records.length, movedOn)} No walk before the change can be compared.` : changeLine(afterWalk, records.length, movedOn) };
   }
   // Every timed step of every usable walk lands in exactly one row (#189 night 5 item 2), so each
   // side's rows add up, walk by walk, to that walk's waiting and hands-on: a list step's first time
@@ -542,7 +544,7 @@ export function compareModel({ list, records, rg, afterWalk }) {
       return { label, before: b, after: a, beforeText: totText(b, bk), afterText: totText(a, ak), ...(baseOf(bk) ? { beforeBase: full(bk).length } : {}), ...(baseOf(ak) ? { afterBase: full(ak).length } : {}),
         diff: b.n && a.n ? readTotal(label, [bk, ak], pick) : { dir: 'none', text: `not compared: no walk walked to the end ${b.n ? 'after' : a.n ? 'before' : 'on either side of'} the change` } };
     });
-  return { both: true, afterWalk, line: changeLine(afterWalk, records.length), before: { walks: bk.map((k) => k + 1) }, after: { walks: ak.map((k) => k + 1) },
+  return { both: true, afterWalk, movedOn, line: changeLine(afterWalk, records.length, movedOn), before: { walks: bk.map((k) => k + 1) }, after: { walks: ak.map((k) => k + 1) },
     heads: [`Before (${countWalks(bk.length)})`, `After (${countWalks(ak.length)})`, 'Difference in the wait'],
     rows, totals, need: few ? needLine(bk.length, ak.length) : null, caveat: CHANGE_CAVEAT(bk.length + ak.length) };
 }
@@ -791,7 +793,7 @@ export function csvCell(v) {
   if (/^[\s\u00a0\u3000\ufeff]*[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 }
-export const CSV_HEAD = ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again', 'status', 'walk usable', 'before or after the change', 'walk waiting in all seconds (waits plus stood still)', 'walk waiting in all as the Result says it', 'after the visit', 'moment', 'noted during the wait', 'only a call, message or form', 'name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'];
+export const CSV_HEAD = ['map', 'department', 'walk number', 'walk date', 'step order', 'step', 'role', 'on list', 'wait seconds', 'hands-on seconds', 'not-seen seconds', 'interrupted count', 'stood still seconds (not in wait seconds)', 'done again', 'status', 'walk usable', 'before or after the change', 'change mark moved on', 'walk waiting in all seconds (waits plus stood still)', 'walk waiting in all as the Result says it', 'after the visit', 'moment', 'noted during the wait', 'only a call, message or form', 'name from', 'role from', 'wait reason (recorded on the walk)', 'last stop reason (recorded on the walk)', 'step name typed'];
 // Whether a walk's times can be used (#191 point 3), as the Result tab says it: a walk whose clock
 // moved back is left out of every range, a walk stopped early out of the totals.
 export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stoppedEarly ? 'stopped early' : 'yes');
@@ -813,14 +815,15 @@ export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stop
 // moment (crew night 15): yes for a one-tap step with no hands-on time, "yes (the clock started here)" for the
 // arrival tap a walk's clock started at (its wait seconds are 0 because nothing was timed before it), else no.
 const NOT_RECORDED = 'not recorded';
-export function csvOf({ title, department, list, records, dateOf, afterWalk = null, deptId = null }) {
+// change mark moved on (#445 point 5): the date the mark was moved after a walk after it existed, on every row; empty otherwise.
+export function csvOf({ title, department, list, records, dateOf, afterWalk = null, deptId = null, movedAt = null }) {
   const lines = [CSV_HEAD.map(csvCell).join(',')];
   records.forEach((r, w) => {
     const items = walkItems(list, r);
     const side = afterWalk ? (w + 1 <= afterWalk ? 'before' : 'after') : '';
     // The walk's one waiting total (#430, walkWaiting), on each of its rows: the figure the Result says.
     const wt = walkWaiting(list, r);
-    const row = (o, tail) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, wt.sec, wt.words, ...tail].map(csvCell).join(','));
+    const row = (o, tail) => lines.push([title, department || '', w + 1, dateOf(r.startedAt), ...o, walkUsableWord(r), side, afterWalk && movedAt ? dateOf(movedAt) : '', wt.sec, wt.words, ...tail].map(csvCell).join(','));
     // "step order" is the step's number on the list (core/walk-order.js listNumber, #293): the number the
     // walk, the bars, the table and Copy as text give it; "not on the list" for a step that is not (the
     // screens' "+", in words: a cell starting with + would need the formula guard's '). A list step
