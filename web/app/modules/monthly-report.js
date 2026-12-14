@@ -500,7 +500,7 @@ export async function render(el, ctx) {
     // #501: the month's "steps undone as marked by mistake" (Clinic day's count, which reaches only
     // Yesterday to Tomorrow), per site and for all: walk-ins added by mistake, Undo Arrived, Undo Call in.
     const mkRows = [...r.sites.map((s) => [s.id, s.name, s.corrections || 0]), ['both', allSitesName(r.sites.length, scope), r.both.corrections || 0]];
-    left.append(h('p', { class: 'meta mr-mistakes', 'data-test': 'mr-mistakes' }, `${MISTAKES}: `, mkRows.map(([sid, name, n], i) => h('span', { 'data-site': sid }, `${i ? '; ' : ''}${name}: ${n}`))));
+    left.append(h('p', { class: 'meta mr-mistakes', 'data-test': 'mr-mistakes', 'data-none': mkRows.every(([, , n]) => !n) ? 'true' : 'false' }, `${MISTAKES}: `, mkRows.map(([sid, name, n], i) => h('span', { 'data-site': sid }, `${i ? '; ' : ''}${name}: ${n}`))));
     left.append(feelings(r));
     left.append(longWaitLine(r));
 
