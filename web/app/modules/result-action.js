@@ -90,6 +90,16 @@ export function beforeAfter(model, action, stepId) {
   return { mark, before, after, afterHeld, diff };
 }
 
+// Walks since the change (#384 r5): "Did it work?" waits for at least one. With a change mark, the
+// walks after it; with none, the walks started after the action was marked done. null: cannot tell
+// (no done time), so the date alone decides, as before.
+export function walksSinceChange(model, action) {
+  const mark = Number.isInteger(model.afterWalk) && model.afterWalk > 0 ? model.afterWalk : null;
+  if (mark) return model.walks.filter((w) => w.n > mark).length;
+  if (!action?.doneAt) return null;
+  return model.walks.filter((w) => w.rec?.startedAt && w.rec.startedAt > action.doneAt).length;
+}
+
 // "walk 3", "walks 1 to 5" (one run), or "walks 2, 3 and 6".
 export function walksWords(ns) {
   if (ns.length === 1) return `walk ${ns[0]}`;
@@ -209,6 +219,8 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
       return h('span', { 'data-test': 'ra-checked' }, `Did it work: ${CHECK_RESULTS[a.checkResult] || a.checkResult}. A person recorded it.`);
     }
     if (a.checkBy && !a.checkDue) return h('span', { 'data-test': 'ra-check-wait' }, `Done. Walk again by ${dayWords(a.checkBy)}, then say whether it worked.`);
+    // No walk since the change yet (#384 r5): walk again first; "Did it work?" comes after one.
+    if (walksSinceChange(model, a) === 0) return h('span', { 'data-test': 'ra-check-first' }, 'Walk again first: no walk since the change yet. Then say whether it worked.');
     const pick = ([id, label]) => {
       const b = h('button', { type: 'button', class: 'btn btn-ghost', 'data-result': id, 'data-cmd': 'ospeli_actions_check',
         onclick: () => act(b, 'ospeli_actions_check', { actionId: a.id, result: id }, `Recorded: ${CHECK_RESULTS[id]}.`) }, label);
