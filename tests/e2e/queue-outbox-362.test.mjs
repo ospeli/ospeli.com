@@ -37,8 +37,8 @@ async function codeFor(site, label, role) {
   await site.consoleLine(label);
   return /^ {4}([A-Z0-9]{4}-[A-Z0-9]{4})$/m.exec(await site.consoleLine(String(role)))[1];
 }
-async function linkedPhone(site, code, { width = 390, height = 844, at = START } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, isMobile: width < 800, timezoneId: 'Etc/GMT+4' }); // the example sites' own time (UTC-4)
+async function linkedPhone(site, code, { width = 390, height = 844, at = START, zone = 'Etc/GMT+4' } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, isMobile: width < 800, timezoneId: zone }); // the example sites' own time (UTC-4)
   await context.addInitScript(() => { window.__OSPELI_TEST__ = true; });
   const page = await context.newPage();
   await page.clock.install({ time: new Date(at) });
@@ -160,6 +160,32 @@ test('Stores on a linked phone with no signal: no button greyed out, and Receive
     await page.waitForFunction(() => document.documentElement.dataset.site === 'connected' && document.querySelector('[data-test="site-status"]').dataset.waiting === '0', null, { timeout: 30000 });
     assert.equal((await site.core.events({ type: 'stock.arrived' })).length - before >= 1, true, 'the receipt reached the site');
     assert.equal(await waiting(page), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await site.close();
+  }
+});
+
+test('#370 at 390x844: a phone set to another zone shows an offline tap in the site\'s clock, as the top bar does', async () => {
+  const { site } = await siteAt('zone');
+  try {
+    const code = await codeFor(site, 'front desk phone', 20); // clinic receptionist
+    const { context, page, errors } = await linkedPhone(site, code, { zone: 'Asia/Tokyo' }); // 13 hours ahead of the site
+    await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+    await page.waitForSelector('.cl [data-step="arrived"]');
+    await goOffline(context, page);
+    const btn = page.locator('.cl [data-step="arrived"]:not([disabled])').first();
+    const id = await btn.evaluate((b) => b.closest('li').dataset.appointment);
+    const at = await page.evaluate(() => Date.now());
+    await btn.tap();
+    await page.waitForFunction((a) => document.querySelector(`.cl li[data-appointment="${a}"] [data-test="queued"]`), id, { timeout: 15000 });
+    const shown = await page.textContent(`.cl li[data-appointment="${id}"] [data-test="queued"]`);
+    const siteHHMM = (ms) => new Date(ms - 4 * 60 * MIN).toISOString().slice(11, 16); // the example sites are UTC-4
+    const said = /Arrived (\d\d:\d\d), waiting to send/.exec(shown)?.[1];
+    assert.ok(said, `the row says when it was tapped: ${shown}`);
+    assert.ok([siteHHMM(at), siteHHMM(at + MIN)].includes(said), `site clock ${siteHHMM(at)}, not the phone's (${said})`);
+    assert.ok(await sideways(page) <= 0, 'no sideways scroll');
     assert.deepEqual(errors, []);
     await context.close();
   } finally {

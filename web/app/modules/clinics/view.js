@@ -18,6 +18,7 @@ import { scopeFor, twoClosesWords } from '../../core/clinic-pool.js';
 import { BOOKED_IN_ERROR } from '../../core/slots.js';
 import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
+import { siteHHMM } from '../../core/site-clock.js';
 import { isQueued, phoneOnItsOwn } from '../../core/site.js';
 import { minWords } from '../../core/durations.js';
 import { stillOpen, stillOpenLine, ASK_DESK_ROW } from './still-open.js';
@@ -105,7 +106,8 @@ const QUEUED_WORDS = {
   ospeli_clinics_check_in: (i) => (i.undo ? 'Check-in undone' : 'Checked in'),
   ospeli_slots_arrived_earlier: (i) => `Arrived ${i.minutes} min before the tap`,
 };
-const tapClock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// #370: a tap waiting to send shows the site's clock, as every other time on the queue does.
+const tapClock = (iso) => siteHHMM(iso);
 // The changes waiting to send, by appointment: the newest one for each.
 async function queuedByAppointment(ctx) {
   const out = new Map();
