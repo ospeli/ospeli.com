@@ -43,7 +43,9 @@ const store = {
   set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* still works for this visit */ } },
 };
 let mine = store.get('ospeli-support-mine');
-let tookAt = 0; // when this phone took `mine` in this visit (for Undo and the done-button pause)
+// When this phone took `mine` (for Undo and the done-button pause). Kept with `mine`, so a reload
+// inside the Undo window still offers Undo (#435 item 2); a reload after it shows none, as before.
+let tookAt = mine ? Number(store.get('ospeli-support-took')) || 0 : 0;
 
 export async function render(el, ctx) {
   await moduleStyle('support');
@@ -163,8 +165,8 @@ function jobsScreen(ctx, { alone = false } = {}) {
   };
   const act = taskActions(ctx, load);
   const mayDo = (t) => !!data.kinds.get(t.kind)?.doRoles.includes(ctx.role);
-  const take = (t) => act('ospeli_tasks_start', t, {}, t.startLabel, () => { mine = t.id; tookAt = Date.now(); store.set('ospeli-support-mine', mine); ui.confirm = null; });
-  const release = () => { mine = null; tookAt = 0; store.set('ospeli-support-mine', null); };
+  const take = (t) => act('ospeli_tasks_start', t, {}, t.startLabel, () => { mine = t.id; tookAt = Date.now(); store.set('ospeli-support-mine', mine); store.set('ospeli-support-took', String(tookAt)); ui.confirm = null; });
+  const release = () => { mine = null; tookAt = 0; store.set('ospeli-support-mine', null); store.set('ospeli-support-took', null); };
 
   function draw() {
     clearTimeout(timer);
