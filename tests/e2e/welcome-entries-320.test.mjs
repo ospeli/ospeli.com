@@ -69,3 +69,34 @@ test('390 px, only a department and a job were chosen (settings, not entries): s
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// Adoption lead, 6 Dec 2026: at 360 by 640 both answers can be tapped as soon as the question shows
+// (the safe one was behind the dock), and an export alone is not an entry (it is what the warning advises).
+test('360x640: after the first tap "Replace" and "Keep" are both whole on the screen and can be tapped; an export alone gives no warning', async () => {
+  const { context, page, errors } = await openPage(env, { width: 360, height: 640, touch: true });
+  await page.evaluate(async () => { await window.ospeli.core.recordExport('ward-nurse'); });
+  const exported = await page.evaluate(async () => (await window.ospeli.core.auditLog()).some((a) => a.action === 'data.exported'));
+  assert.ok(exported, 'the export is in the trail');
+  await page.evaluate((to) => { location.hash = to; }, LINK);
+  await page.waitForSelector('#main [data-test="welcome-ready"]');
+  assert.equal(await page.locator('[data-test="welcome-confirm"]').count(), 0, 'an export alone: no warning');
+  await setRole(page, 'estates-tech');
+  await page.evaluate(() => { location.hash = '#/engineering'; });
+  const start = page.locator('#main button[data-cmd="ospeli_workorders_start"]').first();
+  await start.waitFor();
+  const before = await count(page);
+  await read(page); await start.tap();
+  await waitUntil(page, async (n) => (await window.ospeli.core.eventCount()) === n + 1, before);
+  await page.evaluate((to) => { location.hash = to; }, LINK);
+  await page.waitForSelector('#main [data-test="welcome-ready"]');
+  await read(page); await page.locator('[data-test="welcome-go"]').tap();
+  await page.waitForSelector('[data-test="welcome-confirm"]:not([hidden])');
+  await page.waitForTimeout(300);
+  for (const sel of ['[data-test="welcome-replace"]', '[data-test="welcome-keep"]']) {
+    const r = await page.evaluate((s) => { const n = document.querySelector(s); const b = n.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { whole: b.top >= 0 && b.bottom <= innerHeight, hit: !!hit && (hit === n || n.contains(hit)) }; }, sel);
+    assert.deepEqual(r, { whole: true, hit: true }, `${sel} is whole on the screen and takes a tap`);
+  }
+  assert.equal(await page.locator('[data-test="welcome-go"]').isVisible(), false, 'the first button is gone');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
