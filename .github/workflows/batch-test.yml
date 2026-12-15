@@ -1,0 +1,37 @@
+name: Batch test (no deploy)
+
+# A merger with no test browser of its own (Duet) pushes a batch to a test/* branch with this file
+# added; GitHub runs it from that branch. It has the check job of "Test and deploy" and nothing
+# else: read-only, no package, no deploy, so nothing is published. Never merged to main.
+on:
+  push:
+    branches: ['test/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check pages, links, offline cache and synthetic-data rule
+        run: python scripts/check.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests
+        run: npm test
+      - name: Install Playwright and axe-core (tests only)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests (includes the pre-merge checklist)
+        run: node --test --test-concurrency=1 tests/e2e/app-feedback.test.mjs tests/e2e/concern-own-443.test.mjs tests/e2e/design-navv2-a.test.mjs tests/e2e/empty-states-84.test.mjs tests/e2e/feedback-card-122.test.mjs tests/e2e/feedback-card-escape.test.mjs tests/e2e/feedback-clinical-clock-221.test.mjs tests/e2e/feedback-clinical-words-208.test.mjs tests/e2e/feedback-follow-ups-350.test.mjs tests/e2e/feedback-own-words-405.test.mjs tests/e2e/feedback-print-age-221.test.mjs tests/e2e/feedback-recovery-340.test.mjs tests/e2e/feedback-reply-date-update-221.test.mjs tests/e2e/feedback-spot-taps-382.test.mjs tests/e2e/feedback.test.mjs tests/e2e/front-built-118.test.mjs tests/e2e/handover-342.test.mjs tests/e2e/handover-risks-368.test.mjs tests/e2e/handover-short-380.test.mjs tests/e2e/navv2-a.test.mjs tests/e2e/one-person-371.test.mjs tests/e2e/polyclinic-role-pages-364.test.mjs tests/e2e/report-feelings-408.test.mjs tests/e2e/site.test.mjs tests/e2e/stale-route-95.test.mjs tests/e2e/stock-count-116.test.mjs 
