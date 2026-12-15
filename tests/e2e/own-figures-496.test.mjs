@@ -100,7 +100,13 @@ test('#496 item 4 at 390px: after the lead adds a desk\'s clinic taps file, the 
   try {
     const card = `#main li.cl-day[data-session="${sessionId}"]`;
     await go(page, '#/clinics/summary', card);
-    assert.equal(await page.locator(`${card} [data-test="mark-held"]`).count(), 1, 'before: a clinic with no visits may be finished here');
+    const seen = await page.evaluate(async (sid) => {
+      const { runCommand } = await import('/app/core/commands.js');
+      const d = await runCommand(window.ospeli.core, 'ospeli_clinics_day_summary', {}, { type: 'human', role: 'outpatient-manager' });
+      const c = d.clinics.find((x) => x.sessionId === sid);
+      return { date: d.date, asOf: d.asOf, role: document.documentElement.dataset.role, state: c?.state, start: c?.start, end: c?.end, used: c?.used, openCount: c?.openCount, mayMarkHeld: c?.mayMarkHeld };
+    }, sessionId);
+    assert.equal(await page.locator(`${card} [data-test="mark-held"]`).count(), 1, `before: a clinic with no visits may be finished here: ${JSON.stringify(seen)}`);
 
     await page.evaluate(() => { location.hash = '#/data'; });
     await page.waitForFunction(() => document.documentElement.dataset.route === '#/data' && document.documentElement.dataset.ready === 'true');
