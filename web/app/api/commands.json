@@ -2172,7 +2172,7 @@
     },
     {
       "name": "ospeli_agents_access",
-      "summary": "Whether agents may work on this hospital, and on which wards. Off by default.",
+      "summary": "Whether agents may work on this site, and on which wards. Off by default.",
       "kind": "read",
       "roles": [
         "ward-nurse",

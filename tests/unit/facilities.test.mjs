@@ -277,6 +277,13 @@ test('guide rule 3: two or more failed tests on one generator within 30 days sug
   assert.match(s[0].basis, /Example setting, not a standard/);
 });
 
+test('guide rule 3 (ospeli/ospeli#140): a later passed test does not take the suggestion away, and the rule says that is meant', () => {
+  const checks = deriveChecks([gt('chk-00001', 'g1', '2026-11-04T10:00:00Z', 'fail'), gt('chk-00002', 'g1', '2026-11-11T10:00:00Z', 'fail'), gt('chk-00003', 'g1', '2026-11-18T10:00:00Z')]);
+  const s = ruleRepeatFailedTests(checks, { now: '2026-11-20T12:00:00Z', nameOf: (x) => x });
+  assert.equal(s.length, 1);
+  assert.match(s[0].basis, /still shown after a later test passes/);
+});
+
 test('needs attention: the newest check failed, or a gas supply level picked low or on reserve, until a later normal check on the same asset or place', () => {
   const gas = (id, at, result, levelBand, placeId = 'plant') => ev('facilities.check-recorded', id, at, { checkKind: 'gas-check', placeId, result, levelBand });
   const events = [

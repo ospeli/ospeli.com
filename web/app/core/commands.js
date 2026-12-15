@@ -397,7 +397,7 @@ const COMMAND_LIST = [
   },
   {
     name: 'ospeli_agents_access',
-    summary: 'Whether agents may work on this hospital, and on which wards. Off by default.',
+    summary: 'Whether agents may work on this site, and on which wards. Off by default.',
     kind: 'read', roles: ALL_ROLES, approval: false,
     input: { type: 'object', additionalProperties: false, properties: {} },
     output: { type: 'object', required: ['allowed', 'wards'], properties: { allowed: { type: 'boolean' }, wards: { type: 'object', additionalProperties: { type: 'boolean' } } } },
@@ -646,7 +646,7 @@ const AGENT_CHECKS = {
   removed: 'The agent that suggested this has since been removed from this site\'s list.',
   ended: 'The agent that suggested this has since passed its end date.',
   'other-role': 'The agent that suggested this now works for another role on this site.',
-  off: 'Agent access has since been switched off for this hospital.',
+  off: 'Agent access has since been switched off for this site.',
   'ward-off': 'Agent access has since been switched off for a ward this touches.',
   'ward-not-listed': 'The agent that suggested this is no longer allowed on a ward this touches.',
   'outside-wards': 'The agent that suggested this is no longer allowed on places outside a ward.',
@@ -2456,7 +2456,7 @@ const REFUSAL_WINDOW_MS = 60_000;
 const REFUSAL_WHY = {
   'people-only': 'This command is for people only.',
   'people-only-step': 'This step is for people only.',
-  'dial-off': 'Agent access is off for this hospital.',
+  'dial-off': 'Agent access is off for this site.',
   'not-listed': 'The agent is not on this site\'s list.',
   ended: 'The agent passed its end date.',
   'other-role': 'The agent is listed for a different role.',
@@ -2612,7 +2612,7 @@ async function runChecked(core, name, input, actor, opts = {}) {
   // "agents-off" means agent access is switched off and nothing else (issue #89): while agents
   // are on, a people-only command is "forbidden" and says who does it.
   if (cmd.agents === false) {
-    if (!access.allowed) refuse('agents-off', 'Agent access is off for this hospital, and this command is for people only.', null, 'people-only');
+    if (!access.allowed) refuse('agents-off', 'Agent access is off for this site, and this command is for people only.', null, 'people-only');
     refuse('forbidden', `People only: an agent cannot run ${name}. A person does this on screen (a proposal is accepted or declined where it is shown; agent access is changed on the Agents screen).`, null, 'people-only');
   }
   // The witness rule (#227): what only a person who was there can know is refused to every agent,
@@ -2622,7 +2622,7 @@ async function runChecked(core, name, input, actor, opts = {}) {
     refuse('forbidden', `People only: a person who was there records this. An agent cannot have seen it, so ${step ? `${name} with ${step}` : name} is refused and nothing is queued. A person records it on screen.`,
       { peopleOnly: true, witness: true }, step ? 'people-only-step' : 'people-only');
   }
-  if (!access.allowed) refuse('agents-off', 'Agent access is off for this hospital.', null, 'dial-off');
+  if (!access.allowed) refuse('agents-off', 'Agent access is off for this site.', null, 'dial-off');
   const listed = (await agentList(core)).find((r) => agentKey(r.name) === agentKey(who.agent));
   if (!listed) refuse('forbidden', `Agent ${who.agent} is not on this site's list. ${roleWords(agentAdmins(await siteShape(core)))} can add it on the Agents screen.`, null, 'not-listed');
   if (Date.parse(listed.until) <= Date.parse(core.now())) refuse('forbidden', `Agent ${who.agent} passed its end date. A person can add it again on the Agents screen.`, null, 'ended');
