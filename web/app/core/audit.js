@@ -28,7 +28,16 @@ export async function sha256(text) {
 // Undefined keys are left out of the hash, so entries written before this still verify.
 const body = (e) => ({ seq: e.seq, at: e.at, actorRole: e.actorRole, actorType: e.actorType, agent: e.agent, via: e.via, device: e.device, action: e.action, target: e.target, detail: e.detail, prev: e.prev });
 
+// The detail is put through JSON first (ospeli/ospeli#225, from #127): what is stored, exported and
+// read back is its JSON form, so a Date or an undefined in a list must be hashed in that form too,
+// or the entry fails its own check later though nobody changed it. A plain detail hashes as before.
+const asStored = (detail) => {
+  const text = detail === null || detail === undefined ? undefined : JSON.stringify(detail);
+  return text === undefined ? null : JSON.parse(text);
+};
+
 export async function makeEntry(prevEntry, { at, actorRole, actorType, agent, via, device, action, target = null, detail = null }) {
+  detail = asStored(detail);
   const entry = {
     seq: prevEntry ? prevEntry.seq + 1 : 1,
     at, actorRole, action, target, detail,
