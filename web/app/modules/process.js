@@ -34,6 +34,10 @@ const SOURCE_TEXT = {
 };
 const phone = () => window.matchMedia('(max-width: 640px)').matches;
 
+// #334: what an interruption is. The walk follows the patient or item, so the time a step stood
+// still is waiting for them (core/walk.js keeps it inside the step's waiting, interruptedWaitSec).
+const INTERRUPTION_DEF = 'An interruption is a step marked “Step interrupted” and then carried on. The walk follows the patient or item, so the time the step stood still counts as waiting, whatever staff were doing; the table says it on the step\'s row. Local definition.';
+
 export async function render(el, ctx) {
   const { core } = ctx;
   // #/process/<mapId>/edit/<stepId>: Edit map opened at that step ("Name this step" on the Result tab).
@@ -457,6 +461,8 @@ export async function render(el, ctx) {
         extra.planned ? `${WALK_BASIS.planned}` : null,
         extra.notSeen ? `${WALK_BASIS.notSeen} “At least” is said only of a wait the walk was paused during.` : null,
         `A handover is a step done by a different role from the step before. Local definition.`,
+        // #334: said only when this walk has one, so a plain walk's list is no longer.
+        m.today.steps.some((x) => x.interrupted || x.interruptions) ? h('li', { 'data-test': 'read-interruption' }, INTERRUPTION_DEF) : null,
         tableWords,
         ...night6Notes(),
         limits,
