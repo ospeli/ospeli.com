@@ -242,8 +242,13 @@ test('Now at 390px: every role gets at least three pages and all of them are bui
     assert.doesNotMatch(seen.text, /week \d/i, `${role}: a build-month label is shown`);
     await page.evaluate(() => { location.hash = '#/home'; });
     await page.waitForSelector('[data-test="role-shortcuts"] a');
-    // The first shortcut opens a real page.
-    await page.locator('[data-test="role-shortcuts"] a').first().click();
+    // The first shortcut opens a real page. Wait until that page is drawn and settled (its module and
+    // the commands it reads are in) before the next role reloads: a reload while they still load
+    // reports "Failed to fetch dynamically imported module" as a page error (main run 49428727815).
+    const first = page.locator('[data-test="role-shortcuts"] a').first();
+    const drawn = await page.evaluate(() => Number(document.documentElement.dataset.drawn || 0));
+    await first.click();
+    await page.waitForFunction((n) => Number(document.documentElement.dataset.drawn || 0) > n, drawn, { timeout: 30000 });
     await page.waitForFunction(() => document.querySelector('main h1') && !/^Planned/.test(document.querySelector('main .eyebrow')?.textContent || ''));
   }
   // An unbuilt page says Planned, not a week.
