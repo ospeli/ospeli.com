@@ -6,6 +6,7 @@
 // Only a person's tap on "Open my first page" sets anything (the shell's setUp).
 import { h } from './ui.js';
 import { roleById, POLYCLINIC_ROLES } from '../core/model.js';
+import { entriesMade } from '../core/setup.js';
 
 // The DOM's own append() writes a null as the word "null" (issue #28): leave nulls out.
 const put = (box, ...kids) => box.append(...kids.filter((k) => k != null && k !== false));
@@ -53,7 +54,8 @@ export async function render(el, ctx) {
       s.step === 'place' ? h('div', { class: 'welcome-note own-offer' }, h('p', {}, 'Setting up Ospeli for your own clinic?'),
         h('a', { class: 'btn', href: '#/welcome/own', 'data-test': 'welcome-own' }, 'Set up your own clinic')) : null,
       s.step === 'department' && s.later ? h('p', { class: 'meta', 'data-test': 'welcome-later' }, s.later) : null,
-      h('p', { class: 'welcome-foot' }, back));
+      // No dead end (ospeli/ospeli#322): some jobs are in no list here yet; every job is under Me.
+      h('p', { class: 'welcome-foot' }, back, n > 0 ? h('a', { class: 'btn btn-ghost', href: '#/me', 'data-test': 'welcome-not-here' }, 'My job is not here') : null));
     return;
   }
 
@@ -118,7 +120,9 @@ export async function render(el, ctx) {
 
 // What a person entered on this phone, which loading another site would remove (Adoption lead,
 // 5 Dec 2026: never with one tap). Walks and maps by count; anything else a person recorded (a
-// clinic's own setup included), as "other entries". null when there is nothing.
+// clinic's own setup included), as "other entries". Everyday entries on an example site (a job started,
+// a bed step) leave no row in the trail, so they are counted from the event log (ospeli/ospeli#320).
+// null when there is nothing.
 const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
 // On a phone holding the example, its own walks and maps (Example Polyclinic's month, pilot pack P21,
 // #358: made with the example, never tapped on this phone) are example data like its events, so
@@ -132,7 +136,11 @@ async function heldOnPhone(ctx) {
   const walks = (rawWalks?.walks || []).filter((w) => example !== true || walkedHere.has(w.id)).length;
   const maps = (rawMaps?.maps || []).filter((m) => example !== true || mappedHere.has(m.id)).length;
   const other = human.some((a) => !SETTINGS.includes(a.action) && !/^(walk|map)/.test(a.action));
-  const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null, other ? 'other entries' : null].filter(Boolean);
+  // While a first open is still storing the example site, nobody can have entered anything (the core
+  // holds every write until it is stored), and its load row is not in the trail yet: count none.
+  const stored = await Promise.race([ctx.core.historyStored().then(() => true), new Promise((r) => { setTimeout(r, 0, false); })]);
+  const made = example === true && stored ? entriesMade({ eventCount: await ctx.core.eventCount(), audit: trail }) : 0;
+  const parts = [walks ? `${walks} walk${walks === 1 ? '' : 's'}` : null, maps ? `${maps} map${maps === 1 ? '' : 's'}` : null, made ? `${made} ${made === 1 ? 'entry' : 'entries'}` : null, other && !made ? 'other entries' : null].filter(Boolean);
   return parts.length ? parts.join(', ') : null;
 }
 
