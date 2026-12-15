@@ -119,7 +119,7 @@ test('#496 item 4 at 390px: after the lead adds a desk\'s clinic taps file, the 
     await page.waitForSelector('[data-test="clinic-taps-file"]', { state: 'attached' });
     await page.setInputFiles('[data-test="clinic-taps-file"]', file);
     await page.waitForFunction(() => document.querySelector('[data-test="clinic-taps-status"]').textContent.length > 0);
-    assert.match(await page.textContent('[data-test="clinic-taps-status"]'), /added/i);
+    assert.match(await page.textContent('[data-test="clinic-taps-status"]'), /^\d+ new clinic taps/);
     assert.doesNotMatch(await page.textContent('[data-test="clinic-taps-status"]'), /not added/i);
 
     await go(page, '#/clinics/summary', card);
