@@ -1562,7 +1562,9 @@ div.walk-rowbtn.is-own { cursor: default; }
 .welcome-actions { display: grid; gap: 10px; margin: 14px 0 10px; }
 .welcome-go { min-height: 56px; font-size: 1.0625rem; }
 .welcome-link { display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 10px; font: inherit; font-size: .9375rem; border: 1.5px solid var(--line-strong); border-radius: 8px; }
-.welcome-foot { margin: 16px 0 0; }
+.welcome-foot { margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 10px; }
+/* The first tap asks; the button it replaces goes (a .btn's own display would keep it on screen). */
+.welcome-go[hidden] { display: none; }
 /* Pilot pack P23 (#360): a clinic's own setup, four steps on the Welcome page. */
 .own-offer { display: grid; gap: 8px; margin-top: 14px; }
 .own-offer p { margin: 0; font-weight: 700; }
