@@ -146,6 +146,11 @@ def visible_text(html):
     return re.sub(r"\s+", " ", html)
 # agents.md and llms.txt may only name commands that exist in the registry (issue #25).
 _spec = json.loads((ROOT / "app/api/commands.json").read_text(encoding="utf-8"))["commands"]
+# agents.md rule 8 (ospeli/ospeli#502): an agent never proposes a discharge or a discharge time, so no
+# command it may call is named for one or takes the time a patient in a bed is expected to leave.
+for _c in _spec:
+    if _c["agentsMayCall"] and _c["kind"] != "read" and ("discharge" in _c["name"] or "expectedAt" in _c["input"].get("properties", {})):
+        errors.append(f"commands.json: an agent may call {_c['name']}, which proposes a discharge or its time; agents.md rule 8 says never (issue #502)")
 _cmds = {c["name"] for c in _spec} | {c["deprecatedName"] for c in _spec if c.get("deprecatedName")}
 for name in ("agents.md", "llms.txt"):
     for tok in set(re.findall(r"`([a-z]+(?:\.[a-z-]+)+)`", (ROOT / name).read_text(encoding="utf-8"))):
