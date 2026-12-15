@@ -91,8 +91,8 @@ test('a stale proposal expires instead of running, and a decline changes nothing
   assert.equal((await core.auditLog()).at(-1).action, 'agent.proposal-expired');
 
   // (Issue #72: a proposal must be possible when it is made. The bed is now out of service, so the
-  // agent proposes returning it; before #72 this line queued an impossible "expected discharge".)
-  await assert.rejects(runCommand(core, 'ospeli_beds_flag_expected_discharge', { bedId: free[0].id }, agent('ward-nurse', 'ward-bot')), code('conflict'));
+  // agent proposes returning it; before #72 this line queued an impossible "expected discharge", which is people only since #502.)
+  await assert.rejects(runCommand(core, 'ospeli_beds_take_out_of_service', { bedId: free[0].id, reason: 'Electrical' }, agent('ward-nurse', 'ward-bot')), code('conflict'));
   const p2 = await runCommand(core, 'ospeli_beds_return_to_service', { bedId: free[0].id }, agent('ward-nurse', 'ward-bot'));
   await assert.rejects(runCommand(core, 'ospeli_proposals_decline', { id: p2.proposal.id, reason: 'Free text is not allowed' }, human('ward-nurse')), code('invalid-input'));
   const d = await runCommand(core, 'ospeli_proposals_decline', { id: p2.proposal.id, reason: 'Not needed' }, human('ward-nurse'));
@@ -130,10 +130,10 @@ test('issue #72: a proposal for a bed, patient or work order that cannot take it
   // was the example of the last until #227 made it people only: a person who was there records it.)
   await assert.rejects(runCommand(core, 'ospeli_beds_allocate', { bedId: 'ward-zz-bed-99', encounter: wait.encounter }, A), code('not-found'));
   await assert.rejects(runCommand(core, 'ospeli_beds_allocate', { bedId: bed.id, encounter: 'enc-999999' }, A), code('conflict'));
-  await assert.rejects(runCommand(core, 'ospeli_beds_cancel_expected_discharge', { bedId: occupied.id }, agent('ward-nurse', 'ward-bot')), code('conflict'));
+  await assert.rejects(runCommand(core, 'ospeli_beds_return_to_service', { bedId: occupied.id }, agent('ward-nurse', 'ward-bot')), code('conflict'));
   // The same checks in a dry run: it does not say "would be queued" for something impossible.
   await assert.rejects(runCommand(core, 'ospeli_beds_allocate', { bedId: 'ward-zz-bed-99', encounter: wait.encounter }, A, { dryRun: true }), code('not-found'));
-  await assert.rejects(runCommand(core, 'ospeli_beds_cancel_expected_discharge', { bedId: occupied.id }, agent('ward-nurse', 'ward-bot'), { dryRun: true }), code('conflict'));
+  await assert.rejects(runCommand(core, 'ospeli_beds_return_to_service', { bedId: occupied.id }, agent('ward-nurse', 'ward-bot'), { dryRun: true }), code('conflict'));
   // A map that does not exist.
   await assert.rejects(runCommand(core, 'ospeli_maps_reset_proposed', { mapId: 'map-999' }, A), code('not-found'));
   assert.equal(await count(), 0, 'nothing was queued');

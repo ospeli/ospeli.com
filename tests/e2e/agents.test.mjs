@@ -2,7 +2,7 @@
 // person accepts or declines, with the audit trail telling them apart (issue #17).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, readyBeds } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -129,17 +129,15 @@ test('issue #17: an agent proposes, the patient flow coordinator accepts on the 
 test('issue #17: declining needs a listed reason and changes nothing', async () => {
   const { context, page, errors } = await openPage(env, { path: '#/beds', clock: '2026-11-10T10:00:00Z' });
   await page.waitForSelector('.bed');
-  const prop = await page.evaluate(async () => {
+  const prop = await page.evaluate(async ([bed]) => {
     const { runCommand } = await import('./core/commands.js');
     const core = window.ospeli.core;
     const coo = { type: 'human', role: 'coo' };
-    const all = await runCommand(core, 'ospeli_beds_board', {}, coo);
-    const bed = all.beds.find((b) => b.state === 'occupied');
     await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: { [bed.wardId]: true } }, coo);
     await runCommand(core, 'ospeli_agents_add', { name: 'flow-bot', role: 'ward-nurse', wards: [bed.wardId], days: 30 }, coo);
-    const res = await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: bed.id }, { agent: 'flow-bot', role: 'ward-nurse' });
+    const res = await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical' }, { agent: 'flow-bot', role: 'ward-nurse' });
     return { ...res.proposal, events: await core.eventCount() };
-  });
+  }, await readyBeds(page, 1));
   const item = page.locator(`[data-proposal="${prop.id}"]`);
   await item.waitFor();
   await item.locator('select').selectOption('Already done');
@@ -206,7 +204,7 @@ test('agent journey: find a free bed and propose it in two window.ospeli calls; 
 test('issue #65: the audit table names what an agent read, proposed and was refused, in words', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, path: '#/beds', clock: '2026-11-10T10:00:00Z' });
   await page.waitForSelector('.bed');
-  await page.evaluate(async () => {
+  await page.evaluate(async ([bed]) => {
     const { runCommand } = await import('./core/commands.js');
     const core = window.ospeli.core;
     const coo = { type: 'human', role: 'coo' };
@@ -218,10 +216,8 @@ test('issue #65: the audit table names what an agent read, proposed and was refu
     await window.ospeli.run('ospeli_workorders_list', { overdue: true, format: 'short' }, who);
     await window.ospeli.run('ospeli_beds_board', { wardId: 'ward-b1' }, who).catch(() => {}); // a ward that is off for agents
     await window.ospeli.run('ospeli_agents_set_access', { allowed: true }, who).catch(() => {}); // people only
-    const board = await runCommand(core, 'ospeli_beds_board', { wardId: 'ward-a1', limit: 500 }, coo);
-    const bed = board.beds.find((b) => b.state === 'occupied');
-    await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: bed.id, expectedState: 'occupied' }, who);
-  });
+    await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical', expectedState: 'available' }, who);
+  }, await readyBeds(page, 1, 'ward-a1'));
   await page.goto(`${env.appUrl}#/data`);
   await page.waitForSelector('[data-test="audit-actor"]');
   await page.selectOption('[data-test="audit-actor"]', 'agent');
@@ -236,7 +232,7 @@ test('issue #65: the audit table names what an agent read, proposed and was refu
   assert.ok(text('agent.read', /^Read the work-order queue: overdue only/), all);
   assert.ok(text('agent.refused', /^Refused: the bed board\. .*(ward|Ward)/), all);
   assert.ok(text('agent.refused', /^Refused: .*people/i), all);
-  assert.ok(text('agent.proposed', /^Proposed: Flag that the patient in this bed is expected to go home today \(Ward A1, Bed \d+\) · prop-\d+/), all);
+  assert.ok(text('agent.proposed', /^Proposed: Take an empty bed out of service, with a reason \(Ward A1, Bed \d+\) · prop-\d+/), all);
   assert.ok(rows.every((r) => r.title === r.action), 'the raw action id stays on the cell');
   assert.ok(rows.every((r) => !/^agent\.(read|refused|proposed)/.test(r.text)), all);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no sideways scroll');
@@ -249,23 +245,21 @@ test('issue #65: the audit table names what an agent read, proposed and was refu
 test('issue #72: five proposals show a count, the newest three and "See all"; an impossible one is refused (390px)', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, path: '#/beds', clock: '2026-11-10T10:00:00Z' });
   await page.waitForSelector('.bed');
-  const out = await page.evaluate(async () => {
+  const out = await page.evaluate(async (beds) => {
     const { runCommand } = await import('./core/commands.js');
     const core = window.ospeli.core;
     const coo = { type: 'human', role: 'coo' };
-    const all = await runCommand(core, 'ospeli_beds_board', {}, coo);
-    const ward = all.wards.find((w) => all.beds.filter((b) => b.wardId === w.id && b.state === 'occupied').length >= 5).id;
+    const ward = beds[0].wardId;
     await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: { [ward]: true } }, coo);
     await runCommand(core, 'ospeli_agents_add', { name: 'flow-bot', role: 'ward-nurse', wards: [ward], days: 30 }, coo);
     const who = { agent: 'flow-bot', role: 'ward-nurse' };
-    const beds = all.beds.filter((b) => b.wardId === ward && b.state === 'occupied').slice(0, 5);
     const ids = [];
-    for (const b of beds) ids.push((await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: b.id }, who)).proposal.id);
-    const twice = (await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: beds[0].id }, who)).proposal.id;
-    const impossible = await window.ospeli.run('ospeli_beds_cancel_expected_discharge', { bedId: beds[0].id }, who).then(() => 'queued', (e) => e.code);
-    const noBed = await window.ospeli.run('ospeli_beds_cancel_expected_discharge', { bedId: 'ward-zz-bed-99' }, who).then(() => 'queued', (e) => e.code);
+    for (const b of beds) ids.push((await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: b.id, reason: 'Electrical' }, who)).proposal.id);
+    const twice = (await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: beds[0].id, reason: 'Electrical' }, who)).proposal.id;
+    const impossible = await window.ospeli.run('ospeli_beds_return_to_service', { bedId: beds[0].id }, who).then(() => 'queued', (e) => e.code);
+    const noBed = await window.ospeli.run('ospeli_beds_return_to_service', { bedId: 'ward-zz-bed-99' }, who).then(() => 'queued', (e) => e.code);
     return { ids, twice, impossible, noBed, pending: (await core.proposals()).filter((p) => p.status === 'pending').length };
-  });
+  }, await readyBeds(page, 5));
   assert.equal(out.twice, out.ids[0], 'the same proposal comes back');
   assert.equal(out.impossible, 'conflict');
   assert.equal(out.noBed, 'not-found');
@@ -292,7 +286,7 @@ test('issue #72: five proposals show a count, the newest three and "See all"; an
 test('issue #101: a dry run through window.ospeli queues nothing, an unknown option is refused, and every published example runs or says what it needs', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, path: '#/beds', clock: '2026-11-10T10:00:00Z' });
   await page.waitForSelector('.bed');
-  const out = await page.evaluate(async () => {
+  const out = await page.evaluate(async ([bed]) => {
     const { runCommand } = await import('./core/commands.js');
     const core = window.ospeli.core;
     const coo = { type: 'human', role: 'coo' };
@@ -301,22 +295,21 @@ test('issue #101: a dry run through window.ospeli queues nothing, an unknown opt
     await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((id) => [id, true])) }, coo);
     await runCommand(core, 'ospeli_agents_add', { name: 'rehearsal-bot', role: 'ward-nurse', wards, days: 30 }, coo);
     const who = { agent: 'rehearsal-bot', role: 'ward-nurse' };
-    const bed = board.beds.find((b) => b.state === 'occupied');
     const pending = async () => (await core.proposals()).filter((p) => p.status === 'pending').length;
     const r = { before: await pending() };
-    r.dry = await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: bed.id }, { ...who, dryRun: true });
+    r.dry = await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical' }, { ...who, dryRun: true });
     r.afterDry = await pending();
-    const refused = async (options) => { try { await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: bed.id }, options); return 'ran'; } catch (e) { return { code: e.code, message: e.message, allowed: e.detail?.allowed }; } };
+    const refused = async (options) => { try { await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical' }, options); return 'ran'; } catch (e) { return { code: e.code, message: e.message, allowed: e.detail?.allowed }; } };
     r.unknown = await refused({ ...who, dryrun: true });
     r.notBoolean = await refused({ ...who, dryRun: 'yes' });
     r.notObject = await refused('dryRun');
     r.afterRefused = await pending();
-    r.real = await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: bed.id }, { ...who, dryRun: false });
+    r.real = await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical' }, { ...who, dryRun: false });
     r.afterReal = await pending();
     // With no options the call is made as before: as the unlisted default agent, which is refused for that reason alone.
     r.plain = await window.ospeli.run('ospeli_kpi_list').then(() => 'ran', (e) => e.code);
     return r;
-  });
+  }, await readyBeds(page, 1));
   assert.equal(out.dry.status, 'dry-run');
   assert.match(out.dry.changed, /Nothing was read, queued or changed/);
   assert.equal(out.afterDry, out.before, 'a dry run queues nothing');
@@ -382,7 +375,7 @@ for (const width of [360, 390, 1280]) {
     assert.deepEqual(await journeyCounts(), {});
     // Three agents propose: a bed action, a work-order action and a new map. (Marking a bed vacated and
     // closing a job are people only since #227, a person who was there records them.)
-    await page.evaluate(async () => {
+    await page.evaluate(async (beds) => {
       const { runCommand } = await import('./core/commands.js');
       const core = window.ospeli.core;
       const coo = { type: 'human', role: 'coo' };
@@ -390,13 +383,12 @@ for (const width of [360, 390, 1280]) {
       const wards = board.wards.map((w) => w.id);
       await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((id) => [id, true])) }, coo);
       for (const [name, role] of [['flow-bot', 'bed-manager'], ['fix-bot', 'estates-tech'], ['map-bot', 'ops-manager']]) await runCommand(core, 'ospeli_agents_add', { name, role, wards, days: 30 }, coo);
-      const beds = board.beds.filter((b) => b.state === 'occupied');
-      await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: beds[0].id }, { agent: 'flow-bot', role: 'bed-manager' });
-      await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: beds[1].id }, { agent: 'flow-bot', role: 'bed-manager' });
+      await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: beds[0].id, reason: 'Electrical' }, { agent: 'flow-bot', role: 'bed-manager' });
+      await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: beds[1].id, reason: 'Electrical' }, { agent: 'flow-bot', role: 'bed-manager' });
       const open = await runCommand(core, 'ospeli_workorders_list', { state: 'open' }, { type: 'human', role: 'estates-tech' });
       await window.ospeli.run('ospeli_workorders_assign', { workOrderId: open.workOrders[0].id, team: 'estates' }, { agent: 'fix-bot', role: 'estates-tech' });
       await window.ospeli.run('ospeli_maps_create', { from: 'discharge' }, { agent: 'map-bot', role: 'ops-manager' });
-    });
+    }, await readyBeds(page, 2));
     // Now updates without a reload. The ward nurse (the role on first open) can decide the two bed proposals and the map.
     await card.waitFor();
     const read = async () => ({
@@ -465,7 +457,7 @@ for (const width of [360, 390, 1280]) {
 // Issue #106: a person can tell proposals apart, and is offered reasons that fit what is proposed.
 test('issue #106: map and fault proposals show their title, and the reasons to decline fit the kind of proposal (390px)', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, path: '#/home', clock: '2026-11-10T10:00:00Z' });
-  const made = await page.evaluate(async () => {
+  const made = await page.evaluate(async ([bed]) => {
     const { runCommand } = await import('./core/commands.js');
     const core = window.ospeli.core;
     const coo = { type: 'human', role: 'coo' };
@@ -483,9 +475,9 @@ test('issue #106: map and fault proposals show their title, and the reasons to d
     const assets = await runCommand(core, 'ospeli_assets_list', {}, coo);
     // A fault this asset can have: one it cannot have is refused before it is queued (15 Nov).
     await window.ospeli.run('ospeli_workorders_report_fault', { assetId: assets.assets[0].id, fault: assets.assets[0].faults[0], priority: 'routine' }, { agent: 'ward-bot', role: 'ward-nurse' });
-    await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: board.beds.find((b) => b.state === 'occupied').id }, { agent: 'ward-bot', role: 'ward-nurse' });
+    await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical' }, { agent: 'ward-bot', role: 'ward-nurse' });
     return { ids: out.map((o) => o.proposal.id), again: { id: again.proposal.id, existing: again.existing }, pending: (await core.proposals()).filter((p) => p.status === 'pending').length };
-  });
+  }, await readyBeds(page, 1));
   assert.equal(made.again.existing, true);
   assert.equal(made.again.id, made.ids[1]);
   assert.equal(made.pending, 6);

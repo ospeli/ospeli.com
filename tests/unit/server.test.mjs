@@ -17,6 +17,7 @@ const { startServer, StartError } = await import('../../tools/ospeli-server/site
 const { buildOpenApi } = await import('../../tools/ospeli-server/openapi.mjs');
 const { runCommand, listCommands, commandByName } = await import('../../web/app/core/commands.js');
 const { validate } = await import('../../web/app/core/schema.js');
+const { readyBeds } = await import('./hospital-clock.mjs');
 
 const END = '2026-11-08T12:00:00.000Z';
 const dir = mkdtempSync(join(tmpdir(), 'ospeli-server-'));
@@ -245,12 +246,13 @@ test('dry run: every check runs, the answer says what would happen, nothing is r
   assert.equal(read.status, 200);
   assert.deepEqual(Object.keys(read.json.result).sort(), ['changed', 'command', 'status', 'would']);
   assert.match(read.json.result.would, /read/);
+  await readyBeds(site.core, 1, 'ward-a1');
   const board = await runCommand(site.core, 'ospeli_beds_board', { wardId: 'ward-a1' }, { type: 'human', role: 'bed-manager' });
   // Issue #72: a dry run runs the checks a real proposal passes, so the action must be possible
   // for the bed's state; an impossible one is refused, not "would be queued".
   // A patient leaving, a clean and an arrival are people only since #227 (a person who was there
-  // records them), so the bed is one in a state with an action an agent may still propose.
-  const POSSIBLE = { occupied: 'ospeli_beds_flag_expected_discharge', 'expected-discharge': 'ospeli_beds_cancel_expected_discharge', available: 'ospeli_beds_take_out_of_service', allocated: 'ospeli_beds_cancel_allocation', 'out-of-service': 'ospeli_beds_return_to_service' };
+  // records them), and so is an expected discharge since #502, so the bed is one in a state with an action an agent may still propose.
+  const POSSIBLE = { available: 'ospeli_beds_take_out_of_service', allocated: 'ospeli_beds_cancel_allocation', 'out-of-service': 'ospeli_beds_return_to_service' };
   const b0 = board.beds.find((b) => POSSIBLE[b.state]);
   const write = await cmd(key, POSSIBLE[b0.state], { bedId: b0.id, ...(b0.state === 'available' ? { reason: 'Electrical' } : {}) }, { dryRun: true });
   const impossible = await cmd(key, b0.state === 'out-of-service' ? 'ospeli_beds_cancel_allocation' : 'ospeli_beds_return_to_service', { bedId: b0.id }, { dryRun: true });
@@ -270,12 +272,12 @@ test('dry run: every check runs, the answer says what would happen, nothing is r
 test('Idempotency-Key: a retry returns the first proposal, queues nothing twice, and a refusal is never remembered', async () => {
   const { site, cmd } = await start();
   const { key } = await letIn(site);
-  const board = await runCommand(site.core, 'ospeli_beds_board', { wardId: 'ward-a1' }, { type: 'human', role: 'bed-manager' });
-  const occupied = board.beds.filter((b) => b.state === 'occupied');
+  const ready = await readyBeds(site.core, 3, 'ward-a1');
+  const reason = 'Electrical';
   const idem = (k) => ({ headers: { 'Idempotency-Key': k } });
-  const input = { bedId: occupied[0].id };
-  const [a, b] = await Promise.all([cmd(key, 'ospeli_beds_flag_expected_discharge', input, idem('retry-0001')), cmd(key, 'ospeli_beds_flag_expected_discharge', input, idem('retry-0001'))]);
-  const c = await cmd(key, 'ospeli_beds_flag_expected_discharge', input, idem('retry-0001'));
+  const input = { bedId: ready[0].id, reason };
+  const [a, b] = await Promise.all([cmd(key, 'ospeli_beds_take_out_of_service', input, idem('retry-0001')), cmd(key, 'ospeli_beds_take_out_of_service', input, idem('retry-0001'))]);
+  const c = await cmd(key, 'ospeli_beds_take_out_of_service', input, idem('retry-0001'));
   assert.deepEqual([a.status, b.status, c.status], [200, 200, 200]);
   assert.equal(a.json.result.proposal.id, b.json.result.proposal.id);
   assert.equal(c.json.result.proposal.id, a.json.result.proposal.id);
@@ -287,22 +289,22 @@ test('Idempotency-Key: a retry returns the first proposal, queues nothing twice,
   const stored = (await site.core.proposals())[0].request;
   assert.match(stored.tag, /^[0-9a-f]{32}$/); assert.match(stored.bodyHash, /^[0-9a-f]{64}$/);
   // Same key, different body: refused.
-  const other = await cmd(key, 'ospeli_beds_flag_expected_discharge', { bedId: occupied[1].id }, idem('retry-0001'));
+  const other = await cmd(key, 'ospeli_beds_take_out_of_service', { bedId: ready[1].id, reason }, idem('retry-0001'));
   assert.equal(other.status, 409); assert.equal(other.json.error.code, 'idempotency-key-reused'); hasNextStep(other);
   // Another command or another agent's key with the same Idempotency-Key is its own request.
   const { key: key2 } = await letIn(site, { name: 'second-helper' });
-  assert.equal((await cmd(key2, 'ospeli_beds_flag_expected_discharge', input, idem('retry-0001'))).json.replayed, undefined);
+  assert.equal((await cmd(key2, 'ospeli_beds_take_out_of_service', input, idem('retry-0001'))).json.replayed, undefined);
   assert.equal((await site.core.proposals()).length, 2);
   // A refusal is not cached: refused while agents are stopped, queued once a person lets them in again.
   await site.consoleLine('stop agents');
-  const off = await cmd(key, 'ospeli_beds_flag_expected_discharge', { bedId: occupied[2].id }, idem('retry-0002'));
+  const off = await cmd(key, 'ospeli_beds_take_out_of_service', { bedId: ready[2].id, reason }, idem('retry-0002'));
   assert.equal(off.status, 403); assert.match(off.json.error.fix, /start agents/);
   // A replay also needs the agent to be let in.
-  assert.equal((await cmd(key, 'ospeli_beds_flag_expected_discharge', input, idem('retry-0001'))).status, 403);
+  assert.equal((await cmd(key, 'ospeli_beds_take_out_of_service', input, idem('retry-0001'))).status, 403);
   assert.match(await site.consoleLine('start agents'), /let in again: 2 on the list/);
-  const again = await cmd(key, 'ospeli_beds_flag_expected_discharge', { bedId: occupied[2].id }, idem('retry-0002'));
+  const again = await cmd(key, 'ospeli_beds_take_out_of_service', { bedId: ready[2].id, reason }, idem('retry-0002'));
   assert.equal(again.status, 200); assert.equal(again.json.result.status, 'proposed'); assert.equal(again.json.replayed, undefined);
-  assert.equal((await cmd(key, 'ospeli_beds_flag_expected_discharge', input, idem('bad key!'))).status, 400);
+  assert.equal((await cmd(key, 'ospeli_beds_take_out_of_service', input, idem('bad key!'))).status, 400);
 });
 
 test('keys: a new key stops the old one; removing or re-adding the bot stops its key; an ended bot is told what to do', async () => {
@@ -356,8 +358,8 @@ test('restart and backup: data, the dial, keys and waiting proposals are kept; o
   await assert.rejects(startServer({ file: join(dir, 'other.db'), port: first.port, end: END, clock }), (e) => e instanceof StartError && /already using port \d+\. Start Ospeli on another one, for example: --port \d+/.test(e.message));
   const { key } = await letIn(first);
   const post = (site, name, input) => fetch(`${site.url}/api/v1/commands/${name}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ input }) }).then((r) => r.json());
-  const board = await runCommand(first.core, 'ospeli_beds_board', { wardId: 'ward-a1' }, { type: 'human', role: 'bed-manager' });
-  assert.equal((await post(first, 'ospeli_beds_flag_expected_discharge', { bedId: board.beds.find((b) => b.state === 'occupied').id })).result.status, 'proposed');
+  const [ready] = await readyBeds(first.core, 1, 'ward-a1');
+  assert.equal((await post(first, 'ospeli_beds_take_out_of_service', { bedId: ready.id, reason: 'Electrical' })).result.status, 'proposed');
   const counts = { events: await first.core.eventCount(), audit: (await first.core.auditLog()).length };
   const copy = join(dir, 'copy.db');
   assert.match(await first.consoleLine(`backup ${copy}`), /Saved a copy of all data/);
@@ -402,11 +404,10 @@ test('the start command answers plainly: a wrong option, and help', () => {
 test('lead review fixes: no smuggled fields, odd addresses, big bodies, and stop stays stopped', async () => {
   const { site, cmd, call, audit } = await start();
   const { key } = await letIn(site);
-  const board = await runCommand(site.core, 'ospeli_beds_board', { wardId: 'ward-a1' }, { type: 'human', role: 'bed-manager' });
-  const bedId = board.beds.find((b) => b.state === 'occupied').id;
+  const bedId = (await readyBeds(site.core, 1, 'ward-a1'))[0].id;
   // A field hidden under an inherited name is refused like any other undeclared field.
   for (const hidden of ['__proto__', 'constructor', 'toString']) {
-    const r = await call('POST', '/api/v1/commands/ospeli_beds_flag_expected_discharge', { key, body: `{"input":{"bedId":"${bedId}","${hidden}":{"note":"SMUGGLED text"}}}` });
+    const r = await call('POST', '/api/v1/commands/ospeli_beds_take_out_of_service', { key, body: `{"input":{"bedId":"${bedId}","reason":"Electrical","${hidden}":{"note":"SMUGGLED text"}}}` });
     assert.equal(r.status, 400, hidden); assert.match(r.json.error.message, /is not allowed/);
   }
   assert.equal((await site.core.proposals()).length, 0);
@@ -418,10 +419,10 @@ test('lead review fixes: no smuggled fields, odd addresses, big bodies, and stop
   assert.equal(await raw('//'), 404);
   assert.equal(await raw('/api/v1/commands/../whoami'), 401);
   // A body over 64 KB gets an answer, not a dropped connection.
-  const big = await call('POST', '/api/v1/commands/ospeli_beds_flag_expected_discharge', { key, body: JSON.stringify({ input: { bedId, pad: 'x'.repeat(70000) } }) });
+  const big = await call('POST', '/api/v1/commands/ospeli_beds_take_out_of_service', { key, body: JSON.stringify({ input: { bedId, reason: 'Electrical', pad: 'x'.repeat(70000) } }) });
   assert.equal(big.status, 400); assert.match(big.json.error.message, /larger than 64 KB/);
   // The agent's own list never shows the request hashes.
-  await cmd(key, 'ospeli_beds_flag_expected_discharge', { bedId }, { headers: { 'Idempotency-Key': 'retry-0009' } });
+  await cmd(key, 'ospeli_beds_take_out_of_service', { bedId, reason: 'Electrical' }, { headers: { 'Idempotency-Key': 'retry-0009' } });
   assert.equal((await cmd(key, 'ospeli_proposals_list', {})).json.result.proposals[0].request, undefined);
 
   // Stop means stop: adding another bot does not let the first one back in.
@@ -478,7 +479,7 @@ test('#89 over HTTP: people-only is forbidden while agents are on, agents-off on
 test('issue #72: over HTTP an impossible proposal is refused, a repeat makes one row, and "decline all NAME" clears a bot', async () => {
   const { site, cmd } = await start();
   const { key } = await letIn(site);
-  const noBed = await cmd(key, 'ospeli_beds_flag_expected_discharge', { bedId: 'ward-zz-bed-99' });
+  const noBed = await cmd(key, 'ospeli_beds_take_out_of_service', { bedId: 'ward-zz-bed-99', reason: 'Electrical' });
   assert.equal(noBed.status, 404);
   assert.equal((await site.core.proposals()).length, 0);
   await runCommand(site.core, 'ospeli_maps_create', { from: 'blank', title: 'Queue test' }, { type: 'human', role: 'ops-manager' });

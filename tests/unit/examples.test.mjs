@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadHospital } from './hospital-clock.mjs';
+import { loadHospital, readyBeds } from './hospital-clock.mjs';
 import { runCommand, listCommands, CommandError, ACTION_COMMANDS } from '../../web/app/core/commands.js';
 import { MODULE_PACKS } from '../../web/app/core/modules.js';
 
@@ -103,11 +103,10 @@ async function prepare(core, c) {
   }
   if (name.startsWith('ospeli_proposals_')) {
     assert.match(c.example.needs, /ospeli_proposals_list/, `${name}: the needs line says where to find a proposal`);
-    const board = await runCommand(core, 'ospeli_beds_board', {}, human('bed-manager'));
-    const bed = board.beds.find((b) => b.state === 'occupied');
+    const [bed] = await readyBeds(core, 1);
     await runCommand(core, 'ospeli_agents_add', { name: 'proposer', role: 'ward-nurse', wards: [bed.wardId], days: 30 }, human('coo'));
-    // Marking a bed vacated is people only since #227 (a person who was there records it): an expected discharge is still proposed.
-    const p = await runCommand(core, 'ospeli_beds_flag_expected_discharge', { bedId: bed.id }, { type: 'agent', agent: 'proposer', role: 'ward-nurse' });
+    // Marking a bed vacated is people only since #227 (a person who was there records it), and an expected discharge since #502: taking an empty bed out of service is still proposed.
+    const p = await runCommand(core, 'ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical' }, { type: 'agent', agent: 'proposer', role: 'ward-nurse' });
     return { id: p.proposal.id };
   }
   if (name.startsWith('ospeli_tasks_')) {

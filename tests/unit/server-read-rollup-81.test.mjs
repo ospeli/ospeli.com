@@ -18,6 +18,7 @@ const emit = process.emitWarning;
 process.emitWarning = (w, ...rest) => (/SQLite/i.test(String(w?.message || w)) ? undefined : emit.call(process, w, ...rest));
 const { startServer, READ_ROLLUP_MINUTES } = await import('../../tools/ospeli-server/site-server.mjs');
 const { verifyChain } = await import('../../web/app/core/audit.js');
+const { readyBeds } = await import('./hospital-clock.mjs');
 
 const END = '2026-11-08T12:00:00.000Z';
 const dir = mkdtempSync(join(tmpdir(), 'ospeli-rollup-'));
@@ -107,12 +108,13 @@ test('stay single: a read naming a patient code, a failed read, a proposal, a re
   const free = await cmd(key, 'ospeli_beds_find_free', { wardId: 'ward-a1' });
   const enc = free.json.result.waiting[0]?.encounter;
   assert.ok(enc, 'the made-up hospital has someone waiting');
+  const [empty] = await readyBeds(site.core, 1, 'ward-a1');
   const before = (await audit()).length;
   assert.equal((await cmd(key, 'ospeli_beds_find_free', { forEncounter: enc })).status, 200);
   assert.equal((await cmd(key, 'ospeli_codes_get', { code: enc })).status, 200);
   assert.equal((await cmd(key, 'ospeli_beds_get', { bedId: 'ward-a1-bed-99' })).status, 404); // a failed read
-  const bed = (await cmd(key, 'ospeli_beds_board', { wardId: 'ward-a1' })).json.result.beds.find((b) => b.state === 'occupied');
-  assert.equal((await cmd(key, 'ospeli_beds_flag_expected_discharge', { bedId: bed.id })).json.result.status, 'proposed');
+  const bed = (await cmd(key, 'ospeli_beds_board', { wardId: 'ward-a1' })).json.result.beds.find((b) => b.id === empty.id);
+  assert.equal((await cmd(key, 'ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical' })).json.result.status, 'proposed');
   assert.equal((await cmd(key, 'ospeli_agents_set_access', { allowed: true })).status, 403); // refused: people only
   assert.equal((await cmd(key, 'ospeli_beds_board', { wardId: 'ward-a1' }, { dryRun: true })).status, 200);
   const now = (await audit()).slice(before);

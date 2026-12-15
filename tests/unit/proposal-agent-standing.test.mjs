@@ -15,12 +15,13 @@ import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { runCommand } from '../../web/app/core/commands.js';
-import { loadHospital } from './hospital-clock.mjs';
+import { loadHospital, readyBeds } from './hospital-clock.mjs';
 
 const END = '2026-11-06T18:00:00.000Z';
 const human = (role) => ({ type: 'human', role });
 const bot = { type: 'agent', role: 'ward-nurse', agent: 'ward-helper' };
-const CMD = 'ospeli_beds_flag_expected_discharge';
+const CMD = 'ospeli_beds_take_out_of_service'; // an expected discharge is people only since #502
+const reason = 'Electrical';
 const refused = (err) => err?.name === 'CommandError' && (err.code === 'forbidden' || err.code === 'agents-off');
 
 async function site() {
@@ -30,17 +31,16 @@ async function site() {
   await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: { 'ward-a1': true, 'ward-a2': true } }, human('coo'));
   await runCommand(core, 'ospeli_agents_add', { name: 'ward-helper', role: 'ward-nurse', wards: ['ward-a1', 'ward-a2'], days: 30 }, human('coo'));
   // One proposal in each ward: the first is the one whose ground is taken away, the second stays sound.
-  const board = (await runCommand(core, 'ospeli_beds_board', {}, bot)).beds;
-  const taken = (ward) => board.filter((b) => b.wardId === ward && b.state === 'occupied');
+  const ready = { 'ward-a1': await readyBeds(core, 2, 'ward-a1'), 'ward-a2': await readyBeds(core, 2, 'ward-a2') };
   const made = {};
   for (const ward of ['ward-a1', 'ward-a2']) {
-    const out = await runCommand(core, CMD, { bedId: taken(ward)[0].id }, bot);
+    const out = await runCommand(core, CMD, { bedId: ready[ward][0].id, reason }, bot);
     assert.equal(out.status, 'proposed');
-    made[ward] = { id: out.proposal.id, bedId: taken(ward)[0].id };
+    made[ward] = { id: out.proposal.id, bedId: ready[ward][0].id };
   }
   const waiting = async () => Object.fromEntries((await runCommand(core, 'ospeli_proposals_list', { status: 'pending' }, human('ward-nurse'))).proposals.map((p) => [p.id, p]));
   // The agent's own call for the same ward today, with another bed so it is not the same proposal again.
-  const freshCall = (ward) => runCommand(core, CMD, { bedId: taken(ward)[1].id }, bot);
+  const freshCall = (ward) => runCommand(core, CMD, { bedId: ready[ward][1].id, reason }, bot);
   return { core, made, waiting, freshCall };
 }
 

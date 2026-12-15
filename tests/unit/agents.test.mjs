@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadHospital } from './hospital-clock.mjs';
+import { loadHospital, readyBeds } from './hospital-clock.mjs';
 import { runCommand, commandByName, CommandError, MAX_AGENT_DAYS } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 
@@ -209,8 +209,8 @@ test('import leaves agents off, drops waiting proposals, and says so in the trai
   const { core } = await setup();
   const file = JSON.parse(JSON.stringify(await core.exportData())); // exported before agents were switched on
   await agentsOn(core);
-  const bed = (await runCommand(core, 'ospeli_beds_board', { wardId: 'ward-a1' }, human('bed-manager'))).beds.find((b) => b.state === 'occupied');
-  await runCommand(core, 'ospeli_beds_flag_expected_discharge', { bedId: bed.id }, agent('bed-manager', 'flow-helper'));
+  const [bed] = await readyBeds(core, 1, 'ward-a1');
+  await runCommand(core, 'ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical' }, agent('bed-manager', 'flow-helper'));
   await core.importData(file, 'ward-nurse');
   await assert.rejects(runCommand(core, 'ospeli_beds_board', { wardId: 'ward-a1' }, agent('bed-manager', 'flow-helper')), code('agents-off'));
   const view = await runCommand(core, 'ospeli_agents_list', {}, human('coo'));

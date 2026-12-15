@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
-import { loadHospital } from './hospital-clock.mjs';
+import { loadHospital, readyBeds } from './hospital-clock.mjs';
 import { runCommand, commandByName, canonicalName, listCommands, describeCommand, CommandError } from '../../web/app/core/commands.js';
 import { validate } from '../../web/app/core/schema.js';
 
@@ -182,10 +182,10 @@ test('one real name per command: old names still run, and the trail and the queu
   const [r1, r2] = await reads(core);
   assert.deepEqual([r1.detail.command, r1.detail.calledAs], ['ospeli_beds_board', 'beds.board']);
   assert.deepEqual([r2.detail.command, 'calledAs' in r2.detail], ['ospeli_beds_board', false]);
-  const bed = (await runCommand(core, 'ospeli_beds_board', { wardId: 'ward-a1' }, human('bed-manager'))).beds.find((x) => x.state === 'occupied');
-  const p = await agent('bed.flag-expected-discharge', { bedId: bed.id });
-  assert.equal(p.proposal.command, 'ospeli_beds_flag_expected_discharge');
-  assert.equal(p.proposal.calledAs, 'bed.flag-expected-discharge');
+  const [bed] = await readyBeds(core, 1, 'ward-a1');
+  const p = await agent('bed.take-out-of-service', { bedId: bed.id, reason: 'Electrical' });
+  assert.equal(p.proposal.command, 'ospeli_beds_take_out_of_service');
+  assert.equal(p.proposal.calledAs, 'bed.take-out-of-service');
   // A refusal by an old name is collapsed and recorded under the new one.
   await assert.rejects(agent('agents.set-access', { allowed: true }), code('forbidden')); // agents are on: people only (issue #89)
   const refused = (await core.auditLog()).filter((e) => e.action === 'agent.refused').pop();
@@ -197,16 +197,16 @@ test('one real name per command: old names still run, and the trail and the queu
 
 test('a proposal queued under an old name before the rename is listed under the new name and can still be accepted', async () => {
   const { core } = await setup();
-  const bed = (await runCommand(core, 'ospeli_beds_board', { wardId: 'ward-a1' }, human('bed-manager'))).beds.find((x) => x.state === 'occupied');
+  const [bed] = await readyBeds(core, 1, 'ward-a1');
   // As stored by an earlier build: the dotted name.
-  await core.setMeta('agent-proposals', [{ id: 'prop-0001', command: 'bed.flag-expected-discharge', input: { bedId: bed.id }, agent: 'flow-helper', role: 'bed-manager', at: END, status: 'pending', wardId: 'ward-a1', seenState: 'occupied' }]);
+  await core.setMeta('agent-proposals', [{ id: 'prop-0001', command: 'bed.take-out-of-service', input: { bedId: bed.id, reason: 'Electrical' }, agent: 'flow-helper', role: 'bed-manager', at: END, status: 'pending', wardId: 'ward-a1', seenState: 'available' }]);
   const q = await runCommand(core, 'ospeli_proposals_list', { status: 'pending' }, human('ward-nurse'));
   ok('ospeli_proposals_list', q);
-  assert.equal(q.proposals[0].command, 'ospeli_beds_flag_expected_discharge');
+  assert.equal(q.proposals[0].command, 'ospeli_beds_take_out_of_service');
   assert.equal(q.proposals[0].canDecide, true);
   const done = await runCommand(core, 'ospeli_proposals_accept', { id: 'prop-0001' }, human('ward-nurse'));
   assert.equal(done.status, 'accepted');
-  assert.equal((await runCommand(core, 'ospeli_beds_get', { bedId: bed.id }, human('ward-nurse'))).bed.state, 'expected-discharge');
+  assert.equal((await runCommand(core, 'ospeli_beds_get', { bedId: bed.id }, human('ward-nurse'))).bed.state, 'out-of-service');
 });
 
 test('list reads are never dumped whole: limit, total and truncated, with counts worked out before the cut', async () => {
@@ -266,14 +266,14 @@ test('nothing an agent types into an id field reaches the audit trail, and ids a
 
 test('accepting or declining a proposal queued under an old name records the new name', async () => {
   const { core } = await setup();
-  const beds = (await runCommand(core, 'ospeli_beds_board', { wardId: 'ward-a1' }, human('bed-manager'))).beds.filter((x) => x.state === 'occupied');
-  const old = (id, bed) => ({ id, command: 'bed.flag-expected-discharge', input: { bedId: bed.id }, agent: 'flow-helper', role: 'bed-manager', at: END, status: 'pending', wardId: 'ward-a1', seenState: 'occupied' });
+  const beds = await readyBeds(core, 2, 'ward-a1');
+  const old = (id, bed) => ({ id, command: 'bed.take-out-of-service', input: { bedId: bed.id, reason: 'Electrical' }, agent: 'flow-helper', role: 'bed-manager', at: END, status: 'pending', wardId: 'ward-a1', seenState: 'available' });
   await core.setMeta('agent-proposals', [old('prop-0001', beds[0]), old('prop-0002', beds[1])]);
   const yes = await runCommand(core, 'ospeli_proposals_accept', { id: 'prop-0001' }, human('ward-nurse'));
   const no = await runCommand(core, 'ospeli_proposals_decline', { id: 'prop-0002', reason: 'Not needed' }, human('ward-nurse'));
-  assert.equal(yes.proposal.command, 'ospeli_beds_flag_expected_discharge');
-  assert.equal(no.proposal.command, 'ospeli_beds_flag_expected_discharge');
+  assert.equal(yes.proposal.command, 'ospeli_beds_take_out_of_service');
+  assert.equal(no.proposal.command, 'ospeli_beds_take_out_of_service');
   const decided = (await core.auditLog()).filter((e) => /^agent\.proposal-/.test(e.action));
-  assert.deepEqual(decided.map((e) => [e.action, e.detail.command]), [['agent.proposal-accepted', 'ospeli_beds_flag_expected_discharge'], ['agent.proposal-declined', 'ospeli_beds_flag_expected_discharge']]);
-  assert.equal(/bed\.flag/.test(JSON.stringify(await core.auditLog())), false);
+  assert.deepEqual(decided.map((e) => [e.action, e.detail.command]), [['agent.proposal-accepted', 'ospeli_beds_take_out_of_service'], ['agent.proposal-declined', 'ospeli_beds_take_out_of_service']]);
+  assert.equal(/bed\.take/.test(JSON.stringify(await core.auditLog())), false);
 });

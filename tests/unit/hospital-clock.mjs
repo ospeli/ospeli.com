@@ -12,6 +12,7 @@
 // starts one tick after the hospital's end time however much history the modules add. Only the
 // test's clock is changed; the app's code is not.
 import { loadSyntheticHospital } from '../../web/app/core/generator.js';
+import { runCommand } from '../../web/app/core/commands.js';
 
 export async function loadHospital(core, options) {
   const tick = core.clock;
@@ -22,4 +23,19 @@ export async function loadHospital(core, options) {
   } finally {
     core.clock = tick;
   }
+}
+
+// Empty beds for a test of agent proposals (ospeli/ospeli#502). Flagging an expected discharge was the
+// everyday example of "an agent proposes a bed change"; it is people only now, so those tests propose
+// taking an empty bed out of service instead. The example hospital has few empty beds: a person
+// empties and cleans occupied ones first, the way staff do. Answers n beds that are ready (available).
+export async function readyBeds(core, n, wardId) {
+  const who = { type: 'human', role: 'ward-nurse' };
+  const board = async () => (await runCommand(core, 'ospeli_beds_board', wardId ? { wardId } : {}, who)).beds;
+  for (const bed of (await board()).filter((b) => b.state === 'occupied').slice(0, n)) {
+    for (const name of ['ospeli_beds_mark_vacated', 'ospeli_beds_start_clean', 'ospeli_beds_finish_clean']) await runCommand(core, name, { bedId: bed.id }, who);
+  }
+  const ready = (await board()).filter((b) => b.state === 'available').slice(0, n);
+  if (ready.length < n) throw new Error(`only ${ready.length} of ${n} beds are ready`);
+  return ready;
 }
