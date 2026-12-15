@@ -55,7 +55,7 @@ export async function render(el, ctx) {
         h('a', { class: 'btn', href: '#/welcome/own', 'data-test': 'welcome-own' }, 'Set up your own clinic')) : null,
       s.step === 'department' && s.later ? h('p', { class: 'meta', 'data-test': 'welcome-later' }, s.later) : null,
       // No dead end (ospeli/ospeli#322): some jobs are in no list here yet; every job is under Me.
-      h('p', { class: 'welcome-foot' }, back, n > 0 ? h('a', { class: 'btn btn-ghost', href: '#/me', 'data-test': 'welcome-not-here' }, 'My job is not here') : null));
+      h('p', { class: 'welcome-foot' }, back, n > 0 ? h('a', { class: 'btn btn-ghost', href: '#/me', 'data-test': 'welcome-not-here' }, 'My job is not in this list') : null));
     return;
   }
 
@@ -87,7 +87,12 @@ export async function render(el, ctx) {
       h('button', { type: 'button', class: 'btn', 'data-test': 'welcome-replace', onclick: (e) => open(e.currentTarget, 'Replace and open my first page') }, 'Replace and open my first page'),
       h('a', { class: 'btn btn-ghost', href: '#/home', 'data-test': 'welcome-keep' }, 'Keep this phone as it is'))) : null;
   const go = h('button', { type: 'button', class: 'btn welcome-go', 'data-test': 'welcome-go', onclick: () => {
-    if (ask) { ask.hidden = false; go.hidden = true; ask.querySelector('button').focus(); return; }
+    if (ask) {
+      ask.hidden = false; go.hidden = true; ask.querySelector('button').focus({ preventScroll: true });
+      // Both answers in reach at once: the safe one must not sit behind the dock (Adoption lead, 6 Dec 2026).
+      ask.scrollIntoView({ block: 'center' });
+      return;
+    }
     open(go, 'Open my first page');
   } }, 'Open my first page');
   const send = byLink ? null : h('button', { type: 'button', class: 'btn btn-ghost welcome-send', 'data-test': 'welcome-send', onclick: async () => {
@@ -123,7 +128,8 @@ export async function render(el, ctx) {
 // clinic's own setup included), as "other entries". Everyday entries on an example site (a job started,
 // a bed step) leave no row in the trail, so they are counted from the event log (ospeli/ospeli#320).
 // null when there is nothing.
-const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset'];
+// An export takes nothing in: it is the step the warning itself recommends (Adoption lead, 6 Dec 2026).
+const SETTINGS = ['role.changed', 'department.changed', 'setup.finished', 'data.synthetic-loaded', 'data.reset', 'data.exported'];
 // On a phone holding the example, its own walks and maps (Example Polyclinic's month, pilot pack P21,
 // #358: made with the example, never tapped on this phone) are example data like its events, so
 // only those a person walked or changed here count: the ones this phone's trail names.
