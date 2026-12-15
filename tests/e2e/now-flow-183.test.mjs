@@ -5,7 +5,7 @@
 // its place in flow order. Synthetic example hospital; made-up proposals only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, chooseDepartment } from './helpers.mjs';
+import { startApp, openPage, chooseDepartment, readyBeds } from './helpers.mjs';
 import { DEPARTMENTS } from '../../web/app/modules/departments.js';
 
 let env;
@@ -147,11 +147,7 @@ test('(f) the agents\' card takes its place in flow order, never pinned first; w
   assert.equal(on.needs, off.needs, 'Needs you does not move');
   assert.match(await page.textContent('[data-test="decisions-waiting"] [data-test="needs-asof"]'), /^As of \d\d:\d\d$/);
   // A bed proposal: the card now has a page at Arrive, so it moves up to Arrive, its place in the flow.
-  await page.evaluate(async () => {
-    const { runCommand } = await import('./core/commands.js');
-    const bed = (await runCommand(window.ospeli.core, 'ospeli_beds_board', {}, { type: 'human', role: 'coo' })).beds.find((b) => b.state === 'occupied');
-    await window.ospeli.run('ospeli_beds_flag_expected_discharge', { bedId: bed.id }, { agent: 'flow-bot', role: 'bed-manager' });
-  });
+  await page.evaluate(([bed]) => window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: bed.id, reason: 'Electrical' }, { agent: 'flow-bot', role: 'bed-manager' }), await readyBeds(page, 1));
   await page.waitForFunction(() => /\(2\)/.test(document.querySelector('[data-test="decisions-waiting"] h2')?.textContent || ''));
   on = await shape();
   assert.deepEqual(on.order, ['decisions', 'transfers']);

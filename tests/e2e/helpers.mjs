@@ -155,6 +155,26 @@ export async function queueOld(page, name, input, who) {
   }, [name, input, who]);
 }
 
+// Empty beds for a test of agent proposals (ospeli/ospeli#502): flagging an expected discharge is people
+// only now, so those tests propose taking an empty bed out of service. A ward nurse empties and cleans
+// n occupied beds of one ward first, as staff do. Answers the beds, now ready, as the board lists them.
+export async function readyBeds(page, n, wardId) {
+  return page.evaluate(async ([count, ward]) => {
+    const { runCommand } = await import('./core/commands.js');
+    const core = window.ospeli.core;
+    const who = { type: 'human', role: 'ward-nurse' };
+    const list = async () => (await runCommand(core, 'ospeli_beds_board', {}, who)).beds;
+    const all = await list();
+    const occupied = (w) => all.filter((b) => b.wardId === w && b.state === 'occupied');
+    const w = ward || all.map((b) => b.wardId).find((id) => occupied(id).length >= count);
+    const ids = occupied(w).slice(0, count).map((b) => b.id);
+    if (ids.length < count) throw new Error(`only ${ids.length} of ${count} occupied beds`);
+    for (const bedId of ids) for (const name of ['ospeli_beds_mark_vacated', 'ospeli_beds_start_clean', 'ospeli_beds_finish_clean']) await runCommand(core, name, { bedId }, who);
+    const now = await list();
+    return ids.map((id) => now.find((b) => b.id === id));
+  }, [n, wardId ?? null]);
+}
+
 // The Result's step numbers are placed for their row's width, and placed again when it changes
 // (#354: the CI runner once measured a row placed while still narrow, before it was placed again).
 // Waits until every row of numbers was last placed at the width it has now, twice in a row; fails

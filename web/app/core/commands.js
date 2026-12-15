@@ -101,11 +101,13 @@ const WRITE_OUTPUT = {
 };
 
 // Bed actions (core/beds.js) and the state each one leaves the bed in.
+// When a patient goes home is the clinical team's call: an agent may not flag it or take the flag off
+// (agents: false; agents.md rule 8, ospeli/ospeli#502).
 const BED_WRITES = [
-  { action: 'expect-discharge', name: 'ospeli_beds_flag_expected_discharge', to: 'expected-discharge', roles: FLOOR,
+  { action: 'expect-discharge', agents: false, name: 'ospeli_beds_flag_expected_discharge', to: 'expected-discharge', roles: FLOOR,
     summary: 'Flag that the patient in this bed is expected to go home today.',
     extra: { expectedAt: { ...TIME, description: 'When the patient is expected to leave. Defaults to now.' } } },
-  { action: 'cancel-expected', name: 'ospeli_beds_cancel_expected_discharge', to: 'occupied', roles: FLOOR,
+  { action: 'cancel-expected', agents: false, name: 'ospeli_beds_cancel_expected_discharge', to: 'occupied', roles: FLOOR,
     summary: 'Cancel an expected discharge; the patient stays.' },
   { action: 'vacate', witness: true, name: 'ospeli_beds_mark_vacated', to: 'vacated', roles: FLOOR,
     summary: 'The patient has left: discharge them from the bed and mark it to clean.' },
@@ -177,6 +179,7 @@ function bedWriteCommand(w) {
     kind: 'write',
     roles: w.roles,
     approval: true,
+    ...(w.agents === false ? { agents: false } : {}),
     ...(w.witness ? { witness: w.witness } : {}),
     input: {
       type: 'object', additionalProperties: false, required: ['bedId', ...(w.required || [])],

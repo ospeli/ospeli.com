@@ -705,8 +705,8 @@
         "bed-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
       "deprecatedName": "bed.flag-expected-discharge",
       "input": {
         "type": "object",
@@ -805,8 +805,8 @@
         "bed-manager"
       ],
       "humanApproval": true,
-      "agentsMayCall": true,
-      "agentBehaviour": "recorded as a proposal for a person to accept or decline; nothing changes until they do",
+      "agentsMayCall": false,
+      "agentBehaviour": "refused: people only",
       "deprecatedName": "bed.cancel-expected-discharge",
       "input": {
         "type": "object",
