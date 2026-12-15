@@ -10,7 +10,7 @@ import { h, setKids, fmtTime, moduleStyle } from '../ui.js';
 import { roleById } from '../../core/model.js';
 import { commandByName } from '../../core/commands.js';
 import { proposalsCard } from '../proposals.js';
-import { roleLabel, FOLLOW_UP_HOW, followUpDefault } from './logic.js';
+import { roleLabel, FOLLOW_UP_HOW, followUpDefault, CLINICAL_VIEW_ROLES } from './logic.js';
 import { phoneOnItsOwn } from '../../core/site.js';
 
 const C = {
@@ -504,7 +504,7 @@ async function queueScreen(box, ctx, { opt }) {
   // "Mine" is by role, so it is titled for everyone in the role, not as one person's own list.
   const mineWho = `${roleLabel(role).toLowerCase()}s`;
   const ui = { view: role === 'ward-nurse' || role === 'ops-manager' ? 'mine' : 'open' };
-  const views = VIEWS.filter(([id]) => id !== 'mine' || ownsSome);
+  const views = VIEWS.filter(([id]) => (id !== 'mine' || ownsSome) && (id !== 'clinical' || CLINICAL_VIEW_ROLES.includes(role))); // #352
   const chips = h('div', { class: 'chips fb-views', role: 'group', 'aria-label': 'Show' });
   const counts = h('p', { class: 'fb-counts', 'data-test': 'queue-counts' });
   const list = h('div', { 'data-test': 'queue-list' });

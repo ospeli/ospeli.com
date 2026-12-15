@@ -593,3 +593,7 @@ export function replyTemplate(r, { serviceName, actionName = (k) => ACTION_KINDS
   lines.push('If you are not happy with this reply: [how to take it further at your organisation]');
   return lines.join('\n');
 }
+
+// #352 (from #221): who may open the Clinical review list. The mark says a complaint is about
+// someone's care, so the list is for the Patient relations lead and the Quality lead.
+export const CLINICAL_VIEW_ROLES = ['patient-liaison', 'quality-lead'];
