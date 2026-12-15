@@ -34,4 +34,4 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
           npx playwright install --with-deps chromium
       - name: End-to-end tests (includes the pre-merge checklist)
-        run: npm run test:e2e
+        run: node --test --test-concurrency=1 tests/e2e/area-commands.test.mjs tests/e2e/shell.test.mjs tests/e2e/handover-desk-concerns-368.test.mjs
