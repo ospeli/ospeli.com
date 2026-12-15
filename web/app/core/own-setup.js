@@ -80,7 +80,7 @@ function clinicTimesProblem(d, name) {
 // email address or a date is refused in its own words; a name that may be a person's is refused too
 // (there is no "it is not a name" here: name the service or the place). `label` is the box's own
 // label ("Site 2", "Clinic 1"). null when the name passes.
-export const OWN_NAME_ADVICE = 'Name the service or the place; never who. Ospeli holds no personal details.';
+export const OWN_NAME_ADVICE = 'Name the service or the place (its street or area will do); never who. Ospeli holds no personal details.';
 // #478 (critic 12 Dec): an ordinary place name ("Central Polyclinic", "Blue Kite Clinic") can read as a
 // person's to that check, and a list of words cannot tell the two apart. So where the check is only
 // unsure (no title, no number, no date), the person may answer once that the name is a place, not a

@@ -393,7 +393,7 @@ export const GUIDE_RULES = [
   { id: 'repeat-faults', name: 'Repeat building faults in one place',
     basis: `Example setting, not a standard: ${REPEAT_MIN} or more work orders for leak faults (${REPEAT_FAULTS.water.faults.join(', ')}), or for power faults (${REPEAT_FAULTS.power.faults.join(', ')}), on assets in the same ward, department or building, reported within ${REPEAT_WINDOW_DAYS} days (the same window as Engineering's repeat faults). Advice only.` },
   { id: 'repeat-failed-tests', name: 'Repeat failed tests on one generator',
-    basis: `Example setting, not a standard: ${REPEAT_MIN} or more failed generator tests on the same generator within ${REPEAT_WINDOW_DAYS} days. A failed test counts whatever its load: on load, off load or load not recorded. Advice only: a person decides whether its maintenance needs a review.` },
+    basis: `Example setting, not a standard: ${REPEAT_MIN} or more failed generator tests on the same generator within ${REPEAT_WINDOW_DAYS} days. A failed test counts whatever its load: on load, off load or load not recorded. The suggestion is still shown after a later test passes, until the failures are older than that: a pass does not say why the tests before it failed. Advice only: a person decides whether its maintenance needs a review.` },
   { id: 'severe-weather', name: 'Before severe weather', planned: true,
     basis: 'Planned, not built yet: it needs a warning period to be recorded and the compliance calendar.' },
 ];

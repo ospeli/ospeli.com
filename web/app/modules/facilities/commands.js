@@ -18,7 +18,7 @@ import { faultsFor } from '../../core/workorders.js';
 import {
   CHECK_KINDS, RESULTS, RUN_MINUTES, LEVELS, GAS_BANDS, UTILITIES, CAUSES, STANDBY, AGO_MINUTES, LEVEL_PICKS, PLACE_TYPES, SCHEDULE, SCHEDULE_NOTE,
   GUIDE_RULES, DEFAULT_LEVELS, deriveChecks, deriveOutages, openOutage, nextCheckId, nextOutageId, levelsNow, guideOn, scheduleTargets,
-  plannedChecksDone, outageHours, checkStatus, latestReadings, ruleLowLevel, ruleRepeatFaults, ruleRepeatFailedTests, problemChecks, checkProblem, runText, agoText, everyText,
+  plannedChecksDone, outageHours, checkStatus, latestReadings, ruleLowLevel, ruleRepeatFaults, ruleRepeatFailedTests, problemChecks, checkProblem, runText, everyText,
   whenText, dueDayText, dayText, monthBounds, slotIndex, slotBounds,
   LOADS, LOAD_WORDS, LOAD_NOT_RECORDED, scheduleChecks, scheduleKindName, loadTestsDone, LOAD_TEST_DAYS, measureStart,
   CHECK_UNDO_MINUTES, CHECK_UNDO_REASONS,
@@ -29,7 +29,6 @@ export const id = 'facilities';
 export const PREFIX = 'ospeli_facilities_';
 export const EVENT_PREFIX = 'facilities.';
 
-const TECH = ['estates-tech', 'facilities-manager'];
 const LOGGERS = ['estates-tech', 'facilities-assistant', 'facilities-manager'];
 const OUTAGE_ROLES = [...LOGGERS, 'ops-manager'];
 const MANAGER = ['facilities-manager'];

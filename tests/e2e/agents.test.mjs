@@ -383,8 +383,10 @@ for (const width of [360, 390, 1280]) {
       const wards = board.wards.map((w) => w.id);
       await runCommand(core, 'ospeli_agents_set_access', { allowed: true, wards: Object.fromEntries(wards.map((id) => [id, true])) }, coo);
       for (const [name, role] of [['flow-bot', 'bed-manager'], ['fix-bot', 'estates-tech'], ['map-bot', 'ops-manager']]) await runCommand(core, 'ospeli_agents_add', { name, role, wards, days: 30 }, coo);
-      await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: beds[0].id, reason: 'Electrical' }, { agent: 'flow-bot', role: 'bed-manager' });
-      await window.ospeli.run('ospeli_beds_take_out_of_service', { bedId: beds[1].id, reason: 'Electrical' }, { agent: 'flow-bot', role: 'bed-manager' });
+      // Holding a bed: a job the ward nurse may decide and the facilities technician may not.
+      const waiting = board.waiting.filter((w) => !w.allocatedBed);
+      await window.ospeli.run('ospeli_beds_allocate', { bedId: beds[0].id, encounter: waiting[0].encounter }, { agent: 'flow-bot', role: 'bed-manager' });
+      await window.ospeli.run('ospeli_beds_allocate', { bedId: beds[1].id, encounter: waiting[1].encounter }, { agent: 'flow-bot', role: 'bed-manager' });
       const open = await runCommand(core, 'ospeli_workorders_list', { state: 'open' }, { type: 'human', role: 'estates-tech' });
       await window.ospeli.run('ospeli_workorders_assign', { workOrderId: open.workOrders[0].id, team: 'estates' }, { agent: 'fix-bot', role: 'estates-tech' });
       await window.ospeli.run('ospeli_maps_create', { from: 'discharge' }, { agent: 'map-bot', role: 'ops-manager' });
