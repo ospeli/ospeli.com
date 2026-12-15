@@ -32,8 +32,9 @@ const go = async (page, hash, sel) => {
   if (sel) await page.waitForSelector(sel, { timeout: 30000 });
 };
 
-// The lead's phone, set up by taps with the own set-up's defaults (Main site and Second site, clinics only).
-async function leadPhone(clock) {
+// The lead's phone, set up by taps with the own set-up's defaults (Main site and Second site, clinics only),
+// finished as the clinic lead's own phone (Outpatient manager), who may finish clinics.
+async function leadPhone(clock, { lead = true } = {}) {
   const opened = await openPage(env, { width: 390, height: 844, touch: true, clock, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
   const { page } = opened;
   await page.evaluate(() => { location.hash = '#/welcome/own'; });
@@ -42,6 +43,9 @@ async function leadPhone(clock) {
     await read(page); await page.locator('#main [data-test="own-next"]').tap();
   }
   await page.waitForSelector('#main [data-test="own-step"][data-step="limit"]');
+  // #420: the clinic lead's phone taps once on "Who uses this phone?" to finish as the Outpatient manager.
+  const leadChip = page.locator('#main [data-test="own-phone-role"][data-role="outpatient-manager"]');
+  if (lead && await leadChip.count()) { await read(page); await leadChip.tap(); }
   await read(page); await page.locator('#main [data-test="own-finish"]').tap();
   await page.waitForFunction(() => /^#\/clinics/.test(document.documentElement.dataset.route || '') && document.documentElement.dataset.ready === 'true', null, { timeout: 60000 });
   return opened;
@@ -104,7 +108,7 @@ test('#496 item 4 at 390px: after the lead adds a desk\'s clinic taps file, the 
       const { runCommand } = await import('/app/core/commands.js');
       const d = await runCommand(window.ospeli.core, 'ospeli_clinics_day_summary', {}, { type: 'human', role: 'outpatient-manager' });
       const c = d.clinics.find((x) => x.sessionId === sid);
-      return { date: d.date, asOf: d.asOf, role: document.documentElement.dataset.role, state: c?.state, start: c?.start, end: c?.end, used: c?.used, openCount: c?.openCount, mayMarkHeld: c?.mayMarkHeld };
+      return { date: d.date, asOf: d.asOf, state: c?.state, start: c?.start, end: c?.end, used: c?.used, openCount: c?.openCount, mayMarkHeld: c?.mayMarkHeld };
     }, sessionId);
     assert.equal(await page.locator(`${card} [data-test="mark-held"]`).count(), 1, `before: a clinic with no visits may be finished here: ${JSON.stringify(seen)}`);
 
