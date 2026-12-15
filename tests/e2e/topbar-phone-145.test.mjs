@@ -58,10 +58,10 @@ for (const width of [360, 390]) {
   });
 }
 
-test('the desktop top bar keeps its sizes at 1280px (issue #145 touches phones only)', async () => {
+test('the desktop top bar keeps one row at 1280px, its label now 15 px (#145, #236)', async () => {
   const { context, page } = await openPage(env, { width: 1280, path: '#/', clock: '2026-11-10T10:00:00Z' });
   const m = await measure(page);
-  assert.ok(Math.abs(m.badge.fs - 11.84) < 0.1, `badge ${m.badge.fs}px`);
+  assert.ok(m.badge.fs >= 15, `badge ${m.badge.fs}px (#236: 15 px at every width)`);
   // From 900 px the bar is one row: the controls and the site's name share it.
   const mid = (b) => (b.top + b.bottom) / 2;
   for (const k of ['time', 'search', 'name', 'badge']) assert.ok(Math.abs(mid(m.chip) - mid(m[k])) < 12, `${m[k].sel} on the chip's row`);
