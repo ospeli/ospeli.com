@@ -1,0 +1,37 @@
+name: Batch test (no deploy)
+
+# A merger with no test browser of its own (Duet) pushes a batch to a test/* branch with this file
+# added; GitHub runs it from that branch. It has the check job of "Test and deploy" and nothing
+# else: read-only, no package, no deploy, so nothing is published. Never merged to main.
+on:
+  push:
+    branches: ['test/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check pages, links, offline cache and synthetic-data rule
+        run: python scripts/check.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests
+        run: npm test
+      - name: Install Playwright and axe-core (tests only)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests (includes the pre-merge checklist)
+        run: node --test --test-concurrency=1 tests/e2e/interruption-def-334.test.mjs tests/e2e/result-one-screen.test.mjs tests/e2e/result-n7.test.mjs tests/e2e/result-words.test.mjs tests/e2e/walk-pause-planned.test.mjs tests/e2e/walk-hands-on-331.test.mjs tests/e2e/walk-patch-gaps.test.mjs tests/e2e/walk-repeat.test.mjs tests/e2e/walk-tie-rounding-430.test.mjs tests/e2e/result-tie-rounding-391.test.mjs
