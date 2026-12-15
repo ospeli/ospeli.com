@@ -1,5 +1,6 @@
 // Ospeli app shell: storage, the department chip, the dock and routing (navigation v2:
 // ospeli/ospeli docs/design/navigation-v2.md). The role is set under Me (modules/me.js).
+import { keepClearOfDock } from './modules/dock-clear.js';
 import { Core } from './core/core.js';
 import { openStorage } from './core/db.js';
 import { roleById, POLYCLINIC_ROLES } from './core/model.js';
@@ -43,6 +44,7 @@ async function importCommands() {
 }
 const loadCommands = () => (commandsLoading ||= importCommands().then((m) => { commands = m; return m; }, (err) => { commandsLoading = null; throw err; }));
 const main = $('#main');
+keepClearOfDock(main);
 let cleanup = null;
 let toastTimer = null;
 let routeToken = 0;
