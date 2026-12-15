@@ -19,7 +19,7 @@ import {
   KPIS as KPI_LIST, KPI_FUNCTIONS, roleLabel, ownerText, leftOutText, withoutClinicalText, themesBoard, monthBounds, monthOf, GUIDE_RULES, GUIDE_LEFT_OUT, guideReplyDue, replyTemplate,
   agreedReplyOf, lastUpdateOf, updatesGivenOf, undoableEntry, guideUpdateDue, newDateText, localDate, dayEnd, isDate, UNDO_MINUTES, UPDATE_EVERY_DAYS, NEW_DATE_MAX_DAYS,
   needsFollowUp, FOLLOW_UP_REFUSAL, WHAT_WAS_DONE_REFUSAL, onePersonIn, ONE_PERSON_ASK, SPOT_DONE_PICKS, spotDoneFor, LEFT_SATISFIED,
-  FOLLOW_UP_HOW, followUpDoneOf, followUpState, followUpsDue, followUpMeasure, followUpText, FOLLOW_UP_DEFINITION,
+  FOLLOW_UP_HOW, followUpDoneOf, followUpState, followUpsDue, followUpMeasure, followUpText, FOLLOW_UP_DEFINITION, CLINICAL_VIEW_ROLES,
 } from './logic.js';
 
 export const id = 'feedback';
@@ -555,6 +555,11 @@ export const COMMANDS = [
       },
     },
     async run(core, input, { actor, wards }) {
+      // #352 (from #221): the Clinical review list is for the Patient relations lead and the Quality
+      // lead. An owner role still sees its own marked records under "Mine" and in the open list.
+      if (input.view === 'clinical' && !CLINICAL_VIEW_ROLES.includes(actor?.role)) {
+        throw new CommandError('forbidden', `${roleLabel(actor?.role) || 'This role'} cannot open the Clinical review list. That is for: ${CLINICAL_VIEW_ROLES.map(roleLabel).join(', ')}. Your own marked records are under "Mine".`, { roles: CLINICAL_VIEW_ROLES });
+      }
       const now = core.now();
       const { records, services: svc, offsetMinutes } = await load(core);
       const mine = [...records.values()].filter((r) => visibleTo(r, svc, wards));
