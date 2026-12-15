@@ -28,3 +28,15 @@ test('#491 item 5: the December roadmap line names the staff\'s own phones befor
   assert.match(t, /Group practices and polyclinics first, on the staff's own phones, or a small site server/);
   assert.doesNotMatch(t, /polyclinics first, on a small site server/);
 });
+
+// ospeli/ospeli#500 item 3 (Fixer, 14 Dec): the roadmap above the pilot section gave a month for pilots
+// ("Roadmap: first pilots planned for March 2027", "Pilot-ready by March 2027") while the pilot section
+// gives none. No sentence of the roadmap's head or summary names a month or year with the word pilot.
+test('#500 item 3: the roadmap gives no month or year for a pilot', () => {
+  const road = (() => { const m = src.match(/<section id="roadmap"[\s\S]*?<ol class="timeline road">/); assert.ok(m, 'the roadmap section'); return text(m[0]); })();
+  const month = /\b(January|February|March|April|May|June|July|August|September|October|November|December)?\s*20\d\d\b/;
+  for (const sentence of road.split(/(?<=[.:])\s+/)) {
+    if (/pilot/i.test(sentence)) assert.doesNotMatch(sentence, month, `"${sentence}"`);
+  }
+  assert.match(road, /\bRoadmap\b/);
+});
