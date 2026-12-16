@@ -82,6 +82,17 @@ export function oneWalkTotals({ wait, work, elapsed = wait + work, notSeen = 0, 
     notSeenLine: notSeen ? `${secWords(notSeen)} not seen (walk paused): not counted as waiting or hands-on.` : null };
 }
 
+// A call, message or form read as inside the longest wait (#219 point 2) is also hands-on time, as
+// timed: one small line under one walk's totals says so (#247 point 1), the same words in Copy as text.
+// top: core/walk.js longestWaits over wholeWaits (each may carry infoInWait and infoSec). Null when none.
+export function infoHandsOnLine(top) {
+  const n = (top || []).reduce((k, x) => k + (x.infoInWait > 0 ? x.infoInWait : 0), 0);
+  if (!n) return null;
+  const sec = top.reduce((k, x) => k + (x.infoInWait > 0 ? x.infoSec || 0 : 0), 0);
+  return n === 1 ? `The ${stepTime(sec)} call, message or form is still counted as hands-on.`
+    : `The ${n} calls, messages or forms (${stepTime(sec)}) are still counted as hands-on.`;
+}
+
 // Why a wait happened, when the person walking recorded it with one tap (core/walk.js WAIT_REASONS;
 // record step field waitReason). Null when none was given. The words say where the reason came
 // from first: it is one person's observation on one walk, not a cause found by Ospeli.

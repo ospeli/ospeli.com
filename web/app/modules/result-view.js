@@ -51,10 +51,13 @@ const placeOf = (x) => `${whereOf(x)}${restOf(x)}`;
 // (result-data.js stoodTop's top); when that is at least as long as the longest wait it is named as
 // the longest hold-up (#430). total: the walk's waiting in all (walkWaiting), so "No wait of 30 seconds
 // or more" is never said beside 30 s or more of waiting without saying why.
-export function longestLine(items, pos, { usable = true, stood = [], total = null } = {}) {
+// short: a one-walk map, where the headline above already says the time (#247 point 2): for a wait
+// that holds a call, message or form the caption under the bar says only where.
+export function longestLine(items, pos, { usable = true, stood = [], total = null, short = false } = {}) {
   if (!usable) return 'The phone\'s clock changed on this walk: no longest wait is named.';
   const at = pos.map((p) => items[p]);
   const said = at.length === 1 ? waitReasonText(at[0].rec?.waitReason) : null;
+  if (short && !stood.length && at.some((x) => x.infoIn > 0)) return `${at.length === 1 ? 'Longest wait' : 'Longest waits, tied'}: ${at.map(whereOf).join(' and ')}`;
   const reason = said ? `. Reason recorded on the walk: ${said}.` : '';
   // The one tie rule (core/durations.js tiedWords, #329): the headline's words, the same steps in walk order.
   const parts = at.map((x) => ({ at: x.p, time: waitWord(x), place: whereOf(x), rest: restOf(x), plain: !(x.waitNotSeenSec > 0) }));
@@ -104,7 +107,7 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
     return { n: i + 1, rec: r, items, pos, inside, usable, elapsed, wait: wt.sec, work: sum('workSec'), notSeen: sum('waitNotSeenSec') + sum('workNotSeenSec'), waitWords: wt.words,
       stoodPos: stood.map((x) => x.p),
       when: r.startedAt ? `${day(r.startedAt)}, ${clock(r.startedAt)}` : '', date: r.startedAt ? day(r.startedAt) : '', note: r.clockMoved ? ' (may be wrong)' : r.stoppedEarly ? ' (stopped early)' : '',
-      longest: longestLine(items, pos, { usable, stood, total: wt }), again: againLines(list, [r]),
+      longest: longestLine(items, pos, { usable, stood, total: wt }), caption: longestLine(items, pos, { usable, stood, total: wt, short: !!oneWalkTop }), again: againLines(list, [r]),
       after: later.length ? `After the visit: ${later.map((x) => `${x.name} started ${waitWords(x.waitSec)} after the visit ended and took ${waitWords(x.workSec)}`).join('; ')}. Not in the bar or the totals.` : '',
       // The reason given for the wait under way when the walk was finished (#467 item 4): that wait was not timed.
       endReason: finishWaitReasonOf(r) || '' };
@@ -196,7 +199,7 @@ export function barsCard(model, change = null, read = null) {
       });
       const row = h('div', { class: 'bar-row' },
         h('span', { class: 'bar-label' }, `Walk ${w.n} · ${w.when} · ${secWords(w.elapsed)}${w.note}`), bar, nums,
-        h('p', { class: 'bar-longest', 'data-test': 'bar-longest' }, w.longest),
+        h('p', { class: 'bar-longest', 'data-test': 'bar-longest' }, w.caption ?? w.longest),
         handsOnLine(w, model, read),
         w.after ? h('p', { class: 'bar-after', 'data-test': 'bar-after' }, w.after) : null,
         w.endReason ? h('p', { class: 'bar-after', 'data-test': 'bar-end-reason' }, `${w.endReason}.`) : null);
