@@ -12,14 +12,15 @@
 //   - warm: the same phone opened again once the service worker has saved the release.
 // Both numbers, with the bytes, the requests and the app's own marks, are printed on every run.
 // Best of 3 tries (a shared test machine can be busy).
-// The 3 s budget is the second test. It is marked TODO while the gate is red (measured 16 Dec at
-// about 8 s; the cut needs a change to how the commands and the example site load, see the lane A
-// report of that day), so the suite stays green and the numbers are still printed on every run.
+// The 3 s budget is the second test. It is marked TODO while the gate is red (CI run 49875389887,
+// 16 Dec: cold 8.5 s, warm 0.8 s; 971 kB compressed in 104 requests before the first screen), so the
+// suite stays green and the numbers are still printed on every run. The cut needs a change to how
+// the commands (every module's pack) and the example site load: lane A report, 16 Dec.
 // Take the todo off when the cold start is under 3 s.
 // Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp } from './helpers.mjs';
+import { startApp, waitUntil } from './helpers.mjs';
 import { compressing } from '../../scripts/speed-report.mjs';
 
 const BUDGET_MS = 3000;
@@ -87,7 +88,7 @@ async function tryOnce() {
     // Between the two opens, not timed: the service worker saves the release with the network open.
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await cdp.send('Network.emulateNetworkConditions', OPEN_NET);
-    await page.waitForFunction(() => navigator.serviceWorker?.ready.then(() => true), null, { timeout: 180000 });
+    await waitUntil(page, async () => { await navigator.serviceWorker?.ready; return true; }, null, { timeout: 180000 });
     await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 60000 }).catch(() => {});
     await page.waitForTimeout(500);
     await cdp.send('Network.emulateNetworkConditions', NET);
@@ -123,7 +124,7 @@ test(`pilot-1 gate, Example Polyclinic: a new phone (${PHONE.width} x ${PHONE.he
   console.log(`cold-start gate best: cold ${best('cold')} ms, warm ${best('warm')} ms (budget ${BUDGET_MS} ms cold)`);
 });
 
-test(`pilot-1 gate: cold start under ${BUDGET_MS / 1000} s on the cheap-phone profile (best of ${TRIES})`, { todo: 'gate red on 16 Dec (about 8 s): needs the command and example-site loading change, see the lane A report' }, () => {
+test(`pilot-1 gate: cold start under ${BUDGET_MS / 1000} s on the cheap-phone profile (best of ${TRIES})`, { todo: 'gate red on 16 Dec (cold 8.5 s): needs the command-pack and example-site loading change, lane A report 16 Dec' }, () => {
   assert.ok(tries.length, 'the first test measured');
   const best = Math.min(...tries.map((t) => t.cold.at));
   assert.ok(best < BUDGET_MS, `cold start ${best} ms at best, budget ${BUDGET_MS} ms`);
