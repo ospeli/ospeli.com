@@ -970,6 +970,9 @@ async function boot() {
   // People act through the same commands an agent would (backlog A2).
   // The door for people is claimed as soon as the commands are in (screensDoor, issue #64).
   ctx.run = async (name, input) => (await loadCommands()).runCommand(core, name, input, { type: 'human', role: ctx.role }, screensDoor());
+  // Whether the walk commands are in yet (core/core-process.js): until then the walk ribbon reads whether a
+  // walk is in progress before it asks for them (pilot-1 cold-start gate; modules/ribbon.js).
+  ctx.walksIn = () => !!commands && commands.commandByName('ospeli_walks_get')?.stub !== true;
   // Read-and-propose API for browser agents: they act as a named agent for a role, are
   // audited as agents, need agent access switched on, and can only propose changes.
   // The core itself stays in module scope (issue #16): a page script cannot reach the event

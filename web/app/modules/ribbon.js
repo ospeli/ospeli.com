@@ -169,10 +169,17 @@ export function installRibbon(ctx, { toast }) {
     room();
   }
 
+  async function walkStored() {
+    try { return !!(await ctx.core.getMeta('process-walks', null))?.walks?.some((w) => w.status === 'walking'); } catch { return true; }
+  }
   async function refresh() {
     const t = ++token;
     let out = null;
-    try { out = await ctx.run('ospeli_walks_get', {}); } catch { out = null; }
+    // Cold start (pilot-1 gate): until the walk commands are in (ctx.walksIn, on a phone's own store), a
+    // phone with no walk in progress has no band to draw, so the walk's code is not read for it; a walk
+    // stored as in progress is read through ospeli_walks_get as always.
+    if (ctx.walksIn && !ctx.walksIn() && !(await walkStored())) out = null;
+    else try { out = await ctx.run('ospeli_walks_get', {}); } catch { out = null; }
     // A tap of the ribbon's own is still saving: its answer draws the band and says what was saved,
     // then reads again. Drawn here first, the band would show the next step while the status line
     // still said "Walk: Waiting." rather than what the tap saved (ribbon-clock-213, red on stack-p3).

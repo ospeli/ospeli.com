@@ -84,9 +84,10 @@ export function walkPlans({ r, endMs, offsetMinutes, cutMs = endMs }) {
 
 // Walk the plans with the real commands on a scratch core. Returns the two settings to store:
 // { maps: 'process-maps' value, walks: 'process-walks' value, mapIds: [per site] }.
-// The walk commands are the core's own (core/command-registry.js), so no module's pack is read for them.
+// The walk commands are the core's own (core/core-process.js), so no module's pack is read for them.
 export async function buildExampleWalks({ r, endMs, offsetMinutes, cutMs = endMs }) {
-  const [{ Core }, { MemoryAdapter }, { commandByName }] = await Promise.all([import('./core.js'), import('./db.js'), import('./command-registry.js')]);
+  const [{ Core }, { MemoryAdapter }, { commandByName, ensureCommand }] = await Promise.all([import('./core.js'), import('./db.js'), import('./command-registry.js')]);
+  await ensureCommand('ospeli_walks_start'); // the maps and walks group (core/core-process.js), read in when first needed
   let t = endMs - 30 * DAY;
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t) });
   const tap = (name, input = {}) => commandByName(name).run(core, input, { actor: ME, wards: null });

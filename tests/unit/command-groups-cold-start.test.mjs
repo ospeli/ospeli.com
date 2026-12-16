@@ -1,8 +1,10 @@
 // Commands come in by group (pilot-1 cold-start gate, docs/decisions/2026-12-16-panel-pilot1-gate-calls.md
-// item 3): the clinic queue's first screen reads the core's commands and the clinics pack only, and every
+// item 3): the clinic queue's first screen reads the core's start (agents, proposals, the Welcome setup)
+// and the clinics pack only; the core's other groups (beds and KPIs, engineering, maps and walks), every
 // other module's commands and the shared ones come in when first needed. What is checked:
 //   - the files the clinic queue's screen and the app's command layer read in up front (their static
-//     imports) hold no other module's pack and none of the shared command files;
+//     imports) hold no other module's pack, none of the shared command files, none of the core's other
+//     groups and not the walk's, KPI or work-order code;
 //   - core/module-loaders.js lists the same packs, in the same order, as core/modules.js;
 //   - in a fresh process the app's command layer starts with the core's commands; a screen can name any
 //     command (kind and roles from the index, the same as the real one) before it is in; running one
@@ -34,6 +36,7 @@ function staticGraph(entry) {
   walk(resolve(APP, entry));
   return [...seen].map((f) => f.slice(APP.length));
 }
+const CORE_LATER = ['core/core-beds.js', 'core/core-work.js', 'core/core-process.js', 'core/walk.js', 'core/walk-hands-on.js', 'core/kpi.js', 'core/workorders.js'];
 const SHARED = /^core\/(task|stock|slot|code|action|document|roster|budget|handover)-commands\.js$/;
 
 test('the clinic queue and the app\'s command layer read in only the core and the clinics pack up front', () => {
@@ -42,6 +45,7 @@ test('the clinic queue and the app\'s command layer read in only the core and th
     const packs = files.filter((f) => /^modules\/[a-z-]+\/commands\.js$/.test(f) && f !== 'modules/clinics/commands.js');
     assert.deepEqual(packs, [], `${entry}: no other module's pack up front`);
     assert.deepEqual(files.filter((f) => SHARED.test(f) || f === 'core/modules.js' || f === 'core/commands.js' || f === 'core/shared-commands.js'), [], `${entry}: no shared command file and not every pack up front`);
+    assert.deepEqual(files.filter((f) => CORE_LATER.includes(f)), [], `${entry}: none of the core's later groups or their code up front`);
   }
 });
 
@@ -66,14 +70,18 @@ test('in a fresh process: core first, any command named from the index, one grou
     const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date('2026-11-06T10:00:00Z') });
     await r.runCommand(core, 'ospeli_clinics_queue', { limit: 1 }, { type: 'human', role: 'clinic-receptionist' });
     const afterClinics = at();
+    await r.runCommand(core, 'ospeli_walks_get', {}, { type: 'human', role: 'clinic-receptionist' });
+    const afterWalks = at();
+    const kpiOld = (await r.runCommand(core, 'kpi.list', {}, { type: 'human', role: 'coo' })).kpis.length;
     const allBefore = r.allCommandsIn();
     await r.loadAllCommands();
-    console.log(JSON.stringify({ first, named, afterClinics, allBefore, all: at(), allIn: r.allCommandsIn(), index: Object.keys(COMMAND_INDEX), groups: COMMAND_INDEX }));
+    console.log(JSON.stringify({ first, named, afterClinics, afterWalks, kpiOld, allBefore, all: at(), allIn: r.allCommandsIn(), index: Object.keys(COMMAND_INDEX), groups: COMMAND_INDEX }));
   `);
   const spec = JSON.parse(readFileSync(resolve(APP, 'api/commands.json'), 'utf8'));
   const specNames = spec.commands.map((c) => c.name);
   const byName = new Map(spec.commands.map((c) => [c.name, c]));
-  assert.ok(out.first.length > 50 && out.first.length < specNames.length, `the core's own commands first (${out.first.length})`);
+  assert.ok(out.first.length > 5 && out.first.length < 20, `the core's start first: agents, proposals and setup (${out.first.length})`);
+  assert.ok(!out.first.some((n) => /^ospeli_(beds|kpi|workorders|assets|maps|walks)_/.test(n)), 'no bed, KPI, work-order, map or walk command at the start');
   for (const n of out.first) assert.ok(!Object.hasOwn(out.groups, n), `${n} is the core's`);
   assert.deepEqual([...out.first, ...out.index].sort(), [...specNames].sort(), 'the core and the index together name every command once');
   for (const [n, kind, roles, stub] of out.named) {
@@ -84,6 +92,10 @@ test('in a fresh process: core first, any command named from the index, one grou
   const clinics = specNames.filter((n) => out.groups[n]?.[0] === 'clinics');
   assert.ok(clinics.length > 0);
   assert.deepEqual(out.afterClinics, [...out.first, ...clinics], 'running a clinics command brings in the clinics pack and nothing else');
+  const process = specNames.filter((n) => out.groups[n]?.[0] === 'core-process');
+  assert.ok(process.includes('ospeli_walks_get') && process.includes('ospeli_maps_list'));
+  assert.deepEqual([...out.afterWalks].sort(), [...out.first, ...clinics, ...process].sort(), 'running a walk command brings in the maps and walks group and nothing else');
+  assert.ok(out.kpiOld > 0, 'an old dotted name runs before its group is in');
   assert.equal(out.allBefore, false);
   assert.equal(out.allIn, true);
   assert.deepEqual(out.all, specNames, 'once everything is in: the same list, in the same order, as commands.json');
