@@ -1,4 +1,5 @@
 // Minimal static server for web/ (local preview and end-to-end tests). No dependencies.
+// createServer(root) serves another folder, such as the deploy copy made by scripts/build-dist.mjs.
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -9,12 +10,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.xml': 'application/xml' };
 
-export function createServer() {
+export function createServer(root = ROOT) {
+  root = path.resolve(root);
   return http.createServer(async (req, res) => {
     try {
       let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-      let file = path.join(ROOT, p);
-      if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
+      let file = path.join(root, p);
+      if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
       const s = await stat(file).catch(() => null);
       if (s?.isDirectory()) {
         if (!p.endsWith('/')) { res.writeHead(301, { Location: `${p}/` }).end(); return; }
