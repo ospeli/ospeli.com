@@ -281,7 +281,7 @@ test('pilot-1 gate at 390x844, phones on their own: the desk\'s and the nurse\'s
       }
       return top;
     });
-    assert.ok(best && best.booked >= 3, `a clinic running now with 3 to come, 2 waiting and 1 in: ${JSON.stringify(best)}`);
+    assert.ok(best && best.booked >= 2, `a clinic running now with 2 to come, 2 waiting and 1 in: ${JSON.stringify(best)}`);
     await onClinic(p.page, best.s);
     return { ...p, taps: [], s: best.s };
   }
@@ -309,7 +309,7 @@ test('pilot-1 gate at 390x844, phones on their own: the desk\'s and the nurse\'s
       await onClinic(p.page, p.s);
       for (const x of p.taps) assert.equal(await p.page.getAttribute(`.cl li[data-appointment="${x.id}"]`, 'data-state'), x.step, `${x.id} still ${x.step} after the reload with no network`);
     }
-    await tap(phones.desk, 'arrived');
+    await tap(phones.desk, 'called'); // the desk calls in too (#393)
     await tap(phones.nurse, 'called');
     // The network comes back: each phone's own record holds every tap once, at its time.
     for (const p of Object.values(phones)) await p.context.setOffline(false);
