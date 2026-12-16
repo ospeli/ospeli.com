@@ -69,6 +69,8 @@ const seen = (page) => page.evaluate(() => {
     nowDrawn: mark('now-drawn'), ready: mark('ready'), fcp: Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? -1),
     kb: Math.round((files.reduce((s, r) => s + (r.transferSize || 0), 0) + (nav?.transferSize || 0)) / 1000), requests: files.length + 1,
     fromWorker: files.filter((r) => r.workerStart > 0).length,
+    fall: files.map((r) => `${Math.round(r.startTime)}-${Math.round(r.responseEnd)} ${Math.round((r.transferSize || 0) / 100) / 10}k ${r.name.replace(/^.*\/app\//, '')}`),
+    marks: performance.getEntriesByType('mark').filter((m) => m.name.startsWith('ospeli:')).map((m) => `${m.name.slice(7)}@${Math.round(m.startTime)}`).join(' '),
   };
 });
 
@@ -111,6 +113,7 @@ test(`pilot-1 gate, Example Polyclinic: a new phone (${PHONE.width} x ${PHONE.he
     const r = await tryOnce();
     tries.push(r);
     console.log(`cold-start gate try ${i + 1}: ${line('cold', r.cold)}; ${line('warm', r.warm)}`);
+    if (process.env.OSPELI_GATE_WATERFALL && i === 0) console.log(`WATERFALL marks ${r.cold.marks}\n${r.cold.fall.join('\n')}`);
   }
   for (const r of tries) {
     assert.deepEqual(r.errors, [], 'no page errors');
