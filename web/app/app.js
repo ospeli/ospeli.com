@@ -11,7 +11,7 @@ import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES, ROLE_GROUPS } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
-import { firstExample, FIRST_OPEN, FIRST_FILES, plainOpen } from './modules/first-open.js';
+import { firstExample, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
 import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
@@ -864,7 +864,11 @@ async function boot() {
   // (#433): the example's own department and job, never an app-wide default the site does not have.
   const opens = emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null;
   // A new phone's first screen: its files asked for together (cold-start gate).
-  for (const href of (opens && FIRST_FILES[example]) || []) {
+  const firstFiles = opens && FIRST_FILES[example] ? [...FIRST_FILES[example]] : [];
+  // The pre-made walks for this hour, right after the example's file (core/example-premade.js premadeWalks).
+  if (firstFiles.length) firstFiles.splice(1, 0, firstWalksFile(example, currentHour()));
+  for (const href of firstFiles) {
+    if (!href) continue;
     const json = href.endsWith('.json');
     if (json && generateAsked()) continue;
     const l = document.createElement('link'); l.href = href;

@@ -90,7 +90,7 @@ test('a new phone at Example Polyclinic asks for its first screen\'s files toget
   assert.equal(new Set(files).size, files.length, 'each once');
   assert.equal(files[0], PREMADE_URL, 'the example file is asked for first');
   const app2 = readFileSync(resolve(APP, 'app.js'), 'utf8');
-  assert.match(app2, /for \(const href of \(opens && FIRST_FILES\[example\]\) \|\| \[\]\)[\s\S]*rel: 'preload', as: 'fetch', crossOrigin: 'anonymous'/, 'app.js asks for them once the first screen is known');
+  assert.match(app2, /const firstFiles = opens && FIRST_FILES\[example\][\s\S]*firstWalksFile\(example, currentHour\(\)\)[\s\S]*rel: 'preload', as: 'fetch', crossOrigin: 'anonymous'/, 'app.js asks for them once the first screen is known, the walks file with the example file');
 });
 
 test('the packed example file unpacks to the very events packed, key order kept', async () => {
@@ -146,8 +146,25 @@ test('the brand font waits on a phone with no saved release, and is asked for on
   const css = readFileSync(resolve(APP, 'app.css'), 'utf8');
   const app = readFileSync(resolve(APP, 'app.js'), 'utf8');
   assert.doesNotMatch(html, /as="font"/, 'no font asked for by the page itself');
-  assert.match(boot, /navigator\.serviceWorker\.controller\)[\s\S]*rel = 'preload'; l\.as = 'font'[\s\S]*else root\.setAttribute\('data-fonts', 'later'\)/, 'a saved release asks for it at once; otherwise it waits');
+  assert.match(html, /<html lang="en" data-fonts="later">/, 'the page starts in the system font, before any script has run');
+  assert.match(boot, /navigator\.serviceWorker\.controller\)[\s\S]*rel = 'preload'; l\.as = 'font'[\s\S]*root\.removeAttribute\('data-fonts'\)/, 'a saved release asks for it at once and draws in it');
   assert.match(css, /html\[data-fonts="later"\] \{ --font: 'Segoe UI', system-ui, sans-serif; \}/, 'the system font meanwhile');
   assert.match(css, /--font: 'Nunito', 'Segoe UI', system-ui, sans-serif;/, 'Nunito stays the brand font');
   for (const at of ["if (ON_SITE_SERVER) { fontsNow();", 'if (!premadeNow) fontsNow();', "mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)\n  fontsNow();", 'console.error(err);\n  fontsNow();']) assert.ok(app.includes(at), `fontsNow: ${at.split('\n')[0]}`);
+});
+
+test('the walk file a new phone asks for first is the one premadeWalks reads, at every hour of the week', async () => {
+  const P = await import('../../web/app/core/example-premade.js');
+  const { firstWalksFile, FIRST_WALKS } = await import('../../web/app/modules/first-open.js');
+  assert.equal(FIRST_WALKS.polyclinic.ref, P.PREMADE_REF);
+  for (const weeks of [0, 3, 60]) {
+    const storyEnd = Date.parse(P.PREMADE_REF) + weeks * P.WEEK;
+    for (let h = 0; h < 7 * 24; h += 1) {
+      const end = new Date(storyEnd - h * 3600e3).toISOString();
+      if (Date.parse(end) < Date.parse(P.PREMADE_REF)) continue;
+      const story = new Date(Date.parse(P.PREMADE_REF) + P.weeksTo(P.PREMADE_REF, end) * P.WEEK).toISOString();
+      assert.equal(firstWalksFile('polyclinic', end), P.walksUrl(P.walkCounts({ end: story, cut: end })), `${weeks} weeks on, ${h} hours before the story's end`);
+    }
+  }
+  assert.equal(firstWalksFile('hospital', P.PREMADE_REF), null);
 });
