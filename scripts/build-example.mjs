@@ -8,14 +8,15 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { generateHospital } from '../web/app/core/generator.js';
-import { premadeFile, PREMADE_REF, PREMADE_DAYS, PREMADE_URL } from '../web/app/core/example-premade.js';
+import { premadeFile, packPremade, PREMADE_REF, PREMADE_DAYS, PREMADE_URL } from '../web/app/core/example-premade.js';
 
 export const FILE = fileURLToPath(new URL(`../web/app/${PREMADE_URL}`, import.meta.url));
 // One event a line, so a change shows as a short diff.
 export function buildExample() {
-  const f = premadeFile(generateHospital({ end: PREMADE_REF, days: PREMADE_DAYS, example: 'polyclinic' }));
-  const { events, ...head } = f;
-  return `${JSON.stringify(head).slice(0, -1)},"events":[\n${events.map((e) => JSON.stringify(e)).join(',\n')}\n]}\n`;
+  // Packed (core/example-premade.js packPremade): each event shape once, then one row an event.
+  const { shapes, rows, ...head } = packPremade(premadeFile(generateHospital({ end: PREMADE_REF, days: PREMADE_DAYS, example: 'polyclinic' })));
+  const lines = (list) => `[\n${list.map((x) => JSON.stringify(x)).join(',\n')}\n]`;
+  return `${JSON.stringify(head).slice(0, -1)},"shapes":${lines(shapes)},"rows":${lines(rows)}}\n`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

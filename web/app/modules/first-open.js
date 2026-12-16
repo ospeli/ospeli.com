@@ -11,6 +11,21 @@ export const FIRST_OPEN = {
   polyclinic: { department: 'outpatients', role: 'clinic-receptionist', page: 'clinics' },
 };
 
+// What each example's first screen reads before "ready", beyond app.js's own files: the walk commands
+// the example's walks are made with, the pre-made example and the clinic queue (cold-start gate:
+// asked for together once the storage says this is a new phone, not one import level at a time;
+// tests/unit/cold-start-preload.test.mjs keeps the list whole).
+export const FIRST_FILES = {
+  polyclinic: [
+    'data/example-polyclinic.json', // the pre-made example (core/example-premade.js PREMADE_URL), asked for first
+    'core/command-registry.js', 'core/walk.js', 'core/walk-order.js', 'core/walk-hands-on.js', 'core/module-loaders.js', 'core/command-index.js', 'core/beds.js', 'core/kpi.js', 'core/workorders.js',
+    'core/example-premade.js', 'core/example-month.js', 'core/rng.js', 'core/budgets.js',
+    'modules/clinics/view.js', 'modules/clinics/commands.js', 'modules/clinics/screens.js', 'modules/clinics/logic.js', 'modules/clinics/still-open.js', 'modules/proposals.js', 'modules/screens.js',
+    'modules/support/screens.js', 'modules/stores/screens.js', 'modules/transfers/screens.js', 'modules/pharmacy/logic.js', 'core/visit-words.js', 'core/clinic-measures.js', 'core/slots.js', 'core/codes.js',
+    'core/month-report-actions.js', 'core/clinic-pool.js', 'core/site.js',
+  ],
+};
+
 const LOCAL = ['127.0.0.1', 'localhost', '[::1]'];
 // The example to load. End-to-end tests written for the hospital set a flag before the app loads to
 // choose it (tests/e2e/helpers.mjs); it is read only on a local address, and only names an example.

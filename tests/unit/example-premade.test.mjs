@@ -18,7 +18,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateHospital } from '../../web/app/core/generator.js';
 import { seedBudgets } from '../../web/app/core/budgets.js';
-import { premadeEvents, finishPremadeExample, weeksTo, WEEK, PREMADE_REF, PREMADE_DAYS, PREMADE_URL } from '../../web/app/core/example-premade.js';
+import { premadeEvents, finishPremadeExample, weeksTo, WEEK, PREMADE_REF, PREMADE_DAYS, PREMADE_URL, unpackPremade } from '../../web/app/core/example-premade.js';
 import { storeExampleWalks } from '../../web/app/core/example-month.js';
 import { UTC_OFFSET_MINUTES, EXAMPLES } from '../../web/app/core/example-site.js';
 import { Core } from '../../web/app/core/core.js';
@@ -27,7 +27,7 @@ import { buildExample } from '../../scripts/build-example.mjs';
 
 const APP = fileURLToPath(new URL('../../web/app/', import.meta.url));
 const TEXT = readFileSync(resolve(APP, PREMADE_URL), 'utf8');
-const FILE = JSON.parse(TEXT);
+const FILE = unpackPremade(JSON.parse(TEXT)); // the file is packed (packPremade); unpacked, the generator's events
 const REF = Date.parse(PREMADE_REF);
 const DAY = 24 * 3600e3;
 const at = (ms) => new Date(ms).toISOString();

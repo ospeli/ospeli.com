@@ -76,3 +76,18 @@ test('a new phone\'s example is asked for in one go, and the walks made early ar
     assert.deepEqual(await c.getMeta('process-walks'), await b.getMeta('process-walks'), 'walks for the hour given');
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('a new phone at Example Polyclinic asks for its first screen\'s files together, all of them', async () => {
+  const { FIRST_FILES } = await import('../../web/app/modules/first-open.js');
+  const app = new Set(staticGraph('app.js'));
+  const want = new Set(['modules/clinics/view.js', 'core/command-registry.js', 'core/example-premade.js'].flatMap((e) => staticGraph(e)).filter((f) => !app.has(f)));
+  want.add('core/budgets.js'); // the budget lines, made on the phone
+  const { PREMADE_URL } = await import('../../web/app/core/example-premade.js');
+  want.add(PREMADE_URL); // the pre-made example itself, first
+  const files = FIRST_FILES.polyclinic;
+  assert.deepEqual([...files].sort(), [...want].sort(), 'the clinic queue, the walk commands and the pre-made example, beyond app.js');
+  assert.equal(new Set(files).size, files.length, 'each once');
+  assert.equal(files[0], PREMADE_URL, 'the example file is asked for first');
+  const app2 = readFileSync(resolve(APP, 'app.js'), 'utf8');
+  assert.match(app2, /for \(const href of \(opens && FIRST_FILES\[example\]\) \|\| \[\]\)[\s\S]*rel: 'preload', as: 'fetch', crossOrigin: 'anonymous'/, 'app.js asks for them once the first screen is known');
+});

@@ -11,7 +11,7 @@ import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES, ROLE_GROUPS } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
-import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
+import { firstExample, FIRST_OPEN, FIRST_FILES, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
 import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
@@ -859,6 +859,15 @@ async function boot() {
   // A device whose browser cleared its data gets the same first open, whatever page the reload was on
   // (#433): the example's own department and job, never an app-wide default the site does not have.
   const opens = emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null;
+  // A new phone's first screen: its files asked for together (cold-start gate).
+  for (const href of (opens && FIRST_FILES[example]) || []) {
+    const json = href.endsWith('.json');
+    if (json && generateAsked()) continue;
+    const l = document.createElement('link'); l.href = href;
+    // The example's file is read with fetch() (core/example-premade.js), which takes this one.
+    if (json) Object.assign(l, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous' }); else l.rel = 'modulepreload';
+    document.head.append(l);
+  }
   if (!asked) moduleById(parseRoute(opens && plainOpen(location.hash) ? `#/${opens.page}` : location.hash).id)?.load?.().catch(() => { /* route() reports it */ });
   // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
   // first visit before the example hospital's events are made; the log comes in right after (see
