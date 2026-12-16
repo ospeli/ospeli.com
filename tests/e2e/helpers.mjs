@@ -14,11 +14,17 @@ const { chromium } = require('playwright');
 // written for. A test about the new phone passes ospeliExample: null (the app's own choice) or
 // 'polyclinic' in the context options, or example: null / 'polyclinic' to openPage.
 export const TEST_EXAMPLE = 'hospital';
+// A new phone reads Example Polyclinic pre-made, moved to this week (core/example-premade.js; pilot-1
+// cold-start gate). The tests were written against the generator's example at the hour they run or
+// at the clock they pin, so every context made here asks the app for the generator's (the flag
+// window.__OSPELI_GENERATE__, read on a local address only). A test of the pre-made example passes
+// ospeliGenerate: false in the context options, or generate: false to openPage.
 function withExample(browser) {
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async ({ ospeliExample = TEST_EXAMPLE, ...options } = {}) => {
+  browser.newContext = async ({ ospeliExample = TEST_EXAMPLE, ospeliGenerate = true, ...options } = {}) => {
     const context = await newContext(options);
     if (ospeliExample) await context.addInitScript((x) => { window.__OSPELI_FIRST_EXAMPLE__ = x; }, ospeliExample);
+    if (ospeliGenerate) await context.addInitScript(() => { window.__OSPELI_GENERATE__ = true; });
     return context;
   };
   return browser;
@@ -50,12 +56,13 @@ export async function startApp() {
 // see the first open exactly as a new person does, with the department sheet open.
 // example: which example a fresh device loads ('hospital', the tests' own choice; 'polyclinic'; or
 // null for the app's own first open, #324).
+// generate: false reads Example Polyclinic pre-made, as a new phone does (see withExample above).
 // ask: since #431 a new phone at Example Polyclinic is asked where it works too, over its clinic
 // queue, once (the sheet's first-open form, #dept-sheet[data-asking="first"]). With department: null
 // such a phone answers "Not now", as a person who keeps the department it was given does, and the
 // test goes on from the clinic queue (pilot pack P1). Pass ask: true to leave that sheet open.
-export async function openPage(env, { width = 1280, height = 860, path = '', testHook = true, clock, touch = false, locale, timezoneId, department = 'wards', example = TEST_EXAMPLE, ask = false } = {}) {
-  const context = await env.browser.newContext({ ospeliExample: example, viewport: { width, height }, acceptDownloads: true, ...(touch ? { hasTouch: true, isMobile: true } : {}), ...(locale ? { locale } : {}), ...(timezoneId ? { timezoneId } : {}) });
+export async function openPage(env, { width = 1280, height = 860, path = '', testHook = true, clock, touch = false, locale, timezoneId, department = 'wards', example = TEST_EXAMPLE, ask = false, generate = true } = {}) {
+  const context = await env.browser.newContext({ ospeliExample: example, ospeliGenerate: generate, viewport: { width, height }, acceptDownloads: true, ...(touch ? { hasTouch: true, isMobile: true } : {}), ...(locale ? { locale } : {}), ...(timezoneId ? { timezoneId } : {}) });
   if (testHook) await context.addInitScript(() => { window.__OSPELI_TEST__ = true; });
   const page = await context.newPage();
   await throttleCpu(context, page);

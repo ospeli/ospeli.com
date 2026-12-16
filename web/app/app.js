@@ -639,6 +639,12 @@ async function showSynthetic(core) {
     : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
 
+// Tests that pin the clock read the example as the generator makes it at that hour: a test runner may
+// set window.__OSPELI_GENERATE__ before the app loads (tests/e2e/helpers.mjs), on a loopback address only.
+function generateAsked() {
+  return window.__OSPELI_GENERATE__ === true && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+}
+
 // Test hook (issue #16): only when a test runner set the flag before any page script ran, and
 // only on a loopback address. Never on ospeli.com or a hospital's server name.
 function testHookAllowed() {
@@ -856,6 +862,12 @@ async function boot() {
   // Settles once the loader below has done everything, its trail entries included (ospeli/ospeli#303).
   let historyDone = Promise.resolve();
   if (unfinished || emptyStore) {
+    // Pilot-1 cold-start gate (panel 16 Dec item 3): Example Polyclinic comes pre-made, one file moved
+    // to this week (core/example-premade.js), so a new phone reads no module's pack for it. Asked for
+    // first, so it arrives while the places are stored and the first screen is drawn. If the file
+    // cannot be read, the generator makes it as before.
+    const premade = example === 'polyclinic' && !generateAsked()
+      ? import('./core/example-premade.js').then((m) => m.fetchPremade().then((file) => ({ m, file }))).catch(() => null) : null;
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
     main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
     if (unfinished) await core.reset();
@@ -870,8 +882,12 @@ async function boot() {
     historyDone = new Promise((resolve) => { loaded = resolve; });
     core.beginHistory(async () => {
       try {
-        const { finishSyntheticHospital } = await import('./core/generator.js');
-        await finishSyntheticHospital(core, { end, example });
+        const made = await premade;
+        if (made) await made.m.finishPremadeExample(core, { end, example, file: made.file });
+        else {
+          const { finishSyntheticHospital } = await import('./core/generator.js');
+          await finishSyntheticHospital(core, { end, example });
+        }
         if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
         if (marker) await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
       } finally { loaded(); }

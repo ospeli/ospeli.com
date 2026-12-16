@@ -73,7 +73,7 @@ const seen = (page) => page.evaluate(() => {
 });
 
 async function tryOnce() {
-  const context = await env.browser.newContext({ ospeliExample: null, viewport: PHONE, hasTouch: true, isMobile: true, serviceWorkers: 'allow' });
+  const context = await env.browser.newContext({ ospeliExample: null, ospeliGenerate: false, viewport: PHONE, hasTouch: true, isMobile: true, serviceWorkers: 'allow' });
   await context.addInitScript(watchUsable, ROLE);
   const page = await context.newPage();
   const errors = [];

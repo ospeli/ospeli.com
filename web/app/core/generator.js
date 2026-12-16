@@ -9,7 +9,8 @@ import { MODULE_PACKS } from './modules.js';
 import { seedBudgets } from './budgets.js';
 import { SLOT_EVENT_TYPES } from './slots.js';
 import { CODE_EVENT_TYPES } from './codes.js';
-import { monthActions, buildExampleWalks } from './example-month.js';
+import { monthActions, storeExampleWalks } from './example-month.js';
+export { storeExampleWalks } from './example-month.js';
 
 // The example sites' places, their names and the setup steps that need no events live in
 // example-site.js, so the app can draw its first screen without loading every module's history (swarm 4 Dec).
@@ -17,37 +18,10 @@ import { HOSPITAL_NAME, DEFAULT_SEED, UTC_OFFSET_MINUTES, EXAMPLES, WARDS, BEDS_
 
 export { HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES, DEFAULT_SEED, UTC_OFFSET_MINUTES, buildModel, currentHour, setupUnfinished, startSyntheticHospital } from './example-site.js';
 
-// mulberry32: small, fast, good enough for synthetic data.
-export function rng(seed) {
-  let a = seed >>> 0;
-  const next = () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  return {
-    next,
-    int: (lo, hi) => lo + Math.floor(next() * (hi - lo + 1)),
-    pick: (arr) => arr[Math.floor(next() * arr.length)],
-    chance: (p) => next() < p,
-    // Log-normal with the given median (hours or days) and spread.
-    lognormal: (median, sigma) => {
-      const u = Math.max(next(), 1e-9); const v = next();
-      return median * Math.exp(sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v));
-    },
-    weighted: (pairs) => { // [[value, weight], ...]
-      const total = pairs.reduce((s, p) => s + p[1], 0);
-      let r = next() * total;
-      for (const [v, w] of pairs) { r -= w; if (r < 0) return v; }
-      return pairs[pairs.length - 1][0];
-    },
-  };
-}
-
-// A small stable number from a module's id, to give it its own random stream.
-const hashOf = (text) => [...String(text)].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7);
+// The random stream and the module hash live in core/rng.js, so the pre-made example (core/example-premade.js)
+// uses them without this file and every module's pack (pilot-1 cold-start gate).
+export { rng, hashOf } from './rng.js';
+import { rng, hashOf } from './rng.js';
 
 const HOUR = 3600e3;
 const MIN = 60e3;
@@ -240,7 +214,7 @@ export function generateHospital({ seed = DEFAULT_SEED, end, days = 30, modules 
   }
 
   // Example Polyclinic's month (pilot pack P21, #358): the actions its walks led to. The walks
-  // themselves are settings, not events: storeExampleWalks below.
+  // themselves are settings, not events: storeExampleWalks (core/example-month.js).
   if (modules && poly) {
     const offsetMinutes = entities.find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
     for (const e of monthActions({ endMs, offsetMinutes })) push(e.t, e.type, e.subject, e.actorRole, e.data);
@@ -281,16 +255,4 @@ export async function finishSyntheticHospital(core, { seed = DEFAULT_SEED, end, 
   await core.setMeta('setup', 'done');
   try { performance.mark('ospeli:site-stored'); } catch { /* no marks here */ }
   return { events: events.length, meta };
-}
-
-// Example Polyclinic's walks (pilot pack P21, #358; core/example-month.js): two walked maps, one per
-// site, made with the real walk commands on a scratch core and stored as this device's maps and
-// walks. On their own random stream, so they never change the events above. The hospital has none.
-export async function storeExampleWalks(core, { seed = DEFAULT_SEED, end, modules = true, example = 'hospital' } = {}) {
-  if (!modules || example !== 'polyclinic') return null;
-  const offsetMinutes = buildPolyclinicModel().find((e) => e.type === 'site')?.utcOffsetMinutes ?? 0;
-  const { maps, walks } = await buildExampleWalks({ r: rng((seed ^ hashOf('example-walks')) >>> 0), endMs: Date.parse(end), offsetMinutes });
-  await core.setMeta('process-maps', maps);
-  await core.setMeta('process-walks', walks);
-  return maps.maps.length;
 }

@@ -1,0 +1,104 @@
+// The pre-made Example Polyclinic (pilot-1 gate, cold start under 3 s; panel 16 Dec item 3).
+// A new phone used to make the example's month with core/generator.js, which reads every module's
+// pack. It now reads one file instead: data/example-polyclinic.json, the generator's own output at
+// a fixed reference hour over 37 days (a month and a week), written by scripts/build-example.mjs and
+// checked against the generator by tests/unit/example-premade.test.mjs and scripts/check.py.
+// On first open the file is moved forward by whole weeks to the week of now, so every weekday and
+// clinic clock time stays as made, and every event after the current hour is left out: the example's
+// own "today" may sit up to a week ahead and is then cut at now. Moved by exactly whole weeks and cut
+// at that end, it is the generator's output at that hour, event for event (the unit test checks it).
+// Not in the file: the budget lines (core/budgets.js), which follow calendar months, so they are made
+// here for the window, on their own random stream, as the generator does; and the walks, made here
+// with the walk commands (core/example-month.js), so no walk lies after now.
+// Synthetic data only: the generator's fictional example, nothing else.
+
+import { rng, hashOf } from './rng.js';
+import { DEFAULT_SEED, EXAMPLES, buildPolyclinicModel } from './example-site.js';
+import { storeExampleWalks } from './example-month.js';
+
+const DAY = 24 * 3600e3;
+export const WEEK = 7 * DAY;
+export const PREMADE_URL = 'data/example-polyclinic.json';
+// The reference hour and the file's length. A change here, or to the generator, needs the file made
+// again: node scripts/build-example.mjs (check.py says so).
+export const PREMADE_REF = '2026-11-02T04:00:00.000Z'; // a Monday, midnight at the example's offset
+export const PREMADE_DAYS = 37;
+export const PREMADE_EXAMPLES = ['polyclinic'];
+
+// What the file holds: the generator's events at the reference hour over 37 days, budget lines left out.
+export const isBudget = (e) => e.type.startsWith('budget.');
+export function premadeFile({ events, meta }) {
+  return { ref: meta.end, days: meta.days, seed: meta.seed, example: meta.example, hospital: meta.hospital, events: events.filter((e) => !isBudget(e)) };
+}
+
+// Whole weeks to move the file by so its end is at or after `end`, less than a week later.
+export const weeksTo = (ref, end) => Math.ceil((Date.parse(end) - Date.parse(ref)) / WEEK);
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const iso = (t) => new Date(Math.round(t / 1000) * 1000).toISOString();
+// Every time and every date in an event's data moves with it (a session's date, a due date).
+function moved(x, by) {
+  if (typeof x === 'string') {
+    if (ISO_TIME.test(x)) return iso(Date.parse(x) + by);
+    if (ISO_DAY.test(x)) return new Date(Date.parse(`${x}T00:00:00Z`) + by).toISOString().slice(0, 10);
+    return x;
+  }
+  if (Array.isArray(x)) return x.map((v) => moved(v, by));
+  if (x && typeof x === 'object') { const o = {}; for (const k of Object.keys(x)) o[k] = moved(x[k], by); return o; }
+  return x;
+}
+
+// The example's events for the `days` before `end` (an hour), from the file: moved by whole weeks,
+// cut at `end`, with the budget lines made for the window. Sorted as the generator sorts them.
+// budgets: core/budgets.js's seedBudgets (passed in, so this file reads no more than it needs).
+export function premadeEvents(file, { end, days = 30, seedBudgets }) {
+  const endMs = Date.parse(end);
+  const startMs = endMs - days * DAY;
+  const by = weeksTo(file.ref, end) * WEEK;
+  if (Date.parse(file.ref) + by - file.days * DAY > startMs) throw new Error('the pre-made example is shorter than the window asked for');
+  // The file is in the generator's order (by the exact time, which its seconds do not keep); moving
+  // it keeps that order. The budget lines are merged in by time, kind and subject, as the generator sorts.
+  const kept = [];
+  for (const e of file.events) {
+    const t = Date.parse(e.at) + by;
+    if (t > endMs || t < startMs) continue;
+    kept.push({ type: e.type, subject: e.subject, actorRole: e.actorRole, at: iso(t), data: e.data == null ? null : moved(e.data, by) });
+  }
+  const offsetMinutes = buildPolyclinicModel().find((e) => e.type === 'site' && e.utcOffsetMinutes != null)?.utcOffsetMinutes ?? 0;
+  const budget = seedBudgets({ r: rng((file.seed ^ hashOf('budgets')) >>> 0), startMs, endMs, offsetMinutes })
+    .filter((e) => e.t <= endMs && e.t >= startMs)
+    .sort((a, b) => a.t - b.t || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) || (a.subject < b.subject ? -1 : 1))
+    .map((e) => ({ type: e.type, subject: e.subject, actorRole: e.actorRole, at: iso(e.t), data: e.data ?? null }));
+  const before = (a, b) => a.at < b.at || (a.at === b.at && (a.type < b.type || (a.type === b.type && a.subject < b.subject)));
+  const out = [];
+  let i = 0;
+  for (const e of kept) { while (i < budget.length && before(budget[i], e)) out.push(budget[i++]); out.push(e); }
+  while (i < budget.length) out.push(budget[i++]);
+  return out;
+}
+
+// Read the file (the service worker keeps it with the release).
+export async function fetchPremade(url = PREMADE_URL) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`the pre-made example did not load (${res.status})`);
+  return res.json();
+}
+
+// The pre-made path's finishSyntheticHospital (core/generator.js): the walks, then the events, then
+// "done". Same settings and meta as the generator's, with `premade` naming the file's reference hour.
+export async function finishPremadeExample(core, { end, days = 30, chunk, onBuilt, example = 'polyclinic', file } = {}) {
+  if (!PREMADE_EXAMPLES.includes(example)) throw new Error(`no pre-made example ${example}`);
+  const [data, { seedBudgets }] = await Promise.all([file || fetchPremade(), import('./budgets.js')]);
+  const events = premadeEvents(data, { end, days, seedBudgets });
+  try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
+  const seed = data.seed ?? DEFAULT_SEED;
+  // The walks belong to the story that ends with the moved file; none is kept after now.
+  const storyEnd = new Date(Date.parse(data.ref) + weeksTo(data.ref, end) * WEEK).toISOString();
+  await storeExampleWalks(core, { seed, end: storyEnd, cut: end, example });
+  await core.appendEventsInParts(events, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk, onBuilt });
+  await core.setMeta('generator', { seed, end: iso(Date.parse(end)), days, hospital: EXAMPLES[example].name, example, premade: data.ref });
+  await core.setMeta('setup', 'done');
+  try { performance.mark('ospeli:site-stored'); } catch { /* no marks here */ }
+  return { events: events.length };
+}
