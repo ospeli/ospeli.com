@@ -23,6 +23,7 @@ export const FIRST_FILES = {
     'modules/clinics/view.js', 'modules/clinics/commands.js', 'modules/clinics/screens.js', 'modules/clinics/logic.js', 'modules/clinics/still-open.js', 'modules/proposals.js', 'modules/screens.js',
     'modules/support/screens.js', 'modules/stores/screens.js', 'modules/transfers/screens.js', 'modules/pharmacy/logic.js', 'core/visit-words.js', 'core/clinic-measures.js', 'core/slots.js', 'core/codes.js',
     'core/month-report-actions.js', 'core/clinic-pool.js', 'core/site.js',
+    'modules/clinics/style.css', // the clinic queue's own style (modules/ui.js moduleStyle)
   ],
 };
 

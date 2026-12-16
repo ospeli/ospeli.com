@@ -84,10 +84,20 @@ test('a new phone at Example Polyclinic asks for its first screen\'s files toget
   want.add('core/budgets.js'); // the budget lines, made on the phone
   const { PREMADE_URL } = await import('../../web/app/core/example-premade.js');
   want.add(PREMADE_URL); // the pre-made example itself, first
+  want.add('modules/clinics/style.css'); // the clinic queue's own style
   const files = FIRST_FILES.polyclinic;
   assert.deepEqual([...files].sort(), [...want].sort(), 'the clinic queue, the walk commands and the pre-made example, beyond app.js');
   assert.equal(new Set(files).size, files.length, 'each once');
   assert.equal(files[0], PREMADE_URL, 'the example file is asked for first');
   const app2 = readFileSync(resolve(APP, 'app.js'), 'utf8');
   assert.match(app2, /for \(const href of \(opens && FIRST_FILES\[example\]\) \|\| \[\]\)[\s\S]*rel: 'preload', as: 'fetch', crossOrigin: 'anonymous'/, 'app.js asks for them once the first screen is known');
+});
+
+test('the packed example file unpacks to the very events packed, key order kept', async () => {
+  const P = await import('../../web/app/core/example-premade.js');
+  const packed = JSON.parse(readFileSync(resolve(APP, P.PREMADE_URL), 'utf8'));
+  assert.ok(!('events' in packed) && packed.seq.length > 5000, 'packed: no event objects in the file');
+  const file = P.unpackPremade(packed);
+  assert.equal(JSON.stringify(P.unpackPremade(JSON.parse(JSON.stringify(P.packPremade(file))))), JSON.stringify(file), 'pack then unpack is the same text');
+  assert.equal(P.unpackPremade(file), file, 'an unpacked file is taken as it is');
 });

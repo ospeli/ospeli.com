@@ -11,12 +11,12 @@ import { generateHospital } from '../web/app/core/generator.js';
 import { premadeFile, packPremade, PREMADE_REF, PREMADE_DAYS, PREMADE_URL } from '../web/app/core/example-premade.js';
 
 export const FILE = fileURLToPath(new URL(`../web/app/${PREMADE_URL}`, import.meta.url));
-// One event a line, so a change shows as a short diff.
 export function buildExample() {
-  // Packed (core/example-premade.js packPremade): each event shape once, then one row an event.
-  const { shapes, rows, ...head } = packPremade(premadeFile(generateHospital({ end: PREMADE_REF, days: PREMADE_DAYS, example: 'polyclinic' })));
+  // Packed (core/example-premade.js packPremade): the shapes one a line, then the order, then each
+  // shape's columns one a line, so a change shows as a short diff.
+  const { shapes, seq, dt, cols, ...head } = packPremade(premadeFile(generateHospital({ end: PREMADE_REF, days: PREMADE_DAYS, example: 'polyclinic' })));
   const lines = (list) => `[\n${list.map((x) => JSON.stringify(x)).join(',\n')}\n]`;
-  return `${JSON.stringify(head).slice(0, -1)},"shapes":${lines(shapes)},"rows":${lines(rows)}}\n`;
+  return `${JSON.stringify(head).slice(0, -1)},"shapes":${lines(shapes)},\n"seq":${JSON.stringify(seq)},\n"dt":${JSON.stringify(dt)},\n"cols":${lines(cols)}}\n`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

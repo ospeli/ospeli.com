@@ -865,7 +865,8 @@ async function boot() {
     if (json && generateAsked()) continue;
     const l = document.createElement('link'); l.href = href;
     // The example's file is read with fetch() (core/example-premade.js), which takes this one.
-    if (json) Object.assign(l, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous' }); else l.rel = 'modulepreload';
+    if (json) Object.assign(l, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous' });
+    else if (href.endsWith('.css')) Object.assign(l, { rel: 'preload', as: 'style' }); else l.rel = 'modulepreload';
     document.head.append(l);
   }
   if (!asked) moduleById(parseRoute(opens && plainOpen(location.hash) ? `#/${opens.page}` : location.hash).id)?.load?.().catch(() => { /* route() reports it */ });

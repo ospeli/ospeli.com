@@ -31,34 +31,39 @@ export function premadeFile({ events, meta }) {
   return { ref: meta.end, days: meta.days, seed: meta.seed, example: meta.example, hospital: meta.hospital, events: events.filter((e) => !isBudget(e)) };
 }
 
-// The file is kept packed (cold-start gate: a third of the bytes): each event is one row,
-// [shape, seconds after the one before, subject, ...data values], where a shape names the type, the
-// role and the data's keys in their order (null: no data). unpackPremade gives back the events exactly.
+// The file is kept packed (cold-start gate: under half the bytes): each event's type, role and data
+// keys in their order once, as a shape (null keys: no data); then, in event order, each event's shape
+// (seq) and its seconds after the one before (dt); and for each shape its events' subjects and data
+// values, a column each (cols). unpackPremade gives back the events exactly, key order kept.
 export function packPremade(f) {
-  const shapes = []; const index = new Map(); const rows = [];
+  const shapes = []; const index = new Map(); const seq = []; const dt = []; const cols = [];
   let last = Date.parse(f.ref);
   for (const e of f.events) {
     const keys = e.data == null ? null : Object.keys(e.data);
     const key = JSON.stringify([e.type, e.actorRole, keys]);
-    if (!index.has(key)) { index.set(key, shapes.length); shapes.push([e.type, e.actorRole, keys]); }
+    if (!index.has(key)) { index.set(key, shapes.length); shapes.push([e.type, e.actorRole, keys]); cols.push([[], ...(keys || []).map(() => [])]); }
     const t = Date.parse(e.at);
     if (t % 1000 || e.data === undefined) throw new Error('an event the packed file cannot keep');
-    rows.push([index.get(key), (t - last) / 1000, e.subject, ...(keys ? keys.map((k) => e.data[k]) : [])]);
-    last = t;
+    const i = index.get(key);
+    seq.push(i); dt.push((t - last) / 1000); last = t;
+    cols[i][0].push(e.subject);
+    (keys || []).forEach((k, j) => cols[i][j + 1].push(e.data[k]));
   }
   const { events, ...head } = f;
-  return { ...head, shapes, rows };
+  return { ...head, shapes, seq, dt, cols };
 }
 export function unpackPremade(p) {
   if (Array.isArray(p.events)) return p;
-  const { shapes, rows, ...head } = p;
+  const { shapes, seq, dt, cols, ...head } = p;
   let t = Date.parse(p.ref);
-  const events = rows.map((r) => {
-    const [type, actorRole, keys] = shapes[r[0]];
-    t += r[1] * 1000;
+  const next = shapes.map(() => 0);
+  const events = seq.map((i, n) => {
+    const [type, actorRole, keys] = shapes[i];
+    const c = cols[i]; const k = next[i]++;
+    t += dt[n] * 1000;
     let data = null;
-    if (keys) { data = {}; for (let i = 0; i < keys.length; i++) data[keys[i]] = r[3 + i]; }
-    return { type, subject: r[2], actorRole, at: new Date(t).toISOString(), data };
+    if (keys) { data = {}; for (let j = 0; j < keys.length; j++) data[keys[j]] = c[j + 1][k]; }
+    return { type, subject: c[0][k], actorRole, at: new Date(t).toISOString(), data };
   });
   return { ...head, events };
 }
