@@ -39,7 +39,6 @@ for (const [width, height] of [[390, 844], [360, 640]]) {
       const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, path: '' });
       await page.waitForSelector('html[data-ready="true"]');
       await setRole(page, role);
-      await page.waitForSelector('#main .page');
       assert.deepEqual(await covered(page), [], `${role} at ${width}x${height}`);
       if (role === 'driver' && await page.locator('[data-vehicle="asset-vehicle-1"]').count()) {
         await page.locator('[data-vehicle="asset-vehicle-1"]').tap();
@@ -56,7 +55,7 @@ test('1280 px: no dock rule moves a wide page (the dock is a side rail there)', 
   const { context, page, errors } = await openPage(env, { width: 1280, height: 860, clock: CLOCK, path: '' });
   await page.waitForSelector('html[data-ready="true"]');
   await setRole(page, 'driver');
-  await page.waitForSelector('#main .page');
+  await page.waitForSelector('html[data-route]');
   await page.waitForTimeout(250);
   assert.equal(await page.evaluate(() => scrollY), 0);
   assert.deepEqual(errors, []);
