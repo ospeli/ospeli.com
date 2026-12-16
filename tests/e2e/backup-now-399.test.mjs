@@ -1,7 +1,8 @@
 // #399 re-review r5 (option B, phones on their own): the front desk phone holds the clinic taps, so
 // after it taps a patient in, its Now shows "Last backup of this phone" like a manager's; saving the
-// weekly file counts as a backup and the line names the file that puts the phone back. Before it
-// holds anything the line is not on its Now. Own set-up, defaults; fixed clock; synthetic data only.
+// weekly file counts as a backup and the line names the file that puts the phone back. Since the
+// backup reminder (panel call 16 Dec 2026) the line is on its Now from the end of own set-up, before
+// it holds anything. Own set-up, defaults; fixed clock; synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, setRole } from './helpers.mjs';
@@ -33,9 +34,11 @@ test('done_when (#399 r5) at 390x844: the front desk phone of an own set-up show
   await onQueue(page);
   await setRole(page, 'clinic-receptionist');
 
-  // Nothing held yet: no line on the desk's Now.
+  // Nothing held yet: since the backup reminder (panel call 16 Dec 2026) the line is on the desk's Now
+  // from the end of own set-up, before any tap.
   await nowDrawn(page);
-  assert.equal(await line(page).count(), 0, 'no backup line before the phone holds any taps');
+  await line(page).waitFor();
+  assert.match(await line(page).innerText(), /^Last backup of this phone: none yet\./, 'the backup reminder is on from set-up');
 
   // One walk-in, tapped in at the desk.
   await page.evaluate(() => { location.hash = '#/clinics/queue'; });

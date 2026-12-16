@@ -15,8 +15,7 @@ import { KPIS } from '../core/kpi.js';
 import { stepsInSeconds } from '../core/walk.js';
 import { waitMinutesOf, SINCE_ARRIVING } from '../core/clinic-measures.js';
 import { longestWalks, longestOneWalk, oneWalkTop, NO_LONG_WAIT } from './result-words.js';
-import { readBackupAge, holdsOwnData } from '../core/backup-age.js';
-import { TAP_TYPES } from '../core/clinic-pool.js';
+import { readBackupAge, readReminder } from '../core/backup-age.js';
 import { screensFor, NOT_RECEIVED_ON_NOW } from './stores/screens.js';
 import { stillOpen as stillOpenOf, stillOpenLine, neverWords, STILL_OPEN_ROLES } from './clinics/still-open.js';
 import { aiChangeWords, readAiChange } from './ai-change.js';
@@ -54,7 +53,9 @@ export async function backupLine(ctx) {
     const said = siteBackupWords((await ctx.core.getMeta(SITE_DEVICES, null).catch(() => null))?.backup, ctx.core.now());
     return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': String(said.flagged), 'data-backup': 'site', role: said.flagged ? 'status' : null }, said.text);
   }
-  const a = await readBackupAge(ctx.core);
+  // The backup reminder (panel call 16 Dec 2026): switched off on the Data page, the line is not shown.
+  const [a, reminder] = await Promise.all([readBackupAge(ctx.core), readReminder(ctx.core).catch(() => null)]);
+  if (reminder?.own && !reminder.on) return null;
   return h('p', { class: 'backup-age', 'data-test': 'backup-age', 'data-flag': String(a.flagged), role: a.flagged ? 'status' : null },
     a.text, a.flagged ? [' ', h('a', { class: 'btn btn-ghost backup-go', href: '#/data', 'data-test': 'backup-go' }, 'Open Data')] : null);
 }
@@ -728,8 +729,10 @@ export async function render(el, ctx) {
     .catch(() => {})
     .finally(() => { delete sitesBox.dataset.counting; });
   const backupWanted = !ctx.site && BACKUP_ON_NOW.includes(ctx.role);
-  // #399 r5: any role's phone with its own set-up that holds walks or clinic taps shows it too.
-  const ownBackup = () => (ctx.site ? null : holdsOwnData(ctx.core, TAP_TYPES).then((yes) => (yes ? backupLine(ctx) : null)).catch(() => null));
+  // #399 r5: any role's phone with its own set-up shows it too. Since the panel call of 16 Dec 2026 it is
+  // the backup reminder: on from the end of own set-up (not only once the phone holds walks or taps),
+  // until it is switched off on the Data page.
+  const ownBackup = () => (ctx.site ? null : readReminder(ctx.core).then((r) => (r.on ? backupLine(ctx) : null)).catch(() => null));
   await Promise.all([drawStrip(), counting ? drawNeeds() : null])
     .catch((err) => { gone = true; stopSharing(); throw err; });
   // #415: AI helpers turned on or off, by which role and when, whichever phone of the site did it.
