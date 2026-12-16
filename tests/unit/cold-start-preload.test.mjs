@@ -135,7 +135,7 @@ test('a new phone moves and stores the pre-made example while its first screen a
   const app = readFileSync(resolve(APP, 'app.js'), 'utf8');
   const record = app.indexOf("'department.changed', null, { from: null, to: opens.department, why: 'first-open' }");
   const early = app.indexOf('if (premadeNow) core.startHistory();');
-  const route = app.indexOf('await route(ctx);');
+  const route = app.indexOf('await route(ctx);', early);
   assert.ok(record > 0 && early > record && route > early, 'started after the first open\'s trail entry, before the first screen');
   assert.match(app, /premadeNow = !!premade;/, 'only for the pre-made example');
 });
