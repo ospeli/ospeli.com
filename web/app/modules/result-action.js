@@ -127,6 +127,8 @@ export function pilotWords({ again, pilotEnd, firstWalk }) {
   if (!again || !pilotEnd || again <= pilotEnd) return '';
   return `${dayWords(again)} is after the pilot ends on ${dayWords(pilotEnd)} (four weeks from the first walk on this map, ${dayWords(firstWalk)}). The walk again and "Did it work?" would come after the pilot. You can pick an earlier date.`;
 }
+// The state in words; a Done tapped by a role other than the owner says which role (#384).
+export const doneWords = (a) => (a.status === 'done' && a.doneByRole && a.doneByRole !== a.ownerRole ? `${a.statusName}, tapped by ${roleById(a.doneByRole)?.name || 'another role'}` : a.statusName);
 // "Look at", never "Shorten" (#351 item 2): what the wait was for is the team's to find, so the title asks first.
 export const titleFor = (name) => { const t = `Look at the wait before “${name}”`; return t.length <= TITLE_MAX ? t : `${t.slice(0, TITLE_MAX - 2)}…”`; };
 
@@ -183,7 +185,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
 
   const items = found.map(({ a, stepId }) => {
     const ba = beforeAfter(model, a, stepId);
-    const meta = [`Owner: ${a.ownerRoleName || roleById(a.ownerRole)?.name || 'not set'}`, a.dueDate ? `Due ${dayWords(a.dueDate)}` : null, a.checkBy ? `Walk again by ${dayWords(a.checkBy)}` : null, a.statusName].filter(Boolean).join(' · ');
+    const meta = [`Owner: ${a.ownerRoleName || roleById(a.ownerRole)?.name || 'not set'}`, a.dueDate ? `Due ${dayWords(a.dueDate)}` : null, a.checkBy ? `Walk again by ${dayWords(a.checkBy)}` : null, doneWords(a)].filter(Boolean).join(' · ');
     const name = nameOf(stepId);
     let beforeLine; let afterLine = null;
     if (!ba.mark) beforeLine = 'Mark the change to compare.';

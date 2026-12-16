@@ -289,7 +289,7 @@ export function actionCommands(packs = []) {
     dueDate: { type: ['string', 'null'] }, overdue: { type: 'boolean', description: 'Open or in progress, with a due date before today on the site\'s own calendar. Worked out from now; never stored.' },
     placeId: { type: ['string', 'null'] }, placeName: { type: ['string', 'null'] }, wardId: { type: ['string', 'null'] },
     sources: { type: 'array', items: { type: 'object', required: ['kind', 'id'], properties: { kind: { type: 'string' }, id: { type: 'string' } } } },
-    createdAt: TIME, createdByRole: { type: 'string' }, startedAt: { type: ['string', 'null'] }, doneAt: { type: ['string', 'null'] }, droppedAt: { type: ['string', 'null'] },
+    createdAt: TIME, createdByRole: { type: 'string' }, startedAt: { type: ['string', 'null'] }, doneAt: { type: ['string', 'null'] }, doneByRole: { type: ['string', 'null'], description: 'The role that marked it done. It may not be the owner role.' }, droppedAt: { type: ['string', 'null'] },
     daysOpen: { type: 'number', minimum: 0, description: 'Days from raised to done or dropped, or to now while open, to one decimal place.' },
     checkBy: { type: ['string', 'null'], description: 'The date to check that it worked.' },
     checkDue: { type: 'boolean', description: 'Done, not yet checked, and the check date has come.' },
@@ -299,7 +299,7 @@ export function actionCommands(packs = []) {
     const full = {
       id: a.id, title: a.title, ownerRole: a.ownerRole, ownerRoleName: roleById(a.ownerRole)?.name ?? null, status: a.status, statusName: ACTION_STATES[a.status].name,
       dropReason: a.dropReason, dueDate: a.dueDate, overdue: isOverdue(a, c.today), placeId: a.placeId, placeName: placeName(c, a.placeId), wardId: wardIn(c, a.placeId),
-      sources: a.sources.map((s) => ({ ...s })), createdAt: a.createdAt, createdByRole: a.createdByRole, startedAt: a.startedAt, doneAt: a.doneAt, droppedAt: a.droppedAt,
+      sources: a.sources.map((s) => ({ ...s })), createdAt: a.createdAt, createdByRole: a.createdByRole, startedAt: a.startedAt, doneAt: a.doneAt, doneByRole: a.doneByRole, droppedAt: a.droppedAt,
       daysOpen: Math.round(daysOpen(a, c.now) * 10) / 10, checkBy: a.checkBy, checkDue: checkDue(a, c.today), checkResult: a.checkResult, checkedAt: a.checkedAt,
     };
     if (!short) return full;

@@ -25943,6 +25943,13 @@
                     "null"
                   ]
                 },
+                "doneByRole": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The role that marked it done. It may not be the owner role."
+                },
                 "droppedAt": {
                   "type": [
                     "string",
@@ -26228,6 +26235,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "doneByRole": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The role that marked it done. It may not be the owner role."
               },
               "droppedAt": {
                 "type": [
