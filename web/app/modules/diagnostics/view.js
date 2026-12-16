@@ -13,7 +13,7 @@
 // Operations only: no result value, no choice of test, no clinical priority.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { mayReportOn } from '../../core/workorders.js';
 import { proposalsCard } from '../proposals.js';
 import { TEST_GROUPS, URGENCIES, URGENCY_LABEL, REJECT_REASONS, REJECT_HEADING, CANCEL_REASONS, AGO_MINUTES, agoText, EXPECTED_HOURS, EQUIPMENT_STATES, LATE_ENTRY_MINUTES, STAGES } from './logic.js';

@@ -1,4 +1,5 @@
-// ospeli/ospeli#449: the command files are read in after Now is drawn (boot, `commandsIn`). On a busy
+// ospeli/ospeli#449: the command files are read in after Now is drawn (boot, `commandsIn`; every
+// module's pack and the shared commands just after "ready", app.js loadRest, 16 Dec). On a busy
 // phone the browser can drop one of those module fetches, even one the service worker answers from
 // its saved release. One dropped file must not stop the app with "Ospeli could not start": the app
 // asks for the command files again, and the page still gets to "ready" with every command in.
@@ -31,7 +32,9 @@ for (const file of ['core/tasks.js', 'modules/pharmacy/commands.js']) {
     const errorsSeen = [];
     page.on('console', (m) => { if (m.type() === 'error') errorsSeen.push(m.text()); });
     await page.reload();
-    await page.waitForSelector('html[data-ready="true"]', { timeout: 20000 })
+    // Every module's pack and the shared commands come in just after "ready" (cold-start gate, 16 Dec):
+    // data-commands="all" once they are in.
+    await page.waitForSelector('html[data-ready="true"][data-commands="all"]', { timeout: 20000 })
       .catch(async (e) => { throw new Error(`${e.message}\npage: ${await whyNotReady(page)}\nconsole: ${errorsSeen.join(' | ')}`); });
     assert.ok(dropped >= 1, 'the first fetch was dropped');
     assert.doesNotMatch(await page.textContent('main'), /could not start/);
@@ -76,11 +79,11 @@ test('when every read on the page fails, the app opens itself afresh once and st
     }
     return false;
   };
-  await context.route('**/app/core/commands.js', async (route) => {
+  await context.route('**/app/core/command-registry.js', async (route) => {
     if (await freshPage()) { answered += 1; await route.continue(); } else { dropped += 1; await route.abort('aborted'); }
   });
   await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.ready === 'true' && !!sessionStorage.getItem('ospeli-start-again'), null, { timeout: 25000 })
+  await page.waitForFunction(() => document.documentElement.dataset.ready === 'true' && document.documentElement.dataset.commands === 'all' && !!sessionStorage.getItem('ospeli-start-again'), null, { timeout: 25000 })
     .catch(async (e) => { throw new Error(`${e.message}\npage: ${await whyNotReady(page)}\ndropped: ${dropped}, answered: ${answered}`); });
   assert.ok(dropped >= 1, `a read on the first page was refused (${dropped})`);
   if (asksEachTime) assert.ok(dropped >= 3, `this browser asks each time, so every one of the three reads on the first page was dropped (${dropped})`);

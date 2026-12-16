@@ -9,7 +9,7 @@
 // The role decides which screens it has and which opens first. Measures jobs and waits, never people.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 import { TASK_RULES, auditsLeftOutWords, defaultPriority, urgentWords } from './logic.js';
 import { CHECK_TIMES } from '../../core/kit.js';

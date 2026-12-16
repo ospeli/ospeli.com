@@ -6,7 +6,7 @@
 // Measures flows and services, never people. The CSV is made on this device; nothing is sent.
 import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { MODULE_PACKS } from '../../core/modules.js';
 import { proposalsCard } from '../proposals.js';
 import { PERIODS, partsWords, MIN_CASES, siteTimeWords } from './logic.js';

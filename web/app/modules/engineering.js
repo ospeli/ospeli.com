@@ -6,7 +6,7 @@
 // rule, not AI), Start job, Pick another, then Close job. Lateness is a number and a small bar.
 import { h, fmtTime, setKids } from './ui.js';
 import { roleById } from '../core/model.js';
-import { commandByName } from '../core/commands.js';
+import { commandByName } from '../core/command-registry.js';
 import {
   PRIORITIES, TEAMS, OUTCOMES, WO_STATES, WO_SORTS, slaText, lateMinutes, lateBar, sortWorkOrders, teamOfRole, repeatText, repeatBadge, mayReportOn,
 } from '../core/workorders.js';

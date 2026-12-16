@@ -5,7 +5,7 @@
 import { h } from './ui.js';
 import { roleById } from '../core/model.js';
 import { since } from '../core/beds.js';
-import { declineReasonsFor, commandByName } from '../core/commands.js';
+import { declineReasonsFor, commandByName } from '../core/command-registry.js';
 import { proposalWhy } from '../core/core.js';
 import { MODULES } from './registry.js';
 import { SCREENS, decideAt } from './screens.js';

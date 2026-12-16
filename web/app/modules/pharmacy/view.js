@@ -9,7 +9,7 @@
 // typed text. Measures count requests and stages, never a technician or a pharmacist.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 import { stockOutRows, P90_MIN, whenText } from './logic.js';
 import { SCREEN_TITLES, screensFor, shownOn, KINDS, PLANNED, MAX_ITEMS, UNDO_MINUTES, urgentText, URGENT_SHARE_FROM } from './logic.js';

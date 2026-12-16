@@ -18,11 +18,15 @@ import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site
 import { clockJumpWatch, clockJumpWords, CLOCK_JUMP_ACTION, clockJumpDetail } from './core/clock-jump.js';
 
 const $ = (sel) => document.querySelector(sel);
-// The commands (core/commands.js and every module's own) are most of the app's code. They load
-// when first used, and right after the first screen at the latest, not before the app's first
-// line runs (first open on a cheap phone, swarm 4 Dec): on a slow processor, reading them beside
-// the storage only slows both. Every use waits for them. So do the agents' proposals (modules/proposals.js) and the
+// The commands (core/command-registry.js, with every module's own and the shared ones) are most of the
+// app's code. They load when first used, and right after the first screen at the latest, not before
+// the app's first line runs (first open on a cheap phone, swarm 4 Dec): on a slow processor, reading
+// them beside the storage only slows both. Every use waits for them. So do the agents' proposals (modules/proposals.js) and the
 // example hospital's history (core/generator.js), which load the commands too.
+// Before "ready" only the core's commands and the groups the first screen runs come in; the rest
+// (every module's pack and the shared commands) right after it, and html[data-commands="all"] says
+// they are in (loadRest; pilot-1 cold-start gate, panel 16 Dec item 3). A command run sooner waits
+// for its own group (runCommand), so nothing answers differently.
 let commands = null;
 let commandsLoading = null;
 // On a busy phone the browser can drop one of these module fetches, even one the service worker
@@ -36,13 +40,23 @@ const COMMANDS_TRIES = 3;
 let commandsTriesFailed = 0;
 async function importCommands() {
   for (let tries = 1; ; tries += 1) {
-    try { return await import('./core/commands.js'); } catch (err) {
+    try { return await import('./core/command-registry.js'); } catch (err) {
       if (tries >= COMMANDS_TRIES) { commandsTriesFailed = tries; throw err; }
       await new Promise((resolve) => { setTimeout(resolve, 200 * tries); });
     }
   }
 }
 const loadCommands = () => (commandsLoading ||= importCommands().then((m) => { commands = m; return m; }, (err) => { commandsLoading = null; throw err; }));
+// The rest of the commands, after "ready". A dropped file is asked for twice more, as above; when every
+// try fails the app opens itself afresh once (#449), as it does for a failed start.
+async function loadRest() {
+  for (let tries = 1; ; tries += 1) {
+    try { await commands.loadAllCommands(); document.documentElement.dataset.commands = 'all'; return; } catch (err) {
+      if (tries >= COMMANDS_TRIES) { commandsTriesFailed = tries; console.error(err); startAgainOnce(err); return; }
+      await new Promise((resolve) => { setTimeout(resolve, 200 * tries); });
+    }
+  }
+}
 const main = $('#main');
 keepClearOfDock(main);
 let cleanup = null;
@@ -746,6 +760,7 @@ async function bootOnSite() {
   if (!location.hash || location.hash === '#/') history.replaceState(null, '', `#/${roleById(ctx.role).home}`);
   await route(ctx);
   document.documentElement.dataset.ready = 'true';
+  loadRest();
   // Keep the copy fresh while the page is in view, and at once when the device comes back.
   setInterval(() => { if (document.visibilityState === 'visible') link.pull(); }, 4000);
   window.addEventListener('online', () => link.pull());
@@ -917,7 +932,8 @@ async function boot() {
   // get the core only on a local address with a flag set before the app loads.
   const api = {
     version: '0.4.0',
-    // The commands are loaded before "ready" (boot below); an agent that asks sooner waits in run().
+    // Every command is listed once html[data-commands="all"], just after "ready" (loadRest); an agent
+    // whose command is not in yet waits for it in run().
     commands: () => commands.listCommands(),
     describe: (name) => commands.describeCommand(name),
     // The third argument holds { agent, role, dryRun } and nothing else. An option this door does
@@ -993,6 +1009,7 @@ async function boot() {
   await keeping;
   document.documentElement.dataset.ready = 'true';
   mark('ready');
+  loadRest();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });

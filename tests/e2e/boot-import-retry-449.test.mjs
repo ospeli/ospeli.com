@@ -1,5 +1,6 @@
 // Issue #449: after a reload the app sometimes read "Ospeli could not start". The boot error caught
-// on the stack-p3 batch was "Failed to fetch dynamically imported module …/core/commands.js": one
+// on the stack-p3 batch was "Failed to fetch dynamically imported module …/core/commands.js" (since
+// 16 Dec the app reads core/command-registry.js first, the file routed below): one
 // failed fetch of the commands file (a reload or a service worker taking over mid-request, or a
 // phone's network dropping a request) was kept as the answer for good, because the import's promise
 // was cached even when it failed. Now a failed read of the commands is tried again (three reads in
@@ -22,7 +23,7 @@ async function whyNotReady(page) {
 test('one failed read of the commands file does not stop the start (#449)', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, clock: '2026-11-10T10:00:00Z' });
   // From here no service worker answers, so every request reaches the route below.
-  await context.route('**/app/core/commands.js', async (route) => {
+  await context.route('**/app/core/command-registry.js', async (route) => {
     if (!context.__failedOnce) { context.__failedOnce = true; await route.abort('connectionreset'); return; }
     await route.continue();
   });
@@ -45,7 +46,7 @@ test('when every read of the commands file fails the app still says it could not
   await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); });
   await page.reload();
   await page.waitForFunction(() => !navigator.serviceWorker.controller);
-  await context.route('**/app/core/commands.js', (route) => route.abort('connectionreset'));
+  await context.route('**/app/core/command-registry.js', (route) => route.abort('connectionreset'));
   await page.reload();
   await page.waitForFunction(() => /could not start/i.test(document.querySelector('#main')?.innerText || ''), null, { timeout: 15000 });
   assert.notEqual(await page.evaluate(() => document.documentElement.dataset.ready), 'true');

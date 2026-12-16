@@ -2,7 +2,7 @@
 import { h, fmtTime } from './ui.js';
 import { roleById, currentWords } from '../core/model.js';
 import { loadSyntheticHospital, currentHour, HOSPITAL_NAME, POLYCLINIC_NAME, EXAMPLES } from '../core/generator.js';
-import { commandByName } from '../core/commands.js';
+import { commandByName } from '../core/command-registry.js';
 import { PRACTICE_REFUSED } from '../core/core.js';
 import { deviceLabelNamesPerson, personalDetailIn } from '../core/processmap.js';
 import { KPIS } from '../core/kpi.js';
