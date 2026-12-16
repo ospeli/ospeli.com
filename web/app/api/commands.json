@@ -5299,7 +5299,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard)."
+                      "description": "On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard). Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "nameFrom": {
                       "type": "string",
@@ -5813,7 +5813,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard)."
+                      "description": "On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard). Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "nameFrom": {
                       "type": "string",
@@ -6030,7 +6030,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard)."
+                      "description": "On a map made from a walk: how many times the person walking noted that something happened (a call, a query) during the wait before this step. A count only: no words are kept. The wait is still one wait (local definition, not a standard). Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "nameFrom": {
                       "type": "string",
@@ -8635,7 +8635,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -8902,7 +8902,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -9264,7 +9264,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -9531,7 +9531,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -9891,7 +9891,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -10158,7 +10158,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -10518,7 +10518,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -10785,7 +10785,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -11163,7 +11163,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -11430,7 +11430,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -11792,7 +11792,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -12059,7 +12059,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -12423,7 +12423,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -12690,7 +12690,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -13121,7 +13121,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -13388,7 +13388,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -13779,7 +13779,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -14046,7 +14046,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -14429,7 +14429,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -14696,7 +14696,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -15058,7 +15058,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -15325,7 +15325,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -15693,7 +15693,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -15960,7 +15960,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -16334,7 +16334,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -16601,7 +16601,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -16963,7 +16963,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -17230,7 +17230,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
@@ -17601,7 +17601,7 @@
               "waitNotes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times."
+                "description": "Present while waiting when something was noted in the present wait (ospeli_walks_wait_note): how many times. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
               },
               "waitReason": {
                 "type": "string",
@@ -17868,7 +17868,7 @@
                     "notedInWait": {
                       "type": "integer",
                       "minimum": 1,
-                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait."
+                      "description": "How many times something was noted (ospeli_walks_wait_note) during the wait before this step. A count only; the wait is one wait. Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later."
                     },
                     "handsOn": {
                       "type": "string",
