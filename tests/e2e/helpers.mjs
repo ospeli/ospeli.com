@@ -58,6 +58,7 @@ export async function openPage(env, { width = 1280, height = 860, path = '', tes
   const context = await env.browser.newContext({ ospeliExample: example, viewport: { width, height }, acceptDownloads: true, ...(touch ? { hasTouch: true, isMobile: true } : {}), ...(locale ? { locale } : {}), ...(timezoneId ? { timezoneId } : {}) });
   if (testHook) await context.addInitScript(() => { window.__OSPELI_TEST__ = true; });
   const page = await context.newPage();
+  await throttleCpu(context, page);
   if (clock) await page.clock.install({ time: new Date(clock) });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -70,6 +71,16 @@ export async function openPage(env, { width = 1280, height = 860, path = '', tes
     await page.waitForFunction(() => !document.querySelector('#dept-sheet[open]'));
   }
   return { context, page, errors };
+}
+
+// A slow phone on demand (ospeli/ospeli#492): with OSPELI_CPU_THROTTLE=6 every page made by openPage
+// runs its scripts and layout 6 times slower (Chromium's own CPU throttling, as in DevTools), so a
+// test that only passes on a fast machine shows it. Unset (the usual run), nothing changes.
+export async function throttleCpu(context, page) {
+  const rate = Number(process.env.OSPELI_CPU_THROTTLE || 0);
+  if (!(rate > 1)) return;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate });
 }
 
 const drawn = (page) => page.evaluate(() => Number(document.documentElement.dataset.drawn || 0));

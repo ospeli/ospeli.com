@@ -312,7 +312,7 @@ const tooSmall = (page, scope) => page.evaluate((sel) => {
   return { text, targets };
 }, scope);
 
-test('first-time user at 360 px: the facilities technician sees the next job, starts it and closes it in 3 taps (issue #83)', async () => {
+test('first-time user at 360 px: the facilities technician sees the next job, starts it and closes it in 3 taps (issue #83)', async (t) => {
   const { context, page, errors } = await openPage(env, { width: 360, height: 780, touch: true, clock: '2026-11-10T10:00:00Z', path: '#/engineering' });
   await asTechnician(page);
   const card = page.locator('[data-test="next-card"]');
@@ -363,24 +363,61 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
   assert.equal(await page.locator(`[data-wo="${want.id}"] .chip.wo-started`).textContent(), 'In progress');
   assert.doesNotMatch(await card.innerText(), /\bnull|undefined\b/);
   // Tap 2: Close job. Tap 3: the outcome, from the same list as before.
+  // #492: a log of what changes on the page from the tap until the outcomes are measured (pages
+  // drawn, the card redrawn, the route, anything shown or hidden), for the failure message below.
+  await page.evaluate(() => {
+    const log = window.__eng492 = [];
+    const t0 = performance.now();
+    const name = (el) => (el === document.documentElement ? 'html' : el.dataset?.test || el.id || `${el.tagName.toLowerCase()}.${el.classList[0] || ''}`);
+    const note = (s) => { log.push(`${Math.round(performance.now() - t0)}ms ${s}`); if (log.length > 24) log.shift(); };
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        if (m.type === 'attributes') note(`${name(m.target)} ${m.attributeName}=${String(m.target.getAttribute(m.attributeName)).slice(0, 40)}`);
+        else if (m.target.matches?.('main, .topbar, .page-head, [data-test="proposals"], [data-test="next-card"], [data-test="wo-queue"], .eng')) note(`${name(m.target)} +${m.addedNodes.length}/-${m.removedNodes.length}`);
+      }
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-route', 'data-drawn', 'data-mode', 'data-job', 'hidden', 'open'] });
+  });
   await close.tap(); taps += 1;
   assert.deepEqual(await card.locator('[data-cmd="ospeli_workorders_complete"]').allTextContents(), ['Fixed', 'Escalated', 'No fault found']);
   // Measured once the card has settled (main run 48954075015 read all three mid-redraw; 6 Dec too).
   // The check below is unchanged: each outcome must be a full tap target on the first screen.
-  await page.waitForFunction(() => {
+  const waitFrom = Date.now();
+  const settled = await page.waitForFunction(() => {
     const els = [...document.querySelectorAll('[data-test="next-card"] [data-cmd="ospeli_workorders_complete"]')];
     return els.length === 3 && els.every((e) => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.bottom <= 780; });
-  }, null, { timeout: 5000 }).catch(() => {});
-  const outcomes = await card.locator('[data-cmd="ospeli_workorders_complete"]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.bottom <= 780; }));
-  // #492 point 1: a red names the cause (each button's top, height and bottom, the scroll and what sits above). Assertion unchanged.
-  const why = outcomes.every(Boolean) ? '' : await page.evaluate(() => {
+  }, null, { timeout: 5000 }).then(() => `settled in ${Date.now() - waitFrom} ms`, (e) => `the wait ended after ${Date.now() - waitFrom} ms: ${String(e.message).split('\n')[0]}`);
+  // One reading of the page: the three buttons, the scroll, the screen, the dock and what sits above the card.
+  const shot = () => page.evaluate(() => {
     const c = document.querySelector('[data-test="next-card"]');
-    const btns = [...document.querySelectorAll('[data-test="next-card"] [data-cmd="ospeli_workorders_complete"]')]
-      .map((e) => { const r = e.getBoundingClientRect(); return `${e.textContent.trim()} top ${Math.round(r.top)} h ${Math.round(r.height)} bottom ${Math.round(r.bottom)}`; });
+    const btns = [...document.querySelectorAll('[data-test="next-card"] [data-cmd="ospeli_workorders_complete"]')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { name: e.textContent.trim(), top: Math.round(r.top), height: Math.round(r.height), bottom: Math.round(r.bottom), connected: e.isConnected, ok: r.height >= 44 && r.bottom <= 780 };
+    });
+    const dock = document.querySelector('#dock')?.getBoundingClientRect();
+    const walk = document.querySelector('#dock .dock-walk')?.getBoundingClientRect();
+    const above = [];
+    for (let el = c; el && el !== document.body; el = el.parentElement) {
+      for (let s = el.previousElementSibling; s; s = s.previousElementSibling) {
+        const h = Math.round(s.getBoundingClientRect().height);
+        if (h) above.push(`${s.dataset?.test || s.id || `${s.tagName.toLowerCase()}${s.classList[0] ? `.${s.classList[0]}` : ''}`} ${h}`);
+      }
+    }
     const cr = c?.getBoundingClientRect();
-    const above = c ? [...c.children].map((e) => `${e.tagName.toLowerCase()}${e.dataset.test ? `[${e.dataset.test}]` : ''} ${Math.round(e.getBoundingClientRect().height)}`).join(', ') : 'no card';
-    return ` | ${btns.join('; ')} | scrollY ${Math.round(scrollY)}, innerHeight ${innerHeight}, card top ${Math.round(cr?.top ?? -1)} h ${Math.round(cr?.height ?? -1)}, mode ${c?.dataset.mode} | card children: ${above} | fonts ${document.fonts?.status}`;
+    return {
+      btns, ok: btns.map((b) => b.ok), scrollY: Math.round(scrollY), innerHeight, vv: Math.round(visualViewport?.height ?? -1),
+      dockTop: Math.round(dock?.top ?? -1), walkTop: Math.round(walk?.top ?? -1), cards: document.querySelectorAll('[data-test="next-card"]').length,
+      card: `top ${Math.round(cr?.top ?? -1)} h ${Math.round(cr?.height ?? -1)} mode ${c?.dataset.mode} job ${c?.dataset.job}`, above: above.join(', '),
+      route: document.documentElement.dataset.route, drawn: document.documentElement.dataset.drawn, fonts: document.fonts?.status,
+      focus: document.activeElement?.textContent?.trim().slice(0, 20) || document.activeElement?.tagName, log: (window.__eng492 || []).join('; '),
+    };
   });
+  const seen = await shot();
+  const outcomes = seen.ok;
+  // On every run, the margins: how far each outcome ends above the 780 px line and above the dock (#492).
+  t.diagnostic(`#492 outcomes: ${seen.btns.map((b) => `${b.name} bottom ${b.bottom}`).join(', ')}; dock top ${seen.dockTop} (walk button ${seen.walkTop}); scrollY ${seen.scrollY}; ${settled}`);
+  // #492 point 1: a red names the cause. The assertion is unchanged.
+  const fmt = (s) => ` | ${s.btns.map((b) => `${b.name} top ${b.top} h ${b.height} bottom ${b.bottom}${b.connected ? '' : ' (detached)'}`).join('; ')} | scrollY ${s.scrollY}, innerHeight ${s.innerHeight}, visual viewport ${s.vv}, dock top ${s.dockTop} (walk button ${s.walkTop}) | next-cards ${s.cards}, card ${s.card} | above the card: ${s.above} | route ${s.route}, drawn ${s.drawn}, fonts ${s.fonts}, focus ${s.focus}`;
+  const why = outcomes.every(Boolean) ? '' : `${fmt(seen)} | ${settled} | changes since the tap: ${seen.log || 'none'} | 1 s later: ${fmt(await new Promise((r) => setTimeout(r, 1000)).then(shot))}`;
   assert.deepEqual(outcomes, [true, true, true], `each outcome is a full tap target on the first screen${why}`);
   await card.locator('[data-cmd="ospeli_workorders_complete"][data-outcome="fixed"]').tap(); taps += 1;
   assert.ok(taps <= 4, `${taps} taps`);
