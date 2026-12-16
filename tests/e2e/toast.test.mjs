@@ -19,6 +19,9 @@ const LONGEST = [
 ];
 
 const ROUTES = ['#/', '#/beds', '#/engineering', '#/process', '#/kpi', '#/agents', '#/data'];
+// A change kept to send later is not lost, so the message never says "Not saved" of it (#351 item 4).
+const KEPT = 'Not sent yet: kept on this phone until the connection is back.';
+const shown = (msg) => (msg === `Not saved. ${QUEUED}` ? KEPT : msg);
 let env;
 before(async () => { env = await startApp(); });
 after(async () => { await env.close(); });
@@ -113,6 +116,15 @@ for (const width of [360, 390, 1280]) {
   });
 }
 
+test('a change kept on the phone with no connection is said as kept, never as "Not saved" (#351 item 4)', async () => {
+  const { context, page, errors } = await openPage(env, { width: 390, height: 800, path: '#/', clock: '2026-11-10T10:00:00Z', touch: true });
+  const say = (m) => page.evaluate(async (x) => { (await import('./app.js')).toast(x); return document.querySelector('#toast').textContent; }, m);
+  assert.equal(await say(`Not saved. ${QUEUED}`), KEPT);
+  assert.equal(await say(`Not saved. ${OFFLINE}`), `Not saved. ${OFFLINE}`, 'a change that was refused still says so');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 // Issue #229 (six-person audit, 2 Dec 2026): the "Synthetic data" badge is the one sign that the
 // figures are example data, so no message ever covers it. While a message shows, the badge's box
 // and the message's box do not meet, and the point at the badge's centre is the badge itself.
@@ -143,7 +155,7 @@ for (const width of [360, 390, 1280]) {
     // The longest messages the app shows, through the same component.
     for (const msg of LONGEST) {
       await page.evaluate(async (m) => (await import('./app.js')).toast(m), msg);
-      await page.waitForFunction((m) => document.querySelector('#toast.show')?.textContent === m, msg);
+      await page.waitForFunction((m) => document.querySelector('#toast.show')?.textContent === m, shown(msg));
       seen = await badgeClear(page);
       assert.deepEqual([seen.meet, seen.onTop], [false, true], `"${msg}": ${seen.where}`);
     }

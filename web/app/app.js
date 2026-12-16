@@ -58,8 +58,11 @@ export function practiceWords(msg) {
   const body = String(msg).replace(/^Saved\b\s*/, 'Logged ').replace(/\brecorded\b/gi, 'done').replace(/\s+$/, '');
   return `Practice: ${body}${/[.!?]$/.test(body) ? '' : '.'}${/not saved/i.test(body) ? '' : ' Not saved.'}`;
 }
-export function toast(msg, ms = 3200) {
-  const t = $('#toast');
+// A change kept on the phone to send later (core/site.js QUEUED) is not lost: whatever screen it was
+// made on, the message says it is kept, never "Not saved" (#351 item 4).
+const keptWords = (msg) => String(msg).replace(/^Not saved\. Waiting to send: kept on this device /, 'Not sent yet: kept on this phone ');
+export function toast(said, ms = 3200) {
+  const t = $('#toast'); const msg = keptWords(said);
   t.textContent = document.documentElement.dataset.practice === 'on' ? practiceWords(msg) : msg;
   placeToast(t);
   t.classList.add('show');

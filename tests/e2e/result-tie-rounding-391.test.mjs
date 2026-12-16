@@ -81,7 +81,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     assert.equal((await actions(page)).length, 0, 'nothing raised without a pick');
     // The person picks the second tied step: the title follows it, and the action is on it.
     await tap('[data-test="ra-pick"] label:nth-of-type(2)');
-    assert.equal(await page.inputValue('[data-test="ra-title"]'), 'Shorten the wait before “Scan”');
+    assert.equal(await page.inputValue('[data-test="ra-title"]'), 'Look at the wait before “Scan”');
     await tap('[data-test="result-action-create"]');
     await page.waitForSelector('[data-test="ra-item"]');
     const made = await actions(page);
@@ -95,7 +95,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await page.waitForSelector('[data-test="result-action-form"]');
     assert.equal(flat(await page.textContent('[data-test="ra-offer-line"]')), 'Longest waits on walk 1, tied: 3 min 20 s before “Cannula or prep” and “Scan”.');
     assert.equal(await page.locator('[data-test="ra-pick"]').count(), 0, 'one tied step is left, so there is nothing to pick between');
-    assert.equal(await page.inputValue('[data-test="ra-title"]'), 'Shorten the wait before “Cannula or prep”', 'the tied step with no open action');
+    assert.equal(await page.inputValue('[data-test="ra-title"]'), 'Look at the wait before “Cannula or prep”', 'the tied step with no open action');
     assert.deepEqual(errors, []);
     await context.close();
   });

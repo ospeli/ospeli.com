@@ -390,7 +390,7 @@ export function namedStepDiff(row) {
 export const TOO_FEW = 'too few walks to compare';
 // The line under the table while a side has fewer than SIDE_MIN walks (#445 points 1 and 4).
 // On screen and in the copy text; on paper every cell says it already (a 9-step table stays one A4 page).
-export const needLine = (nb, na) => `${tooFewWords(nb, na).replace(/^t/, 'T')}. From ${SIDE_MIN} walks on each side the walk total is read; until then no row gives a direction.`;
+export const needLine = (nb, na) => `${tooFewWords(nb, na).replace(/^t/, 'T')}. Once each side has ${SIDE_MIN} walks, Ospeli says whether the two look clearly apart.`;
 export const RANGES_ONLY = 'ranges only: a single step is not compared (see Start to finish)';
 // before, after: each walk's seconds on that side (the walk total).
 export function totalDiff(before, after) {

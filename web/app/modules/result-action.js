@@ -127,7 +127,8 @@ export function pilotWords({ again, pilotEnd, firstWalk }) {
   if (!again || !pilotEnd || again <= pilotEnd) return '';
   return `${dayWords(again)} is after the pilot ends on ${dayWords(pilotEnd)} (four weeks from the first walk on this map, ${dayWords(firstWalk)}). The walk again and "Did it work?" would come after the pilot. You can pick an earlier date.`;
 }
-export const titleFor = (name) => { const t = `Shorten the wait before “${name}”`; return t.length <= TITLE_MAX ? t : `${t.slice(0, TITLE_MAX - 2)}…”`; };
+// "Look at", never "Shorten" (#351 item 2): what the wait was for is the team's to find, so the title asks first.
+export const titleFor = (name) => { const t = `Look at the wait before “${name}”`; return t.length <= TITLE_MAX ? t : `${t.slice(0, TITLE_MAX - 2)}…”`; };
 
 const STYLE = `
 .result-action { display: grid; gap: 10px; }

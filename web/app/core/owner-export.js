@@ -267,7 +267,7 @@ export function ownerExport({ events = [], maps = [], entities = [], now, offset
     ...longestRows,
     [],
     ['Before and after the change'],
-    ['Map', 'Changed on', 'Changed after walk', 'Before: start to finish (min)', 'Before: walks', 'After: start to finish (min)', 'After: walks', 'What the chart says'],
+    ['Map', 'First walk after the change', 'Changed after walk', 'Before: start to finish (min)', 'Before: walks', 'After: start to finish (min)', 'After: walks', 'What the chart says'],
     ...changeRows,
     [],
     ['Clinic measures'],

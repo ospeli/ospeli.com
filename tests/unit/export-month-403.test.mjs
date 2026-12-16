@@ -132,7 +132,9 @@ test('done_when (#403) 2: the CSV uses the report\'s words and carries its longe
     for (const [i, c] of r.beforeAfter.entries()) {
       const x = ba.rows[i];
       assert.equal(x.Map, c.map);
-      assert.equal(x['Changed on'], c.changeAt ? new Date(Date.parse(c.changeAt) + OFF * 60e3).toISOString().slice(0, 10) : '');
+      // The mark keeps no date (#445): the column holds the first walk after it, so it is named that.
+      assert.equal('Changed on' in x, false, 'no column says when the change was made');
+      assert.equal(x['First walk after the change'], c.changeAt ? new Date(Date.parse(c.changeAt) + OFF * 60e3).toISOString().slice(0, 10) : '');
       assert.equal(Number(x['Before: walks']), c.before.walks);
       assert.equal(x['Before: start to finish (min)'], c.before.medianSec == null ? '' : String(Math.round(c.before.medianSec / 60)));
       assert.equal(Number(x['After: walks']), c.after.walks);

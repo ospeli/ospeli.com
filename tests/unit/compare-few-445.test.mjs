@@ -38,7 +38,7 @@ test('2 walks before and 2 after, ranges far apart: no row and no total says sho
   const total = c.totals.find((t) => t.label === 'Start to finish');
   assert.equal(total.diff.dir, 'too-few');
   assert.equal(total.diff.text, 'too few walks to compare');
-  assert.equal(c.need, 'Too few walks to compare: 3 more before, 3 more after. From 5 walks on each side the walk total is read; until then no row gives a direction.');
+  assert.equal(c.need, 'Too few walks to compare: 3 more before, 3 more after. Once each side has 5 walks, Ospeli says whether the two look clearly apart.');
   const scan = c.rows.find((r) => r.stepId === 'map-001-s3');
   assert.equal(scan.diff.dir, 'too-few');
 });

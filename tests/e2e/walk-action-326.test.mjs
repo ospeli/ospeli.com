@@ -47,7 +47,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await tap('[data-test="result-action-open"]');
     await page.waitForSelector('[data-test="result-action-form"]');
     assert.equal(flat(await page.textContent('[data-test="ra-offer-line"]')), 'Longest wait on walk 1: 10 min before “Scan”.');
-    assert.equal(await page.inputValue('[data-test="ra-title"]'), 'Shorten the wait before “Scan”');
+    assert.equal(await page.inputValue('[data-test="ra-title"]'), 'Look at the wait before “Scan”');
     // The owner is a role picked from the list of roles, never a person's name.
     assert.equal(await page.locator('select[data-test="ra-owner"]').count(), 1);
     assert.equal(await page.locator('input[data-test="ra-owner"]').count(), 0);
@@ -62,7 +62,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await page.waitForSelector('[data-test="ra-item"]');
 
     const [a] = await actions(page);
-    assert.equal(a.title, 'Shorten the wait before “Scan”');
+    assert.equal(a.title, 'Look at the wait before “Scan”');
     assert.equal(a.ownerRole, 'diagnostics-manager');
     assert.deepEqual(a.sources, [{ kind: 'walk', id: 'map001-5' }], 'the source is the map step: map-001, step 5');
     assert.equal(a.dueDate, '2026-11-24'); // #421 (was 2026-12-01)
@@ -80,7 +80,7 @@ for (const [width, height] of [[360, 800], [390, 844], [1280, 800]]) {
     await walkIt(page, WALK2, { mapId: 'map-001' });
     await goMap(page);
     assert.equal(await page.locator('[data-test="bar-walk"]').count(), 2, 'the Result of walk 2 is drawn');
-    assert.match(flat(await page.textContent('[data-test="ra-item"]')), /Shorten the wait before “Scan”/);
+    assert.match(flat(await page.textContent('[data-test="ra-item"]')), /Look at the wait before “Scan”/);
     // #386: before and after split at the change mark, not at the action's creation; with no mark,
     // and with the action still open, no walk is shown as "after" and no difference is claimed.
     // (Was "Before, walk 1 … After, walk 2 … shorter on walk 2"; the split and range are in action-mark-386.test.mjs.)
