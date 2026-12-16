@@ -7,7 +7,7 @@ import { kpiContext, kpiTiles } from './kpi-tiles.js';
 import {
   BED_STATES, OUT_OF_SERVICE_REASONS, ACTION_LABELS, deriveBoard, countStates, bedActions, since, encounterLabel,
 } from '../core/beds.js';
-import { ACTION_COMMANDS, commandByName } from '../core/commands.js';
+import { ACTION_COMMANDS, commandByName } from '../core/command-registry.js';
 import { proposalsCard } from './proposals.js';
 
 const ACTION_BY_COMMAND = Object.fromEntries(Object.entries(ACTION_COMMANDS).map(([a, c]) => [c, a]));

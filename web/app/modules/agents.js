@@ -7,7 +7,7 @@ import { h } from './ui.js';
 import { ROLES, roleById } from '../core/model.js';
 import { aiChangeWords } from './ai-change.js';
 import { since } from '../core/beds.js';
-import { MAX_AGENT_DAYS } from '../core/commands.js';
+import { MAX_AGENT_DAYS } from '../core/command-registry.js';
 
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

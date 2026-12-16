@@ -9,7 +9,7 @@
 // an area is a zone code. Measures rounds and sessions, never a person.
 import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 
 const TITLES = { round: 'Today\'s round', missed: 'Missed visits', summary: 'Summary' };

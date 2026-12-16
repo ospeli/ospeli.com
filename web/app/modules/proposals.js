@@ -5,10 +5,9 @@
 import { h } from './ui.js';
 import { roleById } from '../core/model.js';
 import { since } from '../core/beds.js';
-import { declineReasonsFor, commandByName } from '../core/commands.js';
+import { declineReasonsFor, commandByName } from '../core/command-registry.js';
 import { proposalWhy } from '../core/core.js';
 import { MODULES } from './registry.js';
-import { SCREENS, decideAt } from './screens.js';
 
 const SHOW_FIRST = 3;
 export { proposalWhy };
@@ -131,6 +130,10 @@ const moduleOf = (command) => DECIDED_ON.find(([prefix]) => command.startsWith(p
 export async function waitingDecisions(ctx) {
   let list = [];
   try { list = (await ctx.run('ospeli_proposals_list', { status: 'pending', limit: 200 })).proposals.filter((p) => p.canDecide); } catch { list = []; }
+  if (!list.length) return { total: 0, pages: [], modules: [] };
+  // Where each one is decided (modules/screens.js: other modules' screens and the pharmacy logic) is read
+  // only now that one waits, not before a phone's first screen (pilot-1 cold-start gate).
+  const { SCREENS, decideAt } = await import('./screens.js');
   let linenIds = new Set();
   if (list.some((p) => p.command.startsWith('ospeli_stock_'))) {
     try { linenIds = new Set((await ctx.run('ospeli_stock_items', { category: 'linen', limit: 500 })).items.map((i) => i.id)); } catch { /* no linen on this site */ }

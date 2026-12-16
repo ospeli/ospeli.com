@@ -89,6 +89,16 @@ if (APP / "core" / "commands.js").exists():
             fails = [l[5:] for l in r.stdout.splitlines() if l.startswith("FAIL ")]
             errors.extend(fails or ["command registry check failed: " + r.stderr[-300:]])
 
+# The pre-made Example Polyclinic (pilot-1 cold-start gate): web/app/data/example-polyclinic.json is the
+# generator's output at its reference hour, so a change to the generator needs the file made again.
+if (APP / "core" / "example-premade.js").exists():
+    node = shutil.which("node")
+    if node:
+        r = subprocess.run([node, str(ROOT.parent / "scripts" / "build-example.mjs"), "--check"], capture_output=True, text=True)
+        if r.returncode != 0:
+            fails = [l[5:] for l in r.stdout.splitlines() if l.startswith("FAIL ")]
+            errors.extend(fails or ["pre-made example check failed: " + r.stderr[-300:]])
+
 # Agent discovery (backlog A1, issue #18): these files exist, and every ospeli.com or relative
 # link in them points at a file that exists under web/.
 def local_target(base, ref):

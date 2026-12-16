@@ -8,7 +8,7 @@
 // ospeli_codes_* commands. Measures clinics and waits, never a clinician. A patient is a code.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 import { TITLES, screensFor, shownOn } from './screens.js';
 import { SERVICES, serviceWordsOf } from './commands.js';

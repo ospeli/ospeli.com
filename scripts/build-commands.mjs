@@ -4,7 +4,7 @@
 // command lacks a schema or an example (run by scripts/check.py).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { listCommands } from '../web/app/core/commands.js';
+import { listCommands, commandGroups } from '../web/app/core/commands.js';
 import { validate } from '../web/app/core/schema.js';
 
 const dir = fileURLToPath(new URL('../web/app/api/', import.meta.url));
@@ -58,7 +58,7 @@ Every action in the app is a named command. The screens call these commands, and
 ${spec.rules.map((r) => `- ${r}`).join('\n')}
 
 ## How to call
-- In the browser: \`window.ospeli.commands()\`, \`window.ospeli.describe(name)\`, \`await window.ospeli.run(name, input, { agent, role })\`. Add \`dryRun: true\` to rehearse a call: every check runs and nothing is read, queued or changed. Any other option is refused (\`invalid-input\`) and nothing runs.
+- In the browser: \`window.ospeli.commands()\`, \`window.ospeli.describe(name)\`, \`await window.ospeli.run(name, input, { agent, role })\`. The page reads module commands just after it opens: \`commands()\` and \`describe()\` cover every command once \`html[data-commands="all"]\` is set, and before that only the ones already in (\`describe()\` answers null for the rest). \`await window.ospeli.allCommands()\` waits and lists them all. \`run()\` always works: it waits for its command, with the same answer or refusal. Add \`dryRun: true\` to rehearse a call: every check runs and nothing is read, queued or changed. Any other option is refused (\`invalid-input\`) and nothing runs.
 - Say why: ${spec.howToCall.why}
 - ${spec.howToCall.examples}
 - ${spec.howToCall.names}
@@ -74,8 +74,19 @@ ${spec.rules.map((r) => `- ${r}`).join('\n')}
 ${commands.map(row).join('\n')}
 `;
 
+// web/app/core/command-index.js: every command outside the core, its group ('*' for the shared
+// ones, else its module), kind, roles and the summary's first words. The app names a command from
+// it before the command's group is read in (core/command-registry.js).
+const byName = new Map(commands.map((c) => [c.name, c]));
+const index = `// Written by scripts/build-commands.mjs from the command registry. Do not edit by hand.
+// Every command outside the core: [group ('*' shared, else its module), kind, roles, summary's first words].
+export const COMMAND_INDEX = {
+${commandGroups().map(([name, group]) => { const c = byName.get(name); return `  ${name}: ${JSON.stringify([group, c.kind, c.roles, c.summary.split(/[.:]/)[0]])},`; }).join('\n')}
+};
+`;
+
 const check = process.argv.includes('--check');
-const stale = [['commands.json', json], ['README.md', md]].filter(([f, text]) => !existsSync(dir + f) || readFileSync(dir + f, 'utf8') !== text);
+const stale = [['commands.json', json], ['README.md', md], ['../core/command-index.js', index]].filter(([f, text]) => !existsSync(dir + f) || readFileSync(dir + f, 'utf8') !== text);
 if (check) {
   for (const [f] of stale) problems.push(`web/app/api/${f} is out of date: run node scripts/build-commands.mjs`);
   for (const p of problems) console.log('FAIL', p);

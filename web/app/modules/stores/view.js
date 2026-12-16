@@ -9,7 +9,7 @@
 // The role decides which screens it has and which opens first. Counts items, requests and orders, never people.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 import { isQueued } from '../../core/site.js';
 import { TITLES, screensFor } from './screens.js';

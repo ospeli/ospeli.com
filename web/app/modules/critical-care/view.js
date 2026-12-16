@@ -7,7 +7,7 @@
 // Operations only: the clinical team decides admission and readiness; Ospeli records the time.
 import { h, setKids, fmtWait, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 import { CODE_KIND } from './logic.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';

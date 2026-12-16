@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-fonts="later">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,9 +10,31 @@
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../brand/icons/ospeli_app_180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="fonts/nunito-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/nunito-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
+<!-- Cold-start gate: every file app.js imports, asked for at once instead of one level at a time
+     (tests/unit/cold-start-preload.test.mjs keeps this list equal to app.js's static imports). -->
+<link rel="modulepreload" href="modules/dock-clear.js">
+<link rel="modulepreload" href="core/core.js">
+<link rel="modulepreload" href="core/db.js">
+<link rel="modulepreload" href="core/model.js">
+<link rel="modulepreload" href="modules/registry.js">
+<link rel="modulepreload" href="modules/soon.js">
+<link rel="modulepreload" href="core/example-site.js">
+<link rel="modulepreload" href="modules/ui.js">
+<link rel="modulepreload" href="modules/departments.js">
+<link rel="modulepreload" href="modules/ribbon.js">
+<link rel="modulepreload" href="core/setup.js">
+<link rel="modulepreload" href="modules/first-open.js">
+<link rel="modulepreload" href="modules/role-home.js">
+<link rel="modulepreload" href="modules/practice.js">
+<link rel="modulepreload" href="core/site-clock.js">
+<link rel="modulepreload" href="core/clock-jump.js">
+<link rel="modulepreload" href="core/audit.js">
+<link rel="modulepreload" href="core/schema.js">
+<link rel="modulepreload" href="core/migrate.js">
+<link rel="modulepreload" href="core/processmap.js">
+<link rel="modulepreload" href="core/kit.js">
+<link rel="modulepreload" href="core/durations.js">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

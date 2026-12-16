@@ -11,18 +11,22 @@ import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES, ROLE_GROUPS } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
 import { suggestSetup } from './core/setup.js';
-import { firstExample, FIRST_OPEN, plainOpen } from './modules/first-open.js';
+import { firstExample, FIRST_OPEN, FIRST_FILES, firstWalksFile, plainOpen } from './modules/first-open.js';
 import { coldOpenHash } from './modules/role-home.js';
 import { practiceList, addPracticePatients } from './modules/practice.js';
 import { setSiteClock, siteOffsetMinutes, siteHHMM, siteDate } from './core/site-clock.js';
 import { clockJumpWatch, clockJumpWords, CLOCK_JUMP_ACTION, clockJumpDetail } from './core/clock-jump.js';
 
 const $ = (sel) => document.querySelector(sel);
-// The commands (core/commands.js and every module's own) are most of the app's code. They load
-// when first used, and right after the first screen at the latest, not before the app's first
-// line runs (first open on a cheap phone, swarm 4 Dec): on a slow processor, reading them beside
-// the storage only slows both. Every use waits for them. So do the agents' proposals (modules/proposals.js) and the
+// The commands (core/command-registry.js, with every module's own and the shared ones) are most of the
+// app's code. They load when first used, and right after the first screen at the latest, not before
+// the app's first line runs (first open on a cheap phone, swarm 4 Dec): on a slow processor, reading
+// them beside the storage only slows both. Every use waits for them. So do the agents' proposals (modules/proposals.js) and the
 // example hospital's history (core/generator.js), which load the commands too.
+// Before "ready" only the core's commands and the groups the first screen runs come in; the rest
+// (every module's pack and the shared commands) right after it, and html[data-commands="all"] says
+// they are in (loadRest; pilot-1 cold-start gate, panel 16 Dec item 3). A command run sooner waits
+// for its own group (runCommand), so nothing answers differently.
 let commands = null;
 let commandsLoading = null;
 // On a busy phone the browser can drop one of these module fetches, even one the service worker
@@ -36,13 +40,23 @@ const COMMANDS_TRIES = 3;
 let commandsTriesFailed = 0;
 async function importCommands() {
   for (let tries = 1; ; tries += 1) {
-    try { return await import('./core/commands.js'); } catch (err) {
+    try { return await import('./core/command-registry.js'); } catch (err) {
       if (tries >= COMMANDS_TRIES) { commandsTriesFailed = tries; throw err; }
       await new Promise((resolve) => { setTimeout(resolve, 200 * tries); });
     }
   }
 }
 const loadCommands = () => (commandsLoading ||= importCommands().then((m) => { commands = m; return m; }, (err) => { commandsLoading = null; throw err; }));
+// The rest of the commands, after "ready". A dropped file is asked for twice more, as above; when every
+// try fails the app opens itself afresh once (#449), as it does for a failed start.
+async function loadRest() {
+  for (let tries = 1; ; tries += 1) {
+    try { await commands.loadAllCommands(); document.documentElement.dataset.commands = 'all'; return; } catch (err) {
+      if (tries >= COMMANDS_TRIES) { commandsTriesFailed = tries; console.error(err); startAgainOnce(err); return; }
+      await new Promise((resolve) => { setTimeout(resolve, 200 * tries); });
+    }
+  }
+}
 const main = $('#main');
 keepClearOfDock(main);
 let cleanup = null;
@@ -628,6 +642,12 @@ async function showSynthetic(core) {
     : empty ? 'Nothing is loaded on this device.' : 'The data on this device is not marked synthetic. This build is for synthetic data only.';
 }
 
+// Tests that pin the clock read the example as the generator makes it at that hour: a test runner may
+// set window.__OSPELI_GENERATE__ before the app loads (tests/e2e/helpers.mjs), on a loopback address only.
+function generateAsked() {
+  return window.__OSPELI_GENERATE__ === true && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+}
+
 // Test hook (issue #16): only when a test runner set the flag before any page script ran, and
 // only on a loopback address. Never on ospeli.com or a hospital's server name.
 function testHookAllowed() {
@@ -701,6 +721,7 @@ async function bootOnSite() {
     version: '0.4.0',
     commands: () => listCommands(),
     describe: (name) => describeCommand(name),
+    allCommands: async () => { await commands.loadAllCommands(); return listCommands(); },
     run: async () => { throw new Error('On a site server, an agent uses its own key over the API (GET /api/v1/whoami). The page has no agent door.'); },
   };
   if (testHookAllowed()) api.core = core;
@@ -749,6 +770,7 @@ async function bootOnSite() {
   if (!location.hash || location.hash === '#/') history.replaceState(null, '', `#/${roleById(ctx.role).home}`);
   await route(ctx);
   document.documentElement.dataset.ready = 'true';
+  loadRest();
   // Keep the copy fresh while the page is in view, and at once when the device comes back.
   setInterval(() => { if (document.visibilityState === 'visible') link.pull(); }, 4000);
   window.addEventListener('online', () => link.pull());
@@ -814,13 +836,20 @@ async function showDataLost(core, { then = null } = {}) {
 // Marks for the speed report (ospeli/ospeli#153): where a load's time goes. Only names and times;
 // read with performance.getEntriesByType('mark'). Nothing is sent anywhere.
 const mark = (name) => { try { performance.mark(`ospeli:${name}`); } catch { /* no marks here */ } };
+// The brand font, held back by boot.js on a phone with no saved release (cold-start gate): asked for
+// once the storage is open, or on a new phone with the pre-made example once its first screen is
+// drawn, so the font's files do not share the slow line with the first screen's own.
+const fontsNow = () => { delete document.documentElement.dataset.fonts; };
 
 async function boot() {
   mark('files-read');
-  if (ON_SITE_SERVER) return bootOnSite();
+  if (ON_SITE_SERVER) { fontsNow(); return bootOnSite(); }
   // The first page's own file is asked for now, while storage opens and the example site is made,
   // not after (ospeli/ospeli#153). route() below gets the same file from the browser's module map.
-  moduleById(parseRoute(location.hash).id)?.load?.().catch(() => { /* route() reports it */ });
+  // A plain address (no page in it) is settled once the storage is open: a new phone at Example
+  // Polyclinic opens on the clinic queue, not Now (cold-start gate), so its file is asked for then.
+  const asked = !['', '#', '#/'].includes(location.hash);
+  if (asked) moduleById(parseRoute(location.hash).id)?.load?.().catch(() => { /* route() reports it */ });
   const adapter = await openStorage('ospeli');
   const core = await Core.open({ adapter });
   mark('storage-open');
@@ -838,12 +867,35 @@ async function boot() {
   // A device whose browser cleared its data gets the same first open, whatever page the reload was on
   // (#433): the example's own department and job, never an app-wide default the site does not have.
   const opens = emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null;
+  // A new phone's first screen: its files asked for together (cold-start gate).
+  const firstFiles = opens && FIRST_FILES[example] ? [...FIRST_FILES[example]] : [];
+  // The pre-made walks for this hour, right after the example's file (core/example-premade.js premadeWalks).
+  if (firstFiles.length) firstFiles.splice(1, 0, firstWalksFile(example, currentHour()));
+  for (const href of firstFiles) {
+    if (!href) continue;
+    const json = href.endsWith('.json');
+    if (json && generateAsked()) continue;
+    const l = document.createElement('link'); l.href = href;
+    // The example's file is read with fetch() (core/example-premade.js), which takes this one.
+    if (json) Object.assign(l, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous' });
+    else if (href.endsWith('.css')) Object.assign(l, { rel: 'preload', as: 'style' }); else l.rel = 'modulepreload';
+    document.head.append(l);
+  }
+  if (!asked) moduleById(parseRoute(opens && plainOpen(location.hash) ? `#/${opens.page}` : location.hash).id)?.load?.().catch(() => { /* route() reports it */ });
   // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
   // first visit before the example hospital's events are made; the log comes in right after (see
   // Core.beginHistory). A count that needs the log says it is still counting until then.
   // Settles once the loader below has done everything, its trail entries included (ospeli/ospeli#303).
   let historyDone = Promise.resolve();
+  let premadeNow = false;
   if (unfinished || emptyStore) {
+    // Pilot-1 cold-start gate (panel 16 Dec item 3): Example Polyclinic comes pre-made, one file moved
+    // to this week (core/example-premade.js), so a new phone reads no module's pack for it. Asked for
+    // first, so it arrives while the places are stored and the first screen is drawn. If the file
+    // cannot be read, the generator makes it as before.
+    const premade = example === 'polyclinic' && !generateAsked()
+      ? import('./core/example-premade.js').then((m) => { const started = m.startPremade({ end: currentHour(), example }); return started.file.then(() => ({ m, started })); }).catch(() => null) : null;
+    premadeNow = !!premade;
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
     main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
     if (unfinished) await core.reset();
@@ -858,8 +910,12 @@ async function boot() {
     historyDone = new Promise((resolve) => { loaded = resolve; });
     core.beginHistory(async () => {
       try {
-        const { finishSyntheticHospital } = await import('./core/generator.js');
-        await finishSyntheticHospital(core, { end, example });
+        const made = await premade;
+        if (made) await made.m.finishPremadeExample(core, { end, example, started: made.started });
+        else {
+          const { finishSyntheticHospital } = await import('./core/generator.js');
+          await finishSyntheticHospital(core, { end, example });
+        }
         if (unfinished) await core.record('system', 'setup.restarted', null, { reason: 'previous setup did not finish' });
         if (marker) await core.record('system', 'data.lost', null, { cause: 'browser storage cleared', lastSeen: marker.lastSeen });
       } finally { loaded(); }
@@ -876,7 +932,12 @@ async function boot() {
     // A reload after a wipe stays on the page it was on (#433); a plain first open goes to the example's own page.
     if (plainOpen(location.hash)) history.replaceState(null, '', `#/${opens.page}`);
   }
+  if (!premadeNow) fontsNow();
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
+  // The pre-made example is moved and stored while the first screen's files are still arriving, not
+  // once that screen first reads the log (cold-start gate). After the first open's own trail entry,
+  // so the trail reads in the same order. The generator's example still starts on the first read.
+  if (premadeNow) core.startHistory();
   // Not waited for: only the next open reads it (issue #87).
   if (adapter.kind === 'indexeddb') writeMarker(core.now());
   const [saved, savedDept, givenMark] = await Promise.all([core.getMeta('role'), core.getMeta('department'), core.getMeta(ROLE_GIVEN, null)]);
@@ -913,6 +974,9 @@ async function boot() {
   // People act through the same commands an agent would (backlog A2).
   // The door for people is claimed as soon as the commands are in (screensDoor, issue #64).
   ctx.run = async (name, input) => (await loadCommands()).runCommand(core, name, input, { type: 'human', role: ctx.role }, screensDoor());
+  // Whether the walk commands are in yet (core/core-process.js): until then the walk ribbon reads whether a
+  // walk is in progress before it asks for them (pilot-1 cold-start gate; modules/ribbon.js).
+  ctx.walksIn = () => !!commands && commands.commandByName('ospeli_walks_get')?.stub !== true;
   // Read-and-propose API for browser agents: they act as a named agent for a role, are
   // audited as agents, need agent access switched on, and can only propose changes.
   // The core itself stays in module scope (issue #16): a page script cannot reach the event
@@ -920,9 +984,13 @@ async function boot() {
   // get the core only on a local address with a flag set before the app loads.
   const api = {
     version: '0.4.0',
-    // The commands are loaded before "ready" (boot below); an agent that asks sooner waits in run().
-    commands: () => commands.listCommands(),
-    describe: (name) => commands.describeCommand(name),
+    // Every command is listed once html[data-commands="all"], just after "ready" (loadRest); before
+    // that, commands() lists the groups already in and describe() answers null for one not in yet.
+    // allCommands() waits for every group and lists them all. An agent whose command is not in yet
+    // waits for it in run(), with the same answer or refusal as when everything is in.
+    commands: () => (commands ? commands.listCommands() : []),
+    describe: (name) => (commands ? commands.describeCommand(name) : null),
+    allCommands: async () => { await loadCommands(); await commands.loadAllCommands(); return commands.listCommands(); },
     // The third argument holds { agent, role, dryRun } and nothing else. An option this door does
     // not know is refused, never dropped: an agent that asks for a dry run and misspells it must
     // not write to a person's queue (issue #101).
@@ -969,6 +1037,7 @@ async function boot() {
   mark('shell-drawn');
   await route(ctx);
   mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)
+  fontsNow();
   // Navigation v2: a first open asks where the person works, not their job title. A new phone at
   // Example Polyclinic is asked too, over its clinic queue, with no "Role set to" message (#431).
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
@@ -996,6 +1065,7 @@ async function boot() {
   await keeping;
   document.documentElement.dataset.ready = 'true';
   mark('ready');
+  loadRest();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });
@@ -1022,6 +1092,7 @@ function startAgainOnce(err) {
 }
 boot().catch((err) => {
   console.error(err);
+  fontsNow();
   if (startAgainOnce(err)) return;
   main.innerHTML = '<div class="card notice"><h2>Ospeli could not start</h2><p>Reload the page. If this keeps happening, your browser may be blocking storage.</p></div>';
 });

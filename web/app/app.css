@@ -29,6 +29,8 @@
   --font: 'Nunito', 'Segoe UI', system-ui, sans-serif;
   --top: 60px;
 }
+/* Cold-start gate: the system font until the app asks for Nunito (boot.js, app.js fontsNow). */
+html[data-fonts="later"] { --font: 'Segoe UI', system-ui, sans-serif; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--sand); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.5; min-height: 100vh; overflow-x: hidden; }

@@ -49,7 +49,7 @@ test('issue #16: without the test flag a page script gets no core and cannot cha
     r.read = await window.ospeli.run('ospeli_beds_board', {}, { agent: 'sneaky', role: 'bed-manager' }).then(() => 'ran', (e) => e.code);
     return r;
   });
-  assert.deepEqual(probe, { core: true, frozen: true, keys: ['commands', 'describe', 'run', 'version'], stillNoCore: true, runIntact: true, setAccess: 'agents-off', read: 'agents-off' });
+  assert.deepEqual(probe, { core: true, frozen: true, keys: ['allCommands', 'commands', 'describe', 'run', 'version'], stillNoCore: true, runIntact: true, setAccess: 'agents-off', read: 'agents-off' });
   const afterwards = await stored(page);
   assert.equal(afterwards.events, before.events, 'no event was written');
   assert.equal(afterwards.agents?.allowed === true, false, 'agent access is still off');

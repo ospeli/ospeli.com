@@ -8,7 +8,7 @@
 // one an agent would call. Typed text is always set as text.
 import { h, setKids, fmtTime, moduleStyle } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 import { roleLabel, FOLLOW_UP_HOW, followUpDefault, CLINICAL_VIEW_ROLES } from './logic.js';
 import { phoneOnItsOwn } from '../../core/site.js';

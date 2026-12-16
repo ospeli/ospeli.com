@@ -11,7 +11,7 @@ import { waitWords, atLeastWait } from './result-words.js';
 import { tiedWords } from '../core/durations.js';
 import { endCount, SIDE_MIN, END_COUNT, NEITHER_APART } from './result-run.js';
 import { roleById, siteRoles, PILOT_ROLES } from '../core/model.js';
-import { commandByName } from '../core/commands.js';
+import { commandByName } from '../core/command-registry.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
 import { CHECK_RESULTS, OPEN_STATES as OPEN, DUE_DAYS, AGAIN_DAYS, PILOT_DAYS, actionDates } from '../core/actions.js';
 import { openDaysOf } from '../core/backup-age.js';

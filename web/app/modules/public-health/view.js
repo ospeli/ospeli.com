@@ -8,7 +8,7 @@
 // Counts for the session, never a person. Ospeli does not decide whether vaccine is fit to use.
 import { h, setKids, moduleStyle, redrawOnChange } from '../ui.js';
 import { roleById } from '../../core/model.js';
-import { commandByName } from '../../core/commands.js';
+import { commandByName } from '../../core/command-registry.js';
 import { proposalsCard } from '../proposals.js';
 
 const TITLES = { today: 'Today', review: 'Programme review' };

@@ -5,7 +5,7 @@
 // A change made with no connection is kept on this device, in its outbox, and sent when the
 // connection is back, in the order it was made, with the key it was first sent with (#325).
 
-import { CommandError, commandByName, runCommand } from './commands.js';
+import { CommandError, commandByName, runCommand } from './command-registry.js';
 
 // The site-wide settings a connected device is sent. Never a key, a token or their hashes.
 export const SITE_META = ['synthetic', 'generator', 'setup', 'agents', 'agent-proposals', 'agent-refusals', 'agents-cleared', 'history-replaced', 'process-maps', 'own-site'];

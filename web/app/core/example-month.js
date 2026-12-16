@@ -21,6 +21,9 @@
 // made on a core nobody else can see.
 // Steps and roles only: no person is named, timed or ranked.
 
+import { rng, hashOf } from './rng.js';
+import { DEFAULT_SEED, buildPolyclinicModel } from './example-site.js';
+
 const MIN = 60e3;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
@@ -52,7 +55,9 @@ const ME = { type: 'human', role: 'outpatient-manager' };
 
 // The walk plans: per site, each walk's start time and its waits and hands-on times in seconds.
 // r: a seeded random stream (generator.js rng); offsetMinutes: the site's fixed offset.
-export function walkPlans({ r, endMs, offsetMinutes }) {
+// cutMs: the latest walks kept (the end time unless set): the pre-made example (core/example-premade.js)
+// is moved forward by whole weeks to a story that ends up to a week ahead and keeps no walk after now.
+export function walkPlans({ r, endMs, offsetMinutes, cutMs = endMs }) {
   const change = changeAt(endMs);
   const localMidnight = (t) => { const l = t + offsetMinutes * MIN; return l - (l % DAY) - offsetMinutes * MIN; };
   return SITE_WALKS.map((site) => {
@@ -73,19 +78,21 @@ export function walkPlans({ r, endMs, offsetMinutes }) {
         walks.push({ at, after, steps });
       }
     });
-    return { ...site, walks: walks.filter((x) => x.at + 4 * HOUR < endMs) };
+    return { ...site, walks: walks.filter((x) => x.at + 4 * HOUR < Math.min(endMs, cutMs)) };
   });
 }
 
 // Walk the plans with the real commands on a scratch core. Returns the two settings to store:
 // { maps: 'process-maps' value, walks: 'process-walks' value, mapIds: [per site] }.
-export async function buildExampleWalks({ r, endMs, offsetMinutes }) {
-  const [{ Core }, { MemoryAdapter }, { commandByName }] = await Promise.all([import('./core.js'), import('./db.js'), import('./commands.js')]);
+// The walk commands are the core's own (core/core-process.js), so no module's pack is read for them.
+export async function buildExampleWalks({ r, endMs, offsetMinutes, cutMs = endMs }) {
+  const [{ Core }, { MemoryAdapter }, { commandByName, ensureCommand }] = await Promise.all([import('./core.js'), import('./db.js'), import('./command-registry.js')]);
+  await ensureCommand('ospeli_walks_start'); // the maps and walks group (core/core-process.js), read in when first needed
   let t = endMs - 30 * DAY;
   const core = await Core.open({ adapter: new MemoryAdapter(), clock: () => new Date(t) });
   const tap = (name, input = {}) => commandByName(name).run(core, input, { actor: ME, wards: null });
   const mapIds = [];
-  for (const site of walkPlans({ r, endMs, offsetMinutes })) {
+  for (const site of walkPlans({ r, endMs, offsetMinutes, cutMs })) {
     let mapId = null;
     let before = 0;
     for (const w of site.walks) {
@@ -103,7 +110,7 @@ export async function buildExampleWalks({ r, endMs, offsetMinutes }) {
       if (!w.after) before += 1;
     }
     // The change, marked by a person at the start of week 3: walks 1 to `before` read as before it.
-    if (mapId && before) { t = Math.min(endMs - MIN, Math.max(t, changeAt(endMs)) + 5 * MIN); await tap('ospeli_maps_change_set', { mapId, afterWalk: before }); }
+    if (mapId && before) { t = Math.min(Math.min(endMs, cutMs) - MIN, Math.max(t, changeAt(endMs)) + 5 * MIN); await tap('ospeli_maps_change_set', { mapId, afterWalk: before }); }
     mapIds.push(mapId);
   }
   // Each map says the site it was walked at (no command sets this yet: example data only, #422).
@@ -140,4 +147,23 @@ export function monthActions({ endMs, offsetMinutes }) {
   push(endMs - 5 * DAY, 'action.created', 'act-00003', 'outpatient-manager', { title: 'Call the next patient in as soon as a room is free', ownerRole: 'clinic-nurse', sourceKind: 'walk', sourceId: 'map002-3', dueDate: date(endMs + 3 * DAY), placeId: 'dept-riverside-consulting' });
   push(endMs - 4 * DAY, 'action.status', 'act-00003', 'clinic-nurse', { status: 'in-progress' });
   return out.filter((e) => e.t < endMs);
+}
+
+// Example Polyclinic's walks (pilot pack P21, #358): two walked maps, one per site, made with the
+// real walk commands on a scratch core and stored as this device's maps and walks. On their own
+// random stream, so they never change the example's events. The hospital has none.
+// cut: the latest time a walk is kept (the end unless set; core/example-premade.js).
+// The walks alone, on a scratch core: nothing is stored.
+export function exampleWalks({ seed = DEFAULT_SEED, end, cut = end }) {
+  const offsetMinutes = buildPolyclinicModel().find((e) => e.type === 'site')?.utcOffsetMinutes ?? 0;
+  return buildExampleWalks({ r: rng((seed ^ hashOf('example-walks')) >>> 0), endMs: Date.parse(end), offsetMinutes, cutMs: Date.parse(cut) });
+}
+// made: the same walks made beforehand by exampleWalks with the same seed, end and cut (the pre-made
+// example makes them while its file is still arriving, core/example-premade.js).
+export async function storeExampleWalks(core, { seed = DEFAULT_SEED, end, cut = end, modules = true, example = 'hospital', made = null } = {}) {
+  if (!modules || example !== 'polyclinic') return null;
+  const { maps, walks } = await (made || exampleWalks({ seed, end, cut }));
+  await core.setMeta('process-maps', maps);
+  await core.setMeta('process-walks', walks);
+  return maps.maps.length;
 }
