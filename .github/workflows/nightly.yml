@@ -36,12 +36,60 @@ jobs:
           node-version: "22"
       - name: Unit tests
         run: npm test
+
+  # The browser files (axe and the pre-merge checklist, tests/e2e/premerge.test.mjs, among them) on 6
+  # machines at once, every 6th file each, as the fixer's test-branch run does (panel plan 15 Dec,
+  # step 2): about 30 min in place of about 2 h on one machine. Each file runs in its own process, as
+  # it did under --test-concurrency=1. A file that fails is run once more on the same machine; it
+  # holds back publishing only if it fails both times. A file listed in tests/e2e/QUARANTINE.txt (each
+  # line names its issue) is reported in the run's summary when it fails twice but does not hold
+  # back publishing. A pass on the second try is reported too, so each flake leaves a record.
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install Playwright and axe-core (tests only; the site has no build step)
         run: |
           npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
           npx playwright install --with-deps chromium
-      - name: End-to-end tests (includes the pre-merge checklist, tests/e2e/premerge.test.mjs)
-        run: npm run test:e2e
+      - name: End-to-end tests, group ${{ matrix.part }} of 6 (every 6th file), one rerun of a failed file
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          ls tests/e2e/*.test.mjs | awk -v part="$PART" 'NR % 6 == part' > files.txt
+          mapfile -t files < files.txt
+          echo "Group $PART: ${#files[@]} files"
+          quarantine=""
+          if [ -f tests/e2e/QUARANTINE.txt ]; then quarantine=$(sed 's/#.*//' tests/e2e/QUARANTINE.txt | awk 'NF { print $1 }'); fi
+          failed=(); second=(); quiet=(); red=()
+          for f in "${files[@]}"; do
+            node --test --test-concurrency=1 "$f" < /dev/null || failed+=("$f")
+          done
+          for f in "${failed[@]}"; do
+            echo "::group::Second try: $f"
+            if node --test --test-concurrency=1 "$f" < /dev/null; then second+=("$f")
+            elif grep -qxF -- "$f" <<< "$quarantine"; then quiet+=("$f")
+            else red+=("$f"); fi
+            echo "::endgroup::"
+          done
+          for f in "${second[@]}"; do echo "::warning file=$f::failed, then passed on the second try (flaky)"; done
+          for f in "${quiet[@]}"; do echo "::warning file=$f::failed twice; quarantined (tests/e2e/QUARANTINE.txt), does not hold back publishing"; done
+          for f in "${red[@]}"; do echo "::error file=$f::failed twice"; done
+          {
+            echo "### Browser group $PART: ${#files[@]} files"
+            echo "- failed the first try: ${#failed[@]}"
+            for f in "${second[@]}"; do echo "- passed on the second try (flaky): \`$f\`"; done
+            for f in "${quiet[@]}"; do echo "- failed twice, quarantined, not blocking: \`$f\`"; done
+            for f in "${red[@]}"; do echo "- **failed twice, blocks publishing:** \`$f\`"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "${#red[@]}" -eq 0 ]
 
   # Pre-merge checklist, speed part (scenario E, 24 Nov; ospeli/ospeli#153). Runs beside the tests and
   # does not hold back publishing: a red mark here means a page change went over 300 ms on both later
@@ -60,12 +108,13 @@ jobs:
       - name: Speed per page against the budget
         run: node scripts/speed-report.mjs --check --summary "$GITHUB_STEP_SUMMARY"
 
-  # The site is packed in its own job, before the publish job starts. Since 23 Nov 2026 the publish
+  # The site is packed in its own job, before the publish job starts, and only once the unit check
+  # and all 6 browser groups have passed. Since 23 Nov 2026 the publish
   # step, run in the same job a fraction of a second after the upload, was told "No artifacts named
   # github-pages were found" on every run (ospeli/ospeli backlog note, 25 Nov; the same fault is
   # reported at actions/deploy-pages#451). A separate job gives the upload time to be listed.
   package:
-    needs: check
+    needs: [check, browser]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

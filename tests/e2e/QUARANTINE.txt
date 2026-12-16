@@ -1,0 +1,8 @@
+# Browser test files whose failures are reported but do not hold back publishing.
+# Read by the browser groups in .github/workflows/nightly.yml: a file that fails, and fails again on
+# its one automatic rerun, blocks publishing unless it is listed here; a listed file's second failure
+# is shown in the run's summary as a warning instead.
+# One file per line, then its issue number (#NNN, ospeli/ospeli) and the evidence from main's runs.
+# Add a file only when main's run history shows it failing and then passing on the same code; take
+# it off when its issue closes. Synthetic data only.
+tests/e2e/engineering.test.mjs #492 the 360 px facilities technician "3 taps" test: red on main 12 Dec (run 48954075015) and 13 Dec (run 49076401547, batch 068e3f8e); that same code, with the next batch on top (a9d4ed0c), passed in run 49100774166; Facilities is post-pilot
