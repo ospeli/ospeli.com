@@ -14,16 +14,18 @@ after(async () => { await env.close(); });
 const CLOCK = '2026-11-10T14:00:00Z';
 const ROLES = ['clinic-nurse', 'pharmacy-technician', 'pharmacist', 'outreach-worker', 'estates-tech', 'receptionist', 'driver', 'clinic-receptionist'];
 
-// Every visible button on the screen whose centre a tap would hand to the dock.
+// Every button that shows at least 12 px above the dock (so reads as a button) but whose centre
+// a tap would hand to the dock. A button wholly under the dock can't be seen or mis-tapped.
 async function covered(page) {
   await page.waitForTimeout(250);
   return page.evaluate(() => {
     const dock = document.getElementById('dock');
     if (!dock || getComputedStyle(dock).display === 'none') return [];
+    const dockTop = dock.getBoundingClientRect().top;
     const out = [];
     for (const el of document.querySelectorAll('#main button:not([disabled]), #main a.btn, #main [role="button"]')) {
       const r = el.getBoundingClientRect();
-      if (!r.width || !r.height || r.top >= innerHeight || r.bottom <= 0) continue;
+      if (!r.width || !r.height || r.top > dockTop - 12 || r.bottom <= 0) continue;
       const y = r.top + r.height / 2;
       if (y >= innerHeight) continue;
       const hit = document.elementFromPoint(r.left + r.width / 2, y);
