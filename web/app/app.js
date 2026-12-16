@@ -27,6 +27,7 @@ const $ = (sel) => document.querySelector(sel);
 // (every module's pack and the shared commands) right after it, and html[data-commands="all"] says
 // they are in (loadRest; pilot-1 cold-start gate, panel 16 Dec item 3). A command run sooner waits
 // for its own group (runCommand), so nothing answers differently.
+const EARLY_HISTORY = false;
 let commands = null;
 let commandsLoading = null;
 // On a busy phone the browser can drop one of these module fetches, even one the service worker
@@ -924,7 +925,7 @@ async function boot() {
   // The pre-made example is moved and stored while the first screen's files are still arriving, not
   // once that screen first reads the log (cold-start gate). After the first open's own trail entry,
   // so the trail reads in the same order. The generator's example still starts on the first read.
-  if (premadeNow) core.startHistory();
+  if (premadeNow && EARLY_HISTORY) core.startHistory();
   // Not waited for: only the next open reads it (issue #87).
   if (adapter.kind === 'indexeddb') writeMarker(core.now());
   const [saved, savedDept, givenMark] = await Promise.all([core.getMeta('role'), core.getMeta('department'), core.getMeta(ROLE_GIVEN, null)]);
