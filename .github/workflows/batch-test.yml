@@ -45,4 +45,5 @@ jobs:
         run: |
           ls tests/e2e/*.test.mjs | awk 'NR % 6 == ${{ matrix.part }}' > files.txt
           wc -l < files.txt
-          node --test --test-concurrency=1 $(cat files.txt)
+          node scripts/build-dist.mjs dist
+          OSPELI_WEB_ROOT="$PWD/dist" node --test --test-concurrency=1 $(cat files.txt)
