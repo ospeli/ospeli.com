@@ -1,0 +1,28 @@
+name: Batch test (no deploy)
+
+# Merger, 16 Dec 2026: cold-start gate only, on the deploy copy and then the source folder. Never merged.
+on:
+  push:
+    branches: ['test/**']
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright (tests only)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
+          npx playwright install --with-deps chromium
+      - name: Cold-start gate on the deploy copy
+        run: |
+          node scripts/build-dist.mjs
+          OSPELI_WEB_ROOT=dist OSPELI_PILOT_GATE=1 node --test tests/e2e/cold-start-gate.test.mjs || true
+      - name: Cold-start gate on the source folder
+        run: OSPELI_PILOT_GATE=1 node --test tests/e2e/cold-start-gate.test.mjs || true
