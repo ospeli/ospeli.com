@@ -73,7 +73,7 @@ test('pilot-1 gate at 390x844, two linked phones: desk and nurse taps made with 
   const site = await startServer({ file: join(dir, 'site.db'), port: 0, end: new Date(START - 60 * MIN).toISOString(), example: 'polyclinic', clock, consoleMode: 'none', notify: () => {} });
   const phones = {};
   try {
-    // The clinic running now with the most patients still to come.
+    // The clinic running now (patients waiting and one in with the clinician) with the most still to come.
     const asDesk = { type: 'human', role: 'clinic-receptionist', via: 'console' };
     const today = (await runCommand(site.core, 'ospeli_clinics_queue', {}, asDesk)).clinics;
     let best = null;
@@ -82,7 +82,7 @@ test('pilot-1 gate at 390x844, two linked phones: desk and nurse taps made with 
       if (q.clinic?.date !== q.date) continue;
       const by = (s) => q.patients.filter((p) => p.state === s).map((p) => p.appointmentId);
       const x = { s: c.sessionId, booked: by('booked'), arrived: by('arrived'), called: by('called') };
-      if (!best || x.booked.length > best.booked.length) best = x;
+      if (x.arrived.length >= 2 && x.called.length >= 1 && (!best || x.booked.length > best.booked.length)) best = x;
     }
     assert.ok(best && best.booked.length >= 6 && best.arrived.length >= 2 && best.called.length >= 1, `a clinic running now with 6 to come, 2 waiting and 1 in: ${JSON.stringify(best)}`);
     const S = best.s;
@@ -266,9 +266,24 @@ test('pilot-1 gate at 390x844, phones on their own: the desk\'s and the nurse\'s
       await p.page.waitForSelector('html[data-ready="true"]');
     }
     assert.ok(await p.page.evaluate(() => Boolean(navigator.serviceWorker.controller)), 'the app\'s own copy is in charge');
-    await p.page.evaluate(() => { location.hash = '#/clinics/queue'; });
-    await p.page.waitForSelector('.cl [data-test="clinic"]', { timeout: 60000 });
-    return { ...p, taps: [] };
+    // The clinic running now (patients waiting and one in) with the most still to come, as on the linked phones.
+    const best = await p.page.evaluate(async () => {
+      const { runCommand } = await import('/app/core/commands.js');
+      const core = window.ospeli.core;
+      const who = { type: 'human', role: 'clinic-receptionist' };
+      let top = null;
+      for (const c of (await runCommand(core, 'ospeli_clinics_queue', {}, who)).clinics) {
+        const q = await runCommand(core, 'ospeli_clinics_queue', { sessionId: c.sessionId, limit: 300 }, who);
+        if (q.clinic?.date !== q.date) continue;
+        const n = (st) => q.patients.filter((x) => x.state === st).length;
+        const x = { s: c.sessionId, booked: n('booked'), arrived: n('arrived'), called: n('called') };
+        if (x.arrived >= 2 && x.called >= 1 && (!top || x.booked > top.booked)) top = x;
+      }
+      return top;
+    });
+    assert.ok(best && best.booked >= 3, `a clinic running now with 3 to come, 2 waiting and 1 in: ${JSON.stringify(best)}`);
+    await onClinic(p.page, best.s);
+    return { ...p, taps: [], s: best.s };
   }
   const phones = { desk: await ownPhone('clinic-receptionist'), nurse: await ownPhone('clinic-nurse') };
   try {
@@ -291,7 +306,7 @@ test('pilot-1 gate at 390x844, phones on their own: the desk\'s and the nurse\'s
     for (const p of Object.values(phones)) {
       await p.page.reload();
       await p.page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
-      await p.page.waitForSelector('.cl [data-test="clinic"]', { timeout: 60000 });
+      await onClinic(p.page, p.s);
       for (const x of p.taps) assert.equal(await p.page.getAttribute(`.cl li[data-appointment="${x.id}"]`, 'data-state'), x.step, `${x.id} still ${x.step} after the reload with no network`);
     }
     await tap(phones.desk, 'arrived');
