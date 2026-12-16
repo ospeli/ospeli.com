@@ -57,6 +57,8 @@ function watchUsable(role) {
     window.__usableAt = Math.round(performance.now());
     window.__usableButton = `${b.dataset.test || 'button'}: ${b.textContent.replace(/\s+/g, ' ').trim()}`;
   };
+  window.__longTasks = [];
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longTasks.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch { /* none */ }
   new MutationObserver(look).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ready'] });
 }
 
@@ -69,6 +71,9 @@ const seen = (page) => page.evaluate(() => {
     nowDrawn: mark('now-drawn'), ready: mark('ready'), fcp: Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? -1),
     kb: Math.round((files.reduce((s, r) => s + (r.transferSize || 0), 0) + (nav?.transferSize || 0)) / 1000), requests: files.length + 1,
     fromWorker: files.filter((r) => r.workerStart > 0).length,
+    marks: performance.getEntriesByType('mark').filter((m) => m.name.startsWith('ospeli:')).map((m) => `${m.name.slice(7)}@${Math.round(m.startTime)}`).join(' '),
+    files: files.map((r) => `${r.name.replace(/^.*\/app\//, '')} ${Math.round(r.startTime)}-${Math.round(r.responseEnd)} ${Math.round((r.transferSize || 0) / 100) / 10}k`).join('\n  '),
+    longTasks: JSON.stringify(window.__longTasks),
   };
 });
 
@@ -111,6 +116,7 @@ test(`pilot-1 gate, Example Polyclinic: a new phone (${PHONE.width} x ${PHONE.he
     const r = await tryOnce();
     tries.push(r);
     console.log(`cold-start gate try ${i + 1}: ${line('cold', r.cold)}; ${line('warm', r.warm)}`);
+    console.log(`DIAG cold marks: ${r.cold.marks}\nDIAG cold long tasks: ${r.cold.longTasks}\nDIAG cold files:\n  ${r.cold.files}\nDIAG warm marks: ${r.warm.marks}\nDIAG warm long tasks: ${r.warm.longTasks}`);
   }
   for (const r of tries) {
     assert.deepEqual(r.errors, [], 'no page errors');
