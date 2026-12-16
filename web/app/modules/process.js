@@ -11,7 +11,7 @@
 // Today / Proposed. A map typed by hand has no tabs.
 import { h } from './ui.js';
 import { fmtMinutes, EXAMPLES } from '../core/processmap.js';
-import { WALK_VOCAB, ROLE_NOT_SET, NO_ROLE_YET, roleGiven, roleWords, stepsInSeconds, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS, timesWords } from '../core/walk.js';
+import { WALK_VOCAB, ROLE_NOT_SET, NO_ROLE_YET, roleGiven, roleWords, stepsInSeconds, PLANNED_WAIT_RULE, NOT_ALWAYS_WASTE, WALK_BASIS, RANGE_BASIS, timesWords, waitBeyondPace, PACE_CHECK_WORDS } from '../core/walk.js';
 import { renderWalk, aimShort } from './walk.js';
 import { minWords, waitWords as stepTime, waitAmount, longestAmount, rangeWords, fromCoreSpan, spanOf, totalSpan, longestOneWalk, oneWalkTop, oneWalkParts, withHoldUp, withWalksHoldUps, WAITING_DEF, longestWalks, NO_LONG_WAIT, SAME_RULE, guideTitle, rangeBasisWords, hotWords } from './result-words.js';
 import { proposalsCard } from './proposals.js';
@@ -434,6 +434,7 @@ export async function render(el, ctx) {
     const listAt = (id) => m.today.steps.findIndex((x) => x.id === id);
     const lwWait1 = measuredView && !rangeView && !moved ? longestOneWalk(topBefore) : null;
     const lw1 = measuredView && !rangeView && !moved ? withHoldUp(lwWait1, { waitSec: waitSec1, waitParts: oneWalkParts(topBefore, (x) => listAt(x.id)), stood: stood1.map((x) => ({ ...x, at: x.stepId ? listAt(x.stepId) : x.p })) }) : null;
+    const paceNote = !!lwWait1 && waitBeyondPace(m.today.steps);
     const sec1 = stood1.length && st1.sec > waitSec1 ? st1.sec : topBefore[0]?.wait;
     const reason1 = lw1 && topBefore.length === 1 && !(stood1.length && st1.sec === waitSec1) && records?.length === 1 && rg?.walks ? walksLongest(m.today.steps, records, rg).reason : null;
     // The answer's totals (#218): seconds under a minute, as the walk screen says them; the waiting is the walk's one total (#430).
@@ -443,6 +444,8 @@ export async function render(el, ctx) {
     const answer = rangeView ? rangeAnswer : measuredView ? h('section', { class: `card walk-answer${moved ? ' is-warn' : ''}`, 'data-test': 'walk-answer', 'aria-label': 'What this walk showed' },
       moved ? h('p', { class: 'walk-clock', role: 'alert', 'data-test': 'walk-clock' }, h('b', {}, 'The phone\'s clock changed during this walk.'), ` The times on this map may be wrong. Walk the next ${nextWord(m.walk?.department)} to get times you can use.`) : null,
       moved ? null : headline(lw1, NO_LONG_WAIT(false, wt1, { planned: steps.some((x) => x.plannedWait && (x.wait || 0) >= 30) }), sec1, reason1),
+      // #102: a wait far beyond the walk's own pace may be a clock set forward. A note; the time is kept.
+      paceNote ? h('p', { class: 'wa-line', 'data-test': 'walk-clock-check' }, PACE_CHECK_WORDS) : null,
       h('p', { class: 'wa-big', 'data-sec': String(a.elapsed + extra.notSeen) }, h('b', {}, tot.startToFinish), moved ? ' (may be wrong) start to finish on this walk' : ' start to finish on this walk'),
       vt ? h('p', { class: 'wa-line', 'data-test': 'walk-visit-times' }, h('b', {}, `${WAIT_TO_BE_SEEN} ${stepTime(vt.waitToBeSeenSec)}`), ` · ${DOOR_TO_DOOR} ${stepTime(vt.doorToDoorSec)}`) : null,
       h('p', { class: 'wa-line', 'data-test': 'walk-totals', 'data-share': tot.share == null ? '' : String(tot.share) }, h('b', {}, tot.waiting), tot.shareText, tot.handsOn),
@@ -460,6 +463,7 @@ export async function render(el, ctx) {
         h('li', { 'data-test': 'read-waiting' }, `Times are from the taps on this phone. ${ROUNDING_WORDS} Waiting is the time between one step ending and the next starting; hands-on is the time a step was under way. ${WAITING_DEF}`),
         `Waiting share: waiting divided by ${extra.notSeen ? 'the time seen (start to finish less the time not seen)' : 'start to finish'}, as a whole percent. Local definition.`,
         WALK_BASIS.longestWait,
+        paceNote ? WALK_BASIS.pace : null,
         extra.planned ? `${WALK_BASIS.planned}` : null,
         extra.notSeen ? `${WALK_BASIS.notSeen} “At least” is said only of a wait the walk was paused during.` : null,
         `A handover is a step done by a different role from the step before. Local definition.`,
