@@ -1,0 +1,23 @@
+name: Batch test (no deploy)
+on:
+  push:
+    branches: ['test/**']
+permissions:
+  contents: read
+concurrency:
+  group: batch-test-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
+          npx playwright install --with-deps chromium
+      - name: Gate
+        run: OSPELI_GATE_WATERFALL=1 OSPELI_PILOT_GATE=1 node --test --test-concurrency=1 tests/e2e/cold-start-gate.test.mjs
