@@ -30,8 +30,10 @@ function withExample(browser) {
   return browser;
 }
 
-export async function startApp() {
-  const server = createServer();
+// root: the folder to serve (default web/). OSPELI_WEB_ROOT sets it for a whole run, so the suite
+// can be run against the deploy copy (node scripts/build-dist.mjs dist; OSPELI_WEB_ROOT=dist).
+export async function startApp({ root = process.env.OSPELI_WEB_ROOT || undefined } = {}) {
+  const server = createServer(root);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = withExample(await chromium.launch());

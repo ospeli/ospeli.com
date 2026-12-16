@@ -119,10 +119,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # No configure-pages step: it only reads the Pages settings for site builders, and this job has
-      # read access to the code and nothing else. The site is plain files with no build step.
+      # read access to the code and nothing else. The site is plain files; the one step before the
+      # upload copies web/ to dist/ with comments and extra spaces taken out of the shipped JavaScript
+      # and CSS (cold-start gate, panel call 16 Dec 2026). No minifier and no download: the copy is
+      # made with Node alone, every JavaScript file is parsed again, and a file that does not parse as
+      # before is shipped as it is (scripts/build-dist.mjs; tests/unit/build-dist.test.mjs and
+      # tests/e2e/deploy-copy-smoke.test.mjs). The files people and agents read in web/ are unchanged.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Deploy copy without comments
+        run: node scripts/build-dist.mjs dist
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: web
+          path: dist
 
   deploy:
     needs: package
