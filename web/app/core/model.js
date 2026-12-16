@@ -71,12 +71,17 @@ export const roleById = (id) => ROLES.find((r) => r.id === id) || null;
 // standard; job titles only, never a person. No ward, maternity or critical care roles.
 export const POLYCLINIC_ROLES = ['clinic-receptionist', 'booking-clerk', 'clinic-nurse', 'outpatient-manager', 'ops-manager',
   'patient-liaison', 'storekeeper', 'estates-tech', 'cleaner'];
+// The pilot release's roles (panel plan 15 Dec 2026; registry.js PILOT_MODULES): the polyclinic's roles
+// whose pages are in the pilot. Stores, facilities and cleaning are not, so their roles are not offered.
+// Pharmacy roles are left as they are (ospeli/ospeli#375, held for a lead decision).
+export const PILOT_ROLES = POLYCLINIC_ROLES.filter((id) => !['storekeeper', 'estates-tech', 'cleaner'].includes(id));
 // The roles a picker offers on this phone: the site's own role list (its stored role entities), in
 // the order of ROLES, plus the role chosen now so it is never lost. No role list stored (an older
-// phone): every role, as before. A stored role the app no longer knows is left out.
-export function siteRoles(roleEntities, current = null) {
-  const ids = new Set((roleEntities || []).filter((e) => e?.type === 'role').map((e) => e.roleId));
-  if (!ids.size) return ROLES;
+// phone): every role, as before. A stored role the app no longer knows is left out. `only`: the roles
+// this release offers (PILOT_ROLES in the pilot), or null for every stored one.
+export function siteRoles(roleEntities, current = null, only = null) {
+  const ids = new Set((roleEntities || []).filter((e) => e?.type === 'role' && (!only || only.includes(e.roleId))).map((e) => e.roleId));
+  if (!ids.size) return only ? ROLES.filter((r) => only.includes(r.id) || r.id === current) : ROLES;
   if (current) ids.add(current);
   return ROLES.filter((r) => ids.has(r.id));
 }

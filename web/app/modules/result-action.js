@@ -10,7 +10,7 @@ import { h } from './ui.js';
 import { waitWords, atLeastWait } from './result-words.js';
 import { tiedWords } from '../core/durations.js';
 import { endCount, SIDE_MIN, END_COUNT, NEITHER_APART } from './result-run.js';
-import { roleById, siteRoles } from '../core/model.js';
+import { roleById, siteRoles, PILOT_ROLES } from '../core/model.js';
 import { commandByName } from '../core/commands.js';
 import { walkSourceId, stepIdOfSource } from '../core/walk-actions.js';
 import { CHECK_RESULTS, OPEN_STATES as OPEN, DUE_DAYS, AGAIN_DAYS, PILOT_DAYS, actionDates } from '../core/actions.js';
@@ -279,7 +279,7 @@ export async function resultActionCard({ ctx, m, model, records, bars = null, re
         if (!title.value.trim() || title.value === was) title.value = titleFor(o.name);
         msg.textContent = '';
       } }), `“${o.name}” (${o.wait.words})`))) : null;
-    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
+    const owner = h('select', { id: 'ra-owner', 'data-test': 'ra-owner' }, siteRoles(roleEnts, ctx.role, ctx.pilot ? PILOT_ROLES : null).map((r) => h('option', { value: r.id, ...(r.id === ctx.role ? { selected: true } : {}) }, r.name)));
     const today = dateIn(0);
     const starts = (records || []).map((r) => new Date(r?.startedAt)).filter((d) => Number.isFinite(+d)).sort((a, b) => a - b);
     const firstWalk = starts.length ? ymdOf(starts[0]) : null;

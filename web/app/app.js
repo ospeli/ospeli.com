@@ -3,10 +3,10 @@
 import { keepClearOfDock } from './modules/dock-clear.js';
 import { Core } from './core/core.js';
 import { openStorage } from './core/db.js';
-import { roleById, POLYCLINIC_ROLES } from './core/model.js';
-import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE } from './modules/registry.js';
-import { renderSoon, renderNotHere } from './modules/soon.js';
-import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES, siteShape } from './core/example-site.js';
+import { roleById, POLYCLINIC_ROLES, PILOT_ROLES } from './core/model.js';
+import { MODULES, moduleById, parseRoute, NOT_AT_EXAMPLE, notHereAt } from './modules/registry.js';
+import { renderSoon, renderNotHere, renderNotInVersion } from './modules/soon.js';
+import { startSyntheticHospital, currentHour, setupUnfinished, EXAMPLES, siteShape, sitePilot } from './core/example-site.js';
 import { installDialogTapGuard, h } from './modules/ui.js';
 import { DEPARTMENTS, departmentById, departmentShort, departmentForRole, ME_PAGES, ROLE_GROUPS } from './modules/departments.js';
 import { installRibbon } from './modules/ribbon.js';
@@ -231,9 +231,10 @@ async function applyOwnSetup(ctx, answers, { phoneRole = null } = {}) {
   const { core } = ctx;
   const a = own.ownAnswers(answers);
   const role = 'outpatient-manager'; // who sets a clinic up: the role that plans clinics and sets the limit
-  const keep = POLYCLINIC_ROLES.includes(ctx.role) ? ctx.role : role; // who uses this phone afterwards (#420)
+  const roles = own.OWN_PILOT ? PILOT_ROLES : POLYCLINIC_ROLES; // the pilot release keeps a pilot role only
+  const keep = roles.includes(ctx.role) ? ctx.role : role; // who uses this phone afterwards (#420)
   // #420 (r12): the clinic lead's own phone, picked on the last step ("Who uses this phone?").
-  const after = POLYCLINIC_ROLES.includes(phoneRole) ? phoneRole : keep;
+  const after = roles.includes(phoneRole) ? phoneRole : keep;
   // #383 r5: the phone opens where its role starts, as a cold open does: a cleaner's on My team's
   // jobs, a stores assistant's on Stores; the clinic roles on the clinic queue, as before.
   const home = roleById(after)?.home;
@@ -527,12 +528,14 @@ async function route(ctx) {
   let pageCleanup = null;
   try {
     // An example site, or a clinic's own setup shaped like one (pilot pack P23, #360).
-    const shape = await siteShape(ctx.core);
-    const notHere = shape && NOT_AT_EXAMPLE[shape]?.[mod.id];
-    if (notHere) renderNotHere(page, mod, (await ctx.core.getMeta('generator', null))?.hospital || (await ctx.core.getMeta('own-site', null))?.name, notHere);
+    // The pilot release (registry.js PILOT_MODULES): a page outside it says so, never breaks.
+    const [shape, pilot] = await Promise.all([siteShape(ctx.core), sitePilot(ctx.core)]);
+    const notHere = notHereAt(shape, pilot)[mod.id];
+    if (pilot && notHere) renderNotInVersion(page, mod, notHere);
+    else if (notHere) renderNotHere(page, mod, (await ctx.core.getMeta('generator', null))?.hospital || (await ctx.core.getMeta('own-site', null))?.name, notHere);
     else if (mod.load) {
       const view = await loadPage(mod, () => { if (token === routeToken && document.querySelector('[data-test="page-not-saved"]')) route(ctx); });
-      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setUpOwn: (answers, opts) => applyOwnSetup(ctx, answers, opts), setPractice: (on) => setPractice(ctx, on) });
+      pageCleanup = await view.render(page, { ...ctx, ...trackRuns(ctx.run), rest, pilot, toast, setRole: (to) => setRole(ctx, to), setUp: (answers, how) => applySetup(ctx, answers, how), setUpOwn: (answers, opts) => applyOwnSetup(ctx, answers, opts), setPractice: (on) => setPractice(ctx, on) });
     } else {
       renderSoon(page, mod);
     }
@@ -891,7 +894,7 @@ async function boot() {
     roleChosen: !!roleById(saved) && !firstAsk, roleGiven: given === true, firstAsk, department: departmentById(savedDept) ? savedDept : null };
   // Pilot pack P15: opened again with no page in the address, a job with its own first screen at this
   // example site (the clinic receptionist's queue) lands there; every other job on Now, as before.
-  const cold = opens ? null : coldOpenHash(await siteShape(core), ctx.role, location.hash);
+  const cold = opens ? null : coldOpenHash(await siteShape(core), ctx.role, location.hash, await sitePilot(core));
   if (cold) history.replaceState(null, '', cold);
   // Now hands over a promise that settles once the counts it drew before the event log came in are
   // filled in from the whole log; "ready" waits for it (first open on a cheap phone, swarm 4 Dec).

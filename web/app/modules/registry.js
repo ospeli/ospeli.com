@@ -55,6 +55,21 @@ export const NOT_AT_EXAMPLE = {
   },
 };
 
+// The pilot release (panel plan 15 Dec 2026 step 1; pilot-1, docs/decisions/2026-12-15-panel-first-real-test.md):
+// a clinic's own set-up marked as the pilot (meta 'own-site' pilot: true, core/own-setup.js OWN_PILOT)
+// offers these pages only. Every other module stays in MODULES with its code (never deleted): it is not
+// listed on Journey or Now, and its address answers NOT_IN_PILOT instead of breaking. The shell pages,
+// the AI helpers' off switch and Data and audit (backup) stay. Example sites and the full build: as before.
+export const PILOT_MODULES = ['home', 'journey', 'me', 'welcome', 'clinics', 'process', 'feedback', 'month-report', 'agents', 'data'];
+export const NOT_IN_PILOT = 'Not in this version. This pilot has Clinics, walks and their results, actions, feedback, the shift handover and the monthly report.';
+// The pages not used on this phone, by module id, with the words that say why: the example's own
+// (NOT_AT_EXAMPLE), and in the pilot every module outside PILOT_MODULES (planned ones too).
+export function notHereAt(shape, pilot = false) {
+  const own = (shape && NOT_AT_EXAMPLE[shape]) || {};
+  if (!pilot) return own;
+  return { ...own, ...Object.fromEntries(MODULES.filter((m) => !PILOT_MODULES.includes(m.id)).map((m) => [m.id, NOT_IN_PILOT])) };
+}
+
 // Which modules each role uses most, in order. Shown first on the Today page.
 export const ROLE_MODULES = {
   'ward-nurse': ['beds', 'stores', 'support', 'transfers', 'engineering', 'incidents', 'sops', 'diagnostics', 'pharmacy'],

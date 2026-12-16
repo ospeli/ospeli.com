@@ -7,7 +7,7 @@
 // The long waits are Now's own (flowCounts, the strip's waits), so the two screens never differ.
 import { h, setKids } from './ui.js';
 import { departmentById } from './departments.js';
-import { moduleById, NOT_AT_EXAMPLE } from './registry.js';
+import { moduleById, notHereAt } from './registry.js';
 import { flowCounts, fmtWait, plural, backupLine, counterHere, stillOpen, neverWords } from './home.js';
 import { LONG_WAIT_MINUTES, kindByName, groupWaits } from '../core/handover.js';
 import { siteShape } from '../core/example-site.js';
@@ -56,7 +56,7 @@ function foldList(rows, { page = null, extra = null } = {}) {
 export async function renderHandover(el, ctx) {
   const dept = departmentById(ctx.department);
   const shape = await siteShape(ctx.core); // an example, or a clinic's own setup shaped like one (P23)
-  const notHere = (shape && NOT_AT_EXAMPLE[shape]) || {};
+  const notHere = notHereAt(shape, ctx.pilot === true); // and the pages outside the pilot release
   const body = h('div', { 'data-test': 'handover' }, h('p', { class: 'meta', role: 'status' }, 'Reading what is open…'));
   el.append(
     h('div', { class: 'page-head' }, h('div', {},

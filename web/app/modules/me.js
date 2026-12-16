@@ -5,7 +5,7 @@
 import { practiceListFor } from './practice.js';
 import { h } from './ui.js';
 import { MODULES, moduleById } from './registry.js';
-import { roleById, siteRoles } from '../core/model.js';
+import { roleById, siteRoles, PILOT_ROLES } from '../core/model.js';
 import { departmentById, roleGroups, CHIP_NAMES } from './departments.js';
 import { readRoleHome, SHOW_ALL_KEY } from './role-home.js';
 
@@ -14,7 +14,7 @@ const row = (href, title, text, test) => h('a', { class: 'card me-row', href, 'd
 export async function render(el, ctx) {
   const role = roleById(ctx.role);
   const dept = departmentById(ctx.department);
-  const planned = MODULES.filter((m) => !m.load).length;
+  const planned = ctx.pilot ? 0 : MODULES.filter((m) => !m.load).length; // the pilot lists no planned page
   const home = moduleById(role.home);
   const practising = ctx.core.practice === true;
   // The AI helpers' setting now, in words, beside the way to it (#166 item 6). Ospeli works with it off.
@@ -30,7 +30,7 @@ export async function render(el, ctx) {
     let roleEnts = [];
     try { roleEnts = await ctx.core.listEntities('role'); } catch { roleEnts = []; }
     // Grouped by department, the chosen one first, each group with its heading (#166 item 3).
-    const sel = h('select', { id: 'role-select', 'aria-label': 'Your role' }, roleGroups(siteRoles(roleEnts, ctx.role).map((r) => r.id), ctx.department)
+    const sel = h('select', { id: 'role-select', 'aria-label': 'Your role' }, roleGroups(siteRoles(roleEnts, ctx.role, ctx.pilot ? PILOT_ROLES : null).map((r) => r.id), ctx.department)
       .map((g) => h('optgroup', { label: g.label }, g.ids.map((id) => h('option', { value: id }, roleById(id).name)))));
     sel.value = ctx.role;
     sel.addEventListener('change', () => ctx.setRole(sel.value));
@@ -89,7 +89,7 @@ export async function render(el, ctx) {
       h('p', {}, 'Light. Ospeli stays light when a phone is set to dark.')),
     row('#/agents', 'AI helpers', `${aiOn == null ? '' : `Now: ${aiOn ? 'on, suggest only' : 'off'}. `}AI helpers (agents) can read and suggest; a person decides each time. Off until you turn it on. Open it: the off switch is first on the page.`, 'me-agents'),
     row('#/data', 'Data and audit', 'Export, import, reset and the audit trail.', 'me-data'),
-    row('#/journey', `Coming later (${planned})`, 'Pages that are planned and not built yet. They are listed at the end of the Journey page. A dark theme is planned too.', 'me-later'),
+    planned === 0 ? null : row('#/journey', `Coming later (${planned})`, 'Pages that are planned and not built yet. They are listed at the end of the Journey page. A dark theme is planned too.', 'me-later'),
     h('section', { class: 'card', 'aria-labelledby': 'me-dev-h' },
       h('h2', { id: 'me-dev-h' }, 'On this device'),
       h('p', { id: 'storage-status', 'data-test': 'storage-status' }, practising ? 'Practice is on: nothing is saved.' : ctx.storageText())));

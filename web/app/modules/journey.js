@@ -5,7 +5,7 @@
 // (registry.js NOT_AT_EXAMPLE) are not offered as live chips: they sit in one closed group,
 // "Not used at <site> (n)", so no ordinary chip opens a dead end (ospeli/ospeli#431).
 import { h } from './ui.js';
-import { MODULES, moduleById, NOT_AT_EXAMPLE } from './registry.js';
+import { MODULES, moduleById, NOT_AT_EXAMPLE, PILOT_MODULES } from './registry.js';
 import { siteShape } from '../core/example-site.js';
 import { departmentById, JOURNEY, KEEPS_RUNNING, SEE_AND_IMPROVE, CHIP_NAMES, notUsedLine } from './departments.js';
 import { readRoleHome } from './role-home.js';
@@ -14,9 +14,12 @@ import { roleById } from '../core/model.js';
 export async function render(el, ctx) {
   const dept = departmentById(ctx.department);
   const notHere = NOT_AT_EXAMPLE[await siteShape(ctx.core)] || {};
-  const every = (ids) => ids.map(moduleById).filter((m) => m && m.load);
+  // The pilot release (registry.js PILOT_MODULES): only its pages are listed; the others, planned ones
+  // too, are not offered at all (their addresses say "Not in this version").
+  const inBuild = (m) => !ctx.pilot || PILOT_MODULES.includes(m.id);
+  const every = (ids) => ids.map(moduleById).filter((m) => m && m.load && inBuild(m));
   const built = (ids) => every(ids).filter((m) => !notHere[m.id]);
-  const planned = MODULES.filter((m) => !m.load);
+  const planned = MODULES.filter((m) => !m.load && inBuild(m));
   const chip = (m) => h('a', { class: `j-chip${dept?.module === m.id ? ' is-mine' : ''}`, href: `#/${m.id}`, 'data-module': m.id, 'data-words': `${m.name} ${CHIP_NAMES[m.id] || ''} ${m.summary}`.toLowerCase(),
     title: m.summary }, h('span', { class: 'j-chip-name' }, CHIP_NAMES[m.id] || m.name),
   dept?.module === m.id ? h('span', { class: 'j-mine' }, 'Your department') : null);
@@ -52,7 +55,7 @@ export async function render(el, ctx) {
   const unusedBox = unused ? h('section', { class: 'card j-box', 'aria-label': `Not used at ${siteName}` }, unused) : null;
   // #463: the chosen department's own page is not used at this site. One line says what it can do
   // here and where its equipment faults go, so the department is not left without a place on Journey.
-  const deptLine = notUsedLine(dept, siteName, (id) => !!moduleById(id)?.load && !notHere[id]);
+  const deptLine = notUsedLine(dept, siteName, (id) => !!moduleById(id)?.load && inBuild(moduleById(id)) && !notHere[id]);
   const deptNote = deptLine ? h('p', { class: 'card j-dept-note', 'data-test': 'journey-dept-note' }, deptLine.lead,
     deptLine.to ? [' ', deptLine.faults, ' ', h('a', { href: `#/${deptLine.to}` }, moduleById(deptLine.to).name), '.'] : null) : null;
 
@@ -60,7 +63,7 @@ export async function render(el, ctx) {
   // first, then every page under one row, "All pages (n)", closed (open for a manager). Search finds
   // every page, those under the row too. "Show all pages" under Me gives this page as before.
   const { home } = await readRoleHome(ctx);
-  const allCount = new Set([...JOURNEY.flatMap((s) => s.modules), ...KEEPS_RUNNING, ...SEE_AND_IMPROVE].filter((id) => moduleById(id)?.load)).size;
+  const allCount = new Set([...JOURNEY.flatMap((s) => s.modules), ...KEEPS_RUNNING, ...SEE_AND_IMPROVE].filter((id) => moduleById(id)?.load && inBuild(moduleById(id)))).size;
   const mine = home ? h('section', { class: 'card j-box j-yours', 'aria-labelledby': 'j-yours-h', 'data-test': 'journey-mine' },
     h('h2', { id: 'j-yours-h' }, 'Your pages'),
     h('p', { class: 'meta' }, `For your job: ${roleById(ctx.role).name}. Every other page is under All pages. Change this under Me.`),
