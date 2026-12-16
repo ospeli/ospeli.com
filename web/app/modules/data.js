@@ -15,6 +15,8 @@ import { moduleById } from './registry.js';
 import { ownerExport, monthPeriod } from '../core/owner-export.js';
 import { lateStartsAt } from '../core/clinic-measures.js';
 import { monthChoices, defaultMonth } from '../core/month-report-actions.js';
+import { download, saveBackupFile } from '../core/backup-save.js';
+import { readReminder, setReminder, reminderChangeWords, REMINDER_ACTION } from '../core/backup-age.js';
 import { canLock, sealChecked, openText, isLockedFile, passphraseProblem, MIN_PASSPHRASE, NotLockedFileError, DamagedFileError, WrongPassphraseError } from '../core/locked-file.js';
 // #452: walks and maps live in the settings store and are not in the JSON export (core exportData); the
 // walks file (Walks card, P4) and each map's Download CSV carry them. Every place that says "export
@@ -114,6 +116,8 @@ export function actionLabel(e, places = new Map()) {
   if (e.action === 'data.exported' && e.detail?.locked === true) return 'Data exported, locked with a passphrase';
   const plain = { 'data.reset': 'Device data cleared', 'data.exported': 'Data exported', 'data.imported': 'Data imported', 'data.synthetic-loaded': 'Fresh copy loaded', 'walks.exported': 'Walks file saved', 'clock.went-back': 'Phone clock went back', 'month.exported': 'Month saved as a spreadsheet file (CSV)' }[e.action];
   if (plain) return plain;
+  // The backup reminder switched on the Data page (panel call 16 Dec 2026).
+  if (e.action === REMINDER_ACTION) return e.detail?.on === false ? 'Backup reminder turned off' : 'Backup reminder turned on';
   // A walks file added (#327): counts only, read as numbers so nothing typed in a file is shown.
   if (e.action === 'walks.imported') { const d = e.detail || {}; return `Walks file added: ${Number(d.added) || 0} new, ${Number(d.already) || 0} already here`; }
   // A clinic taps file saved or added (#398): counts only, read as numbers.
@@ -205,14 +209,7 @@ function sheetElement(s) {
     ...s.warnings.map((x) => h('p', { class: 'rs-warn' }, x)));
 }
 
-function download(name, content, type = 'application/json') {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const a = h('a', { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+
 
 // What a checked trail mark says (issue #73). Each line says what was compared and no more.
 const nEntries = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
@@ -295,6 +292,7 @@ export async function render(el, ctx) {
     }
     const mark = res.ok ? trailMark(log) : null;
     markNow.textContent = mark ? `The mark for now: ${mark}` : res.ok ? 'No entries yet, so there is no mark to keep.' : 'The trail fails its own check, so there is no mark to keep.';
+    await drawReminder();
     const exported = log.filter((e) => e.action === 'data.exported').at(-1);
     if (!exported) {
       lastExport.textContent = 'This data has not been exported yet. An export is the only backup.';
@@ -437,14 +435,38 @@ export async function render(el, ctx) {
         ? 'The browser has not agreed to keep Ospeli\'s data: it may clear it if the device runs short of space. Export a copy at the close of each clinic day.'
         : 'This browser does not say whether it keeps Ospeli\'s data. Export a copy at the close of each clinic day.';
   });
+  // The backup reminder (panel call 16 Dec 2026, docs/decisions/2026-12-16-panel-pilot1-gate-calls.md
+  // item 1): on by default once the site's own set-up has finished, on a phone with no site server. It
+  // shows "Last backup of this phone" on Now and the handover, and "Save today's backup" when a clinic is
+  // finished. Switched off or on here; each switch is kept in the audit trail with the role and the time.
+  // A reminder only: nothing is saved without a tap.
+  const reminderBox = h('div', { class: 'backup-reminder', hidden: true, 'data-test': 'backup-reminder' });
+  async function drawReminder() {
+    const r = ctx.storage === 'site' ? null : await readReminder(core).catch(() => null);
+    if (!r?.own) { reminderBox.hidden = true; reminderBox.replaceChildren(); return; }
+    reminderBox.hidden = false;
+    reminderBox.dataset.on = String(r.on);
+    const flip = h('button', { class: 'btn btn-ghost', type: 'button', 'data-test': 'backup-reminder-switch', 'aria-pressed': String(r.on), onclick: async () => {
+      flip.disabled = true;
+      try {
+        await setReminder(core, ctx.role, !r.on);
+        ctx.toast(`Backup reminder turned ${r.on ? 'off' : 'on'}`);
+      } finally { await refresh(); }
+    } }, r.on ? 'Turn the reminder off' : 'Turn the reminder on');
+    reminderBox.replaceChildren(
+      h('h3', {}, 'Backup reminder'),
+      h('p', { 'data-test': 'backup-reminder-state' }, r.on
+        ? 'On. This phone shows when it was last backed up, and offers "Save today\'s backup" when a clinic is finished. Nothing is saved without a tap.'
+        : 'Off. This phone does not remind you to save a backup. Export a copy above at the close of each clinic day.'),
+      r.changed ? h('p', { class: 'meta', 'data-test': 'backup-reminder-changed' }, reminderChangeWords(r.changed, roleName(r.changed.byRole), Date.parse(core.now()))) : null,
+      h('div', { class: 'actions' }, flip));
+  }
   // Practice mode (ospeli/ospeli#343): export, import and reset wait until practice ends.
   const practising = () => { if (!core.practice) return false; ctx.toast(PRACTICE_REFUSED); return true; };
   const exportBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
     if (practising()) return;
-    // Record the export first, so the file carries its own audit entry.
-    await core.recordExport(ctx.role);
-    const data = await core.exportData();
-    download(`ospeli-export-${data.exportedAt.slice(0, 10)}.json`, JSON.stringify(data, null, 2));
+    // The same file as the clinic day's "Save today's backup" (core/backup-save.js).
+    if (!(await saveBackupFile(ctx))) return;
     ctx.toast('Export downloaded');
     await refresh();
   } }, 'Export JSON');
@@ -606,7 +628,7 @@ export async function render(el, ctx) {
         h('p', { 'data-test': 'export-what' }, 'Download one JSON file: the site’s set-up, the event log and the audit trail. Walks are not in this export; use the walks file or Download CSV.'),
         h('div', { class: 'actions' }, exportBtn, canLock() ? lockBtn : null),
         canLock() ? lockForm : null, lockStatus, sheetBox, lockNote,
-        lastExport, storageKept),
+        lastExport, storageKept, reminderBox),
       monthCard,
       h('div', { class: 'card' },
         h('h2', {}, 'Import'),

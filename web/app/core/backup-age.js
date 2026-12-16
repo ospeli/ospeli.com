@@ -82,3 +82,34 @@ export async function readBackupAge(core) {
     ...(last ? { kind: last.kind, on: localDate(last.at, offsetMinutes) } : {}) };
   return { ...a, text: backupWords(a) };
 }
+
+// The backup reminder (panel call, 16 Dec 2026: docs/decisions/2026-12-16-panel-pilot1-gate-calls.md
+// item 1). A phone with no site server needs a tap to save a file, so it is a reminder, never an
+// automatic backup: on by default once the site's own set-up has finished, it shows "Last backup of
+// this phone" from then on and offers "Save today's backup" when a clinic is finished. The Data page
+// switches it off or on; each switch is kept in the audit trail with the role and the time, as other
+// set-up choices are, and the last switch is the setting (so a backup of the phone carries it too).
+export const REMINDER_ACTION = 'backup.reminder-set';
+// { own, on, changed }: own: the phone has its own set-up (the reminder applies only there); on: the
+// reminder is on (the default once own set-up is done); changed: the last switch { on, at, byRole }, or null.
+export function reminderOf(audit, ownSetup) {
+  const own = !!ownSetup?.sites?.length;
+  const e = Array.isArray(audit) ? audit.filter((x) => x?.action === REMINDER_ACTION && typeof x.detail?.on === 'boolean').at(-1) : null;
+  const changed = e ? { on: e.detail.on, at: e.at, byRole: e.actorRole } : null;
+  return { own, on: own && (changed ? changed.on : true), changed };
+}
+export async function readReminder(core) {
+  const [audit, own, synthetic] = await Promise.all([core.auditLog(), Promise.resolve(core.getMeta('own-site', null)).catch(() => null),
+    Promise.resolve(core.getMeta('synthetic', false)).catch(() => false)]);
+  return reminderOf(audit, synthetic === true ? null : own);
+}
+// Switch it, as a person in `role`: one audit entry, nothing else changes.
+export const setReminder = (core, role, on) => core.record(role, REMINDER_ACTION, null, { on: !!on });
+// "Backup reminder turned off by Outpatient manager at 16:05." (the date added when not today).
+export function reminderChangeWords(c, roleName, now = Date.now()) {
+  if (!c) return '';
+  const hhmm = new Date(c.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const sameDay = new Date(c.at).toDateString() === new Date(now).toDateString();
+  const day = new Date(c.at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return `Backup reminder turned ${c.on ? 'on' : 'off'} by ${roleName} at ${hhmm}${sameDay ? '' : `, ${day}`}.`;
+}

@@ -21,6 +21,8 @@ import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
 import { siteHHMM } from '../../core/site-clock.js';
 import { isQueued, phoneOnItsOwn } from '../../core/site.js';
+import { readReminder, readBackupAge } from '../../core/backup-age.js';
+import { saveBackupFile } from '../../core/backup-save.js';
 import { minWords } from '../../core/durations.js';
 import { stillOpen, stillOpenLine, ASK_DESK_ROW } from './still-open.js';
 import { SINCE_ARRIVING } from '../../core/clinic-measures.js';
@@ -809,6 +811,9 @@ function summaryScreen(ctx) {
     data = await ctx.run('ospeli_clinics_day_summary', { date: addDays(ui.today, ui.offset), days: 28, limit: 200, ...(ui.month ? { month: ui.month } : {}) });
     // What the all-sites column is counted from on this device (#398): a phone on its own says so.
     data.scope = data.siteMeasures?.both ? await scopeFor(ctx, { day: data.siteMeasures.date }).catch(() => null) : null;
+    // The backup reminder (panel call 16 Dec 2026): on a phone with no site server, with the site's own set-up.
+    const reminder = ctx.site || ctx.storage === 'site' ? null : await readReminder(ctx.core).catch(() => null);
+    data.backup = reminder?.on ? await readBackupAge(ctx.core).catch(() => null) : null;
     draw();
     await props.load();
   };
@@ -959,6 +964,27 @@ function summaryScreen(ctx) {
         h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(!!ui.month), 'data-test': 'sm-for-month', onclick: () => { if (!ui.month) { ui.month = defaultMonth(at, 0); load(); } } }, 'A month')),
       ui.month ? h('p', { class: 'cl-sm-month' }, h('label', { for: 'cl-sm-month' }, 'Month'), pick) : null);
   }
+  // "Save today's backup" at clinic close (panel call 16 Dec 2026, item 1): once a clinic of today is
+  // finished, one tap saves the same file as the Data page's export. A reminder: nothing is saved
+  // without the tap, and it is not offered when the reminder is off (Data page) or on a site server.
+  const saveBox = h('p', { class: 'meta', role: 'status', 'data-test': 'save-backup-status' });
+  function backupCard() {
+    if (!data.backup || ui.offset !== 0 || !data.clinics.some((c) => c.state === 'held')) return null;
+    const btn = h('button', { class: 'btn', type: 'button', 'data-test': 'save-backup', onclick: async () => {
+      btn.disabled = true;
+      try {
+        const name = await saveBackupFile(ctx);
+        if (name) { saveBox.textContent = `Saved: ${name}. Keep it off this phone too (a computer, or a drive the site keeps).`; ctx.toast('Today\'s backup saved'); }
+      } catch (err) {
+        saveBox.textContent = `The backup was not saved. ${err.message}`;
+      } finally { await load(); }
+    } }, 'Save today\'s backup');
+    return h('section', { class: 'card cl-backup', 'data-test': 'clinic-close-backup', 'aria-labelledby': 'cl-backup-h' },
+      h('h2', { id: 'cl-backup-h' }, 'Clinic finished: save today\'s backup'),
+      h('p', { 'data-test': 'backup-age' }, data.backup.text.replace(/ Export a copy on the Data page (today|before the day ends)\./, '')),
+      h('p', { class: 'cl-hint' }, 'One file with the site\'s set-up, the clinic taps and the audit trail, saved on this phone: the same file as Export on the Data page. Walks are not in this export; use the walks file or Download CSV.'),
+      h('div', { class: 'actions' }, btn), saveBox);
+  }
   function draw() {
     if (!data) return;
     const n = data.counts;
@@ -971,6 +997,7 @@ function summaryScreen(ctx) {
         h('div', { class: 'stat', 'data-count': 'empty' }, h('span', {}, 'Empty slots'), h('b', {}, String(n.emptySlots)), h('span', {}, `${n.referralsWaiting} referrals waiting`))),
       h('div', { class: 'chips cl-filter', role: 'group', 'aria-label': 'Which day' }, days.map(([o, word]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(ui.offset === o), 'data-day': String(o),
         onclick: () => { ui.offset = o; load(); } }, word))),
+      backupCard(),
       h('section', { class: 'section', 'aria-labelledby': 'cl-days-h' }, h('h2', { id: 'cl-days-h' }, `Clinics on ${shortDate(data.date)}`),
         data.clinics.length ? h('ul', { class: 'cl-days', 'data-test': 'clinics' }, data.clinics.map(clinicCard)) : h('p', { class: 'cl-empty' }, 'No clinic is planned on this day.')),
       // P18 measures below the day's clinics: the manager's first screen starts with today's clinics (app-clinics).
