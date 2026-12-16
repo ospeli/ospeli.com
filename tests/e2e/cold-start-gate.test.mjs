@@ -16,7 +16,8 @@
 // 16 Dec: cold 8.5 s, warm 0.8 s; 971 kB compressed in 104 requests before the first screen), so the
 // suite stays green and the numbers are still printed on every run. The cut needs a change to how
 // the commands (every module's pack) and the example site load: lane A report, 16 Dec.
-// Take the todo off when the cold start is under 3 s.
+// On the pilot-1 tag's gate run set OSPELI_PILOT_GATE=1: the budget is then a plain test and fails
+// the run while the cold start is over 3 s. Take the todo off for good once it is under 3 s.
 // Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -124,7 +125,7 @@ test(`pilot-1 gate, Example Polyclinic: a new phone (${PHONE.width} x ${PHONE.he
   console.log(`cold-start gate best: cold ${best('cold')} ms, warm ${best('warm')} ms (budget ${BUDGET_MS} ms cold)`);
 });
 
-test(`pilot-1 gate: cold start under ${BUDGET_MS / 1000} s on the cheap-phone profile (best of ${TRIES})`, { todo: 'gate red on 16 Dec (cold 8.5 s): needs the command-pack and example-site loading change, lane A report 16 Dec' }, () => {
+test(`pilot-1 gate: cold start under ${BUDGET_MS / 1000} s on the cheap-phone profile (best of ${TRIES})`, { todo: process.env.OSPELI_PILOT_GATE ? false : 'gate red on 16 Dec (cold 8.5 s): needs the command-pack and example-site loading change, lane A report 16 Dec; OSPELI_PILOT_GATE=1 makes it a plain test' }, () => {
   assert.ok(tries.length, 'the first test measured');
   const best = Math.min(...tries.map((t) => t.cold.at));
   assert.ok(best < BUDGET_MS, `cold start ${best} ms at best, budget ${BUDGET_MS} ms`);
