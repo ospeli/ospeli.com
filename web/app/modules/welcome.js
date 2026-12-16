@@ -5,7 +5,7 @@
 // goes back one question, and a link with all three answers (sent by a colleague) opens on Ready.
 // Only a person's tap on "Open my first page" sets anything (the shell's setUp).
 import { h } from './ui.js';
-import { roleById, POLYCLINIC_ROLES } from '../core/model.js';
+import { roleById, POLYCLINIC_ROLES, PILOT_ROLES } from '../core/model.js';
 import { entriesMade } from '../core/setup.js';
 
 // The DOM's own append() writes a null as the word "null" (issue #28): leave nulls out.
@@ -171,8 +171,8 @@ const OWN_TITLE = {
 // monthly report's action sentence. Not asked when the phone is already the lead's, or has no clinic role
 // (it finishes as the Outpatient manager, as before). Any phone can change it later under Me.
 const LEAD = 'outpatient-manager';
-function phoneRole(ctx) {
-  const now = POLYCLINIC_ROLES.includes(ctx.role) ? ctx.role : LEAD;
+function phoneRole(ctx, roles = POLYCLINIC_ROLES) {
+  const now = roles.includes(ctx.role) ? ctx.role : LEAD;
   if (now === LEAD) { ownPhoneRole = null; return null; }
   if (ownPhoneRole !== LEAD) ownPhoneRole = null;
   const pick = (role, label) => h('button', { type: 'button', class: 'own-chip', 'data-test': 'own-phone-role', 'data-role': role,
@@ -366,7 +366,7 @@ async function renderOwn(box, ctx, stepId, page = box) {
           for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
           summary.querySelector('[data-test="own-summary-limit"]').textContent = limitWords(m);
         } }, limitWords(m)))),
-      phoneRole(ctx),
+      phoneRole(ctx, o.OWN_PILOT ? PILOT_ROLES : POLYCLINIC_ROLES),
       h('h2', { class: 'own-h2' }, 'Your setup'),
       summary,
       h('p', { class: 'welcome-note', 'data-test': 'own-replaces' }, held ? `This replaces everything on this phone (${held}).` : 'This replaces the example data on this phone.'),

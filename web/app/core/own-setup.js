@@ -19,6 +19,11 @@ export const P9_DEFAULT = WAIT_LIMIT_MINUTES;
 export const OWN_STEPS = ['sites', 'hours', 'clinics', 'limit'];
 export const OWN_SHAPE = 'polyclinic'; // what the own setup is shaped like: the pages it offers, the role homes
 export const OWN_SITE_KEY = 'own-site'; // the phone's own setup (core meta), read by siteShape (example-site.js)
+// The pilot release (registry.js PILOT_MODULES, model.js PILOT_ROLES): a set-up made with this true is
+// marked pilot: true in its meta, and the phone then offers the pilot's pages and roles only (it goes
+// with the set-up into the weekly file and the backup). False in the full build: everything as before.
+// The pilot-1 tag sets it true (panel plan 15 Dec 2026). AI helpers start off either way (ospeli_agents_list).
+export const OWN_PILOT = false;
 export const OWN_MAX_SITES = 4;
 export const OWN_DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
 // The clinics: the names the site types (#360, founder 6 Dec 2026: its own clinic names), with the
@@ -227,7 +232,7 @@ export async function writeOwnSetup(core, answers, { offsetMinutes = 0, run }) {
   // a choice that is already in force) takes it: Off before the own-site marker (the default is then
   // the example's 30), minutes after it (the default is then Off).
   if (a.waitLimit === OWN_LIMIT_OFF) await run('ospeli_clinics_wait_limit_set', { off: true });
-  await core.setMeta(OWN_SITE_KEY, { shape: OWN_SHAPE, name: ownName(a.sites), ...a, at: core.now() });
+  await core.setMeta(OWN_SITE_KEY, { shape: OWN_SHAPE, name: ownName(a.sites), ...a, ...(OWN_PILOT ? { pilot: true } : {}), at: core.now() });
   const from = ownToday(core.now(), offsetMinutes);
   let sessions = 0;
   for (const t of ownTemplates(a)) {

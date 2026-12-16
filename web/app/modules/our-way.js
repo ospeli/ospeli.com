@@ -6,7 +6,7 @@
 // dated chart reads "A signal worth a closer look" (result-run.js, #446), as "Make Proposed our agreed way". The agreed
 // way prints on one A4 page of its own. Needs no guide and no agent: it works with AI off.
 import { h } from './ui.js';
-import { siteRoles } from '../core/model.js';
+import { siteRoles, PILOT_ROLES } from '../core/model.js';
 
 const STYLE = `
 .our-way { display: grid; gap: 10px; }
@@ -78,7 +78,7 @@ export async function ourWayCard({ ctx, m, version, button, label, offer = true,
   if (!offer) return card;
   const owner = h('select', { id: 'our-way-owner', 'data-test': 'our-way-owner' },
     h('option', { value: '' }, 'Choose a role'),
-    siteRoles(roleEnts, ctx.role).map((r) => h('option', { value: r.id }, r.name)));
+    siteRoles(roleEnts, ctx.role, ctx.pilot ? PILOT_ROLES : null).map((r) => h('option', { value: r.id }, r.name)));
   const msg = h('p', { class: 'meta', role: 'status', 'data-test': 'our-way-msg' });
   const go = h('button', { type: 'button', class: 'btn', 'data-test': testId, 'data-cmd': 'ospeli_maps_agree', onclick: async () => {
     if (!owner.value) { msg.textContent = 'Choose the role that owns it first. A role, not a person.'; owner.focus(); return; }

@@ -3,7 +3,7 @@
 // Every number here is read from what the modules already store on this device, through their
 // read commands; a stage with no honest count shows "–" and says "not counted yet".
 import { h, setKids } from './ui.js';
-import { shortcutsFor, moduleById, ROLE_MODULES, NOT_AT_EXAMPLE } from './registry.js';
+import { shortcutsFor, moduleById, ROLE_MODULES, notHereAt } from './registry.js';
 import { readRoleHome } from './role-home.js';
 import { departmentById, departmentShort, DEPARTMENTS, CHIP_NAMES, pageSummary, deviceCounts } from './departments.js';
 import { roleById } from '../core/model.js';
@@ -594,7 +594,7 @@ export async function render(el, ctx) {
   // An example of another kind (Example Polyclinic): pages it does not use, and device counts of what
   // it does not have, are left out (Critic review of #271, problem 3).
   const shape = await siteShape(ctx.core); // an example, or a clinic's own setup shaped like one (P23)
-  const notHere = (shape && NOT_AT_EXAMPLE[shape]) || {};
+  const notHere = notHereAt(shape, ctx.pilot === true); // and the pages outside the pilot release (registry.js PILOT_MODULES)
   // Pilot pack P15: a job with a short menu at this example site sees that menu here (role-home.js).
   const roleHome = (await readRoleHome(ctx)).home;
   const mine = roleHome ? builtPages(roleHome.menu) : (dept ? [...new Set([...builtPages(dept.pinned), ...builtPages(ROLE_MODULES[ctx.role] || [])])] : shortcutsFor(ctx.role)).filter((m) => !notHere[m.id]);

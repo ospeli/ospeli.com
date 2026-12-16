@@ -177,5 +177,13 @@ export async function siteShape(core) {
   return (await get('own-site'))?.shape || null;
 }
 
+// True when this phone's site is a clinic's own set-up marked as the pilot release (meta 'own-site'
+// pilot: true; registry.js PILOT_MODULES). An example site loaded on top is never the pilot.
+export async function sitePilot(core) {
+  const get = (id) => Promise.resolve(core?.getMeta?.(id, null)).catch(() => null);
+  if ((await get('generator'))?.example) return false;
+  return (await get('own-site'))?.pilot === true;
+}
+
 // The default "end" for a new device: the start of the current hour, so the data looks current.
 export const currentHour = (now = Date.now()) => new Date(now - (now % HOUR)).toISOString();

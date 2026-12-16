@@ -14,6 +14,16 @@ export function renderNotHere(el, mod, siteName, why) {
   );
 }
 
+// A page outside the pilot release (registry.js PILOT_MODULES, NOT_IN_PILOT): its code is kept, it is
+// not offered here, and its address says so in plain words with the way back to Now.
+export function renderNotInVersion(el, mod, why) {
+  el.append(
+    h('div', { class: 'page-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Not in this version'), h('h1', {}, mod.name))),
+    h('div', { class: 'card notice', 'data-test': 'not-in-version' }, h('p', {}, why)),
+    h('p', { class: 'section' }, h('a', { class: 'btn btn-ghost', href: '#/home', 'data-test': 'not-in-version-back' }, 'Go to Now')),
+  );
+}
+
 export function renderSoon(el, mod) {
   el.append(
     h('div', { class: 'page-head' },
