@@ -875,6 +875,7 @@ async function boot() {
   // Core.beginHistory). A count that needs the log says it is still counting until then.
   // Settles once the loader below has done everything, its trail entries included (ospeli/ospeli#303).
   let historyDone = Promise.resolve();
+  let premadeNow = false;
   if (unfinished || emptyStore) {
     // Pilot-1 cold-start gate (panel 16 Dec item 3): Example Polyclinic comes pre-made, one file moved
     // to this week (core/example-premade.js), so a new phone reads no module's pack for it. Asked for
@@ -882,6 +883,7 @@ async function boot() {
     // cannot be read, the generator makes it as before.
     const premade = example === 'polyclinic' && !generateAsked()
       ? import('./core/example-premade.js').then((m) => { const started = m.startPremade({ end: currentHour(), example }); return started.file.then(() => ({ m, started })); }).catch(() => null) : null;
+    premadeNow = !!premade;
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
     main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
     if (unfinished) await core.reset();
@@ -919,6 +921,10 @@ async function boot() {
     if (plainOpen(location.hash)) history.replaceState(null, '', `#/${opens.page}`);
   }
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
+  // The pre-made example is moved and stored while the first screen's files are still arriving, not
+  // once that screen first reads the log (cold-start gate). After the first open's own trail entry,
+  // so the trail reads in the same order. The generator's example still starts on the first read.
+  if (premadeNow) core.startHistory();
   // Not waited for: only the next open reads it (issue #87).
   if (adapter.kind === 'indexeddb') writeMarker(core.now());
   const [saved, savedDept, givenMark] = await Promise.all([core.getMeta('role'), core.getMeta('department'), core.getMeta(ROLE_GIVEN, null)]);

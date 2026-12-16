@@ -130,3 +130,12 @@ test('the pre-made walks are the walk commands\' own, at every hour of the week,
     await assert.rejects(P.premadeWalks({ end: new Date(Date.parse(end) - 3600e3).toISOString() }), /no pre-made walks/, 'only for a story that ends whole weeks on');
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('a new phone moves and stores the pre-made example while its first screen arrives, after the first open\'s trail entry', () => {
+  const app = readFileSync(resolve(APP, 'app.js'), 'utf8');
+  const record = app.indexOf("'department.changed', null, { from: null, to: opens.department, why: 'first-open' }");
+  const early = app.indexOf('if (premadeNow) core.startHistory();');
+  const route = app.indexOf('await route(ctx);');
+  assert.ok(record > 0 && early > record && route > early, 'started after the first open\'s trail entry, before the first screen');
+  assert.match(app, /premadeNow = !!premade;/, 'only for the pre-made example');
+});
