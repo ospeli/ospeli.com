@@ -63,3 +63,17 @@ test('1280 px: no dock rule moves a wide page (the dock is a side rail there)', 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// Batch 29's red (16 Dec): on the bed board some row is always at the dock's edge, and the rule
+// chased it 440 px down the page, so Beds opened past its own heading.
+for (const [width, height] of [[390, 800], [360, 800], [390, 844], [360, 640]]) {
+  test(`${width}x${height}: a long list opens at or near its top (Beds) (#165)`, async () => {
+    const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: '2026-11-10T10:00:00Z', path: '#/beds' });
+    await page.waitForSelector('#main button');
+    await page.waitForTimeout(400);
+    const y = await page.evaluate(() => Math.round(scrollY));
+    assert.ok(y <= 160, `Beds opens ${y} px down`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
