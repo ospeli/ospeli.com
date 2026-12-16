@@ -8,7 +8,8 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { generateHospital } from '../web/app/core/generator.js';
-import { premadeFile, packPremade, PREMADE_REF, PREMADE_DAYS, PREMADE_URL } from '../web/app/core/example-premade.js';
+import { premadeFile, packPremade, walkCounts, walksUrl, PREMADE_REF, PREMADE_DAYS, PREMADE_URL } from '../web/app/core/example-premade.js';
+import { exampleWalks } from '../web/app/core/example-month.js';
 
 export const FILE = fileURLToPath(new URL(`../web/app/${PREMADE_URL}`, import.meta.url));
 export function buildExample() {
@@ -19,7 +20,30 @@ export function buildExample() {
   return `${JSON.stringify(head).slice(0, -1)},"shapes":${lines(shapes)},\n"seq":${JSON.stringify(seq)},\n"dt":${JSON.stringify(dt)},\n"cols":${lines(cols)}}\n`;
 }
 
+// The pre-made walks (core/example-premade.js premadeWalks): one file for each pair of walk counts a
+// phone can have, now being any hour of the week before the story's end. Made with the walk commands
+// at the reference hour.
+export async function buildWalks() {
+  const files = new Map();
+  for (let h = 0; h < 7 * 24; h++) {
+    const cut = new Date(Date.parse(PREMADE_REF) - h * 3600e3).toISOString();
+    const url = walksUrl(walkCounts({ end: PREMADE_REF, cut }));
+    if (!files.has(url)) files.set(url, `${JSON.stringify(await exampleWalks({ end: PREMADE_REF, cut }))}\n`);
+  }
+  return files;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const walks = await buildWalks();
+  for (const [url, text] of walks) {
+    const path = fileURLToPath(new URL(`../web/app/${url}`, import.meta.url));
+    if (process.argv.includes('--check')) {
+      let have = '';
+      try { have = readFileSync(path, 'utf8'); } catch { /* missing */ }
+      if (have !== text) { console.log(`FAIL web/app/${url} is not the walk commands' output at ${PREMADE_REF}: run node scripts/build-example.mjs and move the cache number`); process.exit(1); }
+    } else writeFileSync(path, text);
+  }
+  console.log(`${process.argv.includes('--check') ? 'ok' : 'wrote'} ${walks.size} walk files: ${[...walks.keys()].join(', ')}`);
   const text = buildExample();
   if (process.argv.includes('--check')) {
     let have = '';

@@ -14,7 +14,7 @@
 
 import { rng, hashOf } from './rng.js';
 import { DEFAULT_SEED, EXAMPLES, buildPolyclinicModel } from './example-site.js';
-import { storeExampleWalks, exampleWalks } from './example-month.js';
+import { storeExampleWalks, exampleWalks, walkPlans } from './example-month.js';
 
 const DAY = 24 * 3600e3;
 export const WEEK = 7 * DAY;
@@ -75,7 +75,7 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const iso = (t) => new Date(Math.round(t / 1000) * 1000).toISOString();
 // Every time and every date in an event's data moves with it (a session's date, a due date).
-function moved(x, by) {
+export function moved(x, by) {
   if (typeof x === 'string') {
     if (ISO_TIME.test(x)) return iso(Date.parse(x) + by);
     if (ISO_DAY.test(x)) return new Date(Date.parse(`${x}T00:00:00Z`) + by).toISOString().slice(0, 10);
@@ -125,14 +125,37 @@ export async function fetchPremade(url = PREMADE_URL) {
 // The walks belong to the story that ends with the moved file; none is kept after now.
 const storyEnd = (ref, end) => new Date(Date.parse(ref) + weeksTo(ref, end) * WEEK).toISOString();
 
+// The example's walks come pre-made too (cold-start gate: making them with the walk commands is the
+// most work a new phone does). They depend on the story's end only through whole weeks, and on now
+// only through how many walks each site has had by then, so a file for each pair of counts, made at
+// the reference hour, moved by whole weeks, is what the walk commands make (unit-tested at every
+// hour of a week). scripts/build-example.mjs writes the files; if one cannot be read, the walk
+// commands make the walks as before.
+export const walksUrl = (counts) => `data/example-walks-${counts.join('-')}.json`;
+const walkStream = (seed) => rng((seed ^ hashOf('example-walks')) >>> 0);
+const exampleOffset = () => buildPolyclinicModel().find((e) => e.type === 'site')?.utcOffsetMinutes ?? 0; // as exampleWalks reads it
+// How many walks each site has had by `cut`, in a story that ends at `end` (walkPlans, no commands).
+export function walkCounts({ seed = DEFAULT_SEED, end, cut = end }) {
+  return walkPlans({ r: walkStream(seed), endMs: Date.parse(end), offsetMinutes: exampleOffset(), cutMs: Date.parse(cut) }).map((site) => site.walks.length);
+}
+// The walks for a story that ends at `end` (whole weeks after the reference hour), cut at `cut`.
+export async function premadeWalks({ seed = DEFAULT_SEED, end, cut = end }) {
+  const by = Date.parse(end) - Date.parse(PREMADE_REF);
+  if (seed !== DEFAULT_SEED || by < 0 || by % WEEK) throw new Error('no pre-made walks for this story');
+  const res = await fetch(walksUrl(walkCounts({ seed, end, cut })));
+  if (!res.ok) throw new Error(`the pre-made walks did not load (${res.status})`);
+  return moved(await res.json(), by);
+}
+
 // Everything a new phone needs for the example, asked for at once (cold-start gate): the file, the
 // budget lines' code and the walks. The walks need only the seed, the reference hour and now, not the
-// file, so they are made while the file is still arriving. finishPremadeExample takes this as
+// file, so they are read (or made) while the file is still arriving. finishPremadeExample takes this as
 // `started`; walks made for another hour or seed than it is given are made again there.
 export function startPremade({ end, example = 'polyclinic', seed = DEFAULT_SEED, url = PREMADE_URL } = {}) {
   const file = fetchPremade(url);
   const budgets = import('./budgets.js');
-  const walks = exampleWalks({ seed, end: storyEnd(PREMADE_REF, end), cut: end });
+  const story = { seed, end: storyEnd(PREMADE_REF, end), cut: end };
+  const walks = premadeWalks(story).catch(() => exampleWalks(story));
   for (const p of [file, budgets, walks]) p.catch(() => { /* finishPremadeExample reports it */ });
   return { end, example, seed, file, budgets, walks };
 }

@@ -57,12 +57,12 @@ test('a new phone\'s example is asked for in one go, and the walks made early ar
   const end = new Date(Date.parse(P.PREMADE_REF) + 9 * P.WEEK + 2 * 24 * 3600e3 + 13 * 3600e3).toISOString();
   const realFetch = globalThis.fetch;
   let asked = 0;
-  globalThis.fetch = async () => { asked += 1; return { ok: true, json: async () => file }; };
+  globalThis.fetch = async (url) => { asked += 1; const text = readFileSync(resolve(APP, url), 'utf8'); return { ok: true, json: async () => JSON.parse(text) }; };
   try {
     const started = P.startPremade({ end, example: 'polyclinic' });
-    assert.equal(asked, 1, 'the file is asked for at once');
+    assert.equal(asked, 2, 'the file and the walks are asked for at once');
     const [early, again] = await Promise.all([started.walks, M.exampleWalks({ end: new Date(Date.parse(P.PREMADE_REF) + P.weeksTo(P.PREMADE_REF, end) * P.WEEK).toISOString(), cut: end })]);
-    assert.deepEqual(early, again, 'the walks need no file');
+    assert.deepEqual(early, again, 'the walks need no file, and the pre-made ones are the commands\' own');
     const a = await Core.open({ adapter: new MemoryAdapter() });
     const b = await Core.open({ adapter: new MemoryAdapter() });
     await P.finishPremadeExample(a, { end, example: 'polyclinic', started });
@@ -100,4 +100,33 @@ test('the packed example file unpacks to the very events packed, key order kept'
   const file = P.unpackPremade(packed);
   assert.equal(JSON.stringify(P.unpackPremade(JSON.parse(JSON.stringify(P.packPremade(file))))), JSON.stringify(file), 'pack then unpack is the same text');
   assert.equal(P.unpackPremade(file), file, 'an unpacked file is taken as it is');
+});
+
+test('the pre-made walks are the walk commands\' own, at every hour of the week, and precached', { timeout: 300e3 }, async () => {
+  const P = await import('../../web/app/core/example-premade.js');
+  const M = await import('../../web/app/core/example-month.js');
+  const sw = readFileSync(resolve(APP, 'sw.js'), 'utf8');
+  const realFetch = globalThis.fetch;
+  const asked = new Set();
+  globalThis.fetch = async (url) => {
+    asked.add(url);
+    try { const text = readFileSync(resolve(APP, url), 'utf8'); return { ok: true, json: async () => JSON.parse(text) }; } catch { return { ok: false, status: 404 }; }
+  };
+  try {
+    const k = 9;
+    const end = new Date(Date.parse(P.PREMADE_REF) + k * P.WEEK).toISOString();
+    for (let h = 0; h < 7 * 24; h += 1) {
+      const cut = new Date(Date.parse(end) - h * 3600e3).toISOString();
+      assert.deepEqual(await P.premadeWalks({ end, cut }), await M.exampleWalks({ end, cut }), `${h} hours before the story's end`);
+    }
+    // Further on and further back too, a few hours.
+    for (const [w, h] of [[0, 5], [1, 100], [53, 30], [120, 167]]) {
+      const e = new Date(Date.parse(P.PREMADE_REF) + w * P.WEEK).toISOString();
+      const cut = new Date(Date.parse(e) - h * 3600e3).toISOString();
+      assert.deepEqual(await P.premadeWalks({ end: e, cut }), await M.exampleWalks({ end: e, cut }), `${w} weeks on, ${h} hours before`);
+    }
+    for (const url of asked) assert.ok(sw.includes(`'${url}'`), `${url} is precached`);
+    assert.equal(asked.size, 7, 'seven walk files');
+    await assert.rejects(P.premadeWalks({ end: new Date(Date.parse(end) - 3600e3).toISOString() }), /no pre-made walks/, 'only for a story that ends whole weeks on');
+  } finally { globalThis.fetch = realFetch; }
 });
