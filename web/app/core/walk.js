@@ -819,12 +819,9 @@ export function clockOffsetMs(beforeMs, afterMs, coreIso) {
   return Math.abs(diff) <= Math.max(1000, (afterMs - beforeMs) / 2 + 500) ? 0 : Math.round(diff / 1000) * 1000;
 }
 
-export function fmtClock(sec) {
-  sec = Math.max(0, Math.floor(+sec || 0));
-  const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = sec % 60;
-  const two = (n) => String(n).padStart(2, '0');
-  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
-}
+// A clock reading, "m:ss" or "h:mm:ss" (in core/durations.js since the cold-start gate, so the walk
+// ribbon on every first screen reads it without this file).
+export { fmtClock } from './durations.js';
 
 // The longest wait or waits on a walked map: every step whose wait equals the longest, when
 // that is at or above the floor. An empty list when no wait reaches the floor.

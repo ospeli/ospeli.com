@@ -152,10 +152,16 @@ export function monthActions({ endMs, offsetMinutes }) {
 // real walk commands on a scratch core and stored as this device's maps and walks. On their own
 // random stream, so they never change the example's events. The hospital has none.
 // cut: the latest time a walk is kept (the end unless set; core/example-premade.js).
-export async function storeExampleWalks(core, { seed = DEFAULT_SEED, end, cut = end, modules = true, example = 'hospital' } = {}) {
-  if (!modules || example !== 'polyclinic') return null;
+// The walks alone, on a scratch core: nothing is stored.
+export function exampleWalks({ seed = DEFAULT_SEED, end, cut = end }) {
   const offsetMinutes = buildPolyclinicModel().find((e) => e.type === 'site')?.utcOffsetMinutes ?? 0;
-  const { maps, walks } = await buildExampleWalks({ r: rng((seed ^ hashOf('example-walks')) >>> 0), endMs: Date.parse(end), offsetMinutes, cutMs: Date.parse(cut) });
+  return buildExampleWalks({ r: rng((seed ^ hashOf('example-walks')) >>> 0), endMs: Date.parse(end), offsetMinutes, cutMs: Date.parse(cut) });
+}
+// made: the same walks made beforehand by exampleWalks with the same seed, end and cut (the pre-made
+// example makes them while its file is still arriving, core/example-premade.js).
+export async function storeExampleWalks(core, { seed = DEFAULT_SEED, end, cut = end, modules = true, example = 'hospital', made = null } = {}) {
+  if (!modules || example !== 'polyclinic') return null;
+  const { maps, walks } = await (made || exampleWalks({ seed, end, cut }));
   await core.setMeta('process-maps', maps);
   await core.setMeta('process-walks', walks);
   return maps.maps.length;

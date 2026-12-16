@@ -838,7 +838,10 @@ async function boot() {
   if (ON_SITE_SERVER) return bootOnSite();
   // The first page's own file is asked for now, while storage opens and the example site is made,
   // not after (ospeli/ospeli#153). route() below gets the same file from the browser's module map.
-  moduleById(parseRoute(location.hash).id)?.load?.().catch(() => { /* route() reports it */ });
+  // A plain address (no page in it) is settled once the storage is open: a new phone at Example
+  // Polyclinic opens on the clinic queue, not Now (cold-start gate), so its file is asked for then.
+  const asked = !['', '#', '#/'].includes(location.hash);
+  if (asked) moduleById(parseRoute(location.hash).id)?.load?.().catch(() => { /* route() reports it */ });
   const adapter = await openStorage('ospeli');
   const core = await Core.open({ adapter });
   mark('storage-open');
@@ -856,6 +859,7 @@ async function boot() {
   // A device whose browser cleared its data gets the same first open, whatever page the reload was on
   // (#433): the example's own department and job, never an app-wide default the site does not have.
   const opens = emptyStore && !unfinished && (plainOpen(location.hash) || marker) ? FIRST_OPEN[example] : null;
+  if (!asked) moduleById(parseRoute(opens && plainOpen(location.hash) ? `#/${opens.page}` : location.hash).id)?.load?.().catch(() => { /* route() reports it */ });
   // First open on a cheap phone (swarm 4 Dec): Now is drawn before the event log is read, or on a
   // first visit before the example hospital's events are made; the log comes in right after (see
   // Core.beginHistory). A count that needs the log says it is still counting until then.
@@ -867,7 +871,7 @@ async function boot() {
     // first, so it arrives while the places are stored and the first screen is drawn. If the file
     // cannot be read, the generator makes it as before.
     const premade = example === 'polyclinic' && !generateAsked()
-      ? import('./core/example-premade.js').then((m) => m.fetchPremade().then((file) => ({ m, file }))).catch(() => null) : null;
+      ? import('./core/example-premade.js').then((m) => { const started = m.startPremade({ end: currentHour(), example }); return started.file.then(() => ({ m, started })); }).catch(() => null) : null;
     // data-setup: boot.js's 15-second line then says it is still setting up, not to check the connection (#285).
     main.innerHTML = `<p class="loading" data-setup>Setting up ${EXAMPLES[example].name} (synthetic data)…</p>`;
     if (unfinished) await core.reset();
@@ -883,7 +887,7 @@ async function boot() {
     core.beginHistory(async () => {
       try {
         const made = await premade;
-        if (made) await made.m.finishPremadeExample(core, { end, example, file: made.file });
+        if (made) await made.m.finishPremadeExample(core, { end, example, started: made.started });
         else {
           const { finishSyntheticHospital } = await import('./core/generator.js');
           await finishSyntheticHospital(core, { end, example });

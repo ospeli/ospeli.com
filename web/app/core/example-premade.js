@@ -14,7 +14,7 @@
 
 import { rng, hashOf } from './rng.js';
 import { DEFAULT_SEED, EXAMPLES, buildPolyclinicModel } from './example-site.js';
-import { storeExampleWalks } from './example-month.js';
+import { storeExampleWalks, exampleWalks } from './example-month.js';
 
 const DAY = 24 * 3600e3;
 export const WEEK = 7 * DAY;
@@ -85,17 +85,31 @@ export async function fetchPremade(url = PREMADE_URL) {
   return res.json();
 }
 
+// The walks belong to the story that ends with the moved file; none is kept after now.
+const storyEnd = (ref, end) => new Date(Date.parse(ref) + weeksTo(ref, end) * WEEK).toISOString();
+
+// Everything a new phone needs for the example, asked for at once (cold-start gate): the file, the
+// budget lines' code and the walks. The walks need only the seed, the reference hour and now, not the
+// file, so they are made while the file is still arriving. finishPremadeExample takes this as
+// `started`; walks made for another hour or seed than it is given are made again there.
+export function startPremade({ end, example = 'polyclinic', seed = DEFAULT_SEED, url = PREMADE_URL } = {}) {
+  const file = fetchPremade(url);
+  const budgets = import('./budgets.js');
+  const walks = exampleWalks({ seed, end: storyEnd(PREMADE_REF, end), cut: end });
+  for (const p of [file, budgets, walks]) p.catch(() => { /* finishPremadeExample reports it */ });
+  return { end, example, seed, file, budgets, walks };
+}
+
 // The pre-made path's finishSyntheticHospital (core/generator.js): the walks, then the events, then
 // "done". Same settings and meta as the generator's, with `premade` naming the file's reference hour.
-export async function finishPremadeExample(core, { end, days = 30, chunk, onBuilt, example = 'polyclinic', file } = {}) {
+export async function finishPremadeExample(core, { end, days = 30, chunk, onBuilt, example = 'polyclinic', file, started = null } = {}) {
   if (!PREMADE_EXAMPLES.includes(example)) throw new Error(`no pre-made example ${example}`);
-  const [data, { seedBudgets }] = await Promise.all([file || fetchPremade(), import('./budgets.js')]);
+  const [data, { seedBudgets }] = await Promise.all([file || started?.file || fetchPremade(), started?.budgets || import('./budgets.js')]);
   const events = premadeEvents(data, { end, days, seedBudgets });
   try { performance.mark('ospeli:site-made'); } catch { /* no marks here */ }
   const seed = data.seed ?? DEFAULT_SEED;
-  // The walks belong to the story that ends with the moved file; none is kept after now.
-  const storyEnd = new Date(Date.parse(data.ref) + weeksTo(data.ref, end) * WEEK).toISOString();
-  await storeExampleWalks(core, { seed, end: storyEnd, cut: end, example });
+  const same = started && started.end === end && started.seed === seed && started.example === example && data.ref === PREMADE_REF;
+  await storeExampleWalks(core, { seed, end: storyEnd(data.ref, end), cut: end, example, made: same ? started.walks : null });
   await core.appendEventsInParts(events, 'system', `${days} days of synthetic events, seed ${seed}`, { chunk, onBuilt });
   await core.setMeta('generator', { seed, end: iso(Date.parse(end)), days, hospital: EXAMPLES[example].name, example, premade: data.ref });
   await core.setMeta('setup', 'done');

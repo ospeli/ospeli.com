@@ -52,3 +52,12 @@ export function tiedWords(parts) {
   if (short) return `${parts[0].time} before ${parts.map((p) => p.place.slice('before '.length)).join(' and ')}`;
   return parts.map((p) => `${p.time} ${p.place}${p.rest || ''}`).join(' and ');
 }
+
+// A clock reading for a running walk: "m:ss", or "h:mm:ss" from an hour (the walk screen and the walk
+// ribbon; core/walk.js re-exports it).
+export function fmtClock(sec) {
+  sec = Math.max(0, Math.floor(+sec || 0));
+  const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = sec % 60;
+  const two = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}

@@ -13,7 +13,7 @@
 // stands still and the button opens the walk at "Finish walk" (it never finishes the walk itself).
 // Text people typed (the walk's title, step names) is only ever set as text, never as HTML.
 import { h } from './ui.js';
-import { fmtClock } from '../core/walk.js';
+import { fmtClock } from '../core/durations.js';
 
 const WALK_HREF = '#/process/walk';
 const isUnnamedTitle = (t) => /^Walk \d+$/.test(t || '');
