@@ -49,6 +49,17 @@ test('the clinic queue and the app\'s command layer read in only the core and th
   }
 });
 
+// Cut 2 of the gate: the clinic queue's screen reads where other modules' proposals are decided
+// (modules/screens.js: the support, stores and transfers screens and the pharmacy logic) only when a
+// proposal is waiting, not before its first screen.
+test('the clinic queue reads other modules\' screens and the pharmacy logic only when a proposal waits', async () => {
+  for (const entry of ['modules/clinics/view.js', 'modules/proposals.js']) {
+    const files = staticGraph(entry);
+    const later = files.filter((f) => f === 'modules/screens.js' || f === 'modules/pharmacy/logic.js' || /^modules\/(support|stores|transfers)\/screens\.js$/.test(f));
+    assert.deepEqual(later, [], `${entry}: none of them up front`);
+  }
+});
+
 test('core/module-loaders.js lists the packs of core/modules.js, in the same order', async () => {
   const { PACK_IDS, loadPack } = await import('../../web/app/core/module-loaders.js');
   assert.deepEqual(PACK_IDS, MODULE_PACKS.map((p) => p.id));
