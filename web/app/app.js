@@ -832,10 +832,14 @@ async function showDataLost(core, { then = null } = {}) {
 // Marks for the speed report (ospeli/ospeli#153): where a load's time goes. Only names and times;
 // read with performance.getEntriesByType('mark'). Nothing is sent anywhere.
 const mark = (name) => { try { performance.mark(`ospeli:${name}`); } catch { /* no marks here */ } };
+// The brand font, held back by boot.js on a phone with no saved release (cold-start gate): asked for
+// once the storage is open, or on a new phone with the pre-made example once its first screen is
+// drawn, so the font's files do not share the slow line with the first screen's own.
+const fontsNow = () => { delete document.documentElement.dataset.fonts; };
 
 async function boot() {
   mark('files-read');
-  if (ON_SITE_SERVER) return bootOnSite();
+  if (ON_SITE_SERVER) { fontsNow(); return bootOnSite(); }
   // The first page's own file is asked for now, while storage opens and the example site is made,
   // not after (ospeli/ospeli#153). route() below gets the same file from the browser's module map.
   // A plain address (no page in it) is settled once the storage is open: a new phone at Example
@@ -920,6 +924,7 @@ async function boot() {
     // A reload after a wipe stays on the page it was on (#433); a plain first open goes to the example's own page.
     if (plainOpen(location.hash)) history.replaceState(null, '', `#/${opens.page}`);
   }
+  if (!premadeNow) fontsNow();
   if (firstRunDone !== true) await core.setMeta('firstRunDone', true);
   // The pre-made example is moved and stored while the first screen's files are still arriving, not
   // once that screen first reads the log (cold-start gate). After the first open's own trail entry,
@@ -1018,6 +1023,7 @@ async function boot() {
   mark('shell-drawn');
   await route(ctx);
   mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)
+  fontsNow();
   // Navigation v2: a first open asks where the person works, not their job title. A new phone at
   // Example Polyclinic is asked too, over its clinic queue, with no "Role set to" message (#431).
   // A device whose browser cleared its data: the notice is read first, the sheet opens after it.
@@ -1072,6 +1078,7 @@ function startAgainOnce(err) {
 }
 boot().catch((err) => {
   console.error(err);
+  fontsNow();
   if (startAgainOnce(err)) return;
   main.innerHTML = '<div class="card notice"><h2>Ospeli could not start</h2><p>Reload the page. If this keeps happening, your browser may be blocking storage.</p></div>';
 });

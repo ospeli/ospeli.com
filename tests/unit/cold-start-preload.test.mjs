@@ -139,3 +139,15 @@ test('a new phone moves and stores the pre-made example while its first screen a
   assert.ok(record > 0 && early > record && route > early, 'started after the first open\'s trail entry, before the first screen');
   assert.match(app, /premadeNow = !!premade;/, 'only for the pre-made example');
 });
+
+test('the brand font waits on a phone with no saved release, and is asked for on every path', () => {
+  const html = readFileSync(resolve(APP, 'index.html'), 'utf8');
+  const boot = readFileSync(resolve(APP, 'boot.js'), 'utf8');
+  const css = readFileSync(resolve(APP, 'app.css'), 'utf8');
+  const app = readFileSync(resolve(APP, 'app.js'), 'utf8');
+  assert.doesNotMatch(html, /as="font"/, 'no font asked for by the page itself');
+  assert.match(boot, /navigator\.serviceWorker\.controller\)[\s\S]*rel = 'preload'; l\.as = 'font'[\s\S]*else root\.setAttribute\('data-fonts', 'later'\)/, 'a saved release asks for it at once; otherwise it waits');
+  assert.match(css, /html\[data-fonts="later"\] \{ --font: 'Segoe UI', system-ui, sans-serif; \}/, 'the system font meanwhile');
+  assert.match(css, /--font: 'Nunito', 'Segoe UI', system-ui, sans-serif;/, 'Nunito stays the brand font');
+  for (const at of ["if (ON_SITE_SERVER) { fontsNow();", 'if (!premadeNow) fontsNow();', "mark('now-drawn'); // the first useful screen is on the phone (scripts/first-open.mjs)\n  fontsNow();", 'console.error(err);\n  fontsNow();']) assert.ok(app.includes(at), `fontsNow: ${at.split('\n')[0]}`);
+});

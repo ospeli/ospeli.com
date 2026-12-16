@@ -18,8 +18,8 @@ export const FIRST_OPEN = {
 export const FIRST_FILES = {
   polyclinic: [
     'data/example-polyclinic.json', // the pre-made example (core/example-premade.js PREMADE_URL), asked for first
-    'core/example-premade.js', 'core/example-month.js', 'core/rng.js', 'core/budgets.js',
-    'core/command-registry.js', 'core/walk.js', 'core/walk-order.js', 'core/walk-hands-on.js', 'core/module-loaders.js', 'core/command-index.js', 'core/beds.js', 'core/kpi.js', 'core/workorders.js',
+    'core/command-registry.js', 'core/walk.js', 'core/example-premade.js', 'core/example-month.js', 'core/rng.js', 'core/budgets.js',
+    'core/walk-order.js', 'core/walk-hands-on.js', 'core/module-loaders.js', 'core/command-index.js', 'core/beds.js', 'core/kpi.js', 'core/workorders.js',
     'modules/clinics/view.js', 'modules/clinics/commands.js', 'modules/clinics/screens.js', 'modules/clinics/logic.js', 'modules/clinics/still-open.js', 'modules/proposals.js', 'modules/screens.js',
     'modules/support/screens.js', 'modules/stores/screens.js', 'modules/transfers/screens.js', 'modules/pharmacy/logic.js', 'core/visit-words.js', 'core/clinic-measures.js', 'core/slots.js', 'core/codes.js',
     'core/month-report-actions.js', 'core/clinic-pool.js', 'core/site.js',

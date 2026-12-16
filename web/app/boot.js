@@ -3,6 +3,20 @@
 // way to try again. A file of its own, not a script in the page: the site server's content
 // security policy allows no inline script.
 (function () {
+  // Cold-start gate (panel 16 Dec item 3): the brand font (Nunito, 3 files of about 17 kB) is half a
+  // second on a slow line. A phone with the release saved (a service worker in charge) has it at
+  // once, so it is asked for now, as before. A phone without one draws in the system font until the
+  // app says so (app.js fontsNow: at once, or on a new phone once its first screen is drawn), then
+  // in Nunito (font-display: swap).
+  var root = document.documentElement;
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+    ['400', '800'].forEach(function (w) {
+      var l = document.createElement('link');
+      l.rel = 'preload'; l.as = 'font'; l.type = 'font/woff2'; l.crossOrigin = 'anonymous';
+      l.href = 'fonts/nunito-latin-' + w + '-normal.woff2';
+      document.head.appendChild(l);
+    });
+  } else root.setAttribute('data-fonts', 'later');
   function failed(slow) {
     var p = document.querySelector('#main .loading');
     if (!p || document.documentElement.dataset.ready) return;
