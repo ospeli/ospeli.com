@@ -1,0 +1,48 @@
+name: Batch test (no deploy)
+
+# Fixer, 16 Dec 2026: the whole suite on a test/* branch, the browser files split over 6 machines
+# (panel plan 15 Dec, step 2). Read-only: no package, no deploy. Never merged to main.
+on:
+  push:
+    branches: ['test/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/check.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright and axe-core (tests only)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests, every 6th file from ${{ matrix.part }}
+        run: |
+          ls tests/e2e/*.test.mjs | awk 'NR % 6 == ${{ matrix.part }}' > files.txt
+          wc -l < files.txt
+          node --test --test-concurrency=1 $(cat files.txt)
