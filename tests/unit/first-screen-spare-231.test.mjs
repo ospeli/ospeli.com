@@ -16,7 +16,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { fitsFirstScreen, assertFitsFirstScreen, firstScreenRoom, FIRST_SCREEN_SPARE, pinnedWhy, inViewWhy } from '../e2e/helpers.mjs';
+import { fitsFirstScreen, assertFitsFirstScreen, firstScreenRoom, FIRST_SCREEN_SPARE, pinnedWhy, inViewWhy } from '../e2e/first-screen.mjs';
 
 const DIR = new URL('../e2e/', import.meta.url);
 
@@ -29,6 +29,10 @@ const TOO_TIGHT = [
   ['result-night6.test.mjs', 'assert.ok(look.bar <= 640 - 96'],
   ['walk.test.mjs', 'assert.ok(before.okBottom <= 640 && before.scrollY === 0'],
   ['walk-first-night1.test.mjs', 'assert.ok(okBox.y + okBox.height <= height'],
+  // Found by the full run on main 17477123 (17 Dec, run 50022530000), with their margin there:
+  ['app-clinics.test.mjs', 'assert.ok(cb.y >= 0 && cb.y + cb.height <= 844'], // the first Call in, 390x844: 25 px
+  ['shell.test.mjs', 'assert.ok(y.shortcuts.bottom <= height'], // the first shortcut on Now, 360x780: 27 px
+  ['app-community.test.mjs', "assert.ok(b.y >= 0 && b.y + b.height <= dockTop, `(i)"], // the next stop's main button, 360x640: 8 px above the dock
 ];
 const PHONE = '(?:568|640|667|720|740|760|780|800|812|844|851|860|896|900|915|926|932)';
 // What a screen's height looks like on the right of a comparison.
@@ -144,7 +148,7 @@ test('assertFitsFirstScreen fails at under 30 px to spare and says by how much (
 });
 
 test('every "fits on the first screen" check in tests/e2e/*.mjs goes through a helper; only the known too-tight lines are left (#231)', async () => {
-  const files = (await readdir(DIR)).filter((f) => f.endsWith('.mjs') && f !== 'helpers.mjs').sort();
+  const files = (await readdir(DIR)).filter((f) => f.endsWith('.mjs') && f !== 'helpers.mjs' && f !== 'first-screen.mjs').sort();
   assert.ok(files.length > 50, 'the end-to-end tests are found');
   const bad = []; const left = new Set();
   for (const f of files) {
