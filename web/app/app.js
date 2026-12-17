@@ -1101,5 +1101,9 @@ boot().catch((err) => {
   console.error(err);
   fontsNow();
   if (startAgainOnce(err)) return;
-  main.innerHTML = '<div class="card notice"><h2>Ospeli could not start</h2><p>Reload the page. If this keeps happening, your browser may be blocking storage.</p></div>';
+  // With no connection on a first open, the app's files are not on the phone yet (#86 lead read).
+  const why = navigator.onLine === false
+    ? 'This phone has no connection, and Ospeli needs one the first time it opens. Connect, then reload the page.'
+    : 'Reload the page. If this keeps happening, your browser may be blocking storage.';
+  main.innerHTML = `<div class="card notice"><h2>Ospeli could not start</h2><p>${why}</p></div>`;
 });
