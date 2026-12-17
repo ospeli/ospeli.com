@@ -289,10 +289,16 @@ export class IDBAdapter {
     const mine = this._copies(store, records);
     return this._write(store, (os, tx, fail) => {
       const addAll = () => {
-        for (const r of records) {
-          // A duplicate key (ConstraintError) aborts the whole batch: nothing is written.
-          os.add(r).onerror = (e) => { fail(e.target.error); e.preventDefault(); e.stopPropagation(); tx.abort(); };
-        }
+        // A duplicate key (ConstraintError) aborts the whole batch: nothing is written. One listener on
+        // the transaction, where every request's error arrives, not one per record (cold-start gate:
+        // the example's first store is thousands of records on a slow phone). Aborted once: the requests
+        // still waiting (the store's new mark among them) then end in errors of their own, which arrive here too.
+        let aborted = false;
+        tx.addEventListener('error', (e) => {
+          fail(e.target.error); e.preventDefault(); e.stopPropagation();
+          if (!aborted) { aborted = true; tx.abort(); }
+        });
+        for (const r of records) os.add(r);
       };
       if (opts.after === undefined) { addAll(); return; }
       // The store's last record is read inside this same transaction, so nothing can come between

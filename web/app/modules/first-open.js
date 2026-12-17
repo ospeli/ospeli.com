@@ -18,14 +18,19 @@ export const FIRST_OPEN = {
 export const FIRST_FILES = {
   polyclinic: [
     'data/example-polyclinic.json', // the pre-made example (core/example-premade.js PREMADE_URL), asked for first
-    'core/command-registry.js', 'core/example-premade.js', 'core/example-month.js', 'core/rng.js', 'core/budgets.js',
-    'core/walk-order.js', 'core/module-loaders.js', 'core/command-index.js', 'core/beds.js',
+    'core/example-premade.js', 'core/example-month.js', 'core/rng.js', 'core/budgets.js', // what storing it needs (FIRST_STORE)
+    'core/command-registry.js', 'core/walk-order.js', 'core/module-loaders.js', 'core/command-index.js', 'core/beds.js',
     'modules/clinics/view.js', 'modules/clinics/commands.js', 'modules/clinics/screens.js', 'modules/clinics/logic.js', 'modules/clinics/still-open.js', 'modules/proposals.js',
     'core/visit-words.js', 'core/clinic-measures.js', 'core/slots.js', 'core/codes.js',
     'core/month-report-actions.js', 'core/clinic-pool.js', 'core/site.js', 'core/backup-age.js', 'core/backup-save.js',
     'modules/clinics/style.css', // the clinic queue's own style (modules/ui.js moduleStyle)
   ],
 };
+
+// How many of FIRST_FILES (from the first) storing the pre-made example needs. boot.js asks for these
+// first and the rest once the example's file is in, so the file has the slow line to itself and the
+// phone stores it while the rest arrive (cold-start gate).
+export const FIRST_STORE = { polyclinic: 5 };
 
 // Which of the pre-made walk files (core/example-premade.js walksUrl) a new phone reads, so it is asked
 // for with the example's file and not after its own code arrives: by hours before the story's end

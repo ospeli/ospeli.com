@@ -10,6 +10,9 @@
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../brand/icons/ospeli_app_180.png">
 <link rel="manifest" href="manifest.webmanifest">
+<!-- First in the head, so it runs at once: on a new phone it asks for the first screen's files too
+     (cold-start gate; tests/unit/cold-start-boot-preload.test.mjs). -->
+<script src="boot.js"></script>
 <link rel="stylesheet" href="app.css">
 <!-- Cold-start gate: every file app.js imports, asked for at once instead of one level at a time
      (tests/unit/cold-start-preload.test.mjs keeps this list equal to app.js's static imports). -->
@@ -71,7 +74,6 @@
   <div id="dept-list" class="dept-list"></div>
   <p class="meta">These departments are an example setting, not a standard.</p>
 </dialog>
-<script src="boot.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
