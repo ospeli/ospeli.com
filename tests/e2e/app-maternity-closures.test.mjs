@@ -8,7 +8,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -81,7 +81,8 @@ test('first five minutes, closures: the charge midwife on a 390 px phone closes 
   // The banner sits above the main button, and the main button is still on the first screen.
   const b = await page.locator('[data-test="closed-banner"]').boundingBox();
   const main = await page.locator('[data-test="new-arrival"]').boundingBox();
-  assert.ok(b.y < main.y && main.y + main.height <= 844, 'banner, then the arrival button, on the first screen');
+  assert.ok(b.y < main.y, 'banner, then the arrival button, on the first screen');
+  assertFitsFirstScreen(main, 844, 'banner, then the arrival button, on the first screen');
   // A slip: Undo takes it back.
   await tap(page, '[data-test="undo"]');
   await waitSaved(page, /closure taken back/);

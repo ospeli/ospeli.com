@@ -6,7 +6,7 @@
 // Synthetic data only (Example Polyclinic).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertShownInView } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -28,10 +28,9 @@ for (const [width, height, touch] of [[390, 844, true], [1280, 860, false]]) {
         const px = await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
         assert.ok(px >= 15, `${card} line is body size (${px} px)`);
         await line.scrollIntoViewIfNeeded();
-        const on = (b) => b && b.y >= 0 && b.y + b.height <= height;
-        const box = await line.boundingBox();
-        const btnBox = await page.locator(`#main [data-test="${card}"] [data-test="${btn}"]`).boundingBox();
-        assert.ok(on(box) && on(btnBox), `${card} line is on the screen with its button`);
+        // Shown where the person is once scrolled to: the line and its button wholly in view (#231: not a first-screen check).
+        await assertShownInView(line, `${card} line`);
+        await assertShownInView(page.locator(`#main [data-test="${card}"] [data-test="${btn}"]`), `${card} line's button`);
       }
       // #472 item 6: a polyclinic has no hospital model; the export names the site's set-up.
       const what = (await page.textContent('#main [data-test="export-what"]')).replace(/\s+/g, ' ');

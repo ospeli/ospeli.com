@@ -8,7 +8,7 @@
 // Synthetic walks only; the page's clock is pinned and moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, placesOf, inViewWhy, assertShownInView } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -123,8 +123,8 @@ test('first-time user at 360x740: with the reasons open after "Note the time", F
   await tap(main); await state(page, 'step'); await page.clock.fastForward(60 * 1000); // the next step starts
   await tap(main); await state(page, 'waiting'); await page.clock.fastForward(70 * 1000); // and ends
   const place = () => page.evaluate(() => {
-    const box = (sel) => { const b = document.querySelector(sel)?.getBoundingClientRect(); return b ? { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height), on: b.top >= 0 && b.bottom <= window.innerHeight && b.height > 0 } : null; };
-    const chips = [...document.querySelectorAll('[data-test="walk-reason"] button')].map((b) => { const x = b.getBoundingClientRect(); return { t: b.textContent.trim(), h: Math.round(x.height), w: Math.round(x.width), on: x.top >= 0 && x.bottom <= window.innerHeight, font: parseFloat(getComputedStyle(b).fontSize), cut: b.scrollWidth > b.clientWidth + 1 }; });
+    const box = (sel) => { const b = document.querySelector(sel)?.getBoundingClientRect(); return b ? { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height) } : null; };
+    const chips = [...document.querySelectorAll('[data-test="walk-reason"] button')].map((b) => { const x = b.getBoundingClientRect(); return { t: b.textContent.trim(), h: Math.round(x.height), w: Math.round(x.width), font: parseFloat(getComputedStyle(b).fontSize), cut: b.scrollWidth > b.clientWidth + 1 }; });
     const rows = [...document.querySelectorAll('[data-test="walk-list-row"]')].filter((r) => { const x = r.getBoundingClientRect(); const bar = document.querySelector('[data-test="walk-bar"]').getBoundingClientRect(); return x.bottom > 0 && x.top < bar.top && x.height > 0; }).length;
     return { main: box('[data-test="walk-main"]'), finish: box('[data-test="walk-finish"]'), chips, rows, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
   });
@@ -134,9 +134,10 @@ test('first-time user at 360x740: with the reasons open after "Note the time", F
   const open = await place();
   await shot(page, 'minor-465-chips-360');
   assert.equal(open.chips.length, 8, 'seven reasons and "Not now"');
-  assert.ok(open.chips.every((c) => c.on && c.h >= 44 && c.w >= 44 && c.font >= 15 && !c.cut), `every reason is on the screen, 44 px, 15 px, not cut (${JSON.stringify(open.chips)})`);
-  assert.ok(open.finish?.on, `Finish walk is in sight with the reasons open (${JSON.stringify(open.finish)})`);
-  assert.ok(open.main.on, 'the main button is on the screen');
+  for (const c of await placesOf(page.locator('[data-test="walk-reason"] button'))) assert.equal(inViewWhy(c), '', `reason "${c.what}" is wholly on the screen`);
+  assert.ok(open.chips.every((c) => c.h >= 44 && c.w >= 44 && c.font >= 15 && !c.cut), `every reason is on the screen, 44 px, 15 px, not cut (${JSON.stringify(open.chips)})`);
+  await assertShownInView(page.locator('[data-test="walk-finish"]'), `Finish walk is in sight with the reasons open (${JSON.stringify(open.finish)})`);
+  await assertShownInView(page.locator('[data-test="walk-main"]'), 'the main button is on the screen');
   assert.equal(open.main.bottom, before.main.bottom, 'the main button has not moved');
   assert.ok(open.sideways <= 0, 'no sideways scroll');
   // The wait is still the wait: opening the reasons changes nothing on the clock.

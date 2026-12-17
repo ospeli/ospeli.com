@@ -6,7 +6,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertFitsFirstScreen } from './helpers.mjs';
 
 const SHOTS = process.env.OSPELI_SHOTS || null; // a folder to save screenshots in, when asked (#324: never a fixed path)
 
@@ -37,7 +37,7 @@ for (const [width, height] of [[390, 844], [360, 800], [1280, 800]]) {
     const inNow = Number((await page.innerText('[data-count="done"]')).match(/(\d+) in now/)[1]);
     assert.ok(waiting + inNow >= 1, `live: ${waiting} waiting, ${inNow} in with the clinician`);
     const bottom = await page.$eval('[data-test="counts"]', (x) => x.getBoundingClientRect().bottom);
-    assert.ok(bottom <= height, `the counts are on the first screen (bottom ${bottom} of ${height})`);
+    assertFitsFirstScreen(bottom, height, `the counts are on the first screen (bottom ${bottom} of ${height})`);
     const firstRow = await page.$eval('[data-test="queue"] li, [data-test="here-now"] li', (x) => x.getBoundingClientRect().top).catch(() => null);
     if (width < 1000) assert.ok(firstRow !== null && firstRow < height, `a patient row starts on the first screen (${firstRow})`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no sideways scroll');

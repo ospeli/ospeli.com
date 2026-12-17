@@ -134,6 +134,7 @@ test('two walks at 360 px: the scan done again on walk 2 has its own pattern and
     bar: Math.round(document.querySelector('[data-test="bar-walk"]').getBoundingClientRect().bottom) }));
   assert.deepEqual(look.segs, [0, 1], 'walk 2\'s second scan only');
   assert.ok(look.key);
+  // Too tight for 30 px to spare (ospeli/ospeli#231, reported on #155): kept at its old margin, listed in tests/unit/first-screen-spare-231.test.mjs.
   assert.ok(look.bar <= 640 - 96, `the first bar ends at ${look.bar}`);
   // Seeded walks do not record where names came from: nothing is said.
   assert.equal(await page.locator('[data-test="names-from"]').count(), 0);

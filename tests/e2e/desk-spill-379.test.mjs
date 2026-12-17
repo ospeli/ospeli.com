@@ -5,7 +5,7 @@
 // open cleaning jobs on the board, one of them a spill. Phone first, 390 x 844. Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -55,7 +55,8 @@ for (const role of ['clinic-receptionist', 'clinic-nurse']) {
     const link = page.locator('.cl [data-test="ask-clean"]');
     assert.equal(await link.count(), 1, `the ${role} has a way to ask for a clean from the clinic queue`);
     const box = await link.boundingBox();
-    assert.ok(box && box.y + box.height <= 844, `on the first screen (${JSON.stringify(box)})`);
+    assert.ok(box, `on the first screen (${JSON.stringify(box)})`);
+    assertFitsFirstScreen(box, 844, `on the first screen (${JSON.stringify(box)})`);
     const s = await sizeOf(link);
     assert.ok(s.h >= 44 && s.font >= 15, `tap target 44 px and text 15 px: ${JSON.stringify(s)}`);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/379-${role}-queue-390.png` });

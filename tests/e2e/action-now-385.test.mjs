@@ -6,7 +6,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, assertFitsFirstScreen } from './helpers.mjs';
 import { walkIt } from './result-seed.mjs';
 
 let env;
@@ -53,7 +53,7 @@ for (const width of [390, 360, 1280]) {
     assert.match(flat(await item.textContent()), /Overdue/);
     assert.match(flat(await item.textContent()), /Shorten the wait in the waiting area/);
     const box = await item.boundingBox();
-    assert.ok(box.y + box.height <= 844, `within the first 844 px (bottom at ${Math.round(box.y + box.height)})`);
+    assertFitsFirstScreen(box, 844, `within the first 844 px (bottom at ${Math.round(box.y + box.height)})`);
     assert.doesNotMatch(flat(await page.textContent('main')), /Nothing needs you right now/, 'Now does not say nothing needs her');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/action-now-overdue-${width}.png` });
 
@@ -66,7 +66,7 @@ for (const width of [390, 360, 1280]) {
     assert.equal(flat(await again.textContent()), 'Walk again: Morning clinic visit');
     assert.ok((await again.boundingBox()).height >= 44, 'a 44 px tap');
     const ab = await again.boundingBox();
-    assert.ok(ab.y + ab.height <= 844, 'within the first 844 px');
+    assertFitsFirstScreen(ab, 844, 'within the first 844 px');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/action-now-walk-again-${width}.png` });
     if (width < 640) await again.tap(); else await again.click();
     await page.waitForFunction((id) => location.hash === `#/process/walk/${id}`, mapId);

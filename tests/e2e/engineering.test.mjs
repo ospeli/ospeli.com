@@ -2,7 +2,7 @@
 // facilities technician, and keep the KPIs in step. Phone and desktop.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, fitsFirstScreen, assertFitsFirstScreen, FIRST_SCREEN_SPARE } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -323,7 +323,7 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'nothing was scrolled');
   const start = card.locator('[data-cmd="ospeli_workorders_start"]');
   const box = await start.boundingBox();
-  assert.ok(box.y + box.height <= 780, `Start job ends at ${Math.round(box.y + box.height)} px, inside the first 780 px`);
+  assertFitsFirstScreen(box, 780, `Start job ends at ${Math.round(box.y + box.height)} px, inside the first 780 px`);
   assert.ok(box.height >= 44 && box.width >= 200, `a big button: ${Math.round(box.width)} x ${Math.round(box.height)}`);
   assert.equal(await start.textContent(), 'Start job');
   assert.equal(await card.getAttribute('data-job'), want.id);
@@ -358,7 +358,8 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
   const close = card.locator('[data-test="close-job"]');
   assert.equal(await close.textContent(), 'Close job');
   const closeBox = await close.boundingBox();
-  assert.ok(closeBox.y + closeBox.height <= 780 && closeBox.height >= 44, 'Close job is on the first screen');
+  assert.ok(closeBox.height >= 44, 'Close job is on the first screen');
+  assertFitsFirstScreen(closeBox, 780, 'Close job is on the first screen');
   await page.waitForSelector(`[data-wo="${want.id}"] .chip.wo-started`);
   assert.equal(await page.locator(`[data-wo="${want.id}"] .chip.wo-started`).textContent(), 'In progress');
   assert.doesNotMatch(await card.innerText(), /\bnull|undefined\b/);
@@ -382,16 +383,16 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
   // Measured once the card has settled (main run 48954075015 read all three mid-redraw; 6 Dec too).
   // The check below is unchanged: each outcome must be a full tap target on the first screen.
   const waitFrom = Date.now();
-  const settled = await page.waitForFunction(() => {
+  const settled = await page.waitForFunction((fold) => {
     const els = [...document.querySelectorAll('[data-test="next-card"] [data-cmd="ospeli_workorders_complete"]')];
-    return els.length === 3 && els.every((e) => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.bottom <= 780; });
-  }, null, { timeout: 5000 }).then(() => `settled in ${Date.now() - waitFrom} ms`, (e) => `the wait ended after ${Date.now() - waitFrom} ms: ${String(e.message).split('\n')[0]}`);
+    return els.length === 3 && els.every((e) => { const r = e.getBoundingClientRect(); return r.height >= 44 && r.bottom <= fold; });
+  }, 780 - FIRST_SCREEN_SPARE, { timeout: 5000 }).then(() => `settled in ${Date.now() - waitFrom} ms`, (e) => `the wait ended after ${Date.now() - waitFrom} ms: ${String(e.message).split('\n')[0]}`);
   // One reading of the page: the three buttons, the scroll, the screen, the dock and what sits above the card.
   const shot = () => page.evaluate(() => {
     const c = document.querySelector('[data-test="next-card"]');
     const btns = [...document.querySelectorAll('[data-test="next-card"] [data-cmd="ospeli_workorders_complete"]')].map((e) => {
       const r = e.getBoundingClientRect();
-      return { name: e.textContent.trim(), top: Math.round(r.top), height: Math.round(r.height), bottom: Math.round(r.bottom), connected: e.isConnected, ok: r.height >= 44 && r.bottom <= 780 };
+      return { name: e.textContent.trim(), top: Math.round(r.top), height: Math.round(r.height), bottom: r.bottom, connected: e.isConnected };
     });
     const dock = document.querySelector('#dock')?.getBoundingClientRect();
     const walk = document.querySelector('#dock .dock-walk')?.getBoundingClientRect();
@@ -404,7 +405,7 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
     }
     const cr = c?.getBoundingClientRect();
     return {
-      btns, ok: btns.map((b) => b.ok), scrollY: Math.round(scrollY), innerHeight, vv: Math.round(visualViewport?.height ?? -1),
+      btns, scrollY: Math.round(scrollY), innerHeight, vv: Math.round(visualViewport?.height ?? -1),
       dockTop: Math.round(dock?.top ?? -1), walkTop: Math.round(walk?.top ?? -1), cards: document.querySelectorAll('[data-test="next-card"]').length,
       card: `top ${Math.round(cr?.top ?? -1)} h ${Math.round(cr?.height ?? -1)} mode ${c?.dataset.mode} job ${c?.dataset.job}`, above: above.join(', '),
       route: document.documentElement.dataset.route, drawn: document.documentElement.dataset.drawn, fonts: document.fonts?.status,
@@ -412,13 +413,17 @@ test('first-time user at 360 px: the facilities technician sees the next job, st
     };
   });
   const seen = await shot();
-  const outcomes = seen.ok;
+  const outcomes = seen.btns.map((b) => b.height >= 44 && fitsFirstScreen(b.bottom, 780));
   // On every run, the margins: how far each outcome ends above the 780 px line and above the dock (#492).
-  t.diagnostic(`#492 outcomes: ${seen.btns.map((b) => `${b.name} bottom ${b.bottom}`).join(', ')}; dock top ${seen.dockTop} (walk button ${seen.walkTop}); scrollY ${seen.scrollY}; ${settled}`);
+  t.diagnostic(`#492 outcomes: ${seen.btns.map((b) => `${b.name} bottom ${Math.round(b.bottom)} (${Math.round(780 - b.bottom)} px to spare)`).join(', ')}; dock top ${seen.dockTop} (walk button ${seen.walkTop}); scrollY ${seen.scrollY}; ${settled}`);
   // #492 point 1: a red names the cause. The assertion is unchanged.
   const fmt = (s) => ` | ${s.btns.map((b) => `${b.name} top ${b.top} h ${b.height} bottom ${b.bottom}${b.connected ? '' : ' (detached)'}`).join('; ')} | scrollY ${s.scrollY}, innerHeight ${s.innerHeight}, visual viewport ${s.vv}, dock top ${s.dockTop} (walk button ${s.walkTop}) | next-cards ${s.cards}, card ${s.card} | above the card: ${s.above} | route ${s.route}, drawn ${s.drawn}, fonts ${s.fonts}, focus ${s.focus}`;
   const why = outcomes.every(Boolean) ? '' : `${fmt(seen)} | ${settled} | changes since the tap: ${seen.log || 'none'} | 1 s later: ${fmt(await new Promise((r) => setTimeout(r, 1000)).then(shot))}`;
-  assert.deepEqual(outcomes, [true, true, true], `each outcome is a full tap target on the first screen${why}`);
+  assert.equal(seen.btns.length, 3, `three outcomes${why}`);
+  for (const b of seen.btns) {
+    assert.ok(b.height >= 44, `${b.name} is a full tap target (${b.height} px)${why}`);
+    assertFitsFirstScreen(b.bottom, 780, `${b.name}, an outcome on the first screen${why}`);
+  }
   await card.locator('[data-cmd="ospeli_workorders_complete"][data-outcome="fixed"]').tap(); taps += 1;
   assert.ok(taps <= 4, `${taps} taps`);
 

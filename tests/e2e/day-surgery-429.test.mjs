@@ -7,7 +7,7 @@
 // Synthetic walks only; the clock is the page's own, moved forward by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -62,7 +62,8 @@ for (const width of [360, 390]) {
       }
       assert.equal(await page.locator('[data-test="walk-sheet"]').count(), 0, `${name}: no naming sheet`);
       const m = await page.locator(main).boundingBox();
-      assert.ok(m.y + m.height <= 740 && m.height >= 44, `${name}: the main button is on the screen`);
+      assert.ok(m.height >= 44, `${name}: the main button is on the screen`);
+      assertFitsFirstScreen(m, 740, `${name}: the main button is on the screen`);
       assert.ok(await page.locator(main).evaluate((e) => e.scrollWidth <= Math.ceil(e.getBoundingClientRect().width)), `${name}: its words fit`);
       assert.ok(await noSideways(page) <= 0);
     }

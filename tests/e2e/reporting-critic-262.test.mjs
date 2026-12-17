@@ -10,7 +10,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -83,7 +83,8 @@ for (const [width, height, screens] of [[390, 844, 6], [360, 640, 8]]) {
     const { context, page, errors } = await openPage(env, { width, height, touch: true, clock: CLOCK, department: 'whole-hospital' });
     await open(page, 'ops-manager');
     const fig = await page.locator('[data-test="glance"] [data-test="glance-value"]').first().boundingBox();
-    assert.ok(fig && fig.y + fig.height <= height, `the first figure is on the first screen (at ${fig && Math.round(fig.y)} px)`);
+    assert.ok(fig, `the first figure is on the first screen (at ${fig && Math.round(fig.y)} px)`);
+    assertFitsFirstScreen(fig, height, `the first figure is on the first screen (at ${fig && Math.round(fig.y)} px)`);
     const card = page.locator('[data-test="measure"][data-kpi="bed-turnaround"]');
     const def = card.locator('details.rp-defs');
     assert.equal(await def.count(), 1, 'the definition is behind a tap');

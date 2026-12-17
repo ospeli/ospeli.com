@@ -5,7 +5,7 @@
 // founder approved them (28 Nov). Desktop keeps its first screen as it is (home-v2.test.mjs).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp } from './helpers.mjs';
+import { startApp, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -29,7 +29,7 @@ for (const [width, height] of [[360, 780], [390, 844]]) {
       };
     });
     assert.equal(m.scrollY, 0);
-    for (const k of ['h1', 'btn', 'note']) assert.ok(m[k].top >= 0 && m[k].bottom <= m.vh, `${k} (${Math.round(m[k].top)} to ${Math.round(m[k].bottom)} px) is wholly on the first screen (${m.vh} px)`);
+    for (const k of ['h1', 'btn', 'note']) { assert.ok(m[k].top >= 0, `${k} (${Math.round(m[k].top)} to ${Math.round(m[k].bottom)} px) is wholly on the first screen (${m.vh} px)`); assertFitsFirstScreen(m[k].bottom, m.vh, `${k} (${Math.round(m[k].top)} to ${Math.round(m[k].bottom)} px) is wholly on the first screen (${m.vh} px)`); }
     const next = Math.min(m.chip.top, m.bar.top);
     assert.ok(next < m.vh - 8, `the chip or the bar starts inside the first screen (at ${Math.round(next)} px of ${m.vh})`);
     assert.equal(m.wide, false, 'no sideways scroll');

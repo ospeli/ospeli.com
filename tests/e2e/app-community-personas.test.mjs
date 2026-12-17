@@ -21,7 +21,7 @@
 // (logic.js, commands.js) or the shared slots code. Synthetic data only: the example site is fictional.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -775,7 +775,8 @@ for (const [width, height] of PHONES) {
     await page.evaluate(() => window.scrollTo(0, 0));
     const box = await page.locator('[data-test="current-stop"] .cm-main').first().boundingBox();
     const dockTop = await page.evaluate(() => { const d = document.querySelector('#dock'); const x = d?.getBoundingClientRect(); return x && x.height && getComputedStyle(d).position === 'fixed' ? x.top : window.innerHeight; });
-    assert.ok(box.y >= 0 && box.y + box.height <= dockTop, `main button ${Math.round(box.y)} to ${Math.round(box.y + box.height)} px, dock from ${Math.round(dockTop)} px`);
+    assert.ok(box.y >= 0, `main button ${Math.round(box.y)} to ${Math.round(box.y + box.height)} px, dock from ${Math.round(dockTop)} px`);
+    assertFitsFirstScreen(box, dockTop, `main button ${Math.round(box.y)} to ${Math.round(box.y + box.height)} px, dock from ${Math.round(dockTop)} px`, { edge: 'the dock' });
     assert.deepEqual(await phoneProblems(page), []);
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');
     assert.deepEqual(errors, []);

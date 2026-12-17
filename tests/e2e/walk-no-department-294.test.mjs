@@ -8,7 +8,7 @@
 // The clock is the page's own, moved forward by the test. Synthetic walks only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -48,7 +48,7 @@ test('390x844 touch: no department, sheet closed by a tap outside, dock Walk: Be
   assert.doesNotMatch(foot, /first tap on the next screen/);
   // The line is in sight with Done, without scrolling, at 390 by 844.
   const r = await page.locator('[data-test="walk-before-clock"]').boundingBox();
-  assert.ok(r.y + r.height <= 844, `the clock line is on the screen (${Math.round(r.y + r.height)})`);
+  assertFitsFirstScreen(r, 844, `the clock line is on the screen (${Math.round(r.y + r.height)})`);
   await page.locator('[data-test="walk-before-ok"]').tap();
   await page.waitForSelector('[data-test="walk"]');
   // True to the words: 4 minutes after Done the clock reads 4 minutes of waiting, and that is the first step's wait.
@@ -89,7 +89,8 @@ test('390x844 touch: the department sheet has a visible "Not now" that closes it
   assert.equal((await close.textContent()).trim(), 'Not now');
   const b = await close.boundingBox();
   assert.ok(b.height >= 44 && b.width >= 44, `a ${b.width}x${b.height} px target`);
-  assert.ok(b.y >= 0 && b.y + b.height <= 844, 'in sight without scrolling');
+  assert.ok(b.y >= 0, 'in sight without scrolling');
+  assertFitsFirstScreen(b, 844, 'in sight without scrolling');
   assert.ok(parseFloat(await close.evaluate((e) => getComputedStyle(e).fontSize)) >= 15, 'words 15 px or more');
   await close.tap();
   await page.waitForFunction(() => !document.querySelector('#dept-sheet[open]'));

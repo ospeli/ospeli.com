@@ -12,7 +12,7 @@
 // Places, times and counts only: no clinical detail. Fictional data only (the synthetic example hospital).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, assertFitsFirstScreen } from './helpers.mjs';
 import { roleById } from '../../web/app/core/model.js';
 
 let env;
@@ -155,7 +155,8 @@ for (const width of [360, 390]) {
       `Closed to admissions since ${clockAt(slip.at, off)} Why: Infection control measures. Decided by: ${name('ops-manager')}. Reopen to admissions`, 'the banner says since when, why and who decided');
     const bb = await page.locator('[data-test="closed-banner"]').boundingBox();
     const arrival = await page.locator('[data-test="new-arrival"]').boundingBox();
-    assert.ok(bb.y < arrival.y && arrival.y + arrival.height <= 800, 'banner above the arrival button, both on the first screen');
+    assert.ok(bb.y < arrival.y, 'banner above the arrival button, both on the first screen');
+    assertFitsFirstScreen(arrival, 800, 'banner above the arrival button, both on the first screen');
     await tap(page, '[data-test="undo"]');
     await waitSaved(page, /closure taken back/);
     await page.waitForFunction(() => !document.querySelector('[data-test="closed-banner"]'));

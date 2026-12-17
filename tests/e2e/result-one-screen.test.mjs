@@ -32,6 +32,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     });
     assert.equal(look.title, 'Outpatient CT');
     assert.equal(look.header, '2 walks Imaging · 17–18 Nov 2026'.replace('17–18', look.header.match(/17\s?[–-]\s?18/)[0]));
+    // Too tight for 30 px to spare (ospeli/ospeli#231, reported on #155): kept at its old margin, listed in tests/unit/first-screen-spare-231.test.mjs.
     assert.ok(look.bottoms.every((y) => y <= look.vh - DOCK), `header, headline and first bar end at ${look.bottoms}, above the dock at ${look.vh - DOCK}`);
     if (width === 360) assert.ok(look.tall <= 2.5 * 640, `the Result tab is ${look.tall} px tall: at most 2.5 screens (1600 px)`);
     const head = flat(await page.textContent('[data-test="walk-longest"]'));

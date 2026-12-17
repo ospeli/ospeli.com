@@ -6,7 +6,7 @@
 // Synthetic visit made through the command layer; the page's clock is moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -55,7 +55,7 @@ test('360x740: one walk that waited 1 min 37 s, never paused, says "1 min 37 s w
   assert.doesNotMatch(flat(await page.textContent('[data-test="walk-answer"]')), /at least/, 'the walk was never paused');
   // The first screen: the answer's lines are above the fold.
   const bottom = await page.evaluate(() => document.querySelector('[data-test="walk-totals"]').getBoundingClientRect().bottom);
-  assert.ok(bottom <= 740, `the waiting line is on the first screen (bottom ${bottom})`);
+  assertFitsFirstScreen(bottom, 740, `the waiting line is on the first screen (bottom ${bottom})`);
   let f = await fits(page);
   assert.ok(f.sideways <= 0, 'no sideways scroll'); assert.ok(f.smallest >= 15, `smallest text ${f.smallest}px`);
   assert.deepEqual(f.over, []); assert.equal(f.labels, 0, 'the bar labels fit');

@@ -6,7 +6,7 @@
 // The clock is the page's own, moved forward by the test. Synthetic walks only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, placesOf, inViewWhy } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -18,12 +18,12 @@ const noSideways = (page) => page.evaluate(() => document.documentElement.scroll
 const shot = async (page, name) => { if (process.env.OSPELI_SHOTS) await page.screenshot({ path: `${process.env.OSPELI_SHOTS}/${name}.png` }); };
 
 // Wholly inside the window (the visual viewport the keyboard leaves).
-const onScreen = (page, sels) => page.evaluate((list) => Object.fromEntries(list.map((sel) => {
-  const els = [...document.querySelectorAll(sel)];
-  if (!els.length) return [sel, 'missing'];
-  const off = els.filter((e) => { const r = e.getBoundingClientRect(); return !(r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight + 0.5 && r.right <= window.innerWidth + 0.5 && r.width > 0); });
-  return [sel, off.length ? `off: ${off.map((e) => e.textContent.trim() || e.id).join(', ')}` : 'on'];
-})), sels);
+const onScreen = async (page, sels) => Object.fromEntries(await Promise.all(sels.map(async (sel) => {
+  const all = await placesOf(page.locator(sel));
+  if (!all.length) return [sel, 'missing'];
+  const off = all.filter((p) => inViewWhy(p));
+  return [sel, off.length ? `off: ${off.map((p) => `${p.what} ${inViewWhy(p)}`).join(', ')}` : 'on'];
+})));
 
 async function openExtra(width, height) {
   const opened = await openPage(env, { width, height, path: '#/process/walk', touch: true, department: 'pharmacy', clock: '2026-12-04T09:00:00' });

@@ -8,7 +8,7 @@
 //   - "Finish walk" while a step runs finishes nothing and says why (Adoption lead and marketer, 8 Dec).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, placesOf, inViewWhy } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -38,14 +38,17 @@ async function twoSteps(page) {
   await page.waitForFunction(() => document.querySelector('[data-test="walk-main"]')?.textContent.trim() === 'Sent starts');
 }
 // On the screen, whole, with nothing over it, 44 px or more, without scrolling.
-const inSight = (page, sel) => page.evaluate((s) => {
-  const e = document.querySelector(s); if (!e) return 'not there';
+const inSight = async (page, sel) => {
+  const [p] = await placesOf(page.locator(sel)); if (!p) return 'not there';
+  if (inViewWhy(p)) return `off the screen: ${inViewWhy(p)}`;
+  return page.evaluate((s) => {
+  const e = document.querySelector(s);
   const b = e.getBoundingClientRect();
-  if (!(b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth)) return `off the screen (${Math.round(b.top)} to ${Math.round(b.bottom)})`;
   if (b.height < 44 || b.width < 44) return `small (${Math.round(b.width)}x${Math.round(b.height)})`;
   if (!e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))) return 'something lies over it';
   return null;
-}, sel);
+  }, sel);
+};
 
 test('360x640: an extra step starts in one tap with no scroll; its typed name and chosen role come back after a reload, not saved, with the same start time; Undo stays a minute (#181 point 3)', async () => {
   const { context, page, errors } = await begin(360, 640);
