@@ -25,6 +25,8 @@
   // app.js asks for them (tests/unit/cold-start-boot-preload.test.mjs keeps the two lists equal). Only
   // a hint: the app still decides from the storage, and a phone that is not new uses the files later.
   function firstScreenFiles() {
+    // The site server's page shows that site's information, never the example (app.js ON_SITE_SERVER).
+    if (document.querySelector('meta[name="ospeli-site-server"]')) return;
     var hash = location.hash;
     if (hash && hash !== '#' && hash !== '#/' && hash !== '#/home') return;
     var local = ['127.0.0.1', 'localhost', '[::1]'].indexOf(location.hostname) >= 0;
