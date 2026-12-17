@@ -119,6 +119,13 @@ test('done_when at 390x844: three Arrived taps offline wait on the phone, then r
     // On screen: the first patient's wait runs from the tap, not from the reconnect.
     await page.waitForFunction((a) => document.querySelector(`.cl li[data-appointment="${a}"]`)?.dataset.state === 'arrived', taps[0].id, { timeout: 15000 });
     assert.match(await page.textContent(`.cl li[data-appointment="${taps[0].id}"] [data-test="wait"]`), /Waiting (4\d|5\d) min/);
+    // #349 point 3: the row says in words that its time came from an offline tap; a patient tapped with no cut does not.
+    const said = page.locator(`.cl li[data-appointment="${taps[0].id}"] [data-test="recorded-offline"]`);
+    assert.equal(await said.textContent(), 'Arrived: recorded offline.');
+    assert.ok(parseFloat(await said.evaluate((el) => getComputedStyle(el).fontSize)) >= 15);
+    assert.equal(await page.locator('.cl [data-test="recorded-offline"]').count(), 3, 'only the three tapped offline');
+    assert.ok(await sideways(page) <= 0, 'no sideways scroll');
+    if (SHOTS) { await said.scrollIntoViewIfNeeded(); await page.screenshot({ path: join(SHOTS, 'recorded-offline-390.png') }); }
     assert.deepEqual(errors, []);
     await context.close();
   } finally {
@@ -186,6 +193,33 @@ test('#370 at 390x844: a phone set to another zone shows an offline tap in the s
     assert.ok(said, `the row says when it was tapped: ${shown}`);
     assert.ok([siteHHMM(at), siteHHMM(at + MIN)].includes(said), `site clock ${siteHHMM(at)}, not the phone's (${said})`);
     assert.ok(await sideways(page) <= 0, 'no sideways scroll');
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await site.close();
+  }
+});
+
+test('at 390x844: a Wi-Fi that swallows the tap (no refusal, no answer): after 10 seconds the row says it is kept, and it reaches the site once, timed at the tap', async () => {
+  const { site } = await siteAt('swallowed');
+  try {
+    const { context, page, errors } = await linkedPhone(site, await codeFor(site, 'front desk phone', 20)); // clinic receptionist
+    await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+    await page.waitForSelector('.cl [data-step="arrived"]');
+    const before = (await site.core.events({ type: 'appointment.arrived' })).length;
+    await page.route('**/api/v1/**', () => {}); // asked, and never answered
+    const btn = page.locator('.cl [data-step="arrived"]:not([disabled])').first();
+    const id = await btn.evaluate((b) => b.closest('li').dataset.appointment);
+    const at = await page.evaluate(() => Date.now());
+    await btn.tap();
+    await page.clock.fastForward(11e3);
+    await page.locator(`.cl li[data-appointment="${id}"] [data-test="queued"]`).waitFor({ timeout: 10000 });
+    assert.match(await page.textContent('[data-test="site-status"]'), /Waiting to send: 1\./);
+    await page.unroute('**/api/v1/**');
+    await page.waitForFunction(() => document.documentElement.dataset.site === 'connected' && document.querySelector('[data-test="site-status"]').dataset.waiting === '0', null, { timeout: 45000 });
+    const got = (await site.core.events({ type: 'appointment.arrived' })).slice(before);
+    assert.deepEqual(got.map((e) => e.subject), [id], 'exactly once');
+    assert.ok(Math.abs(Date.parse(got[0].at) - at) < 5e3, `timed at the tap (${got[0].at})`);
     assert.deepEqual(errors, []);
     await context.close();
   } finally {

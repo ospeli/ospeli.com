@@ -28,7 +28,7 @@
 //
 // Sites: a session's site is found from its place by walking up parentId through `entities`. A
 // session at a place with no site is counted under NO_SITE. No clock: the caller passes the period.
-import { deriveSlots, firstCalledVsStart } from './slots.js';
+import { deriveSlots, firstCalledVsStart, waitOfflineMark } from './slots.js';
 import { minWords } from './durations.js';
 import { inDateOrder } from './walk-order.js';
 import { crossesJump } from './clock-jump.js';
@@ -62,14 +62,18 @@ export const NO_SITE = 'no-site';
 //   arrivedEarlier         of `seen`, the arrivals a person at the desk said were earlier than the tap (#490).
 //   clockCrossed           of `seen`, the waits on this phone whose Arrived tap came before the phone's clock
 //                          went back and whose Call in came after (#501 item 4; `clockJumps`, event places).
+//   offline                of `seen`, the waits whose Arrived or Call in was tapped on a linked phone with no
+//                          connection and sent later (#349); offlineUnsure: of those, the ones whose phone time
+//                          could not be trusted, so the time is when it reached the site.
 export const LATE_TAP_WORDS = 'Counted from the Arrived tap. A late tap makes the wait look shorter.';
 // The monthly report's one A4 page has room for the first sentence only (#490; batch 20's browser run).
 export const LATE_TAP_SHORT = 'Counted from the Arrived tap.';
 export const arrivedEarlierWords = (n, of) => `${n} of ${of} ${of === 1 ? 'arrival' : 'arrivals'} ${n === 1 ? 'was' : 'were'} said by the desk to be earlier than the tap.`;
+export const offlineWords = (n, unsure, of) => `${n} of ${of} ${of === 1 ? 'wait' : 'waits'} ${n === 1 ? 'uses' : 'use'} a time recorded offline${unsure ? `; for ${unsure} the time is unsure` : ''}.`;
 export const underMinuteWords = (n, of) => `${n} of ${of} ${of === 1 ? 'wait was' : 'waits were'} under 1 minute.`;
 const SESSION_TYPE = 'clinic';
 
-const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, arrivedEarlier: 0, clockCrossed: 0, corrections: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, sessions: 0, waits: [] });
+const blank = () => ({ waitToBeSeenMedianSec: null, seen: 0, underMinute: 0, arrivedEarlier: 0, clockCrossed: 0, offline: 0, offlineUnsure: 0, corrections: 0, missed: 0, leftUnseen: 0, lateStarts: 0, noTimes: 0, lateStartsMaybe: 0, sessions: 0, waits: [] });
 const median = (xs) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -144,7 +148,7 @@ export function clinicMeasures(events, { from, to, entities = [], offsetMinutes 
     for (const id of s.appointments) {
       const a = d.appointments.get(id);
       if (!a) continue;
-      if (a.arrivedAt && a.calledAt) { const w = visitWaitSec(a); m.waits.push(w); both.waits.push(w); add('seen'); if (w < 60) add('underMinute'); if (a.arrivedEarlierMin) add('arrivedEarlier'); if (clockJumps.length && crossesJump(seqs.get(id)?.arrived, seqs.get(id)?.called, clockJumps)) add('clockCrossed'); }
+      if (a.arrivedAt && a.calledAt) { const w = visitWaitSec(a); m.waits.push(w); both.waits.push(w); add('seen'); if (w < 60) add('underMinute'); if (a.arrivedEarlierMin) add('arrivedEarlier'); const off = waitOfflineMark(a); if (off) add('offline'); if (off === 'time-unsure') add('offlineUnsure'); if (clockJumps.length && crossesJump(seqs.get(id)?.arrived, seqs.get(id)?.called, clockJumps)) add('clockCrossed'); }
       else if (a.noTimes) add('noTimes');
       if (a.corrections?.length) add('corrections', a.corrections.length); // #501: Clinic day's "steps undone as marked by mistake"
       if (a.state === 'no-show') add('missed');

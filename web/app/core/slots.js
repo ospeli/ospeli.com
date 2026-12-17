@@ -182,6 +182,21 @@ export const slotTimes = (session) => (session.timed ? slotGrid(session.start, s
 export const capacityOf = (session) => (session.timed ? slotTimes(session).length : session.capacity);
 // An appointment still takes its place unless it was cancelled before the patient arrived.
 // A no-show used its slot; so did a patient who arrived and then left.
+// #349 point 3: the steps of an appointment whose time came from a tap made on a linked phone with no
+// connection: { arrived | called | finished: 'tapped' | 'time-unsure' } (core.js OFFLINE_MARKS), or null.
+// 'tapped': the time is the tap's. 'time-unsure': the phone's time could not be trusted, so the time is
+// when it reached the site. Returns the marks after `step` is set by event `e` (null: the step is undone).
+function offlineMark(a, step, e) {
+  if (!e?.offline && !a.recordedOffline?.[step]) return a.recordedOffline;
+  const { [step]: _, ...rest } = a.recordedOffline || {};
+  if (e?.offline) rest[step] = e.offline;
+  return Object.keys(rest).length ? rest : null;
+}
+// The mark of a wait (Arrived to Called in): null when both taps were sent at once; 'time-unsure' when either was unsure.
+export function waitOfflineMark(a) {
+  const x = [a?.recordedOffline?.arrived, a?.recordedOffline?.called].filter(Boolean);
+  return !x.length ? null : x.includes('time-unsure') ? 'time-unsure' : 'tapped';
+}
 export const holdsPlace = (a) => a.state !== 'cancelled' || Boolean(a.arrivedAt);
 export const isOpenAppointment = (a) => OPEN_APPOINTMENT_STATES.includes(a.state);
 
@@ -280,7 +295,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
         appointments.set(e.subject, {
           id: e.subject, sessionId: s.id, sessionType: d.sessionType ?? s.sessionType, slotTime: d.slotTime ?? null, visitOrder: d.visitOrder ?? null, area: d.area ?? null,
           code: d.code, slotType: d.slotType, bookedFrom: d.bookedFrom ?? null, rebookOf: d.rebookOf ?? null, rebookedBy: null, requestRef: d.requestRef ?? null,
-          state: 'booked', bookedAt: e.at, placedAt: e.at, bookedByRole: e.actorRole, arrivedAt: null, arrivedTapAt: null, arrivedEarlierMin: null, calledAt: null, finishedAt: null, closedAt: null,
+          state: 'booked', bookedAt: e.at, placedAt: e.at, bookedByRole: e.actorRole, arrivedAt: null, arrivedTapAt: null, arrivedEarlierMin: null, calledAt: null, finishedAt: null, closedAt: null, recordedOffline: null,
           noTimes: false, attendedAt: null, noShowReason: null, cancelBy: null, cancelReason: null, moves: 0, reminders: [], corrections: [],
         });
         s.appointments.push(e.subject);
@@ -296,7 +311,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
         Object.assign(a, { sessionId: s.id, slotTime: d.slotTime ?? null, visitOrder: d.visitOrder ?? null, moves: a.moves + 1, placedAt: e.at });
         break;
       }
-      case 'appointment.arrived': { const a = appointments.get(e.subject); if (a?.state === 'booked') Object.assign(a, { state: 'arrived', arrivedAt: e.at, arrivedTapAt: e.at, arrivedEarlierMin: null }); break; }
+      case 'appointment.arrived': { const a = appointments.get(e.subject); if (a?.state === 'booked') Object.assign(a, { state: 'arrived', arrivedAt: e.at, arrivedTapAt: e.at, arrivedEarlierMin: null, recordedOffline: offlineMark(a, 'arrived', e) }); break; }
       // #490 item 3: a person at the desk said the Arrived tap was late (5, 10 or 15 min). The wait runs
       // from the earlier time; the tap's own time is kept beside it. Only while waiting, once.
       case 'appointment.arrived-earlier': {
@@ -305,8 +320,8 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
         Object.assign(a, { arrivedEarlierMin: d.minutes, arrivedAt: new Date(Date.parse(a.arrivedTapAt || a.arrivedAt) - d.minutes * 60e3).toISOString() });
         break;
       }
-      case 'appointment.called': { const a = appointments.get(e.subject); if (a?.state === 'arrived') Object.assign(a, { state: 'called', calledAt: e.at }); break; }
-      case 'appointment.finished': { const a = appointments.get(e.subject); if (a?.state === 'called') Object.assign(a, { state: 'finished', finishedAt: e.at, closedAt: e.at, attendedAt: e.at }); break; }
+      case 'appointment.called': { const a = appointments.get(e.subject); if (a?.state === 'arrived') Object.assign(a, { state: 'called', calledAt: e.at, recordedOffline: offlineMark(a, 'called', e) }); break; }
+      case 'appointment.finished': { const a = appointments.get(e.subject); if (a?.state === 'called') Object.assign(a, { state: 'finished', finishedAt: e.at, closedAt: e.at, attendedAt: e.at, recordedOffline: offlineMark(a, 'finished', e) }); break; }
       // Seen, but not tapped through: attended and finished, with no call or finish time made up.
       case 'appointment.seen-no-times': {
         const a = appointments.get(e.subject);
@@ -322,6 +337,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
         if (d.undo === 'cancelled' && (a.arrivedAt || a.rebookedBy || !undoCancelledFor(sessionTypes.get(a.sessionType)) || !openSession(a.sessionId))) break;
         const stepAt = d.undo === 'arrived' ? (a.arrivedTapAt || a.arrivedAt) : d.undo === 'called' ? a.calledAt : d.undo === 'finished' ? a.finishedAt : a.closedAt;
         a.corrections.push({ undo: d.undo, reason: UNDO_REASONS.includes(d.reason) ? d.reason : UNDO_REASON_DEFAULT, at: e.at, byRole: e.actorRole, stepAt });
+        a.recordedOffline = offlineMark(a, d.undo, null); // the undone step takes its mark with it
         if (d.undo === 'arrived') Object.assign(a, { state: 'booked', arrivedAt: null, arrivedTapAt: null, arrivedEarlierMin: null });
         else if (d.undo === 'called') Object.assign(a, { state: 'arrived', calledAt: null });
         else if (d.undo === 'finished') Object.assign(a, { state: 'called', finishedAt: null, closedAt: null, attendedAt: null });
@@ -340,6 +356,7 @@ export function deriveSlots(events, { packs = [], offsetMinutes = 0, catalogue =
           if (a.state === 'arrived' && d.by === 'site' && d.reason === BOOKED_IN_ERROR && s?.timed && !a.slotTime) {
             a.corrections.push({ undo: 'arrived', reason: BOOKED_IN_ERROR, at: e.at, byRole: e.actorRole, stepAt: a.arrivedTapAt || a.arrivedAt });
             a.arrivedAt = null;
+            a.recordedOffline = null;
           }
           Object.assign(a, { state: 'cancelled', closedAt: e.at, cancelBy: d.by ?? null, cancelReason: d.reason ?? null });
         }
@@ -454,11 +471,12 @@ export function noShowRate(d, { since, until, sessionType = null } = {}) {
 export function waitInClinic(d, { since, until, sessionType = null } = {}) {
   const inPeriod = period({ since, until });
   const mine = [...d.appointments.values()].filter((a) => !sessionType || a.sessionType === sessionType);
-  const waits = mine.filter((a) => a.calledAt && a.arrivedAt && inPeriod(Date.parse(a.calledAt)))
-    .map((a) => Math.max(0, Date.parse(a.calledAt) - Date.parse(a.arrivedAt)) / MIN);
+  const timed = mine.filter((a) => a.calledAt && a.arrivedAt && inPeriod(Date.parse(a.calledAt)));
+  const waits = timed.map((a) => Math.max(0, Date.parse(a.calledAt) - Date.parse(a.arrivedAt)) / MIN);
   const leftOut = mine.filter((a) => a.noTimes && !a.calledAt && inPeriod(Date.parse(a.closedAt))).length;
   // #490: waits under 1 minute (Arrived and Called in within 60 seconds), a count beside the median.
-  return { n: waits.length, medianMinutes: median(waits), leftOut, underMinute: waits.filter((w) => w < 1).length };
+  const marks = timed.map(waitOfflineMark).filter(Boolean);
+  return { n: waits.length, medianMinutes: median(waits), leftOut, underMinute: waits.filter((w) => w < 1).length, offline: marks.length, offlineUnsure: marks.filter((x) => x === 'time-unsure').length };
 }
 // Called against the later of arrival and the booked time, for the same patients as waitInClinic:
 // { n, medianMinutes }. An early arrival's wait before the booked time is not counted, so this is the

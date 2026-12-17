@@ -35,7 +35,7 @@ import { walksLongest, walkItems, waitBeforeOf, compareModel, sideWords, namedSt
 const WHOLE = { whole: true };
 import { stepIdOfSource } from '../core/walk-actions.js';
 import { inDateOrder } from '../core/walk-order.js';
-import { clinicMeasures, measureWords, changeMarks, longWaitCount, longWaitWords, LATE_TAP_SHORT } from '../core/clinic-measures.js';
+import { clinicMeasures, measureWords, changeMarks, longWaitCount, longWaitWords, LATE_TAP_SHORT, offlineWords } from '../core/clinic-measures.js';
 import { defaultWaitLimit, isOwnSite, WAIT_LIMIT_MINUTES } from './clinics/logic.js';
 import { slotCatalogue } from '../core/slots.js';
 import { MODULE_PACKS } from '../core/modules.js';
@@ -278,7 +278,7 @@ export function monthReportData(events, { month, entities = [], maps = [], now =
   // #371: the report shows no late-start figure, so none is counted for it.
   // #453: with `now`, also the visits still Arrived at a clinic that has ended (never closed).
   const ms = monthMeasures(events || [], { month: b.month, entities, offsetMinutes: offset, lateStarts: false, ...(now == null ? {} : { now: msOf(now) }) });
-  const count = (m) => ({ seen: seenOf(m), leftUnseen: m?.leftUnseen || 0, neverClosed: m?.neverClosed || 0, corrections: m?.corrections || 0 });
+  const count = (m) => ({ seen: seenOf(m), leftUnseen: m?.leftUnseen || 0, neverClosed: m?.neverClosed || 0, corrections: m?.corrections || 0, waits: m?.seen || 0, offline: m?.offline || 0, offlineUnsure: m?.offlineUnsure || 0 });
   const plain = ({ neverClosed, ...rest }) => rest; // eslint-disable-line no-unused-vars
   const sites = entities.filter((e) => e.type === 'site').map((s) => ({ id: s.id, name: s.name, ...count(ms.bySite[s.id]) }));
   const action = actionOf(events || [], b.month);
@@ -501,6 +501,8 @@ export async function render(el, ctx) {
     // Yesterday to Tomorrow), per site and for all: walk-ins added by mistake, Undo Arrived, Undo Call in.
     const mkRows = [...r.sites.map((s) => [s.id, s.name, s.corrections || 0]), ['both', allSitesName(r.sites.length, scope), r.both.corrections || 0]];
     left.append(h('p', { class: 'meta mr-mistakes', 'data-test': 'mr-mistakes', 'data-none': mkRows.every(([, , n]) => !n) ? 'true' : 'false' }, `${MISTAKES}: `, mkRows.map(([sid, name, n], i) => h('span', { 'data-site': sid }, `${i ? '; ' : ''}${name}: ${n}`))));
+    // #349: printed only when a wait in the month uses a time recorded offline.
+    if (r.both.offline) left.append(h('p', { class: 'meta mr-mistakes', 'data-test': 'mr-offline' }, offlineWords(r.both.offline, r.both.offlineUnsure, r.both.waits)));
     left.append(feelings(r));
     left.append(longWaitLine(r));
 

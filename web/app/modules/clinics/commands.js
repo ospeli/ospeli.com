@@ -190,6 +190,8 @@ const KPI_OUT = { type: 'object', required: ['id', 'name', 'unit', 'value'], pro
   byService: { type: 'array', description: 'The same figure for each clinic (service at a place). A clinic with too few cases shows null (small-number rule).' },
   leftOut: { type: 'integer', description: 'Wait to be seen only: patients closed as "Seen, no times" with no call time, left out of the median.' },
   underMinute: { type: 'integer', description: `Wait to be seen only: of the n waits, those under 1 minute (Arrived and Called in within 60 seconds). ${LATE_TAP_WORDS} Quote it with the median.` },
+  offline: { type: 'integer', description: 'Wait to be seen only: of the n waits, those whose Arrived or Call in was tapped with no connection and sent later (#349).' },
+  offlineUnsure: { type: 'integer', description: 'Wait to be seen only: of offline, those whose tap time could not be trusted (timed when they reached the site).' },
   pastBooked: { type: 'object', required: ['n', 'medianMinutes'], properties: { n: { type: 'integer' }, medianMinutes: NULLABLE('number') },
     description: 'Wait to be seen only: the wait past the booked time (from the later of arrival and the booked time to called), median minutes, for the same patients. Shown beside the headline, never instead of it.' },
   nobodyCalled: { type: 'integer', description: 'Start punctuality only: sessions held in which nobody was called.' },
@@ -210,6 +212,7 @@ const PATIENT_OUT = { type: 'object', required: ['appointmentId', 'code', 'label
   pastBookedMinutes: { type: ['integer', 'null'], description: 'Minutes past the booked time now (0 before it); null once called. Not arrived (booked): from the booked time to now. Arrived: from the later of arrival and the booked time to now, as in the waiting time measure, so a patient who arrives late has waited 0 minutes past the booked time on arrival.' },
   arrivedAfterBookedMinutes: { type: ['integer', 'null'], description: 'Arrived, called or finished: minutes the patient arrived after the booked time (0 when early or on time); null before arrival. About the patient\'s arrival, not the clinic running late.' },
   arrivedEarlierMin: { type: ['integer', 'null'], description: '#490: minutes a person at the desk said the patient came before the Arrived tap (5, 10 or 15); arrivedAt and the wait already use the earlier time. null when not said.' },
+  recordedOffline: { type: ['object', 'null'], description: '#349: the steps (arrived, called, finished) tapped on a linked phone with no connection and sent later. "tapped": the time is the tap\'s own. "time-unsure": the phone\'s time could not be trusted, so the time is when it reached the site. null: none.' },
   undone: { type: 'array', description: 'Each step a person undid as marked by mistake, oldest first: the step (arrived, called or no-show), its time and the undo\'s time at the site (HH:MM), the role that undid it, and the reason picked. The wrong step and the undo both stay in the log.',
     items: { type: 'object', required: ['step', 'clock', 'byRole'], properties: { step: { type: 'string' }, stepClock: NULLABLE('string'), clock: NULLABLE('string'), byRole: NULLABLE('string'), reason: { type: 'string' } } } },
   noTimes: { type: 'boolean', description: 'true: closed as "Seen, no times": seen, but the call and finish were not tapped, so there is no call or finish time.' },
@@ -261,7 +264,7 @@ function patientOut(st, { a }) {
   const waitSec = a.state === 'arrived' ? st.live.get(a.id)?.waitSec ?? null : visitWaitSec(a);
   return { appointmentId: a.id, code: a.code, label: codeLabel(a.code), slotTime: a.slotTime, slotType: a.slotType, slotTypeWord: SLOT_TYPES[a.slotType] || a.slotType,
     state: a.state, stateName: a.state === 'cancelled' ? (a.arrivedAt ? LEFT_REASON : `${APPOINTMENT_STATES.cancelled.name}: ${a.cancelReason || 'no reason given'}`) : a.noTimes ? NO_TIMES_NAME : APPOINTMENT_STATES[a.state].name, noTimes: Boolean(a.noTimes),
-    mayUndo: a.state === 'arrived' || a.state === 'called' || (a.state === 'no-show' && !a.rebookedBy), arrivedAt: a.arrivedAt, arrivedEarlierMin: a.arrivedEarlierMin ?? null, calledAt: a.calledAt, finishedAt: a.finishedAt,
+    mayUndo: a.state === 'arrived' || a.state === 'called' || (a.state === 'no-show' && !a.rebookedBy), arrivedAt: a.arrivedAt, arrivedEarlierMin: a.arrivedEarlierMin ?? null, recordedOffline: a.recordedOffline, calledAt: a.calledAt, finishedAt: a.finishedAt,
     clocks: { arrived: siteClock(st, a.arrivedAt), called: siteClock(st, a.calledAt), finished: siteClock(st, a.finishedAt) },
     // #146: each step a person undid, from the corrections the appointment already keeps (display only).
     undone: (a.corrections || []).map((x) => ({ step: x.undo, stepClock: siteClock(st, x.stepAt), clock: siteClock(st, x.at), byRole: x.byRole ?? null, reason: x.reason })),
@@ -385,7 +388,7 @@ function kpisOut(st, { since, until }, short) {
     'referral-to-first-appointment': { value: ref.medianDays, n: ref.n, waiting: ref.waiting, numerator: null, denominator: null,
       byService: services.map((s) => ({ service: s, name: st.words[s], value: ref.byService[s]?.medianDays ?? null, n: ref.byService[s]?.n ?? 0,
         waiting: referralToFirst({ ...st.codesD, codes: new Map([...st.codesD.codes].filter(([, c]) => c.service === s)) }, st.index, { since, until }).waiting })) },
-    'clinic-wait': { value: wait.medianMinutes, n: wait.n, leftOut: wait.leftOut, underMinute: wait.underMinute, pastBooked: clinicWaitPastBooked(st.d, { since, until }), numerator: null, denominator: null,
+    'clinic-wait': { value: wait.medianMinutes, n: wait.n, leftOut: wait.leftOut, underMinute: wait.underMinute, offline: wait.offline, offlineUnsure: wait.offlineUnsure, pastBooked: clinicWaitPastBooked(st.d, { since, until }), numerator: null, denominator: null,
       byService: services.map((s) => { const w = clinicWait(st.d, { since, until, service: s }); return { service: s, name: st.words[s], value: w.n >= MIN_GROUP ? w.medianMinutes : null, n: w.n, tooFew: w.n < MIN_GROUP }; }) },
     'clinic-start-punctuality': !st.lateStarts ? null : (() => { const r = ratio((o) => startPunctuality(st.d, o)); const all = startPunctuality(st.d, { since, until }); return { ...r, nobodyCalled: all.nobodyCalled, noCallTimes: all.noCallTimes, lateMaybe: all.lateMaybe }; })(),
   };
@@ -395,7 +398,7 @@ function kpisOut(st, { since, until }, short) {
     const base = { id: k.id, name: k.name, unit: k.unit, value: v.value, numerator: v.numerator, denominator: v.denominator, n: v.n, waiting: v.waiting ?? null, targetText: k.targetText };
     if (short) return base;
     return { ...base, byService: v.byService, ...(v.nobodyCalled != null ? { nobodyCalled: v.nobodyCalled, noCallTimes: v.noCallTimes, lateMaybe: v.lateMaybe } : {}),
-      ...(v.leftOut != null ? { leftOut: v.leftOut } : {}), ...(v.underMinute != null ? { underMinute: v.underMinute } : {}), ...(v.pastBooked ? { pastBooked: v.pastBooked } : {}), ...(v.attended != null ? { attended: v.attended, missed: v.missed } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
+      ...(v.leftOut != null ? { leftOut: v.leftOut } : {}), ...(v.underMinute != null ? { underMinute: v.underMinute, offline: v.offline, offlineUnsure: v.offlineUnsure } : {}), ...(v.pastBooked ? { pastBooked: v.pastBooked } : {}), ...(v.attended != null ? { attended: v.attended, missed: v.missed } : {}), definition: k.definition, counts: k.counts, outOf: k.outOf, leavesOut: k.leavesOut, source: k.source };
   });
 }
 function templatesOut(st) {
