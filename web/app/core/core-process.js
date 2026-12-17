@@ -580,8 +580,13 @@ const MAP_COMMANDS = [
       const kept = was ? (old ? map.changeMark : map.changeCleared?.mark) : null;
       if (input.afterWalk) {
         if (was && input.afterWalk !== was) map.changeMovedAt = core.now();
-        map.changeMark = { at: kept?.at || core.now(), ...(kept ? (kept.role ? { role: kept.role } : {}) : role && role !== 'system' ? { role } : {}),
-          ...(input.what ? { what: input.what } : {}), ...(input.stepId ? { stepId: input.stepId } : {}), ...(input.expect ? { expect: input.expect } : {}) };
+        const picks = { ...(input.what ? { what: input.what } : {}), ...(input.stepId ? { stepId: input.stepId } : {}), ...(input.expect ? { expect: input.expect } : {}) };
+        // Lead read: the first date and role stay only with the picks they made; new picks are the
+        // mover's, dated now. A mark saved before records were kept gets none on a move: its date is unknown.
+        const same = kept && ['what', 'stepId', 'expect'].every((k) => (kept[k] || null) === (picks[k] || null));
+        const mine = role && role !== 'system' ? { role } : {};
+        if (was && !kept) delete map.changeMark;
+        else map.changeMark = same ? { at: kept.at, ...(kept.role ? { role: kept.role } : {}), ...picks } : { at: core.now(), ...mine, ...picks };
         map.changeAfterWalk = input.afterWalk; delete map.changeCleared;
       } else {
         const rec = map.changeMark;

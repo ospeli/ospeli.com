@@ -449,7 +449,8 @@ export function markWords(mark, list, day) {
   if (!mark || !mark.at) return '';
   const who = mark.roleName ? ` by ${mark.roleName}` : '';
   const what = CHANGE_WHAT[mark.what] ? `: ${CHANGE_WHAT[mark.what]}` : '';
-  const step = mark.stepId ? (list || []).find((s) => s.id === mark.stepId)?.name || '' : '';
+  // A picked step later taken off the map is named as such, never as the whole walk (lead read).
+  const step = mark.stepId ? (list || []).find((s) => s.id === mark.stepId)?.name || 'a step no longer on the map' : '';
   const dir = CHANGE_EXPECT[mark.expect] ? mark.expect : '';
   const exp = dir === 'shorter' || dir === 'longer' ? `expected ${step || 'the walk'} to be ${dir}`
     : dir === 'not-sure' ? (step ? `expected ${step} to change, not sure which way` : 'not sure which way it will go')

@@ -79,17 +79,44 @@ test('the picks are a fixed list: typed words and unknown steps are refused', as
   assert.ok(!cmd.input.required.includes('what') && !cmd.input.required.includes('expect') && !cmd.input.required.includes('stepId'), 'all optional');
 });
 
-test('moving the mark after an after walk keeps the first date and role, with the move said', async () => {
+test('moving the mark with the same picks keeps the first date and role, with the move said', async () => {
   const x = await setup();
   const mapId = await x.walk(); await x.walk(mapId); await x.walk(mapId);
   await x.tap('ospeli_maps_change_set', { mapId, afterWalk: 1, what: 'staffing' });
   const first = new Date(x.now()).toISOString();
   x.tick(86400 * 2);
-  await x.tap('ospeli_maps_change_set', { mapId, afterWalk: 2, what: 'equipment' }, { type: 'human', role: 'clinic-coordinator' });
+  await x.tap('ospeli_maps_change_set', { mapId, afterWalk: 2, what: 'staffing' }, { type: 'human', role: 'clinic-coordinator' });
   const m = await get(x, mapId);
   assert.equal(m.changeMark.at, first); assert.equal(m.changeMark.role, 'outpatient-manager');
-  assert.equal(m.changeMark.what, 'equipment', 'the picks are the latest ones');
+  assert.equal(m.changeMark.what, 'staffing');
   assert.equal(m.changeMovedAt, new Date(x.now()).toISOString());
+});
+
+test('new picks on a move are the mover\'s, dated at the move, never credited to the first person (lead read)', async () => {
+  const x = await setup();
+  const mapId = await x.walk(); await x.walk(mapId); await x.walk(mapId);
+  await x.tap('ospeli_maps_change_set', { mapId, afterWalk: 1, what: 'staffing' });
+  x.tick(86400 * 2);
+  await x.tap('ospeli_maps_change_set', { mapId, afterWalk: 2, what: 'equipment' }, { type: 'human', role: 'clinic-coordinator' });
+  const m = await get(x, mapId);
+  assert.equal(m.changeMark.at, new Date(x.now()).toISOString()); assert.equal(m.changeMark.role, 'clinic-coordinator');
+  assert.equal(m.changeMark.what, 'equipment');
+});
+
+test('an old mark with no record gets no made-up record when it is moved (lead read)', async () => {
+  const x = await setup();
+  const mapId = await x.walk(); await x.walk(mapId); await x.walk(mapId);
+  await x.core.updateMeta('process-maps', (raw) => ({ ...raw, maps: raw.maps.map((mp) => ({ ...mp, changeAfterWalk: 1 })) }));
+  x.tick(86400);
+  await x.tap('ospeli_maps_change_set', { mapId, afterWalk: 2, what: 'staffing' }, { type: 'human', role: 'clinic-coordinator' });
+  const m = await get(x, mapId);
+  assert.equal(m.changeAfterWalk, 2); assert.equal(m.changeMark, undefined);
+  assert.equal(m.changeMovedAt, new Date(x.now()).toISOString());
+});
+
+test('a picked step later taken off the map is named as such, not as the walk (lead read)', () => {
+  const w = markWords({ at: '2026-12-14T09:00:00.000Z', stepId: 'gone', expect: 'shorter' }, [{ id: 'a', name: 'Booked in' }], () => '14 Dec');
+  assert.equal(w, 'Change marked 14 Dec; expected a step no longer on the map to be shorter.');
 });
 
 test('the change line, the CSV and the words say the record in plain words', () => {
