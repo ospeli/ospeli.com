@@ -53,6 +53,18 @@ async function linkedPhone(site, code, { width = 390, height = 844, at = START, 
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((r) => setTimeout(r, 1500))));
   return { context, page, errors };
 }
+// The phone opens on a page like this one: wait for the one asked for, so no tap lands on the page being replaced.
+const openQueue = async (page) => {
+  await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics/queue', null, { timeout: 15000 });
+};
+// Every request is asked and never answered. Returns a wait for the first change to be on its way, so
+// moving the clock on moves that change's own wait.
+async function swallow(page) {
+  let changes = 0;
+  await page.route('**/api/v1/**', (r) => { if (r.request().method() === 'POST') changes += 1; });
+  return async () => { for (let i = 0; i < 100 && !changes; i += 1) await new Promise((r) => { setTimeout(r, 50); }); assert.equal(changes, 1, 'the change is on its way'); };
+}
 const goOffline = async (context, page) => {
   await context.setOffline(true);
   await page.waitForFunction(() => document.documentElement.dataset.site === 'offline', null, { timeout: 15000 });
@@ -70,7 +82,7 @@ test('done_when at 390x844: three Arrived taps offline wait on the phone, then r
   try {
     const code = await codeFor(site, 'front desk phone', 20); // clinic receptionist
     const { context, page, errors } = await linkedPhone(site, code);
-    await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+    await openQueue(page);
     await page.waitForSelector('.cl [data-step="arrived"]');
     const before = await site.core.events({ type: 'appointment.arrived' });
 
@@ -179,7 +191,7 @@ test('#370 at 390x844: a phone set to another zone shows an offline tap in the s
   try {
     const code = await codeFor(site, 'front desk phone', 20); // clinic receptionist
     const { context, page, errors } = await linkedPhone(site, code, { zone: 'Asia/Tokyo' }); // 13 hours ahead of the site
-    await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+    await openQueue(page);
     await page.waitForSelector('.cl [data-step="arrived"]');
     await goOffline(context, page);
     const btn = page.locator('.cl [data-step="arrived"]:not([disabled])').first();
@@ -204,14 +216,15 @@ test('at 390x844: a Wi-Fi that swallows the tap (no refusal, no answer): after 1
   const { site } = await siteAt('swallowed');
   try {
     const { context, page, errors } = await linkedPhone(site, await codeFor(site, 'front desk phone', 20)); // clinic receptionist
-    await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+    await openQueue(page);
     await page.waitForSelector('.cl [data-step="arrived"]');
     const before = (await site.core.events({ type: 'appointment.arrived' })).length;
-    await page.route('**/api/v1/**', () => {}); // asked, and never answered
+    const sent = await swallow(page);
     const btn = page.locator('.cl [data-step="arrived"]:not([disabled])').first();
     const id = await btn.evaluate((b) => b.closest('li').dataset.appointment);
     const at = await page.evaluate(() => Date.now());
     await btn.tap();
+    await sent();
     await page.clock.fastForward(11e3);
     await page.locator(`.cl li[data-appointment="${id}"] [data-test="queued"]`).waitFor({ timeout: 10000 });
     assert.match(await page.textContent('[data-test="site-status"]'), /Waiting to send: 1\./);
@@ -220,6 +233,30 @@ test('at 390x844: a Wi-Fi that swallows the tap (no refusal, no answer): after 1
     const got = (await site.core.events({ type: 'appointment.arrived' })).slice(before);
     assert.deepEqual(got.map((e) => e.subject), [id], 'exactly once');
     assert.ok(Math.abs(Date.parse(got[0].at) - at) < 5e3, `timed at the tap (${got[0].at})`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await site.close();
+  }
+});
+
+test('at 390x844: the tap gets no answer and the desk looks at another page and comes back meanwhile: the queue still says the tap is kept, and offers no second Arrived', async () => {
+  const { site } = await siteAt('swallowed-away');
+  try {
+    const { context, page, errors } = await linkedPhone(site, await codeFor(site, 'front desk phone', 20)); // clinic receptionist
+    await openQueue(page);
+    await page.waitForSelector('.cl [data-step="arrived"]');
+    const sent = await swallow(page);
+    const btn = page.locator('.cl [data-step="arrived"]:not([disabled])').first();
+    const id = await btn.evaluate((b) => b.closest('li').dataset.appointment);
+    await btn.tap();
+    await sent();
+    await page.evaluate(() => { location.hash = '#/journey'; });
+    await page.waitForFunction(() => document.documentElement.dataset.route === '#/journey');
+    await openQueue(page);
+    await page.clock.fastForward(11e3);
+    await page.locator(`.cl li[data-appointment="${id}"] [data-test="queued"]`).waitFor({ timeout: 10000 });
+    assert.equal(await page.locator(`.cl li[data-appointment="${id}"] [data-step="arrived"]`).count(), 0, 'no second Arrived');
     assert.deepEqual(errors, []);
     await context.close();
   } finally {

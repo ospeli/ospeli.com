@@ -85,7 +85,8 @@ export async function render(el, ctx) {
   await view.load();
   const off = redrawOnChange(ctx, () => view.load());
   // A device that loses or gets back its connection redraws (the queue's taps need one).
-  const watch = new MutationObserver(() => view.draw?.());
+  // Read again too: a tap kept meanwhile from a page since left (its answer never came) is shown on its row.
+  const watch = new MutationObserver(() => { view.draw?.(); view.load(); });
   watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-site'] });
   const tick = setInterval(() => view.load(), 60e3); // keep the waits fresh
   return () => { off(); clearInterval(tick); watch.disconnect(); view.stop?.(); };
