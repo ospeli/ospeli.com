@@ -654,7 +654,9 @@ const realCommand = (name) => BY_NAME.get(canonicalName(name)) || null;
 // For the screens: a command that is in, or, for one whose group has not come in yet, what the
 // index says of it (name, kind, roles and the summary's first words; stub: true). A screen asks
 // only who may run a command and what kind it is; running one always waits for the real one.
-export const commandByName = (name) => realCommand(name) || (Object.hasOwn(COMMAND_INDEX, String(name)) ? indexStub(name) : null);
+// An old name is read as its new one here too, so a read by its old name is a read before its group
+// is in (a linked phone kept it in the outbox as a change, 17 Dec).
+export const commandByName = (name) => realCommand(name) || (Object.hasOwn(COMMAND_INDEX, String(canonicalName(name))) ? indexStub(canonicalName(name)) : null);
 const indexStub = (name) => { const [, kind, roles, summary] = COMMAND_INDEX[name]; return { name, kind, roles, summary, stub: true }; };
 
 // Plain, serialisable description (no functions): what agents and commands.json see.
