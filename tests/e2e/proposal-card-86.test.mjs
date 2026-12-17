@@ -2,6 +2,9 @@
 // "Suggested changes" in plain words, and on a connected device with no connection Accept and
 // Decline cannot be tapped and say "Not connected"; a change that fails says so inside the card,
 // not in a message over it. Phone first (360 and 390 px, touch).
+// 17 Dec (this file timed out at 390 px three times in CI): a phone that loses the connection while
+// the last of the app's files are still coming in stays on the app and says "Not connected"; it used
+// to open itself afresh with no connection, onto the browser's own error page. Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -35,7 +38,9 @@ async function propose() {
   assert.equal(out.result?.status, 'proposed', JSON.stringify(out));
   return out.result.proposal.id;
 }
-async function connectedPhone(width, label) {
+// `beforeOpen(page)` runs before the app is opened; without it the phone is fully open (every file
+// in, html[data-commands="all"]) before the test plays with the connection.
+async function connectedPhone(width, label, { beforeOpen = null } = {}) {
   await site.consoleLine('add device');
   await site.consoleLine(label);
   const code = /^ {4}([A-Z0-9]{4}-[A-Z0-9]{4})$/m.exec(await site.consoleLine('2'))[1];
@@ -44,11 +49,13 @@ async function connectedPhone(width, label) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET_DISCONNECTED|ERR_FAILED/.test(m.text())) errors.push(m.text()); });
+  if (beforeOpen) await beforeOpen(page);
   await page.goto(`${site.url}/app/`);
   await page.waitForSelector('html[data-ready="connect"]');
   await page.fill('[data-test="connect-code"]', code);
   await page.locator('[data-test="connect-btn"]').tap();
   await page.waitForSelector('html[data-ready="true"]');
+  if (!beforeOpen) await page.waitForSelector('html[data-commands="all"]', { timeout: 15000 });
   return { context, page, errors };
 }
 const YES = '[data-test="proposals"] [data-cmd="ospeli_proposals_accept"]';
@@ -103,5 +110,28 @@ test('#86: a change that fails says so inside the card, not in a message over it
   assert.notEqual(await page.locator('#toast').textContent(), await page.locator('[data-test="proposal-msg"]').textContent(), 'not also over the page');
   await page.unroute('**/api/v1/commands/**');
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('#86: the connection lost while the last of the app\'s files are coming in: the app stays and says "Not connected" (360 px)', async () => {
+  // The first ask for one of the files that come in after "ready" is held, then fails as a lost
+  // connection does; later asks fail too while the phone is offline and go through once it is back.
+  let held; const heldIn = new Promise((ok) => { held = ok; });
+  let first = true; let offline = false;
+  const hold = (r) => { if (first) { first = false; held(r); } else if (offline) r.abort('internetdisconnected'); else r.continue(); };
+  const { context, page } = await connectedPhone(360, 'card phone drop', { beforeOpen: (p) => p.route('**/app/core/shared-commands.js', hold) });
+  const route = await heldIn;
+  await page.evaluate(() => { window.__samePage = true; });
+  offline = true;
+  await context.setOffline(true);
+  await route.abort('internetdisconnected');
+  await page.waitForFunction(() => document.documentElement.dataset.site === 'offline', null, { timeout: 15000 });
+  assert.equal(await page.evaluate(() => window.__samePage), true, 'not opened afresh with no connection');
+  assert.ok(await page.locator('[data-test="site-status"]').isVisible(), '"Not connected" line shown');
+  offline = false;
+  await context.setOffline(false);
+  // Once the connection is back the rest comes in (asked again, or the app opened afresh once, #449).
+  await page.waitForSelector('html[data-commands="all"]', { timeout: 20000 });
+  await page.waitForFunction(() => document.documentElement.dataset.site === 'connected', null, { timeout: 15000 });
   await context.close();
 });
