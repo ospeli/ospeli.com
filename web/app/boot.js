@@ -31,25 +31,33 @@
     var asked = window.__OSPELI_FIRST_EXAMPLE__;
     if (local && typeof asked === 'string' && asked !== 'polyclinic') return; // a test that chose another example
     var generate = local && window.__OSPELI_GENERATE__ === true;
-    var files = [
-      'data/example-polyclinic.json',
-      'core/command-registry.js', 'core/example-premade.js', 'core/example-month.js', 'core/rng.js', 'core/budgets.js',
-      'core/walk-order.js', 'core/module-loaders.js', 'core/command-index.js', 'core/beds.js',
+    // First what storing the pre-made example needs (modules/first-open.js FIRST_STORE), then the rest.
+    var store = ['data/example-polyclinic.json', 'core/example-premade.js', 'core/example-month.js', 'core/rng.js', 'core/budgets.js'];
+    var rest = [
+      'core/command-registry.js', 'core/walk-order.js', 'core/module-loaders.js', 'core/command-index.js', 'core/beds.js',
       'modules/clinics/view.js', 'modules/clinics/commands.js', 'modules/clinics/screens.js', 'modules/clinics/logic.js', 'modules/clinics/still-open.js', 'modules/proposals.js',
       'core/visit-words.js', 'core/clinic-measures.js', 'core/slots.js', 'core/codes.js',
       'core/month-report-actions.js', 'core/clinic-pool.js', 'core/site.js', 'core/backup-age.js', 'core/backup-save.js',
       'modules/clinics/style.css'
     ];
-    files.splice(1, 0, walksFile(Date.now()));
-    files.forEach(function (href) {
-      if (!href) return;
+    store.splice(1, 0, walksFile(Date.now()));
+    function ask(href) {
+      if (!href) return null;
       var json = /\.json$/.test(href);
-      if (json && generate) return;
+      if (json && generate) return null;
       var l = document.createElement('link');
       l.href = href;
       if (json) { l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; } else if (/\.css$/.test(href)) { l.rel = 'preload'; l.as = 'style'; } else l.rel = 'modulepreload';
       document.head.appendChild(l);
-    });
+      return l;
+    }
+    var example = ask(store[0]);
+    store.slice(1).forEach(ask);
+    // The rest once the example's file is in (loaded or not), so it does not share the slow line with
+    // them. app.js asks for any still missing once the storage has opened, as before.
+    var restAsked = false;
+    function others() { if (restAsked) return; restAsked = true; rest.forEach(ask); }
+    if (example) { example.onload = others; example.onerror = others; } else others();
   }
   // modules/first-open.js firstWalksFile for this hour (FIRST_WALKS.polyclinic), as app.js asks for it.
   function walksFile(now) {
