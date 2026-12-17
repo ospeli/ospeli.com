@@ -73,7 +73,7 @@ export const POLYCLINIC_ROLES = ['clinic-receptionist', 'booking-clerk', 'clinic
   'patient-liaison', 'storekeeper', 'estates-tech', 'cleaner'];
 // The pilot release's roles (panel plan 15 Dec 2026; registry.js PILOT_MODULES): the polyclinic's roles
 // whose pages are in the pilot. Stores, facilities and cleaning are not, so their roles are not offered.
-// Pharmacy roles are left as they are (ospeli/ospeli#375, held for a lead decision).
+// Pharmacy roles are not offered here; Example Polyclinic adds its pharmacy's (example-site.js, #375).
 export const PILOT_ROLES = POLYCLINIC_ROLES.filter((id) => !['storekeeper', 'estates-tech', 'cleaner'].includes(id));
 // The roles a picker offers on this phone: the site's own role list (its stored role entities), in
 // the order of ROLES, plus the role chosen now so it is never lost. No role list stored (an older

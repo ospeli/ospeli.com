@@ -2,10 +2,13 @@
 // that need no events (first open on a cheap phone, swarm 4 Dec). Entirely fictional. The events are
 // made by generator.js, which loads every module's own history; this file loads none, so the app's
 // first screen does not wait for it.
-import { ROLES } from './model.js';
+import { ROLES, POLYCLINIC_ROLES } from './model.js';
 
 export const HOSPITAL_NAME = 'Example General Hospital';
 export const POLYCLINIC_NAME = 'Example Polyclinic';
+// Example Polyclinic's stored roles (#375): a clinic's own roles (model.js POLYCLINIC_ROLES, what a
+// clinic's own set-up offers) plus the roles of its on-site pharmacy (Pharmacy (Central)).
+export const EXAMPLE_POLYCLINIC_ROLES = [...POLYCLINIC_ROLES, 'pharmacy-technician', 'pharmacist', 'pharmacy-manager'];
 // The example sites a device can load. The hospital is the default.
 export const EXAMPLES = { hospital: { name: HOSPITAL_NAME }, polyclinic: { name: POLYCLINIC_NAME } };
 export const DEFAULT_SEED = 20261106;
@@ -108,7 +111,9 @@ export function buildPolyclinicModel() {
     }
   }
   entities.push({ id: 'store-pharmacy', type: 'store', name: 'Pharmacy (Central)', parentId: 'bld-central', kind: 'pharmacy' });
-  for (const r of ROLES) entities.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
+  // The polyclinic's own roles and its on-site pharmacy's (#375): its role pickers, action owners and
+  // follow-up lists show these, and no ward, maternity, neonatal or critical care role.
+  for (const r of ROLES.filter((x) => EXAMPLE_POLYCLINIC_ROLES.includes(x.id))) entities.push({ id: `role-${r.id}`, type: 'role', name: r.name, roleId: r.id });
   entities.push({ id: 'shift-day', type: 'shift', name: 'Day shift', start: '07:00', end: '19:00' });
   return entities;
 }

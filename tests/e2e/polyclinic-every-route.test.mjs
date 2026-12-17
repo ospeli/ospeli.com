@@ -55,7 +55,10 @@ test('390 px, no connection: Example Polyclinic is picked on Data and audit; bot
 test('Example Polyclinic loaded: every module page, as its own role, and its links one level down, opens with no error', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, path: '#/data', locale: 'en-GB', timezoneId: 'UTC' });
   await loadPolyclinic(page);
-  const rolesFor = (id) => { const rs = Object.keys(ROLE_MODULES).filter((r) => ROLE_MODULES[r].includes(id)); return rs.length ? rs : ['ops-manager']; };
+  // #375: the polyclinic stores only its own roles and its pharmacy's, so a page is opened as each of
+  // its roles the polyclinic has, or as the Operations manager when it has none of them.
+  const stored = await page.evaluate(async () => (await window.ospeli.core.listEntities('role')).map((e) => e.roleId));
+  const rolesFor = (id) => { const rs = Object.keys(ROLE_MODULES).filter((r) => ROLE_MODULES[r].includes(id) && stored.includes(r)); return rs.length ? rs : ['ops-manager']; };
   const broken = [];
   const seen = new Set();
   const check = async (hash, role) => {
