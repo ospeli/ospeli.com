@@ -132,10 +132,25 @@ export class MirrorAdapter {
   }
 }
 
+// A Wi-Fi that swallows a request gives no refusal, and a browser then waits for minutes: the tap would
+// hang with it and be lost if the app is closed. So a call with no answer after ANSWER_MS counts as no
+// connection: a change goes to the outbox with its key, so if the server did make it, it is not made
+// twice. A sync gets SYNC_MS (the server may have a whole copy to put together; no tap waits for it), and
+// BODY_MS for a copy that has begun to come in whole.
+const ANSWER_MS = 10 * 1000;
+const SYNC_MS = 30 * 1000;
+const BODY_MS = 60 * 1000;
+// `work`, or a throw once `ms` have passed. `stop` ends the request itself.
+function inTime(work, ms, stop) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => { no(new Error('no answer')); stop.abort(); }, ms); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 // The link to the server. `fetch` and `base` can be swapped in tests.
 export class SiteLink {
-  constructor({ mirror, base = '../api/v1', fetch = (...a) => globalThis.fetch(...a), clock = () => new Date() }) {
-    Object.assign(this, { mirror, base, fetch, clock });
+  constructor({ mirror, base = '../api/v1', fetch = (...a) => globalThis.fetch(...a), clock = () => new Date(), answerMs = ANSWER_MS, syncMs = SYNC_MS, bodyMs = BODY_MS }) {
+    Object.assign(this, { mirror, base, fetch, clock, answerMs, syncMs, bodyMs });
     this.core = null;
     this.connected = false;
     this.listeners = new Set();
@@ -205,11 +220,11 @@ export class SiteLink {
     }
   }
   // { ok, status, body }; status 0 means the server could not be reached at all.
-  async _call(path, init) {
-    let res;
-    try { res = await this.fetch(`${this.base}${path}`, { credentials: 'same-origin', cache: 'no-store', ...init }); } catch { return { ok: false, status: 0, body: null }; }
+  async _call(path, init, ms = this.answerMs, bodyMs = ms) {
+    let res; const stop = new AbortController();
+    try { res = await inTime(this.fetch(`${this.base}${path}`, { credentials: 'same-origin', cache: 'no-store', signal: stop.signal, ...init }), ms, stop); } catch { return { ok: false, status: 0, body: null }; }
     let body = null;
-    try { body = await res.json(); } catch { /* not JSON: treated as a failed call */ }
+    try { body = await inTime(res.json(), bodyMs, stop); } catch { /* not JSON: treated as a failed call */ }
     // An answer that is not this server's (a sign-in page of some Wi-Fi, a cached page) counts as no connection.
     if (!body || typeof body !== 'object' || typeof body.ok !== 'boolean') return { ok: false, status: 0, body: null };
     return { ok: res.ok && body.ok, status: res.status, body, replayed: res.headers?.get?.('Idempotent-Replay') === 'true' };
@@ -253,7 +268,7 @@ export class SiteLink {
       const ask = unsureBefore ? [`unsure=${encodeURIComponent(unsureBefore.key)}`] : [];
       const parts = [...(st ? [`epoch=${encodeURIComponent(st.epoch)}`, `rev=${st.rev}`, `events=${st.events}`, `audit=${st.audit}`] : []), ...ask, `devices=${await this.mirror.devicesTag()}`];
       const q = parts.length ? `?${parts.join('&')}` : '';
-      const r = await this._call(`/sync${q}`);
+      const r = await this._call(`/sync${q}`, {}, this.syncMs, this.bodyMs);
       if (r.status === 401) { await this.mirror.wipe({ all: true }); this._set(false, 'needs-code'); return false; }
       if (!r.ok) { this._set(false); return false; }
       await this.mirror.setDevices(r.body, this.clock().toISOString());
@@ -282,6 +297,10 @@ export class SiteLink {
     const cmd = commandByName(name);
     if (cmd?.kind === 'read') return runCommand(this.core, name, input, { type: 'human', role });
     if (this.core?.practice) return runCommand(this.core, name, input, { type: 'human', role }, opts);
+    // The time of the tap, and when this device last heard from the site before it (kept on the device: a
+    // page reopened offline still knows). Taken now: giving up on an answer takes a while (#349).
+    const at = this.clock().toISOString();
+    const heard = this.lastAt;
     const body = JSON.stringify({ input: input ?? {} });
     const sig = `${name}|${body}`;
     // Older changes still waiting go first; if they cannot go, this one waits behind them.
@@ -298,8 +317,7 @@ export class SiteLink {
     // Kept for later: added to the outbox once (a retry with the same key is the same change).
     const hold = async () => {
       if (LIVE_ONLY.has(cmd?.name || name)) throw new CommandError('offline', OFFLINE);
-      const at = this.clock().toISOString();
-      const syncedAt = this.lastAt || (await this.mirror.syncState())?.at || null; // kept on the device: a page reopened offline still knows
+      const syncedAt = heard || (await this.mirror.syncState())?.at || null;
       await this._editBox((list) => (list.some((x) => x.key === key) ? list : [...list, { key, name: cmd?.name || name, input: input ?? {}, at, ...(syncedAt ? { syncedAt } : {}) }]));
       if (this.unsure?.key === key) this.unsure.kept = true; // the outbox sends it again with its key
       throw new CommandError('offline', QUEUED);
