@@ -35,7 +35,7 @@ jobs:
           for i in 1 2 3 4; do
             echo "=== run $i"
             DIAG_ALL=1 node --test --test-concurrency=1 tests/e2e/proposal-card-86.test.mjs > out.txt 2>&1 || fails=$((fails+1))
-            grep -E "^(not )?ok|DIAG|^[0-9]+ |\"|duration_ms|# (pass|fail)" out.txt | head -150
+            grep -E "^(not )?ok|^# |duration_ms|error:" out.txt | head -200
           done
           echo "RUNS 4 FAILED $fails"
           test $fails -eq 0
