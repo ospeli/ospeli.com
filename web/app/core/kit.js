@@ -97,8 +97,9 @@ const AT = (verb) => new RegExp(String.raw`\b${verb}\s+(?:(?:the|that|this|our|a
 const BLAME = [
   NEAR(String.raw`(?:useless|lazy|incompetent|careless|negligent|hopeless|idiots?|stupid)`, WHO),
   NEAR(String.raw`(?:disciplinary|disciplined|reprimand(?:ed)?|punish(?:ed|ment)?|sacked|dismissed|(?:written|final|formal)\s+warning)`, WHO),
-  AT('(?:discipline|sack|dismiss|punish|reprimand|blame)'),
-  AT('(?:fault|blame)\\s+(?:of|on|with)'),
+  AT('(?:(?<!-)discipline|sack|dismiss|punish|reprimand|blame)'), // not "multi-discipline team"
+  AT('fault\\s+of'), // "fault on the nurse call bell" and "fault with the porter radios" are equipment
+  AT('blame\\s+(?:of|on|with)'),
   new RegExp(String.raw`\b${WHO}'s\s+fault\b`, 'i'),
   new RegExp(String.raw`\b${WHO}\s+(?:is|was|are|were)\s+(?:to\s+blame|at\s+fault)\b`, 'i'),
   /\b(?:his|her|their)\s+fault\b/i,
