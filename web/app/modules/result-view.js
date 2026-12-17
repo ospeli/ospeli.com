@@ -4,7 +4,7 @@
 // own records; every typed name goes on screen as text, never as HTML.
 import { h } from './ui.js';
 import { NO_LONG_WAIT, waitWords, atLeastWait, notedPart, withHoldUp } from './result-words.js';
-import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, finishWaitReasonOf, scaleTicks, compareModel, changeLine, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaiting, stoodTop } from './result-data.js';
+import { walkItems, longestPositions, resultTable, extrasOf, columnsNote, csvOf, fileNameOf, summaryText, finishWaitReasonOf, scaleTicks, compareModel, changeLine, markWords, CHANGE_WHAT, CHANGE_EXPECT, walksLongest, againLines, sourceLine, confirmedLine, listMarks, lookLine, rowCellWords, CLOCK_START, secWords, walkWaiting, stoodTop } from './result-data.js';
 import { waitReasonText, infoWords, MIN_LONGEST_WAIT_SEC, roleGiven, roleInText } from '../core/walk.js';
 import { runChartCard } from './result-chart.js';
 import { inStartOrder } from '../core/walk-order.js';
@@ -115,7 +115,10 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
   // #445 point 5: the day the mark was moved after a walk after it existed (ospeli_maps_change_set).
   const movedAt = afterWalk && typeof m.changeMovedAt === 'string' ? m.changeMovedAt : null;
   const movedOn = movedAt ? day(movedAt) : '';
-  const compare = afterWalk ? compareModel({ list, records, rg, afterWalk, movedOn }) : null;
+  // #445 point 5: the mark as a record (date, role, what changed, step and direction expected), in words.
+  const mark = afterWalk && typeof m.changeMark?.at === 'string' ? m.changeMark : null;
+  const record = mark ? markWords(mark, list, day) : '';
+  const compare = afterWalk ? compareModel({ list, records, rg, afterWalk, movedOn, record }) : null;
   const deptId = m.walk?.department || null;
   const rows = resultTable(list, records);
   // Each step that kept the list's name or role says so on its own row (#170 point 2).
@@ -131,7 +134,7 @@ export function resultModel({ m, rg, records, list, oneWalkTop = null, day, cloc
       if (c.times > 1 && c.each) { const e = c.each.find((y) => y.waitSec === x.waitBeforeSec); if (e) e.longest = true; } else c.longest = true;
     }
   });
-  return { walks, rows, extras: extrasOf(list, records), title: m.title, afterWalk, movedAt, movedOn, compare, mapId: m.id, deptId,
+  return { walks, rows, extras: extrasOf(list, records), title: m.title, afterWalk, movedAt, movedOn, mark, record, compare, mapId: m.id, deptId,
     // Where the step names and roles came from (#170 point 2), said once.
     namesFrom: records.length ? sourceLine(list, records, deptId) : null,
     // Step names checked at Finish (Builder, 28 Nov), said once beside it.
@@ -360,7 +363,9 @@ export function compareCard(model, after = null) {
   return h('section', { class: 'card result-table-card', 'aria-label': 'Before and after', 'data-test': 'result-table' },
     namesLine(model),
     h('table', { class: 'rtable cols-3 rcompare', role: 'table' },
-      h('caption', {}, h('b', {}, 'Before and after'), h('span', {}, ` Changed after walk ${c.afterWalk}. Each cell: wait · hands-on, lowest to highest.`)),
+      h('caption', {}, h('b', {}, 'Before and after'), h('span', {}, ` Changed after walk ${c.afterWalk}. Each cell: wait · hands-on, lowest to highest.`),
+        // The mark's record (#445 point 5) on paper, in the caption's line; on screen the change box says it.
+        c.record ? h('span', { class: 'print-only', 'data-test': 'change-record-print' }, ` ${c.record}`) : null),
       h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, h('th', { scope: 'col', role: 'columnheader', class: 'rt-stephead' }, 'Step'), c.heads.map((t) => h('th', { scope: 'col', role: 'columnheader' }, t)))),
       h('tbody', { role: 'rowgroup' },
         c.rows.map((r) => h('tr', { role: 'row', class: r.kind === 'step' ? null : r.kind === 'again' ? 'is-again' : 'is-extra', 'data-row': r.kind === 'step' ? r.stepId : r.kind === 'again' ? `again-${r.stepId}` : 'extra' },
@@ -403,9 +408,12 @@ function nameLink(model, r) {
 // (ospeli_maps_change_set, people only). set(n) saves it; 0 removes it. No typed text is kept.
 // dates: each walk's date in words, walks in date order (#444), so "walk 3, Fri 8 Jan" names one walk
 // (with its time too when two walks share a day).
-export function changeBox({ count, afterWalk, set, dates = [], movedOn = '' }) {
+// steps: the map's steps ({ id, name }) for "Step expected to change"; record: the mark's record in words.
+// set(n, picks): picks are { what, stepId, expect }, each optional, each from a fixed list (#445 point 5).
+export function changeBox({ count, afterWalk, set, dates = [], movedOn = '', record = '', steps = [] }) {
   if (afterWalk) {
     return h('section', { class: 'result-change is-marked', 'aria-label': 'Before and after a change', 'data-test': 'change-box' },
+      record ? h('p', { 'data-test': 'change-record' }, record) : null,
       h('p', { 'data-test': 'change-line' }, changeLine(afterWalk, count, movedOn)),
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'change-remove', 'data-cmd': 'ospeli_maps_change_set', onclick: () => set(0) }, 'Remove the mark'));
   }
@@ -415,11 +423,20 @@ export function changeBox({ count, afterWalk, set, dates = [], movedOn = '' }) {
   const def = Math.max(1, count);
   const pick = h('select', { id: 'change-after', 'data-test': 'change-after' },
     Array.from({ length: count }, (_, i) => h('option', { value: String(i + 1), ...(i + 1 === def ? { selected: true } : {}) }, dates[i] ? `walk ${i + 1}, ${dates[i]}` : `walk ${i + 1}`)));
+  const opt = (value, label) => h('option', { value }, label);
+  const sel = (id, list) => h('select', { id, 'data-test': id }, opt('', 'Not said'), list.map(([v, w]) => opt(v, w)));
+  const picks = [
+    { key: 'what', label: 'What changed', sel: sel('change-what', Object.entries(CHANGE_WHAT)) },
+    ...(steps.length ? [{ key: 'stepId', label: 'Step expected to change', sel: sel('change-step', steps.map((st, i) => [st.id, `${i + 1}. ${st.name}`])) }] : []),
+    { key: 'expect', label: 'Expected', sel: sel('change-expect', Object.entries(CHANGE_EXPECT)) }];
   const body = h('div', { class: 'rc-body', id: 'change-body', hidden: true },
     h('p', { 'data-test': 'change-help' }, count >= 2 ? 'For a before and after. Walks up to the one you choose count as before the change; later walks count as after.'
       : 'For a before and after. This walk counts as before the change; the next walk will be the first “after” walk.'),
     h('div', { class: 'rc-pick' }, h('label', { for: 'change-after' }, 'We changed something after'), pick),
-    h('button', { type: 'button', class: 'btn', 'data-test': 'change-save', 'data-cmd': 'ospeli_maps_change_set', onclick: () => set(Number(pick.value)) }, 'Save the mark'));
+    // #445 point 5: the mark as a record. Each pick is optional and from a fixed list; no typed text.
+    ...picks.map((p) => h('div', { class: 'rc-pick rc-small' }, h('label', { for: p.sel.id }, p.label), p.sel)),
+    h('button', { type: 'button', class: 'btn', 'data-test': 'change-save', 'data-cmd': 'ospeli_maps_change_set',
+      onclick: () => set(Number(pick.value), Object.fromEntries(picks.filter((p) => p.sel.value).map((p) => [p.key, p.sel.value]))) }, 'Save the mark'));
   const open = h('button', { type: 'button', class: 'btn btn-ghost rc-open', 'data-test': 'change-open', 'aria-expanded': 'false', 'aria-controls': 'change-body',
     onclick: () => { body.hidden = !body.hidden; open.setAttribute('aria-expanded', String(!body.hidden)); if (!body.hidden) pick.focus(); } }, 'Mark a change');
   return h('section', { class: 'result-change', 'aria-label': 'Before and after a change', 'data-test': 'change-box' }, open, body);
@@ -467,7 +484,7 @@ export function actionsRow({ ctx, model, list, records, department, again, text 
     } catch { ctx.toast('Could not copy here. Use Print or Download CSV instead.'); }
   };
   const csv = () => {
-    const body = csvOf({ title: model.title, department, deptId: model.deptId, list, records, dateOf: localDate, afterWalk: model.afterWalk, movedAt: model.movedAt });
+    const body = csvOf({ title: model.title, department, deptId: model.deptId, list, records, dateOf: localDate, afterWalk: model.afterWalk, movedAt: model.movedAt, mark: model.mark });
     const url = URL.createObjectURL(new Blob(['﻿', body], { type: 'text/csv;charset=utf-8' }));
     const a = h('a', { href: url, download: fileNameOf(model.title), hidden: true });
     document.body.append(a); a.click(); a.remove();
@@ -504,9 +521,9 @@ export function summaryOf({ model, headLines, headline, totals, read }) {
 function compareLines(model) {
   const c = model.compare;
   if (!c) return null;
-  if (!c.both) return [c.line];
+  if (!c.both) return [c.line, ...(c.record ? [c.record] : [])];
   const line = (name, r) => `${name}: ${r.beforeText} | ${r.afterText} | ${r.diff.text}`;
-  return [`Before and after (change marked after walk ${c.afterWalk}${c.movedOn ? `; mark moved on ${c.movedOn}` : ''}): ${c.heads.join(' | ')}`,
+  return [`Before and after (change marked after walk ${c.afterWalk}${c.movedOn ? `; mark moved on ${c.movedOn}` : ''}): ${c.heads.join(' | ')}`, ...(c.record ? [c.record] : []),
     ...c.rows.map((r) => line(r.kind === 'extra' ? `  + ${r.name} (${roleInText(r.role)}, not on the list)` : r.kind === 'again' ? `  ${r.order}. ${r.name}, done again (${roleInText(r.role)}, its later times on the same walk)`
       : `${r.order}. ${r.name} (${roleInText(r.role)}${r.againText ? `, ${r.againText.toLowerCase()}` : ''})`, r)),
     ...c.totals.map((t) => line(t.label, t)), ...(c.need ? [c.need] : []), c.caveat];

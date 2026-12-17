@@ -40,7 +40,9 @@ test('the command is a people-only map write with a revision check, an example a
   assert.deepEqual(c.roles, commandByName('ospeli_maps_step_update').roles);
   assert.equal(c.input.additionalProperties, false);
   assert.deepEqual(c.input.required, ['mapId', 'afterWalk']);
-  assert.deepEqual(Object.keys(c.input.properties).sort(), ['afterWalk', 'expectedRevision', 'mapId']);
+  // #445 point 5: what changed, the step and the direction expected are optional picks (enums, a step id); no free text.
+  assert.deepEqual(Object.keys(c.input.properties).sort(), ['afterWalk', 'expect', 'expectedRevision', 'mapId', 'stepId', 'what']);
+  assert.ok(c.input.properties.what.enum && c.input.properties.expect.enum, 'the picks are fixed lists');
   assert.ok(c.example?.input && validate(c.input, c.example.input).length === 0);
   assert.ok(commandByName('ospeli_maps_get').output.properties.changeAfterWalk, 'ospeli_maps_get says it returns the mark');
 });

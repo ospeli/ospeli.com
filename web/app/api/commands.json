@@ -5146,6 +5146,57 @@
             "type": "string",
             "description": "When the change mark was last moved after a walk after it already existed (#445): the Result says \"Mark moved on\" that day. Absent when the mark was never moved that way."
           },
+          "changeMark": {
+            "type": "object",
+            "required": [
+              "at"
+            ],
+            "additionalProperties": false,
+            "description": "The mark as a record (#445), set by a person with ospeli_maps_change_set: when it was first marked, the role that marked it, and optionally what changed, the step expected to change and the direction expected. Absent with no mark, or on a mark saved before this was recorded. An expectation, never a finding: repeat the caution and never say a change worked.",
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40
+              },
+              "role": {
+                "type": "string",
+                "description": "The role that marked it, never a person."
+              },
+              "roleName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "what": {
+                "type": "string",
+                "enum": [
+                  "staffing",
+                  "room-layout",
+                  "step-order",
+                  "equipment",
+                  "booking-times",
+                  "other"
+                ],
+                "description": "One of: staffing (Staffing), room-layout (Room or layout), step-order (Order of steps), equipment (Equipment), booking-times (Booking times), other (Something else)."
+              },
+              "stepId": {
+                "type": "string",
+                "pattern": "^map-[0-9]{3,}-s[0-9]+$",
+                "maxLength": 28,
+                "description": "A step id from ospeli_maps_get, e.g. map-001-s3."
+              },
+              "expect": {
+                "type": "string",
+                "enum": [
+                  "shorter",
+                  "longer",
+                  "not-sure"
+                ]
+              }
+            }
+          },
           "tried": {
             "type": "array",
             "items": {
@@ -7929,7 +7980,7 @@
     },
     {
       "name": "ospeli_maps_change_set",
-      "summary": "Mark that the way this process works was changed after walk N of a map made from walks, so its walks read as before (1 to N) and after (N + 1 on); 0 removes the mark. Only the walk number is stored. Ospeli shows the difference; it never says whether the change worked. People only.",
+      "summary": "Mark that the way this process works was changed after walk N of a map made from walks, so its walks read as before (1 to N) and after (N + 1 on); 0 removes the mark. With it a person may say what changed (one pick: staffing (Staffing), room-layout (Room or layout), step-order (Order of steps), equipment (Equipment), booking-times (Booking times), other (Something else)), the step they expect to change and the direction expected (shorter, longer or not sure). The date and the person's role are kept with the mark; no typed text is kept. Ospeli shows the difference; it never says whether the change worked. People only.",
       "kind": "write",
       "roles": [
         "ward-nurse",
@@ -7997,6 +8048,33 @@
             "minimum": 0,
             "maximum": 20,
             "description": "The last walk before the change, from 1 to the number of walks on the map (ospeli_maps_get range.count); the same number as the walk count means the next walk is the first after the change. 0 removes the mark."
+          },
+          "what": {
+            "type": "string",
+            "enum": [
+              "staffing",
+              "room-layout",
+              "step-order",
+              "equipment",
+              "booking-times",
+              "other"
+            ],
+            "description": "Optional. What changed, one pick (no free text): staffing (Staffing), room-layout (Room or layout), step-order (Order of steps), equipment (Equipment), booking-times (Booking times), other (Something else)."
+          },
+          "stepId": {
+            "type": "string",
+            "pattern": "^map-[0-9]{3,}-s[0-9]+$",
+            "maxLength": 28,
+            "description": "Optional. The step of the map (Today) the person expects the change to move, from ospeli_maps_get."
+          },
+          "expect": {
+            "type": "string",
+            "enum": [
+              "shorter",
+              "longer",
+              "not-sure"
+            ],
+            "description": "Optional. The direction the person expects for that step (or the walk): shorter, longer or not-sure (Not sure). An expectation, not a finding."
           },
           "expectedRevision": {
             "type": "integer",

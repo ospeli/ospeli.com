@@ -19,6 +19,18 @@ import { setHandsOn, HANDS_ON_KINDS } from './walk-hands-on.js';
 import { CommandError, ALL_ROLES, TIME, LIMIT, TOTAL, TRUNCATED, page } from './kit.js';
 import { roleById } from './model.js';
 
+// #445 point 5: what changed, one pick (stable keys; the words are the screen's). Kept in step with
+// modules/result-data.js CHANGE_WHAT (a unit test checks both).
+export const CHANGE_WHAT = { staffing: 'Staffing', 'room-layout': 'Room or layout', 'step-order': 'Order of steps', equipment: 'Equipment', 'booking-times': 'Booking times', other: 'Something else' };
+export const CHANGE_EXPECT = { shorter: 'Shorter', longer: 'Longer', 'not-sure': 'Not sure' };
+const CHANGE_WHAT_WORDS = Object.entries(CHANGE_WHAT).map(([k, w]) => `${k} (${w})`).join(', ');
+// The stored record as ospeli_maps_get returns it: known keys only, each checked, the role's name added.
+function markOut(mk) {
+  return { at: mk.at, ...(typeof mk.role === 'string' && roleById(mk.role) ? { role: mk.role, roleName: roleById(mk.role).name } : {}),
+    ...(CHANGE_WHAT[mk.what] ? { what: mk.what } : {}), ...(typeof mk.stepId === 'string' && /^map-[0-9]{3,}-s[0-9]+$/.test(mk.stepId) ? { stepId: mk.stepId } : {}),
+    ...(CHANGE_EXPECT[mk.expect] ? { expect: mk.expect } : {}) };
+}
+
 // Process maps (backlog PM1): map a process step by step, see where the time goes, and try a
 // change in a Proposed version beside Today. Nothing here changes how the hospital runs, but an
 // agent still only proposes; a person accepts. The guide is rule-based, explainable, and has an
@@ -165,7 +177,7 @@ function mapWrite({ name, summary, required = [], props, example, mutate, audit,
         if (input.expectedRevision && map.revision !== input.expectedRevision) {
           throw new CommandError('conflict', 'This map changed since you opened it. Open it again (ospeli_maps_get) and retry.', { revision: map.revision });
         }
-        out = mutate(map, input, core) || {};
+        out = mutate(map, input, core, actor) || {};
         dropStaleSeconds(map.today); dropStaleSeconds(map.proposed); // a measured time changed by hand is no longer measured
         map.revision += 1; map.updatedAt = core.now();
         store.maps[i] = map;
@@ -252,6 +264,9 @@ const MAP_COMMANDS = [
       id: MAP_ID, title: { type: 'string' }, start: { type: 'string' }, revision: { type: 'integer' }, changed: { type: 'boolean', description: 'Proposed differs from Today.' },
       changeAfterWalk: { type: ['integer', 'null'], minimum: 1, description: 'Set by a person (ospeli_maps_change_set): the way this process works was changed after this walk, so walks 1 to N are before and later walks after. null when no change is marked. A difference between before and after is shown, never judged: a few walks are examples, not a sample.' },
       changeMovedAt: { type: 'string', description: 'When the change mark was last moved after a walk after it already existed (#445): the Result says "Mark moved on" that day. Absent when the mark was never moved that way.' },
+      changeMark: { type: 'object', required: ['at'], additionalProperties: false, description: 'The mark as a record (#445), set by a person with ospeli_maps_change_set: when it was first marked, the role that marked it, and optionally what changed, the step expected to change and the direction expected. Absent with no mark, or on a mark saved before this was recorded. An expectation, never a finding: repeat the caution and never say a change worked.',
+        properties: { at: TIME, role: { type: 'string', description: 'The role that marked it, never a person.' }, roleName: { type: ['string', 'null'] },
+          what: { type: 'string', enum: Object.keys(CHANGE_WHAT), description: `One of: ${CHANGE_WHAT_WORDS}.` }, stepId: STEP_ID, expect: { type: 'string', enum: Object.keys(CHANGE_EXPECT) } } },
       tried: { type: 'array', items: { type: 'string' } },
       agreed: { type: ['object', 'null'], description: 'Our way now (ospeli_maps_agree, people only): the version a person agreed as the way the team works now, with the role that owns it and the date. A copy of the steps at that moment; later edits do not move it. null when none is agreed.',
         required: ['version', 'ownerRole', 'ownerRoleName', 'at', 'stepCount'], properties: {
@@ -300,6 +315,7 @@ const MAP_COMMANDS = [
         // Counted with the walks in date order, as the range is (core/walk-order.js, #444).
         changeAfterWalk: Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? markInStartOrder(storedWalks(map), map.changeAfterWalk) || null : null,
         ...(Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 && map.changeMovedAt ? { changeMovedAt: map.changeMovedAt } : {}),
+        ...(Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 && typeof map.changeMark?.at === 'string' ? { changeMark: markOut(map.changeMark) } : {}),
         agreed: agreedOf(map, input.format !== 'short'),
         today: part(map.today), proposed: part(map.proposed) };
     },
@@ -534,18 +550,22 @@ const MAP_COMMANDS = [
   // after). 0 clears it. Only the number is stored: no free text.
   mapWrite({
     name: 'ospeli_maps_change_set', audit: (input) => (input.afterWalk ? 'map.change-marked' : 'map.change-cleared'), agents: false,
-    auditDetail: (input) => (input.afterWalk ? { afterWalk: input.afterWalk } : {}),
-    summary: 'Mark that the way this process works was changed after walk N of a map made from walks, so its walks read as before (1 to N) and after (N + 1 on); 0 removes the mark. Only the walk number is stored. Ospeli shows the difference; it never says whether the change worked. People only.',
+    auditDetail: (input) => (input.afterWalk ? { afterWalk: input.afterWalk, ...(input.what ? { what: input.what } : {}), ...(input.stepId ? { stepId: input.stepId } : {}), ...(input.expect ? { expect: input.expect } : {}) } : {}),
+    summary: `Mark that the way this process works was changed after walk N of a map made from walks, so its walks read as before (1 to N) and after (N + 1 on); 0 removes the mark. With it a person may say what changed (one pick: ${CHANGE_WHAT_WORDS}), the step they expect to change and the direction expected (shorter, longer or not sure). The date and the person's role are kept with the mark; no typed text is kept. Ospeli shows the difference; it never says whether the change worked. People only.`,
     required: ['afterWalk'],
-    props: { afterWalk: { type: 'integer', minimum: 0, maximum: MAX_WALKS_PER_MAP, description: 'The last walk before the change, from 1 to the number of walks on the map (ospeli_maps_get range.count); the same number as the walk count means the next walk is the first after the change. 0 removes the mark.' } },
+    props: { afterWalk: { type: 'integer', minimum: 0, maximum: MAX_WALKS_PER_MAP, description: 'The last walk before the change, from 1 to the number of walks on the map (ospeli_maps_get range.count); the same number as the walk count means the next walk is the first after the change. 0 removes the mark.' },
+      what: { type: 'string', enum: Object.keys(CHANGE_WHAT), description: `Optional. What changed, one pick (no free text): ${CHANGE_WHAT_WORDS}.` },
+      stepId: { ...STEP_ID, description: 'Optional. The step of the map (Today) the person expects the change to move, from ospeli_maps_get.' },
+      expect: { type: 'string', enum: Object.keys(CHANGE_EXPECT), description: 'Optional. The direction the person expects for that step (or the walk): shorter, longer or not-sure (Not sure). An expectation, not a finding.' } },
     example: { afterWalk: 0 },
-    mutate(map, input, core) {
+    mutate(map, input, core, actor) {
       const walks = walkRecords(map).length;
       if (input.afterWalk > walks) {
         throw new CommandError('invalid-input', walks ? `This map has ${walks} ${walks === 1 ? 'walk' : 'walks'}: a change can be marked after walk 1 to ${walks}, or 0 to remove the mark.` : 'This map was not made from a walk, so there is no walk to mark a change after. Only 0 (no mark) is accepted.', { walks });
       }
       // N is counted with the walks in date order, as the Result lists them (#444). The walks are saved
       // in that order with it, so walk N's start is the mark's moment (core/walk-order.js).
+      if (input.afterWalk && input.stepId) stepIndex(map, 'today', input.stepId); // not-found: the step must be on the map
       if (input.afterWalk && map.walks?.length) map.walks = inStartOrder(map.walks);
       // #445 point 5 (a mark is a record): moving the mark once a walk after it exists is said on the
       // Result, in Copy as text and in the CSV ("Mark moved on 14 Dec"). Only the date is kept, the
@@ -554,12 +574,19 @@ const MAP_COMMANDS = [
       // A move or removal before any after walk is a correction: nothing is kept.
       const old = Number.isInteger(map.changeAfterWalk) && map.changeAfterWalk > 0 ? map.changeAfterWalk : 0;
       const was = old && walks > old ? old : !old && Number.isInteger(map.changeCleared?.afterWalk) ? map.changeCleared.afterWalk : 0;
+      // The record (#445 point 5): the date and role of the first mark, kept through a move (the move
+      // has its own date and audit entry), with the latest picks. A fresh mark or a correction starts anew.
+      const role = typeof actor === 'string' ? actor : actor?.role;
+      const kept = was ? (old ? map.changeMark : map.changeCleared?.mark) : null;
       if (input.afterWalk) {
         if (was && input.afterWalk !== was) map.changeMovedAt = core.now();
+        map.changeMark = { at: kept?.at || core.now(), ...(kept ? (kept.role ? { role: kept.role } : {}) : role && role !== 'system' ? { role } : {}),
+          ...(input.what ? { what: input.what } : {}), ...(input.stepId ? { stepId: input.stepId } : {}), ...(input.expect ? { expect: input.expect } : {}) };
         map.changeAfterWalk = input.afterWalk; delete map.changeCleared;
       } else {
-        delete map.changeAfterWalk; delete map.changeMovedAt; delete map.changeCleared;
-        if (old && walks > old) map.changeCleared = { afterWalk: old, at: core.now() };
+        const rec = map.changeMark;
+        delete map.changeAfterWalk; delete map.changeMovedAt; delete map.changeCleared; delete map.changeMark;
+        if (old && walks > old) map.changeCleared = { afterWalk: old, at: core.now(), ...(rec ? { mark: rec } : {}) };
       }
       return {};
     },

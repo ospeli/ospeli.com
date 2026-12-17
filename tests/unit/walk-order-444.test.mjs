@@ -223,7 +223,8 @@ test('the mark keeps meaning the same moment: marked after 8 Jan, a 6 Jan walk a
   assert.equal(m.changeAfterWalk, 4, 'now "after walk 4": 4, 5, 6 and 8 Jan are before');
   const stored = (await L.core.getMeta('process-maps', null)).maps.find((x) => x.id === id);
   assert.ok(Number.isInteger(stored.changeAfterWalk), 'the mark is still stored as one walk number');
-  assert.deepEqual(Object.keys(stored).filter((k) => /change/i.test(k)), ['changeAfterWalk'], 'no new stored field');
+  // The order adds no field; changeMark is the mark's own record (#445 point 5: date, role, picks), unchanged by the order.
+  assert.deepEqual(Object.keys(stored).filter((k) => /change/i.test(k)).sort(), ['changeAfterWalk', 'changeMark'], 'no new stored field for the order');
   // A walk dated after the mark, added later, is after it and says nothing more.
   const D = await phone(); await D.walk(10);
   const res2 = await L.add(await D.file());

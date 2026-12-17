@@ -1398,6 +1398,8 @@ div.walk-rowbtn.is-own { cursor: default; }
 .result-change .rc-body { display: grid; gap: 8px; padding: 4px 0 8px; }
 .result-change .rc-body p, .result-change.is-marked p { margin: 0; font-size: .9375rem; color: var(--ink); }
 .result-change .rc-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; }
+.result-change .rc-small { font-weight: 600; font-size: .9375rem; }
+.result-change .rc-small select { max-width: 100%; font-size: .9375rem; }
 .result-change select { font: inherit; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); }
 .result-change .btn { min-height: 44px; justify-self: start; }
 .result-change .rc-body[hidden] { display: none; }
@@ -1481,6 +1483,7 @@ div.walk-rowbtn.is-own { cursor: default; }
   .result-read .read-this summary::before { content: none; }
   .result-read details.read-this::details-content { content-visibility: visible; display: block; }
   .print-only { display: block; font-size: 8.5pt; color: #333; }
+  .rcompare caption .print-only { display: inline; font-size: inherit; color: inherit; }
   .rbar, .rbar i, .rsw { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .rbar i.m::after, .rsw.m { background: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .rtable th[scope="row"] b { display: inline; }

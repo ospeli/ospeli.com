@@ -587,12 +587,12 @@ export async function render(el, ctx) {
       // button comes before the bar (#179 item 4). With two or more walks the bars come first.
       // Before and after a change (#189 item 6): a person marks after which walk the way this works
       // changed (ospeli_maps_change_set, people only). With walks on both sides the table compares them.
-      const setChange = async (n) => {
-        if (await run('ospeli_maps_change_set', { mapId: m.id, afterWalk: n, expectedRevision: m.revision })) {
+      const setChange = async (n, picks = {}) => {
+        if (await run('ospeli_maps_change_set', { mapId: m.id, afterWalk: n, ...(n ? picks : {}), expectedRevision: m.revision })) {
           ctx.toast(n ? `Change marked after walk ${n}.` : 'Mark removed. The table is walk by walk again.'); await drawMap();
         }
       };
-      const change = records && model.walks.length ? changeBox({ count: model.walks.length, afterWalk: model.afterWalk, movedOn: model.movedOn, set: setChange, dates: model.walks.map((w) => (model.walks.filter((x) => x.date === w.date).length > 1 ? w.when : w.date)) }) : null;
+      const change = records && model.walks.length ? changeBox({ count: model.walks.length, afterWalk: model.afterWalk, movedOn: model.movedOn, record: model.record, steps: m.today.steps.map((st) => ({ id: st.id, name: st.name })), set: setChange, dates: model.walks.map((w) => (model.walks.filter((x) => x.date === w.date).length > 1 ? w.when : w.date)) }) : null;
       // "Mark a change" is a plain button at the foot of the bars it splits (#189 night 5 item 3).
       // Finding → action → re-walk (#326): the longest wait as an action, and actions from these walks with before and after.
       const bars = barsCard(model, change, read);
