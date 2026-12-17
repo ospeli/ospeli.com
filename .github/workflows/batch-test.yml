@@ -20,3 +20,6 @@ jobs:
       - run: |
           node scripts/build-dist.mjs
           OSPELI_WEB_ROOT=dist node tests/e2e/diag-probe.mjs
+      - run: OSPELI_WEB_ROOT=dist OSPELI_PILOT_GATE=1 node --test tests/e2e/cold-start-gate.test.mjs
+      - if: always()
+        run: OSPELI_PILOT_GATE=1 node --test tests/e2e/cold-start-gate.test.mjs

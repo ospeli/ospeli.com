@@ -17,6 +17,49 @@
       document.head.appendChild(l);
     });
     root.removeAttribute('data-fonts');
+  } else firstScreenFiles();
+  // Cold-start gate (pilot-1): a phone with no saved release, opened at a plain address, is most likely
+  // a new phone, which opens on Example Polyclinic's clinic queue (modules/first-open.js). Its first
+  // screen's files are asked for now, while the app's own files arrive, not once the storage has said
+  // it is new (a second wait on a slow line). The same files, in the same order and the same way, as
+  // app.js asks for them (tests/unit/cold-start-boot-preload.test.mjs keeps the two lists equal). Only
+  // a hint: the app still decides from the storage, and a phone that is not new uses the files later.
+  function firstScreenFiles() {
+    var hash = location.hash;
+    if (hash && hash !== '#' && hash !== '#/' && hash !== '#/home') return;
+    var local = ['127.0.0.1', 'localhost', '[::1]'].indexOf(location.hostname) >= 0;
+    var asked = window.__OSPELI_FIRST_EXAMPLE__;
+    if (local && typeof asked === 'string' && asked !== 'polyclinic') return; // a test that chose another example
+    var generate = local && window.__OSPELI_GENERATE__ === true;
+    var files = [
+      'data/example-polyclinic.json',
+      'core/command-registry.js', 'core/example-premade.js', 'core/example-month.js', 'core/rng.js', 'core/budgets.js',
+      'core/walk-order.js', 'core/module-loaders.js', 'core/command-index.js', 'core/beds.js',
+      'modules/clinics/view.js', 'modules/clinics/commands.js', 'modules/clinics/screens.js', 'modules/clinics/logic.js', 'modules/clinics/still-open.js', 'modules/proposals.js',
+      'core/visit-words.js', 'core/clinic-measures.js', 'core/slots.js', 'core/codes.js',
+      'core/month-report-actions.js', 'core/clinic-pool.js', 'core/site.js', 'core/backup-age.js', 'core/backup-save.js',
+      'modules/clinics/style.css'
+    ];
+    files.splice(1, 0, walksFile(Date.now()));
+    files.forEach(function (href) {
+      if (!href) return;
+      var json = /\.json$/.test(href);
+      if (json && generate) return;
+      var l = document.createElement('link');
+      l.href = href;
+      if (json) { l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; } else if (/\.css$/.test(href)) { l.rel = 'preload'; l.as = 'style'; } else l.rel = 'modulepreload';
+      document.head.appendChild(l);
+    });
+  }
+  // modules/first-open.js firstWalksFile for this hour (FIRST_WALKS.polyclinic), as app.js asks for it.
+  function walksFile(now) {
+    var week = 7 * 24 * 3600e3; var ref = Date.parse('2026-11-02T04:00:00.000Z');
+    var at = now - (now % 3600e3);
+    if (!(at >= ref)) return null;
+    var hours = Math.round((ref + Math.ceil((at - ref) / week) * week - at) / 3600e3);
+    var from = [[156, '10-6'], [132, '11-6'], [106, '11-7'], [79, '12-7'], [58, '13-7'], [35, '13-8'], [0, '14-8']];
+    for (var i = 0; i < from.length; i++) if (hours >= from[i][0]) return 'data/example-walks-' + from[i][1] + '.json';
+    return null;
   }
   function failed(slow) {
     var p = document.querySelector('#main .loading');
