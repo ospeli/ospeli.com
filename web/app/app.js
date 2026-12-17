@@ -871,8 +871,10 @@ async function boot() {
   const firstFiles = opens && FIRST_FILES[example] ? [...FIRST_FILES[example]] : [];
   // The pre-made walks for this hour, right after the example's file (core/example-premade.js premadeWalks).
   if (firstFiles.length) firstFiles.splice(1, 0, firstWalksFile(example, currentHour()));
+  // boot.js asks a likely new phone for the same files before the app's own have arrived.
+  const askedEarly = (href) => [...document.head.querySelectorAll('link[href]')].some((l) => l.getAttribute('href') === href);
   for (const href of firstFiles) {
-    if (!href) continue;
+    if (!href || askedEarly(href)) continue;
     const json = href.endsWith('.json');
     if (json && generateAsked()) continue;
     const l = document.createElement('link'); l.href = href;
