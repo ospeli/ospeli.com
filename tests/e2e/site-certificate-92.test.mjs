@@ -14,6 +14,7 @@ import { mkdtempSync, rmSync, readFileSync, mkdirSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { assertFitsFirstScreen } from './helpers.mjs';
 
 const emit = process.emitWarning;
 process.emitWarning = (w, ...rest) => (/SQLite/i.test(String(w?.message || w)) ? undefined : emit.call(process, w, ...rest));
@@ -73,7 +74,7 @@ test('first-time user at 360 px: get the certificate, find the steps for an Andr
   assert.equal(await page.locator('h1').textContent(), 'Set up this device for Ospeli');
   // Step 1's button is on the first screen: the person can start without scrolling or reading on.
   const first = await page.locator('#get-certificate').boundingBox();
-  assert.ok(first.y + first.height <= 640, `step 1's button ends at ${Math.round(first.y + first.height)} px of 640`);
+  assertFitsFirstScreen(first, 640, `step 1's button ends at ${Math.round(first.y + first.height)} px of 640`);
   assert.equal(await sideways(page), 0, 'no sideways scroll at 360 px');
   let taps = 0;
   // Tap 1: the certificate arrives as a file, and it is the site's certificate.

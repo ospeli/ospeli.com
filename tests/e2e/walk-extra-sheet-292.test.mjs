@@ -5,7 +5,7 @@
 // 44 px, and the wait's reasons are asked once the sheet closes. Synthetic walk, the page's own clock.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, inViewWhy, assertShownInView } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -20,8 +20,7 @@ const look = (page) => page.evaluate(() => {
   const one = (e, { above = true } = {}) => {
     const t = e.matches('input[type="checkbox"]') ? e.closest('label') : e; const r = t.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    const on = r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
-    return { what: e.dataset.test || e.id || e.textContent.trim(), on, above: !above || r.bottom <= save.top + 0.5, hit: !!hit && (t === hit || t.contains(hit)), h: Math.round(r.height), w: Math.round(r.width) };
+    return { what: e.dataset.test || e.id || e.textContent.trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height, vw: innerWidth, vh: innerHeight, above: !above || r.bottom <= save.top + 0.5, hit: !!hit && (t === hit || t.contains(hit)), h: Math.round(r.height), w: Math.round(r.width) };
   };
   return [
     one(s.querySelector('#wk-xname')),
@@ -31,7 +30,7 @@ const look = (page) => page.evaluate(() => {
     one(s.querySelector('[data-test="walk-extra-save"]'), { above: false }),
   ];
 });
-const bad = (rows) => rows.filter((r) => !r.on || !r.above || !r.hit || r.h < 44 || r.w < 44);
+const bad = (rows) => rows.filter((r) => inViewWhy(r) || !r.above || !r.hit || r.h < 44 || r.w < 44);
 
 for (const [width, height] of [[360, 640], [390, 844]]) {
   test(`${width}x${height} touch: after a 3 min wait, the extra step's whole sheet is on the screen and every role, the tick and the buttons can be tapped`, async () => {
@@ -52,8 +51,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.deepEqual(bad(rows), [], `nothing cut, hidden or under the buttons (${JSON.stringify(rows)})`);
     assert.equal(await page.evaluate(() => { const s = document.querySelector('[data-test="walk-extra"]'); return s.scrollHeight > s.clientHeight + 1; }), false, 'the sheet does not scroll inside itself');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 0, true, 'no sideways scroll');
-    const mainOn = await page.evaluate(() => { const r = document.querySelector('[data-test="walk-main"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
-    assert.ok(mainOn, '"Step done" stays on the screen');
+    await assertShownInView(page.locator('[data-test="walk-main"]'), '"Step done" stays on the screen');
 
     // Save refused for a missing role: the line that says so does not push the roles out of reach.
     await page.fill('#wk-xname', 'Phoned the ward');

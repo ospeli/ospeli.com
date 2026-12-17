@@ -7,7 +7,7 @@
 // and on; a role with no rights sees no action button. Synthetic data only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -76,7 +76,8 @@ test('the outreach worker\'s first five minutes on a 390 px touch phone: records
   const open = card.locator('[data-test="report-open"]');
   const ob = await open.boundingBox();
   const dockTop = await page.evaluate(() => document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight);
-  assert.ok(ob.height >= 56 && ob.y + ob.height <= dockTop, `one big button in view above the dock (${ob.height} px at ${ob.y}, dock at ${dockTop})`);
+  assert.ok(ob.height >= 56, `one big button in view above the dock (${ob.height} px at ${ob.y}, dock at ${dockTop})`);
+  assertFitsFirstScreen(ob, dockTop, `one big button in view above the dock (${ob.height} px at ${ob.y}, dock at ${dockTop})`, { edge: 'the dock' });
   await open.tap();
   const row = () => page.locator(`[data-session="${id}"]`);
   await row().locator('[data-test="report-form"]').waitFor();

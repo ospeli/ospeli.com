@@ -7,7 +7,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertFitsFirstScreen } from './helpers.mjs';
 import { TAP_GUARD_MS } from '../../web/app/modules/ui.js';
 
 let env;
@@ -47,7 +47,7 @@ const screenFaults = (page) => page.evaluate(() => {
 const inReach = (page, sel) => page.evaluate((s) => {
   const n = document.querySelector(s); const r = n.getBoundingClientRect();
   const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-  return { whole: r.top >= 0 && r.bottom <= innerHeight, hit: !!hit && (hit === n || n.contains(hit)), bottom: Math.round(r.bottom) };
+  return { top: Math.round(r.top), hit: !!hit && (hit === n || n.contains(hit)), bottom: Math.round(r.bottom), vh: innerHeight };
 }, sel);
 
 test('360x640 touch, first-time owner: cold open to the clinic receptionist\'s first page in 5 taps, nothing typed', async () => {
@@ -57,7 +57,8 @@ test('360x640 touch, first-time owner: cold open to the clinic receptionist\'s f
   const tap = async (sel) => { await read(page); await page.locator(sel).tap(); taps += 1; };
   // The first-open sheet offers the setup in one line above the departments, in sight without scrolling.
   const link = await page.locator('[data-test="dept-setup"]').boundingBox();
-  assert.ok(link.height >= 43.5 && link.y + link.height <= 640, `the setup line is on the first screen and 44 px high (${JSON.stringify(link)})`);
+  assert.ok(link.height >= 43.5, `the setup line is on the first screen and 44 px high (${JSON.stringify(link)})`);
+  assertFitsFirstScreen(link, 640, `the setup line is on the first screen and 44 px high (${JSON.stringify(link)})`);
   await tap('[data-test="dept-setup"]');
   await asks(page, 'What kind of place is this?');
   assert.equal((await state(page)).sheet, false, 'the sheet is closed');
@@ -84,7 +85,8 @@ test('360x640 touch, first-time owner: cold open to the clinic receptionist\'s f
   assert.equal(await page.locator('[data-test="welcome-confirm"]').count(), 0, 'nothing was entered on this phone, so nothing is asked');
   assert.deepEqual(await screenFaults(page), []);
   const go = await inReach(page, '[data-test="welcome-go"]');
-  assert.ok(go.whole && go.hit, `"Open my first page" is on the screen with no scrolling and not under the dock (${JSON.stringify(go)})`);
+  assert.ok(go.top >= 0 && go.hit, `"Open my first page" is on the screen with no scrolling and not under the dock (${JSON.stringify(go)})`);
+  assertFitsFirstScreen(go.bottom, go.vh, `"Open my first page" is on the first screen (${JSON.stringify(go)})`);
   // Nothing is set until that tap.
   assert.deepEqual([(await state(page)).department, (await state(page)).site], [null, 'Example General Hospital']);
   await tap('[data-test="welcome-go"]');
@@ -116,7 +118,8 @@ test('360x640 touch, a colleague opens the link they were sent: the Ready screen
   assert.equal(await page.getAttribute('[data-test="welcome-change"]', 'href'), '#/welcome/polyclinic/outpatients', 'it goes back to the job question, not to the start');
   assert.deepEqual(await screenFaults(page), []);
   const go = await inReach(page, '[data-test="welcome-go"]');
-  assert.ok(go.whole && go.hit, JSON.stringify(go));
+  assert.ok(go.top >= 0 && go.hit, JSON.stringify(go));
+  assertFitsFirstScreen(go.bottom, go.vh, `"Open my first page" is on the first screen (${JSON.stringify(go)})`);
   await page.locator('[data-test="welcome-go"]').tap();
   await landed(page, '#/clinics');
   assert.deepEqual(await state(page), { role: 'clinic-receptionist', department: 'outpatients', route: '#/clinics', site: 'Example Polyclinic', sheet: false });

@@ -5,7 +5,7 @@
 // Example sites only: Example General Hospital and Example Polyclinic are fictional.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, waitUntil } from './helpers.mjs';
+import { startApp, openPage, setRole, waitUntil, placesOf, inViewWhy } from './helpers.mjs';
 import { TAP_GUARD_MS } from '../../web/app/modules/ui.js';
 
 let env;
@@ -93,7 +93,8 @@ test('360x640: after the first tap "Replace" and "Keep" are both whole on the sc
   await page.waitForSelector('[data-test="welcome-confirm"]:not([hidden])');
   await page.waitForTimeout(300);
   for (const sel of ['[data-test="welcome-replace"]', '[data-test="welcome-keep"]']) {
-    const r = await page.evaluate((s) => { const n = document.querySelector(s); const b = n.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { whole: b.top >= 0 && b.bottom <= innerHeight, hit: !!hit && (hit === n || n.contains(hit)) }; }, sel);
+    const [p] = await placesOf(page.locator(sel));
+    const r = { whole: inViewWhy(p) === '' || inViewWhy(p), hit: await page.evaluate((s) => { const n = document.querySelector(s); const b = n.getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!hit && (hit === n || n.contains(hit)); }, sel) };
     assert.deepEqual(r, { whole: true, hit: true }, `${sel} is whole on the screen and takes a tap`);
   }
   assert.equal(await page.locator('[data-test="welcome-go"]').isVisible(), false, 'the first button is gone');

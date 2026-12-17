@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { writeFile, mkdtemp } from 'node:fs/promises';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertFitsFirstScreen } from './helpers.mjs';
 import { Core } from '../../web/app/core/core.js';
 import { MemoryAdapter } from '../../web/app/core/db.js';
 import { runCommand } from '../../web/app/core/commands.js';
@@ -89,7 +89,8 @@ test('#454 done_when at 390x844: a walk-in left open on Monday is said at the to
       const line = page.locator('[data-test="queue-still-open"]');
       assert.match(flat(await line.innerText()), /1 still open/);
       const box = await line.boundingBox();
-      assert.ok(box && box.y + box.height <= 844, `the line is on the first screen (bottom at ${box && Math.round(box.y + box.height)} px)`);
+      assert.ok(box, `the line is on the first screen (bottom at ${box && Math.round(box.y + box.height)} px)`);
+      assertFitsFirstScreen(box, 844, `the line is on the first screen (bottom at ${box && Math.round(box.y + box.height)} px)`);
       assert.equal(await page.getAttribute('[data-test="queue-still-open-link"]', 'href'), `#/clinics/summary/${MON}`);
 
       // (c) Monday's Clinic day seen on Wednesday: what was left open, not a guest waiting 46 hours.

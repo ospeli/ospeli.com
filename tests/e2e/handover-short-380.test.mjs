@@ -10,7 +10,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, assertFitsFirstScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -59,7 +59,7 @@ test('done_when (#380) at 390 x 844: waits, safety and complaints on the first s
 
   // First screen: long waits, urgent safety jobs by kind, overdue complaints.
   const first = `${main} [data-test="handover-first"]`;
-  assert.ok(await bottom(page, `${first} [data-test="handover-waits"] h3`) <= 844, 'the long waits start on the first screen');
+  assertFitsFirstScreen(await bottom(page, `${first} [data-test="handover-waits"] h3`), 844, 'the long waits start on the first screen');
   const waits = await page.$$eval(`${first} [data-test="handover-waits"] li`, (els) => els.map((e) => e.textContent));
   const both = waits.filter((t) => /^35 min/.test(t));
   assert.equal(both.length, 1, `one line for the two 35 min waits: ${JSON.stringify(waits)}`);
@@ -75,7 +75,7 @@ test('done_when (#380) at 390 x 844: waits, safety and complaints on the first s
   assert.equal(await hazard.count(), 1, 'the safety hazard is named "Safety hazard"');
   for (const row of [spill, hazard]) {
     const b = await row.evaluate((e) => Math.round(e.getBoundingClientRect().bottom + window.scrollY));
-    assert.ok(b <= 844, `safety job on the first screen (bottom at ${b} px)`);
+    assertFitsFirstScreen(b, 844, `safety job on the first screen (bottom at ${b} px)`);
     assert.match(await row.innerText(), /Urgent/);
   }
   assert.doesNotMatch(await page.innerText(safety), /Room or area clean/, 'not the job type in place of the spill');
@@ -84,7 +84,7 @@ test('done_when (#380) at 390 x 844: waits, safety and complaints on the first s
   const overdue = page.locator(`${complaints} li`, { hasText: /Overdue/ });
   assert.ok(await overdue.count() >= 1, 'an overdue complaint is listed');
   const ob = await overdue.first().evaluate((e) => Math.round(e.getBoundingClientRect().bottom + window.scrollY));
-  assert.ok(ob <= 844, `the first overdue complaint is on the first screen (bottom at ${ob} px)`);
+  assertFitsFirstScreen(ob, 844, `the first overdue complaint is on the first screen (bottom at ${ob} px)`);
 
   // Order: complaints before purchase orders, both in the first part and in the open items.
   const kinds = await page.$$eval(`${main} [data-test="handover-open"] [data-kind]`, (els) => els.map((e) => e.dataset.kind));
@@ -140,7 +140,7 @@ test('done_when (#380): a concern sorted out on the spot since the last handover
   assert.equal(rows.length, 1, JSON.stringify(rows));
   assert.match(rows[0], /^Sorted on the spot/);
   assert.match(rows[0], /environment and cleanliness/i, 'with its theme');
-  assert.ok(await bottom(page, '#main [data-test="handover-spot"] li') <= 844 * 2, 'in the first part of the handover');
+  assertFitsFirstScreen(await bottom(page, '#main [data-test="handover-spot"] li'), 844 * 2, 'in the first part of the handover');
   assert.deepEqual(errors, []);
   await context.close();
 });

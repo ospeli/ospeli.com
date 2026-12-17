@@ -7,7 +7,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, assertFitsFirstScreen, placesOf, inViewWhy, assertShownInView } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -34,11 +34,9 @@ async function upToScan(page) {
 }
 // What is on the screen of the walk: the main button and the reason row, inside the window.
 const placed = (page) => page.evaluate(() => {
-  const r = (sel) => document.querySelector(sel)?.getBoundingClientRect() || null;
-  const on = (b) => !!b && b.top >= 0 && b.bottom <= window.innerHeight;
-  const chips = [...document.querySelectorAll('[data-test="walk-reason"] button')].map((b) => { const x = b.getBoundingClientRect(); return [b.textContent.trim(), Math.round(x.height), Math.round(x.width), x.top >= 0 && x.bottom <= window.innerHeight]; });
+  const chips = [...document.querySelectorAll('[data-test="walk-reason"] button')].map((b) => { const x = b.getBoundingClientRect(); return [b.textContent.trim(), Math.round(x.height), Math.round(x.width)]; });
   const texts = [...document.querySelectorAll('[data-test="walk-bar"] *')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize));
-  return { mainOn: on(r('[data-test="walk-main"]')), noteOn: on(r('[data-test="walk-wait-note"]')), chips, minText: Math.min(...texts), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  return { chips, minText: Math.min(...texts), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 });
 
 test('390x844, Imaging at Example Polyclinic: a wait carries "Room or equipment" in two taps, and the Result, Copy as text and the CSV say it beside the wait', async () => {
@@ -59,7 +57,7 @@ test('390x844, Imaging at Example Polyclinic: a wait carries "Room or equipment"
   const chips = await page.locator('[data-test="walk-reason"][data-of="open"] [data-reason]').evaluateAll((bs) => bs.map((b) => b.dataset.reason));
   assert.deepEqual(chips, ['others-ahead', 'staff-busy', 'room-equipment', 'information', 'approval', 'transport', 'could-not-tell']);
   const l = await placed(page);
-  assert.ok(l.mainOn, 'the main button stays on the screen');
+  await assertShownInView(page.locator('[data-test="walk-main"]'), 'the main button stays on the screen');
   assert.ok(l.chips.every(([, h, w]) => h >= 44 && w >= 44), `every chip is 44 px or more (${JSON.stringify(l.chips)})`);
   assert.ok(l.minText >= 15, `text in the bar is 15 px or more (${l.minText})`);
   assert.ok(l.sideways <= 0, 'no sideways scroll');
@@ -115,9 +113,9 @@ test('360x740: with the reason chips open after "Note the time", the main button
   await page.tap('[data-test="walk-wait-note"]');
   await page.waitForSelector('[data-test="walk-reason"][data-of="open"]');
   const l = await placed(page);
-  assert.ok(l.mainOn, 'the main button is on the screen');
-  assert.ok(l.noteOn, '"Note the time" is still on the screen');
-  assert.ok(l.chips.every((c) => c[3]), `every chip is on the screen (${JSON.stringify(l.chips)})`);
+  await assertShownInView(page.locator('[data-test="walk-main"]'), 'the main button is on the screen');
+  await assertShownInView(page.locator('[data-test="walk-wait-note"]'), '"Note the time" is still on the screen');
+  for (const c of await placesOf(page.locator('[data-test="walk-reason"] button'))) assert.equal(inViewWhy(c), '', `every chip is on the screen: "${c.what}" (${JSON.stringify(l.chips)})`);
   assert.ok(l.sideways <= 0, 'no sideways scroll');
   assert.match(await page.getAttribute('[data-test="walk-wait-note"]', 'aria-label'), /The wait carries on\./);
   assert.equal(flat(await page.textContent('[data-test="walk-status"]')), 'Noted. The wait carries on.', 'the screen reader is told the wait carries on');
@@ -145,7 +143,7 @@ test('390x844, Imaging at Example Polyclinic: Journey says where a scanner hold-
   assert.ok(chip > 0 || note === 'Imaging at Example Polyclinic: walks only. Imaging equipment faults go to Engineering.', `an imaging chip or the one-line note (${note || 'none'})`);
   if (note) {
     const box = await page.locator('[data-test="journey-dept-note"]').boundingBox();
-    assert.ok(box.y + box.height <= 844, 'the line is on the first screen');
+    assertFitsFirstScreen(box, 844, 'the line is on the first screen');
     assert.equal(await page.getAttribute('[data-test="journey-dept-note"] a', 'href'), '#/engineering');
   }
   await shot(page, 'wait-reason-463-journey-390');

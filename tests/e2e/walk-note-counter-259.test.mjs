@@ -6,7 +6,7 @@
 // OSPELI_SHOTS=<dir> saves screenshots.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, assertPinnedOnScreen } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -24,14 +24,14 @@ const notes = async (page) => ((await stored(page))[0].waitNotes || []).length;
 
 async function fits(page, height, when) {
   const l = await page.evaluate(() => {
-    const b = document.querySelector('[data-test="walk-bar"]'); const m = document.querySelector('[data-test="walk-main"]').getBoundingClientRect();
+    const b = document.querySelector('[data-test="walk-bar"]');
     return { h: Math.round(b.getBoundingClientRect().height), small: Math.min(...[...b.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize))),
-      targets: [...b.querySelectorAll('button')].map((e) => Math.round(Math.min(e.getBoundingClientRect().height, e.getBoundingClientRect().width))), mainOn: m.top >= 0 && m.bottom <= window.innerHeight };
+      targets: [...b.querySelectorAll('button')].map((e) => Math.round(Math.min(e.getBoundingClientRect().height, e.getBoundingClientRect().width))) };
   });
   assert.ok(l.h <= 300 || height > 640, `${when}: the bar leaves the list its room (${l.h} px; 300 or less on a 360 by 640 phone)`);
   assert.ok(l.targets.every((x) => x >= 44), `${when}: every control is 44 px or more (${l.targets})`);
   assert.ok(l.small >= 15, `${when}: text is 15 px or more (${l.small})`);
-  assert.ok(l.mainOn, `${when}: the main button is on the screen`); assert.ok(await noSideways(page) <= 0, `${when}: no sideways scroll`);
+  await assertPinnedOnScreen(page.locator('[data-test="walk-main"]'), `${when}: the main button, pinned in the walk bar`); assert.ok(await noSideways(page) <= 0, `${when}: no sideways scroll`);
 }
 
 for (const [width, height] of [[360, 640], [390, 844], [1280, 860]]) {

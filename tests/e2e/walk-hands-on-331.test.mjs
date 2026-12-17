@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, inViewWhy } from './helpers.mjs';
 import { walkIt, WALK1, twoWalkMap } from './result-seed.mjs';
 
 let env;
@@ -32,12 +32,12 @@ const look = (page) => page.evaluate(() => {
   return [...row.querySelectorAll('button')].map((b) => {
     const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return { text: b.textContent, pressed: b.getAttribute('aria-pressed'), h: Math.round(r.height), w: Math.round(r.width),
-      on: r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth, hit: !!hit && (hit === b || b.contains(hit)) };
+      top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height, vw: innerWidth, vh: innerHeight, hit: !!hit && (hit === b || b.contains(hit)) };
   });
 });
 // The list follows each tap with a scroll: wait until the page stands still before measuring.
 const settle = (page) => page.waitForFunction(() => new Promise((ok) => { const y = window.scrollY; requestAnimationFrame(() => requestAnimationFrame(() => ok(window.scrollY === y))); }));
-const bad = (rows) => rows.filter((r) => !r.on || !r.hit || r.h < 44 || r.w < 44);
+const bad = (rows) => rows.filter((r) => inViewWhy(r) || !r.hit || r.h < 44 || r.w < 44);
 
 for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
   test(`${width}x${height}: one tap marks a step's hands-on time, nothing is chosen before it, and the Result shows both totals`, async () => {

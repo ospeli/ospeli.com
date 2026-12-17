@@ -5,7 +5,7 @@
 // own clinic, Outpatient manager, made-up default site names; synthetic only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole } from './helpers.mjs';
+import { startApp, openPage, setRole, placesOf, inViewWhy } from './helpers.mjs';
 import { TAP_GUARD_MS } from '../../web/app/modules/ui.js';
 
 let env;
@@ -43,11 +43,12 @@ const buttonOnDock = (page, sel) => page.evaluate((s) => {
 const clearStatus = (page) => page.evaluate(() => { document.querySelector('[data-test="week-status"]').textContent = ''; });
 const statusSaid = (page) => page.waitForFunction(() => document.querySelector('[data-test="week-status"]').textContent.length > 0);
 // The whole status line is above the dock and below the top of the screen.
-const inView = (page) => page.evaluate(() => {
-  const r = document.querySelector('[data-test="week-status"]').getBoundingClientRect();
-  const dockTop = document.getElementById('dock').getBoundingClientRect().top;
-  return { top: Math.round(r.top), bottom: Math.round(r.bottom), dockTop: Math.round(dockTop), ok: r.top >= 0 && r.bottom <= dockTop };
-});
+// Shown after a tap, so an in-view check above the dock (#231), not a first-screen one.
+const inView = async (page) => {
+  const [p] = await placesOf(page.locator('[data-test="week-status"]'));
+  const dockTop = await page.evaluate(() => document.getElementById('dock').getBoundingClientRect().top);
+  return { top: Math.round(p.top), bottom: Math.round(p.bottom), dockTop: Math.round(dockTop), ok: inViewWhy(p, { end: dockTop }) === '' };
+};
 
 test('390x844, own set-up, Outpatient manager: the answer to Save weekly file and to an add is above the bottom bar, not under it', async () => {
   const { context, page, errors } = await ownPhone();

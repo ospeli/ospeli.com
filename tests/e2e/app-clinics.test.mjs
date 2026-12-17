@@ -11,7 +11,7 @@
 // queue opens offline. Synthetic data only.
 import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage, setRole, chooseDepartment, queueOld } from './helpers.mjs';
+import { startApp, openPage, setRole, chooseDepartment, queueOld, assertFitsFirstScreen } from './helpers.mjs';
 
 // #414: each test has its own time limit, so a test that stops fails with its name. Not
 // `--test-timeout` on the command line: with one file that is the limit for the whole file
@@ -105,7 +105,7 @@ test('the clinic receptionist\'s first five minutes on a 390 px touch screen: op
   const before = await run(page, 'ospeli_clinics_queue', {}, 'clinic-receptionist');
   const btn = page.locator('[data-test="queue"] [data-step="arrived"]').first();
   const box = await btn.boundingBox();
-  assert.ok(box.y + box.height <= 844, `the first Arrived button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
+  assertFitsFirstScreen(box, 844, `the first Arrived button is on the first screen (bottom at ${Math.round(box.y + box.height)} px)`);
   assert.ok(box.height >= 56, `one big button (${box.height} px)`);
   const row = btn.locator('xpath=ancestor::li[1]');
   const id = await row.getAttribute('data-appointment');
@@ -159,6 +159,7 @@ test('the clinic nurse calls in and finishes; Finished waits three seconds after
   const m0 = (await run(page, 'ospeli_clinics_day_summary', { format: 'short' }, 'clinic-nurse')).kpis.find((k) => k.id === 'clinic-wait').n;
   const call = page.locator('[data-step="called"]').first();
   const cb = await call.boundingBox();
+  // Too tight for 30 px to spare (ospeli/ospeli#231, reported on #155): kept at its old margin, listed in tests/unit/first-screen-spare-231.test.mjs. Run 50022530000: 25 px.
   assert.ok(cb.y >= 0 && cb.y + cb.height <= 844, `the first Call in is fully on the first screen (bottom at ${Math.round(cb.y + cb.height)} px)`);
   assert.equal(await page.locator('[data-test="find"]').count(), 0, 'the nurse is not asked to search');
   const id = await call.locator('xpath=ancestor::li[1]').getAttribute('data-appointment');

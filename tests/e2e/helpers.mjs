@@ -1,6 +1,8 @@
 // Shared setup for end-to-end tests: a static server over web/ and a Chromium browser.
 import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
 import { createServer } from '../../scripts/serve.mjs';
+import { where, pinnedWhy, inViewWhy } from './first-screen.mjs';
 import { roleById } from '../../web/app/core/model.js';
 import { moduleById } from '../../web/app/modules/registry.js';
 
@@ -212,4 +214,34 @@ export async function barsPlaced(page, { timeout = 3000 } = {}) {
     await new Promise((r) => setTimeout(r, 50));
   }
   throw new Error(`the Result's step numbers were not placed at their rows' widths within ${timeout} ms (#354)`);
+}
+
+// "Fits on the first screen" (ospeli/ospeli#231): the checks themselves are in first-screen.mjs.
+export { FIRST_SCREEN_SPARE, firstScreenRoom, fitsFirstScreen, assertFitsFirstScreen, pinnedWhy, inViewWhy } from './first-screen.mjs';
+
+export async function pinnedOnScreen(locator) {
+  return pinnedWhy((await locator.count()) ? await locator.first().evaluate(where) : null);
+}
+export async function assertPinnedOnScreen(locator, label = 'the pinned control') {
+  const l = (await locator.count()) ? await locator.first().evaluate(where) : null;
+  const why = pinnedWhy(l);
+  if (why) throw new assert.AssertionError({ message: `${label}: ${why}`, actual: l, expected: 'pinned and wholly on the screen', operator: 'assertPinnedOnScreen' });
+}
+
+// Where every match of a locator is (the same reading as above, for a list of chips or rows).
+export async function placesOf(locator) {
+  return locator.evaluateAll((els) => els.map((e) => {
+    let pin = '';
+    for (let n = e; n && n.nodeType === 1; n = n.parentElement) {
+      const p = getComputedStyle(n).position;
+      if (p === 'fixed' || p === 'sticky') { pin = p; break; }
+    }
+    const r = e.getBoundingClientRect();
+    return { what: e.dataset.test || e.id || e.textContent.trim(), pin, top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height, vw: innerWidth, vh: innerHeight };
+  }));
+}
+export async function assertShownInView(locator, label = 'the element') {
+  const l = (await locator.count()) ? await locator.first().evaluate(where) : null;
+  const why = inViewWhy(l);
+  if (why) throw new assert.AssertionError({ message: `${label}: ${why}`, actual: l, expected: 'wholly in view', operator: 'assertShownInView' });
 }

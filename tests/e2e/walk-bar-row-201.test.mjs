@@ -7,7 +7,7 @@
 //     The top "Hide walk (keeps timing)" is gone.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, openPage } from './helpers.mjs';
+import { startApp, openPage, pinnedWhy } from './helpers.mjs';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -37,7 +37,7 @@ async function twoSteps(page) {
 
 // Where Finish, Pause, Undo and the way out are, and how tall the bar is.
 const layout = (page) => page.evaluate(() => {
-  const box = (e) => { if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, h: b.height, w: b.width }; };
+  const box = (e) => { if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); let pin = ''; for (let n = e; n && n.nodeType === 1 && !pin; n = n.parentElement) { const q = getComputedStyle(n).position; if (q === 'fixed' || q === 'sticky') pin = q; } return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, h: b.height, w: b.width, height: b.height, width: b.width, pin, vh: innerHeight, vw: innerWidth }; };
   const bar = document.querySelector('[data-test="walk-bar"]');
   const fin = bar.querySelector('[data-test="walk-finish"]');
   return { vh: innerHeight, vw: innerWidth, bar: box(bar), finish: box(fin), finishDisabled: fin ? fin.getAttribute('aria-disabled') === 'true' : null,
@@ -51,12 +51,14 @@ function checkBar(l, when, { finish = true } = {}) {
   assert.equal(l.hideTop, false, `${when}: no "Hide walk" at the top of the walk`);
   assert.ok(l.leave, `${when}: the way out is in the pinned bar`);
   assert.equal(l.leaveText, '‹ All pages', `${when}: the way out says where it goes`);
-  assert.ok(l.leave.h >= 44 && l.leave.top >= l.vh / 2 && l.leave.bottom <= l.vh, `${when}: the way out is a 44 px target in the bottom half of the screen (${Math.round(l.leave.top)} to ${Math.round(l.leave.bottom)}, ${Math.round(l.leave.h)} px)`);
+  assert.ok(l.leave.h >= 44 && l.leave.top >= l.vh / 2, `${when}: the way out is a 44 px target in the bottom half of the screen (${Math.round(l.leave.top)} to ${Math.round(l.leave.bottom)}, ${Math.round(l.leave.h)} px)`);
+  assert.equal(pinnedWhy(l.leave), '', `${when}: the way out is pinned in the bar, wholly on the screen (#231)`);
   assert.equal(l.finishInSide, false, `${when}: Finish is not in the row with Pause and Undo`);
   if (finish) {
     assert.ok(l.finish, `${when}: Finish is in the pinned bar`);
     assert.equal(l.finishes, 1, `${when}: one Finish button`);
-    assert.ok(l.finish.h >= 44 && l.finish.top >= 0 && l.finish.bottom <= l.vh, `${when}: Finish is a 44 px target on the screen`);
+    assert.ok(l.finish.h >= 44 && l.finish.top >= 0, `${when}: Finish is a 44 px target on the screen`);
+    assert.equal(pinnedWhy(l.finish), '', `${when}: Finish is pinned in the bar, wholly on the screen (#231)`);
     for (const [k, b] of [['Pause', l.pause], ['Undo', l.undo]]) if (b) assert.ok(apart(l.finish, b) >= 60, `${when}: Finish is 60 px or more from ${k} (${Math.round(apart(l.finish, b))} px)`);
   }
   if (l.vh <= 640) assert.ok(l.bar.h <= 300, `${when}: the bar is ${Math.round(l.bar.h)} px high (limit 300)`);
