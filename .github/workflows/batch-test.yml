@@ -1,0 +1,22 @@
+name: Batch test (no deploy)
+# Diagnostic only: cold-open probe (lane A cold-under-3). Never merged.
+on:
+  push:
+    branches: ['test/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
+          npx playwright install --with-deps chromium
+      - run: node tests/e2e/diag-probe.mjs
+      - run: |
+          node scripts/build-dist.mjs
+          OSPELI_WEB_ROOT=dist node tests/e2e/diag-probe.mjs
