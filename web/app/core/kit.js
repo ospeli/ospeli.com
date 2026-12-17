@@ -82,6 +82,35 @@ export function checkTypedText(input, fields, { advice = 'Describe what happened
   }
 }
 
+// No blame (ospeli/ospeli#304). Ospeli measures flows, never people, and on a small site a role is
+// one person, so a typed title that blames or punishes a role is refused. A word list, not a model:
+// it catches the plain cases, and each pattern is narrow so operational words still pass ("fire
+// doors", "linen sacks", "lift fault", "no-blame review", "each discipline", "the booking system is
+// useless"). Tests: tests/unit/action-title-no-blame-304.test.mjs.
+export const NO_BLAME = 'Say what went wrong with the place, the equipment or the process, never who is at fault. Ospeli measures flows, not people; staff matters go to your site\'s own route.';
+// Words for a role or a person in a role. Blame counts only when aimed at one. Old role words people
+// still type are spelt in pieces, so this file holds no retired word (issues #82, #91).
+const WHO = String.raw`(?:(?:night|day|new|agency|bank|duty|ward|head|senior|junior|lead)\s+)?(?:port(?:er)s?|nurses?|doctors?|cleaners?|housekeepers?|staff|sisters?|matrons?|consultants?|registrars?|receptionists?|clerks?|drivers?|technicians?|engineers?|managers?|supervisors?|team|shift|colleagues?|guards?|midwi(?:fe|ves)|pharmacists?|cooks?|chefs?|attendants?|aides?|assistants?|scientists?|radiographers?|physios?|workers?|locums?|students?|carers?|store(?:keeper)s?|coordinators?|schedulers?|operators?|officers?|he|she|they|him|them|someone|somebody|whoever)`;
+const NEAR = (a, b) => new RegExp(String.raw`\b${a}\b(?:\W+\w+){0,3}?\W+${b}\b|\b${b}\b(?:\W+\w+){0,3}?\W+${a}\b`, 'i');
+// "fire" is left out as a verb: "fire warden team" and "fire safety staff" are ordinary titles.
+const AT = (verb) => new RegExp(String.raw`\b${verb}\s+(?:(?:the|that|this|our|a|an|his|her|their)\s+)?(?:\w+\s+)?${WHO}\b`, 'i');
+const BLAME = [
+  NEAR(String.raw`(?:useless|lazy|incompetent|careless|negligent|hopeless|idiots?|stupid)`, WHO),
+  NEAR(String.raw`(?:disciplinary|disciplined|reprimand(?:ed)?|punish(?:ed|ment)?|sacked|dismissed|(?:written|final|formal)\s+warning)`, WHO),
+  AT('(?:discipline|sack|dismiss|punish|reprimand|blame)'),
+  AT('(?:fault|blame)\\s+(?:of|on|with)'),
+  new RegExp(String.raw`\b${WHO}'s\s+fault\b`, 'i'),
+  new RegExp(String.raw`\b${WHO}\s+(?:is|was|are|were)\s+(?:to\s+blame|at\s+fault)\b`, 'i'),
+  /\b(?:his|her|their)\s+fault\b/i,
+];
+export const blameIn = (text) => typeof text === 'string' && BLAME.some((re) => re.test(text));
+// Refuses a field that blames a role. Run it after checkTypedText, for the same fields.
+export function checkNoBlame(input, fields) {
+  for (const k of fields) {
+    if (blameIn(input[k])) throw new CommandError('invalid-input', `${k} reads as blaming a role, and on a small site a role is one person. ${NO_BLAME}`, { field: k, blame: true });
+  }
+}
+
 // Places a module may point at: a site, building, department, ward or bed in the hospital model.
 export const PLACE_TYPES = ['site', 'building', 'department', 'ward', 'bed'];
 export async function placeOrNull(core, id) {
