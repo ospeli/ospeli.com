@@ -44,6 +44,19 @@ async function connectedPhone(width, label) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET_DISCONNECTED|ERR_FAILED/.test(m.text())) errors.push(m.text()); });
+  const t0 = Date.now(); const log = []; const at = () => Date.now() - t0;
+  const api = (r) => r.url().includes('/api/');
+  context.on('request', (r) => { if (api(r)) log.push(`${at()} req ${r.method()} ${r.url().replace(site.url, '').slice(0, 40)} sw=${!!r.serviceWorker()}`); });
+  context.on('requestfinished', (r) => { if (api(r)) log.push(`${at()} fin ${r.url().replace(site.url, '').slice(0, 40)}`); });
+  context.on('requestfailed', (r) => { if (api(r)) log.push(`${at()} fail ${r.url().replace(site.url, '').slice(0, 40)} ${r.failure()?.errorText}`); });
+  context.on('serviceworker', () => log.push(`${at()} serviceworker`));
+  await page.addInitScript(() => {
+    const f = window.fetch; window.__diag = []; const t = () => Math.round(performance.now());
+    window.fetch = function (u, ...r) { const s = String(u); if (!s.includes('api/')) return f.call(this, u, ...r); window.__diag.push(`${t()} start ${s.slice(0, 30)}`); return f.call(this, u, ...r).then((x) => { window.__diag.push(`${t()} ok ${s.slice(0, 30)} ${x.status}`); return x; }, (e) => { window.__diag.push(`${t()} err ${s.slice(0, 30)} ${e}`); throw e; }); };
+    addEventListener('offline', () => window.__diag.push(`${t()} offline-event`));
+    navigator.serviceWorker?.addEventListener('controllerchange', () => window.__diag.push(`${t()} controllerchange`));
+  });
+  page.__log = log; page.__at = at;
   await page.goto(`${site.url}/app/`);
   await page.waitForSelector('html[data-ready="connect"]');
   await page.fill('[data-test="connect-code"]', code);
@@ -66,8 +79,16 @@ for (const width of [360, 390]) {
     assert.equal(await page.locator('[data-test="proposal-offline"]').count(), 0);
 
     const eventsBefore = await site.core.eventCount();
+    const st = await page.evaluate(() => ({ ctl: !!navigator.serviceWorker.controller, vis: document.visibilityState, now: Math.round(performance.now()) }));
+    page.__log.push(`${page.__at()} OFFLINE ${JSON.stringify(st)}`);
     await context.setOffline(true);
-    await page.waitForFunction(() => document.documentElement.dataset.site === 'offline', null, { timeout: 15000 });
+    try { await page.waitForFunction(() => document.documentElement.dataset.site === 'offline', null, { timeout: 15000 }); } catch (e) {
+      const d = await page.evaluate(() => ({ diag: window.__diag, vis: document.visibilityState, onLine: navigator.onLine, ctl: !!navigator.serviceWorker.controller, now: Math.round(performance.now()) })).catch((x) => String(x));
+      console.log(`DIAG86 ${width}\n${page.__log.join('\n')}\n${JSON.stringify(d, null, 1)}`);
+      throw e;
+    }
+    page.__log.push(`${page.__at()} offline seen`);
+    if (process.env.DIAG_ALL) console.log(`DIAGOK ${width}\n${page.__log.slice(-12).join('\n')}`);
     await page.waitForSelector('[data-test="proposal-offline"]');
     assert.equal(await page.locator(YES).first().isDisabled(), true, 'Accept cannot be tapped');
     assert.equal(await page.locator(NO).first().isDisabled(), true, 'Decline cannot be tapped');
