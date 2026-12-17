@@ -563,9 +563,19 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
               ui.checkOwn.ask ? h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'name-keep', onclick: () => ownName(s, { notAName: true }) }, 'Not a name. Save it') : null) : null)) : null);
     };
     const left = fl.names + fl.roles;
+    // #338: which steps still carry the list's words, said above "Yes, all correct"; a tap goes to the first of them.
+    const toCheck = w.steps.filter(markOf).map((s) => s.n);
+    const which = toCheck.length > 1 ? `steps ${toCheck.slice(0, -1).join(', ')} and ${toCheck.at(-1)}` : `step ${toCheck[0]}`;
+    const goTo = () => {
+      const li = box.querySelector(`[data-test="walk-check-row"][data-n="${toCheck[0]}"]`); if (!li) return;
+      const head = document.querySelector('.topbar'); const fixed = head && /fixed|sticky/.test(getComputedStyle(head).position) ? head.getBoundingClientRect().bottom : 0;
+      window.scrollBy(0, li.getBoundingClientRect().top - fixed - 8);
+      li.querySelector('[data-test="walk-check-change"]')?.focus({ preventScroll: true });
+    };
     return h('section', { class: 'walk walk-check has-sheet', 'data-test': 'walk-check', 'data-state': w.state, 'aria-labelledby': 'wk-check-h' },
       h('h1', { id: 'wk-check-h', tabindex: '-1' }, 'Check the names'),
       h('p', { class: 'wc-lead', 'data-test': 'walk-check-lead' }, 'Step names and job roles only. Marked ones came from the example list.'),
+      toCheck.length ? h('button', { type: 'button', class: 'linkish wc-which', 'data-test': 'walk-check-which', onclick: goTo }, `${toCheck.length} to check: ${which}`) : null,
       h('p', { class: 'wc-lead wc-foot' }, 'Times are not changed here. People decide; Ospeli suggests.'),
       h('ol', { class: 'wc-rows' }, w.steps.map(row)),
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
