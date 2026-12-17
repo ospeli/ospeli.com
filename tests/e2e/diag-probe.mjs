@@ -15,6 +15,7 @@ for (let i = 0; i < 2; i++) {
   await cdp.send('Network.emulateNetworkConditions', NET);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const trace = i === 1;
+  if (!trace) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); }
   if (trace) await env.browser.startTracing(page, { categories: ['devtools.timeline', 'v8', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'loading', 'v8.execute'] });
   await page.goto(appUrl);
   await page.waitForSelector('html[data-ready="true"]', { timeout: 180000 });
@@ -24,6 +25,20 @@ for (let i = 0; i < 2; i++) {
     const res = performance.getEntriesByType('resource').map((r) => [Math.round(r.startTime), Math.round(r.requestStart), Math.round(r.responseStart), Math.round(r.responseEnd), Math.round(r.transferSize / 100) / 10, r.initiatorType, r.name.replace(location.origin + '/app/', '')]);
     return { marks, nav: [Math.round(nav.responseStart), Math.round(nav.responseEnd), Math.round(nav.domInteractive), Math.round(nav.domContentLoadedEventEnd)], res };
   });
+  if (!trace) {
+    const { profile } = await cdp.send('Profiler.stop');
+    const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+    const dt = profile.timeDeltas; const self = new Map(); const total = new Map();
+    const parent = new Map(); for (const n of profile.nodes) for (const c of n.children || []) parent.set(c, n.id);
+    profile.samples.forEach((id, k) => {
+      const ms = (dt[k + 1] ?? 0) / 1000; const n = byId.get(id); const cf = n.callFrame;
+      const key = `${cf.functionName || '(anon)'} ${String(cf.url).split('/app/')[1] || cf.url}:${cf.lineNumber + 1}`;
+      self.set(key, (self.get(key) || 0) + ms);
+      const seen = new Set(); for (let x = id; x; x = parent.get(x)) { const f = byId.get(x).callFrame; const kk = `${f.functionName || '(anon)'} ${String(f.url).split('/app/')[1] || f.url}:${f.lineNumber + 1}`; if (!seen.has(kk)) { seen.add(kk); total.set(kk, (total.get(kk) || 0) + ms); } }
+    });
+    console.log(`PROBE self: ${[...self].sort((a, b) => b[1] - a[1]).slice(0, 35).map(([k, v]) => `${k}=${Math.round(v)}`).join(' | ')}`);
+    console.log(`PROBE total: ${[...total].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, v]) => `${k}=${Math.round(v)}`).join(' | ')}`);
+  }
   console.log(`PROBE ${i} marks: ${out.marks}`);
   console.log(`PROBE ${i} nav respStart,respEnd,domInteractive,DCL: ${out.nav.join(',')}`);
   for (const r of out.res.sort((a, b) => a[0] - b[0])) console.log(`PROBE ${i} res ${r.join(' ')}`);
