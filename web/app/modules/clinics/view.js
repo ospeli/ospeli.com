@@ -199,11 +199,8 @@ function keptClinic(data, pick) {
 // The front desk's day is over (Lane B, 17 Dec 2026): every clinic of today is finished, cancelled or
 // past its end time on the site's clock. Then the desk's queue offers "Save today's backup", as the
 // planner's Clinic day does at clinic close: the desk phone holds the day's taps.
-const siteNowHHMM = (iso) => {
-  const off = siteClock();
-  const d = new Date(iso);
-  return off == null ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : new Date(d.getTime() + off * 60e3).toISOString().slice(11, 16);
-};
+// On the same clock as the clinic's end time (ospeli_clinics_queue: the site's offset, or 0 with none).
+const siteNowHHMM = (iso) => new Date(Date.parse(iso) + (siteClock() ?? 0) * 60e3).toISOString().slice(11, 16);
 function deskDayOver(q) {
   const open = (q?.clinics || []).filter((x) => x.state !== 'cancelled');
   if (!open.length) return false;
