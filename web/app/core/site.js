@@ -335,7 +335,12 @@ export class SiteLink {
       throw new CommandError('offline', QUEUED);
     };
     if (!flushed) return hold();
-    const r = await this._call(`/commands/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
+    // A tap that waited behind older changes (and the sync after them) can go out well after it was made:
+    // then it carries its tap time, as the outbox does, so the site times it at the tap (#505).
+    const sentAt = this.clock().toISOString();
+    const late = Date.parse(sentAt) - Date.parse(at) > this.answerMs;
+    const times = late ? { 'Ospeli-Tapped-At': at, 'Ospeli-Sent-At': sentAt, ...(heard ? { 'Ospeli-Synced-At': heard } : {}) } : {};
+    const r = await this._call(`/commands/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, ...times }, body });
     if (r.status === 0) { this.unsure = { sig, key }; this._set(false); return hold(); }
     this.unsure = null;
     if (r.status === 401) { await this.mirror.wipe({ all: true }); this._set(false, 'needs-code'); throw new CommandError('forbidden', GONE); }
