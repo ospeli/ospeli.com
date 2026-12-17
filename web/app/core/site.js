@@ -312,7 +312,7 @@ export class SiteLink {
     // The time of the tap, and when this device last heard from the site before it (kept on the device: a
     // page reopened offline still knows). Taken now: giving up on an answer takes a while (#349).
     const at = this.clock().toISOString();
-    const heard = this.lastAt;
+    const heard = this.lastAt || (await this.mirror.syncState())?.at || null; // read now, not after the wait (lead read)
     const body = JSON.stringify({ input: input ?? {} });
     const sig = `${name}|${body}`;
     // Older changes still waiting go first; if they cannot go, this one waits behind them.
@@ -329,7 +329,7 @@ export class SiteLink {
     // Kept for later: added to the outbox once (a retry with the same key is the same change).
     const hold = async () => {
       if (LIVE_ONLY.has(cmd?.name || name)) throw new CommandError('offline', OFFLINE);
-      const syncedAt = heard || (await this.mirror.syncState())?.at || null;
+      const syncedAt = heard;
       await this._editBox((list) => (list.some((x) => x.key === key) ? list : [...list, { key, name: cmd?.name || name, input: input ?? {}, at, ...(syncedAt ? { syncedAt } : {}) }]));
       if (this.unsure?.key === key) this.unsure.kept = true; // the outbox sends it again with its key
       throw new CommandError('offline', QUEUED);
