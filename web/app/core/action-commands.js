@@ -27,7 +27,7 @@
 
 import {
   CommandError, ALL_ROLES, ID, TIME, SYNTHETIC, LIMIT, TOTAL, TRUNCATED, FORMAT, page, WRITE_STATUS, PROPOSAL_OUT, EVENT_SEQS,
-  NOT_A_NAME, checkTypedText, isSynthetic, OUTSIDE_WARDS, everyWardOrOutside, OMITTED, OMITTED_NOTE, omittedOut, sameMoment,
+  NOT_A_NAME, checkTypedText, checkNoBlame, isSynthetic, OUTSIDE_WARDS, everyWardOrOutside, OMITTED, OMITTED_NOTE, omittedOut, sameMoment,
 } from './kit.js';
 import { roleById, currentWords } from './model.js';
 // The rule's own words (core/commands.js has the same text as WITNESS_WORDS; it imports this file, so
@@ -120,6 +120,8 @@ export function actionCommands(packs = []) {
       if (err.detail?.confirm !== 'notAName') throw err;
       throw invalid(`The title may hold a person's name ("${err.detail.looksLike}"). An action says what is to be done, never who: the owner is a role. If it is not a name, send the same input again with "notAName": true.`, err.detail);
     }
+    // Never blame: a title that blames or punishes a role is refused (#304).
+    checkNoBlame(input, ['title']);
     // minLength is on the text as typed: padding must not carry a shorter title past it.
     if (typeof input.title === 'string' && normTitle(input.title).length < 3) throw invalid('title needs at least 3 characters, not counting spaces.');
   }
