@@ -16,7 +16,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { fitsFirstScreen, assertFitsFirstScreen, firstScreenRoom, FIRST_SCREEN_SPARE, pinnedWhy, inViewWhy } from '../e2e/helpers.mjs';
+import { fitsFirstScreen, assertFitsFirstScreen, firstScreenRoom, FIRST_SCREEN_SPARE, pinnedWhy, inViewWhy } from '../e2e/first-screen.mjs';
 
 const DIR = new URL('../e2e/', import.meta.url);
 
@@ -144,7 +144,7 @@ test('assertFitsFirstScreen fails at under 30 px to spare and says by how much (
 });
 
 test('every "fits on the first screen" check in tests/e2e/*.mjs goes through a helper; only the known too-tight lines are left (#231)', async () => {
-  const files = (await readdir(DIR)).filter((f) => f.endsWith('.mjs') && f !== 'helpers.mjs').sort();
+  const files = (await readdir(DIR)).filter((f) => f.endsWith('.mjs') && f !== 'helpers.mjs' && f !== 'first-screen.mjs').sort();
   assert.ok(files.length > 50, 'the end-to-end tests are found');
   const bad = []; const left = new Set();
   for (const f of files) {
