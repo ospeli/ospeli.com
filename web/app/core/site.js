@@ -140,10 +140,13 @@ export class MirrorAdapter {
 const ANSWER_MS = 10 * 1000;
 const SYNC_MS = 30 * 1000;
 const BODY_MS = 60 * 1000;
-// `work`, or a throw once `ms` have passed. `stop` ends the request itself.
+// `work`, or a throw once `ms` have passed or `stop` is pulled. `stop` ends the request itself.
 function inTime(work, ms, stop) {
   let timer;
-  const late = new Promise((_, no) => { timer = setTimeout(() => { no(new Error('no answer')); stop.abort(); }, ms); });
+  const late = new Promise((_, no) => {
+    stop.signal.addEventListener('abort', () => no(new Error('no answer')), { once: true });
+    timer = setTimeout(() => stop.abort(), ms);
+  });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
@@ -222,6 +225,7 @@ export class SiteLink {
   // { ok, status, body }; status 0 means the server could not be reached at all.
   async _call(path, init, ms = this.answerMs, bodyMs = ms) {
     let res; const stop = new AbortController();
+    if (path.startsWith('/sync')) this.syncing = stop;
     try { res = await inTime(this.fetch(`${this.base}${path}`, { credentials: 'same-origin', cache: 'no-store', signal: stop.signal, ...init }), ms, stop); } catch { return { ok: false, status: 0, body: null }; }
     let body = null;
     try { body = await inTime(res.json(), bodyMs, stop); } catch { /* not JSON: treated as a failed call */ }
@@ -249,6 +253,14 @@ export class SiteLink {
   pull() {
     if (!this.pulling) this.pulling = this._pull().then(async (ok) => (ok ? this._flush().then(() => ok, () => false) : ok)).finally(() => { this.pulling = null; });
     return this.pulling;
+  }
+  // The browser says this device lost its network. A sync on its way may then hang, so it is dropped and
+  // the site asked again at once: refused, the page says "Not connected"; answered (the site's own Wi-Fi
+  // with no internet), the device stays connected. A change on its way is left to its own wait.
+  async recheck() {
+    const hung = this.pulling;
+    if (hung) { this.syncing?.abort(); await hung.catch(() => false); }
+    return this.pull();
   }
   // After a change: a sync that began before the change may not hold it, so wait for that one
   // to end and then ask again.

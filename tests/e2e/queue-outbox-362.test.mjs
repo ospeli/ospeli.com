@@ -226,3 +226,24 @@ test('at 390x844: a Wi-Fi that swallows the tap (no refusal, no answer): after 1
     await site.close();
   }
 });
+
+test('at 390x844: the network goes while a sync is on its way and hangs: the phone says "Not connected" within seconds, not when the sync gives up', async () => {
+  const { site } = await siteAt('hung-sync');
+  try {
+    const { context, page, errors } = await linkedPhone(site, await codeFor(site, 'front desk phone', 20)); // clinic receptionist
+    let asked = 0;
+    await page.route('**/api/v1/sync**', (r) => { asked += 1; if (asked > 1) r.abort(); }); // the first is never answered; later ones are refused
+    for (let i = 0; i < 100 && !asked; i += 1) await page.waitForTimeout(100);
+    assert.equal(asked, 1, 'a sync is on its way');
+    await context.setOffline(true);
+    await page.waitForFunction(() => document.documentElement.dataset.site === 'offline', null, { timeout: 5000 });
+    assert.match(await page.textContent('[data-test="site-status"]'), /^Not connected\./);
+    await page.unroute('**/api/v1/sync**');
+    await context.setOffline(false);
+    await page.waitForFunction(() => document.documentElement.dataset.site === 'connected', null, { timeout: 15000 });
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await site.close();
+  }
+});

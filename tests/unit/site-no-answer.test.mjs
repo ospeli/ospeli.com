@@ -35,6 +35,7 @@ async function desk(name) {
   const never = () => new Promise(() => {});
   const fetchAs = async (url, init = {}) => {
     if (line.mode === 'swallowed') return never();
+    if (line.mode === 'down') throw new TypeError('Failed to fetch');
     const { signal, ...rest } = init; // eslint-disable-line no-unused-vars
     const r = await fetch(new URL(url, `${site.url}/app/`), { ...rest, headers: { ...(init.headers || {}), Cookie: cookie, ...(init.method === 'POST' ? { Origin: site.url } : {}) } });
     if (line.mode === 'answer lost') { await r.text(); return never(); }
@@ -83,5 +84,21 @@ test('a sync that never answers shows "Not connected", and the next one is free 
   assert.equal(d.link.connected, false);
   d.line.mode = 'up';
   assert.equal(await within(d.link.pull()), true);
+  assert.equal(d.link.connected, true);
+});
+
+test('the phone says it lost its network while a sync hangs: that sync is dropped and the site asked again at once, so "Not connected" does not wait for it', async () => {
+  const d = await desk('lost');
+  d.link.syncMs = 60e3; // long: only the drop can end it here
+  d.line.mode = 'swallowed';
+  const hung = d.link.pull();
+  await new Promise((r) => { setTimeout(r, 50); });
+  d.line.mode = 'down'; // now refused at once, as a browser does with no network
+  assert.equal(await within(d.link.recheck()), false);
+  assert.equal(await within(hung), false, 'the hung one ended too');
+  assert.equal(d.link.connected, false);
+  // A site reached on its own Wi-Fi with no internet: the same event, and the phone stays connected.
+  d.line.mode = 'up';
+  assert.equal(await within(d.link.recheck()), true);
   assert.equal(d.link.connected, true);
 });
