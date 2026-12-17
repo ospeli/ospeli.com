@@ -52,6 +52,10 @@ const loadCommands = () => (commandsLoading ||= importCommands().then((m) => { c
 async function loadRest() {
   for (let tries = 1; ; tries += 1) {
     try { await commands.loadAllCommands(); document.documentElement.dataset.commands = 'all'; return; } catch (err) {
+      // No connection (the phone lost it just after opening, before the release is saved on it): the
+      // rest cannot come in now, and opening the app afresh would put the browser's own "no internet"
+      // page in its place. Asked for again once the connection is back (#86 flaky at 390 px, 17 Dec).
+      if (navigator.onLine === false) { window.addEventListener('online', () => loadRest(), { once: true }); return; }
       if (tries >= COMMANDS_TRIES) { commandsTriesFailed = tries; console.error(err); startAgainOnce(err); return; }
       await new Promise((resolve) => { setTimeout(resolve, 200 * tries); });
     }
@@ -1082,6 +1086,7 @@ async function boot() {
 const START_AGAIN_KEY = 'ospeli-start-again';
 function startAgainOnce(err) {
   if (!(err instanceof TypeError) || !/module|import/i.test(String(err.message))) return false;
+  if (navigator.onLine === false) return false; // afresh with no connection: the browser's error page, not the app
   try {
     const last = Number(sessionStorage.getItem(START_AGAIN_KEY) || 0);
     const now = Date.now();
