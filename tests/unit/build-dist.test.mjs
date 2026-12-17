@@ -3,7 +3,8 @@
 // Checked here: the tricky cases (strings, templates, regular expressions, line breaks that end a
 // statement, CSS comments between two pieces) come out right; the build of the whole repo ships every
 // file, every JavaScript file still parses in the same mode with the same code tokens, nothing falls
-// back to the original, and the copy is smaller. The source files under web/ are not changed.
+// back to the original, and the copy is smaller; its offline cache is named after the precached
+// files it ships. The source files under web/ are not changed.
 // Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { stripJs, stripCss, jsCode, parseMode, buildDist } from '../../scripts/build-dist.mjs';
+import { stripJs, stripCss, jsCode, parseMode, buildDist, precacheList, cacheDigest } from '../../scripts/build-dist.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -86,7 +87,9 @@ test('the deploy copy of the repo: every file shipped, every JavaScript file par
     // Checked again here, apart from the build's own check: same parse mode, same code tokens, smaller or equal.
     for (const { file } of report.files) {
       const before = await readFile(path.join(ROOT, 'web', file), 'utf8');
-      const after = await readFile(path.join(dist, file), 'utf8');
+      let after = await readFile(path.join(dist, file), 'utf8');
+      // app/sw.js: the copy's VERSION is its own (the shipped files' digest); compare the rest.
+      if (file === 'app/sw.js') after = after.replace(/const VERSION = '[^']+'/, `const VERSION = '${sw.match(/const VERSION = '([^']+)'/)[1]}'`);
       assert.ok(after.length <= before.length, `${file} is not larger`);
       if (file.endsWith('.css')) continue;
       assert.deepEqual(jsCode(after), jsCode(before), `${file}: same code tokens`);
@@ -94,9 +97,13 @@ test('the deploy copy of the repo: every file shipped, every JavaScript file par
       assert.ok(mode, `${file} parses`);
       assert.equal(await parseMode(after), mode, `${file} parses as a ${mode} after the strip`);
     }
-    // The offline cache's VERSION line and precache list are still read the same way from the copy.
+    // The copy's offline cache is named after the precached files it ships (cache-at-deploy.test.mjs),
+    // and its precache list is read the same way as the source's.
     const shipped = await readFile(path.join(dist, 'app/sw.js'), 'utf8');
-    assert.equal(shipped.match(/const VERSION = '([^']+)'/)[1], sw.match(/const VERSION = '([^']+)'/)[1]);
+    const files = precacheList(shipped);
+    assert.deepEqual(files, precacheList(sw));
+    assert.equal(shipped.match(/const VERSION = '([^']+)'/)[1], `ospeli-app-${await cacheDigest(path.join(dist, 'app'), files)}`);
+    assert.equal(report.version, shipped.match(/const VERSION = '([^']+)'/)[1]);
     console.log(`# deploy copy: ${report.files.length} files, ${report.before} -> ${report.after} bytes (saved ${saved})`);
   } finally {
     await rm(out, { recursive: true, force: true });

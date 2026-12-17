@@ -67,14 +67,14 @@ if sw.exists():
             if rel not in listed:
                 errors.append(f"app/sw.js: {rel} is not precached, so it will not work offline")
 
-# The offline cache VERSION must be bumped when a cached file changes (cache_stamp.py).
-# --stamp-cache records the new stamp, and refuses if files changed but VERSION did not.
+# The offline cache VERSION is worked out from the precached files (cache_stamp.py): no number to
+# pick. --stamp-cache writes it into web/app/sw.js (settling a merge conflict on that line alone).
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cache_stamp
-STAMP = ROOT.parent / "scripts" / "sw-cache-stamp.json"
+LEGACY_STAMP = ROOT.parent / "scripts" / "sw-cache-stamp.json"  # no longer used; removed by --stamp-cache
 if sw.exists():
-    refused = cache_stamp.write_stamp(APP, STAMP) if "--stamp-cache" in sys.argv else []
-    errors.extend(refused or cache_stamp.stamp_errors(APP, STAMP))
+    refused = cache_stamp.write_stamp(APP, LEGACY_STAMP) if "--stamp-cache" in sys.argv else []
+    errors.extend(refused or cache_stamp.stamp_errors(APP, LEGACY_STAMP))
 errors.extend(cache_stamp.conflict_markers(APP))
 
 # The command layer (backlog A2/A3): every command has schemas and an example, and

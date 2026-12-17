@@ -125,6 +125,9 @@ jobs:
       # made with Node alone, every JavaScript file is parsed again, and a file that does not parse as
       # before is shipped as it is (scripts/build-dist.mjs; tests/unit/build-dist.test.mjs and
       # tests/e2e/deploy-copy-smoke.test.mjs). The files people and agents read in web/ are unchanged.
+      # The same step names the copy's offline cache (VERSION in dist/app/sw.js) after the precached
+      # files it ships, so phones move to a new release exactly when one of them changes and no
+      # person picks a cache number (tests/unit/cache-at-deploy.test.mjs).
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

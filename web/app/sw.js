@@ -1,8 +1,10 @@
 // Ospeli app service worker: precache the shell so the app opens offline.
 // Strategy: serve from cache at once. The cache named VERSION is filled once, at install, and never
 // changed after, so a device runs one whole release and moves to the next only with a new VERSION.
-// Bump VERSION when the precache list or any precached file changes. scripts/check.py checks both.
-const VERSION = 'ospeli-app-v509';
+// VERSION is worked out from the precached files, never picked by hand: after changing a precached
+// file or the list, run python3 scripts/check.py --stamp-cache (it also settles a merge conflict on
+// the VERSION line). The deploy copy (scripts/build-dist.mjs) writes the digest of the files it ships.
+const VERSION = 'ospeli-app-a0f3f3a80e2a5cad';
 const PRECACHE = [
   'core/decision-line.js',
   './',

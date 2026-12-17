@@ -52,7 +52,7 @@ test('opening one of the app\'s own files in the address bar does not replace th
   await page.goto(`${site.appUrl}app.css`);
   await page.waitForTimeout(800); // the worker writes its cache after it has answered
   const saved = await page.evaluate(async () => {
-    const key = (await caches.keys()).find((k) => k.startsWith('ospeli-app-v'));
+    const key = (await caches.keys()).find((k) => k.startsWith('ospeli-app-'));
     const hit = await (await caches.open(key)).match(new URL('./', location.href.replace(/app\.css$/, '')).href);
     return { type: hit.headers.get('content-type'), start: (await hit.text()).slice(0, 15) };
   });
@@ -70,7 +70,7 @@ test('an address under /app/ that does not exist says so instead of showing the 
 
 // Issue #108 parts 1 and 3 (from the audit of 15 Nov, docs/audit/2026-11-15/audit-sw-offline.test.mjs).
 const src = (rel) => readFile(path.join(WEB, rel), 'utf8');
-const bump = async () => (await src('app/sw.js')).replace(/ospeli-app-v\d+/, 'ospeli-app-v999');
+const bump = async () => (await src('app/sw.js')).replace(/const VERSION = 'ospeli-app-[^']+'/, "const VERSION = 'ospeli-app-new999'");
 // A newer release in which the Data page needs something new from the shared ui.js.
 async function release(site) {
   site.swap.set('/app/modules/ui.js', `${await src('app/modules/ui.js')}\nexport const addedInNewRelease = 1;\n`);
@@ -81,8 +81,8 @@ const newWorkerInCharge = (page) => page.evaluate(async () => {
   const reg = await navigator.serviceWorker.getRegistration();
   await reg.update();
   for (let i = 0; i < 100; i += 1) {
-    const keys = (await caches.keys()).filter((k) => k.startsWith('ospeli-app-v'));
-    if (keys.length === 1 && keys[0].startsWith('ospeli-app-v999') && reg.active?.state === 'activated' && !reg.installing && !reg.waiting) return true;
+    const keys = (await caches.keys()).filter((k) => k.startsWith('ospeli-app-'));
+    if (keys.length === 1 && keys[0] === 'ospeli-app-new999' && reg.active?.state === 'activated' && !reg.installing && !reg.waiting) return true;
     await new Promise((r) => setTimeout(r, 100));
   }
   return false;
@@ -109,10 +109,10 @@ test('issue #108 part 3: a new cache version holds the new files even when the h
   await release(site);
   assert.equal(await newWorkerInCharge(page), true, 'the new worker took over');
   const saved = await page.evaluate(async () => {
-    const key = (await caches.keys()).find((k) => k.startsWith('ospeli-app-v999'));
+    const key = (await caches.keys()).find((k) => k === 'ospeli-app-new999');
     return (await (await (await caches.open(key)).match('modules/data.js')).text()).includes('addedInNewRelease') ? 'new file' : 'old file';
   });
-  assert.equal(saved, 'new file', 'what cache v999 holds for modules/data.js');
+  assert.equal(saved, 'new file', 'what cache new999 holds for modules/data.js');
   await context.close(); await site.close();
 });
 

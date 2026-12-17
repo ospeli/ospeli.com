@@ -13,12 +13,15 @@
 // build can never break code. Comments that start /*! or hold @license or @preserve are kept, as
 // are //# sourceURL and //# sourceMappingURL lines.
 //
-// The offline cache: scripts/check.py stamps the source files, and the copy is made from them the
-// same way every time, so VERSION in web/app/sw.js still moves whenever a shipped file does. A phone
-// that cached a file under the same VERSION before a change to this script holds the same code with
-// other comments and spaces, which runs the same, so the strip itself needs no VERSION of its own.
+// The offline cache name (Lane A, 17 Dec 2026: "cache number generated at deploy"): after the strip,
+// VERSION in the copy's app/sw.js is set to 'ospeli-app-' plus a digest of the precached files as
+// shipped, worked out the same way as scripts/cache_stamp.py does for the source. So a phone moves to
+// a new release exactly when a file it keeps offline (or the list of them) changes, and never for a
+// change it would not see, such as a comment the copy strips. No person picks a number. If the
+// precache list cannot be read, the build stops rather than ship a cache name it cannot vouch for.
 import { cp, readdir, readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -248,7 +251,51 @@ async function walk(dir, base = dir) {
   return found;
 }
 
-// Copies src to out, strips .js/.mjs/.css, checks each JavaScript file. Returns the report.
+// ---------- Offline cache name ----------
+
+const VERSION_LINE = /const VERSION\s*=\s*'[^']*'/;
+
+// The precached paths in a sw.js source, read as scripts/cache_stamp.py reads them (plain quoted
+// paths only). Throws when the list is missing, empty or holds anything else.
+export function precacheList(swSrc) {
+  const m = swSrc.match(/const PRECACHE\s*=\s*\[([\s\S]*?)\]\s*;/);
+  if (!m) throw new Error('app/sw.js: PRECACHE list not found or not understood (expected const PRECACHE = [ ... ];)');
+  const body = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const files = [];
+  for (const token of body.split(',').map((t) => t.trim()).filter(Boolean)) {
+    if (!/^(?:'[^'\\\n]*'|"[^"\\\n]*")$/.test(token)) throw new Error(`app/sw.js: PRECACHE entry not understood: ${token.slice(0, 60)}`);
+    files.push(token.slice(1, -1));
+  }
+  if (!files.length) throw new Error('app/sw.js: PRECACHE list is empty');
+  return files;
+}
+
+// The same digest as cache_stamp.digest: each precached path (sorted, once) and its bytes, text with
+// CRLF read as LF; a missing file counts as "<missing>". First 16 hex digits of SHA-256.
+export async function cacheDigest(appDir, files) {
+  const h = createHash('sha256');
+  for (const ref of [...new Set(files)].sort()) {
+    const target = ref.endsWith('/') ? path.join(appDir, ref, 'index.html') : path.join(appDir, ref);
+    let data = await readFile(target).catch(() => null);
+    if (data === null) data = Buffer.from('<missing>');
+    else if (!data.includes(0)) data = Buffer.from(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
+    h.update(Buffer.concat([Buffer.from(ref), Buffer.from([0]), data, Buffer.from([0])]));
+  }
+  return h.digest('hex').slice(0, 16);
+}
+
+// Writes 'ospeli-app-' + the digest of the precached files into appDir/sw.js. Returns the VERSION.
+export async function stampVersion(appDir) {
+  const file = path.join(appDir, 'sw.js');
+  const src = await readFile(file, 'utf8');
+  if (!VERSION_LINE.test(src)) throw new Error('app/sw.js: const VERSION not found');
+  const version = `ospeli-app-${await cacheDigest(appDir, precacheList(src))}`;
+  await writeFile(file, src.replace(VERSION_LINE, `const VERSION = '${version}'`));
+  return version;
+}
+
+// Copies src to out, strips .js/.mjs/.css, checks each JavaScript file, then names the offline cache
+// after the shipped precached files. Returns the report.
 export async function buildDist({ src = path.join(ROOT, 'web'), out = path.join(ROOT, 'dist') } = {}) {
   await rm(out, { recursive: true, force: true });
   await mkdir(path.dirname(out), { recursive: true });
@@ -280,6 +327,8 @@ export async function buildDist({ src = path.join(ROOT, 'web'), out = path.join(
     report.before += before; report.after += after;
   });
   report.files.sort((x, y) => x.file.localeCompare(y.file));
+  const app = path.join(out, 'app');
+  if ((await stat(path.join(app, 'sw.js')).catch(() => null))?.isFile()) report.version = await stampVersion(app);
   return report;
 }
 
@@ -289,5 +338,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const r = await buildDist({ out });
   const kB = (n) => (n / 1000).toFixed(1) + ' kB';
   console.log(`build-dist: ${r.files.length} JS/CSS files, ${kB(r.before)} -> ${kB(r.after)} (saved ${kB(r.before - r.after)}) in ${((Date.now() - started) / 1000).toFixed(1)} s, into ${path.relative(ROOT, out) || out}`);
+  if (r.version) console.log(`build-dist: offline cache ${r.version} (from the shipped precached files)`);
   for (const k of r.keptAsIs) console.log(`::warning::build-dist kept ${k.file} as it is: ${k.reason}`);
 }

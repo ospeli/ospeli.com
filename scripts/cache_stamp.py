@@ -1,11 +1,18 @@
-"""Service worker cache stamp: the offline cache VERSION in web/app/sw.js must be
-bumped whenever a precached file changes, or devices keep serving the old files.
+"""Service worker cache name: the offline cache VERSION in web/app/sw.js is worked out from the
+precached files themselves, so no person ever picks a number (Lane A, 17 Dec 2026).
 
-scripts/sw-cache-stamp.json records the VERSION and a digest of the precached files.
-check.py fails if the digest changed but VERSION did not. After bumping VERSION, run
-  python scripts/check.py --stamp-cache
-to record the new stamp (the merge step does this). --stamp-cache refuses to write when
-the cached files changed but VERSION did not, so it cannot be used to silence the check.
+VERSION is 'ospeli-app-' plus a digest of the precached files (their names and bytes). A device
+moves to a new release exactly when a precached file or the precache list changes, and never
+otherwise. check.py fails when VERSION is not the one the files give; to fix it, run
+  python3 scripts/check.py --stamp-cache
+which writes the right VERSION into web/app/sw.js. It cannot be used to silence the check: the
+VERSION it writes is the files' own digest. The deploy copy (scripts/build-dist.mjs) writes the
+digest of the files it ships into dist/app/sw.js in the same way.
+
+After a merge, a conflict on the VERSION line needs no choice: take either side, or leave the
+conflict in place, and run --stamp-cache. A conflict hunk that holds nothing but VERSION lines is
+settled by it; any other conflict is left for a person. The old scripts/sw-cache-stamp.json is no
+longer used; --stamp-cache removes it if a merge brings it back.
 An empty or unreadable PRECACHE list is an error, never a pass."""
 import hashlib, json, re
 
@@ -52,46 +59,59 @@ def digest(app, files):
         h.update(b"\0")
     return h.hexdigest()[:16]
 
+PREFIX = "ospeli-app-"
+
 def current(app):
     version, files, problems = read_sw(app)
     return {"version": version, "digest": digest(app, files)}, problems
 
-def _old(stamp_path):
-    try:
-        return json.loads(stamp_path.read_text(encoding="utf-8")), None
-    except (OSError, ValueError):
-        return None, f"{stamp_path.name} is not valid JSON: run python scripts/check.py --stamp-cache"
-
-def write_stamp(app, stamp_path):
-    """Record the stamp. Returns a list of reasons it refused (empty when written)."""
+def expected(app):
+    """(VERSION the precached files give, problems)."""
     now, problems = current(app)
+    return PREFIX + now["digest"], problems
+
+# A merge-conflict hunk whose every side is a VERSION line (diff3 base section allowed).
+_V = r"[ \t]*const VERSION\s*=\s*'[^'\n]*';[ \t]*\r?\n"
+VERSION_CONFLICT = re.compile(
+    r"^<{7}(?: [^\n]*)?\r?\n(?:" + _V + r")+"
+    r"(?:\|{7}(?: [^\n]*)?\r?\n(?:" + _V + r")*)?"
+    r"={7}\r?\n(?:" + _V + r")+"
+    r">{7}(?: [^\n]*)?\r?\n", re.M)
+
+def write_stamp(app, legacy=None):
+    """Write the VERSION the precached files give into app/sw.js, settling a merge conflict that holds
+    nothing but VERSION lines, and remove the old stamp file if there is one. Returns the reasons it
+    refused (empty when written); on a refusal sw.js is left as it was."""
+    sw = app / "sw.js"
+    src = sw.read_text(encoding="utf-8")
+    text = VERSION_CONFLICT.sub("const VERSION = 'pending';\n", src)
+    if text != src:
+        sw.write_text(text, encoding="utf-8")
+    version, problems = expected(app)
     if problems:
-        return problems + [f"{stamp_path.name} not written: fix app/sw.js first"]
-    if stamp_path.exists():
-        old, bad = _old(stamp_path)
-        if bad or not isinstance(old, dict):
-            return [f"{stamp_path.name} is not valid JSON; --stamp-cache refused. Restore it from git, "
-                    f"bump VERSION if cached files changed, then run it again"]
-        if now["digest"] != old.get("digest") and now["version"] == old.get("version"):
-            return [f"app/sw.js: precached files changed but VERSION is still {now['version']}; "
-                    f"--stamp-cache refused. Bump VERSION in web/app/sw.js first, then run it again"]
-    stamp_path.write_text(json.dumps(now, indent=2) + "\n", encoding="utf-8")
+        if text != src:
+            sw.write_text(src, encoding="utf-8")
+        return problems + ["app/sw.js: VERSION not written: fix app/sw.js first"]
+    new = re.sub(r"const VERSION\s*=\s*'[^']*'", f"const VERSION = '{version}'", text, count=1)
+    if new != src:
+        sw.write_text(new, encoding="utf-8")
+    if legacy is not None and legacy.exists():
+        legacy.unlink()
     return []
 
-def stamp_errors(app, stamp_path):
-    now, problems = current(app)
+def stamp_errors(app, legacy=None):
+    version, problems = expected(app)
     if problems:
         return problems
-    if not stamp_path.exists():
-        return [f"{stamp_path.name} missing: run python scripts/check.py --stamp-cache"]
-    old, bad = _old(stamp_path)
-    if bad or not isinstance(old, dict):
-        return [bad or f"{stamp_path.name} is not valid: run python scripts/check.py --stamp-cache"]
-    if now["digest"] == old.get("digest"):
-        return []
-    if now["version"] == old.get("version"):
-        return [f"app/sw.js: precached files changed but VERSION is still {now['version']}; bump VERSION, then run python scripts/check.py --stamp-cache"]
-    return [f"{stamp_path.name} is stale (VERSION is now {now['version']}): run python scripts/check.py --stamp-cache"]
+    out = []
+    now = read_sw(app)[0]
+    if now != version:
+        out.append(f"app/sw.js: VERSION is {now} but the precached files give {version}; "
+                   f"run python3 scripts/check.py --stamp-cache (it works the VERSION out; pick no number)")
+    if legacy is not None and legacy.exists():
+        out.append(f"{legacy.name} is no longer used (the cache name comes from the files): "
+                   f"run python3 scripts/check.py --stamp-cache, which removes it, and commit the removal")
+    return out
 
 
 def conflict_markers(app):
