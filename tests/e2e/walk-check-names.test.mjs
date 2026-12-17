@@ -57,6 +57,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     assert.equal(await page.locator('[data-test="walk-confirm"]:not(.wc-actions)').count(), 0, 'no second finish question');
     assert.equal((await page.textContent('#wk-check-h')).trim(), 'Check the names');
     assert.equal((await page.textContent('[data-test="walk-check-lead"]')).trim(), 'Step names and job roles only. Marked ones came from the example list.');
+    assert.equal((await page.textContent('[data-test="walk-check-which"]')).trim(), '6 to check: steps 1, 2, 3, 4, 5 and 6');
     const rows = await page.locator('[data-test="walk-check-row"]').allTextContents();
     assert.equal(rows.length, 6);
     // "Arrived" is a moment: the clock started there, with no wait and no hands-on time of its own.
@@ -80,6 +81,40 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     await context.close();
   });
 }
+
+test('#338 at 360x640: the steps still to check are named above "Yes, all correct"; a tap goes to the first, under its own number', async () => {
+  const { context, page, errors } = await begin(env);
+  await page.tap('[data-test="walk-before-ok"]'); await page.waitForSelector('[data-test="walk-list"]');
+  await page.clock.fastForward(60 * 1000); await page.tap('[data-test="walk-main"]'); await drawnAs(page, 'Registered starts');
+  for (let i = 1; i < 6; i++) {
+    await page.clock.fastForward(60 * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'step');
+    await page.clock.fastForward(120 * 1000); await page.tap('[data-test="walk-main"]'); await state(page, 'waiting');
+  }
+  await page.tap('[data-test="walk-finish"]');
+  await page.waitForSelector('[data-test="walk-check"]');
+  // Steps 1 to 4 are said by the person (name and role picked): only 5 and 6 still carry the list's words.
+  for (const n of [1, 2, 3, 4]) {
+    await page.tap(`[data-test="walk-check-row"][data-n="${n}"] [data-test="walk-check-change"]`);
+    for (const kind of ['role', 'name']) {
+      await page.locator(`[data-n="${n}"] [data-test="walk-check-${kind}"]`).first().tap();
+      await page.waitForFunction((x) => !document.querySelector('[data-test="walk-check-edit"]'), null);
+      if (kind === 'role') await page.tap(`[data-test="walk-check-row"][data-n="${n}"] [data-test="walk-check-change"]`);
+    }
+  }
+  const which = page.locator('[data-test="walk-check-which"]');
+  assert.equal((await which.textContent()).trim(), '2 to check: steps 5 and 6');
+  assert.deepEqual(await page.locator('[data-test="walk-check-row"].is-marked').evaluateAll((els) => els.map((e) => e.dataset.n)), ['5', '6'], 'the line names every marked row');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  assert.ok((await which.boundingBox()).height >= 44);
+  await which.tap();
+  const at = await page.evaluate(() => { const r = document.querySelector('[data-test="walk-check-row"][data-n="5"]').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, bar: document.querySelector('[data-test="walk-bar"]').getBoundingClientRect().top, on: document.activeElement.closest('[data-test="walk-check-row"]')?.dataset.n }; });
+  assert.ok(at.top >= 0 && at.bottom <= at.bar, `step 5 is in sight above the buttons (${JSON.stringify(at)})`);
+  assert.equal(at.on, '5');
+  assert.deepEqual(await page.locator('[data-test="walk-bar"] button').allTextContents(), ['Yes, all correct', 'Keep walking', 'Finish, check later']);
+  assert.ok(await noSideways(page) <= 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
 
 test('360x640: "Finish, check later" finishes in one tap and the names stay marked as from the list, on the map and on the result', async () => {
   const { context, page, errors } = await begin(env);

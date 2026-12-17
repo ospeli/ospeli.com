@@ -778,6 +778,7 @@ async function bootOnSite() {
   // Keep the copy fresh while the page is in view, and at once when the device comes back.
   setInterval(() => { if (document.visibilityState === 'visible') link.pull(); }, 4000);
   window.addEventListener('online', () => link.pull());
+  window.addEventListener('offline', () => link.recheck());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') link.pull(); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the app still works online */ });

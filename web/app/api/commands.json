@@ -36539,6 +36539,13 @@
                   ],
                   "description": "#490: minutes a person at the desk said the patient came before the Arrived tap (5, 10 or 15); arrivedAt and the wait already use the earlier time. null when not said."
                 },
+                "recordedOffline": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "#349: the steps (arrived, called, finished) tapped on a linked phone with no connection and sent later. \"tapped\": the time is the tap's own. \"time-unsure\": the phone's time could not be trusted, so the time is when it reached the site. null: none."
+                },
                 "undone": {
                   "type": "array",
                   "description": "Each step a person undid as marked by mistake, oldest first: the step (arrived, called or no-show), its time and the undo's time at the site (HH:MM), the role that undid it, and the reason picked. The wrong step and the undo both stay in the log.",
@@ -37068,6 +37075,14 @@
                 "underMinute": {
                   "type": "integer",
                   "description": "Wait to be seen only: of the n waits, those under 1 minute (Arrived and Called in within 60 seconds). Counted from the Arrived tap. A late tap makes the wait look shorter. Quote it with the median."
+                },
+                "offline": {
+                  "type": "integer",
+                  "description": "Wait to be seen only: of the n waits, those whose Arrived or Call in was tapped with no connection and sent later (#349)."
+                },
+                "offlineUnsure": {
+                  "type": "integer",
+                  "description": "Wait to be seen only: of offline, those whose tap time could not be trusted (timed when they reached the site)."
                 },
                 "pastBooked": {
                   "type": "object",

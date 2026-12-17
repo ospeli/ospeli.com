@@ -53,6 +53,18 @@ async function linkedPhone(site, code, { width = 390, height = 844, at = START, 
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((r) => setTimeout(r, 1500))));
   return { context, page, errors };
 }
+// The phone opens on a page like this one: wait for the one asked for, so no tap lands on the page being replaced.
+const openQueue = async (page) => {
+  await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics/queue', null, { timeout: 15000 });
+};
+// Every request is asked and never answered. Returns a wait for the first change to be on its way, so
+// moving the clock on moves that change's own wait.
+async function swallow(page) {
+  let changes = 0;
+  await page.route('**/api/v1/**', (r) => { if (r.request().method() === 'POST') changes += 1; });
+  return async () => { for (let i = 0; i < 100 && !changes; i += 1) await new Promise((r) => { setTimeout(r, 50); }); assert.equal(changes, 1, 'the change is on its way'); };
+}
 const goOffline = async (context, page) => {
   await context.setOffline(true);
   await page.waitForFunction(() => document.documentElement.dataset.site === 'offline', null, { timeout: 15000 });
@@ -70,7 +82,7 @@ test('done_when at 390x844: three Arrived taps offline wait on the phone, then r
   try {
     const code = await codeFor(site, 'front desk phone', 20); // clinic receptionist
     const { context, page, errors } = await linkedPhone(site, code);
-    await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+    await openQueue(page);
     await page.waitForSelector('.cl [data-step="arrived"]');
     const before = await site.core.events({ type: 'appointment.arrived' });
 
@@ -119,6 +131,13 @@ test('done_when at 390x844: three Arrived taps offline wait on the phone, then r
     // On screen: the first patient's wait runs from the tap, not from the reconnect.
     await page.waitForFunction((a) => document.querySelector(`.cl li[data-appointment="${a}"]`)?.dataset.state === 'arrived', taps[0].id, { timeout: 15000 });
     assert.match(await page.textContent(`.cl li[data-appointment="${taps[0].id}"] [data-test="wait"]`), /Waiting (4\d|5\d) min/);
+    // #349 point 3: the row says in words that its time came from an offline tap; a patient tapped with no cut does not.
+    const said = page.locator(`.cl li[data-appointment="${taps[0].id}"] [data-test="recorded-offline"]`);
+    assert.equal(await said.textContent(), 'Arrived: recorded offline.');
+    assert.ok(parseFloat(await said.evaluate((el) => getComputedStyle(el).fontSize)) >= 15);
+    assert.equal(await page.locator('.cl [data-test="recorded-offline"]').count(), 3, 'only the three tapped offline');
+    assert.ok(await sideways(page) <= 0, 'no sideways scroll');
+    if (SHOTS) { await said.scrollIntoViewIfNeeded(); await page.screenshot({ path: join(SHOTS, 'recorded-offline-390.png') }); }
     assert.deepEqual(errors, []);
     await context.close();
   } finally {
@@ -172,7 +191,7 @@ test('#370 at 390x844: a phone set to another zone shows an offline tap in the s
   try {
     const code = await codeFor(site, 'front desk phone', 20); // clinic receptionist
     const { context, page, errors } = await linkedPhone(site, code, { zone: 'Asia/Tokyo' }); // 13 hours ahead of the site
-    await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+    await openQueue(page);
     await page.waitForSelector('.cl [data-step="arrived"]');
     await goOffline(context, page);
     const btn = page.locator('.cl [data-step="arrived"]:not([disabled])').first();
@@ -186,6 +205,79 @@ test('#370 at 390x844: a phone set to another zone shows an offline tap in the s
     assert.ok(said, `the row says when it was tapped: ${shown}`);
     assert.ok([siteHHMM(at), siteHHMM(at + MIN)].includes(said), `site clock ${siteHHMM(at)}, not the phone's (${said})`);
     assert.ok(await sideways(page) <= 0, 'no sideways scroll');
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await site.close();
+  }
+});
+
+test('at 390x844: a Wi-Fi that swallows the tap (no refusal, no answer): after 10 seconds the row says it is kept, and it reaches the site once, timed at the tap', async () => {
+  const { site } = await siteAt('swallowed');
+  try {
+    const { context, page, errors } = await linkedPhone(site, await codeFor(site, 'front desk phone', 20)); // clinic receptionist
+    await openQueue(page);
+    await page.waitForSelector('.cl [data-step="arrived"]');
+    const before = (await site.core.events({ type: 'appointment.arrived' })).length;
+    const sent = await swallow(page);
+    const btn = page.locator('.cl [data-step="arrived"]:not([disabled])').first();
+    const id = await btn.evaluate((b) => b.closest('li').dataset.appointment);
+    const at = await page.evaluate(() => Date.now());
+    await btn.tap();
+    await sent();
+    await page.clock.fastForward(11e3);
+    await page.locator(`.cl li[data-appointment="${id}"] [data-test="queued"]`).waitFor({ timeout: 10000 });
+    assert.match(await page.textContent('[data-test="site-status"]'), /Waiting to send: 1\./);
+    await page.unroute('**/api/v1/**');
+    await page.waitForFunction(() => document.documentElement.dataset.site === 'connected' && document.querySelector('[data-test="site-status"]').dataset.waiting === '0', null, { timeout: 45000 });
+    const got = (await site.core.events({ type: 'appointment.arrived' })).slice(before);
+    assert.deepEqual(got.map((e) => e.subject), [id], 'exactly once');
+    assert.ok(Math.abs(Date.parse(got[0].at) - at) < 5e3, `timed at the tap (${got[0].at})`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await site.close();
+  }
+});
+
+test('at 390x844: the tap gets no answer and the desk looks at another page and comes back meanwhile: the queue still says the tap is kept, and offers no second Arrived', async () => {
+  const { site } = await siteAt('swallowed-away');
+  try {
+    const { context, page, errors } = await linkedPhone(site, await codeFor(site, 'front desk phone', 20)); // clinic receptionist
+    await openQueue(page);
+    await page.waitForSelector('.cl [data-step="arrived"]');
+    const sent = await swallow(page);
+    const btn = page.locator('.cl [data-step="arrived"]:not([disabled])').first();
+    const id = await btn.evaluate((b) => b.closest('li').dataset.appointment);
+    await btn.tap();
+    await sent();
+    await page.evaluate(() => { location.hash = '#/journey'; });
+    await page.waitForFunction(() => document.documentElement.dataset.route === '#/journey');
+    await openQueue(page);
+    await page.clock.fastForward(11e3);
+    await page.locator(`.cl li[data-appointment="${id}"] [data-test="queued"]`).waitFor({ timeout: 10000 });
+    assert.equal(await page.locator(`.cl li[data-appointment="${id}"] [data-step="arrived"]`).count(), 0, 'no second Arrived');
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await site.close();
+  }
+});
+
+test('at 390x844: the network goes while a sync is on its way and hangs: the phone says "Not connected" within seconds, not when the sync gives up', async () => {
+  const { site } = await siteAt('hung-sync');
+  try {
+    const { context, page, errors } = await linkedPhone(site, await codeFor(site, 'front desk phone', 20)); // clinic receptionist
+    let asked = 0;
+    await page.route('**/api/v1/sync**', (r) => { asked += 1; if (asked > 1) r.abort(); }); // the first is never answered; later ones are refused
+    for (let i = 0; i < 100 && !asked; i += 1) await page.waitForTimeout(100);
+    assert.equal(asked, 1, 'a sync is on its way');
+    await context.setOffline(true);
+    await page.waitForFunction(() => document.documentElement.dataset.site === 'offline', null, { timeout: 5000 });
+    assert.match(await page.textContent('[data-test="site-status"]'), /^Not connected\./);
+    await page.unroute('**/api/v1/sync**');
+    await context.setOffline(false);
+    await page.waitForFunction(() => document.documentElement.dataset.site === 'connected', null, { timeout: 15000 });
     assert.deepEqual(errors, []);
     await context.close();
   } finally {
