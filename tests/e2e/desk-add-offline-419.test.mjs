@@ -62,6 +62,8 @@ async function deskPhone(site, label, { width = 390, height = 844 } = {}) {
   await page.waitForSelector('html[data-ready="true"]', { timeout: 60000 });
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((r) => setTimeout(r, 1500))));
   await page.evaluate(() => { location.hash = '#/clinics/queue'; });
+  // The page the phone opened on is this one too: wait for the one asked for, or it replaces the panel opened on the first.
+  await page.waitForFunction(() => document.documentElement.dataset.route === '#/clinics/queue', null, { timeout: 60000 });
   await page.waitForSelector('.cl[data-screen="queue"] [data-test="add-here"]', { timeout: 60000 });
   return { context, page, errors };
 }
