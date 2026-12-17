@@ -19,7 +19,7 @@ import { scopeFor, twoClosesWords } from '../../core/clinic-pool.js';
 import { BOOKED_IN_ERROR } from '../../core/slots.js';
 import { monthChoices, defaultMonth } from '../../core/month-report-actions.js';
 import { SITE_LIST_WORDS } from '../../core/codes.js';
-import { siteHHMM } from '../../core/site-clock.js';
+import { siteHHMM, siteClock } from '../../core/site-clock.js';
 import { isQueued, phoneOnItsOwn } from '../../core/site.js';
 import { readReminder, readBackupAge } from '../../core/backup-age.js';
 import { saveBackupFile } from '../../core/backup-save.js';
@@ -196,6 +196,21 @@ function keptClinic(data, pick) {
   return [...today].sort((a, b) => order(a) - order(b))[0];
 }
 
+// The front desk's day is over (Lane B, 17 Dec 2026): every clinic of today is finished, cancelled or
+// past its end time on the site's clock. Then the desk's queue offers "Save today's backup", as the
+// planner's Clinic day does at clinic close: the desk phone holds the day's taps.
+const siteNowHHMM = (iso) => {
+  const off = siteClock();
+  const d = new Date(iso);
+  return off == null ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : new Date(d.getTime() + off * 60e3).toISOString().slice(11, 16);
+};
+function deskDayOver(q) {
+  const open = (q?.clinics || []).filter((x) => x.state !== 'cancelled');
+  if (!open.length) return false;
+  const now = siteNowHHMM(q.asOf);
+  return open.every((x) => x.state === 'held' || (!!x.end && now >= x.end));
+}
+
 function queueScreen(ctx) {
   const box = h('div', { class: 'cl-queue' });
   const ui = { sessionId: null, find: '', lockUntil: new Map(), active: new Set(), keepHeight: new Map(), stay: new Set(), undone: new Set(), queued: new Map(), adds: [] }; // active: rows shown open during this visit stay in place
@@ -224,6 +239,7 @@ function queueScreen(ctx) {
   let data = null;
   let timer = null;
   const props = proposals(ctx, 'queue');
+  const saver = backupSaver(ctx, () => load());
   const load = async () => {
     try {
       // #454: past clinic days with visits still open, at the top of the queue for the desk and the manager
@@ -237,6 +253,7 @@ function queueScreen(ctx) {
       ui.queued = await queuedByAppointment(ctx);
       ui.adds = await queuedAdds(ctx);
       if (ui.alone === undefined) ui.alone = await onItsOwn(ctx).catch(() => false);
+      ui.backup = desk && data.clinic?.date === data.date && deskDayOver(data) ? await readDayBackup(ctx) : null;
       await setSpillPlace(ctx, data);
     } catch (err) {
       // A clinic picked earlier that is no longer listed (another day, a reset): back to the one running now.
@@ -586,6 +603,7 @@ function queueScreen(ctx) {
           h('div', { class: `stat${n.longestPastBookedMinutes >= LATE_MINUTES ? ' is-alert' : ''}`, 'data-count': 'waiting' }, h('span', {}, 'Waiting'), h('b', {}, String(n.waiting)),
             h('span', { 'data-test': 'waiting-sub' }, !n.waiting ? 'nobody yet' : `longest ${n.longestWaitSec != null ? minWords(n.longestWaitSec) : fmtWait(n.longestWaitMinutes ?? 0)} ${SINCE_ARRIVING}`)),
           h('div', { class: 'stat', 'data-count': 'done' }, h('span', {}, 'Finished'), h('b', {}, String(n.finished)), h('span', {}, `${n.withClinician} in now, ${n.missed} missed`)))),
+      ui.backup ? saver.card(ui.backup) : null,
       addBox(),
       desk ? findBox() : null,
       // #438: on a phone on its own, a nurse's or doctor's queue holds no desk patient; say why.
@@ -793,6 +811,35 @@ function referralsScreen(ctx) {
 }
 
 // ---------------------------------------------------------------- Clinic day (outpatient manager)
+// "Save today's backup" (panel call 16 Dec 2026, item 1): one tap saves the same file as the Data
+// page's export. A reminder: nothing is saved without the tap, and it is not offered when the reminder
+// is off (Data page) or on a site server; practice refuses it (saveBackupFile). The planner's Clinic
+// day shows it once a clinic is finished; the front desk's queue at the end of its day (Lane B, 17 Dec).
+async function readDayBackup(ctx) {
+  const reminder = ctx.site || ctx.storage === 'site' ? null : await readReminder(ctx.core).catch(() => null);
+  return reminder?.on ? readBackupAge(ctx.core).catch(() => null) : null;
+}
+function backupSaver(ctx, reload) {
+  const saveBox = h('p', { class: 'meta', role: 'status', 'data-test': 'save-backup-status' });
+  const card = (backup) => {
+    const btn = h('button', { class: 'btn', type: 'button', 'data-test': 'save-backup', onclick: async () => {
+      btn.disabled = true;
+      try {
+        const name = await saveBackupFile(ctx);
+        if (name) { saveBox.textContent = `Saved: ${name}. Keep it off this phone too (a computer, or a drive the site keeps).`; ctx.toast('Today\'s backup saved'); }
+      } catch (err) {
+        saveBox.textContent = `The backup was not saved. ${err.message}`;
+      } finally { await reload(); }
+    } }, 'Save today\'s backup');
+    return h('section', { class: 'card cl-backup', 'data-test': 'clinic-close-backup', 'aria-labelledby': 'cl-backup-h' },
+      h('h2', { id: 'cl-backup-h' }, 'Clinic finished: save today\'s backup'),
+      h('p', { 'data-test': 'backup-age' }, backup.text.replace(/ Export a copy on the Data page (today|before the day ends)\./, '')),
+      h('p', { class: 'cl-hint' }, 'One file with the site\'s set-up, the clinic taps and the audit trail, saved on this phone: the same file as Export on the Data page. Walks are not in this export; use the walks file or Download CSV.'),
+      h('div', { class: 'actions' }, btn), saveBox);
+  };
+  return { card };
+}
+
 function summaryScreen(ctx) {
   const box = h('div', { class: 'cl-summary' });
   const ui = { offset: 0, today: null, month: null, cancelReason: new Map(), closed: new Map() }; // closed: sessionId -> rows closed during this visit; month: the measures' month (#403), null for the day
@@ -812,8 +859,7 @@ function summaryScreen(ctx) {
     // What the all-sites column is counted from on this device (#398): a phone on its own says so.
     data.scope = data.siteMeasures?.both ? await scopeFor(ctx, { day: data.siteMeasures.date }).catch(() => null) : null;
     // The backup reminder (panel call 16 Dec 2026): on a phone with no site server, with the site's own set-up.
-    const reminder = ctx.site || ctx.storage === 'site' ? null : await readReminder(ctx.core).catch(() => null);
-    data.backup = reminder?.on ? await readBackupAge(ctx.core).catch(() => null) : null;
+    data.backup = await readDayBackup(ctx);
     draw();
     await props.load();
   };
@@ -965,25 +1011,11 @@ function summaryScreen(ctx) {
       ui.month ? h('p', { class: 'cl-sm-month' }, h('label', { for: 'cl-sm-month' }, 'Month'), pick) : null);
   }
   // "Save today's backup" at clinic close (panel call 16 Dec 2026, item 1): once a clinic of today is
-  // finished, one tap saves the same file as the Data page's export. A reminder: nothing is saved
-  // without the tap, and it is not offered when the reminder is off (Data page) or on a site server.
-  const saveBox = h('p', { class: 'meta', role: 'status', 'data-test': 'save-backup-status' });
+  // finished, one tap saves the same file as the Data page's export (backupSaver, above).
+  const saver = backupSaver(ctx, () => load());
   function backupCard() {
     if (!data.backup || ui.offset !== 0 || !data.clinics.some((c) => c.state === 'held')) return null;
-    const btn = h('button', { class: 'btn', type: 'button', 'data-test': 'save-backup', onclick: async () => {
-      btn.disabled = true;
-      try {
-        const name = await saveBackupFile(ctx);
-        if (name) { saveBox.textContent = `Saved: ${name}. Keep it off this phone too (a computer, or a drive the site keeps).`; ctx.toast('Today\'s backup saved'); }
-      } catch (err) {
-        saveBox.textContent = `The backup was not saved. ${err.message}`;
-      } finally { await load(); }
-    } }, 'Save today\'s backup');
-    return h('section', { class: 'card cl-backup', 'data-test': 'clinic-close-backup', 'aria-labelledby': 'cl-backup-h' },
-      h('h2', { id: 'cl-backup-h' }, 'Clinic finished: save today\'s backup'),
-      h('p', { 'data-test': 'backup-age' }, data.backup.text.replace(/ Export a copy on the Data page (today|before the day ends)\./, '')),
-      h('p', { class: 'cl-hint' }, 'One file with the site\'s set-up, the clinic taps and the audit trail, saved on this phone: the same file as Export on the Data page. Walks are not in this export; use the walks file or Download CSV.'),
-      h('div', { class: 'actions' }, btn), saveBox);
+    return saver.card(data.backup);
   }
   function draw() {
     if (!data) return;
