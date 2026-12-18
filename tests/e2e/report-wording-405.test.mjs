@@ -9,7 +9,8 @@ import { mkdirSync } from 'node:fs';
 import { startApp, openPage, setRole } from './helpers.mjs';
 import { walkIt, WALK1 } from './result-seed.mjs';
 import { TAP_GUARD_MS } from '../../web/app/modules/ui.js';
-import { ROLES, POLYCLINIC_ROLES } from '../../web/app/core/model.js';
+import { ROLES, POLYCLINIC_ROLES, PILOT_ROLES } from '../../web/app/core/model.js';
+import { OWN_PILOT } from '../../web/app/core/own-setup.js';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -19,6 +20,8 @@ const SHOTS = process.env.SHOTS_DIR || null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const flat = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const POLY = ROLES.filter((r) => POLYCLINIC_ROLES.includes(r.id)).map((r) => r.name);
+// The pickers offer the polyclinic's roles; in the pilot build (OWN_PILOT, pilot-1 tag) the pilot's only.
+const OFFERED = OWN_PILOT ? ROLES.filter((r) => PILOT_ROLES.includes(r.id)).map((r) => r.name) : POLY;
 
 for (const [width, height] of [[360, 800], [390, 844], [1280, 900]]) {
   test(`#405 item 3 at ${width} px: on 12 January the report heading says the month once`, async () => {
@@ -74,7 +77,7 @@ test('#405 item 4: after own setup, the role picker and the action owner picker 
   await page.evaluate(() => { location.hash = '#/me'; });
   await page.waitForSelector('#main #role-select');
   const mine = await page.locator('#role-select option').allTextContents();
-  assert.deepEqual([...mine].sort(), [...POLY].sort(), `role picker: ${mine.join(', ')}`);
+  assert.deepEqual([...mine].sort(), [...OFFERED].sort(), `role picker: ${mine.join(', ')}`);
   assert.ok(mine.length <= 10);
   for (const n of mine) assert.doesNotMatch(n, /ward|midwife|neonatal|critical/i);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/405-me-roles-390.png`, fullPage: true });
@@ -87,7 +90,7 @@ test('#405 item 4: after own setup, the role picker and the action owner picker 
   await page.locator('[data-test="result-action-open"]').first().tap();
   await page.waitForSelector('[data-test="result-action-form"]');
   const owners = await page.locator('[data-test="ra-owner"] option').allTextContents();
-  assert.deepEqual([...owners].sort(), [...POLY].sort(), `owner picker: ${owners.join(', ')}`);
+  assert.deepEqual([...owners].sort(), [...OFFERED].sort(), `owner picker: ${owners.join(', ')}`);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.role), ownRole, 'own setup kept the phone\'s role (#420)');
   assert.equal(await page.inputValue('[data-test="ra-owner"]'), ownRole, 'the owner starts as the person\'s own role');
   if (SHOTS) await page.locator('[data-test="result-action"]').screenshot({ path: `${SHOTS}/405-owner-roles-390.png` });

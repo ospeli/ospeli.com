@@ -6,6 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, openPage, setRole } from './helpers.mjs';
 import { TAP_GUARD_MS } from '../../web/app/modules/ui.js';
+import { OWN_PILOT } from '../../web/app/core/own-setup.js';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -14,7 +15,7 @@ after(async () => { await env.close(); });
 const CLOCK = '2026-11-10T14:00:00Z';
 const read = (page) => page.waitForTimeout(TAP_GUARD_MS + 100);
 
-test('done_when (#383 r5) at 390x844: a cleaner phone finishing own set-up lands on My team\'s jobs, not the Clinic queue', async () => {
+test('done_when (#383 r5) at 390x844: a cleaner phone finishing own set-up lands on My team\'s jobs, not the Clinic queue', { skip: OWN_PILOT && 'the pilot build (OWN_PILOT) has no cleaner role or cleaning pages' }, async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, touch: true, clock: CLOCK, example: null, department: null, locale: 'en-GB', timezoneId: 'UTC' });
   await page.waitForSelector('#main .cl[data-screen="queue"]');
   await setRole(page, 'cleaner');

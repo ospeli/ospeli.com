@@ -15,6 +15,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startApp, openPage } from './helpers.mjs';
+import { OWN_PILOT } from '../../web/app/core/own-setup.js';
 
 const emit = process.emitWarning;
 process.emitWarning = (w, ...rest) => (/SQLite/i.test(String(w?.message || w)) ? undefined : emit.call(process, w, ...rest));
@@ -73,7 +74,7 @@ async function reportSpill(page, place) {
 }
 
 for (const [width, height] of [[390, 844], [360, 800]]) {
-  test(`#443 done_when at ${width}x${height}: on a phone on its own the spill confirmation says this phone only and to tell the cleaner in person; the cleaner's empty board makes no promise`, { timeout: 180000 }, async () => {
+  test(`#443 done_when at ${width}x${height}: on a phone on its own the spill confirmation says this phone only and to tell the cleaner in person; the cleaner's empty board makes no promise`, { timeout: 180000, skip: OWN_PILOT && 'the pilot build (OWN_PILOT) has no cleaner role or cleaning pages' }, async () => {
     // (a) The desk phone reports a spill in the waiting area.
     {
       const { context, page, errors } = await ownPhone('clinic-receptionist', width, height);
@@ -135,7 +136,7 @@ async function pairedPhone(site, label, role) {
   return { context, page, errors };
 }
 
-test('#443: a phone linked to the site server keeps today\'s words: the cleaner\'s empty board says new jobs show by themselves, and the spill confirmation has no "this phone only"', { timeout: 240000 }, async () => {
+test('#443: a phone linked to the site server keeps today\'s words: the cleaner\'s empty board says new jobs show by themselves, and the spill confirmation has no "this phone only"', { timeout: 240000, skip: OWN_PILOT && 'the pilot build (OWN_PILOT) has no cleaner role or cleaning pages' }, async () => {
   const site = await startServer({ file: join(dir, 'own.db'), port: 0, notify: () => {} });
   servers.push(site);
   for (const line of ['setup site', 'Hilltop, Lakeside', 'Mon-Sun 00:00-23:59', '1, diabetes', '60']) await site.consoleLine(line);

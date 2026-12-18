@@ -12,6 +12,7 @@ import { startApp, openPage, setRole } from './helpers.mjs';
 import { TAP_GUARD_MS } from '../../web/app/modules/ui.js';
 import { ROLES, POLYCLINIC_ROLES, PILOT_ROLES } from '../../web/app/core/model.js';
 import { PILOT_MODULES, parseRoute } from '../../web/app/modules/registry.js';
+import { OWN_PILOT } from '../../web/app/core/own-setup.js';
 
 let env;
 before(async () => { env = await startApp(); });
@@ -46,8 +47,9 @@ const pickerNames = async (page) => {
 test('pilot at 390x844: own set-up offers only pilot roles, the dock and Journey only pilot pages, other pages say "Not in this version", AI helpers start off', { timeout: 240000 }, async () => {
   const { context, page, errors } = await openPage(env, PHONE);
   await ownSetup(page);
-  // The full build: every polyclinic role, as before.
-  assert.deepEqual(await pickerNames(page), names(POLYCLINIC_ROLES));
+  // The full build: every polyclinic role, as before. The pilot build (OWN_PILOT, pilot-1 tag) marks
+  // its own set-up already, so the picker offers the pilot's roles from the start.
+  assert.deepEqual(await pickerNames(page), names(OWN_PILOT ? PILOT_ROLES : POLYCLINIC_ROLES));
 
   // Marked as the pilot, then opened afresh.
   await page.evaluate(async () => { const c = window.ospeli.core; await c.setMeta('own-site', { ...(await c.getMeta('own-site')), pilot: true }); });
