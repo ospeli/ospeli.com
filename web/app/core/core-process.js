@@ -43,7 +43,7 @@ const STEP_TEXT = { type: 'string', minLength: 1, maxLength: 140 };
 const REVISION = { type: 'integer', minimum: 1, description: 'The map revision the caller last saw (from ospeli_maps_get). If the map changed since, the command is refused (conflict).' };
 // What a step's hands-on time was for (#331; core/walk-hands-on.js). Absent: not recorded.
 const HANDS_ON = { type: 'string', enum: HANDS_ON_KINDS, description: 'On a walk: what the step\'s hands-on time was for, as the person walking marked it with one tap. helps: it helped the patient (or the item being followed) on; other: other work, such as forms or searching. Absent: not recorded (nobody marked it, or the walk was made before the split), never read as zero. Local definition, in the manner of value-added time in value stream mapping; not a standard.' };
-// A note ("Note the time", #219) is a time-only tap: it keeps no words, so it cannot say what happened or why.
+// A note ("Mark a moment", #219) is a time-only tap: it keeps no words, so it cannot say what happened or why.
 // Said to agents in every read that returns a note count (ospeli/ospeli#223 item 2, as #205 item 3 does for reasons).
 const NOTE_READ = 'Never add notes up across steps or walks, and never read a note as an interruption or a cause: it says only that something happened that the person walking wanted to ask about later.';
 const MAP_STEP = {

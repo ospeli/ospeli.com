@@ -1,4 +1,4 @@
-// ospeli/ospeli#223 item 2 (Expert panel, 2 Dec 2026), on "Note the time" (#219):
+// ospeli/ospeli#223 item 2 (Expert panel, 2 Dec 2026), on "Mark a moment" (#219):
 // item 2: a note is a time-only tap. It is never added up across steps or walks and never called an
 // interruption or a cause. Agents are told so in every read that returns a note count, as #205 item 3
 // does for reasons. No records here: the words only.

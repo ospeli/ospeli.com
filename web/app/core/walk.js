@@ -21,7 +21,7 @@
 //     (a private moment). It is neither waiting nor hands-on. It stays inside start to finish,
 //     is taken out of the step or wait it fell in. The seen part of a wait that was partly not
 //     seen is a floor: such a wait is compared by its seen part and named as "at least" that long;
-//   interrupted and carried on = a step whose work stopped ("Step interrupted") and later went on
+//   interrupted and carried on = a step whose work stopped ("Step held up") and later went on
 //     again is one step, not two. The time it stood still is waiting (nothing was being done for
 //     the patient or item), kept inside that step's waiting as interruptedWaitSec, and the step
 //     says how many times it was interrupted. Practice in the manner of value stream mapping,
@@ -87,7 +87,7 @@ export const WALK_BEFORE = [
   'If care is affected or the patient looks unwell, stop and tell the person in charge.',
   'The patient was asked, and can stop the walk at any time.',
   'Staff here know you are timing steps, not people.',
-  'Step out for private moments: tap Pause.',
+  'Step out for private moments: tap Pause walk.',
   'In a small team, a role can point to one person.',
   'Not for appraisal or staffing.',
 ];
@@ -387,7 +387,7 @@ export function waitBeforeSec(walk, step) {
   return Math.max(0, secs(walk, from, step.startAt) - Math.min(secs(walk, from, step.startAt), pausedWhole(walk, from, step.startAt)));
 }
 // A wait under way now (#463): the clock has started, nothing runs or stands interrupted, the list's
-// last step has not ended and the walk is not paused. The same wait "Note the time" notes in.
+// last step has not ended and the walk is not paused. The same wait "Mark a moment" notes in.
 export const openWaitNow = (walk) => walk.status === 'walking' && !openPause(walk) && !walk.current && !walkReady(walk) && !canResume(walk) && !walkAllDone(walk);
 // Keep, change or (reason null) take away a reason. Never asked for: a walk works the same without one.
 // of 'open' (#463): the wait under way now, before any step starts. The reason is kept on the walk
@@ -482,12 +482,12 @@ function timedBefore(walk, i) {
 // happened (a call, a query). The note is a time and nothing else: no words, so nothing clinical and
 // no name can be kept in it. It does not end or split the wait: the wait stays one wait, and the step
 // that starts next carries the times of the notes made in the wait before it (waitNotes).
-// Not while a step runs or stands interrupted ("Step interrupted" marks a stop in a step), not before
+// Not while a step runs or stands interrupted ("Step held up" marks a stop in a step), not before
 // the clock has started, not after the list's last step, not while paused.
 export const MAX_WAIT_NOTES = 9;
 export function noteWait(walk, at) {
   if (openPause(walk)) throw new Error('The walk is paused. Say you are back first.');
-  if (walk.current) throw new Error('A step is running. “Step interrupted” marks a stop in a step.');
+  if (walk.current) throw new Error('A step is running. “Step held up” marks a stop in a step.');
   if (walkReady(walk)) throw new Error('Nothing is being timed yet: the clock starts with the first step.');
   if (canResume(walk)) throw new Error('The step before was interrupted, and that stop is already marked.');
   if (walkAllDone(walk)) throw new Error('The last step has ended: there is no wait to note.');
@@ -892,13 +892,13 @@ export const WALK_BASIS = {
   longestWait: `Example setting, not a standard: waits under ${MIN_LONGEST_WAIT_SEC} seconds are not named, so the gap between two taps is not read as a wait.`,
   unnamed: 'Local definition: a step needs a name and a role to be read on a map.',
   limits: 'Method: a process walk in the manner of lean value stream mapping (Rother and Shook, Learning to See). One walk is one observation.',
-  clock: 'Local definition: a tap stamped earlier than the tap before it (a step tap, Pause or I am back) means the device clock was set back.',
+  clock: 'Local definition: a tap stamped earlier than the tap before it (a step tap, Pause walk or I am back) means the device clock was set back.',
   planned: 'Local definition: a planned or required wait is one a person marked as needed by the process itself. It counts as waiting and is left out of the longest wait. Ospeli keeps no list of such waits.',
   afterVisit: 'Local definition: a step that happens after the patient or item has left is timed from the end of the visit\'s last step and is in none of the visit\'s figures.',
   interrupted: 'Local definition, in the manner of value stream mapping practice (not a standard): a step that was interrupted and carried on is one step. The time it stood still counts as waiting, inside that step, and the step says how many times it was interrupted. It is not part of the wait before the step, so it is never named as the longest wait.',
   infoInWait: 'Local definition, in the manner of value stream mapping (not a standard): a step the person walking added and marked as only a call, message or form is read as inside the wait when the longest wait is picked, because the patient or item did not move. Its own row and every total stay as timed.',
   pace: `Example setting, not a standard: a longest wait of ${PACE_CHECK_MIN_SEC / 60} minutes or more that is at least ${PACE_CHECK_TIMES} times the rest of the walk carries a note to check the phone's time. Its time is kept as tapped.`,
-  notSeen: 'Local definition: time between Pause and I am back is not seen. It is neither waiting nor hands-on. A wait that was partly not seen is compared by the part that was seen and named as "at least" that long.',
+  notSeen: 'Local definition: time between Pause walk and I am back is not seen. It is neither waiting nor hands-on. A wait that was partly not seen is compared by the part that was seen and named as "at least" that long.',
 };
 // True when the walk's longest wait is far longer than everything else on the walk put together
 // (#102): the one sign left of a clock set forward. A note only; nothing is changed or left out.
@@ -939,14 +939,14 @@ export function suggestWalk(list, { clockMoved: moved = false } = {}) {
   if (notSeen) {
     out.push({ id: 'walk-not-seen', kind: 'ask', title: `${fmtSeconds(notSeen)} of this walk was not seen`,
       text: 'The walk was paused while the person walking stepped out. That time is inside start to finish, and is counted as neither waiting nor hands-on.',
-      why: 'Calculated from the Pause and I am back taps.', basis: WALK_BASIS.notSeen });
+      why: 'Calculated from the Pause walk and I am back taps.', basis: WALK_BASIS.notSeen });
   }
   const stops = list.reduce((n, x) => n + (x.interruptions || 0), 0);
   if (stops) {
     const stood = list.reduce((n, x) => n + (x.interruptedWaitSec || 0), 0);
     out.push({ id: 'walk-interrupted', kind: 'ask', title: `${stops} ${stops === 1 ? 'interruption' : 'interruptions'} on this walk${stood ? `: ${fmtSeconds(stood)} stood still` : ''}`,
       text: 'Ask what stopped the work each time: a call, a missing item, another patient, equipment, or a person who was needed elsewhere. Time a step stood still counts as waiting.',
-      why: 'Counted from the “Step interrupted” taps of this one walk.', basis: WALK_BASIS.interrupted });
+      why: 'Counted from the “Step held up” taps of this one walk.', basis: WALK_BASIS.interrupted });
   }
   const unnamed = list.filter((s) => s.role === ROLE_NOT_SET || /^Step \d+$/.test(s.name));
   if (unnamed.length) {

@@ -71,7 +71,7 @@ export const notSeenPart = (x) => (x.waitNotSeenSec > 0 ? ` (${waitWords(x.waitN
 // The same words as core/walk.js interruptedWords, a part of the wait by the one rule for a wait (#228).
 export const interruptedPart = (x) => (x.interruptedWaitSec > 0 ? ` (${waitWords(x.interruptedWaitSec)} of it while the step was interrupted)` : '');
 
-// How many times the person walking tapped "Note the time" during a wait (#219: a call, a query;
+// How many times the person walking tapped "Mark a moment" during a wait (#219: a call, a query;
 // a count only, no words are kept): "1 time noted during this wait". Empty when none.
 export const notedWords = (n) => (n > 0 ? `${n} ${n === 1 ? 'time' : 'times'} noted during this wait` : '');
 // Beside a wait named in a sentence: " (2 times noted during this wait)". x: a step with notedInWait.
@@ -224,7 +224,7 @@ export function longestWalks(rg, records = null) {
     return v && r && r.steps.some((s) => (s.stepId || `off:${s.name}`) === keyOf(l) && s.waitSec === v.waitSec && s.interruptedWaitSec > 0); });
   // A call last in the visit is named after the step before it (#246 point 1).
   const one = (l) => (l.after ? `${timeOf(l)} after “${l.after}”` : `${timeOf(l)} ${stood(l) ? 'at' : 'before'} “${l.name}”`);
-  // "Note the time" during that wait (#219), with the walk it was noted on when there are two or more.
+  // "Mark a moment" during that wait (#219), with the walk it was noted on when there are two or more.
   const noted = (l) => {
     const said = l.walks.map((n) => [n, valOf(l, n)?.noted || 0]).filter((x) => x[1] > 0);
     if (!said.length) return '';

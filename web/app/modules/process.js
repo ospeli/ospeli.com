@@ -36,7 +36,7 @@ const phone = () => window.matchMedia('(max-width: 640px)').matches;
 
 // #334: what an interruption is. The walk follows the patient or item, so the time a step stood
 // still is waiting for them (core/walk.js keeps it inside the step's waiting, interruptedWaitSec).
-const INTERRUPTION_DEF = 'An interruption is a step marked “Step interrupted” and then carried on. The walk follows the patient or item, so the time the step stood still counts as waiting, whatever staff were doing; the table says it on the step\'s row. Local definition.';
+const INTERRUPTION_DEF = 'An interruption is a step marked “Step held up” and then carried on. The walk follows the patient or item, so the time the step stood still counts as waiting, whatever staff were doing; the table says it on the step\'s row. Local definition.';
 
 export async function render(el, ctx) {
   const { core } = ctx;

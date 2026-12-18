@@ -1,4 +1,4 @@
-// ospeli/ospeli#259 point 1, the counter (design audit 4 Dec 2026): after "Note the time" the count of
+// ospeli/ospeli#259 point 1, the counter (design audit 4 Dec 2026): after "Mark a moment" the count of
 // notes read "Noted: 1" on the button itself, so a tap on what looked like a count noted a second call
 // (the map then said "2 times noted"). The count is now words beside the button, never a button; the
 // button keeps saying what it does, and Undo takes back a note tapped by mistake.
@@ -35,7 +35,7 @@ async function fits(page, height, when) {
 }
 
 for (const [width, height] of [[360, 640], [390, 844], [1280, 860]]) {
-  test(`${width}x${height}, pharmacy: after "Note the time" the count is not a button; a slip is undone`, async () => {
+  test(`${width}x${height}, pharmacy: after "Mark a moment" the count is not a button; a slip is undone`, async () => {
     const { context, page, errors } = await openPage(env, { width, height, path: '#/process/walk', touch: true, department: 'pharmacy', clock: '2026-12-04T09:00:00' });
     await page.waitForSelector('[data-test="walk-before"]');
     await page.tap('[data-test="walk-before-ok"]');
@@ -49,18 +49,18 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 860]]) {
     assert.equal(await notes(page), 1);
     await shot(page, `note-counter-${width}`);
     await fits(page, height, 'after the first note, the saved line still showing');
-    assert.equal(await text(page, note), 'Note the time', 'the button keeps saying what it does');
+    assert.equal(await text(page, note), 'Mark a moment', 'the button keeps saying what it does');
     assert.equal(await page.$eval(noted, (e) => !!e.closest('button, a, [role="button"]')), false, 'the count is not part of a button');
-    assert.match(await text(page, noted), /^Noted 1 time$/);
+    assert.match(await text(page, noted), /^1 moment marked$/);
     // A tap on the count notes nothing.
     await page.tap(noted, { force: true });
     await page.clock.fastForward(1000);
     assert.equal(await notes(page), 1, 'a tap on the count is not a second note');
     // A second note by mistake is taken back with Undo.
     await page.tap(note);
-    await page.waitForFunction(() => /Noted 2 times/.test(document.querySelector('[data-test="walk-wait-noted"]')?.textContent || ''));
+    await page.waitForFunction(() => /2 moments marked/.test(document.querySelector('[data-test="walk-wait-noted"]')?.textContent || ''));
     await page.tap('[data-test="walk-undo"]');
-    await page.waitForFunction(() => /Noted 1 time$/.test(document.querySelector('[data-test="walk-wait-noted"]')?.textContent.trim() || ''));
+    await page.waitForFunction(() => /1 moment marked$/.test(document.querySelector('[data-test="walk-wait-noted"]')?.textContent.trim() || ''));
     assert.equal(await notes(page), 1);
     await fits(page, height, 'after Undo');
     assert.deepEqual(errors, []);

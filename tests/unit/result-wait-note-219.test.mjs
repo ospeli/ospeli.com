@@ -1,5 +1,5 @@
 // ospeli/ospeli#219, the Result's part (crew night 18): while a prescription waits, the person
-// walking taps "Note the time" (a call, a query; no words are kept). The walk core counts the taps
+// walking taps "Mark a moment" (a call, a query; no words are kept). The walk core counts the taps
 // on the step after that wait (notedInWait). The Result says the count on that wait: in its table
 // row, beside the longest-wait headline and the line under its bar, in Copy as text and in the CSV.
 // Synthetic walks made with the core's own functions; made-up step names and times only.
@@ -14,7 +14,7 @@ const T0 = Date.parse('2026-12-02T09:00:00Z');
 const at = (sec) => new Date(T0 + sec * 1000).toISOString();
 const NAMES = [['Handed in', 'Patient'], ['Entered', 'Pharmacy technician'], ['Picked', 'Pharmacy technician'], ['Checked', 'Pharmacist']];
 
-// steps: [wait, work, notes (seconds into the wait at which "Note the time" was tapped)].
+// steps: [wait, work, notes (seconds into the wait at which "Mark a moment" was tapped)].
 function walkOf(steps, { start = 0, plan = null, id = 'walk-001' } = {}) {
   const w = newWalk({ id, title: 'Prescription', at: at(start), role: 'ops-manager', ...(plan ? { plan, repeatOf: 'map-001', walkNo: 2 } : {}) });
   let t = start;

@@ -1,5 +1,5 @@
 // #180 point 1: "Waiting for what?" after a wait of two minutes or more, and "Stopped by what?"
-// after "Step interrupted". One tap, never needed, nothing typed; the main button never moves off
+// after "Step held up". One tap, never needed, nothing typed; the main button never moves off
 // the screen and the walk goes on the same when the row is left alone. The result says the reason
 // beside the longest wait, as recorded on the walk.
 import { test, before, after } from 'node:test';
@@ -61,7 +61,7 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
     // One tap keeps it; one line says so, with a way back.
     await page.locator('[data-reason="room-equipment"]').tap();
     await page.waitForSelector('[data-test="walk-reason-line"]');
-    assert.equal(await page.textContent('[data-test="walk-reason-line"]'), 'Waited for: Room or equipmentChange reason');
+    assert.equal(await page.textContent('[data-test="walk-reason-line"]'), 'Seemed to wait for: Room or equipmentChange reason');
     assert.equal((await stored(page))[0].current.waitReason, 'room-equipment');
     assert.equal(await page.textContent('[data-test="walk-status"]'), 'Saved: Room or equipment.');
     await page.locator('[data-test="walk-reason-change"]').tap();

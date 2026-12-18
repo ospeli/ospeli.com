@@ -1,4 +1,4 @@
-// ospeli/ospeli#467 item 4 at 360x740: a reason given for the wait under way ("Note the time", then a
+// ospeli/ospeli#467 item 4 at 360x740: a reason given for the wait under way ("Mark a moment", then a
 // reason; ospeli_walks_reason of "open") on a walk then finished while still waiting is said on the
 // Result under that walk's bar and in Copy as text, in plain words; no step is given it as its own.
 // Synthetic imaging visit; the page's clock is pinned and moved by the test.

@@ -128,7 +128,7 @@ export function recordFromSteps(list, walk, stored = null) {
       // From the walk (Builder, 27 Nov): the step was done again on that visit; where its name and role came from (#170).
       ...(s.again ? { again: true } : {}), ...(s.nameFrom ? { nameFrom: s.nameFrom } : {}), ...(s.roleFrom ? { roleFrom: s.roleFrom } : {}),
       ...(s.afterVisit ? { afterVisit: true } : {}), ...(s.moment ? { moment: true } : {}),
-      // "Note the time" during the wait before it (#219): a count only.
+      // "Mark a moment" during the wait before it (#219): a count only.
       ...(s.notedInWait ? { notedInWait: s.notedInWait } : {}),
       // What its hands-on time was for (#331): absent when nobody marked it.
       ...(s.handsOn ? { handsOn: s.handsOn } : {}) })),
@@ -153,7 +153,7 @@ export function walkItems(list, rec) {
       marked: !!s.again,
       planned: !!(on && st.plannedWait), waitSec: s.waitSec || 0, workSec: s.workSec || 0, waitNotSeenSec: s.waitNotSeenSec || 0, workNotSeenSec: s.workNotSeenSec || 0,
       interruptions: interruptionsOf(s), stoppedSec: s.interruptedWaitSec || 0, waitBeforeSec: waitBeforeOf(s), reason: waitReasonOf(s), rec: s,
-      // How many times "Note the time" was tapped during the wait before it (#219): a count, no words.
+      // How many times "Mark a moment" was tapped during the wait before it (#219): a count, no words.
       noted: s.notedInWait || 0,
       // Only a call, message or form (the list step's own tick, or the walk's for a step not on the list);
       // inWait: it is read as inside the wait it happened in when the longest wait is picked (#219 point 2).
@@ -650,7 +650,7 @@ function onceWords(c) {
   const stood = c.interruptions ? ` · ${c.stoppedSec ? `stood still ${waitWords(c.stoppedSec)}, ` : ''}${times}` : '';
   return `wait ${wait} · ${work}${stood}${notedTail(c)}`;
 }
-// "Note the time" during this wait (#219), after the cell's other words: " · 1 time noted during this wait".
+// "Mark a moment" during this wait (#219), after the cell's other words: " · 1 time noted during this wait".
 const notedTail = (c) => (c.noted > 0 ? ` · ${notedWords(c.noted)}` : '');
 export function cellWords(c) {
   if (c.status === 'did-not-happen') return 'did not happen';
@@ -836,7 +836,7 @@ export const walkUsableWord = (r) => (r.clockMoved ? 'clock moved back' : r.stop
 // wait seconds (#198 point 1): the wait before the step, as the table says it; the time the step stood
 // still after an interruption is its own column, so a row's wait plus its stood-still time is the
 // waiting it adds to its walk. after the visit: the step was timed after the patient or item left.
-// noted during the wait (#219): how many times "Note the time" was tapped during the wait before the
+// noted during the wait (#219): how many times "Mark a moment" was tapped during the wait before the
 // step, 0 when none; empty for a step not timed, as the other counts.
 // walk waiting in all (#430): the walk's one waiting total (walkWaiting), in seconds and in the words
 // the Result says it ("at least 3 min" for a walk paused during a wait), the same on each of its rows.

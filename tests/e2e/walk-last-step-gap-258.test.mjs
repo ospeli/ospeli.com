@@ -57,7 +57,7 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 860]]) {
     assert.match(await text(page, '[data-test="walk-all-done"]'), /^That was the last step\./);
     assert.match(await text(page, '[data-test="walk-not-tapped"]'), /“Prepared” was not tapped/, 'one line says which list step was left out');
     assert.equal(await page.locator('[data-test="walk-finish"]').count(), 0, 'no second Finish beside Pause');
-    assert.equal(await page.locator('[data-test="walk-wait-note"]').count(), 0, 'nothing is waiting: no "Note the time"');
+    assert.equal(await page.locator('[data-test="walk-wait-note"]').count(), 0, 'nothing is waiting: no "Mark a moment"');
     const h = await page.locator(main).boundingBox();
     assert.ok(h.height >= 44, 'the big button is 44 px or more');
     assert.ok(await noSideways(page) <= 0, 'no sideways scroll');

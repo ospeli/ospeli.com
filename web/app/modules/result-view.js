@@ -41,7 +41,7 @@ export async function recordsOf(core, m) {
 // A longest wait under 10 minutes keeps its seconds ("2 min 30 s"), as the headline says it.
 // A wait read whole (#219 point 2) says the whole time, as the headline does.
 const waitWord = (x) => (x.waitNotSeenSec > 0 ? atLeastWait(x.wholeWaitSec ?? x.waitBeforeSec) : waitWords(x.wholeWaitSec ?? x.waitBeforeSec));
-// "Note the time" during that wait (#219): " (1 time noted during this wait)".
+// "Mark a moment" during that wait (#219): " (1 time noted during this wait)".
 // A call last in the visit is named after the step before it (#246 point 1).
 const whereOf = (x) => (x.afterName ? `after “${x.afterName}”` : `before “${x.name}”`);
 const restOf = (x) => `${notedPart({ notedInWait: x.noted })}${infoWords({ infoInWait: x.infoIn, infoSec: x.infoSec })}`;

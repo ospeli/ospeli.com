@@ -387,9 +387,9 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
   }
 
   // "Waiting for what?" (#180 point 1): after a wait of two minutes or more, and after "Step
-  // interrupted", the reasons above the buttons, wrapped so every one is seen. One tap keeps one; no tap keeps nothing and
+  // held up", the reasons above the buttons, wrapped so every one is seen. One tap keeps one; no tap keeps nothing and
   // the walk goes on the same. The words say what was missing, never who (an example setting).
-  // of 'open' (#463): "Note the time" in a wait opens the same chips for the wait under way; the reason goes with the step that starts next.
+  // of 'open' (#463): "Mark a moment" in a wait opens the same chips for the wait under way; the reason goes with the step that starts next.
   function reasonRow(w, of = w.askReason.of) {
     // A reason for a wait is the impression of the person walking, and the question says so (#205 item 1).
     // The whole question is the group's name; the words in sight are short, so the answers stay on the screen of a small phone (Adoption lead, 1 Dec 2026).
@@ -405,7 +405,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
   function openReasonLine(w) {
     const text = (data.waitReasons || []).find((r) => r.id === w.waitReason)?.text; if (!text) return null;
     return h('p', { class: 'walk-saved walk-reason-line', 'data-test': 'walk-reason-line', 'data-of': 'open' },
-      h('span', {}, 'Waited for: ', h('b', {}, text)),
+      h('span', {}, 'Seemed to wait for: ', h('b', {}, text)),
       h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-reason-change', 'data-cmd': 'ospeli_walks_reason',
         onclick: () => { ui.openAsk = true; ui.openChange = true; draw(); } }, 'Change reason'));
   }
@@ -415,7 +415,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     const here = g.of === 'stop' ? (w.state === 'waiting' && w.canResume && w.steps.length === g.n) : (w.state === 'step' && w.steps.length + 1 === g.n);
     if (!here) { ui.given = null; return null; }
     return h('p', { class: 'walk-saved walk-reason-line', 'data-test': 'walk-reason-line' },
-      h('span', {}, g.of === 'stop' ? 'Stopped by: ' : 'Waited for: ', h('b', {}, g.text)),
+      h('span', {}, g.of === 'stop' ? 'Stopped by: ' : 'Seemed to wait for: ', h('b', {}, g.text)),
       h('button', { type: 'button', class: 'btn btn-ghost walk-change', 'data-test': 'walk-reason-change', 'data-cmd': 'ospeli_walks_reason',
         onclick: async () => { const out = await tap('ospeli_walks_reason', { of: g.of, reason: null }); if (out) ui.given = null; draw(); } }, 'Change reason'));
   }
@@ -675,8 +675,9 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     h('h1', { id: 'wk-h', class: 'sr-only' }, 'Walk in progress'),
     h('p', { class: 'walk-sub', 'data-test': 'walk-sub' }, sub));
   // The state word and the clock, in the pinned bar with the main button.
-  // noted: how many times "Note the time" was tapped in this wait. Words beside the button, never on it:
+  // noted: how many times "Mark a moment" was tapped in this wait. Words beside the button, never on it:
   // a count on the button read as a status, and a tap on it noted a second call (#259 point 1).
+  // "1 marked" in sight, "1 moment marked" spoken: the longer words would push the bar onto a second row at 360 px (#468).
   const now = (word, w, left = false, noteBtn = null, noted = 0) => (left
     // The visit's last step was the patient leaving (#199 point 2; Domain lead 29 Nov): the clock stands at
     // arrival to leaving. What passes until Finish is in no figure, so it is not shown as waiting.
@@ -695,7 +696,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     : h('div', { class: `walk-now${noteBtn ? ' has-note' : ''}`, 'aria-live': 'off' },
     // The count sits under the state word, so the bar gains no row on a small phone.
     noteBtn && noted ? h('span', { class: 'walk-state-col' }, h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
-      h('span', { class: 'walk-noted', 'data-test': 'walk-wait-noted', 'aria-live': 'polite' }, `Noted ${noted} ${noted === 1 ? 'time' : 'times'}`))
+      h('span', { class: 'walk-noted', 'data-test': 'walk-wait-noted', 'aria-live': 'polite' }, `${noted}`, h('span', { class: 'sr-only' }, noted === 1 ? ' moment' : ' moments'), ' marked'))
       : h('span', { class: 'walk-state', 'data-test': 'walk-state' }, word),
     h('span', { class: 'walk-timer', role: 'timer', 'data-test': 'walk-timer' }, fmtClock(shown(w))),
     noteBtn,
@@ -821,13 +822,13 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     // to end. A last step that did not happen is said at Finish ("It did not happen. Finish").
     const lastOnList = !!(rp && rp.next) && !rp.list.some((p) => !p.afterVisit && p.n > rp.next.n);
     const third = step ? h('button', { type: 'button', class: 'btn btn-ghost walk-stop', 'data-test': 'walk-stopped', 'data-cmd': 'ospeli_walks_step_done',
-        onclick: async () => { const p = pending(); if (p) await tap('ospeli_walks_step_name', p); const out = await tap('ospeli_walks_step_done', { interrupted: true }); if (!out) return; const done = out.walk.steps[out.walk.steps.length - 1]; if (done.named) { resetSheet(); ui.flash = null; } else openSheet(out.walk); say('Step marked as interrupted. Waiting.'); showUndo(); draw(); } }, 'Step interrupted')
+        onclick: async () => { const p = pending(); if (p) await tap('ospeli_walks_step_name', p); const out = await tap('ospeli_walks_step_done', { interrupted: true }); if (!out) return; const done = out.walk.steps[out.walk.steps.length - 1]; if (done.named) { resetSheet(); ui.flash = null; } else openSheet(out.walk); say('Step marked as held up. Waiting.'); showUndo(); draw(); } }, 'Step held up')
       : resume ? h('button', { type: 'button', class: 'btn btn-ghost walk-new', 'data-test': 'walk-new-step', 'data-cmd': 'ospeli_walks_step_start', onclick: () => starts({ fresh: true }) }, 'No, new step')
       : rp && rp.next && !lastOnList ? h('button', { type: 'button', class: 'btn btn-ghost walk-skip', 'data-test': 'walk-skip', 'data-cmd': 'ospeli_walks_step_skip', 'aria-label': `Step ${rp.next.n} did not happen: ${rp.next.name}`,
         onclick: async () => { const out = await tap('ospeli_walks_step_skip'); if (out) { if (ui.sheet !== true) ui.sheet = false; say(`Marked as did not happen: ${rp.next.name}.`); showUndo(); draw(); } } }, `Step ${rp.next.n} did not happen`) : null;
-    const pauseBtn = h('button', { type: 'button', class: 'btn btn-ghost walk-pause', 'data-test': 'walk-pause', 'data-cmd': 'ospeli_walks_pause', 'aria-label': 'Pause: I have stepped out',
-      onclick: async () => { const out = await tap('ospeli_walks_pause'); if (out) { say('Paused. Nothing is counted until you are back.'); showUndo(); draw(); box.querySelector('[data-test="walk-main"]')?.focus({ preventScroll: true }); } } }, 'Pause');
-    const undo = canUndo ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { resetSheet(); ui.flash = null; ui.undoUntil = 0; const msg = out.undone === 'note' ? 'Undone. The note is taken back.' : out.undone === 'skip' ? 'Undone. The step is back on the list.' : out.undone === 'resume' ? 'Undone. Paused again.' : out.undone === 'step-resume' ? 'Undone. The step is interrupted again.' : out.undone === 'step-done' ? 'Undone. The step is running again.' : out.walk.state === 'step' ? 'Undone. The step is running.' : 'Undone. Waiting again.'; say(msg); ctx.toast(msg); draw(); } }) : null;
+    const pauseBtn = h('button', { type: 'button', class: 'btn btn-ghost walk-pause', 'data-test': 'walk-pause', 'data-cmd': 'ospeli_walks_pause', 'aria-label': 'Pause walk: I have stepped out',
+      onclick: async () => { const out = await tap('ospeli_walks_pause'); if (out) { say('Paused. Nothing is counted until you are back.'); showUndo(); draw(); box.querySelector('[data-test="walk-main"]')?.focus({ preventScroll: true }); } } }, 'Pause walk');
+    const undo = canUndo ? undoBtn(async () => { const out = await tap('ospeli_walks_undo'); if (out) { resetSheet(); ui.flash = null; ui.undoUntil = 0; const msg = out.undone === 'note' ? 'Undone. The moment is taken back.' : out.undone === 'skip' ? 'Undone. The step is back on the list.' : out.undone === 'resume' ? 'Undone. Paused again.' : out.undone === 'step-resume' ? 'Undone. The step is held up again.' : out.undone === 'step-done' ? 'Undone. The step is running again.' : out.walk.state === 'step' ? 'Undone. The step is running.' : 'Undone. Waiting again.'; say(msg); ctx.toast(msg); draw(); } }) : null;
     // Finishing keeps what was chosen in the sheet, like the main button does.
     const listed0 = !rp && !!w.list;
     const finish = async (input = {}) => { const out = await tap('ospeli_walks_finish', input); if (out) { location.hash = `#/process/${out.mapId}`; } };
@@ -884,7 +885,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
     const listed = !rp && !!w.list;
     // The extra step's sheet, while the person's own step runs (#219 point 3).
     const extraOpen = !!(ui.extra && step && w.ownRunning);
-    // The wait under way, where "Note the time" is offered (#219), and so its reason row (#463). Closed once a step starts.
+    // The wait under way, where "Mark a moment" is offered (#219), and so its reason row (#463). Closed once a step starts.
     const openWait = !step && w.state === 'waiting' && w.steps.length > 0 && !w.ready && !allDone && !resume;
     if (!openWait) { ui.openAsk = false; ui.openChange = false; }
     // Chips show for a first reason, or while a person changes the one given (it is kept until another is picked).
@@ -904,7 +905,7 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
       rp || allDone ? null : h('p', { class: 'walk-def', 'data-test': 'walk-def' }, step
         ? walkStateLine('step', data.thing)
         : walkStateLine('waiting', data.thing)),
-      step ? h('p', { class: 'meta walk-foot walk-which', 'data-test': 'walk-which' }, 'Step interrupted: the work stopped. Pause: you stepped out.') : null,
+      step ? h('p', { class: 'meta walk-foot walk-which', 'data-test': 'walk-which' }, 'Step held up: the work stopped. Pause walk: you stepped out.') : null,
       h('div', { class: 'walk-end' },
         !w.steps.length || step ? h('p', { class: 'meta' }, step ? 'Mark the step done before you finish.' : 'Time one step before you finish.') : null),
       h('p', { class: 'meta walk-foot' }, 'Time the steps, not the people. People decide; Ospeli suggests.'),
@@ -946,11 +947,11 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
       h('div', { class: 'walk-bar', 'data-test': 'walk-bar' },
         // The extra step's sheet fills a short screen (#246 point 4): the top row gives it its room until the sheet
         // closes ("Name it later" or "Save step", one tap). A step is running, so Finish was off anyway.
-        // The reasons "Note the time" opens sit in two columns on a phone taller than 720 px, so the top row (and Finish walk)
+        // The reasons "Mark a moment" opens sit in two columns on a phone taller than 720 px, so the top row (and Finish walk)
         // stays (#467 item 1). A shorter phone keeps one row of reasons in the top row's place until one tap answers or leaves it.
         (extraOpen || openChips) && window.innerHeight <= 720 ? null : navRow(otherBtn, finishUp),
         ui.askAgain ? againBox() : ui.confirm ? confirmBox() : extraOpen ? extraSheet() : showSheet ? (ui.sheet === true || !rp || !last.listStep ? sheet(w) : savedLine(w))
-          // On a short phone the reasons "Note the time" opens take the saved line's place until answered or skipped (#463).
+          // On a short phone the reasons "Mark a moment" opens take the saved line's place until answered or skipped (#463).
           : ui.flash && !(openChips && window.innerHeight <= OPEN_CHIPS_TALL) ? h('p', { class: `walk-saved walk-flash${fromList ? ' is-short' : ''}`, 'data-test': 'walk-flash' },
             // A list step: one short line (Adoption lead, 27 Nov), which says at the moment of saving what
             // was the list's and not the person's (#170). Any other step keeps the full line.
@@ -974,10 +975,10 @@ const sameWords = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g,
         // that the screen keeps to its few words, and what waits is mostly the observer.
         now(step ? 'Hands-on' : 'Waiting', w, allDone, !step && !ui.confirm && !showSheet && !w.askReason && w.steps.length > 0 && !w.ready && !allDone && !resume
           ? h('button', { type: 'button', class: 'btn btn-ghost walk-note-btn', 'data-test': 'walk-wait-note', 'data-cmd': 'ospeli_walks_wait_note',
-            'aria-label': `Note the time: something happened during this wait, for example a call or a query. The wait carries on.${w.waitNotes ? ` Noted ${w.waitNotes} ${w.waitNotes === 1 ? 'time' : 'times'} so far.` : ''}`,
-            onclick: async () => { const out = await tap('ospeli_walks_wait_note'); if (out) { ui.openAsk = true; say('Noted. The wait carries on.'); showUndo(); draw(); } } },
-          'Note the time') : null, w.waitNotes),
-        resume ? h('p', { class: 'walk-resume', 'data-test': 'walk-resume' }, `${last.named ? `“${last.name}”` : `Step ${last.n}`} was interrupted. Same step again?`) : null,
+            'aria-label': `Mark a moment: something happened during this wait, for example a call or a query. The wait carries on.${w.waitNotes ? ` ${w.waitNotes} ${w.waitNotes === 1 ? 'moment' : 'moments'} marked so far.` : ''}`,
+            onclick: async () => { const out = await tap('ospeli_walks_wait_note'); if (out) { ui.openAsk = true; say('Moment marked. The wait carries on.'); showUndo(); draw(); } } },
+          'Mark a moment') : null, w.waitNotes),
+        resume ? h('p', { class: 'walk-resume', 'data-test': 'walk-resume' }, `${last.named ? `“${last.name}”` : `Step ${last.n}`} was held up. Same step again?`) : null,
         allDone && !ui.confirm ? h('p', { class: 'walk-resume', 'data-test': 'walk-all-done' }, `${last?.moment && (!data.thing || data.thing === 'patient') ? 'The patient has left.' : 'That was the last step.'}${rp ? '' : ' '}${rp ? '' : (w.fromList?.names || w.fromList?.roles) ? 'Finish, then check the names.' : 'Finish to see the map.'}`) : null,
         // A first walk can end with an example step left out (#258): one line names it, so Finish is not
         // a surprise, and its row on the list still times it.

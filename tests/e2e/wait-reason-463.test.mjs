@@ -1,6 +1,6 @@
 // ospeli/ospeli#463 (design audit 10 Dec 2026, imaging, outpatient CT), in the browser on a phone.
 // At Example Polyclinic, Imaging walks an outpatient CT visit. During the wait before "Scan" the
-// scanner is held up: "Note the time" opens the same reason chips as "What stopped it?", and one tap
+// scanner is held up: "Mark a moment" opens the same reason chips as "What stopped it?", and one tap
 // on "Room or equipment" keeps it. The Result, Copy as text and the CSV carry the reason beside the
 // wait. Journey for Imaging says where a scanner hold-up goes, and Engineering lets imaging staff
 // report a fault. Synthetic walk only; the page's clock is pinned and moved by the test.
@@ -51,7 +51,7 @@ test('390x844, Imaging at Example Polyclinic: a wait carries "Room or equipment"
   await page.tap('[data-test="walk-wait-note"]'); taps += 1;
   await page.waitForSelector('[data-test="walk-reason"][data-of="open"]');
   // Noting the time alone still works as before: the count, still waiting, nothing to name.
-  assert.equal(flat(await page.textContent('[data-test="walk-wait-noted"]')), 'Noted 1 time');
+  assert.equal(flat(await page.textContent('[data-test="walk-wait-noted"]')), '1 moment marked');
   assert.equal(await page.getAttribute('[data-test="walk"]', 'data-state'), 'waiting');
   // The same chips as "What stopped it?": the one list of operations reasons.
   const chips = await page.locator('[data-test="walk-reason"][data-of="open"] [data-reason]').evaluateAll((bs) => bs.map((b) => b.dataset.reason));
@@ -65,7 +65,7 @@ test('390x844, Imaging at Example Polyclinic: a wait carries "Room or equipment"
   await page.tap('[data-test="walk-reason"][data-of="open"] [data-reason="room-equipment"]'); taps += 1;
   await page.waitForSelector('[data-test="walk-reason-line"]');
   assert.ok(taps <= 2, `at most two taps (${taps})`);
-  assert.equal(flat(await page.innerText('[data-test="walk-reason-line"]')), 'Waited for: Room or equipment Change reason');
+  assert.equal(flat(await page.innerText('[data-test="walk-reason-line"]')), 'Seemed to wait for: Room or equipment Change reason');
   let [w] = await stored(page);
   assert.equal(w.waitReason, 'room-equipment', 'kept with the wait that is under way');
   assert.equal(w.waitNotes.length, 1);
@@ -103,7 +103,7 @@ test('390x844, Imaging at Example Polyclinic: a wait carries "Room or equipment"
   await context.close();
 });
 
-test('360x740: with the reason chips open after "Note the time", the main button and "carries on" stay on the screen; noting alone keeps no reason', async () => {
+test('360x740: with the reason chips open after "Mark a moment", the main button and "carries on" stay on the screen; noting alone keeps no reason', async () => {
   const { context, page, errors } = await open({ width: 360, height: 740 });
   await upToScan(page);
   await page.goto(`${env.appUrl}#/process/walk`);
@@ -114,11 +114,11 @@ test('360x740: with the reason chips open after "Note the time", the main button
   await page.waitForSelector('[data-test="walk-reason"][data-of="open"]');
   const l = await placed(page);
   await assertShownInView(page.locator('[data-test="walk-main"]'), 'the main button is on the screen');
-  await assertShownInView(page.locator('[data-test="walk-wait-note"]'), '"Note the time" is still on the screen');
+  await assertShownInView(page.locator('[data-test="walk-wait-note"]'), '"Mark a moment" is still on the screen');
   for (const c of await placesOf(page.locator('[data-test="walk-reason"] button'))) assert.equal(inViewWhy(c), '', `every chip is on the screen: "${c.what}" (${JSON.stringify(l.chips)})`);
   assert.ok(l.sideways <= 0, 'no sideways scroll');
   assert.match(await page.getAttribute('[data-test="walk-wait-note"]', 'aria-label'), /The wait carries on\./);
-  assert.equal(flat(await page.textContent('[data-test="walk-status"]')), 'Noted. The wait carries on.', 'the screen reader is told the wait carries on');
+  assert.equal(flat(await page.textContent('[data-test="walk-status"]')), 'Moment marked. The wait carries on.', 'the screen reader is told the wait carries on');
   await shot(page, 'wait-reason-463-chips-360');
   // Skipped: "Not now" closes the reasons, and the scan starts with no reason kept, as before.
   await page.tap('[data-test="walk-reason-skip"]');

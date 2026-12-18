@@ -1,4 +1,4 @@
-// ospeli/ospeli#467 item 4: a reason given for the wait under way ("Note the time" → a reason chip,
+// ospeli/ospeli#467 item 4: a reason given for the wait under way ("Mark a moment" → a reason chip,
 // ospeli_walks_reason of "open") on a walk that is then finished while still waiting is kept with
 // that last, unfinished wait: the Result's walk line, Copy as text and the CSV say it in plain
 // words, and it travels in a walk file to another phone. A reason id not on the list is refused in a

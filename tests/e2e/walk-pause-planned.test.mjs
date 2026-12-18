@@ -219,10 +219,10 @@ test('the longest wait was partly not seen: it is named as "at least" its seen p
   // During a step the two side buttons are told apart in one line, and both are full-size targets.
   await page.clock.fastForward(60 * 1000);
   await page.tap('[data-test="walk-main"]'); await state(page, 'step');
-  assert.equal(await page.textContent('[data-test="walk-which"]'), 'Step interrupted: the work stopped. Pause: you stepped out.');
+  assert.equal(await page.textContent('[data-test="walk-which"]'), 'Step held up: the work stopped. Pause walk: you stepped out.');
   const side = await page.evaluate(() => [...document.querySelectorAll('[data-test="walk-stopped"], [data-test="walk-pause"]')].map((e) => [e.textContent, Math.round(e.getBoundingClientRect().height)]));
   // Pause keeps the first place in every state, so it never moves under a thumb (walk-first week, 23 Nov).
-  assert.deepEqual(side.map((x) => x[0]), ['Pause', 'Step interrupted']); assert.ok(side.every((x) => x[1] >= 44));
+  assert.deepEqual(side.map((x) => x[0]), ['Pause walk', 'Step held up']); assert.ok(side.every((x) => x[1] >= 44));
   await page.clock.fastForward(60 * 1000);
   await page.tap('[data-test="walk-main"]'); await page.waitForSelector('[data-test="walk-sheet"]');
   await page.tap('[data-test="walk-later"]');

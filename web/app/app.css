@@ -997,7 +997,8 @@ html[data-site="connect"] .layout { display: block; }
 .walk-meta { font-size: 1rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .walk-def { margin: 0; font-size: 1rem; color: var(--ink); text-align: center; }
 .btn.walk-main { width: 100%; min-height: 76px; font-size: 1.5rem; font-weight: 800; justify-content: center; border-radius: 16px; }
-.walk-side { display: grid; grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; min-height: 48px; }
+/* "Pause walk" fits one line in its column, and "Step held up" in the third, on a 360 px phone (ospeli/ospeli#468). */
+.walk-side { display: grid; grid-template-columns: 110px minmax(0, 3fr) minmax(0, 4fr); gap: 8px; min-height: 48px; }
 .walk-side .btn { min-height: 48px; background: var(--surface); justify-content: center; text-align: center; line-height: 1.15; white-space: normal; padding-inline: 6px; min-width: 0; }
 .walk-sheet { margin: 0; display: grid; gap: 6px; min-width: 0; background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 14px; padding: 8px 10px; }
 .walk-sheet h2 { margin: 0; font-size: 1.1rem; }
@@ -1049,7 +1050,7 @@ html[data-site="connect"] .layout { display: block; }
   .walk.is-repeat .walk-state { font-size: 1.25rem; line-height: 1.2; }
   .walk.is-repeat .btn.walk-main { min-height: 72px; }
   .walk.is-repeat .walk-side { gap: 6px; }
-  .walk.is-repeat .walk-side .btn { min-height: 44px; padding-inline: 12px; }
+  .walk.is-repeat .walk-side .btn { min-height: 44px; padding-inline: 8px; }
 }
 
 /* Walk-first week (founder, 22 Nov 2026): the walk is full screen and its main button never leaves
@@ -1126,7 +1127,7 @@ html[data-site="connect"] .layout { display: block; }
 .walk-bar > .walk-sheet .walk-sheet-foot { position: sticky; bottom: -8px; background: var(--surface); padding-block: 4px; z-index: 1; }
 .walk-reason-word { font-weight: 800; white-space: nowrap; flex: none; font-size: .9375rem; }
 .walk-reason-chip { background: var(--sand, #F6F1E7); border-color: #EE9B00; color: #0B2F4E; }
-/* The reasons "Note the time" opens: two columns, every one in sight, and the top row with Finish walk stays (ospeli/ospeli#467 item 1, #259). */
+/* The reasons "Mark a moment" opens: two columns, every one in sight, and the top row with Finish walk stays (ospeli/ospeli#467 item 1, #259). */
 /* Only where the phone is taller than 720 px: a shorter one keeps the one row that scrolls sideways and gives the top row's room to it (walk-note-counter-259 holds the bar to 300 px at 360 by 640). */
 @media (min-height: 721px) {
   .walk-bar > .walk-reason[data-of="open"] { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; overflow: visible; }

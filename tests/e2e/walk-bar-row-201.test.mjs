@@ -59,7 +59,7 @@ function checkBar(l, when, { finish = true } = {}) {
     assert.equal(l.finishes, 1, `${when}: one Finish button`);
     assert.ok(l.finish.h >= 44 && l.finish.top >= 0, `${when}: Finish is a 44 px target on the screen`);
     assert.equal(pinnedWhy(l.finish), '', `${when}: Finish is pinned in the bar, wholly on the screen (#231)`);
-    for (const [k, b] of [['Pause', l.pause], ['Undo', l.undo]]) if (b) assert.ok(apart(l.finish, b) >= 60, `${when}: Finish is 60 px or more from ${k} (${Math.round(apart(l.finish, b))} px)`);
+    for (const [k, b] of [['Pause walk', l.pause], ['Undo', l.undo]]) if (b) assert.ok(apart(l.finish, b) >= 60, `${when}: Finish is 60 px or more from ${k} (${Math.round(apart(l.finish, b))} px)`);
   }
   if (l.vh <= 640) assert.ok(l.bar.h <= 300, `${when}: the bar is ${Math.round(l.bar.h)} px high (limit 300)`);
 }

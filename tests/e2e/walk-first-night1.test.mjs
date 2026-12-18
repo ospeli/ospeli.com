@@ -237,7 +237,7 @@ test('360 px: Pause never moves, Undo has its own place, More options and a type
   await context.close();
 });
 
-test('390 px: after "Step interrupted" the main button carries the same step on by default; it is one step on the map, and the walk is walked again with every tap under its own step', async () => {
+test('390 px: after "Step held up" the main button carries the same step on by default; it is one step on the map, and the walk is walked again with every tap under its own step', async () => {
   const { context, page, errors } = await openPage(env, { width: 390, height: 844, path: '#/process/walk', touch: true, department: 'imaging', clock: '2026-11-19T09:00:00' });
   await page.waitForSelector('[data-test="walk-before"]');
   await page.tap('[data-test="walk-before-ok"]');
@@ -261,7 +261,7 @@ test('390 px: after "Step interrupted" the main button carries the same step on 
       await page.waitForSelector('[data-test="walk-resume"]');
       // The default is the same step: the big button says so, and "No, new step" is beside it.
       // The step is said by its name, not its number (#198 point 2, 29 Nov 2026).
-      assert.equal(await page.textContent('[data-test="walk-resume"]'), '“Changed into gown” was interrupted. Same step again?');
+      assert.equal(await page.textContent('[data-test="walk-resume"]'), '“Changed into gown” was held up. Same step again?');
       // The interrupted step is named on the button. It was named when it started (the tap-through sheet), so no
       // sheet asks for its name and nothing is offered: the record already holds it, marked as the list's.
       assert.equal(await page.textContent('[data-test="walk-main"]'), 'Changed into gown carries on');

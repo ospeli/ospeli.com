@@ -1,5 +1,5 @@
 // ospeli/ospeli#334 (split from #172, walk point 2): a one-walk Result that has an interruption says
-// what one is under "How to read this": a step marked "Step interrupted" and carried on, whose time
+// what one is under "How to read this": a step marked "Step held up" and carried on, whose time
 // standing still counts as waiting. A walk with no interruption has no such line. Synthetic imaging
 // visits at no real site, made through the commands; the page's clock is pinned and moved.
 import { test, before, after } from 'node:test';
@@ -21,7 +21,7 @@ test('360 px: a walk with an interruption defines it once under "How to read thi
   await page.waitForSelector('[data-test="read-this"]', { state: 'attached' });
   assert.equal(await page.locator('[data-test="read-interruption"]').count(), 1);
   const line = flat(await page.textContent('[data-test="read-interruption"]'));
-  assert.match(line, /^An interruption is a step marked “Step interrupted” and then carried on\./);
+  assert.match(line, /^An interruption is a step marked “Step held up” and then carried on\./);
   assert.match(line, /counts as waiting/);
   assert.match(line, /Local definition\.$/);
   assert.equal(await page.evaluate(() => document.querySelector('[data-test="read-this"]').open), false, 'the list stays folded, so the page is no taller');

@@ -4,7 +4,7 @@
 //   3. A button's spoken name starts with the words in sight ("Step 2 did not happen: …", "Running: walk").
 //   4. The walk's start time on the Result is written like the top bar's clock (24-hour), also on a device that writes AM and PM.
 //   5. The visit's last list step has no "did not happen" button.
-//   6. With the reasons "Note the time" opens on the screen of a 360 by 740 phone, Finish walk is in sight and works in one tap.
+//   6. With the reasons "Mark a moment" opens on the screen of a 360 by 740 phone, Finish walk is in sight and works in one tap.
 // Synthetic walks only; the page's clock is pinned and moved by the test.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -109,7 +109,7 @@ test('390x844, en-US device: waiting has no coral frame; spoken names start with
   await context.close();
 });
 
-test('first-time user at 360x740: with the reasons open after "Note the time", Finish walk is in sight and asks in one tap; the main button has not moved', async () => {
+test('first-time user at 360x740: with the reasons open after "Mark a moment", Finish walk is in sight and asks in one tap; the main button has not moved', async () => {
   const { context, page, errors } = await openPage(env, { width: 360, height: 740, path: '#/process', touch: true, locale: 'en-GB', timezoneId: 'UTC', clock: '2026-12-10T14:00:00Z', example: 'polyclinic', department: 'imaging' });
   await page.evaluate(async () => {
     const { runCommand } = await import('./core/commands.js'); const me = { type: 'human', role: 'radiographer' };
