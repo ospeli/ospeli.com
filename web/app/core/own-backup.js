@@ -32,7 +32,9 @@ const BAD_MARK = 'The own set-up mark in this file is not one Ospeli writes, so 
 const MARK_PLACES = 'The own set-up mark in this file does not match its places, so the file was not read. It may have been edited.';
 const KEY = /^[0-9a-f]{64}$/;
 const MARK_KEYS = ['key', 'setup'];
-const SETUP_KEYS = new Set(['shape', 'name', 'sites', 'days', 'opens', 'closes', 'clinics', 'waitLimit', 'clinicTimes', 'places', 'at']);
+// `pilot`: a set-up made by the pilot build (own-setup.js OWN_PILOT) is marked pilot: true; true is the
+// only value it ever writes, so any other is refused (pilot-1 restore drill, 18 Dec 2026).
+const SETUP_KEYS = new Set(['shape', 'name', 'sites', 'days', 'opens', 'closes', 'clinics', 'waitLimit', 'clinicTimes', 'places', 'at', 'pilot']);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // The site key of these places.
@@ -63,7 +65,8 @@ export async function ownMarkProblem(data) {
   if (problem) return `${BAD_MARK} ${problem}`;
   // Kept as the set-up keeps it: tidy names and lists, its shape and name, a time stamp.
   const kept = ownAnswers(s);
-  const { shape, name, at, ...answers } = s;
+  const { shape, name, at, pilot, ...answers } = s;
+  if (Object.hasOwn(s, 'pilot') && pilot !== true) return BAD_MARK;
   if (canonical(kept) !== canonical(answers) || shape !== OWN_SHAPE || name !== ownName(s.sites) || !(typeof at === 'string' && isIsoTime(at))) return BAD_MARK;
   // The mark belongs to this file: its key is the file's places, and its sites are the file's sites.
   if (m.key !== await siteKey(data.entities)) return MARK_PLACES;
