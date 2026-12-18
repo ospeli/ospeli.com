@@ -23,7 +23,8 @@ export const OWN_SITE_KEY = 'own-site'; // the phone's own setup (core meta), re
 // marked pilot: true in its meta, and the phone then offers the pilot's pages and roles only (it goes
 // with the set-up into the weekly file and the backup). False in the full build: everything as before.
 // The pilot-1 tag sets it true (panel plan 15 Dec 2026). AI helpers start off either way (ospeli_agents_list).
-export const OWN_PILOT = false;
+// pilot/pilot-1 (18 Dec 2026, after the freeze): true here, on the pilot branch only; main stays false.
+export const OWN_PILOT = true;
 export const OWN_MAX_SITES = 4;
 export const OWN_DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
 // The clinics: the names the site types (#360, founder 6 Dec 2026: its own clinic names), with the

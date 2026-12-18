@@ -80,9 +80,9 @@ async function ownSite(pilot) {
   return core;
 }
 
-test('the pilot mark: read from the own set-up only; an example loaded on top is never the pilot; off in the full build', async () => {
-  assert.equal(OWN_PILOT, false, 'the full build: an own set-up is not marked (pilot-1 sets it)');
-  assert.equal(await sitePilot(await ownSite(false)), false);
+test('the pilot mark: read from the own set-up only; an example loaded on top is never the pilot; on in the pilot-1 build', async () => {
+  assert.equal(OWN_PILOT, true, 'the pilot-1 build (pilot/pilot-1 only; main keeps false): an own set-up is marked');
+  assert.equal(await sitePilot(await ownSite(false)), true, 'a fresh own set-up is the pilot, with no mark added by hand');
   const core = await ownSite(true);
   assert.equal(await sitePilot(core), true);
   await core.setMeta('generator', { example: 'polyclinic' });
