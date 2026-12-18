@@ -22,6 +22,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Go live from the batch's green test-branch run (panel plan 15 Dec, step 3). The merger pushes the
+  # batch's exact commit to a test/* branch first, where "Batch test (no deploy)" (batch-test.yml, kept
+  # on main so its check and browser jobs stay the same as these, line for line; a unit test holds
+  # them equal) runs the unit check and the 6 browser groups. When a run of that workflow on a test/*
+  # branch, of this exact commit, was pushed and finished green, this push to main skips its own
+  # browser groups and packs and publishes after the unit check (about 30 min saved per batch). A
+  # nightly or manual run, a commit with no green test run, or a lookup that fails runs every browser
+  # group as before. This job reads run results only: no code, no write access.
+  prior:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      green: ${{ steps.look.outputs.green }}
+    steps:
+      - name: Look for a green test-branch run of this exact commit
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          filter='[.workflow_runs[] | select(.head_sha == $ENV.SHA and (.head_branch | startswith("test/")) and .event == "push" and .status == "completed" and .conclusion == "success" and (.path | startswith(".github/workflows/batch-test.yml")))] | length'
+          green=false
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+            n=$(gh api "repos/$REPO/actions/workflows/batch-test.yml/runs?head_sha=$SHA&event=push&status=success&per_page=50" --jq "$filter" 2>/dev/null || true)
+            if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt 0 ]; then green=true; fi
+          fi
+          echo "green=$green" >> "$GITHUB_OUTPUT"
+          if [ "$green" = true ]; then
+            echo "### A green test-branch run of $SHA was found: the browser groups are not run again" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### No green test-branch run of this commit to go by: every browser group runs" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   check:
     runs-on: ubuntu-latest
     steps:
@@ -45,6 +82,8 @@ jobs:
   # line names its issue) is reported in the run's summary when it fails twice but does not hold
   # back publishing. A pass on the second try is reported too, so each flake leaves a record.
   browser:
+    needs: prior
+    if: ${{ !cancelled() && needs.prior.outputs.green != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -109,12 +148,13 @@ jobs:
         run: node scripts/speed-report.mjs --check --summary "$GITHUB_STEP_SUMMARY"
 
   # The site is packed in its own job, before the publish job starts, and only once the unit check
-  # and all 6 browser groups have passed. Since 23 Nov 2026 the publish
+  # and all 6 browser groups (or a green test-branch run of this commit, see prior) have passed. Since 23 Nov 2026 the publish
   # step, run in the same job a fraction of a second after the upload, was told "No artifacts named
   # github-pages were found" on every run (ospeli/ospeli backlog note, 25 Nov; the same fault is
   # reported at actions/deploy-pages#451). A separate job gives the upload time to be listed.
   package:
-    needs: [check, browser]
+    needs: [prior, check, browser]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.prior.outputs.green == 'true')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -136,6 +176,7 @@ jobs:
 
   deploy:
     needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -1,0 +1,102 @@
+name: Batch test (no deploy)
+
+# The merger pushes a batch's exact commit to a test/* branch (never merged; no extra commit on it).
+# This runs the same unit check and 6 browser groups as main's "Test and deploy" (nightly.yml), line
+# for line (tests/unit/live-from-test-run.test.mjs holds them equal), plus the cold-start gate for the
+# record. When it is green, the push of that same commit to main publishes without running the
+# browser groups again (panel plan 15 Dec, step 3). Read-only: no package, no publishing.
+on:
+  push:
+    branches: ['test/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check pages, links, offline cache and synthetic-data rule
+        run: python scripts/check.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests
+        run: npm test
+
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright and axe-core (tests only; the site has no build step)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests, group ${{ matrix.part }} of 6 (every 6th file), one rerun of a failed file
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          ls tests/e2e/*.test.mjs | awk -v part="$PART" 'NR % 6 == part' > files.txt
+          mapfile -t files < files.txt
+          echo "Group $PART: ${#files[@]} files"
+          quarantine=""
+          if [ -f tests/e2e/QUARANTINE.txt ]; then quarantine=$(sed 's/#.*//' tests/e2e/QUARANTINE.txt | awk 'NF { print $1 }'); fi
+          failed=(); second=(); quiet=(); red=()
+          for f in "${files[@]}"; do
+            node --test --test-concurrency=1 "$f" < /dev/null || failed+=("$f")
+          done
+          for f in "${failed[@]}"; do
+            echo "::group::Second try: $f"
+            if node --test --test-concurrency=1 "$f" < /dev/null; then second+=("$f")
+            elif grep -qxF -- "$f" <<< "$quarantine"; then quiet+=("$f")
+            else red+=("$f"); fi
+            echo "::endgroup::"
+          done
+          for f in "${second[@]}"; do echo "::warning file=$f::failed, then passed on the second try (flaky)"; done
+          for f in "${quiet[@]}"; do echo "::warning file=$f::failed twice; quarantined (tests/e2e/QUARANTINE.txt), does not hold back publishing"; done
+          for f in "${red[@]}"; do echo "::error file=$f::failed twice"; done
+          {
+            echo "### Browser group $PART: ${#files[@]} files"
+            echo "- failed the first try: ${#failed[@]}"
+            for f in "${second[@]}"; do echo "- passed on the second try (flaky): \`$f\`"; done
+            for f in "${quiet[@]}"; do echo "- failed twice, quarantined, not blocking: \`$f\`"; done
+            for f in "${red[@]}"; do echo "- **failed twice, blocks publishing:** \`$f\`"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "${#red[@]}" -eq 0 ]
+
+  # For the record only: the source folder is expected over 3 s; the deploy copy is the one that
+  # counts (about 2.5 s). It never turns the run red, so it never holds back going live.
+  gate:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright (tests only)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.14.1
+          npx playwright install --with-deps chromium
+      - name: Cold-start gate on the source folder
+        continue-on-error: true
+        run: OSPELI_PILOT_GATE=1 node --test tests/e2e/cold-start-gate.test.mjs
+      - name: Cold-start gate on the deploy copy
+        run: |
+          node scripts/build-dist.mjs
+          OSPELI_WEB_ROOT=dist OSPELI_PILOT_GATE=1 node --test tests/e2e/cold-start-gate.test.mjs

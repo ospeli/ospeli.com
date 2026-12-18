@@ -56,7 +56,7 @@ test('main runs the browser files on 6 machines, every 6th file, and publishes o
   assert.match(browser, /awk -v part="\$PART" 'NR % 6 == part'/, 'every 6th file from the group number');
   assert.doesNotMatch(yml, /npm run test:e2e/, 'no one-machine run of the whole browser suite is left');
   assert.ok(job(yml, 'speed'), 'the speed job is kept');
-  assert.match(job(yml, 'package'), /needs: \[check, browser\]/, 'the site is packed only after the unit check and every browser group pass');
+  assert.match(job(yml, 'package'), /needs: \[prior, check, browser\]/, 'the site is packed only after the unit check and every browser group pass');
   const deploy = job(yml, 'deploy');
   assert.match(deploy, /needs: package/, 'publishing still waits for the package');
   assert.match(deploy, /name: github-pages/, 'the deploy environment is unchanged');
