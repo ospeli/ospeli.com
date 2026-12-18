@@ -47,10 +47,8 @@ async function seriousFaults(page) {
 // A fault in a file this fix could not change, by rule AND element (never a whole rule), each with
 // the issue it is reported on. Delete the line when that file is fixed; never add one to make a
 // test pass.
-//   - The process map's step buttons (web/app/modules/process.js, the Module crew's file) say
-//     "Step 1: <name>, <role>, waits ..." while the step shows "Step 1 / <name> / waits ...": the
-//     role sits between the shown words (label in name, WCAG 2.5.3). Reported on ospeli/ospeli#143.
-const NOT_MINE = [['label-content-name-mismatch', /^button(\.[\w-]+)*\.pm-step(\.|$)/]];
+//   (none today: the process map's step buttons were fixed on ospeli/ospeli#143, 18 Dec)
+const NOT_MINE = [];
 const fresh = (faults, route) => {
   const ok = new Set(known.pages?.[route]?.axe || []);
   const mine = (f) => !NOT_MINE.some(([rule, el]) => f.key.startsWith(`${rule}: `) && el.test(f.key.slice(rule.length + 2)));

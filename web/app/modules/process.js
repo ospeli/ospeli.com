@@ -673,10 +673,15 @@ export async function render(el, ctx) {
   }
   function stepCard(s, i, a, colour, m) {
     const hot = isHot(a, s); const note = changedNote(s, m);
+    const waitShown = s.wait || rangeOf ? `waits ${waitOf(s)}${s.plannedWait ? ' (planned)' : ''}` : null;
+    const workShown = `work ${workOf(s)}`;
+    // #143 (label in name, WCAG 2.5.3): the spoken name starts with the words the step shows, in their
+    // order, and the role comes after them, so a person who says what they see can tap it by voice.
+    const said = [`Step ${i + 1}`, s.name, note?.textContent || null, waitShown, workShown].filter(Boolean).join(', ');
     return h('button', { type: 'button', class: `pm-step${hot ? ' hot' : ''}${s.par ? ' par' : ''}${note ? ' changed' : ''}`, style: `border-left-color:${colour(s.role)}`, 'data-step': s.id,
-      'aria-label': `Step ${i + 1}: ${s.name}, ${roleGiven(s.role) ? s.role : NO_ROLE_YET.toLowerCase()}, waits ${waitOf(s)}, work ${workOf(s)}. Change it.`, onclick: () => edit(s.id) },
-      h('span', { class: 'n' }, `Step ${i + 1}`), s.name, note,
-      h('span', { class: 't' }, s.wait || rangeOf ? h('span', { class: `wt${s.plannedWait ? ' planned' : ''}` }, `waits ${waitOf(s)}${s.plannedWait ? ' (planned)' : ''}`) : null, h('span', {}, `work ${workOf(s)}`)));
+      'aria-label': `${said}, ${roleGiven(s.role) ? s.role : NO_ROLE_YET.toLowerCase()}. Change it.`, onclick: () => edit(s.id) },
+      h('span', { class: 'n' }, `Step ${i + 1}`), ' ', s.name, ' ', note, note ? ' ' : null,
+      h('span', { class: 't' }, waitShown ? h('span', { class: `wt${s.plannedWait ? ' planned' : ''}` }, waitShown) : null, waitShown ? ' ' : null, h('span', {}, workShown)));
   }
   // How a step's wait and hands-on time read: one time, or the range across the walks with the
   // number of walks it rests on when that is not all of them.
